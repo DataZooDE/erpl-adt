@@ -569,38 +569,6 @@ TEST_CASE("mTLS absolute locations preserve HTTPS and reject downgrade", "[adt][
     CHECK(calls == 1);
 }
 
-TEST_CASE("HTTP origins normalize host case and default ports without trusting userinfo", "[adt][session][origin][renewal]") {
-    httplib::Server server;
-    server.Get("/poll", [](const httplib::Request&, httplib::Response& response) {
-        response.set_content("same origin", "text/plain");
-    });
-    RunningServer running(server);
-    AdtSession session("localhost", static_cast<uint16_t>(running.port), false,
-                       "", "", SapClient::Create("001").Value());
-    SECTION("case normalization") {
-        const auto response = session.Get("HTTP://LOCALHOST:" + std::to_string(running.port) + "/poll");
-        REQUIRE(response.IsOk());
-        CHECK(response.Value().body == "same origin");
-        CHECK(session.Get("http://localhost@elsewhere.invalid/poll").IsErr());
-        CHECK(session.Get("http://localhost.evil.invalid/poll").IsErr());
-        CHECK(session.Get("http://localhost:999999/poll").IsErr());
-    }
-
-    // No privileged port binding: acceptance reaches transport, unlike an
-    // origin rejection. The loopback endpoint need not have a listener.
-    SECTION("default port") {
-        AdtSessionOptions options;
-        options.connect_timeout = std::chrono::seconds(1);
-        options.read_timeout = std::chrono::seconds(1);
-        AdtSession default_port("127.0.0.1", 80, false, "", "",
-                                SapClient::Create("001").Value(), options);
-        const auto default_response = default_port.Get("http://127.0.0.1/poll");
-        if (default_response.IsErr()) {
-            CHECK(default_response.Error().message.find("origin") == std::string::npos);
-        }
-    }
-}
-
 TEST_CASE("Expired PEM identity gives renewal guidance and recovers after replacement", "[adt][session][mtls][renewal]") {
     TestIdentity expired(-60);
     TestIdentity renewed;

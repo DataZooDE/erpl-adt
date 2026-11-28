@@ -114,6 +114,51 @@ TEST_CASE("Injected HTTP transports share CSRF cookies binary bodies and origin 
     CHECK(transport->requests.back().path == "/sap/public/bc/icf/logoff");
 }
 
+TEST_CASE("HTTP origins normalize host case and default ports without trusting userinfo",
+          "[adt][session][origin][transport-policy]") {
+    bool https = false;
+    uint16_t port = 8123;
+    std::string address;
+    SECTION("case normalization with explicit port") {
+        address = "HTTP://SAP.EXAMPLE.TEST:8123/poll?state=1";
+    }
+    SECTION("implicit HTTP default port") {
+        port = 80;
+        address = "http://SAP.EXAMPLE.TEST/poll?state=1";
+    }
+    SECTION("implicit HTTPS default port") {
+        https = true;
+        port = 443;
+        address = "HTTPS://SAP.EXAMPLE.TEST/poll?state=1";
+    }
+    auto transport = std::make_shared<TransportState>();
+    transport->responses = {Reply(200, {}, "same origin")};
+    auto state = std::make_shared<FactoryState>();
+    state->transports.push_back(transport);
+    auto factory = std::make_shared<RecordingFactory>(state);
+    AdtSession session("sap.example.test", port, https, "", "",
+                       SapClient::Create("001").Value(), {}, factory);
+    const auto response = session.Get(address);
+    REQUIRE(response.IsOk());
+    CHECK(response.Value().body == "same origin");
+    REQUIRE(transport->requests.size() == 1);
+    CHECK(transport->requests.front().path == "/poll?state=1");
+
+    const std::string scheme = https ? "https://" : "http://";
+    const std::vector<std::string> rejected = {
+        scheme + "sap.example.test@elsewhere.invalid/poll",
+        scheme + "sap.example.test.evil.invalid/poll",
+        scheme + "sap.example.test:999999/poll",
+        scheme + "sap.example.test:1/poll",
+        "//elsewhere.invalid/poll",
+        std::string(https ? "http://" : "https://") + "sap.example.test/poll"};
+    for (const auto& location : rejected) {
+        INFO(location);
+        CHECK(session.Get(location).IsErr());
+        CHECK(transport->requests.size() == 1);
+    }
+}
+
 TEST_CASE("PEM renewal reuses the injected factory and retires old identity before new requests", "[adt][session][transport-policy]") {
     auto old_transport = std::make_shared<TransportState>();
     old_transport->identity = "validated-old-fingerprint";
