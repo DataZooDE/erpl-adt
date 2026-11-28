@@ -105,6 +105,17 @@ public:
 
     [[nodiscard]] virtual Result<std::string, Error> FetchCsrfToken() = 0;
 
+    // HTTP sessions may persist cookies between CLI invocations. Other
+    // transports reject persistence instead of pretending to restore a handle.
+    [[nodiscard]] virtual Result<void, Error> SaveSession(const std::string& path) const = 0;
+    [[nodiscard]] virtual Result<void, Error> LoadSession(const std::string& path) = 0;
+
+    // Invoked only between independent operations, never within a workflow.
+    // Returns true if identity/session state was invalidated or recovery failed.
+    // Lazy adapters may defer recovery until the next SAP operation; false
+    // then means no invalidation has occurred yet, not that credentials were checked.
+    virtual bool RecoverForNextOperation() = 0;
+
     // -- Async polling -------------------------------------------------------
 
     [[nodiscard]] virtual Result<PollResult, Error> PollUntilComplete(

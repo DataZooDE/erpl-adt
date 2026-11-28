@@ -23,6 +23,16 @@ AppConfig MergeConfigs(const AppConfig& yaml_base, const AppConfig& cli_override
 // read the environment variable and populate password.
 Result<AppConfig, Error> ResolvePasswordEnv(AppConfig config);
 
+// Remove only certificate-manager display formatting; preserve invalid characters for validation.
+[[nodiscard]] std::string NormalizeCertificateThumbprint(std::string_view thumbprint);
+
+// Parse textual flag/environment booleans using the same rules as YAML.
+[[nodiscard]] Result<bool, Error> ParseConnectionBoolean(std::string_view name, std::string_view value);
+
+// Shared authentication constraints for CLI, MCP and deploy.
+[[nodiscard]] Result<void, Error> ValidateAuthentication(
+    const ConnectionConfig& connection, bool disable_tls_verify = false);
+
 // Validate that all required fields are present and values are sane.
 Result<void, Error> ValidateConfig(const AppConfig& config);
 

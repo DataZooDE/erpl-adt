@@ -9,6 +9,7 @@
 #include <string>
 
 namespace erpl_adt {
+namespace detail { class IHttpTransportFactory; }
 
 // The per-request read timeout, in seconds, when --timeout says nothing.
 // One constant, because two of them drifted: the session defaulted to 120s
@@ -26,6 +27,12 @@ struct AdtSessionOptions {
     std::chrono::seconds connect_timeout{30};
     std::chrono::seconds read_timeout{kDefaultReadTimeoutSeconds};
     bool disable_tls_verify = false;
+    // PEM client identity selects certificate authentication; Basic is disabled.
+    std::optional<std::string> client_certificate_path;
+    std::optional<std::string> client_key_path;
+    std::optional<std::string> ca_certificate_path;
+    // Explicit SHA-1 thumbprint in Windows CurrentUser\\MY; key stays in its provider.
+    std::optional<std::string> windows_certificate_thumbprint;
     std::chrono::seconds poll_interval{2};
     // SAP logon language for the connection. Sent as the Accept-Language
     // header (SAP maps it to the logon language). Defaults to English (EN)
@@ -40,10 +47,10 @@ struct AdtSessionOptions {
 // struct is defined in the .cpp file.
 //
 // Features:
-//   - Basic Auth on every request
+//   - Basic Auth or HTTPS PEM client certificate authentication
 //   - CSRF token lifecycle (fetch, cache, retry on 403)
 //   - SAP headers: sap-client, Accept-Language
-//   - Cookie jar: handled by httplib::Client automatically
+//   - Cookie jar: shared session policy across HTTP transports
 //   - Async polling: PollUntilComplete for 202 responses
 //   - TLS: optional disable for self-signed certs
 // ---------------------------------------------------------------------------
@@ -55,7 +62,8 @@ public:
                const std::string& user,
                const std::string& password,
                const SapClient& sap_client,
-               const AdtSessionOptions& options = {});
+               const AdtSessionOptions& options = {},
+               std::shared_ptr<detail::IHttpTransportFactory> transport_factory = {});
 
     ~AdtSession() override;
 
@@ -101,19 +109,22 @@ public:
     // -- Session persistence (concrete class only, not on IAdtSession) --------
 
     /// Save session state (CSRF token, context ID, cookies) to a JSON file.
-    [[nodiscard]] Result<void, Error> SaveSession(const std::string& path) const;
+    [[nodiscard]] Result<void, Error> SaveSession(const std::string& path) const override;
 
     /// Load session state from a previously saved JSON file.
-    [[nodiscard]] Result<void, Error> LoadSession(const std::string& path);
+    [[nodiscard]] Result<void, Error> LoadSession(const std::string& path) override;
 
     /// Clear cached session state (CSRF tokens, cookies, context ID).
     /// Call before retrying after a "Session not found" error.
     void ResetStatefulSession();
 
+    // Called only between independent operations; failed logoff preserves the latch.
+    bool RecoverForNextOperation() override;
+
 private:
     struct Impl;
     // Logs off on the server (ends the logon and any stateful context).
-    void EndServerSession();
+    bool EndServerSession();
 
     std::unique_ptr<Impl> impl_;
 };
