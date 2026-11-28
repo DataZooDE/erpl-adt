@@ -308,3 +308,67 @@ def test_source_write_save_failure_reports_that_source_was_already_written(lifec
     error = json.loads(result.stderr)["error"]
     assert "source was already written" in error["message"].lower(), error
     assert not result.stdout.strip()
+
+
+@pytest.mark.parametrize("attempt", ["lock-other", "write-other", "unlock-held"])
+def test_transient_pem_refresh_failure_preserves_existing_mcp_lock(lifecycle_peer, tmp_path, attempt):
+    binary, flags, env, state = lifecycle_peer
+    state["available"] = True
+    process = McpPeer([binary, *flags, "mcp"], cwd=tmp_path, env=env)
+    key = tmp_path / "key.pem"
+    unavailable_key = tmp_path / "key.temporarily-unavailable"
+    original_uri = "/sap/bc/adt/oo/classes/zoriginal"
+    other_uri = "/sap/bc/adt/oo/classes/zother"
+
+    def call(sequence, tool, arguments):
+        return process.request({"jsonrpc": "2.0", "id": sequence, "method": "tools/call",
+                                "params": {"name": tool, "arguments": arguments}})["result"]
+
+    try:
+        locked = call(1, "adt_lock", {"uri": original_uri})
+        assert not locked.get("isError"), locked
+        original_logon = state["issued"][0]
+        key.rename(unavailable_key)
+        attempts = {
+            "lock-other": ("adt_lock", {"uri": other_uri}),
+            "write-other": ("adt_write_source", {"uri": other_uri + "/source/main", "source": "other source"}),
+            "unlock-held": ("adt_unlock", {"uri": original_uri, "lock_handle": "testlock"}),
+        }
+        tool, arguments = attempts[attempt]
+        blocked = call(2, tool, arguments)
+        assert blocked.get("isError"), blocked
+        assert not state["ended"], "A failed operation during PEM refresh must retain the existing lock"
+        assert not state["writes"], "Blocked auto-write must not mutate the other object"
+        unavailable_key.rename(key)
+        written = call(3, "adt_write_source", {"uri": original_uri + "/source/main",
+                                              "source": "original source", "lock_handle": "testlock"})
+        assert not written.get("isError"), written
+        writes = [(path, cookie) for method, path, cookie in state["requests"] if method == "PUT"]
+        assert len(writes) == 1
+        assert original_logon in writes[0][1]
+        assert "sap-contextid=context1" in writes[0][1]
+        unlocked = call(4, "adt_unlock", {"uri": original_uri, "lock_handle": "testlock"})
+        assert not unlocked.get("isError"), unlocked
+        assert state["ended"] == [original_logon]
+    finally:
+        if unavailable_key.exists():
+            unavailable_key.rename(key)
+        process.close()
+    assert set(state["issued"]) == set(state["ended"]), state
+
+
+@pytest.mark.parametrize("kind", ["object", "bw"])
+def test_cli_lock_unlock_session_file_closes_logon(lifecycle_peer, tmp_path, kind):
+    binary, flags, env, state = lifecycle_peer
+    state["available"] = True
+    session = tmp_path / "lock-session.json"
+    uri = "/sap/bc/adt/oo/classes/ztest"
+    commands = ([["object", "lock", uri], ["object", "unlock", uri, "--handle", "testlock"]]
+                if kind == "object" else [["bw", "lock", "ADSO", "ZTEST"], ["bw", "unlock", "ADSO", "ZTEST"]])
+    for _ in range(2):
+        for command in commands:
+            result = subprocess.run([binary, *flags, "--session-file", str(session), *command],
+                                    cwd=tmp_path, env=env, capture_output=True, text=True, timeout=15)
+            assert result.returncode == 0, result.stderr
+        assert not session.exists()
+        assert set(state["issued"]) == set(state["ended"]), state

@@ -1637,6 +1637,7 @@ int HandleObjectUnlock(const CommandArgs& args) {
         return result.Error().ExitCode();
     }
 
+    session->SetStateful(false);
     MaybeDeleteSessionFile(args);
     fmt.PrintSuccess("Unlocked: " + args.positional[0]);
     return 0;
@@ -4151,6 +4152,7 @@ int HandleBwUnlock(const CommandArgs& args) {
         return result.Error().ExitCode();
     }
 
+    session->SetStateful(false);
     MaybeDeleteSessionFile(args);
     fmt.PrintSuccess("Unlocked: " + args.positional[0] + " " + args.positional[1]);
     return 0;

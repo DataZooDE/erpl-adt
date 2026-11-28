@@ -100,7 +100,8 @@ not silently replaced, because it may still own a lock.
 Session saves replace the file atomically. If saving fails, the command reports
 the failure and retains responsibility for closing its SAP session. A source-write
 error at this stage explicitly says the source was already written; read it back
-before retrying.
+before retrying. The session file's directory must be writable so the temporary
+file can be created and renamed into place.
 
 ## Building and validating
 

@@ -680,7 +680,7 @@ TEST_CASE("PEM rotation ends the old context before authenticating with the new 
 }
 
 #ifndef _WIN32
-TEST_CASE("Failed save of a loaded session takes back logoff ownership", "[adt][session][atomic-persistence]") {
+TEST_CASE("Rejected save destination takes back loaded session logoff ownership", "[adt][session][atomic-persistence]") {
     TestIdentity files;
     const auto path = files.cert + ".session";
     httplib::Server server;
@@ -775,9 +775,9 @@ TEST_CASE("Partial session writes preserve the old file and remove the temporary
     CHECK(std::distance(std::filesystem::directory_iterator(directory), std::filesystem::directory_iterator{}) == file_count);
 }
 
-TEST_CASE("Failed session persistence retains destructor logoff ownership", "[adt][session][persistence-write]") {
+TEST_CASE("Rejected device destination retains destructor logoff ownership", "[adt][session][persistence-write]") {
     if (!std::filesystem::exists("/dev/full")) {
-        SKIP("This POSIX platform has no /dev/full write-failure fixture");
+        SKIP("This POSIX platform has no /dev/full device-rejection fixture");
     }
     const auto original_permissions = std::filesystem::status("/dev/full").permissions();
     httplib::Server server;

@@ -47,15 +47,17 @@ The external review findings are covered by additional red/green cases:
 | X.509 reconnect accepted a different user without `--user` | Real MCP tests pin the first mapped user across stateful logoff and terminal-error recovery |
 | Saved Basic CA settings blocked explicit Windows certificate selection | Only inherited incompatible CA settings are discarded; explicit conflicts still fail |
 | Source write succeeded before session persistence failed, without saying so | Real CLI test checks the completed write and an error explicitly warning that source was already written |
+| Handler cleanup released an existing lock during a temporary PEM-file outage | Real MCP lock, auto-write and unlock failures preserve the original cookie/context and allow recovery with the restored key |
+| CLI unlock deleted the saved session file without ending the SAP logon | Repeated object and BW CLI lock/unlock cycles close every issued logon |
 
 `IAdtSession` remains a pure abstract boundary. Both HTTP implementations now use
 one injected transport factory and exchange boundary, including certificate renewal.
 Authentication-option validation is shared by login, CLI/MCP and deploy.
 
-The follow-up Linux RFC-enabled build passed 1,889 C++ tests (14,431 assertions)
-and 35 real-process authentication/profile/lifecycle tests. The new lifecycle
+The follow-up Linux RFC-enabled build passed 1,891 C++ tests (14,452 assertions)
+and 40 real-process authentication/profile/lifecycle tests. The new lifecycle
 tests use portable subprocess readers and also run in Windows CI. The live SNC
-MCP acceptance rerun passed with zero additional sessions remaining (six existing
+MCP acceptance rerun passed with zero additional sessions remaining (12 existing
 sessions before and after the test were left untouched). These are follow-up
 results; the earlier full-suite and native Windows acceptance evidence below
 belongs to the revisions named there. Updated full-suite and CI results are
@@ -123,6 +125,12 @@ Qwen inspected source but reached the time limit without a final report; Muse
 stopped at its provider subscription quota. Neither incomplete run is counted
 as an approval. Codex independently reproduced the actionable Claude findings
 using isolated real CLI/MCP processes and dummy credentials.
+Claude's final focused source review confirmed the original five follow-up fixes
+and identified one remaining handler-cleanup edge case plus a pre-existing CLI
+unlock leak. Both were reproduced and fixed, then independently cross-reviewed.
+Portable atomic-save tests now cover replacement and rejected destinations; a
+Windows-specific test denies replacement through an open file handle and checks
+that the previous file survives and temporary files are removed.
 
 ## Regression results
 

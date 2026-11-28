@@ -941,6 +941,9 @@ bool HoldsLogonSession(const std::map<std::string, std::string>& cookies) {
 // on an ADT URL are answered 200 but end nothing; /sap/public/bc/icf/logoff
 // does. Best effort: on failure the session times out on the server.
 bool AdtSession::EndServerSession() {
+    // An explicit end takes ownership back from any exported session file.
+    // If logoff fails, destruction must still retry cleanup.
+    impl_->keep_logon_ = false;
     // Logoff needs the security cookie, not a new stateful ABAP context.
     const bool stateful = impl_->stateful_;
     impl_->stateful_ = false;
@@ -1115,6 +1118,10 @@ Result<HttpResponse, Error> AdtSession::Put(std::string_view path,
 // SetStateful / IsStateful
 // ---------------------------------------------------------------------------
 void AdtSession::SetStateful(bool enabled) {
+    // A handler unwinding an operation rejected during credential refresh
+    // must not discard a previously established lock. Exit and identity
+    // rotation still call EndServerSession directly for required cleanup.
+    if (!enabled && impl_->refresh_error_) return;
     // Leaving stateful mode ends the server-side ABAP session as well, like
     // Eclipse does when it drops a session (see EndServerSession for why
     // merely forgetting the context id is not enough).
