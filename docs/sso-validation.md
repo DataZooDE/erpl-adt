@@ -170,9 +170,10 @@ the follow-up review changes above and remain separate evidence.
   The available Windows VM reaches A4H on HTTP, HTTPS and RFC, but has no
   detected Secure Login Client installation or current-user certificates.
 
-- Resolve distribution terms before shipping an RFC-enabled release. The
-  optional dependency retains its own license; no RFC binaries are published
-  by the private validation workflow.
+The owner of erpl-proto approved linking the dependency into erpl-adt on
+2026-11-28. The linking permission is resolved and is no longer a release
+blocker. The dependency retains its own license; the private validation
+workflow does not publish RFC binaries.
 
-Keep the PR draft and issue open while these gates remain outstanding. No
+Keep the PR draft and issue open while the Secure Login Client gate remains outstanding. No
 claim is made about HTTP Negotiate or the reporter's unknown browser mechanism.

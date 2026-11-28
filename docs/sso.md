@@ -118,8 +118,10 @@ cmake --build build
 An offline build additionally needs the pinned Rust toolchain and all Cargo crates
 already cached; providing the source directory alone is insufficient.
 
-The dependency retains its BSL 1.1 license; RFC-enabled binaries are subject to
-those terms. Neither SAP crypto libraries nor SAP SDK binaries are bundled.
+The owner of erpl-proto has approved linking it into erpl-adt, including the
+static linking used by RFC-enabled builds. The dependency retains its BSL 1.1
+license; this approval does not relicense its source. Neither SAP crypto
+libraries nor SAP SDK binaries are bundled.
 
 Offline usage tests run the actual CLI and MCP binaries against a local mTLS
 server. Live acceptance runs the actual MCP binary against SAP, verifies the
