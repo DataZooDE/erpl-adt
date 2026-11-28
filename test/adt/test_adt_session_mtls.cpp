@@ -11,12 +11,19 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 
 #ifdef _WIN32
 #include <windows.h>
 #include <wincrypt.h>
+#else
+#include <cerrno>
+#include <csignal>
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #endif
 
 using namespace erpl_adt;
@@ -26,7 +33,7 @@ namespace {
 // This self-signed test identity is trusted explicitly by both TLS peers.
 class TestIdentity {
 public:
-    explicit TestIdentity(long validity = 3600) {
+    explicit TestIdentity(long validity = 3600, const std::string& common_name = "localhost") {
         const auto nonce = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
         directory_ = std::filesystem::temp_directory_path() / ("erpl-mtls-" + nonce);
         REQUIRE(std::filesystem::create_directory(directory_));
@@ -48,9 +55,8 @@ public:
         REQUIRE(X509_gmtime_adj(X509_getm_notAfter(certificate.get()), validity));
         REQUIRE(X509_set_pubkey(certificate.get(), identity.get()) == 1);
         auto* subject = X509_get_subject_name(certificate.get());
-        const unsigned char common_name[] = "localhost";
         REQUIRE(X509_NAME_add_entry_by_txt(subject, "CN", MBSTRING_ASC,
-                                          common_name, -1, -1, 0) == 1);
+                                          reinterpret_cast<const unsigned char*>(common_name.c_str()), -1, -1, 0) == 1);
         REQUIRE(X509_set_issuer_name(certificate.get(), subject) == 1);
         AddExtension(certificate.get(), NID_basic_constraints, "critical,CA:TRUE");
         AddExtension(certificate.get(), NID_subject_alt_name, "DNS:localhost,IP:127.0.0.1");
@@ -562,3 +568,232 @@ TEST_CASE("mTLS absolute locations preserve HTTPS and reject downgrade", "[adt][
     CHECK(session->Get("http://" + address).IsErr());
     CHECK(calls == 1);
 }
+
+TEST_CASE("HTTP origins normalize host case and default ports without trusting userinfo", "[adt][session][origin][renewal]") {
+    httplib::Server server;
+    server.Get("/poll", [](const httplib::Request&, httplib::Response& response) {
+        response.set_content("same origin", "text/plain");
+    });
+    RunningServer running(server);
+    AdtSession session("localhost", static_cast<uint16_t>(running.port), false,
+                       "", "", SapClient::Create("001").Value());
+    SECTION("case normalization") {
+        const auto response = session.Get("HTTP://LOCALHOST:" + std::to_string(running.port) + "/poll");
+        REQUIRE(response.IsOk());
+        CHECK(response.Value().body == "same origin");
+        CHECK(session.Get("http://localhost@elsewhere.invalid/poll").IsErr());
+        CHECK(session.Get("http://localhost.evil.invalid/poll").IsErr());
+        CHECK(session.Get("http://localhost:999999/poll").IsErr());
+    }
+
+    // No privileged port binding: acceptance reaches transport, unlike an
+    // origin rejection. The loopback endpoint need not have a listener.
+    SECTION("default port") {
+        AdtSessionOptions options;
+        options.connect_timeout = std::chrono::seconds(1);
+        options.read_timeout = std::chrono::seconds(1);
+        AdtSession default_port("127.0.0.1", 80, false, "", "",
+                                SapClient::Create("001").Value(), options);
+        const auto default_response = default_port.Get("http://127.0.0.1/poll");
+        if (default_response.IsErr()) {
+            CHECK(default_response.Error().message.find("origin") == std::string::npos);
+        }
+    }
+}
+
+TEST_CASE("Expired PEM identity gives renewal guidance and recovers after replacement", "[adt][session][mtls][renewal]") {
+    TestIdentity expired(-60);
+    TestIdentity renewed;
+    httplib::SSLServer server(renewed.cert.c_str(), renewed.key.c_str(), renewed.cert.c_str());
+    REQUIRE(server.is_valid());
+    server.Get("/test", [](const httplib::Request&, httplib::Response& response) {
+        response.set_content("renewed identity", "text/plain");
+    });
+    RunningServer running(server);
+    auto options = CertificateOptions(expired);
+    options.ca_certificate_path = renewed.cert;
+    auto session = Session(running.port, true, options);
+    const auto failure = session->Get("/test");
+    REQUIRE(failure.IsErr());
+    CHECK(failure.Error().category == ErrorCategory::Authentication);
+    CHECK(failure.Error().message.find("expired") != std::string::npos);
+    CHECK(failure.Error().message.find("renew") != std::string::npos);
+    std::filesystem::copy_file(renewed.cert, expired.cert, std::filesystem::copy_options::overwrite_existing);
+    std::filesystem::copy_file(renewed.key, expired.key, std::filesystem::copy_options::overwrite_existing);
+    session->RecoverForNextOperation();
+    const auto recovered = session->Get("/test");
+    REQUIRE(recovered.IsOk());
+    CHECK(recovered.Value().body == "renewed identity");
+}
+
+TEST_CASE("PEM rotation ends the old context before authenticating with the new identity", "[adt][session][mtls][renewal]") {
+    TestIdentity original;
+    TestIdentity replacement(3600, "replacement");
+    TestIdentity server_identity;
+    // Trust both test client identities, which have distinct public keys.
+    const auto trust = server_identity.cert + ".clients";
+    {
+        std::ofstream bundle(trust);
+        std::ifstream first(original.cert);
+        std::ifstream second(replacement.cert);
+        bundle << first.rdbuf() << second.rdbuf();
+    }
+    httplib::SSLServer server(server_identity.cert.c_str(), server_identity.key.c_str(), trust.c_str());
+    REQUIRE(server.is_valid());
+    std::atomic<int> logoffs{0};
+    std::string original_peer;
+    std::string replacement_peer;
+    std::mutex peer_mutex;
+    std::atomic<bool> clean_rotation{false};
+    server.Get("/test", [&](const httplib::Request& request, httplib::Response& response) {
+        const std::unique_ptr<X509, decltype(&X509_free)> peer(SSL_get1_peer_certificate(request.ssl), X509_free);
+        unsigned char digest[EVP_MAX_MD_SIZE]{};
+        unsigned int length = 0;
+        if (!peer || X509_digest(peer.get(), EVP_sha256(), digest, &length) != 1) {
+            response.status = 500;
+            return;
+        }
+        const std::string fingerprint(reinterpret_cast<const char*>(digest), length);
+        const std::lock_guard<std::mutex> lock(peer_mutex);
+        if (original_peer.empty()) original_peer = fingerprint;
+        else {
+            replacement_peer = fingerprint;
+            clean_rotation = request.get_header_value("Cookie").find("old-context") == std::string::npos && logoffs == 1;
+        }
+        response.set_header("Set-Cookie", "SAP_SESSIONID_TEST_001=old-context; Path=/; Secure");
+        response.set_content("ok", "text/plain");
+    });
+    server.Get("/sap/public/bc/icf/logoff", [&](const httplib::Request&, httplib::Response&) { ++logoffs; });
+    RunningServer running(server);
+    auto options = CertificateOptions(original);
+    options.ca_certificate_path = server_identity.cert;
+    auto session = Session(running.port, true, options);
+    REQUIRE(session->Get("/test").IsOk());
+    std::filesystem::copy_file(replacement.cert, original.cert, std::filesystem::copy_options::overwrite_existing);
+    std::filesystem::copy_file(replacement.key, original.key, std::filesystem::copy_options::overwrite_existing);
+    session->RecoverForNextOperation();
+    REQUIRE(session->Get("/test").IsOk());
+    const std::lock_guard<std::mutex> lock(peer_mutex);
+    CHECK_FALSE(replacement_peer.empty());
+    CHECK(replacement_peer != original_peer);
+    CHECK(clean_rotation);
+}
+
+#ifndef _WIN32
+TEST_CASE("Failed save of a loaded session takes back logoff ownership", "[adt][session][atomic-persistence]") {
+    TestIdentity files;
+    const auto path = files.cert + ".session";
+    httplib::Server server;
+    std::atomic<int> logoffs{0};
+    server.Get("/test", [](const httplib::Request&, httplib::Response& response) {
+        response.set_header("Set-Cookie", "SAP_SESSIONID_TEST_001=owned; Path=/");
+    });
+    server.Get("/sap/public/bc/icf/logoff", [&](const httplib::Request&, httplib::Response&) { ++logoffs; });
+    RunningServer running(server);
+    {
+        auto session = Session(running.port, false, {});
+        REQUIRE(session->Get("/test").IsOk());
+        REQUIRE(session->SaveSession(path).IsOk());
+    }
+    CHECK(logoffs == 0);
+    std::string destination;
+    SECTION("device destination") {
+        if (!std::filesystem::exists("/dev/full")) SKIP("No /dev/full fixture");
+        destination = "/dev/full";
+    }
+    SECTION("symlink destination") {
+        destination = path + ".link";
+        std::filesystem::create_symlink(path, destination);
+    }
+    std::ifstream before_file(path);
+    const std::string before((std::istreambuf_iterator<char>(before_file)), std::istreambuf_iterator<char>());
+    before_file.close();
+    {
+        auto session = Session(running.port, false, {});
+        REQUIRE(session->LoadSession(path).IsOk());
+        REQUIRE(session->Get("/test").IsOk());
+        CHECK(session->SaveSession(destination).IsErr());
+    }
+    CHECK(logoffs == 1);
+    std::ifstream after_file(path);
+    const std::string after((std::istreambuf_iterator<char>(after_file)), std::istreambuf_iterator<char>());
+    CHECK(after == before);
+    if (destination != "/dev/full") CHECK(std::filesystem::is_symlink(destination));
+}
+
+TEST_CASE("Session persistence replaces the file atomically instead of truncating it", "[adt][session][atomic-persistence]") {
+    TestIdentity files;
+    const auto path = files.cert + ".session";
+    auto session = Session(1, false, {});
+    REQUIRE(session->SaveSession(path).IsOk());
+    std::ifstream previous(path);
+    const std::string before((std::istreambuf_iterator<char>(previous)), std::istreambuf_iterator<char>());
+    previous.clear();
+    previous.seekg(0);
+    session->SetStateful(true);
+    REQUIRE(session->SaveSession(path).IsOk());
+    const std::string old_contents((std::istreambuf_iterator<char>(previous)), std::istreambuf_iterator<char>());
+    CHECK(old_contents == before);
+    std::ifstream current(path);
+    const std::string new_contents((std::istreambuf_iterator<char>(current)), std::istreambuf_iterator<char>());
+    CHECK(new_contents != before);
+    CHECK(std::filesystem::status(path).permissions() == (std::filesystem::perms::owner_read | std::filesystem::perms::owner_write));
+}
+
+TEST_CASE("Partial session writes preserve the old file and remove the temporary file", "[adt][session][atomic-persistence]") {
+    TestIdentity files;
+    const auto path = files.cert + ".session";
+    auto session = Session(1, false, {});
+    REQUIRE(session->SaveSession(path).IsOk());
+    std::ifstream previous(path);
+    const std::string before((std::istreambuf_iterator<char>(previous)), std::istreambuf_iterator<char>());
+    previous.close();
+    const auto directory = std::filesystem::path(path).parent_path();
+    const auto file_count = std::distance(std::filesystem::directory_iterator(directory), std::filesystem::directory_iterator{});
+    const auto child = fork();
+    REQUIRE(child >= 0);
+    if (child == 0) {
+        // Limit only this disposable child. No global process state or device
+        // is changed in the test runner; the old file is already larger than 32.
+        struct rlimit limit {};
+        if (getrlimit(RLIMIT_FSIZE, &limit) != 0) _exit(2);
+        limit.rlim_cur = 32;
+        if (setrlimit(RLIMIT_FSIZE, &limit) != 0) _exit(3);
+        if (std::signal(SIGXFSZ, SIG_IGN) == SIG_ERR) _exit(4);
+        const auto saved = session->SaveSession(path);
+        _exit(saved.IsErr() ? 0 : 5);
+    }
+    int status = 0;
+    pid_t waited;
+    do { waited = waitpid(child, &status, 0); } while (waited < 0 && errno == EINTR);
+    REQUIRE(waited == child);
+    REQUIRE(WIFEXITED(status));
+    CHECK(WEXITSTATUS(status) == 0);
+    std::ifstream current(path);
+    const std::string after((std::istreambuf_iterator<char>(current)), std::istreambuf_iterator<char>());
+    CHECK(after == before);
+    CHECK(std::distance(std::filesystem::directory_iterator(directory), std::filesystem::directory_iterator{}) == file_count);
+}
+
+TEST_CASE("Failed session persistence retains destructor logoff ownership", "[adt][session][persistence-write]") {
+    if (!std::filesystem::exists("/dev/full")) {
+        SKIP("This POSIX platform has no /dev/full write-failure fixture");
+    }
+    const auto original_permissions = std::filesystem::status("/dev/full").permissions();
+    httplib::Server server;
+    std::atomic<int> logoffs{0};
+    server.Get("/test", [](const httplib::Request&, httplib::Response& response) {
+        response.set_header("Set-Cookie", "SAP_SESSIONID_TEST_001=owned-context; Path=/");
+    });
+    server.Get("/sap/public/bc/icf/logoff", [&](const httplib::Request&, httplib::Response&) { ++logoffs; });
+    RunningServer running(server);
+    {
+        auto session = Session(running.port, false, AdtSessionOptions{});
+        REQUIRE(session->Get("/test").IsOk());
+        const auto saved = session->SaveSession("/dev/full");
+        CHECK(saved.IsErr());
+    }
+    CHECK(logoffs == 1);
+    CHECK(std::filesystem::status("/dev/full").permissions() == original_permissions);
+}
+#endif

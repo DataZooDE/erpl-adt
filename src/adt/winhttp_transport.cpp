@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <climits>
+#include <cctype>
 #include <limits>
 
 #ifdef _WIN32
@@ -85,6 +86,14 @@ public:
           certificate_(std::move(certificate)), options_(options) {}
 
     bool IsValid() const { return session_.Get() && connection_.Get(); }
+
+    std::string CertificateIdentity() const override {
+        auto identity = options_.windows_certificate_thumbprint.value_or("");
+        std::transform(identity.begin(), identity.end(), identity.begin(),
+                       [](unsigned char value) { return static_cast<char>(std::toupper(value)); });
+        return identity;
+    }
+
 
     Result<TransportResponse, Error> Send(const TransportRequest& request) override {
         using Outcome = Result<TransportResponse, Error>;
@@ -234,9 +243,9 @@ Result<std::unique_ptr<IHttpTransport>, Error> CreateWindowsCertificateTransport
     if (!transport->IsValid()) return Outcome::Err(LastError("WinHttpConnect"));
     return Outcome::Ok(std::move(transport));
 #else
-    (void)host;
-    (void)port;
-    (void)options;
+    static_cast<void>(host);
+    static_cast<void>(port);
+    static_cast<void>(options);
     return Outcome::Err(TransportError("Windows certificate-store authentication is only available on Windows"));
 #endif
 }

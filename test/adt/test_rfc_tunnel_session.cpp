@@ -8,6 +8,8 @@ struct Request { std::string method; std::string path; std::string body; HttpHea
 struct State {
     std::vector<Request> requests;
     int closes = 0;
+    int connections = 0;
+    bool unavailable = false;
     std::string user = "SNC_MAPPED_USER";
     std::optional<std::string> reconnected_user;
 };
@@ -16,6 +18,11 @@ public:
     explicit Client(State& state) : state_(state) {}
     std::deque<Result<HttpResponse, Error>> responses;
     Result<void, Error> EnsureConnected() override {
+        ++state_.connections;
+        if (state_.unavailable) {
+            Error error; error.category = ErrorCategory::Connection; error.message = "offline";
+            return Result<void, Error>::Err(error);
+        }
         if (state_.reconnected_user) {
             state_.user = *state_.reconnected_user;
             state_.reconnected_user.reset();
@@ -207,5 +214,38 @@ TEST_CASE("RFC rejects control characters in resource paths before dispatch", "[
     CHECK(session.Get("/sap/bc/adt/test\r\nInjected: header").IsErr());
     const std::string nul_path("/sap/bc/adt/test\0ignored", 24);
     CHECK(session.Get(nul_path).IsErr());
+    CHECK(state.requests.empty());
+}
+
+TEST_CASE("RFC lazy identity failure prevents mutations and recovers between calls", "[rfc][session][review]") {
+    State state;
+    state.user.clear();
+    state.unavailable = true;
+    RfcTunnelSession session(std::make_unique<Client>(state));
+    CHECK(state.connections == 0);
+    CHECK(session.LogonUserName().empty());
+    state.unavailable = false;
+    state.reconnected_user = "SNC_MAPPED_USER";
+    REQUIRE(session.Put("/sap/bc/adt/test", "mutation", "text/plain").IsErr());
+    CHECK(state.requests.empty());
+    session.RecoverForNextOperation();
+    REQUIRE(session.Put("/sap/bc/adt/test", "mutation", "text/plain").IsOk());
+    CHECK(session.LogonUserName() == "SNC_MAPPED_USER");
+    CHECK(state.requests.size() == 1);
+    state.reconnected_user = "OTHER_USER";
+    REQUIRE(session.Put("/sap/bc/adt/test", "mutation", "text/plain").IsErr());
+    CHECK(state.requests.size() == 1);
+}
+
+TEST_CASE("RFC expected identity is checked on lazy first connect", "[rfc][session][review]") {
+    State state;
+    state.user.clear();
+    state.reconnected_user = "OTHER_USER";
+    RfcTunnelSession session(std::make_unique<Client>(state), std::chrono::seconds{2}, "EXPECTED_USER");
+    CHECK(state.connections == 0);
+    const auto result = session.Post("/sap/bc/adt/test", "mutation", "text/plain");
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().category == ErrorCategory::Authentication);
+    CHECK(result.Error().ExitCode() == 1);
     CHECK(state.requests.empty());
 }

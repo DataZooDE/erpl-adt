@@ -28,7 +28,8 @@ public:
 class RfcTunnelSession final : public IAdtSession {
 public:
     explicit RfcTunnelSession(std::unique_ptr<IRfcTunnelClient> client,
-                             std::chrono::seconds poll_interval = std::chrono::seconds{2});
+                             std::chrono::seconds poll_interval = std::chrono::seconds{2},
+                             std::string expected_user = {});
     ~RfcTunnelSession() override;
     [[nodiscard]] std::string LogonUserName() const override;
     [[nodiscard]] Result<HttpResponse, Error> Get(std::string_view path,
@@ -43,18 +44,22 @@ public:
         const HttpHeaders& headers = {}) override;
     void SetStateful(bool enabled) override;
     [[nodiscard]] bool IsStateful() const override;
-    void RecoverForNextOperation() override;
+    bool RecoverForNextOperation() override;
+    [[nodiscard]] Result<void, Error> SaveSession(const std::string& path) const override;
+    [[nodiscard]] Result<void, Error> LoadSession(const std::string& path) override;
     [[nodiscard]] Result<std::string, Error> FetchCsrfToken() override;
     [[nodiscard]] Result<PollResult, Error> PollUntilComplete(std::string_view location_url,
         std::chrono::seconds timeout) override;
 private:
+    [[nodiscard]] Result<void, Error> EnsureIdentity() const;
     [[nodiscard]] Result<HttpResponse, Error> Request(std::string_view method,
         std::string_view path, std::string_view body, std::string_view content_type,
         const HttpHeaders& headers);
     std::unique_ptr<IRfcTunnelClient> client_;
-    const std::string authenticated_user_;
+    mutable std::string authenticated_user_;
+    const std::string expected_user_;
     std::chrono::seconds poll_interval_;
     bool stateful_ = false;
-    std::optional<Error> terminal_error_;
+    mutable std::optional<Error> terminal_error_;
 };
 } // namespace erpl_adt

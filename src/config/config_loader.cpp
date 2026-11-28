@@ -135,7 +135,7 @@ Result<AppConfig, Error> LoadFromYaml(std::string_view file_path) {
         if (conn["password"]) {
             config.connection.password = conn["password"].as<std::string>();
         }
-        if (conn["client_certificate_thumbprint"]) config.connection.client_certificate_thumbprint = conn["client_certificate_thumbprint"].as<std::string>();
+        if (conn["client_certificate_thumbprint"]) config.connection.client_certificate_thumbprint = NormalizeCertificateThumbprint(conn["client_certificate_thumbprint"].as<std::string>());
         if (conn["snc_library"]) config.connection.snc_library = conn["snc_library"].as<std::string>();
         if (conn["snc_partner"]) config.connection.snc_partner = conn["snc_partner"].as<std::string>();
         if (conn["snc_name"]) config.connection.snc_name = conn["snc_name"].as<std::string>();
@@ -310,7 +310,7 @@ Result<AppConfig, Error> LoadFromCli(int argc, const char* const* argv) {
     if (auto val = program.present("--client-key")) config.connection.client_key = *val;
     if (auto val = program.present("--ca-certificate")) config.connection.ca_certificate = *val;
 
-    if (auto val = program.present("--client-certificate-thumbprint")) config.connection.client_certificate_thumbprint = *val;
+    if (auto val = program.present("--client-certificate-thumbprint")) config.connection.client_certificate_thumbprint = NormalizeCertificateThumbprint(*val);
 
     if (auto val = program.present("--snc-library")) config.connection.snc_library = *val;
 
@@ -479,6 +479,60 @@ Result<AppConfig, Error> ResolvePasswordEnv(AppConfig config) {
 // ---------------------------------------------------------------------------
 // ValidateConfig
 // ---------------------------------------------------------------------------
+std::string NormalizeCertificateThumbprint(std::string_view thumbprint) {
+    std::string result;
+    for (std::size_t i = 0; i < thumbprint.size();) {
+        if (thumbprint[i] == ' ') { ++i; }
+        else if (thumbprint.substr(i, 3) == "\xE2\x80\x8E") { i += 3; }
+        else { result += thumbprint[i++]; }
+    }
+    return result;
+}
+
+Result<bool, Error> ParseConnectionBoolean(std::string_view name, std::string_view value) {
+    try { return Result<bool, Error>::Ok(YAML::Node(std::string(value)).as<bool>()); }
+    catch (const YAML::Exception&) {
+        return Result<bool, Error>::Err(MakeConfigError("Invalid boolean for " + std::string(name) + ": " + std::string(value)));
+    }
+}
+
+Result<void, Error> ValidateAuthentication(const ConnectionConfig& c, bool disable_tls_verify) {
+    const auto auth = c.auth.value_or(AuthenticationMode::Basic);
+    if (auth != AuthenticationMode::Snc && (c.snc_library || c.snc_partner ||
+        c.snc_name || c.snc_qop || c.sysnr)) {
+        return Result<void, Error>::Err(MakeConfigError("SNC settings require --auth snc"));
+    }
+    if (auth == AuthenticationMode::Snc) {
+        if (c.use_https || disable_tls_verify || c.ca_certificate) {
+            return Result<void, Error>::Err(MakeConfigError("HTTPS settings cannot be used with RFC/SNC"));
+        }
+        const auto number = c.sysnr.value_or("00");
+        const auto qop = c.snc_qop.value_or("9");
+        if (number.size() != 2 || number.find_first_not_of("0123456789") != std::string::npos ||
+            !c.snc_library || c.snc_library->empty() || !c.snc_partner || c.snc_partner->empty() ||
+            (qop != "1" && qop != "2" && qop != "3" && qop != "9")) {
+            return Result<void, Error>::Err(MakeConfigError("SNC requires --snc-library, --snc-partner, two-digit --sysnr and --snc-qop 1, 2, 3 or 9"));
+        }
+        if (c.client_certificate || c.client_key || c.client_certificate_thumbprint) {
+            return Result<void, Error>::Err(MakeConfigError("X.509 credentials cannot be used with RFC/SNC"));
+        }
+    }
+    if (auth == AuthenticationMode::X509) {
+        const bool pem = c.client_certificate && !c.client_certificate->empty() && c.client_key && !c.client_key->empty();
+        const bool native = c.client_certificate_thumbprint && !c.client_certificate_thumbprint->empty();
+        if (!c.use_https || pem == native || (native && (c.client_certificate || c.client_key || c.ca_certificate))) {
+            return Result<void, Error>::Err(MakeConfigError("X.509 requires HTTPS and either PEM certificate/key or Windows certificate thumbprint (OS trust)"));
+        }
+        if (native && (c.client_certificate_thumbprint->size() != 40 ||
+            c.client_certificate_thumbprint->find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)) {
+            return Result<void, Error>::Err(MakeConfigError("Windows certificate thumbprint must contain exactly 40 hexadecimal characters"));
+        }
+    } else if (c.client_certificate || c.client_key || c.client_certificate_thumbprint) {
+        return Result<void, Error>::Err(MakeConfigError("Client certificate/key requires --auth x509"));
+    }
+    return Result<void, Error>::Ok();
+}
+
 Result<void, Error> ValidateConfig(const AppConfig& config) {
     if (config.connection.host.empty()) {
         return Result<void, Error>::Err(MakeConfigError("Missing required field: host"));
@@ -495,28 +549,10 @@ Result<void, Error> ValidateConfig(const AppConfig& config) {
     }
     if (auth == AuthenticationMode::Basic && config.connection.password.empty() &&
         !config.connection.password_env.has_value()) {
-        return Result<void, Error>::Err(
-            MakeConfigError("Missing required field: password or password_env"));
+        return Result<void, Error>::Err(MakeConfigError("Missing required field: password or password_env"));
     }
-    const auto& c = config.connection;
-    if (auth == AuthenticationMode::X509) {
-        const bool pem = c.client_certificate && !c.client_certificate->empty() && c.client_key && !c.client_key->empty();
-        const bool native = c.client_certificate_thumbprint && !c.client_certificate_thumbprint->empty();
-        if (!c.use_https || pem == native || (native && (c.client_certificate || c.client_key || c.ca_certificate))) {
-            return Result<void, Error>::Err(MakeConfigError("X.509 requires HTTPS and either PEM certificate/key or Windows certificate thumbprint (OS trust)"));
-        }
-    } else if (c.client_certificate || c.client_key || c.client_certificate_thumbprint) {
-        return Result<void, Error>::Err(MakeConfigError("Client certificate credentials require auth: x509"));
-    }
-    if (auth == AuthenticationMode::Snc) {
-        const auto number = c.sysnr.value_or("00");
-        const auto qop = c.snc_qop.value_or("9");
-        if (number.size() != 2 || number.find_first_not_of("0123456789") != std::string::npos ||
-            !c.snc_library || c.snc_library->empty() || !c.snc_partner || c.snc_partner->empty() ||
-            (qop != "1" && qop != "2" && qop != "3" && qop != "9")) {
-            return Result<void, Error>::Err(MakeConfigError("SNC requires two-digit sysnr, snc_library, snc_partner and snc_qop of 1, 2, 3 or 9"));
-        }
-    }
+    const auto authentication = ValidateAuthentication(config.connection);
+    if (authentication.IsErr()) return authentication;
     if (config.repos.empty()) {
         return Result<void, Error>::Err(
             MakeConfigError("At least one repository must be configured"));

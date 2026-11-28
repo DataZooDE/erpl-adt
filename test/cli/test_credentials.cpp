@@ -318,9 +318,9 @@ TEST_CASE("login: X509 stores references without a password or assumed user", "[
     REQUIRE(input.good());
     const auto saved = nlohmann::json::parse(input);
     CHECK(saved.at("auth") == "x509");
-    CHECK(saved.at("client_certificate") == "client.pem");
-    CHECK(saved.at("client_key") == "client.key");
-    CHECK(saved.at("ca_certificate") == "ca.pem");
+    CHECK(saved.at("client_certificate") == (tmp / "client.pem").string());
+    CHECK(saved.at("client_key") == (tmp / "client.key").string());
+    CHECK(saved.at("ca_certificate") == (tmp / "ca.pem").string());
     CHECK(saved.value("password", "").empty());
     CHECK(saved.value("user", "").empty());
 }
@@ -338,4 +338,47 @@ TEST_CASE("login: SNC stores destination references without password", "[cli][cr
     CHECK(saved.at("sysnr") == "00");
     CHECK(saved.at("snc_partner") == "p:CN=server");
     CHECK_FALSE(saved.contains("password"));
+    CHECK_FALSE(saved.contains("snc_library"));
+}
+
+TEST_CASE("login: explicit insecure choice persists in the saved profile", "[cli][credentials][sso]") {
+    auto tmp = MakeTempDir();
+    TempDirGuard guard(tmp);
+    const char* argv[] = {"erpl-adt", "login", "--host", "sap.example.test",
+        "--https", "--insecure", "--auth", "x509", "--client-certificate", "client.pem",
+        "--client-key", "client.key"};
+    REQUIRE(HandleLogin(static_cast<int>(sizeof(argv) / sizeof(argv[0])), argv) == 0);
+    std::ifstream input(".adt.creds");
+    const auto saved = nlohmann::json::parse(input);
+    CHECK(saved.value("insecure", false));
+}
+
+TEST_CASE("login: Windows certmgr thumbprint formatting is normalized", "[cli][credentials][sso]") {
+    auto tmp = MakeTempDir();
+    TempDirGuard guard(tmp);
+    const char* argv[] = {"erpl-adt", "login", "--host", "sap.example.test",
+        "--https", "--auth", "x509", "--client-certificate-thumbprint",
+        "\xE2\x80\x8E" "11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF 00 11 22 33 44"};
+    REQUIRE(HandleLogin(static_cast<int>(sizeof(argv) / sizeof(argv[0])), argv) == 0);
+    std::ifstream input(".adt.creds");
+    const auto saved = nlohmann::json::parse(input);
+    CHECK(saved.at("client_certificate_thumbprint") == "112233445566778899AABBCCDDEEFF0011223344");
+}
+
+TEST_CASE("login: TLS booleans cannot silently downgrade a saved connection", "[cli][credentials][sso]") {
+    auto tmp = MakeTempDir();
+    TempDirGuard guard(tmp);
+    SECTION("valid alternate spelling") {
+        const char* argv[] = {"erpl-adt", "login", "--host", "sap.example.test",
+            "--user", "DUMMY", "--password", "DUMMY", "--https=True"};
+        REQUIRE(HandleLogin(static_cast<int>(sizeof(argv) / sizeof(argv[0])), argv) == 0);
+        std::ifstream input(".adt.creds");
+        CHECK(nlohmann::json::parse(input).at("use_https") == true);
+    }
+    SECTION("invalid spelling is rejected") {
+        const char* argv[] = {"erpl-adt", "login", "--host", "sap.example.test",
+            "--user", "DUMMY", "--password", "DUMMY", "--https=typo"};
+        CHECK(HandleLogin(static_cast<int>(sizeof(argv) / sizeof(argv[0])), argv) != 0);
+        CHECK_FALSE(fs::exists(".adt.creds"));
+    }
 }

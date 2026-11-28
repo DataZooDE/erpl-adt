@@ -1,4 +1,5 @@
 #include <erpl_adt/config/session_factory.hpp>
+#include <erpl_adt/config/config_loader.hpp>
 #include <erpl_adt/config/authentication.hpp>
 #include <erpl_adt/cli/command_executor.hpp>
 
@@ -166,7 +167,6 @@ constexpr const char* kCredsFile = ".adt.creds";
 struct SavedCredentials {
     std::string client_certificate_thumbprint;
     std::string sysnr;
-    std::string snc_library;
     std::string snc_partner;
     std::string snc_name;
     std::string snc_qop;
@@ -181,6 +181,7 @@ struct SavedCredentials {
     std::string password;
     std::string client;
     bool use_https = false;
+    bool insecure = false;
     std::string language;  // SAP logon language (ISO, e.g. "EN"); empty = default
 };
 
@@ -193,7 +194,6 @@ bool SaveCredentials(const SavedCredentials& creds) {
     j["auth"] = creds.auth;
     if (!creds.client_certificate_thumbprint.empty()) j["client_certificate_thumbprint"] = creds.client_certificate_thumbprint;
     if (!creds.sysnr.empty()) j["sysnr"] = creds.sysnr;
-    if (!creds.snc_library.empty()) j["snc_library"] = creds.snc_library;
     if (!creds.snc_partner.empty()) j["snc_partner"] = creds.snc_partner;
     if (!creds.snc_name.empty()) j["snc_name"] = creds.snc_name;
     if (!creds.snc_qop.empty()) j["snc_qop"] = creds.snc_qop;
@@ -203,6 +203,7 @@ bool SaveCredentials(const SavedCredentials& creds) {
     if (!creds.ca_certificate.empty()) j["ca_certificate"] = creds.ca_certificate;
     j["client"] = creds.client;
     j["use_https"] = creds.use_https;
+    j["insecure"] = creds.insecure;
     if (!creds.language.empty()) {
         j["language"] = creds.language;
     }
@@ -237,7 +238,6 @@ std::optional<SavedCredentials> LoadCredentials() {
         creds.auth = j.value("auth", "basic");
         creds.client_certificate_thumbprint = j.value("client_certificate_thumbprint", "");
         creds.sysnr = j.value("sysnr", "");
-        creds.snc_library = j.value("snc_library", "");
         creds.snc_partner = j.value("snc_partner", "");
         creds.snc_name = j.value("snc_name", "");
         creds.snc_qop = j.value("snc_qop", "");
@@ -251,6 +251,7 @@ std::optional<SavedCredentials> LoadCredentials() {
         creds.password = j.value("password", "");
         creds.client = j.value("client", "001");
         creds.use_https = j.value("use_https", false);
+        creds.insecure = j.value("insecure", false);
         creds.language = j.value("language", "");
         return creds;
     } catch (const nlohmann::json::exception&) {
@@ -385,12 +386,12 @@ Result<std::unique_ptr<IAdtSession>, Error> RequireSession(
     return session;
 }
 
-void MaybeSaveSession(const IAdtSession& session, const CommandArgs& args) {
+Result<void, Error> MaybeSaveSession(const IAdtSession& session, const CommandArgs& args) {
     const auto path = GetFlag(args, "session-file");
     if (!path.empty()) {
-        const auto saved = session.SaveSession(path);
-        if (saved.IsErr()) std::cerr << "Error: " << saved.Error().message << "\n";
+        return session.SaveSession(path);
     }
+    return Result<void, Error>::Ok();
 }
 
 // Delete session file (e.g., after unlock).
@@ -1576,7 +1577,11 @@ int HandleObjectLock(const CommandArgs& args) {
         return result.Error().ExitCode();
     }
 
-    MaybeSaveSession(*session, args);
+    const auto saved_session = MaybeSaveSession(*session, args);
+    if (saved_session.IsErr()) {
+        fmt.PrintError(saved_session.Error());
+        return saved_session.Error().ExitCode();
+    }
 
     const auto& lock = result.Value();
     if (fmt.IsJsonMode()) {
@@ -2062,7 +2067,14 @@ int HandleSourceWrite(const CommandArgs& args) {
             PrintTableAnnotationHintIfNeeded(result.Error(), source_uri, std::cerr);
             return result.Error().ExitCode();
         }
-        MaybeSaveSession(*session, args);
+        const auto saved_session = MaybeSaveSession(*session, args);
+        if (saved_session.IsErr()) {
+            auto error = saved_session.Error();
+            error.message = "Source was already written, but saving the session failed: " + error.message;
+            error.hint = "Read back the source before retrying; session cleanup may have released the lock.";
+            fmt.PrintError(error);
+            return error.ExitCode();
+        }
 
         // Try to derive object URI from source URI for activation.
         if (auto obj = DeriveObjectUriFromSourceUri(source_uri)) {
@@ -4083,7 +4095,11 @@ int HandleBwLock(const CommandArgs& args) {
         return result.Error().ExitCode();
     }
 
-    MaybeSaveSession(*session, args);
+    const auto saved_session = MaybeSaveSession(*session, args);
+    if (saved_session.IsErr()) {
+        fmt.PrintError(saved_session.Error());
+        return saved_session.Error().ExitCode();
+    }
 
     const auto& lock = result.Value();
     if (fmt.IsJsonMode()) {
@@ -10124,7 +10140,8 @@ int HandleLogin(int argc, const char* const* argv) {
 
     // Check if any login-specific flags were provided.
     const bool has_login_flags = std::any_of(flags.begin(), flags.end(), [](const auto& entry) {
-        return entry.first != "json" && entry.first != "verbose" && entry.first != "quiet";
+        return entry.first != "json" && entry.first != "verbose" &&
+               entry.first != "quiet" && entry.first != "no-color";
     });
 
     if (!has_login_flags && IsStdinTty()) {
@@ -10171,7 +10188,14 @@ int HandleLogin(int argc, const char* const* argv) {
     auto password = get("password");
     auto client = get("client", "001");
     auto port_str = get("port", "50000");
-    auto use_https = get("https") == "true";
+    const auto https = ParseConnectionBoolean("https", get("https", "false"));
+    const auto insecure = ParseConnectionBoolean("insecure", get("insecure", "false"));
+    if (https.IsErr() || insecure.IsErr()) {
+        const auto& error = https.IsErr() ? https.Error() : insecure.Error();
+        std::cerr << "Error: " << error.message << "\n";
+        return error.ExitCode();
+    }
+    const bool use_https = https.Value();
 
     const auto auth = ParseAuthenticationMode(get("auth", "basic"));
     if (auth.IsErr()) {
@@ -10179,37 +10203,29 @@ int HandleLogin(int argc, const char* const* argv) {
         return 99;
     }
     const bool basic = auth.Value() == AuthenticationMode::Basic;
-    const bool x509 = auth.Value() == AuthenticationMode::X509;
-    const bool pem = !get("client-certificate").empty() && !get("client-key").empty();
-    const bool native = !get("client-certificate-thumbprint").empty();
-    if (x509 && (!use_https || pem == native ||
-        (native && (!get("client-certificate").empty() || !get("client-key").empty() || !get("ca-certificate").empty())))) {
-        std::cerr << "Error: X.509 requires HTTPS and PEM certificate/key or Windows certificate thumbprint (OS trust)\n";
-        return 99;
+    ConnectionConfig authentication;
+    authentication.auth = auth.Value();
+    authentication.use_https = use_https;
+    auto optional_flag = [&](const std::string& name) -> std::optional<std::string> {
+        const auto value = get(name);
+        return value.empty() ? std::nullopt : std::optional<std::string>(value);
+    };
+    authentication.client_certificate = optional_flag("client-certificate");
+    authentication.client_key = optional_flag("client-key");
+    authentication.ca_certificate = optional_flag("ca-certificate");
+    authentication.client_certificate_thumbprint = optional_flag("client-certificate-thumbprint");
+    if (authentication.client_certificate_thumbprint) {
+        authentication.client_certificate_thumbprint = NormalizeCertificateThumbprint(*authentication.client_certificate_thumbprint);
     }
-    if (!x509 && (!get("client-certificate").empty() || !get("client-key").empty() || native)) {
-        std::cerr << "Error: Client certificate credentials require --auth x509\n";
-        return 99;
-    }
-    if (auth.Value() != AuthenticationMode::Snc &&
-        (!get("sysnr").empty() || !get("snc-library").empty() || !get("snc-partner").empty() ||
-         !get("snc-name").empty() || !get("snc-qop").empty())) {
-        std::cerr << "Error: SNC settings require --auth snc\n";
-        return 99;
-    }
-    if (auth.Value() == AuthenticationMode::Snc) {
-        if (use_https || !get("ca-certificate").empty() || flags.count("insecure")) {
-            std::cerr << "Error: HTTPS settings cannot be used with RFC/SNC\n";
-            return 99;
-        }
-        const auto number = get("sysnr", "00");
-        const auto qop = get("snc-qop", "9");
-        if (number.size() != 2 || number.find_first_not_of("0123456789") != std::string::npos ||
-            get("snc-library").empty() || get("snc-partner").empty() ||
-            (qop != "1" && qop != "2" && qop != "3" && qop != "9")) {
-            std::cerr << "Error: SNC requires two-digit --sysnr, --snc-library, --snc-partner and --snc-qop 1, 2, 3 or 9\n";
-            return 99;
-        }
+    authentication.sysnr = optional_flag("sysnr");
+    authentication.snc_library = optional_flag("snc-library");
+    authentication.snc_partner = optional_flag("snc-partner");
+    authentication.snc_name = optional_flag("snc-name");
+    authentication.snc_qop = optional_flag("snc-qop");
+    const auto valid_authentication = ValidateAuthentication(authentication, insecure.Value());
+    if (valid_authentication.IsErr()) {
+        std::cerr << "Error: " << valid_authentication.Error().message << "\n";
+        return valid_authentication.Error().ExitCode();
     }
     if (host.empty()) {
         std::cerr << "Error: --host is required for login\n";
@@ -10259,18 +10275,37 @@ int HandleLogin(int argc, const char* const* argv) {
     creds.user = user;
     creds.password = basic ? password : "";
     creds.auth = std::string(AuthenticationModeName(auth.Value()));
-    creds.client_certificate = get("client-certificate");
-    creds.client_key = get("client-key");
-    creds.ca_certificate = get("ca-certificate");
-    creds.client_certificate_thumbprint = get("client-certificate-thumbprint");
+    // References remain valid if the saved profile is used from another directory.
+    auto absolute_reference = [&](const std::string& name) -> Result<std::string, Error> {
+        const auto value = get(name);
+        if (value.empty()) return Result<std::string, Error>::Ok("");
+        std::error_code error;
+        const auto path = std::filesystem::absolute(value, error);
+        if (error) return Result<std::string, Error>::Err(
+            MakeValidationError("Cannot resolve --" + name + ": " + error.message()));
+        return Result<std::string, Error>::Ok(path.lexically_normal().string());
+    };
+    const auto certificate_path = absolute_reference("client-certificate");
+    const auto key_path = absolute_reference("client-key");
+    const auto ca_path = absolute_reference("ca-certificate");
+    for (const auto* path : {&certificate_path, &key_path, &ca_path}) {
+        if (path->IsErr()) {
+            std::cerr << "Error: " << path->Error().message << "\n";
+            return path->Error().ExitCode();
+        }
+    }
+    creds.client_certificate = certificate_path.Value();
+    creds.client_key = key_path.Value();
+    creds.ca_certificate = ca_path.Value();
+    creds.client_certificate_thumbprint = authentication.client_certificate_thumbprint.value_or("");
     creds.sysnr = get("sysnr");
-    creds.snc_library = get("snc-library");
     creds.snc_partner = get("snc-partner");
     creds.snc_name = get("snc-name");
     creds.snc_qop = get("snc-qop");
 
     creds.client = std::move(client_result).Value().Value();
     creds.use_https = use_https;
+    creds.insecure = insecure.Value();
     creds.language = language;
 
     if (!SaveCredentials(creds)) {

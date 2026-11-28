@@ -1,4 +1,5 @@
 #include <erpl_adt/config/session_factory.hpp>
+#include <erpl_adt/config/config_loader.hpp>
 #include <erpl_adt/core/connection_env.hpp>
 #include <erpl_adt/adt/rfc_tunnel_session.hpp>
 
@@ -32,9 +33,11 @@ class IdentifiedSession final : public IAdtSession {
 public:
     IdentifiedSession(std::unique_ptr<IAdtSession> session, std::string client, std::string expected_user)
         : session_(std::move(session)), client_(std::move(client)), expected_user_(std::move(expected_user)) {}
-    Result<void, Error> Identify() {
+    Result<void, Error> Identify() const {
+        RecoverPending();
+        if (identity_error_) return Result<void, Error>::Err(*identity_error_);
+        if (identified_) return Result<void, Error>::Ok();
         user_.clear();
-        identity_error_.reset();
         auto response = session_->Get("/sap/bc/adt/core/http/systeminformation", {{"Accept", "application/vnd.sap.adt.core.http.systeminformation.v1+json"}});
         if (response.IsErr()) return Fail(response.Error());
         if (response.Value().status_code != 200) {
@@ -45,86 +48,141 @@ public:
             const auto info = nlohmann::json::parse(response.Value().body);
             const auto user = info.at("userName").get<std::string>();
             const auto client = info.at("client").get<std::string>();
-            if (user.empty() || client != client_) return Fail(Invalid("SSO identity is empty or SAP authenticated a different client"));
+            if (user.empty() || client != client_) return Fail(AuthenticationError("SSO identity is empty or SAP authenticated a different client"));
             auto upper = [](std::string value) {
                 for (auto& c : value) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
                 return value;
             };
             if (!expected_user_.empty() && upper(user) != upper(expected_user_)) {
-                return Fail(Invalid("SSO authenticated a different SAP user than --user"));
+                return Fail(AuthenticationError("SSO authenticated a different SAP user than the configured expected user"));
             }
+            if (bound_user_ && upper(user) != upper(*bound_user_)) {
+                return Fail(AuthenticationError("SSO authenticated identity changed from the first verified user; create a new session"));
+            }
+            if (!bound_user_) bound_user_ = user;
             user_ = user;
+            identified_ = true;
         } catch (const nlohmann::json::exception&) {
             return Fail(Invalid("Cannot determine SSO identity: SAP systeminformation must return userName and client"));
         }
         return Result<void, Error>::Ok();
     }
-    std::string LogonUserName() const override { return user_; }
+    std::string LogonUserName() const override {
+        const auto identified = Identify();
+        return identified.IsOk() ? user_ : std::string{};
+    }
     Result<HttpResponse, Error> Get(std::string_view path, const HttpHeaders& headers) override {
-        if (identity_error_) return Result<HttpResponse, Error>::Err(*identity_error_);
-        return session_->Get(path, headers);
+        const auto identified = Identify();
+        if (identified.IsErr()) return Result<HttpResponse, Error>::Err(identified.Error());
+        auto response = session_->Get(path, headers);
+        if (path.substr(0, path.find('?')) == "/sap/public/bc/icf/logoff") identified_ = false;
+        return response;
     }
     Result<HttpResponse, Error> Post(std::string_view path, std::string_view body,
         std::string_view content_type, const HttpHeaders& headers) override {
-        if (identity_error_) return Result<HttpResponse, Error>::Err(*identity_error_);
+        const auto identified = Identify();
+        if (identified.IsErr()) return Result<HttpResponse, Error>::Err(identified.Error());
         return session_->Post(path, body, content_type, headers);
     }
     Result<HttpResponse, Error> Put(std::string_view path, std::string_view body,
         std::string_view content_type, const HttpHeaders& headers) override {
-        if (identity_error_) return Result<HttpResponse, Error>::Err(*identity_error_);
+        const auto identified = Identify();
+        if (identified.IsErr()) return Result<HttpResponse, Error>::Err(identified.Error());
         return session_->Put(path, body, content_type, headers);
     }
     Result<HttpResponse, Error> Delete(std::string_view path, const HttpHeaders& headers) override {
-        if (identity_error_) return Result<HttpResponse, Error>::Err(*identity_error_);
+        const auto identified = Identify();
+        if (identified.IsErr()) return Result<HttpResponse, Error>::Err(identified.Error());
         return session_->Delete(path, headers);
     }
-    void SetStateful(bool value) override { session_->SetStateful(value); }
+    void SetStateful(bool value) override {
+        // Recovery may clear stateful mode; finish it before applying the new
+        // workflow's requested state. Identity failures still block its verbs.
+        if (value) RecoverPending();
+        const bool leaving = !value && session_->IsStateful();
+        session_->SetStateful(value);
+        // Leaving stateful mode can log off the server-side security session.
+        // Its next logon may map the certificate to a different SAP identity.
+        if (leaving) identified_ = false;
+    }
     bool IsStateful() const override { return session_->IsStateful(); }
     Result<std::string, Error> FetchCsrfToken() override {
-        if (identity_error_) return Result<std::string, Error>::Err(*identity_error_);
+        const auto identified = Identify();
+        if (identified.IsErr()) return Result<std::string, Error>::Err(identified.Error());
         return session_->FetchCsrfToken();
     }
     Result<PollResult, Error> PollUntilComplete(std::string_view path, std::chrono::seconds timeout) override {
-        if (identity_error_) return Result<PollResult, Error>::Err(*identity_error_);
+        const auto identified = Identify();
+        if (identified.IsErr()) return Result<PollResult, Error>::Err(identified.Error());
         return session_->PollUntilComplete(path, timeout);
     }
     Result<void, Error> SaveSession(const std::string& path) const override { return session_->SaveSession(path); }
     Result<void, Error> LoadSession(const std::string& path) override {
         auto loaded = session_->LoadSession(path);
         if (loaded.IsErr()) return loaded;
-        return Identify();
+        identified_ = false;
+        identity_error_.reset();
+        return Result<void, Error>::Ok();
     }
-    void RecoverForNextOperation() override {
-        session_->RecoverForNextOperation();
-        const auto identified = Identify();
-        (void)identified; // Failure is retained and returned by the next operation.
+    bool RecoverForNextOperation() override {
+        // Defer even recovery I/O until a SAP operation actually needs it.
+        // Healthy sessions retain their cached identity across tool calls.
+        recovery_pending_ = true;
+        return false;
     }
 private:
-    Result<void, Error> Fail(Error error) {
+    void RecoverPending() const {
+        if (recovery_pending_) {
+            const bool invalidated = session_->RecoverForNextOperation();
+            if (invalidated || identity_error_) {
+                identified_ = false;
+                identity_error_.reset();
+            }
+            recovery_pending_ = false;
+        }
+    }
+    static Error AuthenticationError(const std::string& message) {
+        auto error = Invalid(message);
+        error.category = ErrorCategory::Authentication;
+        return error;
+    }
+    Result<void, Error> Fail(Error error) const {
+        if (error.category == ErrorCategory::Authentication) {
+            if (error.http_status == 401) {
+                error.message = "X.509 authentication failed: SAP rejected the client certificate or its user mapping";
+            }
+            error.hint = "Verify the client certificate mapping (CERTRULE/USREXTID), ICM certificate acceptance, "
+                         "the SAP client and the configured expected user.";
+        }
         identity_error_ = std::move(error);
         return Result<void, Error>::Err(*identity_error_);
     }
     std::unique_ptr<IAdtSession> session_;
     std::string client_;
     std::string expected_user_;
-    std::string user_;
-    std::optional<Error> identity_error_;
+    mutable std::string user_;
+    mutable std::optional<std::string> bound_user_;
+    mutable bool identified_ = false;
+    mutable bool recovery_pending_ = false;
+    mutable std::optional<Error> identity_error_;
 };
 }
 
 Result<SessionConfiguration, Error> ResolveSessionConfiguration(
     const std::map<std::string, std::string>& flags, const std::string& credentials_path) {
     nlohmann::json saved = nlohmann::json::object();
-    std::ifstream file(credentials_path);
-    if (file) {
+    const auto config_file = flags.find("config");
+    const bool explicit_config = config_file != flags.end();
+    std::ifstream file;
+    if (!explicit_config) file.open(credentials_path);
+    if (file.is_open()) {
         try { saved = nlohmann::json::parse(file); }
         catch (const nlohmann::json::exception&) {
             return Result<SessionConfiguration, Error>::Err(Invalid("Cannot read saved connection profile: " + credentials_path));
         }
     }
     if (!saved.is_object()) return Result<SessionConfiguration, Error>::Err(Invalid("Saved connection profile must be an object"));
-    const auto config_file = flags.find("config");
-    if (config_file != flags.end()) {
+    if (explicit_config) {
         try {
             const auto yaml = YAML::LoadFile(config_file->second);
             const auto connection = yaml["connection"];
@@ -135,7 +193,11 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
                 for (const auto& item : connection) {
                     auto name = item.first.as<std::string>();
                     if (name == "https") name = "use_https";
-                    saved[name] = item.second.as<std::string>();
+                    if (name == "use_https" || name == "insecure") {
+                        saved[name] = item.second.as<bool>();
+                    } else {
+                        saved[name] = item.second.as<std::string>();
+                    }
                 }
             }
             if (yaml["timeout"]) saved["timeout"] = yaml["timeout"].as<std::string>();
@@ -162,15 +224,63 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
     const auto mode = ParseAuthenticationMode(resolve("auth", "AUTH", "auth", "basic"));
     if (mode.IsErr()) return Result<SessionConfiguration, Error>::Err(mode.Error());
     connection.auth = mode.Value();
+    // An explicit auth change keeps the destination, not credentials of the old
+    // implicit profile. Flags, environment and explicitly selected YAML remain
+    // deliberate inputs and are still validated for conflicting settings.
+    if (!explicit_config) {
+        const auto previous = saved.find("auth");
+        const auto previous_mode = previous != saved.end() && previous->is_string()
+            ? previous->get<std::string>() : "basic";
+        if (previous_mode != AuthenticationModeName(mode.Value())) {
+            for (const auto* key : {"user", "password", "password_env", "client_certificate",
+                    "client_key", "client_certificate_thumbprint", "snc_library",
+                    "snc_partner", "snc_name", "snc_qop", "sysnr"}) saved.erase(key);
+            if (mode.Value() == AuthenticationMode::Snc) {
+                for (const auto* key : {"use_https", "insecure", "ca_certificate"}) saved.erase(key);
+            }
+        }
+        // A project-local profile is not authorization to execute a native
+        // library. Only an explicit flag, environment or selected config is.
+        saved.erase("snc_library");
+    }
     if (mode.Value() == AuthenticationMode::Snc && flags.count("session-file")) {
         return Result<SessionConfiguration, Error>::Err(Invalid("RFC/SNC does not support --session-file; keep lock/write/unlock in one MCP process"));
+    }
+    // An explicit X.509 selector replaces only the implicit profile's other
+    // credential family. Explicit flags, environment and selected YAML still
+    // participate in validation, so conflicting deliberate inputs fail closed.
+    if (!explicit_config && mode.Value() == AuthenticationMode::X509) {
+        const auto selected = [&](const std::string& flag, const std::string& environment) {
+            const auto found = flags.find(flag);
+            return found != flags.end() ? !found->second.empty()
+                                        : ConnectionEnvValue(environment).has_value();
+        };
+        if (selected("client-certificate-thumbprint", "CLIENT_CERTIFICATE_THUMBPRINT")) {
+            saved.erase("client_certificate");
+            saved.erase("client_key");
+        }
+        if (selected("client-certificate", "CLIENT_CERTIFICATE") || selected("client-key", "CLIENT_KEY")) {
+            saved.erase("client_certificate_thumbprint");
+        }
+        // Native certificates use OS trust, not a previous profile's PEM CA.
+        if (!resolve("client-certificate-thumbprint", "CLIENT_CERTIFICATE_THUMBPRINT",
+                     "client_certificate_thumbprint").empty()) {
+            saved.erase("ca_certificate");
+        }
     }
     const bool basic = mode.Value() == AuthenticationMode::Basic;
     connection.host = resolve("host", "HOST", "host", "localhost");
     const auto port = Integer(resolve("port", "PORT", "port", "50000"), 65535, "--port");
     if (port.IsErr()) return Result<SessionConfiguration, Error>::Err(port.Error());
     connection.port = static_cast<uint16_t>(port.Value());
-    connection.use_https = resolve("https", "HTTPS", "use_https", "false") == "true";
+    auto boolean = [&](const std::string& flag, const std::string& environment,
+                       const std::string& key) -> Result<bool, Error> {
+        const auto value = resolve(flag, environment, key, "false");
+        return ParseConnectionBoolean(key, value);
+    };
+    const auto https = boolean("https", "HTTPS", "use_https");
+    if (https.IsErr()) return Result<SessionConfiguration, Error>::Err(https.Error());
+    connection.use_https = https.Value();
     connection.user = resolve("user", "USER", "user", basic ? "DEVELOPER" : "");
     const auto client = SapClient::Create(resolve("client", "CLIENT", "client", "001"));
     if (client.IsErr()) return Result<SessionConfiguration, Error>::Err(Invalid("Invalid --client: " + client.Error()));
@@ -186,7 +296,9 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
                                  std::numeric_limits<int>::max(), "--timeout");
     if (timeout.IsErr()) return Result<SessionConfiguration, Error>::Err(timeout.Error());
     result.options.read_timeout = std::chrono::seconds(timeout.Value());
-    result.options.disable_tls_verify = resolve("insecure", "", "insecure", "false") == "true";
+    const auto insecure = boolean("insecure", "", "insecure");
+    if (insecure.IsErr()) return Result<SessionConfiguration, Error>::Err(insecure.Error());
+    result.options.disable_tls_verify = insecure.Value();
     if (basic) {
         const auto password_flag = flags.find("password");
         if (password_flag != flags.end()) connection.password = password_flag->second;
@@ -207,9 +319,14 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
     if (!key.empty()) connection.client_key = std::move(key);
     if (!ca.empty()) connection.ca_certificate = std::move(ca);
     const auto client_certificate_thumbprint = resolve("client-certificate-thumbprint", "CLIENT_CERTIFICATE_THUMBPRINT", "client_certificate_thumbprint");
-    if (!client_certificate_thumbprint.empty()) connection.client_certificate_thumbprint = client_certificate_thumbprint;
+    if (!client_certificate_thumbprint.empty()) connection.client_certificate_thumbprint = NormalizeCertificateThumbprint(client_certificate_thumbprint);
     const auto snc_library = resolve("snc-library", "SNC_LIBRARY", "snc_library");
     if (!snc_library.empty()) connection.snc_library = snc_library;
+    else if (mode.Value() == AuthenticationMode::Snc) {
+        return Result<SessionConfiguration, Error>::Err(Invalid(
+            "SNC requires an explicitly trusted library: use --snc-library, ERPL_ADT_SNC_LIBRARY, "
+            "SAP_SNC_LIBRARY or snc_library in an explicit --config file; .adt.creds cannot authorize native code"));
+    }
     const auto snc_partner = resolve("snc-partner", "SNC_PARTNER", "snc_partner");
     if (!snc_partner.empty()) connection.snc_partner = snc_partner;
     const auto snc_name = resolve("snc-name", "SNC_NAME", "snc_name");
@@ -228,25 +345,11 @@ Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(const SessionConfig
     if (connection.host.empty() || connection.port == 0 || !connection.client) {
         return Result<std::unique_ptr<IAdtSession>, Error>::Err(Invalid("Connection requires host, port and SAP client"));
     }
-    if (mode != AuthenticationMode::Snc && (connection.snc_library || connection.snc_partner ||
-        connection.snc_name || connection.snc_qop || connection.sysnr)) {
-        return Result<std::unique_ptr<IAdtSession>, Error>::Err(Invalid("SNC settings require --auth snc"));
-    }
+    const auto validated = ValidateAuthentication(connection, configuration.options.disable_tls_verify);
+    if (validated.IsErr()) return Result<std::unique_ptr<IAdtSession>, Error>::Err(validated.Error());
     if (mode == AuthenticationMode::Snc) {
-        if (connection.use_https || configuration.options.disable_tls_verify || connection.ca_certificate) {
-            return Result<std::unique_ptr<IAdtSession>, Error>::Err(Invalid("HTTPS settings cannot be used with RFC/SNC"));
-        }
         const auto number = connection.sysnr.value_or("00");
         const auto qop = connection.snc_qop.value_or("9");
-        if (number.size() != 2 || number.find_first_not_of("0123456789") != std::string::npos ||
-            !connection.snc_library || connection.snc_library->empty() ||
-            !connection.snc_partner || connection.snc_partner->empty() ||
-            (qop != "1" && qop != "2" && qop != "3" && qop != "9")) {
-            return Result<std::unique_ptr<IAdtSession>, Error>::Err(Invalid("SNC requires --snc-library, --snc-partner, two-digit --sysnr and --snc-qop 1, 2, 3 or 9"));
-        }
-        if (connection.client_certificate || connection.client_key || connection.client_certificate_thumbprint) {
-            return Result<std::unique_ptr<IAdtSession>, Error>::Err(Invalid("X.509 credentials cannot be used with RFC/SNC"));
-        }
         std::map<std::string, std::string> parameters{
             {"ashost", connection.host}, {"sysnr", number}, {"client", connection.client->Value()},
             {"lang", connection.language ? connection.language->Value() : "EN"},
@@ -257,40 +360,23 @@ Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(const SessionConfig
             {"erpl_io_timeout", std::to_string(configuration.options.read_timeout.count())}};
         auto client = CreateRfcTunnelClient(parameters);
         if (client.IsErr()) return Result<std::unique_ptr<IAdtSession>, Error>::Err(client.Error());
-        if (!connection.user.empty()) {
-            auto actual = client.Value()->AuthenticatedUser();
-            auto expected = connection.user;
-            for (auto& c : actual) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-            for (auto& c : expected) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-            if (actual != expected) return Result<std::unique_ptr<IAdtSession>, Error>::Err(Invalid("SNC authenticated a different SAP user than --user"));
-        }
-        std::unique_ptr<IAdtSession> session = std::make_unique<RfcTunnelSession>(std::move(client).Value(), configuration.options.poll_interval);
+        std::unique_ptr<IAdtSession> session = std::make_unique<RfcTunnelSession>(
+            std::move(client).Value(), configuration.options.poll_interval, connection.user);
         return Result<std::unique_ptr<IAdtSession>, Error>::Ok(std::move(session));
     }
     auto options = configuration.options;
     options.language = connection.language;
     options.ca_certificate_path = connection.ca_certificate;
     if (mode == AuthenticationMode::X509) {
-        const bool pem = connection.client_certificate && !connection.client_certificate->empty() &&
-                         connection.client_key && !connection.client_key->empty();
-        const bool native = connection.client_certificate_thumbprint && !connection.client_certificate_thumbprint->empty();
-        if (!connection.use_https || pem == native ||
-            (native && (connection.client_certificate || connection.client_key || connection.ca_certificate))) {
-            return Result<std::unique_ptr<IAdtSession>, Error>::Err(Invalid("X.509 requires HTTPS and either PEM certificate/key or Windows certificate thumbprint (OS trust)"));
-        }
         options.client_certificate_path = connection.client_certificate;
         options.client_key_path = connection.client_key;
         options.windows_certificate_thumbprint = connection.client_certificate_thumbprint;
-    } else if (connection.client_certificate || connection.client_key || connection.client_certificate_thumbprint) {
-        return Result<std::unique_ptr<IAdtSession>, Error>::Err(Invalid("Client certificate/key requires --auth x509"));
     }
     std::unique_ptr<IAdtSession> session = std::make_unique<AdtSession>(connection.host, connection.port,
         connection.use_https, mode == AuthenticationMode::Basic ? connection.user : "",
         mode == AuthenticationMode::Basic ? connection.password : "", *connection.client, options);
     if (mode == AuthenticationMode::X509) {
         auto identified = std::make_unique<IdentifiedSession>(std::move(session), connection.client->Value(), connection.user);
-        const auto identity = identified->Identify();
-        if (identity.IsErr()) return Result<std::unique_ptr<IAdtSession>, Error>::Err(identity.Error());
         session = std::move(identified);
     }
     return Result<std::unique_ptr<IAdtSession>, Error>::Ok(std::move(session));

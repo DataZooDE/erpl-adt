@@ -26,6 +26,41 @@ Compilation failures, invalid test fixtures and unavailable infrastructure were
 not counted as behavioral red evidence. Tests were corrected and rerun where
 initial fixtures did not reach the intended behavior.
 
+## Follow-up review regressions
+
+The external review findings are covered by additional red/green cases:
+
+| Failure reproduced before the fix | Regression coverage |
+|---|---|
+| `https: True` selected plaintext HTTP with Basic credentials | Real CLI TLS ClientHello matrix; invalid booleans reject before connecting; login uses the same typed parser |
+| Saved credentials prevented explicit authentication-mode changes | Mode-switch matrix, explicit YAML replaces saved settings, incompatible explicit flags still reject |
+| Implicit project profile could select an SNC native library | Library selection requires an explicit flag, environment setting or selected YAML profile |
+| X.509 session-file reuse created an orphan logon | Real CLI lock plus repeated saved-session discovery counts issued and closed logons |
+| SSO MCP could not initialize before SAP was available | Real MCP initialization, failed SAP call, offline local catalog call, backend recovery and healthy identity reuse |
+| PEM replacement left the process using the old certificate | Real TLS peer fingerprints; old-context logoff precedes replacement; old cookies are not forwarded |
+| Default-port/case variants of the same origin were rejected | Equivalent origins accepted; userinfo, foreign origins and downgrades remain rejected |
+| Session-file write errors reported success and retained a leaked session | CLI returns a structured failure; stream-write failure preserves destructor cleanup |
+| Refactor cached identity after stateful logoff | Real MCP lock/unlock, changed mapped user, then rejected mutation before dispatch |
+| Refactor duplicated Content-Type | Real HTTPS mutation carries exactly one header; explicit mixed-case header takes precedence |
+| A failed save of a loaded session retained logoff ownership | Loaded-session failure returns cleanup ownership to the process; atomic replacement preserves the old file until success |
+| A transient PEM refresh failure discarded a healthy lock context | Injected refresh failure followed by the same certificate preserves cookies and stateful context |
+| X.509 reconnect accepted a different user without `--user` | Real MCP tests pin the first mapped user across stateful logoff and terminal-error recovery |
+| Saved Basic CA settings blocked explicit Windows certificate selection | Only inherited incompatible CA settings are discarded; explicit conflicts still fail |
+| Source write succeeded before session persistence failed, without saying so | Real CLI test checks the completed write and an error explicitly warning that source was already written |
+
+`IAdtSession` remains a pure abstract boundary. Both HTTP implementations now use
+one injected transport factory and exchange boundary, including certificate renewal.
+Authentication-option validation is shared by login, CLI/MCP and deploy.
+
+The follow-up Linux RFC-enabled build passed 1,889 C++ tests (14,431 assertions)
+and 35 real-process authentication/profile/lifecycle tests. The new lifecycle
+tests use portable subprocess readers and also run in Windows CI. The live SNC
+MCP acceptance rerun passed with zero additional sessions remaining (six existing
+sessions before and after the test were left untouched). These are follow-up
+results; the earlier full-suite and native Windows acceptance evidence below
+belongs to the revisions named there. Updated full-suite and CI results are
+recorded on the PR.
+
 ## Real SAP acceptance
 
 `test/integration_py/test_55_sso_live.py` passed for both X.509 HTTPS and SNC RFC,
@@ -82,7 +117,12 @@ Codex agents performed separate authentication/protocol, architecture/factory,
 and lifecycle/test reviews. HTTPS was reviewed by the RFC owner; RFC C++ was
 reviewed by the HTTPS owner; a third reviewer examined both paths' tests and
 factory integration. Findings above were fixed with regression coverage.
-Claude Code, Qwen and Muse were not used.
+A subsequent external review of `f9c704e` used Claude Code (Opus 5.5),
+Qwen Code (Qwen 3.8 Max), and Muse (Spark 1.3). Claude completed its report.
+Qwen inspected source but reached the time limit without a final report; Muse
+stopped at its provider subscription quota. Neither incomplete run is counted
+as an approval. Codex independently reproduced the actionable Claude findings
+using isolated real CLI/MCP processes and dummy credentials.
 
 ## Regression results
 
@@ -103,15 +143,16 @@ passed on Linux, Windows and both macOS architectures at `e7d2035`. Private
 RFC-enabled CI has passed all four platforms. The
 [Windows run](https://github.com/DataZooDE/erpl-proto/actions/runs/46150901978)
 passed 1,860 C++ tests and 111 Rust tests, including protected-key TLS/session
-cleanup. It built `9c32dda`; subsequent code changes only corrected the Python
-fixture's loopback address, leaving compiled sources identical.
+cleanup. It built `9c32dda`; the subsequent `e7d2035` change only corrected the
+Python fixture's loopback address, leaving compiled sources identical between
+those two revisions.
 
 The [Windows regression run](https://github.com/DataZooDE/erpl-adt/actions/runs/46160020604)
 passed 1,861 C++ tests and 11 CLI/MCP tests at `062f1c7`; its Linux job also
 passed. Both macOS jobs were still running when this evidence was recorded.
 An additional [RFC-enabled Windows run](https://github.com/DataZooDE/erpl-proto/actions/runs/46160398430)
-for the same fix is pending; the earlier four-platform RFC results above remain
-separate evidence.
+for the same fix passed 1,860 C++ tests and 111 Rust tests. These results precede
+the follow-up review changes above and remain separate evidence.
 
 ## Remaining acceptance gates
 

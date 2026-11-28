@@ -185,3 +185,46 @@ def test_login_rejects_incompatible_transport_options(tmp_path, mode, extra):
         text=True, capture_output=True, timeout=10)
     assert result.returncode == 99, result.stdout + result.stderr
     assert not (tmp_path / ".adt.creds").exists()
+
+
+def test_https_mutation_has_one_content_type_header(mtls_peer, tmp_path):
+    """The real httplib body helper must not duplicate the shared request header."""
+    _, cert, key, _, _ = mtls_peer
+    received_types = []
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("x-csrf-token", "fixture-token")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            received_types.append(self.headers.get_all("Content-Type"))
+            self.send_response(201)
+            self.send_header("Location", "/sap/bc/adt/oo/classes/zfixture")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        def log_message(self, *_):
+            pass
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    binary = str(Path(os.getenv("ERPL_ADT_BINARY", Path(__file__).parents[2] / "build/erpl-adt")).resolve())
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("SAP_", "ERPL_ADT_"))}
+    request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+        "name": "adt_create_object", "arguments": {"object_type": "CLAS/OC", "name": "ZFIXTURE",
+        "package_name": "$TMP", "description": "Transport header fixture"}}}
+    try:
+        result = subprocess.run([binary, "--host", "127.0.0.1", "--port", str(server.server_port),
+            "--https", "--insecure", "--user", "FIXTURE", "--password", "fixture-only", "mcp"],
+            input=json.dumps(request) + "\n", cwd=tmp_path, env=env, text=True, capture_output=True, timeout=15)
+        assert result.returncode == 0, result.stderr
+        assert received_types, result.stdout
+        assert all(len(values) == 1 for values in received_types), received_types
+    finally:
+        server.shutdown()
+        server.server_close()
+        worker.join(timeout=5)

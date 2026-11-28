@@ -458,12 +458,12 @@ int HandleMcpServer(int argc, const char* const* argv) {
 
     auto configuration = ResolveSessionConfiguration(flags);
     if (configuration.IsErr()) {
-        std::cerr << "Error: " << configuration.Error().message << "\n";
+        std::cerr << "Error: " << configuration.Error().ToString() << "\n";
         return kExitInternal;
     }
     auto created = CreateAdtSession(configuration.Value());
     if (created.IsErr()) {
-        std::cerr << "Error: " << created.Error().message << "\n";
+        std::cerr << "Error: " << created.Error().ToString() << "\n";
         return created.Error().ExitCode();
     }
     auto session = std::move(created).Value();

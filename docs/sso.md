@@ -76,20 +76,31 @@ requested level. HTTPS certificate options are invalid for this transport.
 
 Each RFC connection owns the ADT stateful context. Keep lock/write/unlock
 operations in one MCP process. HTTP cookie session files are not supported
-for RFC. A new independent MCP tool call can recover after a failed operation;
+for RFC. Destinations currently use a direct application server (`host` plus
+`sysnr`); message-server/logon-group selection is not implemented. A new
+independent MCP tool call can recover after a failed operation;
 mutations are never replayed automatically.
 
 ## Saving settings
 
 `erpl-adt login` accepts the same explicit authentication flags and saves
-certificate/library references in `.adt.creds`, without copying private keys
-or saving an SSO password. Command flags override environment variables,
-which override a YAML connection profile, saved credentials, and defaults.
+certificate and destination references in `.adt.creds`, without copying private keys
+or saving an SSO password. Certificate/key/CA paths are stored as absolute paths;
+an explicit `--insecure` choice is also saved. Command flags override environment
+variables, which override the selected profile and defaults. `--config` selects
+a YAML profile in place of `.adt.creds`. SNC library selection must remain explicit
+as described below.
 For Basic authentication, YAML `password_env` remains supported.
 
 An X.509 cookie session file is bound to the origin, SAP client and certificate
 identity. Legacy/unbound or mismatched files are rejected. Use separate
-session files for separate identities.
+session files for separate identities. After certificate replacement, start a new
+session file; do not reuse cookies bound to the old identity. A rejected file is
+not silently replaced, because it may still own a lock.
+Session saves replace the file atomically. If saving fails, the command reports
+the failure and retains responsibility for closing its SAP session. A source-write
+error at this stage explicitly says the source was already written; read it back
+before retrying.
 
 ## Building and validating
 
@@ -103,6 +114,9 @@ cmake -S . -B build -DERPL_ADT_WITH_RFC=ON \
 cmake --build build
 ```
 
+An offline build additionally needs the pinned Rust toolchain and all Cargo crates
+already cached; providing the source directory alone is insufficient.
+
 The dependency retains its BSL 1.1 license; RFC-enabled binaries are subject to
 those terms. Neither SAP crypto libraries nor SAP SDK binaries are bundled.
 
@@ -113,7 +127,8 @@ recovery after rejected writes, deletion, and lock cleanup on process exit.
 
 ```sh
 ERPL_ADT_BINARY=/path/to/erpl-adt uv run --project test/integration_py pytest -q \
-  test/integration_py/test_54_sso_protocol.py
+  test/integration_py/test_54_sso_protocol.py \
+  test/integration_py/test_54_sso_lifecycle.py test/integration_py/test_54_profile_usage.py
 SAP_X509_TEST_CONFIG=/secure/x509.yaml SAP_SNC_TEST_CONFIG=/secure/snc.yaml \
   ERPL_ADT_BINARY=/path/to/erpl-adt uv run --project test/integration_py pytest -q \
   test/integration_py/test_55_sso_live.py
@@ -122,3 +137,56 @@ SAP_X509_TEST_CONFIG=/secure/x509.yaml SAP_SNC_TEST_CONFIG=/secure/snc.yaml \
 Live tests skip a mode whose profile is absent; a skip is not acceptance
 coverage. The controlled Linux A4H tests do not establish the authentication
 mechanism or compatibility of an unobserved customer installation.
+
+### Connection profile precedence and switching authentication
+
+Explicit flags override environment variables, which override the selected connection profile.
+`--config <file>` selects that YAML profile instead of the implicit `.adt.creds` file;
+no saved settings are mixed into an explicitly selected profile. YAML `https` and
+`insecure` use YAML boolean parsing (for example `true`, `True`, `yes` and `on`).
+Invalid boolean values are rejected rather than silently selecting HTTP.
+
+Changing `--auth` while using `.adt.creds` retains destination settings but discards
+credentials and the expected user from the previous authentication mode. Switching
+to SNC also discards saved HTTP TLS settings. Selecting a Windows certificate
+thumbprint replaces an inherited PEM identity and discards saved custom CA trust
+because native certificates use the Windows trust store. Conversely, explicitly
+selecting a PEM certificate/key replaces an inherited Windows thumbprint.
+Explicitly supplied incompatible
+settings still produce an error. An explicit `--user` or `SAP_USER`/`ERPL_ADT_USER`
+continues to assert the expected SAP identity in either SSO mode.
+
+A project-local `.adt.creds` file cannot authorize loading an SNC native library.
+Supply the library through `--snc-library`, `ERPL_ADT_SNC_LIBRARY`/`SAP_SNC_LIBRARY`,
+or `snc_library` in a YAML file explicitly selected with `--config`. This also applies
+after saving an SNC login: only the destination is saved, and the library must come
+from one of those deliberate sources. Only select configuration files and libraries
+you trust.
+
+Windows certificate thumbprints may include spaces and the invisible left-to-right
+mark copied by Certificate Manager. These display characters are removed; all
+remaining characters must form a 40-digit hexadecimal thumbprint.
+
+### Long-running MCP sessions and certificate renewal
+
+MCP initialization and local catalog tools do not require a live SAP connection.
+Authentication happens before the first SAP operation. If a connection or identity
+check fails, a later independent tool call can try again; failed mutations are
+never replayed automatically. Healthy sessions reuse their verified identity.
+Both SSO transports pin the first verified SAP user for the process, even when
+`--user` is omitted. A later mapping to a different user blocks the operation;
+start a new process after deliberately changing the mapping.
+
+PEM identities are checked for replacement at the next independent SAP operation.
+A replacement must load and validate before the old server session is closed;
+then new cookies and a fresh mapped-identity check are required. Rotate certificates
+before expiry. If SAP refuses cleanup of the old session, recovery fails closed
+rather than discarding a possibly live lock or reusing old cookies with a new key.
+A transient certificate/key read failure blocks requests. Restoring the same
+identity allows recovery without discarding the existing session or its locks.
+
+Windows certificate selection remains pinned to the configured thumbprint. After
+renewal to a different thumbprint, update the configuration and restart MCP. This
+release does not automatically select certificates by subject, prompt for smart-card
+PINs, or infer a Secure Login Client enrollment profile. Native requests use direct
+WinHTTP connections; proxy/PAC routing is not configured by this transport.

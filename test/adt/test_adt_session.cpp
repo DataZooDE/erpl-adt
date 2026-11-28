@@ -805,6 +805,7 @@ TEST_CASE("AdtSession: POST sends body and content-type", "[adt][session][live]"
 
     std::string received_body;
     std::string received_content_type;
+    std::atomic<std::size_t> received_content_type_count{0};
 
     svr.Get("/sap/bc/adt/discovery", [](const httplib::Request&,
                                          httplib::Response& res) {
@@ -815,6 +816,7 @@ TEST_CASE("AdtSession: POST sends body and content-type", "[adt][session][live]"
     svr.Post("/sap/bc/adt/packages", [&](const httplib::Request& req,
                                           httplib::Response& res) {
         received_body = req.body;
+        received_content_type_count = req.get_header_value_count("Content-Type");
         if (req.has_header("Content-Type")) {
             received_content_type = req.get_header_value("Content-Type");
         }
@@ -825,12 +827,21 @@ TEST_CASE("AdtSession: POST sends body and content-type", "[adt][session][live]"
     LocalServer server(svr);
     auto session = MakeTestSession(server.Port());
 
+    HttpHeaders extra_headers;
+    std::string expected_type = "application/xml";
+    SECTION("content type argument is sent once") {}
+    SECTION("explicit mixed-case header overrides the content type argument") {
+        expected_type = "application/custom+xml";
+        extra_headers["cOnTeNt-TyPe"] = expected_type;
+    }
+
     auto result = session->Post("/sap/bc/adt/packages",
                                 "<package>ZTEST</package>",
-                                "application/xml");
+                                "application/xml", extra_headers);
     REQUIRE(result.IsOk());
     CHECK(received_body == "<package>ZTEST</package>");
-    CHECK(received_content_type == "application/xml");
+    CHECK(received_content_type == expected_type);
+    CHECK(received_content_type_count == 1);
 }
 
 TEST_CASE("AdtSession: CSRF token is cached across requests", "[adt][session][live]") {

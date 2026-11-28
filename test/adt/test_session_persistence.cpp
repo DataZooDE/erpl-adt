@@ -98,7 +98,10 @@ TEST_CASE("SaveSession to unwritable path returns Err",
     auto session = MakeDummySession();
     auto result = session.SaveSession("/nonexistent/dir/session.json");
     REQUIRE(result.IsErr());
-    CHECK(result.Error().message.find("Failed to open") != std::string::npos);
+    CHECK(result.Error().operation == "SaveSession");
+    CHECK(result.Error().endpoint == "/nonexistent/dir/session.json");
+    CHECK(result.Error().category == ErrorCategory::Connection);
+    CHECK(result.Error().message.find("server session cleanup remains owned by this process") != std::string::npos);
 }
 
 TEST_CASE("LoadSession with empty JSON object keeps defaults",

@@ -102,7 +102,7 @@ Result<std::string, Error> GetText(DATA_CONTAINER_HANDLE container, const char* 
 class Function final {
 public:
     explicit Function(RFC_FUNCTION_HANDLE handle) : handle_(handle) {}
-    ~Function() { if (handle_) { RFC_ERROR_INFO error{}; (void)RfcDestroyFunction(handle_, &error); } }
+    ~Function() { if (handle_) { RFC_ERROR_INFO error{}; static_cast<void>(RfcDestroyFunction(handle_, &error)); } }
     Function(const Function&) = delete;
     Function& operator=(const Function&) = delete;
     RFC_FUNCTION_HANDLE Get() const { return handle_; }
@@ -119,7 +119,7 @@ public:
     void Close() override {
         if (connection_) {
             RFC_ERROR_INFO error{};
-            (void)RfcCloseConnection(connection_, &error);
+            static_cast<void>(RfcCloseConnection(connection_, &error));
             connection_ = nullptr;
         }
     }
@@ -249,8 +249,6 @@ private:
 Result<std::unique_ptr<IRfcTunnelClient>, Error> CreateRfcTunnelClient(
         const std::map<std::string, std::string>& parameters) {
     auto client = std::make_unique<RfcTunnelClient>(parameters);
-    auto connected = client->EnsureConnected();
-    if (connected.IsErr()) return Result<std::unique_ptr<IRfcTunnelClient>, Error>::Err(std::move(connected).Error());
     return Result<std::unique_ptr<IRfcTunnelClient>, Error>::Ok(std::move(client));
 }
 } // namespace erpl_adt

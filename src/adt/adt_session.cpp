@@ -6,21 +6,178 @@
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
+#include <openssl/rand.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <cerrno>
+#include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <thread>
 #include <vector>
 
-#ifndef _WIN32
+#include <fcntl.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <io.h>
+#include <share.h>
+#else
+#include <unistd.h>
 #endif
 
 namespace erpl_adt {
 
 namespace {
+
+class TemporarySessionPath {
+public:
+    explicit TemporarySessionPath(std::filesystem::path path) : path_(std::move(path)) {}
+    ~TemporarySessionPath() {
+        std::error_code ignored;
+        std::filesystem::remove(path_, ignored);
+    }
+private:
+    std::filesystem::path path_;
+};
+
+Result<void, std::string> PersistSessionAtomically(const std::string& path, const std::string& contents) {
+    using Outcome = Result<void, std::string>;
+    const auto target = std::filesystem::u8path(path);
+    std::error_code error;
+    const auto status = std::filesystem::symlink_status(target, error);
+    if (error && error != std::errc::no_such_file_or_directory) {
+        return Outcome::Err("Cannot inspect session file: " + error.message());
+    }
+    if (std::filesystem::exists(status) && !std::filesystem::is_regular_file(status)) {
+        return Outcome::Err("Session destination must be a regular file, not a symlink or device");
+    }
+    std::array<unsigned char, 16> random{};
+    if (RAND_bytes(random.data(), static_cast<int>(random.size())) != 1) {
+        return Outcome::Err("Cannot create a unique temporary session file");
+    }
+    std::string name = ".erpl-adt-session-";
+    constexpr char hex[] = "0123456789abcdef";
+    for (const auto byte : random) {
+        name += hex[byte >> 4];
+        name += hex[byte & 15];
+    }
+    const auto temporary = target.parent_path() / name;
+    int descriptor = -1;
+#ifdef _WIN32
+    const auto opened = _wsopen_s(&descriptor, temporary.c_str(),
+        _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _SH_DENYRW, _S_IREAD | _S_IWRITE);
+    if (opened != 0) return Outcome::Err("Cannot create private temporary session file");
+#else
+    do { descriptor = open(temporary.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR); }
+    while (descriptor < 0 && errno == EINTR);
+    if (descriptor < 0) return Outcome::Err("Cannot create private temporary session file");
+#endif
+    // Only take cleanup ownership after exclusive creation succeeds.
+    TemporarySessionPath cleanup(temporary);
+#ifdef _WIN32
+    auto* raw = _fdopen(descriptor, "wb");
+    if (!raw) { _close(descriptor); return Outcome::Err("Cannot open temporary session stream"); }
+#else
+    auto* raw = fdopen(descriptor, "wb");
+    if (!raw) { close(descriptor); return Outcome::Err("Cannot open temporary session stream"); }
+#endif
+    const auto close_stream = [](FILE* file) { std::fclose(file); };
+    std::unique_ptr<FILE, decltype(close_stream)> stream(raw, close_stream);
+    size_t offset = 0;
+    while (offset < contents.size()) {
+        errno = 0;
+        const auto written = std::fwrite(contents.data() + offset, 1, contents.size() - offset, stream.get());
+        offset += written;
+        if (std::ferror(stream.get())) {
+            if (errno == EINTR) { std::clearerr(stream.get()); continue; }
+            return Outcome::Err("Failed to write temporary session file");
+        }
+        if (written == 0) return Outcome::Err("Failed to write temporary session file");
+    }
+    int flushed;
+    do { flushed = std::fflush(stream.get()); if (flushed != 0 && errno == EINTR) std::clearerr(stream.get()); }
+    while (flushed != 0 && errno == EINTR);
+    if (flushed != 0) return Outcome::Err("Failed to flush temporary session file");
+    int synced;
+#ifdef _WIN32
+    do { synced = _commit(descriptor); } while (synced != 0 && errno == EINTR);
+#else
+    do { synced = fsync(descriptor); } while (synced != 0 && errno == EINTR);
+#endif
+    if (synced != 0) return Outcome::Err("Failed to sync temporary session file");
+    if (std::fclose(stream.release()) != 0) return Outcome::Err("Failed to close temporary session file");
+#ifdef _WIN32
+    if (!MoveFileExW(temporary.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        return Outcome::Err("Failed to replace session file (Windows error " + std::to_string(GetLastError()) + ")");
+    }
+#else
+    std::filesystem::rename(temporary, target, error);
+    if (error) return Outcome::Err("Failed to replace session file: " + error.message());
+#endif
+    return Outcome::Ok();
+}
+
+struct HttpOrigin {
+    std::string scheme;
+    std::string host;
+    unsigned int port;
+    size_t authority_end;
+};
+
+std::optional<HttpOrigin> ParseHttpOrigin(std::string_view url) {
+    const auto separator = url.find("://");
+    if (separator == std::string_view::npos) return std::nullopt;
+    std::string scheme(url.substr(0, separator));
+    std::transform(scheme.begin(), scheme.end(), scheme.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (scheme != "http" && scheme != "https") return std::nullopt;
+    const auto end = url.find_first_of("/?#", separator + 3);
+    const auto authority_end = end == std::string_view::npos ? url.size() : end;
+    auto authority = url.substr(separator + 3, authority_end - separator - 3);
+    if (authority.empty() || authority.find_first_of("@\\ \t\r\n") != std::string_view::npos) return std::nullopt;
+    size_t host_end = authority.find(':');
+    if (authority.front() == '[') {
+        const auto bracket = authority.find(']');
+        if (bracket == std::string_view::npos) return std::nullopt;
+        host_end = bracket + 1;
+    }
+    if (host_end == std::string_view::npos) host_end = authority.size();
+    if (host_end == 0) return std::nullopt;
+    unsigned int port = scheme == "https" ? 443 : 80;
+    if (host_end < authority.size()) {
+        if (authority[host_end] != ':' || host_end + 1 == authority.size()) return std::nullopt;
+        port = 0;
+        for (const auto digit : authority.substr(host_end + 1)) {
+            if (digit < '0' || digit > '9' || port > 6553) return std::nullopt;
+            port = port * 10 + static_cast<unsigned int>(digit - '0');
+        }
+        if (port == 0 || port > 65535) return std::nullopt;
+    }
+    std::string host(authority.substr(0, host_end));
+    std::transform(host.begin(), host.end(), host.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return HttpOrigin{std::move(scheme), std::move(host), port, authority_end};
+}
+
+std::optional<std::string> ClientCertificateTimeError(const httplib::Client& client) {
+    auto* context = client.ssl_context();
+    const auto* certificate = context ? SSL_CTX_get0_certificate(context) : nullptr;
+    if (!certificate) return std::nullopt;
+    if (X509_cmp_current_time(X509_get0_notAfter(certificate)) <= 0) {
+        return "PEM client certificate has expired; renew the certificate and matching key at the configured paths, then retry the operation";
+    }
+    if (X509_cmp_current_time(X509_get0_notBefore(certificate)) >= 0) {
+        return "PEM client certificate is not yet valid; check the system clock or replace it with a currently valid certificate, then retry the operation";
+    }
+    return std::nullopt;
+}
 
 // Errors built down here escape the per-operation AddBwHint() calls in the BW
 // modules, so a failure the session layer raises for a BW path (a rejected CSRF
@@ -160,52 +317,11 @@ httplib::Headers BuildRequestHeaders(
     return hdrs;
 }
 
-} // anonymous namespace
-
-// ---------------------------------------------------------------------------
-// Impl — pimpl body holding the httplib::Client and session state.
-// ---------------------------------------------------------------------------
-struct AdtSession::Impl {
-    std::unique_ptr<httplib::Client> client;
-    std::unique_ptr<detail::IHttpTransport> native_transport;
-    std::string sap_client;
-    std::string logon_user;
-    std::string accept_language;                 // resolved SAP logon language
-    std::optional<std::string> csrf_token;       // ADT paths (/sap/bc/adt/)
-    std::optional<std::string> bw_csrf_token_;   // BW paths (/sap/bw/modeling/)
-    AdtSessionOptions options;
-    bool stateful_ = false;
-    std::string sap_context_id_;
-    std::map<std::string, std::string> cookies_;
-    // Set when the session was saved to or loaded from a --session-file:
-    // another erpl-adt process continues this logon, so it must not be
-    // logged off when this object goes away.
-    bool keep_logon_ = false;
-    std::optional<Error> terminal_error_;
-    // Invalid credentials/configuration must also block the logoff escape hatch.
-    std::optional<Error> configuration_error_;
-    // Kept for error messages: a transport failure that does not name the
-    // server it tried is the hardest kind to diagnose.
-    std::string base_url_;
-
-    void RememberSessionFailure(const char* operation, std::string_view path,
-                                int status, const std::string& body) {
-        if (terminal_error_ || (status != 400 && status != 429)) return;
-        auto error = Error::FromHttpStatus(operation, std::string(path), status, body);
-        if (error.IsSessionFailure()) terminal_error_ = std::move(error);
-    }
-
-    Impl(const std::string& host,
-         uint16_t port,
-         bool use_https,
-         const std::string& user,
-         const std::string& password,
-         const std::string& sap_client_value,
-         const AdtSessionOptions& opts)
-        : sap_client(sap_client_value),
-          logon_user(user),
-          accept_language(ResolveAcceptLanguage(opts.language)),
-          options(opts) {
+class HttplibTransport final : public detail::IHttpTransport {
+public:
+    HttplibTransport(const std::string& host, uint16_t port, bool use_https,
+                     const std::string& user, const std::string& password,
+                     const AdtSessionOptions& opts) : options(opts) {
         base_url_ = (use_https ? "https://" : "http://") + host + ":" +
                     std::to_string(port);
         client = std::make_unique<httplib::Client>(base_url_);
@@ -218,19 +334,6 @@ struct AdtSession::Impl {
         };
         if ((certificate_auth || opts.windows_certificate_thumbprint || opts.ca_certificate_path) && !use_https) {
             reject("Client certificates and custom CA trust require HTTPS");
-            return;
-        }
-        if (opts.windows_certificate_thumbprint) {
-            if (certificate_auth) {
-                reject("Cannot combine Windows certificate-store authentication with PEM identity files");
-                return;
-            }
-            auto transport = detail::CreateWindowsCertificateTransport(host, port, opts);
-            if (transport.IsErr()) {
-                configuration_error_ = transport.Error();
-                return;
-            }
-            native_transport = std::move(transport).Value();
             return;
         }
         if (certificate_auth) {
@@ -260,6 +363,22 @@ struct AdtSession::Impl {
                 reject("Cannot load PEM client certificate and matching private key");
                 return;
             }
+            if (const auto time_error = ClientCertificateTimeError(*client)) {
+                reject(*time_error);
+                return;
+            }
+            const auto* certificate = SSL_CTX_get0_certificate(tls);
+            unsigned char digest[EVP_MAX_MD_SIZE]{};
+            unsigned int length = 0;
+            if (!certificate || X509_digest(certificate, EVP_sha256(), digest, &length) != 1) {
+                reject("Cannot identify the loaded PEM client certificate");
+                return;
+            }
+            constexpr char hex[] = "0123456789abcdef";
+            for (unsigned int index = 0; index < length; ++index) {
+                certificate_identity_ += hex[digest[index] >> 4];
+                certificate_identity_ += hex[digest[index] & 15];
+            }
         } else {
             client->set_basic_auth(user, password);
         }
@@ -280,17 +399,41 @@ struct AdtSession::Impl {
         }
     }
 
-    // Shape a transport failure (no HTTP response at all) into an Error.
-    //
-    // A read timeout used to arrive as "HTTP request failed: Failed to read
-    // connection", which named neither the timeout nor the flag that raises
-    // it — and the CLI then invited the user to file a bug for a limit they
-    // had simply hit (issue #42). Worse, the ABAP behind a timed-out
-    // classrun keeps running and usually completes, so the failure is about
-    // our patience, not their work.
+    const std::optional<Error>& ConfigurationError() const { return configuration_error_; }
+
+    std::string CertificateIdentity() const override {
+        return certificate_identity_;
+    }
+
+    Result<detail::TransportResponse, Error> Send(const detail::TransportRequest& request) override {
+        using Outcome = Result<detail::TransportResponse, Error>;
+        httplib::Headers headers(request.headers.begin(), request.headers.end());
+        // The shared request already supplies Content-Type. httplib appends
+        // the separate content_type argument, so leave it empty here.
+        const auto send = [&]() {
+            if (request.method == "POST") return client->Post(request.path, headers, request.body, "");
+            if (request.method == "PUT") return client->Put(request.path, headers, request.body, "");
+            if (request.method == "DELETE") return client->Delete(request.path, headers);
+            return client->Get(request.path, headers);
+        };
+        auto response = send();
+        if (!response) return Outcome::Err(MakeTransportError(request.method, request.path, response.error()));
+        detail::TransportResponse converted;
+        converted.status = response->status;
+        converted.headers.assign(response->headers.begin(), response->headers.end());
+        converted.body = std::move(response->body);
+        return Outcome::Ok(std::move(converted));
+    }
+
+private:
     Error MakeTransportError(const std::string& operation,
                              const std::string& path,
                              httplib::Error http_error) const {
+        if (options.client_certificate_path) {
+            if (const auto time_error = ClientCertificateTimeError(*client)) {
+                return MakeSessionError(operation, path, std::nullopt, *time_error, ErrorCategory::Authentication);
+            }
+        }
         const auto category = CategoryFromHttpTransportError(http_error);
 
         // Never reached the server at all: the limit that expired is the
@@ -334,22 +477,114 @@ struct AdtSession::Impl {
                                 category);
     }
 
+    std::unique_ptr<httplib::Client> client;
+    AdtSessionOptions options;
+    std::string base_url_;
+    std::string certificate_identity_;
+    std::optional<Error> configuration_error_;
+};
+
+class HttpTransportFactory final : public detail::IHttpTransportFactory {
+public:
+    Result<std::unique_ptr<detail::IHttpTransport>, Error> Create(
+            const std::string& host, uint16_t port, bool use_https,
+            const std::string& user, const std::string& password,
+            const AdtSessionOptions& options) const override {
+        using Outcome = Result<std::unique_ptr<detail::IHttpTransport>, Error>;
+        if (options.windows_certificate_thumbprint) {
+            if (!use_https || options.client_certificate_path || options.client_key_path) {
+                return Outcome::Err(MakeSessionError("Connect", host, std::nullopt,
+                    "Windows certificate authentication requires HTTPS and cannot be combined with PEM identity files",
+                    ErrorCategory::Authentication));
+            }
+            return detail::CreateWindowsCertificateTransport(host, port, options);
+        }
+        auto transport = std::make_unique<HttplibTransport>(host, port, use_https, user, password, options);
+        if (transport->ConfigurationError()) return Outcome::Err(*transport->ConfigurationError());
+        return Outcome::Ok(std::move(transport));
+    }
+};
+
+} // anonymous namespace
+
+// ---------------------------------------------------------------------------
+// Impl — shared HTTP policy and a replaceable transport.
+// ---------------------------------------------------------------------------
+struct AdtSession::Impl {
+    std::unique_ptr<detail::IHttpTransport> transport_;
+    std::shared_ptr<detail::IHttpTransportFactory> transport_factory_;
+    std::string sap_client;
+    std::string logon_user;
+    std::string accept_language;                 // resolved SAP logon language
+    std::optional<std::string> csrf_token;       // ADT paths (/sap/bc/adt/)
+    std::optional<std::string> bw_csrf_token_;   // BW paths (/sap/bw/modeling/)
+    AdtSessionOptions options;
+    bool stateful_ = false;
+    std::string sap_context_id_;
+    std::map<std::string, std::string> cookies_;
+    // Set when the session was saved to or loaded from a --session-file:
+    // another erpl-adt process continues this logon, so it must not be
+    // logged off when this object goes away.
+    bool keep_logon_ = false;
+    std::optional<Error> terminal_error_;
+    // A transient on-disk PEM update blocks dispatch without invalidating a
+    // healthy server context still owned by the loaded certificate.
+    std::optional<Error> refresh_error_;
+    // Invalid credentials/configuration must also block the logoff escape hatch.
+    std::optional<Error> configuration_error_;
+    // Kept for error messages: a transport failure that does not name the
+    // server it tried is the hardest kind to diagnose.
+    std::string base_url_;
+    std::string host_;
+    uint16_t port_;
+    bool use_https_;
+
+    void RememberSessionFailure(const char* operation, std::string_view path,
+                                int status, const std::string& body) {
+        if (terminal_error_ || (status != 400 && status != 429)) return;
+        auto error = Error::FromHttpStatus(operation, std::string(path), status, body);
+        if (error.IsSessionFailure()) terminal_error_ = std::move(error);
+    }
+
+    Impl(const std::string& host,
+         uint16_t port,
+         bool use_https,
+         const std::string& user,
+         const std::string& password,
+         const std::string& sap_client_value,
+         const AdtSessionOptions& opts,
+         std::shared_ptr<detail::IHttpTransportFactory> factory)
+        : transport_factory_(factory ? std::move(factory) : std::make_shared<HttpTransportFactory>()),
+          sap_client(sap_client_value),
+          logon_user(user),
+          accept_language(ResolveAcceptLanguage(opts.language)),
+          options(opts), host_(host), port_(port), use_https_(use_https) {
+        base_url_ = (use_https ? "https://" : "http://") + host + ":" + std::to_string(port);
+        auto created = transport_factory_->Create(host, port, use_https, user, password, opts);
+        if (created.IsErr()) configuration_error_ = created.Error();
+        else transport_ = std::move(created).Value();
+    }
+
     Result<httplib::Response, Error> Exchange(
             const char* operation, const std::string& method, std::string_view path,
             const httplib::Headers& headers, std::string_view body = {},
             std::string_view content_type = {}) {
         using Outcome = Result<httplib::Response, Error>;
         // Async Location can be absolute, but credentials belong to exactly one origin.
-        if (path.substr(0, 7) == "http://" || path.substr(0, 8) == "https://") {
-            if (path == base_url_) {
-                path = "/";
-            } else if (path.size() > base_url_.size() &&
-                       path.substr(0, base_url_.size()) == base_url_ && path[base_url_.size()] == '/') {
-                path.remove_prefix(base_url_.size());
-            } else {
+        std::string normalized_path;
+        if (path.find("://") != std::string_view::npos && path.front() != '/') {
+            const auto requested = ParseHttpOrigin(path);
+            const auto configured = ParseHttpOrigin(base_url_);
+            if (!requested || !configured || requested->scheme != configured->scheme ||
+                requested->host != configured->host || requested->port != configured->port) {
                 return Outcome::Err(MakeSessionError(operation, std::string(path), std::nullopt,
                     "Refusing an HTTP request outside the configured origin (including HTTPS downgrade)",
                     ErrorCategory::Authentication));
+            }
+            path.remove_prefix(requested->authority_end);
+            if (path.empty() || path.front() != '/') {
+                normalized_path = "/" + std::string(path);
+                path = normalized_path;
             }
         }
         if (path.empty() || path.front() != '/' || path.substr(0, 2) == "//" ||
@@ -357,37 +592,28 @@ struct AdtSession::Impl {
             return Outcome::Err(MakeSessionError(operation, std::string(path), std::nullopt,
                 "HTTP request path must be relative to the configured origin", ErrorCategory::Authentication));
         }
-        if (native_transport) {
-            detail::TransportRequest request;
-            request.method = method;
-            request.path = std::string(path);
-            request.headers.assign(headers.begin(), headers.end());
-            request.body = std::string(body);
-            if (!content_type.empty()) request.headers.emplace_back("Content-Type", content_type);
-            auto received = native_transport->Send(request);
-            if (received.IsErr()) {
-                auto error = received.Error();
-                error.operation = operation;
-                error.endpoint = std::string(path);
-                AddBwHint(error);
-                return Outcome::Err(std::move(error));
-            }
-            auto response = std::move(received).Value();
-            httplib::Response converted;
-            converted.status = response.status;
-            converted.headers.insert(response.headers.begin(), response.headers.end());
-            converted.body = std::move(response.body);
-            return Outcome::Ok(std::move(converted));
+        detail::TransportRequest request;
+        request.method = method;
+        request.path = std::string(path);
+        request.headers.assign(headers.begin(), headers.end());
+        request.body = std::string(body);
+        if (!content_type.empty() && headers.find("Content-Type") == headers.end()) {
+            request.headers.emplace_back("Content-Type", content_type);
         }
-        const auto send = [&]() {
-            if (method == "POST") return client->Post(std::string(path), headers, std::string(body), std::string(content_type));
-            if (method == "PUT") return client->Put(std::string(path), headers, std::string(body), std::string(content_type));
-            if (method == "DELETE") return client->Delete(std::string(path), headers);
-            return client->Get(std::string(path), headers);
-        };
-        auto response = send();
-        if (!response) return Outcome::Err(MakeTransportError(operation, std::string(path), response.error()));
-        return Outcome::Ok(std::move(*response));
+        auto received = transport_->Send(request);
+        if (received.IsErr()) {
+            auto error = received.Error();
+            error.operation = operation;
+            error.endpoint = std::string(path);
+            AddBwHint(error);
+            return Outcome::Err(std::move(error));
+        }
+        auto response = std::move(received).Value();
+        httplib::Response converted;
+        converted.status = response.status;
+        converted.headers.insert(response.headers.begin(), response.headers.end());
+        converted.body = std::move(response.body);
+        return Outcome::Ok(std::move(converted));
     }
 
     nlohmann::json SessionBinding() const {
@@ -400,17 +626,7 @@ struct AdtSession::Impl {
                            [](unsigned char value) { return static_cast<char>(std::toupper(value)); });
         } else if (options.client_certificate_path || options.client_key_path) {
             authentication = "x509-pem";
-            identity.clear();
-            const auto* certificate = client->ssl_context() ? SSL_CTX_get0_certificate(client->ssl_context()) : nullptr;
-            unsigned char digest[EVP_MAX_MD_SIZE]{};
-            unsigned int length = 0;
-            if (certificate && X509_digest(certificate, EVP_sha256(), digest, &length) == 1) {
-                constexpr char hex[] = "0123456789abcdef";
-                for (unsigned int index = 0; index < length; ++index) {
-                    identity += hex[digest[index] >> 4];
-                    identity += hex[digest[index] & 15];
-                }
-            }
+            identity = transport_ ? transport_->CertificateIdentity() : "";
         }
         return {{"version", 1}, {"origin", base_url_}, {"client", sap_client},
                 {"authentication", authentication}, {"identity", identity}};
@@ -521,6 +737,9 @@ struct AdtSession::Impl {
     Result<HttpResponse, Error> DoGet(std::string_view path,
                                       const HttpHeaders& extra_headers) {
         if (configuration_error_) return Result<HttpResponse, Error>::Err(*configuration_error_);
+        if (refresh_error_ && path != "/sap/public/bc/icf/logoff") {
+            return Result<HttpResponse, Error>::Err(*refresh_error_);
+        }
         if (terminal_error_ && path != "/sap/public/bc/icf/logoff") {
             return Result<HttpResponse, Error>::Err(*terminal_error_);
         }
@@ -549,6 +768,7 @@ struct AdtSession::Impl {
                                        std::string_view content_type,
                                        const HttpHeaders& extra_headers) {
         if (configuration_error_) return Result<HttpResponse, Error>::Err(*configuration_error_);
+        if (refresh_error_) return Result<HttpResponse, Error>::Err(*refresh_error_);
         if (terminal_error_) return Result<HttpResponse, Error>::Err(*terminal_error_);
         auto hdrs = BuildRequestHeaders(extra_headers, sap_client, accept_language,
                                         CsrfTokenFor(path), cookies_,
@@ -575,6 +795,7 @@ struct AdtSession::Impl {
                                       std::string_view content_type,
                                       const HttpHeaders& extra_headers) {
         if (configuration_error_) return Result<HttpResponse, Error>::Err(*configuration_error_);
+        if (refresh_error_) return Result<HttpResponse, Error>::Err(*refresh_error_);
         if (terminal_error_) return Result<HttpResponse, Error>::Err(*terminal_error_);
         auto hdrs = BuildRequestHeaders(extra_headers, sap_client, accept_language,
                                         CsrfTokenFor(path), cookies_,
@@ -599,6 +820,7 @@ struct AdtSession::Impl {
     Result<HttpResponse, Error> DoDelete(std::string_view path,
                                          const HttpHeaders& extra_headers) {
         if (configuration_error_) return Result<HttpResponse, Error>::Err(*configuration_error_);
+        if (refresh_error_) return Result<HttpResponse, Error>::Err(*refresh_error_);
         if (terminal_error_) return Result<HttpResponse, Error>::Err(*terminal_error_);
         auto hdrs = BuildRequestHeaders(extra_headers, sap_client, accept_language,
                                         CsrfTokenFor(path), cookies_,
@@ -626,6 +848,7 @@ struct AdtSession::Impl {
     Result<std::string, Error> DoFetchCsrfToken(
             std::string_view request_path = "") {
         if (configuration_error_) return Result<std::string, Error>::Err(*configuration_error_);
+        if (refresh_error_) return Result<std::string, Error>::Err(*refresh_error_);
         if (terminal_error_) return Result<std::string, Error>::Err(*terminal_error_);
         const bool bw = IsBwPath(request_path);
         const auto fetch_from = [&](const std::string& fetch_path) -> Result<std::string, Error> {
@@ -687,9 +910,10 @@ AdtSession::AdtSession(const std::string& host,
                        const std::string& user,
                        const std::string& password,
                        const SapClient& sap_client,
-                       const AdtSessionOptions& options)
+                       const AdtSessionOptions& options,
+                       std::shared_ptr<detail::IHttpTransportFactory> transport_factory)
     : impl_(std::make_unique<Impl>(host, port, use_https, user, password,
-                                   sap_client.Value(), options)) {}
+                                   sap_client.Value(), options, std::move(transport_factory))) {}
 
 namespace {
 
@@ -903,16 +1127,42 @@ void AdtSession::SetStateful(bool enabled) {
     }
 }
 
-void AdtSession::RecoverForNextOperation() {
-    if (!impl_->terminal_error_) return;
+bool AdtSession::RecoverForNextOperation() {
+    bool refresh_recovered = false;
+    if (impl_->options.client_certificate_path || impl_->options.client_key_path) {
+        // Reuse the complete TLS setup and validation path. Never transfer an
+        // old certificate's cookies or CSRF tokens to a replacement identity.
+        auto refreshed = std::make_unique<Impl>(impl_->host_, impl_->port_, impl_->use_https_,
+            impl_->logon_user, "", impl_->sap_client, impl_->options, impl_->transport_factory_);
+        if (refreshed->configuration_error_) {
+            // Keep old loaded credentials available for logoff even if files
+            // are temporarily missing/mismatched during a rotation.
+            impl_->refresh_error_ = refreshed->configuration_error_;
+            return true;
+        }
+        refresh_recovered = impl_->refresh_error_.has_value();
+        impl_->refresh_error_.reset();
+        const bool identity_changed = refreshed->SessionBinding() != impl_->SessionBinding();
+        if (identity_changed || impl_->configuration_error_) {
+            // The existing context still uses the loaded old identity. A failed
+            // logoff remains terminal; silently dropping it would leak a lock.
+            impl_->configuration_error_.reset();
+            if ((HoldsLogonSession(impl_->cookies_) || impl_->cookies_.count("sap-contextid") > 0) &&
+                !EndServerSession()) return true;
+            impl_ = std::move(refreshed);
+            return true;
+        }
+    }
+    if (!impl_->terminal_error_) return refresh_recovered;
     if ((HoldsLogonSession(impl_->cookies_) || impl_->cookies_.count("sap-contextid") > 0) &&
-        !EndServerSession()) return;
+        !EndServerSession()) return true;
     impl_->csrf_token.reset();
     impl_->bw_csrf_token_.reset();
     impl_->sap_context_id_.clear();
     impl_->cookies_.clear();
     impl_->stateful_ = false;
     impl_->terminal_error_.reset();
+    return true;
 }
 
 void AdtSession::ResetStatefulSession() {
@@ -998,6 +1248,8 @@ Result<PollResult, Error> AdtSession::PollUntilComplete(
 // SaveSession / LoadSession
 // ---------------------------------------------------------------------------
 Result<void, Error> AdtSession::SaveSession(const std::string& path) const {
+    // A failed resave must not leave a loaded context orphaned on the server.
+    impl_->keep_logon_ = false;
     if (impl_->configuration_error_) return Result<void, Error>::Err(*impl_->configuration_error_);
     nlohmann::json j;
     j["binding"] = impl_->SessionBinding();
@@ -1011,18 +1263,12 @@ Result<void, Error> AdtSession::SaveSession(const std::string& path) const {
     j["context_id"] = impl_->sap_context_id_;
     j["cookies"] = impl_->cookies_;
 
-    std::ofstream ofs(path);
-    if (!ofs) {
-        return Result<void, Error>::Err(
-            MakeSessionError("SaveSession", path, std::nullopt,
-                             "Failed to open file for writing"));
+    const auto persisted = PersistSessionAtomically(path, j.dump(2));
+    if (persisted.IsErr()) {
+        return Result<void, Error>::Err(MakeSessionError("SaveSession", path, std::nullopt,
+            persisted.Error() + "; server session cleanup remains owned by this process"));
     }
-    ofs << j.dump(2);
     impl_->keep_logon_ = true;
-#ifndef _WIN32
-    // Set file permissions to owner read/write only (chmod 600).
-    chmod(path.c_str(), S_IRUSR | S_IWUSR);
-#endif
     return Result<void, Error>::Ok();
 }
 

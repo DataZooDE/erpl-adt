@@ -1,7 +1,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include <erpl_adt/config/config_loader.hpp>
 
+#include <erpl_adt/config/session_factory.hpp>
+#include <nlohmann/json.hpp>
+
+#include <chrono>
+#include <cstdlib>
 #include <filesystem>
+#include <fstream>
 
 using namespace erpl_adt;
 
@@ -39,4 +45,262 @@ TEST_CASE("SNC command line accepts a passwordless RFC destination", "[config][s
     INFO((loaded.IsErr() ? loaded.Error().message : "loaded"));
     REQUIRE(loaded.IsOk());
     CHECK(ValidateConfig(loaded.Value()).IsOk());
+}
+
+
+namespace {
+class ProfileFixture {
+public:
+    ProfileFixture() : directory_(std::filesystem::temp_directory_path() /
+        ("erpl-auth-profile-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))) {
+        std::filesystem::create_directory(directory_);
+    }
+    ~ProfileFixture() { std::error_code error; std::filesystem::remove_all(directory_, error); }
+    std::string Write(const std::string& name, const std::string& text) const {
+        const auto path = directory_ / name;
+        std::ofstream(path) << text;
+        return path.string();
+    }
+private:
+    std::filesystem::path directory_;
+};
+}
+
+TEST_CASE("Connection profiles parse YAML booleans without silently selecting HTTP", "[config][sso][review-config]") {
+    ProfileFixture files;
+    const auto saved = files.Write(".adt.creds", "{}");
+    for (const auto* spelling : {"true", "True", "TRUE", "yes", "Yes", "on", "ON"}) {
+        INFO(spelling);
+        const auto yaml = files.Write("profile.yaml", std::string("connection:\n  https: ") + spelling + "\n  insecure: " + spelling + "\n");
+        const auto result = ResolveSessionConfiguration({{"config", yaml}}, saved);
+        REQUIRE(result.IsOk());
+        CHECK(result.Value().connection.use_https);
+        CHECK(result.Value().options.disable_tls_verify);
+    }
+    for (const auto* spelling : {"false", "False", "no", "off"}) {
+        const auto yaml = files.Write("profile.yaml", std::string("connection:\n  https: ") + spelling + "\n");
+        const auto result = ResolveSessionConfiguration({{"config", yaml}}, saved);
+        REQUIRE(result.IsOk());
+        CHECK_FALSE(result.Value().connection.use_https);
+    }
+    for (const auto* spelling : {"1", "typo", "null"}) {
+        INFO(spelling);
+        const auto yaml = files.Write("profile.yaml", std::string("connection:\n  https: ") + spelling + "\n");
+        CHECK(ResolveSessionConfiguration({{"config", yaml}}, saved).IsErr());
+    }
+}
+
+TEST_CASE("Explicit authentication switches discard credentials of the previous saved mode", "[config][sso][review-config]") {
+    ProfileFixture files;
+    for (const auto* previous : {"basic", "x509", "snc"}) {
+        for (const auto* next : {"basic", "x509", "snc"}) {
+            if (std::string(previous) == next) continue;
+            INFO(std::string(previous) + " -> " + next);
+            nlohmann::json profile = {{"auth", previous}, {"host", "example.test"}, {"user", "PREVIOUS"}};
+            if (std::string(previous) != "snc") profile["use_https"] = true;
+            if (std::string(previous) == "x509") { profile["client_certificate"] = "old.pem"; profile["client_key"] = "old.key"; }
+            if (std::string(previous) == "snc") { profile["snc_library"] = "old.so"; profile["snc_partner"] = "p:CN=OLD"; profile["sysnr"] = "01"; }
+            const auto saved = files.Write(".adt.creds", profile.dump());
+            std::map<std::string, std::string> flags{{"auth", next}};
+            if (std::string(next) == "snc") { flags["snc-library"] = "trusted.so"; flags["snc-partner"] = "p:CN=NEW"; }
+            const auto result = ResolveSessionConfiguration(flags, saved);
+            REQUIRE(result.IsOk());
+            CHECK_FALSE(result.Value().connection.client_certificate.has_value());
+            CHECK_FALSE(result.Value().connection.client_key.has_value());
+            CHECK(result.Value().connection.user != "PREVIOUS");
+            if (std::string(next) == "snc") CHECK_FALSE(result.Value().connection.use_https);
+            else CHECK_FALSE(result.Value().connection.snc_partner.has_value());
+        }
+    }
+}
+
+TEST_CASE("Explicit config replaces even a malformed implicit profile", "[config][sso][review-config]") {
+    ProfileFixture files;
+    const auto saved = files.Write(".adt.creds", "malformed");
+    const auto yaml = files.Write("profile.yaml", "connection:\n  host: explicitly-selected.test\n");
+    CHECK(ResolveSessionConfiguration({}, saved).IsErr());
+    const auto result = ResolveSessionConfiguration({{"config", yaml}}, saved);
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().connection.host == "explicitly-selected.test");
+}
+
+TEST_CASE("Implicit profiles cannot authorize loading an SNC native library", "[config][sso][review-config]") {
+    ProfileFixture files;
+    const auto saved = files.Write(".adt.creds", R"({"auth":"snc","snc_library":"untrusted.so","snc_partner":"p:CN=SAP"})");
+    const auto implicit = ResolveSessionConfiguration({}, saved);
+    REQUIRE(implicit.IsErr());
+    CHECK(implicit.Error().message.find("--snc-library") != std::string::npos);
+    const auto explicit_flag = ResolveSessionConfiguration({{"snc-library", "trusted.so"}}, saved);
+    REQUIRE(explicit_flag.IsOk());
+    CHECK(explicit_flag.Value().connection.snc_library == "trusted.so");
+    const auto yaml = files.Write("profile.yaml", "connection:\n  auth: snc\n  snc_library: configured.so\n  snc_partner: p:CN=SAP\n");
+    const auto explicit_config = ResolveSessionConfiguration({{"config", yaml}}, saved);
+    REQUIRE(explicit_config.IsOk());
+    CHECK(explicit_config.Value().connection.snc_library == "configured.so");
+}
+
+TEST_CASE("Explicit incompatible credentials remain visible to authentication validation", "[config][sso][review-config]") {
+    ProfileFixture files;
+    const auto saved = files.Write(".adt.creds", R"({"auth":"x509","client_certificate":"old.pem","client_key":"old.key"})");
+    const auto result = ResolveSessionConfiguration({{"auth", "basic"}, {"password", "DUMMY"}, {"client-certificate", "explicit.pem"}}, saved);
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().connection.client_certificate == "explicit.pem");
+    const auto session = CreateAdtSession(result.Value());
+    REQUIRE(session.IsErr());
+    CHECK(session.Error().message.find("requires --auth x509") != std::string::npos);
+}
+
+TEST_CASE("Windows thumbprint selection tolerates certmgr formatting without hiding invalid characters", "[config][sso][review-config]") {
+    ProfileFixture files;
+    const auto saved = files.Write(".adt.creds", "{}");
+    const std::string thumbprint = "0123456789abcdef0123456789abcdef01234567";
+    const auto resolved = ResolveSessionConfiguration({{"auth", "x509"}, {"https", "true"},
+        {"client-certificate-thumbprint", "\xE2\x80\x8E" + thumbprint.substr(0, 20) + " " + thumbprint.substr(20)}}, saved);
+    REQUIRE(resolved.IsOk());
+    CHECK(resolved.Value().connection.client_certificate_thumbprint == thumbprint);
+    CHECK(ValidateAuthentication(resolved.Value().connection).IsOk());
+    auto invalid = resolved.Value().connection;
+    invalid.client_certificate_thumbprint = thumbprint + "!";
+    CHECK(ValidateAuthentication(invalid).IsErr());
+}
+
+TEST_CASE("Explicit boolean flags reject malformed values instead of disabling TLS", "[config][sso][review-config]") {
+    ProfileFixture files;
+    const auto saved = files.Write(".adt.creds", "{}");
+    CHECK(ResolveSessionConfiguration({{"https", "nonsense"}}, saved).IsErr());
+    CHECK(ResolveSessionConfiguration({{"insecure", "nonsense"}}, saved).IsErr());
+    const auto valid = ResolveSessionConfiguration({{"https", "True"}}, saved);
+    REQUIRE(valid.IsOk());
+    CHECK(valid.Value().connection.use_https);
+}
+
+TEST_CASE("Explicit YAML profile does not inherit conflicting saved credentials", "[config][sso][review-config]") {
+    ProfileFixture files;
+    const auto saved = files.Write(".adt.creds", R"({"auth":"snc","snc_library":"old.so","snc_partner":"p:CN=OLD"})");
+    const auto yaml = files.Write("profile.yaml", "connection:\n  auth: basic\n  user: DUMMY\n  password: DUMMY\n");
+    const auto result = ResolveSessionConfiguration({{"config", yaml}}, saved);
+    REQUIRE(result.IsOk());
+    CHECK_FALSE(result.Value().connection.snc_library.has_value());
+    CHECK_FALSE(result.Value().connection.snc_partner.has_value());
+    CHECK(ValidateAuthentication(result.Value().connection).IsOk());
+}
+
+TEST_CASE("SNC library and HTTPS environment settings are explicit trusted inputs", "[config][sso][review-config]") {
+    class EnvironmentValue {
+    public:
+        EnvironmentValue(std::string name, const std::string& value) : name_(std::move(name)) {
+            if (const auto* previous = std::getenv(name_.c_str())) previous_ = previous;
+            Set(value.c_str());
+        }
+        ~EnvironmentValue() { Set(previous_ ? previous_->c_str() : nullptr); }
+        EnvironmentValue(const EnvironmentValue&) = delete;
+        EnvironmentValue& operator=(const EnvironmentValue&) = delete;
+    private:
+        void Set(const char* value) const {
+#ifdef _WIN32
+            _putenv_s(name_.c_str(), value ? value : "");
+#else
+            if (value) ::setenv(name_.c_str(), value, 1);
+            else ::unsetenv(name_.c_str());
+#endif
+        }
+        std::string name_;
+        std::optional<std::string> previous_;
+    };
+    ProfileFixture files;
+    const auto saved = files.Write(".adt.creds", R"({"auth":"snc","snc_library":"untrusted.so","snc_partner":"p:CN=SAP"})");
+    const EnvironmentValue library("ERPL_ADT_SNC_LIBRARY", "trusted-env.so");
+    const auto snc = ResolveSessionConfiguration({}, saved);
+    REQUIRE(snc.IsOk());
+    CHECK(snc.Value().connection.snc_library == "trusted-env.so");
+    {
+        const EnvironmentValue https("ERPL_ADT_HTTPS", "True");
+        const auto resolved = ResolveSessionConfiguration({{"auth", "basic"}}, saved);
+        REQUIRE(resolved.IsOk());
+        CHECK(resolved.Value().connection.use_https);
+    }
+    {
+        const EnvironmentValue https("ERPL_ADT_HTTPS", "typo");
+        CHECK(ResolveSessionConfiguration({{"auth", "basic"}}, saved).IsErr());
+    }
+}
+
+TEST_CASE("Windows certificate selection discards only inherited CA trust", "[config][sso][review-d5]") {
+    ProfileFixture files;
+    const auto saved = files.Write(".adt.creds",
+        R"({"auth":"basic","use_https":true,"ca_certificate":"previous-ca.pem","user":"OLD"})");
+    std::map<std::string, std::string> flags{{"auth", "x509"},
+        {"client-certificate-thumbprint", "0123456789abcdef0123456789abcdef01234567"}};
+    SECTION("saved Basic CA cannot block an explicit native certificate selection") {
+        const auto resolved = ResolveSessionConfiguration(flags, saved);
+        REQUIRE(resolved.IsOk());
+        CHECK_FALSE(resolved.Value().connection.ca_certificate.has_value());
+        CHECK(ValidateAuthentication(resolved.Value().connection).IsOk());
+    }
+    SECTION("an explicitly supplied CA remains an incompatible configuration") {
+        flags["ca-certificate"] = "explicit-ca.pem";
+        const auto resolved = ResolveSessionConfiguration(flags, saved);
+        REQUIRE(resolved.IsOk());
+        CHECK(resolved.Value().connection.ca_certificate == "explicit-ca.pem");
+        CHECK(ValidateAuthentication(resolved.Value().connection).IsErr());
+    }
+    SECTION("explicit YAML trust is not silently ignored") {
+        flags["config"] = files.Write("native.yaml", "connection:\n  auth: x509\n  https: true\n  ca_certificate: yaml-ca.pem\n");
+        const auto resolved = ResolveSessionConfiguration(flags, saved);
+        REQUIRE(resolved.IsOk());
+        CHECK(resolved.Value().connection.ca_certificate == "yaml-ca.pem");
+        CHECK(ValidateAuthentication(resolved.Value().connection).IsErr());
+    }
+    SECTION("PEM authentication retains the saved server CA") {
+        flags.erase("client-certificate-thumbprint");
+        flags["client-certificate"] = "new.pem";
+        flags["client-key"] = "new.key";
+        const auto resolved = ResolveSessionConfiguration(flags, saved);
+        REQUIRE(resolved.IsOk());
+        CHECK(resolved.Value().connection.ca_certificate == "previous-ca.pem");
+        CHECK(ValidateAuthentication(resolved.Value().connection).IsOk());
+    }
+}
+
+TEST_CASE("Explicit X509 selectors replace the saved credential family only", "[config][sso][review-selector]") {
+    ProfileFixture files;
+    const std::string thumbprint = "0123456789abcdef0123456789abcdef01234567";
+    const auto pem_saved = files.Write("pem.creds",
+        R"({"auth":"x509","use_https":true,"client_certificate":"saved.pem","client_key":"saved.key","ca_certificate":"saved-ca.pem"})");
+    const auto native_saved = files.Write("native.creds", nlohmann::json({
+        {"auth", "x509"}, {"use_https", true}, {"client_certificate_thumbprint", thumbprint}}).dump());
+    SECTION("native selector replaces the implicit PEM pair and CA") {
+        const auto resolved = ResolveSessionConfiguration({{"client-certificate-thumbprint", thumbprint}}, pem_saved);
+        REQUIRE(resolved.IsOk());
+        CHECK_FALSE(resolved.Value().connection.client_certificate.has_value());
+        CHECK_FALSE(resolved.Value().connection.client_key.has_value());
+        CHECK_FALSE(resolved.Value().connection.ca_certificate.has_value());
+        CHECK(ValidateAuthentication(resolved.Value().connection).IsOk());
+    }
+    SECTION("PEM selector replaces the implicit native thumbprint") {
+        const auto resolved = ResolveSessionConfiguration(
+            {{"client-certificate", "new.pem"}, {"client-key", "new.key"}}, native_saved);
+        REQUIRE(resolved.IsOk());
+        CHECK_FALSE(resolved.Value().connection.client_certificate_thumbprint.has_value());
+        CHECK(ValidateAuthentication(resolved.Value().connection).IsOk());
+    }
+    SECTION("an explicit incomplete PEM pair does not fall back to saved native identity") {
+        const auto resolved = ResolveSessionConfiguration({{"client-certificate", "new.pem"}}, native_saved);
+        REQUIRE(resolved.IsOk());
+        CHECK_FALSE(resolved.Value().connection.client_certificate_thumbprint.has_value());
+        CHECK(ValidateAuthentication(resolved.Value().connection).IsErr());
+    }
+    SECTION("two explicitly selected credential families still reject") {
+        const auto resolved = ResolveSessionConfiguration({{"client-certificate", "new.pem"},
+            {"client-key", "new.key"}, {"client-certificate-thumbprint", thumbprint}}, pem_saved);
+        REQUIRE(resolved.IsOk());
+        CHECK(ValidateAuthentication(resolved.Value().connection).IsErr());
+    }
+    SECTION("selected YAML credentials are explicit and cannot be silently discarded") {
+        const auto yaml = files.Write("pem.yaml", "connection:\n  auth: x509\n  https: true\n  client_certificate: configured.pem\n  client_key: configured.key\n");
+        const auto resolved = ResolveSessionConfiguration({{"config", yaml}, {"client-certificate-thumbprint", thumbprint}}, native_saved);
+        REQUIRE(resolved.IsOk());
+        CHECK(resolved.Value().connection.client_certificate == "configured.pem");
+        CHECK(ValidateAuthentication(resolved.Value().connection).IsErr());
+    }
 }

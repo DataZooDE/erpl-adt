@@ -9,6 +9,7 @@
 #include <string>
 
 namespace erpl_adt {
+namespace detail { class IHttpTransportFactory; }
 
 // The per-request read timeout, in seconds, when --timeout says nothing.
 // One constant, because two of them drifted: the session defaulted to 120s
@@ -49,7 +50,7 @@ struct AdtSessionOptions {
 //   - Basic Auth or HTTPS PEM client certificate authentication
 //   - CSRF token lifecycle (fetch, cache, retry on 403)
 //   - SAP headers: sap-client, Accept-Language
-//   - Cookie jar: handled by httplib::Client automatically
+//   - Cookie jar: shared session policy across HTTP transports
 //   - Async polling: PollUntilComplete for 202 responses
 //   - TLS: optional disable for self-signed certs
 // ---------------------------------------------------------------------------
@@ -61,7 +62,8 @@ public:
                const std::string& user,
                const std::string& password,
                const SapClient& sap_client,
-               const AdtSessionOptions& options = {});
+               const AdtSessionOptions& options = {},
+               std::shared_ptr<detail::IHttpTransportFactory> transport_factory = {});
 
     ~AdtSession() override;
 
@@ -117,7 +119,7 @@ public:
     void ResetStatefulSession();
 
     // Called only between independent operations; failed logoff preserves the latch.
-    void RecoverForNextOperation() override;
+    bool RecoverForNextOperation() override;
 
 private:
     struct Impl;

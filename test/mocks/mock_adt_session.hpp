@@ -60,6 +60,20 @@ struct PollCall {
 
 class MockAdtSession : public IAdtSession {
 public:
+    Result<void, Error> SaveSession(const std::string&) const override {
+        Error error;
+        error.category = ErrorCategory::Validation;
+        error.message = "Mock session does not persist cookies";
+        return Result<void, Error>::Err(std::move(error));
+    }
+    Result<void, Error> LoadSession(const std::string&) override {
+        Error error;
+        error.category = ErrorCategory::Validation;
+        error.message = "Mock session does not restore cookies";
+        return Result<void, Error>::Err(std::move(error));
+    }
+    bool RecoverForNextOperation() override { return false; }
+
     MockAdtSession() = default;
 
     // -- Enqueue canned responses -------------------------------------------
