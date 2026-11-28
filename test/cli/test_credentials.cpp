@@ -309,6 +309,8 @@ TEST_CASE("CredentialsFileHasLooseMode: nonexistent file returns false",
 TEST_CASE("login: X509 stores references without a password or assumed user", "[cli][credentials][sso]") {
     auto tmp = MakeTempDir();
     TempDirGuard guard(tmp);
+    // macOS resolves /var to /private/var when reporting the working directory.
+    const auto directory = fs::current_path();
     const char* argv[] = {"erpl-adt", "login", "--host", "sap.example.test",
         "--https=true", "--auth", "x509", "--client-certificate", "client.pem",
         "--client-key", "client.key", "--ca-certificate", "ca.pem"};
@@ -318,9 +320,9 @@ TEST_CASE("login: X509 stores references without a password or assumed user", "[
     REQUIRE(input.good());
     const auto saved = nlohmann::json::parse(input);
     CHECK(saved.at("auth") == "x509");
-    CHECK(saved.at("client_certificate") == (tmp / "client.pem").string());
-    CHECK(saved.at("client_key") == (tmp / "client.key").string());
-    CHECK(saved.at("ca_certificate") == (tmp / "ca.pem").string());
+    CHECK(saved.at("client_certificate") == (directory / "client.pem").string());
+    CHECK(saved.at("client_key") == (directory / "client.key").string());
+    CHECK(saved.at("ca_certificate") == (directory / "ca.pem").string());
     CHECK(saved.value("password", "").empty());
     CHECK(saved.value("user", "").empty());
 }
