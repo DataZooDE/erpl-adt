@@ -358,7 +358,7 @@ TEST_CASE("login: Windows certmgr thumbprint formatting is normalized", "[cli][c
     TempDirGuard guard(tmp);
     const char* argv[] = {"erpl-adt", "login", "--host", "sap.example.test",
         "--https", "--auth", "x509", "--client-certificate-thumbprint",
-        "\xE2\x80\x8E" "11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF 00 11 22 33 44"};
+        ("\xE2\x80\x8E" "11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF 00 11 22 33 44")};
     REQUIRE(HandleLogin(static_cast<int>(sizeof(argv) / sizeof(argv[0])), argv) == 0);
     std::ifstream input(".adt.creds");
     const auto saved = nlohmann::json::parse(input);
