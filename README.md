@@ -24,6 +24,9 @@ Already have a SAP GUI connection? Use `erpl-adt landscape list` and
 [SAP GUI connection import guide](docs/landscape.md) for SNC, HTTP and shared
 landscape examples. Direct Eclipse project import is not supported.
 
+Connecting an MCP client? Use `erpl-adt setup mcp` to preview a launch configuration
+for Claude Code or Claude Desktop. See the [MCP setup guide](docs/mcp-setup.md).
+
 ## In action
 
 Find ABAP objects by name pattern:
