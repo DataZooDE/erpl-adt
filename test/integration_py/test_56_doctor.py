@@ -396,3 +396,35 @@ def test_doctor_ca_without_https_is_configuration_error(tmp_path):
     failed = [c for c in report["checks"] if c["status"] == "failed"]
     assert failed[0]["stage"] == "configuration"
     assert "https" in failed[0]["next_action"].lower()
+
+
+@pytest.mark.parametrize("help_arg", ["--help", "-h", "help"])
+def test_doctor_help_shows_its_connection_flags(tmp_path, help_arg):
+    result = run_doctor(tmp_path, [help_arg], json_mode=False)
+    assert result.returncode == 0
+    assert "--password-env" in result.stdout
+    assert "--config" in result.stdout
+
+
+def test_doctor_connection_timeout_advice_matches_cap(tmp_path):
+    import shutil
+    import sys
+    if sys.platform != "linux" or not shutil.which("unshare") or not shutil.which("ip"):
+        pytest.skip("Isolated blackhole peer requires Linux user/network namespaces and iproute2")
+    binary = str(Path(os.getenv("ERPL_ADT_BINARY", Path(__file__).parents[2] / "build/erpl-adt")).resolve())
+    # One second expires before ARP exhaustion would report an unreachable host.
+    setup = 'ip link add doctor0 type veth peer name doctor1 && ip addr add 192.0.2.2/24 dev doctor0 && ip link set doctor0 up && ip link set doctor1 up && exec "$@"'
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("SAP_", "ERPL_ADT_", "SAPRFC_TRACE_"))}
+    env["DATAZOO_DISABLE_TELEMETRY"] = "1"
+    result = subprocess.run(["unshare", "--user", "--map-root-user", "--net", "sh", "-c", setup,
+                             "sh", binary, "doctor", "--host", "192.0.2.1", "--port", "54321",
+                             "--password", "test", "--timeout", "1", "--json"],
+                            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=15)
+    if not result.stdout and ("Operation not permitted" in result.stderr or "not supported" in result.stderr or "Unknown device type" in result.stderr):
+        pytest.skip("This host does not permit the isolated blackhole network fixture")
+    report = json.loads(result.stdout)
+    assert result.returncode == 1
+    failed = [c for c in report["checks"] if c["status"] == "failed"]
+    assert failed[0]["stage"] == "timeout"
+    assert "connection" in failed[0]["detail"].lower()
+    assert "--timeout" not in failed[0]["next_action"]

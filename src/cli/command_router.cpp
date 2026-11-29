@@ -192,7 +192,11 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
     if (args.action.empty()) {
         if (args.flags.count("help") > 0) {
             if (HasGroup(args.group)) {
-                PrintGroupHelp(args.group, std::cout);
+                if (bare_default_groups_.count(args.group) > 0) {
+                    PrintCommandHelp(args.group, default_actions_.at(args.group), std::cout);
+                } else {
+                    PrintGroupHelp(args.group, std::cout);
+                }
             } else {
                 if (json_mode) {
                     PrintJsonError("Unknown command group '" + args.group + "'", std::cerr);
@@ -223,7 +227,11 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
     // If action is --help, -h, or "help" → show group help.
     if (args.action == "--help" || args.action == "-h" || args.action == "help") {
         if (HasGroup(args.group)) {
-            PrintGroupHelp(args.group, std::cout);
+            if (bare_default_groups_.count(args.group) > 0) {
+                PrintCommandHelp(args.group, default_actions_.at(args.group), std::cout);
+            } else {
+                PrintGroupHelp(args.group, std::cout);
+            }
         } else {
             if (json_mode) {
                 PrintJsonError("Unknown command group '" + args.group + "'", std::cerr);

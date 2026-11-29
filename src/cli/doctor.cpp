@@ -51,6 +51,10 @@ public:
                    error.category == ErrorCategory::Connection) {
             Add("connection", "failed", "The connection ended before a complete HTTP response arrived.",
                 "Check HTTP versus HTTPS, proxy resets and TLS/client-certificate requirements; this is not evidence of an expired timeout.");
+        } else if (error.transport_failure_phase == TransportFailurePhase::Connect &&
+                   error.category == ErrorCategory::Timeout) {
+            Add("timeout", "failed", "The connection timeout expired (the lesser of the configured timeout and 10 seconds).",
+                "Check the destination host and port, VPN connectivity, firewall rules and SAP service availability.");
         } else if (error.category == ErrorCategory::Timeout && !error.http_status) {
             Add("timeout", "failed", "The configured request or connection timeout expired.",
                 "Check destination reachability and SAP availability; adjust timeout in the profile or with --timeout if needed.");
@@ -161,7 +165,7 @@ int Doctor(const CommandArgs& args) {
         }
         return PrintDoctorConfigurationFailure(json);
     }
-    // Keep explicit YAML/CLI timeouts; only the diagnostic default is shorter.
+    // Preserve explicit read timeouts; connection attempts remain capped at 10 seconds.
     options.connect_timeout = std::min(options.read_timeout, std::chrono::seconds(10));
     report.Add("configuration", "passed", "Connection settings resolved using normal CLI precedence.");
     const auto auth = settings.connection.auth.value_or(AuthenticationMode::Basic);
