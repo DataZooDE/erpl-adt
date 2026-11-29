@@ -57,7 +57,7 @@ native source is selected, or the overriding source otherwise. Clear ambient
 The effective report does not open the OS store.
 
 `profile remove DEV` removes the profile and its native credential. Removal of a
-selected default is refused. Native storage must be available; failure messages
+selected default is refused until `profile deselect` clears it. Native storage must be available; failure messages
 identify incomplete cleanup rather than silently falling back to plaintext.
 Enrollment is distinct from migrating an existing `.adt.creds`: it does not
 remove any plaintext credential from an existing file.
@@ -147,7 +147,7 @@ This is useful for isolated automation and acceptance tests. Profiles have stabl
 IDs independent of their position in the JSON document.
 
 Existing names are never overwritten by import. Removing the selected default
-is refused; select another destination before removing it:
+is refused; run `profile deselect` or select another destination before removing it:
 
 ```sh
 erpl-adt profile select QAS

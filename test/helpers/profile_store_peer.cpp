@@ -19,8 +19,24 @@ extern "C" int __wrap_fsync(int descriptor) {
     return __real_fsync(descriptor);
 }
 #endif
+namespace {
+class Credentials final : public erpl_adt::IProfileCredentialStore {
+public:
+    erpl_adt::Result<std::string, erpl_adt::CredentialStoreError> Read(const erpl_adt::ProfileId&) override {
+        return erpl_adt::Result<std::string, erpl_adt::CredentialStoreError>::Ok("test-only-native-payload");
+    }
+    erpl_adt::Result<void, erpl_adt::CredentialStoreError> Create(const erpl_adt::ProfileId&, std::string_view) override {
+        return erpl_adt::Result<void, erpl_adt::CredentialStoreError>::Err(erpl_adt::CredentialStoreError::Unavailable);
+    }
+    erpl_adt::Result<void, erpl_adt::CredentialStoreError> Remove(const erpl_adt::ProfileId&) override {
+        std::cout << "native-remove-called\n";
+        return erpl_adt::Result<void, erpl_adt::CredentialStoreError>::Ok();
+    }
+};
+}
 int main(int argc, char** argv) {
-    if (argc != 3) return 2;
+    if (argc != 3 && argc != 4) return 2;
+    if (argc == 4 && std::string_view(argv[3]) != "remove") return 2;
     const auto name = erpl_adt::ProfileName::Create(argv[2]);
     if (name.IsErr()) return 2;
     erpl_adt::ConnectionConfig connection;
@@ -28,8 +44,9 @@ int main(int argc, char** argv) {
     connection.client = erpl_adt::SapClient::Create("001").Value();
     connection.user = "TEST";
     connection.password_env = "TEST_PASSWORD";
-    erpl_adt::ProfileStore store(std::filesystem::u8path(argv[1]));
-    const auto result = store.Import(name.Value(), connection);
+    Credentials credentials;
+    erpl_adt::ProfileStore store(std::filesystem::u8path(argv[1]), credentials);
+    const auto result = argc == 4 ? store.Remove(name.Value()) : store.Import(name.Value(), connection);
     if (result.IsErr()) { std::cerr << result.Error() << '\n'; return 1; }
     return 0;
 }

@@ -338,7 +338,7 @@ def test_profile_import_refuses_paths_that_change_meaning_in_another_directory(p
     assert not (home / 'profiles.json').exists()
 
 
-def peer(store, name, fail_sync=None):
+def peer(store, name, fail_sync=None, action=None):
     executable = Path(__file__).parents[2] / 'build/test/erpl_adt_profile_peer'
     if os.name == 'nt':
         executable = executable.with_suffix('.exe')
@@ -346,7 +346,7 @@ def peer(store, name, fail_sync=None):
     env.pop('ERPL_ADT_TEST_FAIL_SYNC', None)
     if fail_sync:
         env['ERPL_ADT_TEST_FAIL_SYNC'] = fail_sync
-    return subprocess.run([str(executable), str(store), name], env=env,
+    return subprocess.run([str(executable), str(store), name, *([action] if action else [])], env=env,
                           capture_output=True, text=True, timeout=10)
 
 
@@ -541,3 +541,43 @@ def test_only_selected_profile_can_be_deselected_then_removed(profiles_context, 
     assert invoke('profile', 'deselect', 'ONLY').returncode != 0
     assert invoke('profile', 'deselect', '--typo').returncode != 0
     assert invoke('profile', 'remove', 'ONLY').returncode == 0
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux linker fault injection')
+@pytest.mark.parametrize('failure', ['file', 'directory'])
+def test_failed_native_profile_removal_preserves_credential_and_reports_id(tmp_path, failure):
+    store = tmp_path / 'profiles.json'
+    assert peer(store, 'DEV').returncode == 0
+    document = json.loads(store.read_text())
+    profile = document['profiles']['DEV']
+    identifier = profile['id']
+    profile['credential'] = 'native'
+    profile['connection'].pop('password_env')
+    store.write_text(json.dumps(document))
+    removed = peer(store, 'DEV', failure, action='remove')
+    assert removed.returncode == 1
+    assert 'native-remove-called' not in removed.stdout
+    if failure == 'directory':
+        assert 'DEV' not in json.loads(store.read_text())['profiles']
+        assert identifier in removed.stderr, 'Committed deletion must identify its retained native entry'
+    else:
+        assert 'DEV' in json.loads(store.read_text())['profiles']
+    assert not list(tmp_path.glob('.profiles-*.tmp'))
+
+
+def test_deselect_native_profile_does_not_require_credential_service(profiles_context, tmp_path):
+    invoke, home, _ = profiles_context
+    source = tmp_path / 'native.yaml'
+    source.write_text('connection:\n  host: sap.example.test\n  port: 443\n  https: true\n'
+                      '  user: TEST\n  client: "040"\n')
+    assert invoke('profile', 'import', source, '--name', 'NATIVE').returncode == 0
+    assert invoke('profile', 'select', 'NATIVE').returncode == 0
+    path = home / 'profiles.json'
+    document = json.loads(path.read_text())
+    document['profiles']['NATIVE']['credential'] = 'native'
+    path.write_text(json.dumps(document))
+    result = invoke('profile', 'deselect', '--json', extra_env={'DBUS_SESSION_BUS_ADDRESS': 'invalid:'})
+    assert result.returncode == 0, result.stdout + result.stderr
+    expected = dict(document)
+    expected.pop('selected')
+    assert json.loads(path.read_text()) == expected

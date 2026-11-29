@@ -391,12 +391,12 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
                     if (payload.IsErr()) {
                         std::string reason;
                         switch (payload.Error()) {
-                        case CredentialStoreError::Missing: reason = "missing; run profile deselect, then remove this profile and enroll it again"; break;
+                        case CredentialStoreError::Missing: reason = "missing; remove this profile and enroll it again; if this profile is the saved default, run profile deselect first"; break;
                         case CredentialStoreError::Locked: reason = "locked; unlock the OS credential store"; break;
                         case CredentialStoreError::Denied: reason = "access denied; check OS credential permissions"; break;
                         case CredentialStoreError::Unavailable: reason = "unavailable; check the OS credential service"; break;
                         case CredentialStoreError::Conflict: reason = "ambiguous; repair duplicate native entries"; break;
-                        case CredentialStoreError::Invalid: reason = "invalid; run profile deselect, then remove this profile and enroll it again"; break;
+                        case CredentialStoreError::Invalid: reason = "invalid; remove this profile and enroll it again; if this profile is the saved default, run profile deselect first"; break;
                         }
                         return Result<SessionConfiguration, Error>::Err(Invalid("Native credential " + reason + "."));
                     }

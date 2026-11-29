@@ -9,6 +9,34 @@ import threading
 import uuid
 
 
+def _cleanup_native_entries(peer, environment, profile_path, identifier, diagnostic):
+    identifiers = {identifier} if isinstance(identifier, str) else set()
+    failures = []
+    paths = [profile_path, *profile_path.parent.glob('.profiles-*.tmp')]
+    for path in paths:
+        try:
+            if path.exists():
+                contents = path.read_text(encoding='utf-8', errors='replace')
+                identifiers.update(re.findall(r'"id"\s*:\s*"([0-9a-f]{32})"', contents))
+        except OSError:
+            failures.append('cannot inspect fixture profile file')
+    identifiers.update(re.findall(
+        r'[Nn]ative credential (?:cleanup failed|retained); entry ID: ([0-9a-f]{32})(?![0-9a-f])',
+        diagnostic))
+    for owned_id in sorted(identifiers):
+        if not re.fullmatch(r'[0-9a-f]{32}', owned_id):
+            failures.append('invalid fixture credential ID')
+            continue
+        try:
+            result = subprocess.run([peer, 'remove', owned_id], env=environment,
+                                    capture_output=True, text=True, timeout=30)
+            if result.stdout.strip() not in ('ok', 'missing'):
+                failures.append(owned_id)
+        except (OSError, subprocess.SubprocessError):
+            failures.append(owned_id)
+    assert not failures, 'Native fixture cleanup failed: ' + ', '.join(failures)
+
+
 def verify_native_profile(peer, environment, directory):
     binary = Path(peer).parent.parent / 'erpl-adt'
     identifier = uuid.uuid4().hex
@@ -138,6 +166,10 @@ def verify_native_enrollment(peer, environment, directory, corrupt_credential=No
         deselected = subprocess.run([str(binary), 'profile', 'deselect', '--json'],
                                     cwd=directory, env=env, capture_output=True, text=True, timeout=30)
         assert deselected.returncode == 0, deselected.stdout + deselected.stderr
+        if corrupt_credential is None:
+            preserved = subprocess.run([peer, 'verify', identifier], input=payload, env=env,
+                                       capture_output=True, text=True, timeout=30)
+            assert preserved.returncode == 0, 'Deselect changed the native credential'
         result = subprocess.run([str(binary), 'profile', 'remove', 'ENROLLED', '--json'],
                                 cwd=directory, env=env, capture_output=True, text=True, timeout=30)
         assert result.returncode == 0, result.stdout + result.stderr
@@ -150,19 +182,9 @@ def verify_native_enrollment(peer, environment, directory, corrupt_credential=No
                 diagnostic += part.decode('utf-8', errors='replace') if isinstance(part, bytes) else part
         raise
     finally:
-        # Enrollment can commit a native entry before returning an error, timing
-        # out, or failing a disclosure assertion. Recover IDs before asserting.
-        identifiers = {identifier} if identifier else set()
-        if profile_path.exists():
-            document_text = profile_path.read_text(encoding='utf-8', errors='replace')
-            identifiers.update(re.findall(r'"id"\s*:\s*"([0-9a-f]{32})"', document_text))
         if result is not None:
             diagnostic += result.stdout + result.stderr
-        identifiers.update(re.findall(r'entry ID: ([0-9a-f]{32})(?![0-9a-f])', diagnostic))
-        for owned_id in identifiers:
-            cleanup = subprocess.run([peer, 'remove', owned_id], env=env,
-                                     capture_output=True, text=True, timeout=30)
-            assert cleanup.stdout.strip() in ('ok', 'missing'), 'Enrollment test cleanup failed'
+        _cleanup_native_entries(peer, env, profile_path, identifier, diagnostic)
 
 
 def verify_native_sap_profile(peer, environment, directory, config, password_variable):
@@ -177,9 +199,19 @@ def verify_native_sap_profile(peer, environment, directory, config, password_var
     env.update(ERPL_ADT_PROFILE_STORE=str(path), DATAZOO_DISABLE_TELEMETRY='1')
     original = Path(config).read_bytes()
 
+    diagnostic = ''
     def invoke(*args):
-        result = subprocess.run([str(binary), *args], env=env, cwd=directory,
-                                capture_output=True, text=True, timeout=60)
+        nonlocal diagnostic
+        try:
+            result = subprocess.run([str(binary), *args], env=env, cwd=directory,
+                                    capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired as error:
+            for part in (error.stdout, error.stderr):
+                if part:
+                    diagnostic += part.decode('utf-8', errors='replace') if isinstance(part, bytes) else part
+            raise
+        if args[:2] == ('profile', 'enroll'):
+            diagnostic += result.stdout + result.stderr
         assert password not in result.stdout + result.stderr, 'SAP password disclosed'
         assert result.returncode == 0, 'Live native profile command failed: ' + ' '.join(args[:3])
         return result
@@ -203,7 +235,4 @@ def verify_native_sap_profile(peer, environment, directory, config, password_var
         assert Path(config).read_bytes() == original
         print('Live SAP native enrollment, doctor, discovery, object read and removal passed.', flush=True)
     finally:
-        if identifier is not None:
-            removed = subprocess.run([peer, 'remove', identifier], env=env,
-                                     capture_output=True, text=True, timeout=30)
-            assert removed.stdout.strip() in ('ok', 'missing'), 'Live native credential cleanup failed'
+        _cleanup_native_entries(peer, env, path, identifier, diagnostic)

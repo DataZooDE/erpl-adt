@@ -16,17 +16,21 @@ IDENTIFIER = '0123456789abcdef0123456789abcdef'
 
 class NativeFixtureCleanupTests(unittest.TestCase):
     def test_enrollment_failure_cleans_up_committed_or_reported_entry(self):
-        for failure in ('disclosure', 'partial', 'timeout'):
-            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as temporary:
+        for variant, failure in [(variant, failure) for variant in ('offline', 'live')
+                                 for failure in ('disclosure', 'partial', 'timeout', 'temporary')]:
+            with self.subTest(variant=variant, failure=failure), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 removed = []
 
                 def run(command, **kwargs):
                     if 'enroll' in command:
                         if failure != 'partial':
-                            (root / 'enrolled-profiles.json').write_text(json.dumps({
+                            filename = 'enrolled-profiles.json' if variant == 'offline' else 'live-native-profiles.json'
+                            if failure == 'temporary':
+                                filename = '.profiles-' + IDENTIFIER + '.tmp'
+                            (root / filename).write_text(json.dumps({
                                 'profiles': {'ENROLLED': {'id': IDENTIFIER}}}))
-                        if failure == 'timeout':
+                        if failure in ('timeout', 'temporary'):
                             raise subprocess.TimeoutExpired(command, 30)
                         output = ('PLANTED_NATIVE_ENROLLMENT_114' if failure == 'disclosure'
                                   else 'Native credential cleanup failed; entry ID: ' + IDENTIFIER)
@@ -38,7 +42,14 @@ class NativeFixtureCleanupTests(unittest.TestCase):
 
                 with patch.object(MODULE.subprocess, 'run', side_effect=run):
                     with self.assertRaises((AssertionError, subprocess.TimeoutExpired)):
-                        MODULE.verify_native_enrollment('/test/build/test/peer', {}, root)
+                        if variant == 'offline':
+                            MODULE.verify_native_enrollment('/test/build/test/peer', {}, root)
+                        else:
+                            config = root / 'sap.yaml'
+                            config.write_text('connection: {}')
+                            MODULE.verify_native_sap_profile('/test/build/test/peer',
+                                {'TEST_LIVE_PASSWORD': 'PLANTED_NATIVE_ENROLLMENT_114'}, root,
+                                config, 'TEST_LIVE_PASSWORD')
                 self.assertEqual(removed, [IDENTIFIER])
 
 

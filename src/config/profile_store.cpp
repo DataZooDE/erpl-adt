@@ -368,10 +368,16 @@ Status ProfileStore::Remove(const ProfileName& name) {
             return Status::Err("Cannot access native credential storage; unlock it or check permissions before removing the profile. No profile was removed.");
     }
     document["profiles"].erase(name.Value());
-    const auto written = Write(document);
+    bool replaced = false;
+    const auto written = Write(document, replaced);
     // A failed or uncertain profile write must not destroy a still-referenced
     // secret. Remove the OS entry only after the profile deletion is durable.
-    if (written.IsErr() || !credential) return written;
+    if (written.IsErr()) {
+        if (replaced && credential)
+            return Status::Err(written.Error() + " Native credential retained; entry ID: " + credential->Value());
+        return written;
+    }
+    if (!credential) return written;
     const auto removed = credentials_->get().Remove(*credential);
     if (removed.IsErr() && removed.Error() != CredentialStoreError::Missing)
         return Status::Err("Profile removed, but native credential cleanup failed; entry ID: " + credential->Value());
