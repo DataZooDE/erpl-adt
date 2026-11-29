@@ -628,3 +628,307 @@ def test_native_startup_only_for_native_credential_consumers(profiles_context, t
                             env=env, capture_output=True, text=True, timeout=15)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == ('required' if required else 'not-required')
+
+
+def test_migrated_legacy_reference_keeps_stable_profile_identity(profiles_context, tmp_path):
+    invoke, home, working = profiles_context
+    source = tmp_path / 'legacy-target.yaml'
+    source.write_text('connection:\n  host: legacy.example.test\n  port: 443\n  https: true\n'
+                      '  client: "040"\n  user: LEGACY\n  password_env: PROFILE_TEST_PASSWORD\n')
+    assert invoke('profile', 'import', source, '--name', 'LEGACY').returncode == 0
+    profile = json.loads(invoke('profile', 'show', 'LEGACY', '--json').stdout)
+    reference = {'schema_version': 1, 'profile_reference': {'name': 'LEGACY', 'id': profile['id']}}
+    legacy = working / '.adt.creds'
+    legacy.write_text(json.dumps(reference))
+    resolved = invoke('profile', 'effective', '--json')
+    assert resolved.returncode == 0, resolved.stdout + resolved.stderr
+    effective = json.loads(resolved.stdout)
+    assert effective['connection']['host'] == 'legacy.example.test'
+    assert effective['profile'] == {'name': 'LEGACY', 'source': 'legacy_reference'}
+    assert 'selected' not in json.loads((home / 'profiles.json').read_text())
+    assert invoke('profile', 'remove', 'LEGACY').returncode == 0
+    assert invoke('profile', 'import', source, '--name', 'LEGACY').returncode == 0
+    rejected = invoke('profile', 'effective', '--json')
+    assert rejected.returncode != 0, 'A recreated name must not retarget a migrated reference'
+    assert invoke('--profile', 'LEGACY', 'profile', 'effective', '--json').returncode == 0
+    assert json.loads(legacy.read_text()) == reference
+
+
+@pytest.mark.parametrize('change', ['extra-password', 'extra-connection', 'floating-version',
+                                    'bad-name', 'bad-id', 'unknown-field', 'non-object',
+                                    'missing-reference', 'future-version'])
+def test_legacy_reference_rejects_mixed_or_malformed_settings(profiles_context, change):
+    invoke, _, working = profiles_context
+    reference = {'schema_version': 1, 'profile_reference': {
+        'name': 'DEV', 'id': '0123456789abcdef0123456789abcdef'}}
+    if change == 'missing-reference':
+        del reference['profile_reference']
+    elif change == 'future-version':
+        reference = {'schema_version': 2, 'profile_ref': reference['profile_reference']}
+    elif change == 'extra-password':
+        reference['password'] = 'PLANTED_REFERENCE_SECRET'
+    elif change == 'extra-connection':
+        reference['host'] = 'untrusted.example.test'
+    elif change == 'floating-version':
+        reference['schema_version'] = 1.0
+    elif change == 'bad-name':
+        reference['profile_reference']['name'] = '../DEV'
+    elif change == 'bad-id':
+        reference['profile_reference']['id'] = 'invalid'
+    elif change == 'unknown-field':
+        reference['profile_reference']['other'] = 'value'
+    else:
+        reference['profile_reference'] = []
+    (working / '.adt.creds').write_text(json.dumps(reference))
+    result = invoke('profile', 'effective', '--json')
+    assert result.returncode != 0
+    assert 'PLANTED_REFERENCE_SECRET' not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize('field', ['name', 'id', 'profile_reference', 'schema_version'])
+def test_legacy_reference_rejects_duplicate_json_keys(profiles_context, tmp_path, field):
+    invoke, _, working = profiles_context
+    source = tmp_path / 'duplicate.yaml'
+    source.write_text('connection:\n  host: original.example.test\n  port: 443\n  https: true\n')
+    assert invoke('profile', 'import', source, '--name', 'DEV').returncode == 0
+    profile = json.loads(invoke('profile', 'show', 'DEV', '--json').stdout)
+    reference = json.dumps({'schema_version': 1, 'profile_reference': {'name': 'DEV', 'id': profile['id']}})
+    marker = json.dumps(field) + ':'
+    reference = reference.replace(marker, marker + 'null,' + marker, 1)
+    (working / '.adt.creds').write_text(reference)
+    result = invoke('profile', 'effective', '--json')
+    assert result.returncode != 0, 'Ambiguous migrated reference was accepted'
+
+
+def test_legacy_reference_does_not_authorize_loading_an_snc_library(profiles_context, tmp_path):
+    invoke, _, working = profiles_context
+    source = tmp_path / 'snc.yaml'
+    library = str(tmp_path / 'not-loaded-provider')
+    source.write_text(json.dumps({'connection': {'host': 'sap.example.test', 'port': 443,
+        'https': True, 'auth': 'snc', 'client': '040', 'sysnr': '00',
+        'snc_partner': 'p:CN=TEST', 'snc_library': library}}))
+    assert invoke('profile', 'import', source, '--name', 'SSO').returncode == 0
+    profile = json.loads(invoke('profile', 'show', 'SSO', '--json').stdout)
+    (working / '.adt.creds').write_text(json.dumps({'schema_version': 1,
+        'profile_reference': {'name': 'SSO', 'id': profile['id']}}))
+    assert invoke('profile', 'effective', '--json').returncode != 0
+    explicit = invoke('--snc-library', library, 'profile', 'effective', '--json')
+    assert explicit.returncode == 0, explicit.stdout + explicit.stderr
+    assert json.loads(explicit.stdout)['sources']['snc_library'] == 'flag:snc-library'
+
+
+@pytest.mark.parametrize('document', [
+    {'schema_version': 1, 'profile_reference': {'name': 'DEV', 'id': '0123456789abcdef0123456789abcdef'}},
+    {'schema_version': 2}, {'profile_reference': None},
+])
+def test_login_preserves_migrated_reference(profiles_context, document):
+    invoke, _, working = profiles_context
+    legacy = working / '.adt.creds'
+    original = json.dumps(document)
+    legacy.write_text(original)
+    result = invoke('login', '--host', 'replacement.example.test', '--user', 'OTHER',
+                    '--password-env', 'PROFILE_TEST_PASSWORD', '--client', '041')
+    assert result.returncode != 0, 'Login silently replaced the reference with a plaintext password'
+    assert 'reference' in result.stderr.lower() and 'logout' in result.stderr.lower()
+    assert legacy.read_text() == original
+    assert 'PRIVATE114' not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize('selector', ['environment', 'default', 'config'])
+def test_explicit_selection_precedes_broken_legacy_reference(profiles_context, tmp_path, selector):
+    invoke, _, working = profiles_context
+    source = tmp_path / 'chosen.yaml'
+    source.write_text('connection:\n  host: chosen.example.test\n  port: 443\n  https: true\n')
+    assert invoke('profile', 'import', source, '--name', 'CHOSEN').returncode == 0
+    (working / '.adt.creds').write_text(json.dumps({'schema_version': 1,
+        'profile_reference': {'name': 'DELETED', 'id': '0123456789abcdef0123456789abcdef'}}))
+    flags, environment = [], {}
+    if selector == 'default':
+        assert invoke('profile', 'select', 'CHOSEN').returncode == 0
+    elif selector == 'environment':
+        environment = {'ERPL_ADT_PROFILE': 'CHOSEN'}
+    else:
+        flags = ['--config', str(source)]
+    result = invoke(*flags, 'profile', 'effective', '--json', extra_env=environment)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(result.stdout)['connection']['host'] == 'chosen.example.test'
+
+
+@pytest.mark.parametrize('action', ['login', 'logout'])
+def test_legacy_writers_respect_migration_lock(profiles_context, action):
+    invoke, _, working = profiles_context
+    legacy = working / '.adt.creds'
+    original = json.dumps({'host': 'original.example.test', 'user': 'ORIGINAL', 'client': '040'})
+    legacy.write_text(original)
+    with (working / '.adt.creds.lock').open('w+b') as lock:
+        lock.write(b'0')
+        lock.flush()
+        lock.seek(0)
+        if os.name == 'nt':
+            import msvcrt
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        flags = ['--host', 'replacement.example.test', '--user', 'OTHER',
+                 '--password-env', 'PROFILE_TEST_PASSWORD'] if action == 'login' else []
+        result = invoke(action, *flags)
+        assert result.returncode != 0, 'Writer ignored migration lock'
+        assert 'lock' in result.stderr.lower() or 'busy' in result.stderr.lower()
+        assert legacy.read_text() == original
+        if os.name == 'nt':
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+    # Closing the lock restores normal behavior, without unlinking its inode.
+    assert invoke('logout').returncode == 0
+    assert not legacy.exists()
+    assert (working / '.adt.creds.lock').exists()
+
+
+@pytest.mark.parametrize("apply_value", [None, "false", "off"])
+def test_migration_preview_is_redacted_and_ignores_destination_environment(profiles_context, apply_value):
+    invoke, home, working = profiles_context
+    legacy = working / '.adt.creds'
+    original = json.dumps({'host': 'legacy.example.test', 'port': 443, 'use_https': True,
+        'user': 'LEGACY', 'client': '040', 'password': 'PRIVATE_MIGRATION_114', 'auth': 'basic'})
+    legacy.write_text(original)
+    flags = [] if apply_value is None else ['--apply=' + apply_value]
+    result = invoke('profile', 'migrate', legacy, '--name', 'DEV', '--json', *flags,
+                    extra_env={'SAP_HOST': 'wrong.example.test', 'SAP_CLIENT': '999',
+                               'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/nonexistent'})
+    assert result.returncode == 0, result.stdout + result.stderr
+    preview = json.loads(result.stdout)
+    assert preview['applied'] is False
+    assert preview['connection']['host'] == 'legacy.example.test'
+    assert preview['connection']['client'] == '040'
+    assert preview['credential'] == 'native'
+    assert 'PRIVATE_MIGRATION' not in result.stdout + result.stderr
+    assert legacy.read_text() == original
+    assert not (home / 'profiles.json').exists()
+    assert not (working / '.adt.creds.lock').exists()
+
+
+@pytest.mark.parametrize('mutation', ['duplicate', 'port-type', 'missing-client', 'unsafe-tls',
+                                     'unknown-field', 'invalid-client', 'non-basic'])
+def test_migration_rejects_ambiguous_legacy_settings_without_writes(profiles_context, mutation):
+    invoke, home, working = profiles_context
+    document = {'host': 'legacy.example.test', 'port': 443, 'use_https': True,
+                'user': 'LEGACY', 'client': '040', 'password': 'PRIVATE_MIGRATION_114'}
+    if mutation == 'port-type': document['port'] = '443'
+    elif mutation == 'missing-client': del document['client']
+    elif mutation == 'unsafe-tls': document['insecure'] = True
+    elif mutation == 'unknown-field': document['password_env'] = 'UNEXPECTED'
+    elif mutation == 'invalid-client': document['client'] = '../'
+    elif mutation == 'non-basic': document['auth'] = 'snc'
+    content = json.dumps(document)
+    if mutation == 'duplicate': content = content.replace('"host":', '"host": "other", "host":', 1)
+    legacy = working / '.adt.creds'
+    legacy.write_text(content)
+    result = invoke('profile', 'migrate', legacy, '--name', 'DEV', '--apply', '--json')
+    assert result.returncode != 0
+    assert 'PRIVATE_MIGRATION' not in result.stdout + result.stderr
+    assert legacy.read_text() == content
+    assert not (home / 'profiles.json').exists()
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='POSIX terminal fixture; Windows uses the same save transaction')
+@pytest.mark.parametrize('concurrent_action', ['logout', 'migration'])
+def test_idle_login_wizard_does_not_lock_other_credential_commands(profiles_context, concurrent_action):
+    import fcntl
+    import pty
+    import select
+    import struct
+    import termios
+    import time
+    invoke, home, working = profiles_context
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(('SAP_', 'ERPL_ADT_', 'SAPRFC_TRACE_'))}
+    env.update(HOME=str(home), USERPROFILE=str(home), TERM='xterm-256color', DATAZOO_DISABLE_TELEMETRY='1')
+    binary = Path(__file__).parents[2] / 'build/erpl-adt'
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 100, 0, 0))
+    process = None
+    try:
+        process = subprocess.Popen([str(binary), 'login'], cwd=working, env=env,
+                                   stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
+        output = b''
+        deadline = time.monotonic() + 10
+        while b'Host:' not in output and time.monotonic() < deadline:
+            if select.select([master], [], [], 0.2)[0]:
+                output += os.read(master, 65536)
+            assert process.poll() is None, 'Login wizard exited before accepting input'
+        assert b'Host:' in output, 'Login wizard did not render its host prompt'
+        if concurrent_action == 'logout':
+            result = invoke('logout')
+            assert result.returncode == 0, 'Idle login wizard blocked logout: ' + result.stderr
+            assert process.poll() is None
+        else:
+            reference = json.dumps({'schema_version': 1, 'profile_reference': {
+                'name': 'MIGRATED', 'id': '0123456789abcdef0123456789abcdef'}})
+            legacy = working / '.adt.creds'
+            legacy.write_text(reference)
+            # Navigate from Host to Save in the real FTXUI form.
+            os.write(master, b'\t' * 6 + b'\r')
+            deadline = time.monotonic() + 10
+            while process.poll() is None and time.monotonic() < deadline:
+                if select.select([master], [], [], 0.2)[0]:
+                    output += os.read(master, 65536)
+            assert process.poll() == 99, 'Wizard did not reject the concurrently installed reference'
+            assert legacy.read_text() == reference
+    finally:
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+        os.close(slave)
+        os.close(master)
+
+
+@pytest.mark.parametrize('flag,value', [('host', 'other.example.test'), ('client', '999'),
+    ('password', 'PRIVATE_FLAG_114'), ('password-env', 'PROFILE_TEST_PASSWORD'),
+    ('config', 'other.yaml'), ('profile', 'OTHER'), ('auth', 'snc')])
+def test_migration_rejects_connection_overrides_instead_of_ignoring_them(profiles_context, flag, value):
+    invoke, home, working = profiles_context
+    legacy = working / '.adt.creds'
+    original = json.dumps({'host': 'original.example.test', 'port': 443, 'use_https': True,
+        'user': 'ORIGINAL', 'client': '040', 'password': 'PRIVATE_MIGRATION_114'})
+    legacy.write_text(original)
+    result = invoke('profile', 'migrate', legacy, '--name', 'DEV', '--json', '--' + flag, value)
+    assert result.returncode != 0, 'An explicit connection override was silently ignored'
+    assert 'PRIVATE_' not in result.stdout + result.stderr
+    assert legacy.read_text() == original
+    assert not (home / 'profiles.json').exists()
+
+
+def test_migration_refuses_hard_linked_plaintext_source(profiles_context):
+    invoke, home, working = profiles_context
+    legacy = working / '.adt.creds'
+    original = json.dumps({'host': 'original.example.test', 'port': 443, 'use_https': True,
+        'user': 'ORIGINAL', 'client': '040', 'password': 'PRIVATE_MIGRATION_114'})
+    legacy.write_text(original)
+    alias = working / 'another-credentials-file'
+    os.link(legacy, alias)
+    result = invoke('profile', 'migrate', legacy, '--name', 'DEV', '--json')
+    assert result.returncode != 0, 'Migration would leave plaintext in another hard link'
+    assert 'hard link' in result.stdout + result.stderr
+    assert 'PRIVATE_' not in result.stdout + result.stderr
+    assert legacy.read_text() == alias.read_text() == original
+    assert not (home / 'profiles.json').exists()
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='POSIX permissions; Windows uses native ACL acceptance')
+def test_unreadable_legacy_reference_never_falls_back_to_defaults(profiles_context):
+    invoke, _, working = profiles_context
+    legacy = working / '.adt.creds'
+    legacy.write_text(json.dumps({'schema_version': 1, 'profile_reference':
+        {'name': 'DEV', 'id': '0' * 32}}))
+    legacy.chmod(0)
+    try:
+        result = invoke('profile', 'effective', '--json')
+        assert result.returncode != 0, 'Unreadable project reference silently selected defaults'
+        assert 'localhost' not in result.stdout
+    finally:
+        legacy.chmod(0o600)

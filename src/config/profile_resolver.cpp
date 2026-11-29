@@ -2,6 +2,30 @@
 #include <erpl_adt/config/profile_store.hpp>
 
 namespace erpl_adt {
+Result<SelectedProfile, std::string> ResolveLegacyProfileReference(
+    const nlohmann::json& document, const ProfileEnvironment& environment) {
+    using Resolution = Result<SelectedProfile, std::string>;
+    if (!document.is_object() || document.size() != 2 ||
+        !document.contains("schema_version") || !document["schema_version"].is_number_integer() ||
+        document["schema_version"] != 1 || !document.contains("profile_reference"))
+        return Resolution::Err("Invalid migrated profile reference.");
+    const auto& reference = document["profile_reference"];
+    if (!reference.is_object() || reference.size() != 2 ||
+        !reference.contains("name") || !reference["name"].is_string() ||
+        !reference.contains("id") || !reference["id"].is_string())
+        return Resolution::Err("Invalid migrated profile reference.");
+    const auto name = ProfileName::Create(reference["name"].get<std::string>());
+    const auto id = ProfileId::Create(reference["id"].get<std::string>());
+    if (name.IsErr() || id.IsErr()) return Resolution::Err("Invalid migrated profile reference.");
+    auto resolved = ResolveStoredProfile(name.Value().Value(), false, environment);
+    if (resolved.IsErr()) return Resolution::Err(resolved.Error());
+    if (!resolved.Value() || resolved.Value()->id.Value() != id.Value().Value())
+        return Resolution::Err("The migrated profile identity no longer exists; no fallback destination was used.");
+    auto selected = *resolved.Value();
+    selected.selection.source = ProfileSelectionSource::LegacyReference;
+    return Resolution::Ok(std::move(selected));
+}
+
 Result<std::optional<SelectedProfile>, std::string> ResolveStoredProfile(
     const std::optional<std::string>& command_line, bool explicit_config,
     const ProfileEnvironment& environment) {

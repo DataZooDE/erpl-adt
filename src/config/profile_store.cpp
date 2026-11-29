@@ -1,4 +1,7 @@
+#include <erpl_adt/config/legacy_profile.hpp>
 #include <erpl_adt/config/profile_store.hpp>
+#include <erpl_adt/config/atomic_private_file.hpp>
+#include <erpl_adt/config/file_write_lock.hpp>
 #include <erpl_adt/config/profile_id.hpp>
 #include <erpl_adt/config/profile_credential.hpp>
 #include <erpl_adt/core/text_validation.hpp>
@@ -30,81 +33,6 @@ using Json = nlohmann::ordered_json;
 using Status = Result<void, std::string>;
 using Document = Result<Json, std::string>;
 constexpr std::size_t kMaximumStoreBytes = 4 * 1024 * 1024;
-fs::path Parent(const fs::path& path) {
-    return path.parent_path().empty() ? fs::path(".") : path.parent_path();
-}
-Status PrepareDirectory(const fs::path& path) {
-    std::error_code error;
-    const auto parent = Parent(path);
-    const bool created = fs::create_directories(parent, error);
-    if (error) return Status::Err("Cannot create the profile directory.");
-#ifndef _WIN32
-    if (created) fs::permissions(parent, fs::perms::owner_all, error);
-    if (error) return Status::Err("Cannot protect the profile directory.");
-#else
-    static_cast<void>(created);
-#endif
-    return Status::Ok();
-}
-// A separate, persistent lock inode protects the complete read/modify/replace
-// transaction. Never remove it: unlinking allows two writers to lock different
-// inodes for the same store. Closing the handle releases a crashed writer's lock.
-class WriteLock {
-public:
-    WriteLock() = default;
-    WriteLock(const WriteLock&) = delete;
-    WriteLock& operator=(const WriteLock&) = delete;
-    ~WriteLock() {
-        if (handle_) {
-#ifdef _WIN32
-            CloseHandle(*handle_);
-#else
-            close(*handle_);
-#endif
-        }
-    }
-    static Result<std::unique_ptr<WriteLock>, std::string> Acquire(const fs::path& path) {
-        using Lock = Result<std::unique_ptr<WriteLock>, std::string>;
-        const auto prepared = PrepareDirectory(path);
-        if (prepared.IsErr()) return Lock::Err(prepared.Error());
-        auto lock_path = path;
-        lock_path += ".lock";
-        auto lock = std::make_unique<WriteLock>();
-#ifdef _WIN32
-        const auto handle = CreateFileW(lock_path.c_str(), GENERIC_READ | GENERIC_WRITE,
-            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
-            FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-        if (handle == INVALID_HANDLE_VALUE) return Lock::Err("Cannot open profile storage lock.");
-        lock->handle_ = handle;
-        BY_HANDLE_FILE_INFORMATION information{};
-        if (!GetFileInformationByHandle(handle, &information) ||
-            (information.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)))
-            return Lock::Err("Profile storage lock must be a regular file.");
-        OVERLAPPED overlap{};
-        if (!LockFileEx(handle, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &overlap))
-            return Lock::Err("Profile storage is busy or cannot be locked; retry the command.");
-#else
-        int descriptor;
-        do { descriptor = open(lock_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600); }
-        while (descriptor < 0 && errno == EINTR);
-        if (descriptor < 0) return Lock::Err("Cannot open profile storage lock.");
-        lock->handle_ = descriptor;
-        struct stat information{};
-        if (fstat(descriptor, &information) != 0 || !S_ISREG(information.st_mode))
-            return Lock::Err("Profile storage lock must be a regular file.");
-        int locked;
-        do { locked = flock(descriptor, LOCK_EX | LOCK_NB); } while (locked != 0 && errno == EINTR);
-        if (locked != 0) return Lock::Err("Profile storage is busy or cannot be locked; retry the command.");
-#endif
-        return Lock::Ok(std::move(lock));
-    }
-private:
-#ifdef _WIN32
-    std::optional<HANDLE> handle_;
-#else
-    std::optional<int> handle_;
-#endif
-};
 Result<std::string, std::string> Identifier() {
     std::array<unsigned char, 16> bytes{};
     if (RAND_bytes(bytes.data(), static_cast<int>(bytes.size())) != 1)
@@ -167,18 +95,7 @@ bool ValidDocument(const Json& document) {
     }
     return true;
 }
-struct CloseFile { void operator()(FILE* file) const { std::fclose(file); } };
-class TemporaryFile {
-public:
-    explicit TemporaryFile(fs::path path) : path_(std::move(path)) {}
-    ~TemporaryFile() { if (owned_) { std::error_code ignored; fs::remove(path_, ignored); } }
-    void Claim() { owned_ = true; }
-    void Release() { owned_ = false; }
-    const fs::path& Path() const { return path_; }
-private:
-    fs::path path_;
-    bool owned_ = false;
-};
+
 }
 Document ProfileStore::Read() const {
     std::error_code error;
@@ -208,6 +125,10 @@ Document ProfileStore::Read() const {
         return Document::Err("Invalid profile storage; existing data was not changed.");
     return Document::Ok(std::move(document));
 }
+Result<void, PrivateFileWriteError> ProfileStore::WriteFile(const fs::path& path, std::string_view contents) const {
+    if (writer_) return writer_->get().Write(path, contents);
+    return AtomicWritePrivateFile(path, contents);
+}
 Status ProfileStore::Write(const Json& document) const {
     bool replaced = false;
     return Write(document, replaced);
@@ -217,59 +138,15 @@ Status ProfileStore::Write(const Json& document, bool& replaced) const {
     if (!ValidDocument(document)) return Status::Err("Refusing invalid profile storage.");
     const auto contents = document.dump(2) + "\n";
     if (contents.size() > kMaximumStoreBytes) return Status::Err("Profile storage exceeds 4 MiB; existing data was not changed.");
-    const auto id = Identifier();
-    if (id.IsErr()) return Status::Err(id.Error());
-    std::error_code error;
-    const auto parent = Parent(path_);
-    TemporaryFile temporary(parent / (".profiles-" + id.Value() + ".tmp"));
-#ifdef _WIN32
-    std::unique_ptr<FILE, CloseFile> file(_wfopen(temporary.Path().c_str(), L"wbx"));
-#else
-    int descriptor;
-    do { descriptor = open(temporary.Path().c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600); }
-    while (descriptor < 0 && errno == EINTR);
-    if (descriptor < 0) return Status::Err("Cannot create private temporary profile storage.");
-    temporary.Claim();
-    std::unique_ptr<FILE, CloseFile> file(fdopen(descriptor, "wb"));
-    if (!file) { close(descriptor); return Status::Err("Cannot open temporary profile stream."); }
-#endif
-    if (!file) return Status::Err("Cannot create temporary profile storage.");
-    temporary.Claim();
-    if (std::fwrite(contents.data(), 1, contents.size(), file.get()) != contents.size() || std::fflush(file.get()) != 0)
-        return Status::Err("Cannot write complete profile storage.");
-    int synced;
-#ifdef _WIN32
-    do { synced = _commit(_fileno(file.get())); } while (synced != 0 && errno == EINTR);
-#else
-    do { synced = fsync(fileno(file.get())); } while (synced != 0 && errno == EINTR);
-#endif
-    if (synced != 0) return Status::Err("Cannot synchronize profile storage; existing data was not changed.");
-    if (std::fclose(file.release()) != 0) return Status::Err("Cannot close profile storage.");
-#ifdef _WIN32
-    if (!MoveFileExW(temporary.Path().c_str(), path_.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-        return Status::Err("Cannot install profile storage atomically.");
-#else
-    fs::rename(temporary.Path(), path_, error);
-    if (error) return Status::Err("Cannot install profile storage atomically.");
-#endif
-    replaced = true;
-    temporary.Release();
-#ifndef _WIN32
-    int directory;
-    do { directory = open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC); }
-    while (directory < 0 && errno == EINTR);
-    if (directory < 0) return Status::Err("Profile storage replaced, but directory synchronization failed; reread before retrying.");
-    do { synced = fsync(directory); } while (synced != 0 && errno == EINTR);
-    const auto closed = close(directory);
-    if (synced != 0 || closed != 0)
-        return Status::Err("Profile storage replaced, but directory synchronization failed; reread before retrying.");
-#endif
-    return Status::Ok();
+    const auto written = WriteFile(path_, contents);
+    replaced = written.IsOk() || written.Error().replacement != FileReplacement::Unchanged;
+    return written.IsOk() ? Status::Ok() : Status::Err(written.Error().message);
 }
+
 Status ProfileStore::Import(const ProfileName& name, const ConnectionConfig& connection) {
     const auto exported = ExportProfileConnection(connection);
     if (exported.IsErr()) return Status::Err(exported.Error());
-    const auto lock = WriteLock::Acquire(path_);
+    const auto lock = AcquireFileWriteLock(path_);
     if (lock.IsErr()) return Status::Err(lock.Error());
     auto loaded = Read();
     if (loaded.IsErr()) return Status::Err(loaded.Error());
@@ -283,6 +160,50 @@ Status ProfileStore::Import(const ProfileName& name, const ConnectionConfig& con
 }
 Status ProfileStore::EnrollBasic(const ProfileName& name, const ConnectionConfig& connection,
                                 bool disable_tls_verify) {
+    return EnrollBasicTransaction(name, connection, disable_tls_verify, std::nullopt, {});
+}
+Status ProfileStore::MigrateBasic(const ProfileName& name, const fs::path& legacy_path,
+                                std::string_view expected_source) {
+    std::error_code error;
+    const auto source_location = fs::weakly_canonical(legacy_path, error);
+    if (error) return Status::Err("Cannot resolve legacy credential source.");
+    const auto store_location = fs::weakly_canonical(path_, error);
+    if (error) return Status::Err("Cannot resolve profile storage.");
+    if (source_location == store_location)
+        return Status::Err("Legacy source and profile storage must be different files.");
+    const bool store_exists = fs::exists(path_, error);
+    if (error) return Status::Err("Cannot inspect profile storage.");
+    if (store_exists) {
+        const bool equivalent = fs::equivalent(legacy_path, path_, error);
+        if (error) return Status::Err("Cannot compare legacy source and profile storage.");
+        if (equivalent) return Status::Err("Legacy source and profile storage must be different files.");
+    }
+    const auto source_lock = AcquireFileWriteLock(legacy_path);
+    if (source_lock.IsErr()) return Status::Err(source_lock.Error());
+    const auto snapshot = ReadLegacyBasicProfile(legacy_path);
+    if (snapshot.IsErr()) return Status::Err(snapshot.Error());
+    if (snapshot.Value().contents != expected_source)
+        return Status::Err("Legacy credential source changed; no migration was performed.");
+    return EnrollBasicTransaction(name, snapshot.Value().connection, false, legacy_path, expected_source);
+}
+Status ProfileStore::EnrollBasicTransaction(const ProfileName& name, const ConnectionConfig& connection,
+                                           bool disable_tls_verify, const std::optional<fs::path>& legacy_path,
+                                           std::string_view expected_source) {
+    const auto source_unchanged = [&] {
+        if (!legacy_path) return true;
+        std::error_code error;
+        const auto state = fs::symlink_status(*legacy_path, error);
+        if (error || !fs::is_regular_file(state) || expected_source.size() > kMaximumStoreBytes) return false;
+        const auto links = fs::hard_link_count(*legacy_path, error);
+        if (error || links != 1) return false;
+        std::ifstream file(*legacy_path, std::ios::binary);
+        if (!file) return false;
+        std::string contents(expected_source.size() + 1, '\0');
+        file.read(contents.data(), static_cast<std::streamsize>(contents.size()));
+        contents.resize(static_cast<std::size_t>(file.gcount()));
+        return !file.bad() && contents == expected_source;
+    };
+    if (!source_unchanged()) return Status::Err("Legacy credential source changed or is not a readable regular file; no migration was performed.");
     if (!credentials_) return Status::Err("Native credential storage is not configured.");
     if (disable_tls_verify || connection.password_env)
         return Status::Err("Native enrollment disallows TLS verification overrides and password environment references.");
@@ -290,11 +211,12 @@ Status ProfileStore::EnrollBasic(const ProfileName& name, const ConnectionConfig
     public_connection.password.clear();
     const auto exported = ExportProfileConnection(public_connection);
     if (exported.IsErr()) return Status::Err(exported.Error());
-    const auto lock = WriteLock::Acquire(path_);
+    const auto lock = AcquireFileWriteLock(path_);
     if (lock.IsErr()) return Status::Err(lock.Error());
     auto loaded = Read();
     if (loaded.IsErr()) return Status::Err(loaded.Error());
     auto document = std::move(loaded).Value();
+    const auto original_document = document;
     if (document["profiles"].contains(name.Value()))
         return Status::Err("A profile with that name already exists; no destination was changed.");
     const auto generated = Identifier();
@@ -327,10 +249,27 @@ Status ProfileStore::EnrollBasic(const ProfileName& name, const ConnectionConfig
     // After replacement the credential is referenced, even if directory sync
     // fails. Retain it so a durability error never breaks an installed profile.
     if (written.IsErr() && !replaced) return rollback(written.Error());
-    return written;
+    if (written.IsErr()) return Status::Err(written.Error() + " Native credential retained; entry ID: " + id.Value());
+    if (!legacy_path) return written;
+    const auto rollback_profile = [&](const std::string& reason) {
+        bool restored = false;
+        const auto reverted = Write(original_document, restored);
+        if (reverted.IsErr()) return Status::Err(reason +
+            " Profile rollback could not be confirmed. Native credential retained; entry ID: " + id.Value());
+        return rollback(reason);
+    };
+    if (!source_unchanged()) return rollback_profile("Legacy credential source changed during migration; it was not overwritten.");
+    const Json reference = {{"schema_version", 1}, {"profile_reference", {{"name", name.Value()}, {"id", id.Value()}}}};
+    const auto committed = WriteFile(*legacy_path, reference.dump(2) + "\n");
+    if (committed.IsErr() && committed.Error().replacement == FileReplacement::Unchanged)
+        return rollback_profile(committed.Error().message);
+    // Once the reference may be durable, both profile and secret must remain.
+    if (committed.IsErr()) return Status::Err("Legacy reference may have been installed but durability could not be confirmed. "
+        "Native credential retained; entry ID: " + id.Value());
+    return Status::Ok();
 }
 Status ProfileStore::Select(const ProfileName& name) {
-    const auto lock = WriteLock::Acquire(path_);
+    const auto lock = AcquireFileWriteLock(path_);
     if (lock.IsErr()) return Status::Err(lock.Error());
     auto loaded = Read();
     if (loaded.IsErr()) return Status::Err(loaded.Error());
@@ -340,7 +279,7 @@ Status ProfileStore::Select(const ProfileName& name) {
     return Write(document);
 }
 Status ProfileStore::Deselect() {
-    const auto lock = WriteLock::Acquire(path_);
+    const auto lock = AcquireFileWriteLock(path_);
     if (lock.IsErr()) return Status::Err(lock.Error());
     auto loaded = Read();
     if (loaded.IsErr()) return Status::Err(loaded.Error());
@@ -349,7 +288,7 @@ Status ProfileStore::Deselect() {
     return Write(document);
 }
 Status ProfileStore::Remove(const ProfileName& name) {
-    const auto lock = WriteLock::Acquire(path_);
+    const auto lock = AcquireFileWriteLock(path_);
     if (lock.IsErr()) return Status::Err(lock.Error());
     auto loaded = Read();
     if (loaded.IsErr()) return Status::Err(loaded.Error());

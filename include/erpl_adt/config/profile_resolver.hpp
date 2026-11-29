@@ -10,6 +10,8 @@ struct SelectedProfile {
     ProfileId id;
     nlohmann::ordered_json record;
 };
+[[nodiscard]] Result<SelectedProfile, std::string> ResolveLegacyProfileReference(
+    const nlohmann::json& document, const ProfileEnvironment& environment);
 [[nodiscard]] Result<std::optional<SelectedProfile>, std::string> ResolveStoredProfile(
     const std::optional<std::string>& command_line, bool explicit_config,
     const ProfileEnvironment& environment);

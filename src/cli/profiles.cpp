@@ -1,3 +1,4 @@
+#include <erpl_adt/config/legacy_profile.hpp>
 #include <erpl_adt/cli/profiles.hpp>
 #include <erpl_adt/cli/command_router.hpp>
 #include <erpl_adt/config/config_loader.hpp>
@@ -7,6 +8,7 @@
 #include <erpl_adt/core/text_validation.hpp>
 #include <cstdlib>
 #include <iostream>
+#include <set>
 
 namespace erpl_adt {
 namespace {
@@ -68,7 +70,8 @@ int Effective(const CommandArgs& args) {
     if (settings.selected_profile) {
         const auto& selected = *settings.selected_profile;
         const auto* source = selected.source == ProfileSelectionSource::CommandLine ? "command_line" :
-            selected.source == ProfileSelectionSource::Environment ? "environment" : "selected_default";
+            selected.source == ProfileSelectionSource::Environment ? "environment" :
+            selected.source == ProfileSelectionSource::LegacyReference ? "legacy_reference" : "selected_default";
         selection = {{"name", selected.name.Value()}, {"source", source}};
     }
     Json sources = settings.sources;
@@ -113,11 +116,54 @@ int Enroll(const CommandArgs& args, const std::filesystem::path& location) {
     else std::cout << "Enrolled " << name.Value().Value() << ". Use profile select to make it the default.\n";
     return 0;
 }
+int Migrate(const CommandArgs& args, const std::filesystem::path& location) {
+    const std::set<std::string> allowed = {"name", "apply", "json", "color", "no-color",
+        "no-telemetry", "quiet", "no-banner", "help"};
+    for (const auto& flag : args.flags) {
+        if (!allowed.count(flag.first))
+            return Failure(args, "Migration reads connection settings only from the legacy file; remove connection and selector flags.");
+    }
+    const auto named = args.flags.find("name");
+    if (args.positional.size() != 1 || named == args.flags.end() || named->second == "true")
+        return Failure(args, "Supply one legacy credential file and --name <destination>; preview is the default.");
+    const auto name = ProfileName::Create(named->second);
+    if (name.IsErr()) return Failure(args, name.Error());
+    auto source = ReadLegacyBasicProfile(std::filesystem::u8path(args.positional.front()));
+    if (source.IsErr()) return Failure(args, source.Error());
+    const auto existing = ProfileStore(location).Read();
+    if (existing.IsErr()) return Failure(args, existing.Error());
+    if (existing.Value()["profiles"].contains(name.Value().Value()))
+        return Failure(args, "A profile with that name already exists; no migration was performed.");
+    auto public_connection = source.Value().connection;
+    public_connection.password.clear();
+    const auto exported = ExportProfileConnection(public_connection);
+    if (exported.IsErr()) return Failure(args, "Legacy connection cannot be represented as a named profile.");
+    const auto apply_flag = args.flags.find("apply");
+    const auto parsed_apply = ParseConnectionBoolean("apply", apply_flag == args.flags.end() ? "false" : apply_flag->second);
+    if (parsed_apply.IsErr()) return Failure(args, "--apply requires a boolean value.");
+    const bool apply = parsed_apply.Value();
+    if (apply) {
+        auto native = CreateNativeProfileCredentialStore();
+        if (native.IsErr()) return Failure(args, "Native credential storage is unavailable; legacy credentials were not changed.");
+        const auto migrated = ProfileStore(location, *native.Value()).MigrateBasic(name.Value(),
+            std::filesystem::u8path(args.positional.front()), source.Value().contents);
+        if (migrated.IsErr()) return Failure(args, migrated.Error());
+    }
+    const Json report = {{"schema_version", 1}, {"ok", true}, {"applied", apply},
+        {"name", name.Value().Value()}, {"connection", exported.Value()}, {"credential", "native"}};
+    if (JsonOutput(args)) std::cout << report.dump() << '\n';
+    else {
+        std::cout << report.dump(2) << '\n';
+        if (!apply) std::cout << "Preview only. Add --apply to move the password to native storage and replace the source with a stable reference.\n";
+    }
+    return 0;
+}
 int Execute(const CommandArgs& args) {
     if (args.action == "effective") return Effective(args);
     const auto location = ResolveProfileStorePath(Environment);
     if (location.IsErr()) return Failure(args, location.Error());
     if (args.action == "enroll") return Enroll(args, location.Value());
+    if (args.action == "migrate") return Migrate(args, location.Value());
     ProfileStore store(location.Value());
     if (args.action == "import") {
         const auto name_flag = args.flags.find("name");
@@ -188,7 +234,7 @@ int Execute(const CommandArgs& args) {
 }
 void RegisterProfileCommands(CommandRouter& router) {
     router.SetGroupDescription("profile", "Manage named SAP connection destinations");
-    for (const auto* action : {"import", "enroll", "list", "show", "select", "deselect", "remove", "effective"}) {
+    for (const auto* action : {"import", "enroll", "migrate", "list", "show", "select", "deselect", "remove", "effective"}) {
         CommandHelp help;
         help.usage = std::string("erpl-adt profile ") + action;
         if (std::string_view(action) == "import" || std::string_view(action) == "enroll") help.usage += " <connection.yaml> --name <destination>";
@@ -210,8 +256,14 @@ void RegisterProfileCommands(CommandRouter& router) {
             help.flags.push_back({"password-env", "<variable>", "Environment variable containing the password", true});
         }
         if (std::string_view(action) == "import" || std::string_view(action) == "enroll") help.flags.push_back({"name", "<destination>", "Name for the new destination", true});
+        if (std::string_view(action) == "migrate") {
+            help.usage = "erpl-adt profile migrate <legacy-file> --name <destination> [--apply]";
+            help.long_description = "Preview migration of Basic credentials without resolving environment settings or accessing native storage. --apply verifies native storage, writes a named profile and replaces the source with a stable profile reference. The default selection is unchanged. No SAP request is made.";
+            help.flags.push_back({"name", "<destination>", "Name for the new destination", true});
+            help.flags.push_back({"apply", "", "Apply the previewed migration"});
+        }
         router.Register("profile", action, std::string(action) + " named destination", Execute, help);
-        if (std::string_view(action) == "enroll" || std::string_view(action) == "remove" || std::string_view(action) == "deselect")
+        if (std::string_view(action) == "enroll" || std::string_view(action) == "migrate" || std::string_view(action) == "remove" || std::string_view(action) == "deselect")
             router.SetStrictFlags("profile", action);
     }
 }

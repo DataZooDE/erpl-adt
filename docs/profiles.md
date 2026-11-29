@@ -62,8 +62,62 @@ identify incomplete cleanup rather than silently falling back to plaintext.
 Enrollment is distinct from migrating an existing `.adt.creds`: it does not
 remove any plaintext credential from an existing file.
 
-Native enrollment is validated on Linux and Windows. The macOS adapter and
-explicit legacy migration remain under implementation in #114.
+Native enrollment and CLI/MCP resolution are validated on Linux, Windows and
+both macOS targets. Legacy migration has additional acceptance gates described below.
+
+## Migrate an existing Basic credential file
+
+Preview the exact source file before applying the migration:
+
+```sh
+erpl-adt profile migrate .adt.creds --name DEV --json
+erpl-adt profile migrate .adt.creds --name DEV --apply
+erpl-adt profile effective --json
+erpl-adt doctor
+```
+
+Preview reads the source and reports connection metadata without printing its
+password, opening the native credential store, contacting SAP or writing files.
+`--apply=false` also previews. Migration does not use connection environment
+variables to reinterpret the source: the host, port, HTTPS mode, user and client
+must be present in the file. Malformed JSON, duplicate keys, unknown fields,
+invalid identities and disabled TLS verification are rejected. Relative CA paths
+are resolved from the source file's directory.
+Connection and selector flags are rejected rather than silently ignored; edit
+the source settings deliberately before migration. Sources with multiple hard
+links are refused because replacing one link would leave plaintext in the others.
+
+Applying creates a new named profile and verifies its native password before
+replacing the source with a reference containing the profile name and stable ID.
+It does not select a global default. Existing names are refused. Other CLI and
+MCP processes in that directory can continue using `.adt.creds`; `profile
+effective` reports `profile.source: legacy_reference` and a native password
+source. Normal explicit selector and default-profile precedence still applies.
+
+Removing the profile breaks its references. Recreating the same name produces a
+new ID and does not reconnect old references to the new destination. `logout`
+removes only the local `.adt.creds` reference; `profile remove DEV` separately
+removes the named profile and native credential. `login` refuses to replace a
+reference with a plaintext password file. A project-local reference does not
+authorize loading an SNC library; that still needs an explicit trusted source.
+
+Migration locks the legacy file before the profile store and checks that the
+source has not changed while the command is running. A separate preview command
+does not reserve or freeze the source for a later invocation. A failure before replacement leaves
+the source unchanged. If the reference may already have been installed, its
+profile and native credential are retained and the error reports the credential
+ID. Inspect the effective configuration and source before retrying an uncertain
+write; do not delete the credential while a profile may still reference it.
+
+The current migration command accepts Basic credentials only. Certificate and
+SNC settings remain importable through connection YAML. It does not create a
+plaintext backup or remove backups made by other tools. Do not commit or attach
+legacy credentials, key files, or interrupted `.profiles-*.tmp` files to issues.
+Include `.adt.creds`, `.adt.creds.lock` and `.profiles-*.tmp` in project ignore rules.
+
+This branch has passed Linux native-store migration followed by CLI/MCP
+requests to a controlled HTTP server. Live A4H migration, cross-platform
+migration and Windows file-permission acceptance remain required before release.
 
 ## Selection and overrides
 
@@ -171,8 +225,8 @@ discovery and reading `CL_ABAP_RANDOM`. CLI and actual MCP subprocesses also
 exercise flag, environment and selected-default selection against a controlled
 HTTP peer. Separate native processes test concurrent writers and disk-sync errors.
 
-Native macOS support and explicit legacy-credential migration remain
-under implementation for issue #114; Windows native acceptance is described below.
+Legacy-credential migration remains under validation for issue #114. Native
+macOS and Windows acceptance are described below.
 Plaintext passwords are currently refused on import; use `password_env` or SSO.
 These completed checks do not establish the unfinished features or native Windows
 SAP SSO acceptance.
@@ -184,7 +238,8 @@ bus. It does not start a daemon, unlock a keyring, or write a plaintext fallback
 No session bus, unavailable service, locked keyring and denied access remain
 explicit failures. Headless automation can continue using `password_env`.
 Linux enrollment, selection, CLI/MCP resolution and removal use this adapter.
-Legacy migration and the macOS adapter remain unfinished.
+The isolated Linux test also exercises the Basic migration command and subsequent
+CLI/MCP authentication through its stable reference.
 
 Run its isolated acceptance test with:
 
@@ -292,9 +347,12 @@ that policy change itself. Other in-process providers must not re-enable prompts
 The adapter does not provide isolation from arbitrary code executing as the same
 OS user; profile payloads still bind credentials to the configured SAP identity.
 
-Native macOS acceptance remains pending. CI uses disposable keychains to check
+Native macOS acceptance passed on both Mac targets at revision `fc44fbd` in
+[the four-platform CI run](https://github.com/DataZooDE/erpl-adt/actions/runs/46297887476).
+CI uses disposable keychains to check
 CRUD, locked storage, cross-process policy isolation, rejection without runtime
 initialization, rejection after policy changes, and isolation from another
-keychain and the default keychain. These checks must pass on both Mac targets.
-Actual CLI/MCP acceptance and access after replacing an unsigned/ad-hoc binary
-also need validation; Linux tests do not establish those results.
+keychain and the default keychain. Actual CLI enrollment, CLI/MCP authentication,
+identity binding and removal also passed with the creating CLI owning the item.
+Access after replacing an unsigned/ad-hoc binary remains unverified; these checks
+do not establish live SAP connectivity from macOS or cross-platform migration.

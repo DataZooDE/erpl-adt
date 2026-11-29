@@ -153,6 +153,10 @@ def main():
                     assert located.returncode == 44, 'Native fixture item was not isolated to its keychain'
             verify_native_profile(peer, dict(os.environ), Path(directory),
                                   verify_entry_location if second_keychain else None)
+            migration_root = Path(directory) / 'migration'
+            migration_root.mkdir()
+            verify_native_profile(peer, dict(os.environ), migration_root,
+                                  verify_entry_location if second_keychain else None, migrate=True)
             if sys.platform == 'win32':
                 verify_native_enrollment(peer, dict(os.environ), Path(directory))
                 for persistence, malformed in ((1, b'wrong-persistence'), (3, b'wrong-persistence'),

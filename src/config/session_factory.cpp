@@ -10,7 +10,10 @@
 #include <cctype>
 #include <cstdlib>
 #include <fstream>
+#include <filesystem>
 #include <limits>
+#include <set>
+#include <vector>
 #include <nlohmann/json.hpp>
 #include <yaml-cpp/yaml.h>
 
@@ -189,26 +192,60 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
     const auto config_file = flags.find("config");
     const bool explicit_config = config_file != flags.end();
     const auto profile_flag = flags.find("profile");
-    const auto profile = ResolveStoredProfile(profile_flag == flags.end() ? std::nullopt :
+    auto profile = ResolveStoredProfile(profile_flag == flags.end() ? std::nullopt :
         std::optional<std::string>(profile_flag->second), explicit_config,
         [](const char* name) -> std::optional<std::string> {
             const auto* value = std::getenv(name);
             return value ? std::optional<std::string>(value) : std::nullopt;
         });
     if (profile.IsErr()) return Result<SessionConfiguration, Error>::Err(Invalid(profile.Error()));
-    const bool named_profile = profile.Value().has_value();
+    bool named_profile = profile.Value().has_value();
     if (named_profile) {
         saved = profile.Value()->record["connection"];
         saved["use_https"] = saved["https"];
         saved.erase("https");
     }
     std::ifstream file;
-    if (!explicit_config && !named_profile) file.open(credentials_path);
+    if (!explicit_config && !named_profile) {
+        file.open(credentials_path);
+        if (!file.is_open()) {
+            std::error_code error;
+            const auto state = std::filesystem::symlink_status(credentials_path, error);
+            if ((error && error != std::errc::no_such_file_or_directory) ||
+                state.type() != std::filesystem::file_type::not_found)
+                return Result<SessionConfiguration, Error>::Err(Invalid(
+                    "Cannot read saved connection profile; refusing to fall back to defaults: " + credentials_path));
+        }
+    }
     if (file.is_open()) {
-        try { saved = nlohmann::json::parse(file); }
-        catch (const nlohmann::json::exception&) {
+        bool duplicate_key = false;
+        std::vector<std::set<std::string>> keys;
+        const auto check_keys = [&](int, nlohmann::json::parse_event_t event, nlohmann::json& value) {
+            using Event = nlohmann::json::parse_event_t;
+            if (event == Event::object_start) keys.emplace_back();
+            else if (event == Event::object_end) keys.pop_back();
+            else if (event == Event::key && !keys.back().insert(value.get<std::string>()).second)
+                duplicate_key = true;
+            return true;
+        };
+        saved = nlohmann::json::parse(file, check_keys, false);
+        if (saved.is_discarded() || duplicate_key) {
             return Result<SessionConfiguration, Error>::Err(Invalid("Cannot read saved connection profile: " + credentials_path));
         }
+    }
+    if (!named_profile && !explicit_config && saved.is_object() &&
+        (saved.contains("profile_reference") || saved.contains("schema_version"))) {
+        auto referenced = ResolveLegacyProfileReference(saved,
+            [](const char* name) -> std::optional<std::string> {
+                const auto* value = std::getenv(name);
+                return value ? std::optional<std::string>(value) : std::nullopt;
+            });
+        if (referenced.IsErr()) return Result<SessionConfiguration, Error>::Err(Invalid(referenced.Error()));
+        profile = Result<std::optional<SelectedProfile>, std::string>::Ok(std::move(referenced).Value());
+        named_profile = true;
+        saved = profile.Value()->record["connection"];
+        saved["use_https"] = saved["https"];
+        saved.erase("https");
     }
     if (!saved.is_object()) return Result<SessionConfiguration, Error>::Err(Invalid("Saved connection profile must be an object"));
     if (explicit_config) {
@@ -281,7 +318,8 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
         }
         // A project-local profile is not authorization to execute a native
         // library. Only an explicit flag, environment or selected config is.
-        if (!named_profile) saved.erase("snc_library");
+        if (!named_profile || profile.Value()->selection.source == ProfileSelectionSource::LegacyReference)
+            saved.erase("snc_library");
     }
     if (mode.Value() == AuthenticationMode::Snc && flags.count("session-file")) {
         return Result<SessionConfiguration, Error>::Err(Invalid("RFC/SNC does not support --session-file; keep lock/write/unlock in one MCP process"));

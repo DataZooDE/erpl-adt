@@ -1,10 +1,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <erpl_adt/config/profile_store.hpp>
+#include <erpl_adt/config/file_write_lock.hpp>
 #include <erpl_adt/config/profile_credential.hpp>
 #include <erpl_adt/config/profile_credential_store.hpp>
 #include <chrono>
 #include <filesystem>
 #include <functional>
+#include <fstream>
 #include <map>
 
 using namespace erpl_adt;
@@ -201,4 +203,168 @@ TEST_CASE("An invalid native payload can be removed with its owning profile", "[
     CHECK_FALSE(fixture.store.Read().Value()["profiles"].contains("DEV"));
     CHECK(fixture.secrets.entries.empty());
     CHECK(fixture.secrets.removes == 1);
+}
+
+TEST_CASE("Legacy migration commits a stable reference only after native verification", "[config][profiles][migration]") {
+    Fixture fixture;
+    std::filesystem::create_directories(fixture.directory);
+    const auto legacy = fixture.directory / ".adt.creds";
+    const std::string original = R"({"host":"sap.example.test","port":443,"use_https":true,"user":"DEVELOPER","client":"001","password":"PLANTED_ENROLLMENT_114"})";
+    { std::ofstream file(legacy); file << original; }
+    SECTION("success") {
+        const auto migrated = fixture.store.MigrateBasic(fixture.Name(), legacy, original);
+        REQUIRE(migrated.IsOk());
+        std::ifstream file(legacy);
+        const auto reference = nlohmann::json::parse(file);
+        const auto stored = fixture.store.Read();
+        REQUIRE(stored.IsOk());
+        CHECK(reference["profile_reference"]["id"].get<std::string>() == stored.Value()["profiles"]["DEV"]["id"].get<std::string>());
+        CHECK(reference["profile_reference"]["name"] == "DEV");
+        CHECK(reference.dump().find("PLANTED") == std::string::npos);
+        CHECK_FALSE(stored.Value().contains("selected"));
+        CHECK(fixture.secrets.entries.size() == 1);
+    }
+    SECTION("readback failure leaves plaintext source intact") {
+        fixture.secrets.read_error = CredentialStoreError::Denied;
+        CHECK(fixture.store.MigrateBasic(fixture.Name(), legacy, original).IsErr());
+        std::ifstream file(legacy);
+        CHECK(std::string(std::istreambuf_iterator<char>(file), {}) == original);
+        CHECK(fixture.secrets.entries.empty());
+        CHECK(fixture.store.Read().Value()["profiles"].empty());
+    }
+    SECTION("changed source never enrolls a credential") {
+        CHECK(fixture.store.MigrateBasic(fixture.Name(), legacy, "stale snapshot").IsErr());
+        CHECK(fixture.secrets.creates == 0);
+    }
+    SECTION("noncooperating source edit rolls back newly installed profile") {
+        fixture.secrets.after_create = [&] { std::ofstream file(legacy); file << "changed by another writer"; };
+        CHECK(fixture.store.MigrateBasic(fixture.Name(), legacy, original).IsErr());
+        CHECK(fixture.store.Read().Value()["profiles"].empty());
+        CHECK(fixture.secrets.entries.empty());
+        std::ifstream file(legacy);
+        CHECK(std::string(std::istreambuf_iterator<char>(file), {}) == "changed by another writer");
+    }
+    SECTION("a hard link added during enrollment prevents source replacement") {
+        const auto alias = fixture.directory / "credentials-alias";
+        fixture.secrets.after_create = [&] { std::filesystem::create_hard_link(legacy, alias); };
+        CHECK(fixture.store.MigrateBasic(fixture.Name(), legacy, original).IsErr());
+        CHECK(fixture.store.Read().Value()["profiles"].empty());
+        CHECK(fixture.secrets.entries.empty());
+        std::ifstream file(legacy);
+        CHECK(std::string(std::istreambuf_iterator<char>(file), {}) == original);
+    }
+}
+
+TEST_CASE("Migration validates source content rather than trusting a separate connection", "[config][profiles][migration]") {
+    Fixture fixture;
+    std::filesystem::create_directories(fixture.directory);
+    const auto legacy = fixture.directory / ".adt.creds";
+    const std::string malformed = "{}";
+    { std::ofstream file(legacy); file << malformed; }
+    const auto result = fixture.store.MigrateBasic(fixture.Name(), legacy, malformed);
+    CHECK(result.IsErr());
+    CHECK(fixture.secrets.creates == 0);
+    std::ifstream file(legacy);
+    CHECK(std::string(std::istreambuf_iterator<char>(file), {}) == malformed);
+}
+
+TEST_CASE("Migration keeps credentials whenever file replacement may have committed", "[config][profiles][migration]") {
+    class Writer final : public IPrivateFileWriter {
+    public:
+        Result<void, PrivateFileWriteError> Write(const std::filesystem::path& path, std::string_view contents) override {
+            ++calls;
+            if (calls == 3 && fail_rollback)
+                return Result<void, PrivateFileWriteError>::Err({"Injected rollback failure", FileReplacement::Unchanged});
+            if (calls == fail_at) {
+                if (installed) {
+                    const auto saved = AtomicWritePrivateFile(path, contents);
+                    REQUIRE(saved.IsOk());
+                }
+                return Result<void, PrivateFileWriteError>::Err({"Injected write failure", outcome});
+            }
+            return AtomicWritePrivateFile(path, contents);
+        }
+        int calls = 0;
+        int fail_at = 1;
+        bool installed = true;
+        bool fail_rollback = false;
+        FileReplacement outcome = FileReplacement::Uncertain;
+    } writer;
+    Fixture fixture;
+    std::filesystem::create_directories(fixture.directory);
+    const auto legacy = fixture.directory / ".adt.creds";
+    const std::string original = R"({"host":"sap.example.test","port":443,"use_https":true,"user":"DEVELOPER","client":"001","password":"PLANTED_ENROLLMENT_114"})";
+    { std::ofstream file(legacy); file << original; }
+    bool retain = true;
+    SECTION("profile replacement uncertain") { writer.fail_at = 1; }
+    SECTION("legacy reference replacement uncertain") { writer.fail_at = 2; }
+    SECTION("legacy directory sync failed") { writer.fail_at = 2; writer.outcome = FileReplacement::Replaced; }
+    SECTION("legacy write rejected before replacement") {
+        writer.fail_at = 2; writer.outcome = FileReplacement::Unchanged; writer.installed = false; retain = false;
+    }
+    SECTION("rollback write fails after legacy rejection") {
+        writer.fail_at = 2; writer.outcome = FileReplacement::Unchanged; writer.installed = false; writer.fail_rollback = true;
+    }
+    ProfileStore store(fixture.path, fixture.secrets, writer);
+    const auto result = store.MigrateBasic(fixture.Name(), legacy, original);
+    REQUIRE(result.IsErr());
+    CHECK(fixture.secrets.entries.size() == (retain ? 1u : 0u));
+    CHECK(fixture.secrets.removes == (retain ? 0 : 1));
+    if (!writer.installed) {
+        std::ifstream file(legacy);
+        CHECK(std::string(std::istreambuf_iterator<char>(file), {}) == original);
+        if (!retain) CHECK(store.Read().Value()["profiles"].empty());
+    }
+    CHECK(result.Error().find("PLANTED") == std::string::npos);
+    CHECK((result.Error().find("entry ID:") != std::string::npos) == retain);
+}
+
+TEST_CASE("Migration refuses contention and existing destinations before creating secrets", "[config][profiles][migration]") {
+    Fixture fixture;
+    std::filesystem::create_directories(fixture.directory);
+    const auto legacy = fixture.directory / ".adt.creds";
+    const std::string original = R"({"host":"sap.example.test","port":443,"use_https":true,"user":"DEVELOPER","client":"001","password":"PLANTED_ENROLLMENT_114"})";
+    { std::ofstream file(legacy); file << original; }
+    std::unique_ptr<FileWriteLock> held;
+    SECTION("legacy writer already holds the source lock") {
+        auto lease = AcquireFileWriteLock(legacy);
+        REQUIRE(lease.IsOk());
+        held = std::move(lease).Value();
+    }
+    SECTION("profile writer already holds the destination lock") {
+        auto lease = AcquireFileWriteLock(fixture.path);
+        REQUIRE(lease.IsOk());
+        held = std::move(lease).Value();
+    }
+    SECTION("destination name already exists") {
+        auto public_connection = fixture.Connection();
+        public_connection.password.clear();
+        REQUIRE(fixture.store.Import(fixture.Name(), public_connection).IsOk());
+    }
+    const auto migrated = fixture.store.MigrateBasic(fixture.Name(), legacy, original);
+    REQUIRE(migrated.IsErr());
+    CHECK(fixture.secrets.creates == 0);
+    CHECK(fixture.secrets.removes == 0);
+    std::ifstream file(legacy);
+    CHECK(std::string(std::istreambuf_iterator<char>(file), {}) == original);
+}
+
+TEST_CASE("Migration rejects equivalent source and profile files", "[config][profiles][migration]") {
+    Fixture fixture;
+    std::filesystem::create_directories(fixture.directory);
+    const auto legacy = fixture.directory / ".adt.creds";
+    const std::string original = R"({"host":"sap.example.test","port":443,"use_https":true,"user":"DEVELOPER","client":"001","password":"PLANTED_ENROLLMENT_114"})";
+    { std::ofstream file(legacy); file << original; }
+    auto target = legacy;
+    SECTION("same path") {}
+    SECTION("hard-link alias") {
+        std::filesystem::create_hard_link(legacy, fixture.path);
+        target = fixture.path;
+    }
+    const auto migrated = ProfileStore(target, fixture.secrets).MigrateBasic(fixture.Name(), legacy, original);
+    REQUIRE(migrated.IsErr());
+    CHECK(migrated.Error().find("different files") != std::string::npos);
+    CHECK(fixture.secrets.creates == 0);
+    std::ifstream file(legacy);
+    CHECK(std::string(std::istreambuf_iterator<char>(file), {}) == original);
 }

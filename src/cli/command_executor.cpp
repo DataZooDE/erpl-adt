@@ -1,3 +1,5 @@
+#include <erpl_adt/config/atomic_private_file.hpp>
+#include <erpl_adt/config/file_write_lock.hpp>
 #include <erpl_adt/config/session_factory.hpp>
 #include <erpl_adt/config/config_loader.hpp>
 #include <erpl_adt/config/authentication.hpp>
@@ -189,7 +191,25 @@ struct SavedCredentials {
     std::string language;  // SAP logon language (ISO, e.g. "EN"); empty = default
 };
 
-bool SaveCredentials(const SavedCredentials& creds) {
+bool CanWriteLegacyCredentials() {
+    std::error_code error;
+    const bool exists = std::filesystem::exists(kCredsFile, error);
+    if (error) return false;
+    if (!exists) return true;
+    std::ifstream file(kCredsFile);
+    if (!file) return false;
+    const auto document = nlohmann::json::parse(file, nullptr, false);
+    return document.is_object() && !document.contains("schema_version") &&
+           !document.contains("profile_reference");
+}
+
+Result<void, std::string> SaveCredentials(const SavedCredentials& creds) {
+    using Saved = Result<void, std::string>;
+    const auto lock = AcquireFileWriteLock(kCredsFile);
+    if (lock.IsErr()) return Saved::Err(lock.Error());
+    if (!CanWriteLegacyCredentials()) return Saved::Err(
+        ".adt.creds became a migrated reference or cannot be read; login did not overwrite it. "
+        "Use profile commands or logout to remove the local reference first.");
     nlohmann::json j;
     j["host"] = creds.host;
     j["port"] = creds.port;
@@ -212,18 +232,8 @@ bool SaveCredentials(const SavedCredentials& creds) {
         j["language"] = creds.language;
     }
 
-    std::ofstream ofs(kCredsFile);
-    if (!ofs) {
-        return false;
-    }
-    ofs << j.dump(2) << "\n";
-    ofs.close();
-
-#ifndef _WIN32
-    // Set file permissions to owner read/write only (chmod 600).
-    chmod(kCredsFile, S_IRUSR | S_IWUSR);
-#endif
-    return true;
+    const auto written = AtomicWritePrivateFile(kCredsFile, j.dump(2) + "\n");
+    return written.IsOk() ? Saved::Ok() : Saved::Err(written.Error().message);
 }
 
 std::optional<SavedCredentials> LoadCredentials() {
@@ -10117,6 +10127,12 @@ void RegisterAllCommands(CommandRouter& router) {
 // ---------------------------------------------------------------------------
 
 int HandleLogin(int argc, const char* const* argv) {
+    if (!CanWriteLegacyCredentials()) {
+        std::cerr << "Error: .adt.creds contains a migrated profile reference or cannot be read. "
+                     "Login will not replace it with plaintext credentials. Use profile commands "
+                     "to manage the destination, or run logout to remove the local reference first.\n";
+        return 1;
+    }
     // Parse flags manually — "login" is a single-word command, not group+action.
     std::map<std::string, std::string> flags;
     for (int i = 1; i < argc; ++i) {
@@ -10184,8 +10200,9 @@ int HandleLogin(int argc, const char* const* argv) {
         if (existing) {
             creds.language = existing->language;
         }
-        if (!SaveCredentials(creds)) {
-            std::cerr << "Error: failed to write " << kCredsFile << "\n";
+        const auto saved = SaveCredentials(creds);
+        if (saved.IsErr()) {
+            std::cerr << "Error: " << saved.Error() << "\n";
             return 99;
         }
         std::cout << "Credentials saved to " << kCredsFile << "\n";
@@ -10318,8 +10335,9 @@ int HandleLogin(int argc, const char* const* argv) {
     creds.insecure = insecure.Value();
     creds.language = language;
 
-    if (!SaveCredentials(creds)) {
-        std::cerr << "Error: failed to write " << kCredsFile << "\n";
+    const auto saved = SaveCredentials(creds);
+    if (saved.IsErr()) {
+        std::cerr << "Error: " << saved.Error() << "\n";
         return 99;
     }
 
@@ -10328,6 +10346,12 @@ int HandleLogin(int argc, const char* const* argv) {
 }
 
 int HandleLogout() {
+    const auto lock = AcquireFileWriteLock(kCredsFile);
+    if (lock.IsErr()) {
+        std::cerr << "Error: " << lock.Error() << '\n';
+        return 99;
+    }
+
     if (DeleteCredentials()) {
         std::cout << "Credentials removed (" << kCredsFile << " deleted)\n";
     } else {

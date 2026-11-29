@@ -44,7 +44,7 @@ def _cleanup_native_entries(peer, environment, profile_path, identifier, diagnos
     assert not failures, 'Native fixture cleanup failed: ' + ', '.join(failures)
 
 
-def verify_native_profile(peer, environment, directory, verify_entry_location=None):
+def verify_native_profile(peer, environment, directory, verify_entry_location=None, migrate=False):
     binary = Path(peer).parent.parent / 'erpl-adt'
     identifier = None
     diagnostic = ''
@@ -86,8 +86,9 @@ def verify_native_profile(peer, environment, directory, verify_entry_location=No
     source_content = json.dumps(dict(connection=connection))
     expected = 'Basic ' + base64.b64encode(f'TEST:{password}'.encode()).decode()
 
-    def invoke(*args, input_text=None):
-        result = subprocess.run([str(binary), '--profile', 'NATIVE', *args], env=env,
+    def invoke(*args, input_text=None, legacy_reference=False):
+        selector = [] if legacy_reference else ['--profile', 'NATIVE']
+        result = subprocess.run([str(binary), *selector, *args], env=env,
                                 cwd=directory, input=input_text, capture_output=True,
                                 text=True, encoding='utf-8', errors='replace', timeout=30)
         assert 'PLANTED_NATIVE_PROFILE_114' not in result.stdout + result.stderr, 'CLI disclosed native secret'
@@ -95,10 +96,19 @@ def verify_native_profile(peer, environment, directory, verify_entry_location=No
 
     try:
         source.write_text(source_content)
-        enrollment_environment = dict(env, NATIVE_TEST_PASSWORD=password)
-        result = subprocess.run([str(binary), 'profile', 'enroll', str(source), '--name', 'NATIVE',
-                                 '--password-env', 'NATIVE_TEST_PASSWORD', '--json'],
-                                cwd=directory, env=enrollment_environment,
+        legacy_path = directory / '.adt.creds'
+        if migrate:
+            legacy = dict(connection)
+            legacy['use_https'] = legacy.pop('https')
+            legacy['password'] = password
+            legacy_path.write_text(json.dumps(legacy), encoding='utf-8')
+            command = [str(binary), 'profile', 'migrate', str(legacy_path), '--name', 'NATIVE', '--apply', '--json']
+            enrollment_environment = env
+        else:
+            command = [str(binary), 'profile', 'enroll', str(source), '--name', 'NATIVE',
+                       '--password-env', 'NATIVE_TEST_PASSWORD', '--json']
+            enrollment_environment = dict(env, NATIVE_TEST_PASSWORD=password)
+        result = subprocess.run(command, cwd=directory, env=enrollment_environment,
                                 capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30)
         diagnostic = result.stdout + result.stderr
         assert 'PLANTED_NATIVE_PROFILE_114' not in diagnostic, 'Enrollment disclosed native secret'
@@ -113,7 +123,16 @@ def verify_native_profile(peer, environment, directory, verify_entry_location=No
         effective = invoke('profile', 'effective', '--json')
         assert effective.returncode == 0
         assert json.loads(effective.stdout)['sources']['password'] == 'profile:NATIVE:native'
-        result = invoke('doctor', '--json')
+        reference = {'schema_version': 1, 'profile_reference': {'name': 'NATIVE', 'id': identifier}}
+        if migrate:
+            assert json.loads(legacy_path.read_text(encoding='utf-8')) == reference
+        else:
+            legacy_path.write_text(json.dumps(reference), encoding='utf-8')
+        referenced = invoke('profile', 'effective', '--json', legacy_reference=True)
+        assert referenced.returncode == 0
+        assert json.loads(referenced.stdout)['profile']['source'] == 'legacy_reference'
+        assert json.loads(referenced.stdout)['sources']['password'] == 'profile:NATIVE:native'
+        result = invoke('doctor', '--json', legacy_reference=True)
         assert result.returncode == 0 and json.loads(result.stdout)['ok'], result.stdout
         assert received and all(value == expected for value in received)
         received.clear()
@@ -123,7 +142,8 @@ def verify_native_profile(peer, environment, directory, verify_entry_location=No
             dict(jsonrpc='2.0', method='notifications/initialized'),
             dict(jsonrpc='2.0', id=2, method='tools/call', params=dict(name='adt_discover', arguments={})),
         ]
-        result = invoke('mcp', input_text=''.join(json.dumps(item) + '\n' for item in messages))
+        result = invoke('mcp', input_text=''.join(json.dumps(item) + '\n' for item in messages),
+                        legacy_reference=True)
         assert result.returncode == 0
         response = next((json.loads(line) for line in result.stdout.splitlines()
                          if json.loads(line).get('id') == 2), None)
@@ -150,7 +170,8 @@ def verify_native_profile(peer, environment, directory, verify_entry_location=No
         assert 'selected' not in json.loads(profile_path.read_text(encoding='utf-8'))
         for stored in [profile_path, *directory.glob('.profiles-*.tmp')]:
             assert 'PLANTED_NATIVE_PROFILE_114' not in stored.read_text(encoding='utf-8')
-        print('Native CLI enrollment, CLI/MCP authentication and identity binding passed.', flush=True)
+        print('Native CLI ' + ('migration' if migrate else 'enrollment') +
+              ', CLI/MCP authentication and identity binding passed.', flush=True)
     except subprocess.TimeoutExpired as error:
         for part in (error.stdout, error.stderr):
             if part:

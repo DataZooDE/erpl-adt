@@ -3,7 +3,7 @@
 #include <optional>
 
 namespace erpl_adt {
-enum class ProfileSelectionSource { CommandLine, Environment, SelectedDefault };
+enum class ProfileSelectionSource { CommandLine, Environment, SelectedDefault, LegacyReference };
 struct ProfileSelection {
     ProfileName name;
     ProfileSelectionSource source;
