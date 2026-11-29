@@ -103,18 +103,29 @@ std::vector<CapabilityEvidence> ProbeCapabilities(IAdtSession& session, std::str
     tinyxml2::XMLDocument discovery;
     const bool valid = discovery.Parse(discovery_xml.data(), discovery_xml.size()) == tinyxml2::XML_SUCCESS;
     std::vector<CapabilityEvidence> results;
+    bool session_failed = false;
     for (const auto& probe : probes) {
         CapabilityEvidence evidence;
         evidence.id = probe.id;
         evidence.advertised = valid && Advertised(discovery.RootElement(), probe.path);
+        if (session_failed) {
+            evidence.detail = "The session failed before this read; no probe was sent.";
+            results.push_back(std::move(evidence));
+            continue;
+        }
         const auto response = session.Get(probe.request, {{"Accept", probe.accept}});
         if (response.IsErr()) {
+            session_failed = response.Error().IsSessionFailure();
             evidence.http_status = response.Error().http_status;
             if (evidence.http_status) evidence.status = Classify(*evidence.http_status);
         } else {
             evidence.http_status = response.Value().status_code;
             evidence.status = *evidence.http_status == 200 && ValidBody(probe, response.Value().body)
                 ? CapabilityStatus::Usable : Classify(*evidence.http_status);
+            if (*evidence.http_status == 400 || *evidence.http_status == 429) {
+                session_failed = Error::FromHttpStatus("ProbeCapabilities", probe.request,
+                    *evidence.http_status, response.Value().body).IsSessionFailure();
+            }
         }
         evidence.detail = Detail(evidence.status);
         if (evidence.id == "abapgit" && !evidence.advertised && evidence.http_status == 404) {

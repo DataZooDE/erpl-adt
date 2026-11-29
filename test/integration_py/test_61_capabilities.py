@@ -20,6 +20,7 @@ DISCOVERY = '''<app:service xmlns:app="http://www.w3.org/2007/app"
  </app:workspace></app:service>'''
 SEARCH_EMPTY = '<adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core"/>'
 REPOS_EMPTY = '<r:repositories xmlns:r="http://www.sap.com/adt/abapgit/repositories"/>'
+SESSION_FAILURE = '<html><title>Session not found</title><body><p>400 Session not found</p></body></html>'
 
 
 @pytest.mark.parametrize('target,capability', [(SEARCH, 'adt_search'), (BW, 'bw_discovery'), (ABAPGIT, 'abapgit')])
@@ -32,6 +33,9 @@ REPOS_EMPTY = '<r:repositories xmlns:r="http://www.sap.com/adt/abapgit/repositor
     (401, SECRET, 'unknown'), (302, SECRET, 'unknown'),
     (200, '<service xmlns="urn:wrong"/>', 'unknown'),
     (0, '', 'unknown'),
+    (429, SECRET, 'unavailable'),
+    (400, SESSION_FAILURE, 'unknown'),
+    (400, SECRET, 'unknown'),
 ])
 def test_capability_probe_distinguishes_advertisement_from_read_evidence(
         tmp_path, target, capability, status, body, expected):
@@ -91,8 +95,17 @@ def test_capability_probe_distinguishes_advertisement_from_read_evidence(
     assert capabilities[capability]['status'] == expected
     assert capabilities[capability]['http_status'] == (status if status else None)
     assert capabilities['abapgit']['advertised'] is False
+    probe_order = [SEARCH, BW, ABAPGIT]
+    session_failed = status == 429 or body == SESSION_FAILURE
+    completed_probes = probe_order[:probe_order.index(target) + 1] if session_failed else probe_order
     if target != ABAPGIT:
-        assert capabilities['abapgit']['status'] == 'unavailable'
+        assert capabilities['abapgit']['status'] == ('unknown' if session_failed else 'unavailable')
+    if session_failed:
+        for path, name in [(SEARCH, 'adt_search'), (BW, 'bw_discovery'), (ABAPGIT, 'abapgit')]:
+            if path not in completed_probes:
+                assert capabilities[name]['status'] == 'unknown'
+                assert capabilities[name]['http_status'] is None
+                assert 'no probe was sent' in capabilities[name]['detail']
     if target == ABAPGIT and status == 404:
         assert 'optional abapGit ADT backend' in capabilities['abapgit']['detail']
     assert report['ok'] and result.returncode == 0  # Optional capabilities are advisory.
@@ -100,9 +113,8 @@ def test_capability_probe_distinguishes_advertisement_from_read_evidence(
                for check in report['checks'])
     assert SECRET not in result.stdout + result.stderr
     # One bounded probe per surface; no token fetch or mutation.
-    assert len(requests) == 4
-    assert {urlsplit(path).path for _, path, _ in requests} == {
-        '/sap/bc/adt/discovery', SEARCH, BW, ABAPGIT}
+    assert len(requests) == 1 + len(completed_probes)
+    assert {urlsplit(path).path for _, path, _ in requests} == set(completed_probes) | {'/sap/bc/adt/discovery'}
     for method, path, headers in requests:
         assert method == 'GET'
         lower = {key.lower(): value for key, value in headers.items()}
@@ -110,9 +122,10 @@ def test_capability_probe_distinguishes_advertisement_from_read_evidence(
         assert lower.get('x-sap-adt-sessiontype') != 'stateful'
         if urlsplit(path).path != '/sap/bc/adt/discovery':
             assert 'capability_session=existing' in lower.get('cookie', '')
-    bw_headers = next(headers for _, path, headers in requests if urlsplit(path).path == BW)
-    assert any(key.lower() == 'accept' and value != '*/*'
-               for key, value in bw_headers.items())
+    if BW in completed_probes:
+        bw_headers = next(headers for _, path, headers in requests if urlsplit(path).path == BW)
+        assert any(key.lower() == 'accept' and value != '*/*'
+                   for key, value in bw_headers.items())
     assert not (tmp_path / '.adt.creds').exists()
 
 

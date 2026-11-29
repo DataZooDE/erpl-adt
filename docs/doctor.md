@@ -96,11 +96,14 @@ work for that user while measuring session cleanup.
 
 Use `erpl-adt doctor --capabilities --config sap.yaml --json` when discovery
 works but a workflow does not. The ordinary `doctor` command remains the quick
-connection check. Capability mode uses the same session for three additional GETs:
+connection check. Capability mode uses the same session for up to three additional GETs:
 ADT repository search (at most one result), BW discovery and the optional abapGit
 ADT repository list. It neither activates services nor creates objects. Each
 request uses the configured timeout (10 seconds by default); the checks run
 sequentially. SSO can also require its normal identity-resolution request.
+Capability mode disables automatic CSRF-token fetch/retry for all diagnostic
+GETs, including the initial discovery request. After a terminal session failure,
+later capabilities are `unknown` with no HTTP status because no probe was sent.
 
 The report keeps `advertised` separate from the observed `status`:
 
@@ -129,10 +132,14 @@ explanations and HTTP statuses, not backend payloads or configured identities.
 Review any separately collected traces using the trace guide before attaching
 them; a raw trace has different privacy properties from this report.
 
-Maintainers can reproduce the live comparison on the local disposable A4H with
-`SAP_CAPABILITIES_ACCEPTANCE=1 SAP_BW_AUTOACTIVATE=never uv run pytest -q
- test_61_capabilities.py -k live` from `test/integration_py`, with `SAP_PASSWORD`
-set separately. BW must already be available. The test compares discovery,
+Maintainers can reproduce the live comparison on the local disposable A4H from
+the repository root, with `SAP_PASSWORD` set separately:
+
+```sh
+SAP_CAPABILITIES_ACCEPTANCE=1 SAP_BW_AUTOACTIVATE=never uv run --project test/integration_py pytest -q test/integration_py/test_61_capabilities.py -k live
+```
+
+BW must already be available. The test compares discovery,
 search and BW reads with the report and independently checks the known absent
 optional abapGit ADT endpoint. It never activates BW. Positive abapGit responses
 are covered by controlled protocol fixtures; that backend is not installed on

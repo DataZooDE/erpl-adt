@@ -16,7 +16,7 @@ struct CapabilityEvidence {
     std::string detail;
 };
 
-// Exactly three GET probes using the caller's existing session/timeouts. No
+// At most three GET probes using the caller's existing session/timeouts. No
 // discovery-supplied URI is followed, and no response payload enters the report.
 [[nodiscard]] std::vector<CapabilityEvidence> ProbeCapabilities(
     IAdtSession& session, std::string_view discovery_xml);
