@@ -1,5 +1,6 @@
 #include <erpl_adt/config/profile_store.hpp>
 #include <erpl_adt/config/profile_id.hpp>
+#include <erpl_adt/config/profile_credential.hpp>
 #include <erpl_adt/core/text_validation.hpp>
 #include <openssl/rand.h>
 #include <array>
@@ -152,11 +153,14 @@ bool ValidDocument(const Json& document) {
     for (auto item = document["profiles"].begin(); item != document["profiles"].end(); ++item) {
         if (ProfileName::Create(item.key()).IsErr()) return false;
         const auto& profile = item.value();
-        if (!profile.is_object() || profile.size() != 2 || !profile.contains("id") || !profile["id"].is_string() ||
+        if (!profile.is_object() || profile.size() != (profile.contains("credential") ? 3u : 2u) || !profile.contains("id") || !profile["id"].is_string() ||
             !profile.contains("connection") || !profile["connection"].is_object()) return false;
         const auto id = profile["id"].get<std::string>();
         if (ProfileId::Create(id).IsErr() || !identifiers.insert(id).second) return false;
         if (!ValidConnection(profile["connection"])) return false;
+        if (profile.contains("credential") &&
+            (profile["credential"] != "native" || profile["connection"]["auth"] != "basic" ||
+             profile["connection"].contains("password_env"))) return false;
     }
     if (document.contains("selected")) {
         if (!document["selected"].is_string() || !document["profiles"].contains(document["selected"].get<std::string>())) return false;
@@ -205,6 +209,11 @@ Document ProfileStore::Read() const {
     return Document::Ok(std::move(document));
 }
 Status ProfileStore::Write(const Json& document) const {
+    bool replaced = false;
+    return Write(document, replaced);
+}
+Status ProfileStore::Write(const Json& document, bool& replaced) const {
+    replaced = false;
     if (!ValidDocument(document)) return Status::Err("Refusing invalid profile storage.");
     const auto contents = document.dump(2) + "\n";
     if (contents.size() > kMaximumStoreBytes) return Status::Err("Profile storage exceeds 4 MiB; existing data was not changed.");
@@ -243,6 +252,7 @@ Status ProfileStore::Write(const Json& document) const {
     fs::rename(temporary.Path(), path_, error);
     if (error) return Status::Err("Cannot install profile storage atomically.");
 #endif
+    replaced = true;
     temporary.Release();
 #ifndef _WIN32
     int directory;
@@ -271,6 +281,54 @@ Status ProfileStore::Import(const ProfileName& name, const ConnectionConfig& con
     profiles[name.Value()] = Json{{"id", id.Value()}, {"connection", exported.Value()}};
     return Write(document);
 }
+Status ProfileStore::EnrollBasic(const ProfileName& name, const ConnectionConfig& connection,
+                                bool disable_tls_verify) {
+    if (!credentials_) return Status::Err("Native credential storage is not configured.");
+    if (disable_tls_verify || connection.password_env)
+        return Status::Err("Native enrollment disallows TLS verification overrides and password environment references.");
+    auto public_connection = connection;
+    public_connection.password.clear();
+    const auto exported = ExportProfileConnection(public_connection);
+    if (exported.IsErr()) return Status::Err(exported.Error());
+    const auto lock = WriteLock::Acquire(path_);
+    if (lock.IsErr()) return Status::Err(lock.Error());
+    auto loaded = Read();
+    if (loaded.IsErr()) return Status::Err(loaded.Error());
+    auto document = std::move(loaded).Value();
+    if (document["profiles"].contains(name.Value()))
+        return Status::Err("A profile with that name already exists; no destination was changed.");
+    const auto generated = Identifier();
+    if (generated.IsErr()) return Status::Err(generated.Error());
+    const auto id = ProfileId::Create(generated.Value()).Value();
+    const auto payload = EncodeProfileCredential(id, connection, connection.password);
+    if (payload.IsErr()) return Status::Err(payload.Error());
+    document["profiles"][name.Value()] = Json{{"id", id.Value()},
+        {"connection", exported.Value()}, {"credential", "native"}};
+    if (!ValidDocument(document)) return Status::Err("Refusing invalid profile storage.");
+    auto& credentials = credentials_->get();
+    const auto rollback = [&](const std::string& reason) {
+        const auto removed = credentials.Remove(id);
+        const bool cleanup_failed = removed.IsErr() && removed.Error() != CredentialStoreError::Missing;
+        return Status::Err(reason + (cleanup_failed ? " Native credential cleanup failed; entry ID: " + id.Value() : ""));
+    };
+    const auto created = credentials.Create(id, payload.Value());
+    if (created.IsErr()) {
+        const std::string reason = "Cannot create native credential; no profile was installed.";
+        // Conflict is the only outcome that assigns ownership to someone else.
+        // Other errors may be a timeout after the native write completed.
+        if (created.Error() == CredentialStoreError::Conflict) return Status::Err(reason);
+        return rollback(reason);
+    }
+    const auto readback = credentials.Read(id);
+    if (readback.IsErr() || readback.Value() != payload.Value())
+        return rollback("Native credential readback failed; no profile was installed.");
+    bool replaced = false;
+    const auto written = Write(document, replaced);
+    // After replacement the credential is referenced, even if directory sync
+    // fails. Retain it so a durability error never breaks an installed profile.
+    if (written.IsErr() && !replaced) return rollback(written.Error());
+    return written;
+}
 Status ProfileStore::Select(const ProfileName& name) {
     const auto lock = WriteLock::Acquire(path_);
     if (lock.IsErr()) return Status::Err(lock.Error());
@@ -290,7 +348,23 @@ Status ProfileStore::Remove(const ProfileName& name) {
     if (document.contains("selected") && document["selected"] == name.Value())
         return Status::Err("Select another destination before removing the selected profile.");
     if (!document["profiles"].contains(name.Value())) return Status::Err("The requested profile does not exist.");
+    const auto& profile = document["profiles"][name.Value()];
+    std::optional<ProfileId> credential;
+    if (profile.contains("credential")) {
+        if (!credentials_) return Status::Err("Native credential storage is required to remove this profile.");
+        credential = ProfileId::Create(profile["id"].get<std::string>()).Value();
+        const auto accessible = credentials_->get().Read(*credential);
+        if (accessible.IsErr() && accessible.Error() != CredentialStoreError::Missing)
+            return Status::Err("Cannot access native credential storage; unlock it or check permissions before removing the profile. No profile was removed.");
+    }
     document["profiles"].erase(name.Value());
-    return Write(document);
+    const auto written = Write(document);
+    // A failed or uncertain profile write must not destroy a still-referenced
+    // secret. Remove the OS entry only after the profile deletion is durable.
+    if (written.IsErr() || !credential) return written;
+    const auto removed = credentials_->get().Remove(*credential);
+    if (removed.IsErr() && removed.Error() != CredentialStoreError::Missing)
+        return Status::Err("Profile removed, but native credential cleanup failed; entry ID: " + credential->Value());
+    return Status::Ok();
 }
 }

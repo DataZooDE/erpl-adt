@@ -13,15 +13,20 @@ import subprocess
 import tempfile
 import threading
 import time
+from native_profile_acceptance import verify_native_profile, verify_native_enrollment, verify_native_sap_profile
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--peer', required=True, type=Path)
+    parser.add_argument('--sap-config', type=Path, help='Optional live SAP connection YAML; read-only acceptance')
+    parser.add_argument('--sap-password-env', help='Explicit password variable for optional live SAP acceptance')
     parser.add_argument('--daemon', default=shutil.which('gnome-keyring-daemon'))
     parser.add_argument('--inside-bus', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--deny-read', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if bool(args.sap_config) != bool(args.sap_password_env):
+        parser.error('--sap-config and --sap-password-env must be supplied together')
     if not args.daemon or not shutil.which('gdbus') or not shutil.which('dbus-run-session'):
         parser.error('Install gnome-keyring and D-Bus test tools, or supply --daemon.')
     peer = str(args.peer.resolve())
@@ -31,6 +36,8 @@ def main():
         worker = ['uv', 'run', '--no-project', 'python',
             str(Path(__file__).resolve()), '--inside-bus', '--peer', peer,
             '--daemon', args.daemon]
+        if args.sap_config:
+            worker.extend(['--sap-config', str(args.sap_config.resolve()), '--sap-password-env', args.sap_password_env])
         with tempfile.TemporaryDirectory(prefix='erpl-private-bus-') as directory:
             root = Path(directory)
             env = dict(os.environ)
@@ -173,6 +180,10 @@ def main():
                     expect('remove', 'ok')
                     print('Native Secret Service permission-denied check passed.', flush=True)
                     return 0
+                verify_native_profile(peer, env, root)
+                verify_native_enrollment(peer, env, root)
+                if args.sap_config:
+                    verify_native_sap_profile(peer, env, root, args.sap_config, args.sap_password_env)
                 expect('verify', 'ok', payload)  # a different client process reads it
                 alias = bus('org.freedesktop.Secret.Service.ReadAlias', 'default')
                 assert alias.returncode == 0 and '/collection/session' not in alias.stdout

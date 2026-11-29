@@ -23,6 +23,48 @@ Certificate, private-key, CA and SNC-library references must be absolute paths.
 Neither the referenced files nor passwords are copied into the store. An SNC
 profile uses the installed local provider and its existing credential setup.
 
+## Enroll a Basic password in the OS store
+
+On Linux, with an existing unlocked Secret Service keyring, set a password
+environment variable in your shell and run:
+
+```sh
+erpl-adt profile enroll /absolute/path/dev.yaml --name DEV --password-env DEV_PASSWORD
+erpl-adt --profile DEV profile effective --json
+erpl-adt --profile DEV doctor
+```
+
+Enrollment reads the password from the explicitly named variable. Connection
+settings follow normal flags, environment, then YAML precedence. Host, port,
+HTTPS mode (including explicit `https: false` for HTTP), user and client must
+be supplied; enrollment never guesses these fields. It creates a new
+profile name, writes the credential to the OS store and verifies readback before
+installing the profile. It does not contact SAP, select the destination, or change
+the source YAML. Run `doctor` to verify actual SAP access. The source must describe
+Basic authentication; import certificate or SNC profiles instead.
+
+The profile JSON contains connection settings and a stable credential ID, never
+the password. Other CLI and MCP processes resolve that ID through the same user's
+OS store. Native passwords are bound to host, port, HTTP/HTTPS mode, user, client
+and trusted CA path. TLS verification overrides are refused during enrollment.
+Explicitly configured HTTP destinations remain supported; use HTTPS where it is
+available.
+
+Explicit password flags and password environment overrides still take precedence
+over native credentials. `profile effective` shows `profile:DEV:native` when the
+native source is selected, or the overriding source otherwise. Clear ambient
+`SAP_PASSWORD`/`ERPL_ADT_PASSWORD` when you want the enrolled credential to be used.
+The effective report does not open the OS store.
+
+`profile remove DEV` removes the profile and its native credential. Removal of a
+selected default is refused. Native storage must be available; failure messages
+identify incomplete cleanup rather than silently falling back to plaintext.
+Enrollment is distinct from migrating an existing `.adt.creds`: it does not
+remove any plaintext credential from an existing file.
+
+Windows/macOS native adapters and explicit legacy migration are still under
+implementation in #114. The commands above describe the current Linux path.
+
 ## Selection and overrides
 
 Destination selection follows this order:
@@ -71,13 +113,13 @@ This resolves the same connection settings as CLI and MCP, but does not contact
 SAP, load an SNC provider, or look up a referenced password. The `connection`
 object contains the resolved values, and `sources` identifies each field's
 origin: `flag:<name>`, `environment:<variable>`, `profile:<name>`, `config`,
-`legacy`, or `default`. Saved password references use `<source>:password_env`.
+`legacy`, or `default`. Saved password references use `<source>:password_env`; OS credentials use `<source>:native`.
 Password values are always redacted. A null password with
 source `unset` or `not_applicable` means no Basic credential source was chosen.
 
 `credential_reuse_allowed: false` means the destination or identity was changed
 and the saved password reference cannot be used for that connection. Its source
-is `blocked:<source>:password_env`, its password is null, and the reference is
+is `blocked:<source>:password_env` or `blocked:<source>:native`, its password is null, and the reference is
 omitted from the effective connection. Inspection
 still succeeds so you can see the conflicting settings. A true value does not
 prove that a password is available or accepted by SAP: run `doctor` for that.
@@ -129,7 +171,7 @@ discovery and reading `CL_ABAP_RANDOM`. CLI and actual MCP subprocesses also
 exercise flag, environment and selected-default selection against a controlled
 HTTP peer. Separate native processes test concurrent writers and disk-sync errors.
 
-OS credential-store integration and explicit legacy-credential migration are
+Native Windows/macOS support and explicit legacy-credential migration are
 still under implementation for issue #114.
 Plaintext passwords are currently refused on import; use `password_env` or SSO.
 These completed checks do not establish the unfinished features or native Windows
@@ -141,18 +183,20 @@ The Linux adapter uses the existing user's Secret Service over a local session
 bus. It does not start a daemon, unlock a keyring, or write a plaintext fallback.
 No session bus, unavailable service, locked keyring and denied access remain
 explicit failures. Headless automation can continue using `password_env`.
-The adapter currently exists below the CLI; migration and native profile selection
-are not wired yet, and Windows/macOS adapters remain unfinished.
+Linux enrollment, selection, CLI/MCP resolution and removal use this adapter.
+Legacy migration and Windows/macOS adapters remain unfinished.
 
 Run its isolated acceptance test with:
 
 ```sh
-cmake --build build --target erpl_adt_native_credential_peer
+cmake --build build --target erpl-adt erpl_adt_native_credential_peer
 uv run --no-project python scripts/ci/native_credential_smoke.py --peer build/test/erpl_adt_native_credential_peer
 ```
 
 The test host needs `dbus-run-session`, `gdbus` and `gnome-keyring-daemon`.
 An extracted daemon can be supplied with `--daemon /absolute/path/to/gnome-keyring-daemon`.
+The script also checks actual CLI enrollment/removal and CLI/MCP authentication
+against a local HTTP test peer using credentials retrieved from the native store.
 The script creates private buses without service activation and temporary home
 and keyring directories. It verifies persistence after restarting the daemon,
 refused overwrites, removal, locked/unavailable/denied access, and persistence in keyring files without the planted plaintext secret. It never uses SAP credentials or
@@ -163,3 +207,20 @@ shared-library replacement and the acceptance test checks runtime dependencies.
 The release includes the upstream notices in `DBUS-LICENSE`. No `secret-tool`,
 GNOME executable or D-Bus shared library is required by the shipped client.
 The running OS Secret Service itself remains necessary for native storage.
+
+### Optional live SAP native-credential acceptance
+
+With a Basic connection YAML and its password in `DEV_PASSWORD`, run:
+
+```sh
+uv run --no-project python scripts/ci/native_credential_smoke.py \
+  --peer build/test/erpl_adt_native_credential_peer \
+  --sap-config /absolute/path/dev.yaml --sap-password-env DEV_PASSWORD
+```
+
+This creates a temporary native profile inside the isolated keyring, runs doctor,
+service discovery and a read of `CL_ABAP_RANDOM`, then removes the profile and
+credential. It makes no SAP mutations and does not modify the input YAML or the
+desktop keyring. The password is passed through the inherited environment, not
+command-line arguments or profile JSON. This supplements the local HTTP CLI/MCP
+checks; it does not establish Windows/macOS native-store support.

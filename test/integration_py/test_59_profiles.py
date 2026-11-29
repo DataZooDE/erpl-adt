@@ -102,13 +102,16 @@ def test_named_destination_drives_real_cli_session(profiles_context, profile_htt
     assert 'PRIVATE114' not in mcp.stdout + mcp.stderr
 
 
-@pytest.mark.parametrize('override', [['--user', 'OTHER'], ['--client', '100'], ['--host', 'localhost']])
+@pytest.mark.parametrize('override', [['--user', 'OTHER'], ['--client', '100'], ['--host', '127.0.0.1']])
 def test_profile_password_reference_is_not_sent_to_an_overridden_identity(profiles_context, profile_http_peer, tmp_path, override):
     import base64
     invoke, _, _ = profiles_context
     port, received = profile_http_peer
     source = tmp_path / 'bound.yaml'
-    source.write_text(f'connection:\n  host: 127.0.0.1\n  port: {port}\n  client: "040"\n'
+    # The explicit replacement must reach the IPv4 peer on every OS. Using
+    # localhost here depends on whether the resolver prefers ::1 (Windows).
+    source_host = 'original.invalid' if override[0] == '--host' else '127.0.0.1'
+    source.write_text(f'connection:\n  host: {source_host}\n  port: {port}\n  client: "040"\n'
                       '  user: TEST\n  password_env: PROFILE_TEST_PASSWORD\n')
     assert invoke('profile', 'import', source, '--name', 'DEV').returncode == 0
     checked = invoke('--profile', 'DEV', *override, 'doctor', '--json')
@@ -467,3 +470,53 @@ def test_saved_ca_reference_is_reused_only_while_trust_is_unchanged(profiles_con
         assert document['connection']['ca_certificate'] == ca
         assert document['connection']['password_env'] == 'UNSET_PROFILE114_PASSWORD'
         assert document['sources']['password'] == 'profile:TRUSTED:password_env'
+
+
+def test_native_profile_reports_reference_without_opening_store(profiles_context, tmp_path):
+    invoke, home, _ = profiles_context
+    source = tmp_path / 'native.yaml'
+    source.write_text('connection:\n  host: original.invalid\n  port: 443\n  https: true\n  user: TEST\n')
+    assert invoke('profile', 'import', source, '--name', 'NATIVE').returncode == 0
+    path = home / 'profiles.json'
+    document = json.loads(path.read_text())
+    document['profiles']['NATIVE']['credential'] = 'native'
+    path.write_text(json.dumps(document))
+    result = invoke('--profile', 'NATIVE', 'profile', 'effective', '--json',
+                    extra_env={'DBUS_SESSION_BUS_ADDRESS': 'invalid:'})
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'profile:NATIVE:native' in result.stdout
+    assert 'PRIVATE114' not in result.stdout + result.stderr
+    # A retarget must fail before attempting to open the OS store or network.
+    changed = invoke('--profile', 'NATIVE', '--host', '127.0.0.1', 'discover', 'services', '--json',
+                     extra_env={'DBUS_SESSION_BUS_ADDRESS': 'invalid:'})
+    assert changed.returncode != 0
+    assert 'Named profile credentials cannot be reused' in changed.stdout + changed.stderr
+
+
+@pytest.mark.parametrize('missing', ['host', 'port', 'https', 'user', 'client'])
+def test_native_enrollment_requires_an_explicit_destination(profiles_context, tmp_path, missing):
+    invoke, home, _ = profiles_context
+    connection = dict(host='sap.example.test', port=443, https=True, user='TEST', client='040')
+    del connection[missing]
+    source = tmp_path / 'incomplete.yaml'
+    source.write_text(json.dumps(dict(connection=connection)))
+    result = invoke('profile', 'enroll', source, '--name', 'DEV',
+                    '--password-env', 'PROFILE_TEST_PASSWORD', '--json',
+                    extra_env={'DBUS_SESSION_BUS_ADDRESS': 'invalid:'})
+    assert result.returncode != 0
+    assert 'explicit' in result.stdout.lower() and missing in result.stdout.lower(), result.stdout
+    assert not (home / 'profiles.json').exists()
+    assert 'PRIVATE114' not in result.stdout + result.stderr
+
+
+def test_native_enrollment_refuses_mistyped_connection_flags(profiles_context, tmp_path):
+    invoke, home, _ = profiles_context
+    source = tmp_path / 'complete.yaml'
+    source.write_text(json.dumps(dict(connection=dict(host='sap.example.test', port=443,
+                                                     https=True, user='TEST', client='040'))))
+    result = invoke('profile', 'enroll', source, '--name', 'DEV', '--clinet', '100',
+                    '--password-env', 'PROFILE_TEST_PASSWORD', '--json',
+                    extra_env={'DBUS_SESSION_BUS_ADDRESS': 'invalid:'})
+    assert result.returncode == 99, result.stdout + result.stderr
+    assert 'Unknown flag --clinet' in result.stdout + result.stderr
+    assert not (home / 'profiles.json').exists()

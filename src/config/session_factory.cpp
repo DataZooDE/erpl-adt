@@ -1,3 +1,5 @@
+#include <erpl_adt/config/profile_credential.hpp>
+#include <erpl_adt/config/profile_credential_store.hpp>
 #include <erpl_adt/config/session_factory.hpp>
 #include <erpl_adt/config/config_loader.hpp>
 #include <erpl_adt/config/profile_resolver.hpp>
@@ -339,6 +341,7 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
     result.options.disable_tls_verify = insecure.Value();
     const auto ca = resolve("ca-certificate", "CA_CERTIFICATE", "ca_certificate");
     if (!ca.empty()) connection.ca_certificate = ca;
+    const bool native_credential = named_profile && profile.Value()->record.contains("credential");
     if (named_profile && basic) {
         const auto& bound = profile.Value()->record["connection"];
         const bool same_identity = connection.host == bound["host"].get<std::string>() &&
@@ -348,7 +351,7 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
             connection.client->Value() == bound.value("client", std::string("001")) &&
             bound["auth"] == "basic" && !result.options.disable_tls_verify &&
             ca == bound.value("ca_certificate", std::string());
-        if (!same_identity && bound.contains("password_env")) {
+        if (!same_identity && (bound.contains("password_env") || native_credential)) {
             const bool explicit_credential = flags.count("password") || flags.count("password-env") ||
                                              EnvironmentSettingName("PASSWORD").has_value();
             result.credential_reuse_allowed = explicit_credential;
@@ -378,13 +381,37 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
                     if (!value) return Result<SessionConfiguration, Error>::Err(Invalid("Password environment variable is not set: " + variable));
                     connection.password = value;
                 }
+            } else if (native_credential) {
+                result.sources["password"] = saved_source + ":native";
+                if (credentials == CredentialResolution::Resolve) {
+                    auto store = CreateNativeProfileCredentialStore();
+                    if (store.IsErr()) return Result<SessionConfiguration, Error>::Err(Invalid(
+                        "Native credential storage is unavailable; check the OS credential store or supply explicit credentials."));
+                    const auto payload = store.Value()->Read(profile.Value()->id);
+                    if (payload.IsErr()) {
+                        std::string reason;
+                        switch (payload.Error()) {
+                        case CredentialStoreError::Missing: reason = "missing; enroll the credential again"; break;
+                        case CredentialStoreError::Locked: reason = "locked; unlock the OS credential store"; break;
+                        case CredentialStoreError::Denied: reason = "access denied; check OS credential permissions"; break;
+                        case CredentialStoreError::Unavailable: reason = "unavailable; check the OS credential service"; break;
+                        case CredentialStoreError::Conflict: reason = "ambiguous; repair duplicate native entries"; break;
+                        case CredentialStoreError::Invalid: reason = "invalid; enroll the credential again"; break;
+                        }
+                        return Result<SessionConfiguration, Error>::Err(Invalid("Native credential " + reason + "."));
+                    }
+                    const auto secret = DecodeProfileCredential(profile.Value()->id, connection,
+                        result.options.disable_tls_verify, payload.Value());
+                    if (secret.IsErr()) return Result<SessionConfiguration, Error>::Err(Invalid(secret.Error()));
+                    connection.password = secret.Value();
+                }
             } else if (saved.contains("password") && saved["password"].is_string() && !saved["password"].get_ref<const std::string&>().empty()) {
                 result.sources["password"] = saved_source;
                 if (credentials == CredentialResolution::Resolve) connection.password = saved["password"].get<std::string>();
             }
         }
         if (!result.credential_reuse_allowed)
-            result.sources["password"] = "blocked:" + saved_source + ":password_env";
+            result.sources["password"] = "blocked:" + saved_source + (native_credential ? ":native" : ":password_env");
     } else result.sources["password"] = "not_applicable";
     auto certificate = resolve("client-certificate", "CLIENT_CERTIFICATE", "client_certificate");
     auto key = resolve("client-key", "CLIENT_KEY", "client_key");

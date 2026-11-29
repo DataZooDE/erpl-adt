@@ -79,10 +79,45 @@ int Effective(const CommandArgs& args) {
     std::cout << report.dump(JsonOutput(args) ? -1 : 2) << '\n';
     return 0;
 }
+int Enroll(const CommandArgs& args, const std::filesystem::path& location) {
+    const auto name_flag = args.flags.find("name");
+    const auto password_env = args.flags.find("password-env");
+    if (args.positional.size() != 1 || name_flag == args.flags.end() || name_flag->second == "true" ||
+        password_env == args.flags.end() || password_env->second.empty() || password_env->second == "true")
+        return Failure(args, "Supply one YAML file, --name <destination> and --password-env <variable>.");
+    if (args.flags.count("password") || args.flags.count("profile") || args.flags.count("config"))
+        return Failure(args, "Use the positional YAML file and --password-env for enrollment; do not combine destination selectors or password flags.");
+    const auto name = ProfileName::Create(name_flag->second);
+    if (name.IsErr()) return Failure(args, name.Error());
+    auto flags = args.flags;
+    flags["config"] = args.positional.front();
+    auto configuration = ResolveSessionConfiguration(flags);
+    if (configuration.IsErr()) return Failure(args, "Cannot resolve enrollment settings; check the YAML, connection flags and password environment variable.");
+    for (const auto* field : {"host", "port", "use_https", "user", "client"}) {
+        if (configuration.Value().sources.at(field) == "default") {
+            const auto label = std::string_view(field) == "use_https" ? "https" : field;
+            return Failure(args, std::string("Native enrollment requires an explicit ") + label +
+                " setting in the YAML, flags or environment; no destination was stored.");
+        }
+    }
+    auto connection = configuration.Value().connection;
+    if (connection.auth.value_or(AuthenticationMode::Basic) != AuthenticationMode::Basic)
+        return Failure(args, "Native password enrollment requires Basic authentication; import SSO settings instead.");
+    connection.password_env.reset();
+    auto native = CreateNativeProfileCredentialStore();
+    if (native.IsErr()) return Failure(args, "Native credential storage is unavailable; check the OS credential service.");
+    ProfileStore store(location, *native.Value());
+    const auto enrolled = store.EnrollBasic(name.Value(), connection, configuration.Value().options.disable_tls_verify);
+    if (enrolled.IsErr()) return Failure(args, enrolled.Error());
+    if (JsonOutput(args)) std::cout << Json{{"schema_version", 1}, {"ok", true}, {"name", name.Value().Value()}}.dump() << '\n';
+    else std::cout << "Enrolled " << name.Value().Value() << ". Use profile select to make it the default.\n";
+    return 0;
+}
 int Execute(const CommandArgs& args) {
     if (args.action == "effective") return Effective(args);
     const auto location = ResolveProfileStorePath(Environment);
     if (location.IsErr()) return Failure(args, location.Error());
+    if (args.action == "enroll") return Enroll(args, location.Value());
     ProfileStore store(location.Value());
     if (args.action == "import") {
         const auto name_flag = args.flags.find("name");
@@ -125,7 +160,18 @@ int Execute(const CommandArgs& args) {
         std::cout << entry.dump(JsonOutput(args) ? -1 : 2) << '\n';
         return 0;
     }
-    const auto changed = args.action == "select" ? store.Select(name.Value()) : store.Remove(name.Value());
+    const auto change = [&]() -> Result<void, std::string> {
+        if (args.action == "select") return store.Select(name.Value());
+        const auto document = store.Read();
+        if (document.IsErr()) return Result<void, std::string>::Err(document.Error());
+        const auto& profiles = document.Value()["profiles"];
+        if (!profiles.contains(name.Value().Value()) || !profiles[name.Value().Value()].contains("credential"))
+            return store.Remove(name.Value());
+        auto native = CreateNativeProfileCredentialStore();
+        if (native.IsErr()) return Result<void, std::string>::Err("Native credential storage is unavailable; the profile was not removed.");
+        return ProfileStore(location.Value(), *native.Value()).Remove(name.Value());
+    };
+    const auto changed = change();
     if (changed.IsErr()) return Failure(args, changed.Error());
     if (JsonOutput(args)) std::cout << Json{{"schema_version", 1}, {"ok", true}, {"name", name.Value().Value()}}.dump() << '\n';
     else std::cout << (args.action == "select" ? "Selected " : "Removed ") << name.Value().Value() << ".\n";
@@ -134,10 +180,10 @@ int Execute(const CommandArgs& args) {
 }
 void RegisterProfileCommands(CommandRouter& router) {
     router.SetGroupDescription("profile", "Manage named SAP connection destinations");
-    for (const auto* action : {"import", "list", "show", "select", "remove", "effective"}) {
+    for (const auto* action : {"import", "enroll", "list", "show", "select", "remove", "effective"}) {
         CommandHelp help;
         help.usage = std::string("erpl-adt profile ") + action;
-        if (std::string_view(action) == "import") help.usage += " <connection.yaml> --name <destination>";
+        if (std::string_view(action) == "import" || std::string_view(action) == "enroll") help.usage += " <connection.yaml> --name <destination>";
         else if (std::string_view(action) != "list" && std::string_view(action) != "effective") help.usage += " <destination>";
         help.long_description = "Manage connection settings without reading password environment variables. Imported destinations are not selected automatically. Plaintext passwords require explicit credential migration.";
         help.flags = {{"json", "", "Emit structured output"}};
@@ -146,8 +192,17 @@ void RegisterProfileCommands(CommandRouter& router) {
             help.flags.push_back({"profile", "<name>", "Inspect a named destination"});
             help.flags.push_back({"config", "<file>", "Inspect an explicit YAML configuration"});
         }
-        if (std::string_view(action) == "import") help.flags.push_back({"name", "<destination>", "Name for the new destination", true});
+        if (std::string_view(action) == "remove")
+            help.long_description = "Remove a named destination and its native credential, if present. A selected default cannot be removed. Native storage must be accessible. A cleanup failure can occur after the profile is removed; the error reports the retained entry ID.";
+        if (std::string_view(action) == "enroll") {
+            help.usage += " --password-env <variable>";
+            help.long_description = "Enroll a Basic password from an explicit environment variable in the OS credential store. Connection settings use normal flags/environment/YAML precedence. No SAP request is made; the source YAML and default selection are unchanged. Native storage must already be available and unlocked; no plaintext fallback is used.";
+            help.flags.push_back({"password-env", "<variable>", "Environment variable containing the password", true});
+        }
+        if (std::string_view(action) == "import" || std::string_view(action) == "enroll") help.flags.push_back({"name", "<destination>", "Name for the new destination", true});
         router.Register("profile", action, std::string(action) + " named destination", Execute, help);
+        if (std::string_view(action) == "enroll" || std::string_view(action) == "remove")
+            router.SetStrictFlags("profile", action);
     }
 }
 }
