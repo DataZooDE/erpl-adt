@@ -17,7 +17,7 @@ def run_cli(tmp_path, *args):
            if not k.startswith(("SAP_", "ERPL_ADT_", "SAPRFC_TRACE_"))}
     env["DATAZOO_DISABLE_TELEMETRY"] = "1"
     return subprocess.run([str(binary.resolve()), *map(str, args)], cwd=tmp_path,
-                          env=env, text=True, capture_output=True, timeout=20)
+                          env=env, text=True, encoding="utf-8", capture_output=True, timeout=20)
 
 
 @pytest.fixture
@@ -72,7 +72,7 @@ def test_landscape_import_preserves_client_and_snc_identity(tmp_path, landscape)
     assert report["connection"]["snc_partner"] == PARTNER
     assert report["connection"]["snc_qop"] == "3"
     assert "password" not in report["connection"]
-    assert "insecure" not in output.read_text()
+    assert "insecure" not in output.read_text(encoding="utf-8")
     assert not (tmp_path / ".adt.creds").exists()
 
 
@@ -99,7 +99,7 @@ def test_landscape_follows_explicitly_allowed_local_include(tmp_path, landscape)
     outer = tmp_path / "outer.xml"
     outer.write_text('<Landscape version="1"><Includes>'
                      '<Include index="1" url="SAPUILandscape.xml"/>'
-                     '</Includes></Landscape>')
+                     '</Includes></Landscape>', encoding="utf-8")
     result = run_cli(tmp_path, "landscape", "list", outer, "--include-root", tmp_path, "--json")
     assert result.returncode == 0, result.stderr
     assert {d["id"] for d in json.loads(result.stdout)["destinations"]} == {DIRECT_ID, GROUP_ID}
@@ -109,7 +109,7 @@ def test_landscape_include_requires_explicit_local_root(tmp_path, landscape):
     outer = tmp_path / "outer.xml"
     outer.write_text('<Landscape version="1"><Includes>'
                      '<Include index="1" url="SAPUILandscape.xml"/>'
-                     '</Includes></Landscape>')
+                     '</Includes></Landscape>', encoding="utf-8")
     result = run_cli(tmp_path, "landscape", "list", outer, "--json")
     assert result.returncode != 0
     assert "include-root" in result.stdout + result.stderr
@@ -125,7 +125,7 @@ def test_landscape_include_errors_are_explicit(tmp_path, url, reason):
     outer = tmp_path / "outer.xml"
     outer.write_text(f'<Landscape version="1"><Includes>'
                      f'<Include index="1" url="{url}"/>'
-                     '</Includes></Landscape>')
+                     '</Includes></Landscape>', encoding="utf-8")
     result = run_cli(tmp_path, "landscape", "list", outer, "--include-root", tmp_path, "--json")
     assert result.returncode != 0
     report = json.loads(result.stdout)
@@ -134,15 +134,15 @@ def test_landscape_include_errors_are_explicit(tmp_path, url, reason):
 
 def test_landscape_import_never_overwrites_existing_profile(tmp_path, landscape):
     output = tmp_path / "existing.yaml"
-    output.write_text("existing settings")
+    output.write_text("existing settings", encoding="utf-8")
     result = run_cli(tmp_path, "landscape", "import", landscape, "--destination", DIRECT_ID,
                      "--output", output, "--snc-library", "/opt/example/libsapcrypto.so", "--json")
     assert result.returncode != 0
-    assert output.read_text() == "existing settings"
+    assert output.read_text(encoding="utf-8") == "existing settings"
 
 
 def test_landscape_import_preserves_logon_language(tmp_path, landscape):
-    landscape.write_text(landscape.read_text().replace('user="TEST_USER"', 'user="TEST_USER" language="DE"'))
+    landscape.write_text(landscape.read_text(encoding="utf-8").replace('user="TEST_USER"', 'user="TEST_USER" language="DE"'), encoding="utf-8")
     result = run_cli(tmp_path, "landscape", "import", landscape, "--destination", DIRECT_ID,
                      "--output", tmp_path / "language.yaml", "--snc-library", "/opt/provider.so", "--json")
     assert result.returncode == 0, result.stderr
@@ -150,7 +150,7 @@ def test_landscape_import_preserves_logon_language(tmp_path, landscape):
 
 
 def test_landscape_default_message_server_mode_is_recognized(tmp_path, landscape):
-    landscape.write_text(landscape.read_text().replace('mode="0"', ''))
+    landscape.write_text(landscape.read_text(encoding="utf-8").replace('mode="0"', ''), encoding="utf-8")
     result = run_cli(tmp_path, "landscape", "list", landscape, "--json")
     assert result.returncode == 0, result.stderr
     group = next(d for d in json.loads(result.stdout)["destinations"] if d["id"] == GROUP_ID)
@@ -158,7 +158,7 @@ def test_landscape_default_message_server_mode_is_recognized(tmp_path, landscape
 
 
 def test_landscape_basic_requires_explicit_http_port(tmp_path, landscape):
-    landscape.write_text(landscape.read_text().replace('sncop="3"', 'sncop="0"'))
+    landscape.write_text(landscape.read_text(encoding="utf-8").replace('sncop="3"', 'sncop="0"'), encoding="utf-8")
     result = run_cli(tmp_path, "landscape", "import", landscape, "--destination", DIRECT_ID,
                      "--output", tmp_path / "basic.yaml", "--json")
     assert result.returncode != 0
@@ -186,10 +186,10 @@ def test_landscape_basic_profile_is_usable_by_doctor(tmp_path, landscape, monkey
     peer = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=peer.serve_forever, daemon=True)
     thread.start()
-    source = landscape.read_text().replace("sap.example.test", "127.0.0.1")
+    source = landscape.read_text(encoding="utf-8").replace("sap.example.test", "127.0.0.1")
     source = source.replace('sncop="3"', 'sncop="0"')
     source = source.replace('user="TEST_USER"', 'user="TEST_USER" language="DE"')
-    landscape.write_text(source)
+    landscape.write_text(source, encoding="utf-8")
     output = tmp_path / "basic.yaml"
     monkeypatch.setenv("LANDSCAPE_TEST_PASSWORD", secret)
     try:
@@ -201,7 +201,7 @@ def test_landscape_basic_profile_is_usable_by_doctor(tmp_path, landscape, monkey
         assert connection["auth"] == "basic"
         assert connection["port"] == peer.server_port
         assert "sysnr" not in connection and "snc_partner" not in connection
-        assert secret not in output.read_text() + imported.stdout + imported.stderr
+        assert secret not in output.read_text(encoding="utf-8") + imported.stdout + imported.stderr
         checked = run_cli(tmp_path, "doctor", "--config", output, "--json")
         assert checked.returncode == 0, checked.stdout + checked.stderr
         assert json.loads(checked.stdout)["ok"]
@@ -223,14 +223,14 @@ def test_landscape_yaml_quotes_string_values(tmp_path, landscape):
                      '--destination', DIRECT_ID, '--output', output,
                      '--snc-library', '/opt/provider.so')
     assert result.returncode == 0, result.stderr
-    text = output.read_text()
+    text = output.read_text(encoding="utf-8")
     assert '"client": "040"' in text
     assert '"sysnr": "07"' in text
 
 
 @pytest.mark.parametrize('field', ['name', 'user'])
 def test_landscape_invalid_utf8_is_rejected_before_writing(tmp_path, landscape, field):
-    text = landscape.read_text().replace('Entwicklung München', 'Local')
+    text = landscape.read_text(encoding="utf-8").replace('Entwicklung München', 'Local')
     old = 'name="Local"' if field == 'name' else 'user="TEST_USER"'
     data = text.encode().replace(old.encode(), field.encode() + b'="M\xfcnchen"')
     landscape.write_bytes(data)
@@ -255,7 +255,7 @@ def test_landscape_missing_flag_value_is_not_a_profile_value(tmp_path, landscape
 
 
 def test_landscape_rejects_terminal_controls(tmp_path, landscape):
-    landscape.write_text(landscape.read_text().replace('Entwicklung München', 'Bad&#x1B;[2J'))
+    landscape.write_text(landscape.read_text(encoding="utf-8").replace('Entwicklung München', 'Bad&#x1B;[2J'), encoding="utf-8")
     result = run_cli(tmp_path, 'landscape', 'list', landscape, '--json')
     assert result.returncode == 1
     assert 'control' in json.loads(result.stdout)['error'].lower()
@@ -268,7 +268,7 @@ def test_landscape_shared_service_reference_preserves_overrides(tmp_path, landsc
                          f'<Service type="Reference" uuid="{alias_id}" link="{DIRECT_ID}" '
                          'name="Personal connection" client="041" language="DE"/>'
                          '</Services><Includes><Include index="0" url="SAPUILandscape.xml"/>'
-                         '</Includes></Landscape>')
+                         '</Includes></Landscape>', encoding="utf-8")
     output = tmp_path / 'alias.yaml'
     result = run_cli(tmp_path, 'landscape', 'import', reference, '--include-root', tmp_path,
                      '--destination', alias_id, '--snc-library', '/opt/provider.so',
@@ -286,7 +286,7 @@ def test_landscape_broken_references_fail_explicitly(tmp_path, kind):
     path = tmp_path / 'reference.xml'
     target = DIRECT_ID if kind == 'cycle' else GROUP_ID
     path.write_text(f'<Landscape><Services><Service type="Reference" uuid="{DIRECT_ID}" '
-                    f'link="{target}" name="Broken"/></Services></Landscape>')
+                    f'link="{target}" name="Broken"/></Services></Landscape>', encoding="utf-8")
     result = run_cli(tmp_path, 'landscape', 'list', path, '--json')
     assert result.returncode == 1
     assert kind in json.loads(result.stdout)['error'].lower()
@@ -300,11 +300,11 @@ def test_landscape_local_file_uri_forms(tmp_path, landscape, uri_form):
         target.write_bytes(landscape.read_bytes())
     url = target.as_uri()
     if uri_form == 'single_slash':
-        url = 'file:' + str(target)
+        url = 'file:' + target.as_uri()[len('file://'):]
     elif uri_form == 'localhost':
-        url = 'file://localhost' + str(target)
+        url = 'file://localhost' + target.as_uri()[len('file://'):]
     outer = tmp_path / 'local.xml'
-    outer.write_text(f'<Landscape><Includes><Include index="0" url="{url}"/></Includes></Landscape>')
+    outer.write_text(f'<Landscape><Includes><Include index="0" url="{url}"/></Includes></Landscape>', encoding="utf-8")
     result = run_cli(tmp_path, 'landscape', 'list', outer, '--include-root', tmp_path, '--json')
     assert result.returncode == 0, result.stdout + result.stderr
     assert {entry['id'] for entry in json.loads(result.stdout)['destinations']} == {DIRECT_ID, GROUP_ID}
@@ -315,7 +315,7 @@ def test_landscape_local_file_uri_forms(tmp_path, landscape, uri_form):
     ('sncnosso="1"', 'without-sso'),
 ])
 def test_landscape_unsupported_security_routes_are_never_discarded(tmp_path, landscape, attribute, reason):
-    landscape.write_text(landscape.read_text().replace('mode="1"', 'mode="1" ' + attribute))
+    landscape.write_text(landscape.read_text(encoding="utf-8").replace('mode="1"', 'mode="1" ' + attribute), encoding="utf-8")
     output = tmp_path / 'unsafe.yaml'
     result = run_cli(tmp_path, 'landscape', 'import', landscape, '--destination', DIRECT_ID,
                      '--snc-library', '/opt/provider.so', '--output', output, '--json')
@@ -327,7 +327,7 @@ def test_landscape_unsupported_security_routes_are_never_discarded(tmp_path, lan
 @pytest.mark.parametrize('malformed', ['<Landscape><Services>', '<Other/>'])
 def test_landscape_malformed_document_has_controlled_failure(tmp_path, malformed):
     path = tmp_path / 'invalid.xml'
-    path.write_text(malformed)
+    path.write_text(malformed, encoding="utf-8")
     result = run_cli(tmp_path, 'landscape', 'list', path, '--json')
     assert result.returncode == 1
     assert json.loads(result.stdout)['error']
@@ -339,7 +339,7 @@ def test_landscape_duplicate_ids_across_includes_are_rejected(tmp_path, landscap
     copy.write_bytes(landscape.read_bytes())
     outer = tmp_path / 'outer.xml'
     outer.write_text('<Landscape><Includes><Include index="0" url="SAPUILandscape.xml"/>'
-                     '<Include index="1" url="copy.xml"/></Includes></Landscape>')
+                     '<Include index="1" url="copy.xml"/></Includes></Landscape>', encoding="utf-8")
     result = run_cli(tmp_path, 'landscape', 'list', outer, '--include-root', tmp_path, '--json')
     assert result.returncode == 1
     assert 'duplicate' in json.loads(result.stdout)['error'].lower()
@@ -354,7 +354,7 @@ def test_landscape_include_symlink_cannot_escape_allowed_root(tmp_path, landscap
     except OSError as error:
         pytest.skip(f'Symlinks unavailable: {error}')
     outer = allowed / 'outer.xml'
-    outer.write_text('<Landscape><Includes><Include index="0" url="shared.xml"/></Includes></Landscape>')
+    outer.write_text('<Landscape><Includes><Include index="0" url="shared.xml"/></Includes></Landscape>', encoding="utf-8")
     result = run_cli(tmp_path, 'landscape', 'list', outer, '--include-root', allowed, '--json')
     assert result.returncode == 1
     assert 'outside' in json.loads(result.stdout)['error'].lower()
@@ -391,7 +391,7 @@ def test_landscape_live_import_doctor_discovery_and_read(tmp_path):
     commands = [('doctor',), ('discover', 'services'), ('object', 'read', '/sap/bc/adt/oo/classes/cl_abap_random')]
     for command in commands:
         result = subprocess.run([str(binary), '--config', str(output), *command, '--json'],
-                                cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
+                                cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8", timeout=60)
         assert result.returncode == 0, result.stdout + result.stderr
         report = json.loads(result.stdout)
         if command == ('doctor',):
@@ -425,7 +425,7 @@ def test_landscape_invalid_utf8_cli_values_never_write_profile(tmp_path, landsca
 @pytest.mark.parametrize('flag', ['--include-root', '--destination'])
 def test_landscape_bare_selection_flags_are_not_literal_true(tmp_path, landscape, flag):
     (tmp_path / 'true').mkdir()
-    landscape.write_text(landscape.read_text().replace('Entwicklung München', 'true', 1))
+    landscape.write_text(landscape.read_text(encoding="utf-8").replace('Entwicklung München', 'true', 1), encoding="utf-8")
     output = tmp_path / 'bare.yaml'
     flags = ['--destination', DIRECT_ID, '--include-root', str(tmp_path)]
     del flags[flags.index(flag) + 1]
@@ -438,7 +438,7 @@ def test_landscape_bare_selection_flags_are_not_literal_true(tmp_path, landscape
 
 def test_landscape_reference_matches_sap_gui_converter_output(tmp_path):
     fixtures = Path(__file__).parents[1] / 'testdata' / 'landscape'
-    expected = (fixtures / 'reference-connections.txt').read_text()
+    expected = (fixtures / 'reference-connections.txt').read_text(encoding="utf-8")
     assert 'Personal A4H München:conn=/H/localhost/S/3200&clnt=040&user=DEVELOPER&lang=DE' in expected
     output = tmp_path / 'reference.yaml'
     result = run_cli(tmp_path, 'landscape', 'import', fixtures / 'reference-input.xml',
@@ -459,7 +459,7 @@ def test_landscape_reference_matches_sap_gui_converter_output(tmp_path):
 ])
 def test_landscape_rejects_unsafe_decoded_include_paths(tmp_path, url, reason):
     outer = tmp_path / 'outer.xml'
-    outer.write_text(f'<Landscape><Includes><Include index="0" url="{url}"/></Includes></Landscape>')
+    outer.write_text(f'<Landscape><Includes><Include index="0" url="{url}"/></Includes></Landscape>', encoding="utf-8")
     result = run_cli(tmp_path, 'landscape', 'list', outer, '--include-root', tmp_path, '--json')
     assert result.returncode == 1
     assert reason in json.loads(result.stdout)['error'].lower()
@@ -470,7 +470,7 @@ def test_landscape_rejects_unsafe_decoded_include_paths(tmp_path, url, reason):
     ('sncnosso="1"', 'unsupported'),
 ])
 def test_landscape_list_identifies_unsupported_routes(tmp_path, landscape, attribute, route):
-    landscape.write_text(landscape.read_text().replace('mode="1"', 'mode="1" ' + attribute))
+    landscape.write_text(landscape.read_text(encoding="utf-8").replace('mode="1"', 'mode="1" ' + attribute), encoding="utf-8")
     result = run_cli(tmp_path, 'landscape', 'list', landscape, '--json')
     assert result.returncode == 0, result.stdout + result.stderr
     entries = {entry['id']: entry for entry in json.loads(result.stdout)['destinations']}
@@ -484,7 +484,7 @@ def test_landscape_list_identifies_unsupported_routes(tmp_path, landscape, attri
 ])
 def test_landscape_routing_overrides_match_sap_converter(tmp_path, number, host, sysnr, partner, expected_fragment):
     fixtures = Path(__file__).parents[1] / 'testdata' / 'landscape'
-    assert expected_fragment in (fixtures / 'override-connections.txt').read_text()
+    assert expected_fragment in (fixtures / 'override-connections.txt').read_text(encoding="utf-8")
     result = run_cli(tmp_path, 'landscape', 'import', fixtures / 'reference-overrides.xml',
                      '--destination', f'77777777-7777-4777-8777-{number:012d}',
                      '--snc-library', '/opt/provider.so', '--output', tmp_path / 'override.yaml', '--json')
@@ -498,7 +498,7 @@ def test_landscape_routing_overrides_match_sap_converter(tmp_path, number, host,
 
 def test_landscape_incomplete_mode_override_is_not_guessed(tmp_path):
     fixtures = Path(__file__).parents[1] / 'testdata' / 'landscape'
-    assert 'Override mode:conn=\n' in (fixtures / 'override-connections.txt').read_text()
+    assert 'Override mode:conn=\n' in (fixtures / 'override-connections.txt').read_text(encoding="utf-8")
     output = tmp_path / 'mode.yaml'
     result = run_cli(tmp_path, 'landscape', 'import', fixtures / 'reference-overrides.xml',
                      '--destination', '77777777-7777-4777-8777-000000000003',
@@ -510,7 +510,7 @@ def test_landscape_incomplete_mode_override_is_not_guessed(tmp_path):
 
 def test_landscape_deprecated_snc_off_matches_sap_converter(tmp_path):
     fixtures = Path(__file__).parents[1] / 'testdata' / 'landscape'
-    expected = (fixtures / 'protection-connections.txt').read_text()
+    expected = (fixtures / 'protection-connections.txt').read_text(encoding="utf-8")
     line = next(line for line in expected.splitlines() if line.startswith('Protection -1:'))
     assert 'sncqop' not in line and 'sncname' not in line
     result = run_cli(tmp_path, 'landscape', 'import', fixtures / 'protection-input.xml',
@@ -523,7 +523,7 @@ def test_landscape_deprecated_snc_off_matches_sap_converter(tmp_path):
 
 
 def test_landscape_legacy_snc_value_with_partner_is_not_downgraded(tmp_path, landscape):
-    landscape.write_text(landscape.read_text().replace('sncop="3"', 'sncop="-1"'))
+    landscape.write_text(landscape.read_text(encoding="utf-8").replace('sncop="3"', 'sncop="-1"'), encoding="utf-8")
     output = tmp_path / 'ambiguous-snc.yaml'
     result = run_cli(tmp_path, 'landscape', 'import', landscape, '--destination', DIRECT_ID,
                      '--http-port', '50000', '--output', output, '--json')
@@ -551,9 +551,9 @@ def test_landscape_reference_explicitly_disabling_snc_uses_basic(tmp_path, lands
     # SAP UI Landscape Configuration Guide 8.00 PL07, page 13: sncop=0 is disabled.
     # A retained partner name does not override this explicit operation setting.
     alias = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
-    landscape.write_text(landscape.read_text().replace('</Services>',
+    landscape.write_text(landscape.read_text(encoding="utf-8").replace('</Services>',
         f'<Service type="Reference" uuid="{alias}" link="{DIRECT_ID}" '
-        'name="Explicitly disabled SNC" sncop="0"/></Services>'))
+        'name="Explicitly disabled SNC" sncop="0"/></Services>'), encoding="utf-8")
     output = tmp_path / 'disabled-reference.yaml'
     result = run_cli(tmp_path, 'landscape', 'import', landscape, '--destination', alias,
                      '--http-port', '50000', '--output', output, '--json')
