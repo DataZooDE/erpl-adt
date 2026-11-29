@@ -1,0 +1,9 @@
+########################################################
+#
+# file    : 
+# created : 2026-11-29T11:27:37Z
+# encoding: UTF-8
+#
+########################################################
+A4H local acceptance:conn=/H/localhost/S/3200&clnt=001&user=DEVELOPER&lang=EN&expert=true
+Personal A4H München:conn=/H/localhost/S/3200&clnt=040&user=DEVELOPER&lang=DE&expert=true
