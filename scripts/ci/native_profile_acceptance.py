@@ -2,6 +2,7 @@
 import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 import re
 from pathlib import Path
 import subprocess
@@ -102,7 +103,7 @@ def verify_native_profile(peer, environment, directory, verify_entry_location=No
             legacy['use_https'] = legacy.pop('https')
             legacy['password'] = password
             legacy_path.write_text(json.dumps(legacy), encoding='utf-8')
-            command = [str(binary), 'profile', 'migrate', str(legacy_path), '--name', 'NATIVE', '--apply', '--json']
+            command = [str(binary), 'profile', 'migrate', '--apply', str(legacy_path), '--name', 'NATIVE', '--json']
             enrollment_environment = env
         else:
             command = [str(binary), 'profile', 'enroll', str(source), '--name', 'NATIVE',
@@ -268,13 +269,23 @@ def verify_native_enrollment(peer, environment, directory, corrupt_credential=No
         _cleanup_native_entries(peer, env, profile_path, identifier, diagnostic)
 
 
-def verify_native_sap_profile(peer, environment, directory, config, password_variable):
+def _assert_live_sap_results(discovery, metadata):
+    services = [service for workspace in discovery.get('workspaces', [])
+                for service in workspace.get('services', [])]
+    assert any(service.get('href', '').rstrip('/').endswith('/sap/bc/adt/oo/classes')
+               for service in services), 'SAP discovery did not contain the class collection'
+    assert metadata.get('name') == 'CL_ABAP_RANDOM', 'SAP did not return the requested object name'
+    assert metadata.get('type') == 'CLAS/OC', 'SAP did not return ABAP class metadata'
+
+
+def verify_native_sap_profile(peer, environment, directory, config, password_variable, *, migrate=False):
     """Opt-in read-only SAP acceptance; the password stays in the inherited environment."""
     binary = Path(peer).parent.parent / 'erpl-adt'
     env = {key: value for key, value in environment.items()
            if not key.startswith(('SAP_', 'ERPL_ADT_', 'SAPRFC_TRACE_'))}
     password = environment.get(password_variable)
     assert password, 'Set the explicit SAP password environment variable'
+    password_forms = {password, json.dumps(password, ensure_ascii=False)[1:-1], json.dumps(password)[1:-1]}
     env[password_variable] = password
     path = directory / 'live-native-profiles.json'
     env.update(ERPL_ADT_PROFILE_STORE=str(path), DATAZOO_DISABLE_TELEMETRY='1')
@@ -285,36 +296,65 @@ def verify_native_sap_profile(peer, environment, directory, config, password_var
         nonlocal diagnostic
         try:
             result = subprocess.run([str(binary), *args], env=env, cwd=directory,
-                                    capture_output=True, text=True, timeout=60)
+                                    capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60)
         except subprocess.TimeoutExpired as error:
             for part in (error.stdout, error.stderr):
                 if part:
                     diagnostic += part.decode('utf-8', errors='replace') if isinstance(part, bytes) else part
             raise
-        if args[:2] == ('profile', 'enroll'):
+        if args[:2] in (('profile', 'enroll'), ('profile', 'migrate')):
             diagnostic += result.stdout + result.stderr
-        assert password not in result.stdout + result.stderr, 'SAP password disclosed'
+        assert all(value not in result.stdout + result.stderr for value in password_forms), 'SAP password disclosed'
         assert result.returncode == 0, 'Live native profile command failed: ' + ' '.join(args[:3])
         return result
 
     identifier = None
+    legacy = directory / '.adt.creds'
+    owns_legacy = False
     try:
-        invoke('profile', 'enroll', str(config), '--name', 'LIVE', '--password-env', password_variable, '--json')
+        if migrate:
+            effective = json.loads(invoke('--config', str(config), 'profile', 'effective', '--json').stdout)
+            connection = effective['connection']
+            assert connection['auth'] == 'basic', 'Live migration requires Basic authentication'
+            source = {key: connection[key] for key in ('host', 'port', 'user', 'client')}
+            source.update(use_https=connection['https'], password=password, auth='basic')
+            for key in ('ca_certificate', 'language', 'insecure'):
+                if connection.get(key) is not None:
+                    source[key] = connection[key]
+            descriptor = os.open(legacy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            owns_legacy = True
+            with os.fdopen(descriptor, 'w') as stream:
+                json.dump(source, stream)
+            invoke('profile', 'migrate', str(legacy), '--name', 'LIVE', '--apply', '--json')
+        else:
+            invoke('profile', 'enroll', str(config), '--name', 'LIVE', '--password-env', password_variable, '--json')
         document = json.loads(path.read_text())
         identifier = document['profiles']['LIVE']['id']
         env.pop(password_variable)
-        effective = json.loads(invoke('--profile', 'LIVE', 'profile', 'effective', '--json').stdout)
+        selector = [] if migrate else ['--profile', 'LIVE']
+        if migrate:
+            reference = json.loads(legacy.read_text())
+            assert reference == {'schema_version': 1, 'profile_reference': {'name': 'LIVE', 'id': identifier}}
+        effective = json.loads(invoke(*selector, 'profile', 'effective', '--json').stdout)
+        if migrate:
+            assert effective['profile']['source'] == 'legacy_reference'
         assert effective['sources']['password'] == 'profile:LIVE:native', 'Live test bypassed native storage'
 
-        assert password not in path.read_text() and 'selected' not in document
-        report = json.loads(invoke('--profile', 'LIVE', 'doctor', '--json').stdout)
+        assert all(value not in path.read_text() for value in password_forms), 'SAP password disclosed in profile storage'
+        assert 'selected' not in document
+        report = json.loads(invoke(*selector, 'doctor', '--json').stdout)
         assert report['ok']
-        invoke('--profile', 'LIVE', 'discover', 'services', '--json')
-        result = invoke('--profile', 'LIVE', 'object', 'read', '/sap/bc/adt/oo/classes/cl_abap_random', '--json')
-        assert 'CL_ABAP_RANDOM' in result.stdout.upper()
+        discovery = json.loads(invoke(*selector, 'discover', 'services', '--json').stdout)
+        result = invoke(*selector, 'object', 'read', '/sap/bc/adt/oo/classes/cl_abap_random', '--json')
+        _assert_live_sap_results(discovery, json.loads(result.stdout))
         invoke('profile', 'remove', 'LIVE', '--json')
         _assert_native_entry_missing(peer, env, identifier)
         assert Path(config).read_bytes() == original
-        print('Live SAP native enrollment, doctor, discovery, object read and removal passed.', flush=True)
+        action = 'migration' if migrate else 'enrollment'
+        print(f'Live SAP native {action}, doctor, discovery, object read and removal passed.', flush=True)
     finally:
-        _cleanup_native_entries(peer, env, path, identifier, diagnostic)
+        try:
+            _cleanup_native_entries(peer, env, path, identifier, diagnostic)
+        finally:
+            if owns_legacy:
+                legacy.unlink(missing_ok=True)

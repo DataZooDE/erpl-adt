@@ -34,7 +34,9 @@ class NativeFixtureCleanupTests(unittest.TestCase):
                 elif 'doctor' in command:
                     output = '{"ok":true}'
                 elif 'object' in command:
-                    output = 'CL_ABAP_RANDOM'
+                    output = json.dumps({'name': 'CL_ABAP_RANDOM', 'type': 'CLAS/OC'})
+                elif 'discover' in command:
+                    output = json.dumps({'workspaces': [{'services': [{'href': '/sap/bc/adt/oo/classes'}]}]})
                 elif command[1:2] == ['read']:
                     output = 'ok'
                 elif command[1:2] == ['remove']:
@@ -44,6 +46,59 @@ class NativeFixtureCleanupTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, 'did not remove'):
                     MODULE.verify_native_sap_profile('/test/build/test/peer',
                         {'TEST_PASSWORD': 'PRIVATE_TEST_PASSWORD'}, root, config, 'TEST_PASSWORD')
+
+    def test_live_migration_failure_removes_plaintext_fixture_and_native_entry(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = root / 'sap.yaml'
+            config.write_text('connection: {}')
+            removed = []
+            def run(command, **kwargs):
+                if 'effective' in command:
+                    output = json.dumps({'connection': {'host': 'fixture.test', 'port': 443,
+                        'https': True, 'user': 'TEST', 'client': '040', 'auth': 'basic'}})
+                    return subprocess.CompletedProcess(command, 0, output, '')
+                if 'migrate' in command:
+                    self.assertIn('PRIVATE_TEST_PASSWORD', (root / '.adt.creds').read_text())
+                    return subprocess.CompletedProcess(command, 1,
+                        'Native credential cleanup failed; entry ID: ' + IDENTIFIER, '')
+                if command[1:2] == ['remove']:
+                    removed.append(command[2])
+                    return subprocess.CompletedProcess(command, 0, 'ok', '')
+                raise UnexpectedCommand('Unexpected live migration fixture command')
+            with patch.object(MODULE.subprocess, 'run', side_effect=run):
+                with self.assertRaisesRegex(AssertionError, 'Live native profile command failed'):
+                    MODULE.verify_native_sap_profile('/test/build/test/peer',
+                        {'TEST_PASSWORD': 'PRIVATE_TEST_PASSWORD'}, root, config,
+                        'TEST_PASSWORD', migrate=True)
+            self.assertEqual(removed, [IDENTIFIER])
+            self.assertFalse((root / '.adt.creds').exists())
+
+    def test_live_acceptance_rejects_json_escaped_password_disclosure(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = root / 'sap.yaml'
+            config.write_text('connection: {}')
+            password = 'PRIVATE_"\\_漢'
+            def run(command, **kwargs):
+                if 'enroll' in command:
+                    return subprocess.CompletedProcess(command, 1, json.dumps({'password': password}), '')
+                raise UnexpectedCommand('Unexpected command after password disclosure')
+            with patch.object(MODULE.subprocess, 'run', side_effect=run):
+                with self.assertRaisesRegex(AssertionError, 'SAP password disclosed'):
+                    MODULE.verify_native_sap_profile('/test/build/test/peer',
+                        {'TEST_PASSWORD': password}, root, config, 'TEST_PASSWORD')
+
+    def test_live_evidence_rejects_echoed_uri_and_empty_discovery(self):
+        discovery = {'workspaces': [{'services': [{'href': '/sap/bc/adt/oo/classes'}]}]}
+        object_info = {'name': 'CL_ABAP_RANDOM', 'type': 'CLAS/OC'}
+        for services, metadata in (({'workspaces': []}, object_info),
+            (discovery, {'uri': '/sap/bc/adt/oo/classes/cl_abap_random'}),
+            (discovery, {'name': 'CL_ABAP_RANDOM', 'type': 'PROG/P'})):
+            with self.subTest(services=services, metadata=metadata):
+                with self.assertRaises(AssertionError):
+                    MODULE._assert_live_sap_results(services, metadata)
+        MODULE._assert_live_sap_results(discovery, object_info)
 
     def test_removal_requires_positive_missing_evidence(self):
         for status, output in ((0, 'ok\n'), (1, 'denied\n'), (0, 'missing\n')):

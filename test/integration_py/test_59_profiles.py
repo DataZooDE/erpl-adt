@@ -932,3 +932,14 @@ def test_unreadable_legacy_reference_never_falls_back_to_defaults(profiles_conte
         assert 'localhost' not in result.stdout
     finally:
         legacy.chmod(0o600)
+
+
+def test_migration_apply_before_source_preserves_the_source_argument(profiles_context):
+    invoke, home, working = profiles_context
+    legacy = working / '.adt.creds'
+    legacy.write_text('malformed legacy JSON')
+    result = invoke('profile', 'migrate', '--apply', legacy, '--name', 'DEV', '--json')
+    assert result.returncode != 0
+    assert 'Invalid legacy credential JSON' in result.stdout + result.stderr
+    assert legacy.read_text() == 'malformed legacy JSON'
+    assert not (home / 'profiles.json').exists()
