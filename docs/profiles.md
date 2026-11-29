@@ -222,7 +222,7 @@ refused. Failed writes before replacement preserve the existing file. A director
 synchronization failure after replacement is reported separately: reread the
 store before retrying because the replacement already happened.
 
-## Acceptance and remaining implementation
+## Acceptance status
 
 The branch has real A4H acceptance for named Basic and SNC profiles: doctor,
 discovery and reading `CL_ABAP_RANDOM`. CLI and actual MCP subprocesses also
@@ -232,8 +232,8 @@ HTTP peer. Separate native processes test concurrent writers and disk-sync error
 Legacy-credential migration remains under validation for issue #114. Native
 macOS and Windows acceptance are described below.
 Plaintext passwords are currently refused on import; use `password_env` or SSO.
-These completed checks do not establish the unfinished features or native Windows
-SAP SSO acceptance.
+Current-head live migration, server-side user/client verification and full SAP
+regressions remain pending. Native Windows SAP SSO acceptance is not claimed.
 
 ### Linux native-store developer acceptance
 
@@ -258,8 +258,8 @@ The script also checks actual CLI enrollment/removal and CLI/MCP authentication
 against a local HTTP test peer using credentials retrieved from the native store.
 The script creates private buses without service activation and temporary home
 and keyring directories. It verifies persistence after restarting the daemon,
-refused overwrites, removal, locked/unavailable/denied access, and persistence in keyring files without the planted plaintext secret. It never uses SAP credentials or
-the desktop keyring. Build and release CI run it on Linux.
+refused overwrites, removal, locked/unavailable/denied access, and persistence in keyring files without the planted plaintext secret. Without the optional
+`--sap-config` flag it uses no SAP credentials; it never uses the desktop keyring. Build and release CI run it on Linux.
 
 D-Bus is statically linked through the Linux-only vcpkg overlay; CMake rejects a
 shared-library replacement and the acceptance test checks runtime dependencies.
@@ -277,9 +277,13 @@ uv run --no-project python scripts/ci/native_credential_smoke.py \
   --sap-config /absolute/path/dev.yaml --sap-password-env DEV_PASSWORD
 ```
 
-This creates a temporary native profile inside the isolated keyring, runs doctor,
-service discovery and a read of `CL_ABAP_RANDOM`, then removes the profile and
-credential. It makes no SAP mutations and does not modify the input YAML or the
+This tests both enrollment and legacy migration in separate temporary directories
+inside the isolated keyring. It removes the password environment variable before
+running doctor, service discovery and a read of `CL_ABAP_RANDOM`, then removes
+the profiles and credentials. Migration reads use the generated project reference
+without an explicit profile selector. The test checks stable IDs, unchanged
+destination settings and absence of plaintext or JSON-escaped passwords in its
+working files; its temporary legacy file is removed even on failure. It makes no SAP mutations and does not modify the input YAML or the
 desktop keyring. The password is passed through the inherited environment, not
 command-line arguments or profile JSON. This supplements the local HTTP CLI/MCP
 checks; it does not establish Windows/macOS native-store support.
@@ -303,16 +307,17 @@ Windows CI runs `scripts/ci/native_credential_platform_smoke.py` against the act
 Credential Manager. It checks cross-process persistence, duplicate rejection,
 removal and size limits, then runs real CLI and MCP processes against a local HTTP
 test server to verify native password resolution and changed-identity rejection.
-It also exercises CLI enrollment and removal. It creates only random test IDs and
+It also exercises CLI enrollment, legacy migration and removal. It creates only random test IDs and
 removes its test credentials afterward. This is native-store and CLI integration
 coverage; it does not prove a connection to a live SAP system from Windows.
 
-The adapter and these acceptance steps passed on Windows x64 at revision
-`385d199`, after the native-store baseline failed with `unavailable` instead of
-`missing`. The [native Windows CI job](https://github.com/DataZooDE/erpl-adt/actions/runs/46290802893/job/141433742480)
-also passed CLI/MCP identity binding and malformed-entry cleanup. Later recovery
-changes require their own CI run; this result does not validate macOS or Windows
-SAP SSO. See Microsoft's [generic credential and persistence documentation](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw)
+The Windows x64 checks passed at `2d4057a` in
+[the four-platform CI run](https://github.com/DataZooDE/erpl-adt/actions/runs/46301193823).
+The separate private-file acceptance checks first creation and replacement under
+a broadly readable parent directory: both results must be owned by the current
+user, have a protected user-only ACL, remain readable by the CLI, and leave no
+temporary files. This evidence does not establish Windows SAP SSO.
+See Microsoft's [generic credential and persistence documentation](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw)
 for the OS storage semantics.
 
 ### Recovering the only selected profile
@@ -334,7 +339,7 @@ unavailable storage preserves the profile so cleanup can be retried. Deselecting
 does not override `--profile` or `ERPL_ADT_PROFILE`. With no explicit selector,
 normal configuration precedence resumes, including an existing legacy connection.
 
-### macOS Keychain implementation and acceptance gates
+### macOS Keychain acceptance
 
 The macOS implementation uses the current user's existing file Keychain through
 Security.framework. It has no helper process or command that prints stored
@@ -351,12 +356,14 @@ that policy change itself. Other in-process providers must not re-enable prompts
 The adapter does not provide isolation from arbitrary code executing as the same
 OS user; profile payloads still bind credentials to the configured SAP identity.
 
-Native macOS acceptance passed on both Mac targets at revision `fc44fbd` in
-[the four-platform CI run](https://github.com/DataZooDE/erpl-adt/actions/runs/46297887476).
+Native macOS acceptance passed on both Mac targets at revision `2d4057a` in
+[the four-platform CI run](https://github.com/DataZooDE/erpl-adt/actions/runs/46301193823).
 CI uses disposable keychains to check
 CRUD, locked storage, cross-process policy isolation, rejection without runtime
 initialization, rejection after policy changes, and isolation from another
-keychain and the default keychain. Actual CLI enrollment, CLI/MCP authentication,
-identity binding and removal also passed with the creating CLI owning the item.
+keychain and the default keychain. Actual CLI enrollment and migration, CLI/MCP
+authentication, identity binding and removal also passed with the creating CLI
+owning the item.
 Access after replacing an unsigned/ad-hoc binary remains unverified; these checks
-do not establish live SAP connectivity from macOS or cross-platform migration.
+do not establish live SAP connectivity from macOS. Native migration against the
+controlled HTTP peer is covered by the linked run.
