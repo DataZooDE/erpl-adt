@@ -312,11 +312,14 @@ def test_repeated_setup_preserves_order_and_extra_fields(setup_context):
 
 def test_verify_mcp_reports_initialized_but_unavailable_sap(setup_context):
     binary, executable, profile, unrelated = setup_context
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(('SAP_', 'ERPL_ADT_', 'SAPRFC_TRACE_'))}
+    env['DATAZOO_DISABLE_TELEMETRY'] = '1'
     profile.write_text('connection:\n  host: 127.0.0.1\n  port: 1\n  client: "001"\n'
                        '  auth: basic\n  user: DEVELOPER\n  password_env: ISSUE113_PASSWORD\n', encoding='utf-8')
     result = subprocess.run([str(binary), 'setup', 'verify-mcp', '--executable', str(executable),
                              '--profile', str(profile), '--timeout', '3', '--json'],
-                            cwd=unrelated, capture_output=True, text=True, encoding='utf-8', timeout=10)
+                            cwd=unrelated, env=env, capture_output=True, text=True, encoding='utf-8', timeout=10)
     assert result.returncode == 1
     report = json.loads(result.stdout)
     assert report['success'] is False
