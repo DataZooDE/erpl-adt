@@ -338,6 +338,8 @@ def verify_native_sap_profile(peer, environment, directory, config, password_var
         effective = json.loads(invoke(*selector, 'profile', 'effective', '--json').stdout)
         if migrate:
             assert effective['profile']['source'] == 'legacy_reference'
+            for key in ('host', 'port', 'https', 'auth', 'user', 'client', 'language', 'ca_certificate', 'insecure'):
+                assert effective['connection'].get(key) == connection.get(key), 'Migrated identity changed'
         assert effective['sources']['password'] == 'profile:LIVE:native', 'Live test bypassed native storage'
 
         assert all(value not in path.read_text() for value in password_forms), 'SAP password disclosed in profile storage'
@@ -350,6 +352,11 @@ def verify_native_sap_profile(peer, environment, directory, config, password_var
         invoke('profile', 'remove', 'LIVE', '--json')
         _assert_native_entry_missing(peer, env, identifier)
         assert Path(config).read_bytes() == original
+        for artifact in directory.rglob('*'):
+            if artifact.is_file() and not artifact.is_symlink():
+                contents = artifact.read_bytes()
+                assert all(value.encode('utf-8') not in contents for value in password_forms), \
+                    'SAP password disclosed in live acceptance files'
         action = 'migration' if migrate else 'enrollment'
         print(f'Live SAP native {action}, doctor, discovery, object read and removal passed.', flush=True)
     finally:

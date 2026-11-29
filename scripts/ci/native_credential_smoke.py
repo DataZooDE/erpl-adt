@@ -186,7 +186,9 @@ def main():
                 verify_native_profile(peer, env, migration_root, migrate=True)
                 verify_native_enrollment(peer, env, root)
                 if args.sap_config:
-                    verify_native_sap_profile(peer, env, root, args.sap_config, args.sap_password_env)
+                    live_enrollment_root = root / 'live-enrollment'
+                    live_enrollment_root.mkdir()
+                    verify_native_sap_profile(peer, env, live_enrollment_root, args.sap_config, args.sap_password_env)
                     live_migration_root = root / 'live-migration'
                     live_migration_root.mkdir()
                     verify_native_sap_profile(peer, env, live_migration_root, args.sap_config,

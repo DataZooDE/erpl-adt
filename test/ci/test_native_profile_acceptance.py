@@ -100,6 +100,58 @@ class NativeFixtureCleanupTests(unittest.TestCase):
                     MODULE._assert_live_sap_results(services, metadata)
         MODULE._assert_live_sap_results(discovery, object_info)
 
+    def test_live_migration_checks_identity_and_password_leftovers(self):
+        for fault in ('identity', 'plaintext', 'escaped', None):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                config = root / 'sap.yaml'
+                config.write_text('connection: {}')
+                password = 'PRIVATE_"\\_漢'
+                expected = {'host': 'fixture.test', 'port': 443, 'https': True,
+                            'user': 'TEST', 'client': '040', 'auth': 'basic'}
+                def run(command, **kwargs):
+                    output = '{}'
+                    if 'effective' in command:
+                        connection = dict(expected)
+                        if '--config' not in command and fault == 'identity':
+                            connection['client'] = '999'
+                        output = json.dumps({'connection': connection,
+                            'profile': {'source': 'legacy_reference'},
+                            'sources': {'password': 'profile:LIVE:native'}})
+                    elif 'migrate' in command:
+                        legacy = root / '.adt.creds'
+                        self.assertEqual(legacy.stat().st_mode & 0o777, 0o600)
+                        (root / 'live-native-profiles.json').write_text(json.dumps({
+                            'profiles': {'LIVE': {'id': IDENTIFIER}}}))
+                        legacy.write_text(json.dumps({'schema_version': 1,
+                            'profile_reference': {'name': 'LIVE', 'id': IDENTIFIER}}))
+                        if fault in ('plaintext', 'escaped'):
+                            spill = password if fault == 'plaintext' else json.dumps(password)
+                            (root / '.profiles-leftover.tmp').write_text(spill)
+                    elif 'doctor' in command:
+                        self.assertNotIn('TEST_PASSWORD', kwargs['env'])
+                        self.assertNotIn('--profile', command)
+                        output = '{"ok":true}'
+                    elif 'discover' in command:
+                        output = json.dumps({'workspaces': [{'services': [{'href': '/sap/bc/adt/oo/classes'}]}]})
+                    elif 'object' in command:
+                        output = json.dumps({'name': 'CL_ABAP_RANDOM', 'type': 'CLAS/OC'})
+                    elif command[1:2] == ['read']:
+                        return subprocess.CompletedProcess(command, 1, 'missing', '')
+                    elif command[1:2] == ['remove']:
+                        return subprocess.CompletedProcess(command, 0, 'ok', '')
+                    return subprocess.CompletedProcess(command, 0, output, '')
+                with patch.object(MODULE.subprocess, 'run', side_effect=run):
+                    def check():
+                        MODULE.verify_native_sap_profile('/test/build/test/peer',
+                            {'TEST_PASSWORD': password}, root, config, 'TEST_PASSWORD', migrate=True)
+                    if fault:
+                        with self.assertRaisesRegex(AssertionError, 'identity changed|password disclosed'):
+                            check()
+                    else:
+                        check()
+                self.assertFalse((root / '.adt.creds').exists())
+
     def test_removal_requires_positive_missing_evidence(self):
         for status, output in ((0, 'ok\n'), (1, 'denied\n'), (0, 'missing\n')):
             with self.subTest(status=status, output=output):
