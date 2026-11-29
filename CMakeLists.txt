@@ -215,6 +215,9 @@ endif()
 
 # --- Executable ---
 add_executable(erpl-adt src/main.cpp)
+if(MSVC)
+    target_sources(erpl-adt PRIVATE cmake/erpl-adt.manifest)
+endif()
 target_link_libraries(erpl-adt PRIVATE erpl_adt_lib)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

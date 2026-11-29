@@ -12,7 +12,10 @@ storage. Project-specific overrides must be supplied explicitly.
 
 The importer targets the same Linux, macOS and Windows builds as erpl-adt.
 Current acceptance evidence covers Linux using SAP GUI for Java 7.80 converter
-output and live A4H Basic/SNC connections. Native Windows execution and a Windows
+output and live A4H Basic/SNC connections. Windows UTF-8 command-line support requires Windows 10 version 1903 or newer
+(or Windows Server 2022 or newer). The executable opts into the UTF-8 process
+code page; system-wide locale settings need not be changed.
+Native Windows execution and a Windows
 SAP Logon-generated enterprise landscape have not yet been verified. Linux
 fixtures do not establish those platform-specific cases.
 
