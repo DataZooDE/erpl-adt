@@ -115,9 +115,13 @@ plaintext backup or remove backups made by other tools. Do not commit or attach
 legacy credentials, key files, or interrupted `.profiles-*.tmp` files to issues.
 Include `.adt.creds`, `.adt.creds.lock` and `.profiles-*.tmp` in project ignore rules.
 
-This branch has passed Linux native-store migration followed by CLI/MCP
-requests to a controlled HTTP server. Live A4H migration, cross-platform
-migration and Windows file-permission acceptance remain required before release.
+Native-store migration followed by CLI/MCP requests to a controlled HTTP server
+passed on Linux, Windows x64 and both macOS architectures at `2d4057a`
+([CI evidence](https://github.com/DataZooDE/erpl-adt/actions/runs/46301193823)).
+The Windows run also verified that first creation and replacement of a legacy
+credential file both produce a protected current-user-only access list, even
+under a broadly readable parent directory. Current-head live A4H migration and
+the full SAP regression suite remain required before release.
 
 ## Selection and overrides
 
