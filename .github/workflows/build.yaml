@@ -131,6 +131,9 @@ jobs:
       - name: Set up uv for session lifecycle E2E
         uses: astral-sh/setup-uv@v6
 
+      - name: Release tooling regression tests
+        run: uv run --no-project python -m unittest discover -s test/ci -v
+
       - name: Session lifecycle E2E (real CLI, local ICF fault server)
         shell: bash
         env:

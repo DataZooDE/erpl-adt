@@ -52,8 +52,9 @@ Client installation still needs its own acceptance test.
 
 ## RFC tunnel with SNC SSO
 
-RFC support is an optional build feature. It uses erpl-proto, not the SAP NW RFC
-SDK. The operator supplies an SNC mechanism library and an initiating
+Release archives and Python wheels include statically linked RFC/SNC support
+through erpl-proto. They need no SAP NW RFC SDK or separate erpl-proto library.
+The operator supplies an SNC mechanism library and an initiating
 credential, and SAP must trust/map that identity. No password is required.
 
 ```yaml
@@ -105,7 +106,9 @@ file can be created and renamed into place.
 
 ## Building and validating
 
-The default build includes HTTPS certificate support. To build RFC support,
+Downloaded release binaries already include RFC/SNC. The default source build
+includes HTTPS certificate support and leaves RFC disabled so contributors can
+build without private-repository access. To build RFC support from source,
 obtain authorized access to the pinned private erpl-proto revision and install
 the Rust toolchain specified in `cmake/ErplProto.cmake`:
 

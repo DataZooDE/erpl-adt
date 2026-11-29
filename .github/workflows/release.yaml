@@ -3,13 +3,61 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Build-only preview version (YYYY.MM.DD or YYYY.MM.DD.N); never publishes"
+        required: true
+        type: string
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.settings.outputs.version }}
+      proto_revision: ${{ steps.settings.outputs.proto_revision }}
+      rust_toolchain: ${{ steps.settings.outputs.rust_toolchain }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - name: Validate version and read pinned dependency settings
+        id: settings
+        env:
+          PREVIEW_VERSION: ${{ inputs.version }}
+        run: |
+          uv run --no-project - <<'PY'
+          import datetime
+          import os
+          from pathlib import Path
+          import re
+          import sys
+          sys.path.insert(0, "scripts/ci")
+          from release_build import dependency_settings
+          if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
+              version = os.environ["PREVIEW_VERSION"]
+          else:
+              tag = os.environ["GITHUB_REF_NAME"]
+              if not tag.startswith("v"):
+                  raise SystemExit("Release tag must start with v")
+              version = tag[1:]
+          if not re.fullmatch(r"[0-9]{4}\.[0-9]{2}\.[0-9]{2}(?:\.[1-9][0-9]*)?", version):
+              raise SystemExit("Version must be YYYY.MM.DD or YYYY.MM.DD.N (positive N)")
+          datetime.date(*map(int, version.split(".")[:3]))
+          revision, toolchain = dependency_settings(Path.cwd())
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"version={version}\nproto_revision={revision}\nrust_toolchain={toolchain}\n")
+          PY
+
   build:
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -24,7 +72,7 @@ jobs:
             triplet: arm64-osx
             binary: erpl-adt
             archive: erpl-adt-macos-arm64.tar.gz
-          - os: macos-15
+          - os: macos-15-intel
             name: macos-x86_64
             triplet: x64-osx
             binary: erpl-adt
@@ -34,19 +82,41 @@ jobs:
             triplet: x64-windows-static
             binary: erpl-adt.exe
             archive: erpl-adt-windows-x64.zip
-
     timeout-minutes: 115
     runs-on: ${{ matrix.os }}
     name: Build (${{ matrix.name }})
-
     env:
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+      RUST_TOOLCHAIN: ${{ needs.prepare.outputs.rust_toolchain }}
+      RELEASE_ARCH: ${{ matrix.name == 'macos-arm64' && 'arm64' || 'x86_64' }}
 
     steps:
-      - name: Checkout
+      - name: Checkout public source
         uses: actions/checkout@v6
         with:
-          submodules: recursive   # third_party/posthog-telemetry
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+
+      - name: Checkout pinned private RFC dependency
+        uses: actions/checkout@v6
+        with:
+          repository: DataZooDE/erpl-proto
+          ref: ${{ needs.prepare.outputs.proto_revision }}
+          path: private-erpl-proto
+          ssh-key: ${{ secrets.ERPL_PROTO_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -56,13 +126,6 @@ jobs:
 
       - name: Build catalog web UI
         run: cd flutter/erpl_catalog_kit/example && flutter pub get && flutter build web
-
-      - name: Extract version from tag
-        id: version
-        shell: bash
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Cache vcpkg binary cache
         uses: actions/cache@v5
@@ -89,25 +152,22 @@ jobs:
       - name: Bootstrap vcpkg (Windows)
         if: runner.os == 'Windows'
         shell: cmd
-        run: |
-          call "%VCPKG_ROOT%\bootstrap-vcpkg.bat" -disableMetrics
+        run: call "%VCPKG_ROOT%\bootstrap-vcpkg.bat" -disableMetrics
 
-      - name: Build (Unix)
+      # The wrapper suppresses private compiler diagnostics and deletes its log.
+      # Never upload build directories, dependency sources, or Cargo caches.
+      - name: Build RFC-enabled release (Unix)
         if: runner.os != 'Windows'
-        run: |
-          cmake -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DERPL_ADT_VERSION=${{ steps.version.outputs.version }} \
-            -DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake
-          cmake --build build
+        run: uv run --no-project scripts/ci/release_build.py --version "$RELEASE_VERSION" --triplet "${{ matrix.triplet }}" --proto-source private-erpl-proto
 
-      - name: Build (Windows)
+      - name: Build RFC-enabled release (Windows)
         if: runner.os == 'Windows'
         shell: cmd
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DERPL_ADT_VERSION=${{ steps.version.outputs.version }} -DVCPKG_TARGET_TRIPLET=x64-windows-static -DCMAKE_TOOLCHAIN_FILE="%VCPKG_ROOT%\scripts\buildsystems\vcpkg.cmake"
-          cmake --build build
+          if errorlevel 1 exit /b %errorlevel%
+          set "RUSTFLAGS=-Ctarget-feature=+crt-static"
+          uv run --no-project scripts/ci/release_build.py --version "%RELEASE_VERSION%" --triplet "${{ matrix.triplet }}" --proto-source private-erpl-proto
 
       - name: Test (Unix)
         if: runner.os != 'Windows'
@@ -118,59 +178,53 @@ jobs:
         shell: cmd
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64
+          if errorlevel 1 exit /b %errorlevel%
           cd build && ctest --output-on-failure
 
-      - name: Smoke test (Unix)
-        if: runner.os != 'Windows'
-        run: |
-          ./build/erpl-adt --help
-          ./build/erpl-adt search --help
-          ./build/erpl-adt object --help
-          ./build/erpl-adt source --help
-
-      - name: Smoke test (Windows)
-        if: runner.os == 'Windows'
+      - name: Smoke test
         shell: bash
         run: |
-          ./build/erpl-adt.exe --help
-          ./build/erpl-adt.exe search --help
-          ./build/erpl-adt.exe object --help
-          ./build/erpl-adt.exe source --help
+          "./build/${{ matrix.binary }}" --help
+          "./build/${{ matrix.binary }}" search --help
+          "./build/${{ matrix.binary }}" object --help
+          "./build/${{ matrix.binary }}" source --help
 
       - name: Webui smoke test
         shell: bash
-        run: python3 scripts/ci/webui_smoke.py --binary "build/${{ matrix.binary }}"
+        run: uv run --no-project scripts/ci/webui_smoke.py --binary "build/${{ matrix.binary }}"
 
-      - name: Validate version
-        if: matrix.name == 'linux-x86_64'
+      - name: Audit version, linkage, and RFC dispatch (Unix)
+        if: runner.os != 'Windows'
+        run: uv run --no-project scripts/ci/release_binary_check.py --binary "build/${{ matrix.binary }}" --expected-version "$RELEASE_VERSION" --expected-arch "$RELEASE_ARCH"
+
+      - name: Audit version, linkage, and RFC dispatch (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
         run: |
-          actual=$(./build/erpl-adt --version)
-          expected="erpl-adt ${{ steps.version.outputs.version }}"
-          if [ "$actual" != "$expected" ]; then
-            echo "::error::Version mismatch: got '$actual', expected '$expected'"
-            exit 1
-          fi
-          echo "Version validated: $actual"
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64
+          if errorlevel 1 exit /b %errorlevel%
+          uv run --no-project scripts/ci/release_binary_check.py --binary "build/${{ matrix.binary }}" --expected-version "%RELEASE_VERSION%" --expected-arch "%RELEASE_ARCH%"
+
+      - name: Stage binary and approved public notices
+        shell: bash
+        run: |
+          mkdir staging
+          cp "build/${{ matrix.binary }}" "staging/${{ matrix.binary }}"
+          cp LICENSE staging/LICENSE
+          cp private-erpl-proto/LICENSE staging/ERPL-PROTO-LICENSE
+          cp private-erpl-proto/NOTICE staging/ERPL-PROTO-NOTICE
+          test -s staging/LICENSE
+          test -s staging/ERPL-PROTO-LICENSE
+          test -s staging/ERPL-PROTO-NOTICE
 
       - name: Package archive (Unix)
         if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          staging="staging"
-          mkdir "$staging"
-          cp "build/${{ matrix.binary }}" "$staging/erpl-adt"
-          cp LICENSE "$staging/"
-          tar -czf "${{ matrix.archive }}" -C "$staging" .
+        run: tar -czf "${{ matrix.archive }}" -C staging .
 
       - name: Package archive (Windows)
         if: runner.os == 'Windows'
         shell: bash
-        run: |
-          staging="staging"
-          mkdir "$staging"
-          cp "build/${{ matrix.binary }}" "$staging/erpl-adt.exe"
-          cp LICENSE "$staging/"
-          cd "$staging" && 7z a -tzip "../${{ matrix.archive }}" .
+        run: cd staging && 7z a -tzip "../${{ matrix.archive }}" .
 
       - name: Generate SHA256 checksum
         shell: bash
@@ -181,7 +235,7 @@ jobs:
             shasum -a 256 "${{ matrix.archive }}" > "${{ matrix.archive }}.sha256"
           fi
 
-      - name: Upload artifact
+      - name: Upload archive artifact
         uses: ./.github/actions/upload-artifact-retry
         with:
           name: release-${{ matrix.name }}
@@ -189,32 +243,37 @@ jobs:
             ${{ matrix.archive }}
             ${{ matrix.archive }}.sha256
 
-      - name: Upload binary for wheel packaging
+      - name: Upload binary and notices for wheel packaging
         uses: ./.github/actions/upload-artifact-retry
         with:
           name: binary-${{ matrix.name }}
-          path: build/${{ matrix.binary }}
+          path: |
+            staging/${{ matrix.binary }}
+            staging/LICENSE
+            staging/ERPL-PROTO-LICENSE
+            staging/ERPL-PROTO-NOTICE
 
   pypi-wheels:
-    needs: build
+    needs: [prepare, build]
     timeout-minutes: 15
     runs-on: ubuntu-latest
     name: Build Python Wheels
-
+    env:
+      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
-      - name: Extract version from tag
-        id: version
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
+          enable-cache: false
+
+      - name: Test wheel notice injection
+        run: uv run --no-project test/ci/test_wheel_licenses.py
 
       - name: Download all binaries
         uses: actions/download-artifact@v8
@@ -222,50 +281,39 @@ jobs:
           pattern: binary-*
           path: binaries
 
-      - name: Build wheels for each platform
+      - name: Build wheels with all approved notices
+        shell: bash
         run: |
-          pip install "bin-to-wheel @ git+https://github.com/DataZooDE/bin-to-wheel.git@main"
-
           mkdir -p dist
-
           platforms=("linux-x86_64:erpl-adt" "macos-arm64:erpl-adt" "macos-x86_64:erpl-adt" "windows-x64:erpl-adt.exe")
           for entry in "${platforms[@]}"; do
             platform="${entry%%:*}"
             binary_name="${entry##*:}"
-            binary_path="binaries/binary-${platform}/${binary_name}"
-
-            if [ ! -f "$binary_path" ]; then
-              echo "::warning::Binary not found: $binary_path"
-              continue
-            fi
-
-            chmod +x "$binary_path" 2>/dev/null || true
-
-            python -m bin_to_wheel \
+            notice_directory="binaries/binary-${platform}"
+            binary_path="$notice_directory/$binary_name"
+            test -f "$binary_path"
+            chmod +x "$binary_path"
+            output_directory="wheel-${platform}"
+            uv run --no-project --with "bin-to-wheel @ git+https://github.com/DataZooDE/bin-to-wheel.git@0adaa8b447613027b92685d14811828f7d10fe02" \
+              -m bin_to_wheel \
               --name erpl-adt \
-              --version "${{ steps.version.outputs.version }}" \
+              --version "$RELEASE_VERSION" \
               --binary "$binary_path" \
               --platform "$platform" \
-              --output-dir dist \
+              --output-dir "$output_directory" \
               --entry-point erpl-adt \
               --description "CLI for SAP ADT REST API" \
               --author "DataZoo GmbH" \
-              --license Apache-2.0 \
+              --license "Apache-2.0 AND BUSL-1.1" \
               --url https://github.com/DataZooDE/erpl-adt \
               --readme README.md
-
-            echo "Built wheel for $platform"
+            wheels=("$output_directory"/*.whl)
+            test "${#wheels[@]}" -eq 1
+            uv run --no-project scripts/ci/wheel_licenses.py "${wheels[0]}" "$notice_directory"
+            mv "${wheels[0]}" dist/
           done
-
-          echo "Wheels built:"
-          ls -la dist/*.whl
-
-          # Verify all 4 platform wheels were produced
-          wheel_count=$(ls dist/*.whl 2>/dev/null | wc -l)
-          if [ "$wheel_count" -ne 4 ]; then
-            echo "::error::Expected 4 wheels, got $wheel_count"
-            exit 1
-          fi
+          wheels=(dist/*.whl)
+          test "${#wheels[@]}" -eq 4
 
       - name: Upload wheels
         uses: ./.github/actions/upload-artifact-retry
@@ -274,6 +322,7 @@ jobs:
           path: dist/*.whl
 
   pypi-publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: pypi-wheels
     timeout-minutes: 15
     runs-on: ubuntu-latest
@@ -283,30 +332,29 @@ jobs:
       url: https://pypi.org/p/erpl-adt
     permissions:
       id-token: write
-
     steps:
       - name: Download wheels
         uses: actions/download-artifact@v8
         with:
           name: pypi-wheels
           path: dist
-
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
 
   release:
-    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [build, pypi-wheels]
     timeout-minutes: 15
     runs-on: ubuntu-latest
     name: Create Release
-
+    permissions:
+      contents: write
     steps:
-      - name: Download all artifacts
+      - name: Download all archives
         uses: actions/download-artifact@v8
         with:
           pattern: release-*
           merge-multiple: true
-
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:

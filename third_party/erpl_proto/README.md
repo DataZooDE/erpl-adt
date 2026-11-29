@@ -7,8 +7,10 @@ repository, pinned in `cmake/ErplProto.cmake`. Default public builds leave
 Never embed access tokens in CMake arguments, URLs or cache files.
 
 The dependency retains its BSL 1.1 license; enabling RFC does not relicense it
-under Apache 2.0. Distribution of RFC-enabled binaries requires the release
-owner to confirm the applicable terms. No private dependency source or SAP
+under Apache 2.0. The dependency owner has approved static linking and
+distribution in erpl-adt releases. Release archives and Python wheels include
+the dependency's license and notice alongside erpl-adt's license.
+No private dependency source or SAP
 crypto binaries are included here. The operator supplies CommonCryptoLib at
 runtime; the SAP NW RFC SDK is not a build or runtime dependency.
 
