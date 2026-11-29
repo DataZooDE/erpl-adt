@@ -72,3 +72,22 @@ The live Basic test uses the integration suite's normal SAP settings. Set
 corresponding live SSO checks. Missing profiles cause explicit skips; a skip does
 not satisfy that acceptance case. Never put credentials or private keys into a
 GitHub issue.
+
+From the repository root, run the controlled process checks with:
+
+```sh
+uv run --project test/integration_py pytest -q test/integration_py/test_56_doctor.py -k 'not live'
+```
+
+With `SAP_HOST`, `SAP_PORT`, `SAP_CLIENT`, `SAP_USER` and `SAP_PASSWORD` supplied
+through your test environment, and the available SSO profile variables set, run:
+
+```sh
+uv run --project test/integration_py pytest -v test/integration_py/test_56_doctor.py -k live
+```
+
+For the local disposable A4H trial, `SAP_SSO_SESSION_ORACLE=1` enables independent
+HANA checks that repeated probes leave no additional HTTP security sessions.
+`SAP_SSO_EXPECTED_USER` selects the mapped SSO user for that check. The oracle
+requires local Docker access and reads session IDs only. Avoid concurrent SAP
+work for that user while measuring session cleanup.
