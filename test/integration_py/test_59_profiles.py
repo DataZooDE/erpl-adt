@@ -943,3 +943,16 @@ def test_migration_apply_before_source_preserves_the_source_argument(profiles_co
     assert 'Invalid legacy credential JSON' in result.stdout + result.stderr
     assert legacy.read_text() == 'malformed legacy JSON'
     assert not (home / 'profiles.json').exists()
+
+
+def test_broken_legacy_reference_explains_project_local_recovery(profiles_context):
+    invoke, _, working = profiles_context
+    legacy = working / '.adt.creds'
+    reference = {'schema_version': 1, 'profile_reference': {'name': 'REMOVED', 'id': '0' * 32}}
+    legacy.write_text(json.dumps(reference))
+    result = invoke('discover', 'services', '--json')
+    assert result.returncode != 0
+    explanation = result.stdout + result.stderr
+    assert '.adt.creds' in explanation
+    assert 'logout' in explanation
+    assert json.loads(legacy.read_text()) == reference

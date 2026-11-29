@@ -18,9 +18,11 @@ Result<SelectedProfile, std::string> ResolveLegacyProfileReference(
     const auto id = ProfileId::Create(reference["id"].get<std::string>());
     if (name.IsErr() || id.IsErr()) return Resolution::Err("Invalid migrated profile reference.");
     auto resolved = ResolveStoredProfile(name.Value().Value(), false, environment);
-    if (resolved.IsErr()) return Resolution::Err(resolved.Error());
+    const std::string recovery = " Check profile list or supply --profile/--config explicitly. "
+        "Use logout to remove this directory's .adt.creds reference.";
+    if (resolved.IsErr()) return Resolution::Err(resolved.Error() + recovery);
     if (!resolved.Value() || resolved.Value()->id.Value() != id.Value().Value())
-        return Resolution::Err("The migrated profile identity no longer exists; no fallback destination was used.");
+        return Resolution::Err("The migrated profile identity no longer exists; no fallback destination was used." + recovery);
     auto selected = *resolved.Value();
     selected.selection.source = ProfileSelectionSource::LegacyReference;
     return Resolution::Ok(std::move(selected));

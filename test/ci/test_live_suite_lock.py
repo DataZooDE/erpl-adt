@@ -66,6 +66,14 @@ class LiveSuiteLockTests(unittest.TestCase):
                         self.assertIn('Another live SAP test suite', blocked.stdout + blocked.stderr)
                         self.assertNotIn('[bw]', blocked.stdout + blocked.stderr)
                         environment.pop('SAP_PASSWORD')
+                        for selector in ('SAP_PROFILE_DEPLOY_TEST_CONFIG', 'SAP_PROFILE_TEST_CONFIG',
+                                         'SAP_MCP_SETUP_TEST_CONFIG', 'SAP_SNC_TEST_CONFIG'):
+                            environment[selector] = str(root / 'explicit-live.yaml')
+                            selected = subprocess.run(pytest_command, cwd=second_dir, env=environment,
+                                                      capture_output=True, text=True, timeout=30)
+                            self.assertEqual(selected.returncode, 4, selected.stdout + selected.stderr)
+                            self.assertIn('Another live SAP test suite', selected.stdout + selected.stderr)
+                            environment.pop(selector)
                         offline = subprocess.run(pytest_command, cwd=second_dir, env=environment,
                                                  capture_output=True, text=True, timeout=30)
                         self.assertEqual(offline.returncode, 0, offline.stdout + offline.stderr)

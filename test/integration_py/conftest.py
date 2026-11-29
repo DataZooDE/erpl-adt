@@ -32,8 +32,11 @@ def pytest_sessionstart(session):
     bw_activation.py for the guard rails.
     """
     password = os.getenv("SAP_PASSWORD")
-    if not password:
-        return  # No SAP system configured — every test skips anyway.
+    profile_configured = any(os.getenv(name) for name in (
+        "SAP_PROFILE_DEPLOY_TEST_CONFIG", "SAP_PROFILE_TEST_CONFIG",
+        "SAP_MCP_SETUP_TEST_CONFIG", "SAP_SNC_TEST_CONFIG"))
+    if not password and not profile_configured:
+        return  # No explicitly configured live connection.
 
     # Fixtures use fixed SAP object names across worktrees and even different
     # users/clients can share repository objects. Serialize all live suites for
@@ -46,6 +49,8 @@ def pytest_sessionstart(session):
     if not acquired:
         pytest.exit("Another live SAP test suite is running for this OS user. Wait for it to finish; do not delete the lock file.", returncode=4)
     session.config.add_cleanup(lock.close)
+    if not password:
+        return  # Profile-only acceptance must not probe a different default system.
 
     # Don't restart a system for BW tests that were deselected.
     markexpr = session.config.getoption("-m", default="") or ""
