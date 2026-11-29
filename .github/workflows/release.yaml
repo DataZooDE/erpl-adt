@@ -193,6 +193,11 @@ jobs:
         shell: bash
         run: uv run --no-project scripts/ci/webui_smoke.py --binary "build/${{ matrix.binary }}"
 
+      - name: YAML tracing usage tests
+        env:
+          ERPL_ADT_BINARY: ${{ github.workspace }}/build/${{ matrix.binary }}
+        run: uv run --project test/integration_py pytest -q test/integration_py/test_54_tracing_usage.py -k "not live"
+
       - name: Audit version, linkage, and RFC dispatch (Unix)
         if: runner.os != 'Windows'
         run: uv run --no-project scripts/ci/release_binary_check.py --binary "build/${{ matrix.binary }}" --expected-version "$RELEASE_VERSION" --expected-arch "$RELEASE_ARCH"

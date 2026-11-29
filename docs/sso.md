@@ -82,6 +82,42 @@ for RFC. Destinations currently use a direct application server (`host` plus
 independent MCP tool call can recover after a failed operation;
 mutations are never replayed automatically.
 
+## RFC diagnostics
+
+Add a top-level `tracing` section to an explicitly selected YAML profile:
+
+```yaml
+tracing:
+  rfc_wire: true
+  rfc_invoke: true
+  rfc_abi: false
+  rfc_stubs: false
+```
+
+Run a single read-only reproduction in PowerShell:
+
+```powershell
+.\erpl-adt.exe discover services --config .\marcel-snc.yaml `
+  1> .\discovery-output.txt 2> .\erpl-snc-trace.log
+```
+
+`rfc_wire` records RFC protocol records; it does not trace every early gateway
+or SNC provider handshake step. `rfc_invoke` records function calls and outcomes.
+`rfc_abi` adds selected field-access/conversion diagnostics, and `rfc_stubs`
+reports unimplemented compatibility calls. All output goes to stderr, including
+when running MCP; stdout remains reserved for command results or JSON-RPC.
+
+Settings are applied once at process startup, before connecting. Explicit
+`true` enables the matching `SAPRFC_TRACE_WIRE`, `SAPRFC_TRACE_INVOKE`,
+`SAPRFC_TRACE_ABI`, or `SAPRFC_TRACE_STUBS` environment switch; explicit `false`
+disables it even if inherited. Omitted settings preserve existing environment
+switches. Unknown keys and non-boolean values are errors. Tracing is never enabled
+from saved `.adt.creds` credentials. Restart the process after changing settings.
+
+Set the switches to `false` after reproducing the problem. Known sensitive fields
+are redacted, but traces can still contain payloads and identifiers; review them
+before sharing privately. Include the binary version and reproduction time.
+
 ## Saving settings
 
 `erpl-adt login` accepts the same explicit authentication flags and saves
