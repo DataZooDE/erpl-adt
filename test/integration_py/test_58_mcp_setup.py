@@ -1,0 +1,421 @@
+"""MCP setup acceptance through the real CLI and generated client configs."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+
+import pytest
+
+
+@pytest.fixture
+def setup_context(tmp_path, monkeypatch):
+    binary = Path(os.environ.get('ERPL_ADT_BINARY', Path(__file__).parents[2] / 'build/erpl-adt')).resolve()
+    installation = tmp_path / 'Program Files' / 'ERPL'
+    installation.mkdir(parents=True)
+    executable = installation / binary.name
+    shutil.copy2(binary, executable)
+    profiles = tmp_path / 'SAP Profiles'
+    profiles.mkdir()
+    profile = profiles / 'development.yaml'
+    profile.write_text('connection:\n  host: localhost\n  port: 50000\n  client: "001"\n'
+                       '  auth: basic\n  user: DEVELOPER\n  password_env: ISSUE113_PASSWORD\n', encoding='utf-8')
+    unrelated = tmp_path / 'unrelated'
+    unrelated.mkdir()
+    monkeypatch.setenv('ISSUE113_PASSWORD', 'ISSUE113_SECRET_MUST_NOT_BE_EMBEDDED')
+    return binary, executable, profile, unrelated
+
+
+def invoke(context, *args):
+    binary, _, _, cwd = context
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(('SAP_', 'ERPL_ADT_', 'SAPRFC_TRACE_'))}
+    env['DATAZOO_DISABLE_TELEMETRY'] = '1'
+    return subprocess.run([str(binary), 'setup', 'mcp', *map(str, args)],
+                          cwd=cwd, env=env, capture_output=True, text=True, encoding='utf-8', timeout=20)
+
+
+@pytest.mark.parametrize('client', ['claude-code', 'claude-desktop'])
+def test_setup_emits_absolute_launch_spec_without_password(setup_context, client):
+    _, executable, profile, unrelated = setup_context
+    result = invoke(setup_context, '--client', client, '--executable', executable, '--profile', profile)
+    assert result.returncode == 0, result.stdout + result.stderr
+    document = json.loads(result.stdout)
+    entry = document['mcpServers']['erpl-adt']
+    assert entry['command'] == str(executable)
+    assert entry['args'] == ['--config', str(profile), 'mcp']
+    assert 'ISSUE113_SECRET_MUST_NOT_BE_EMBEDDED' not in result.stdout + result.stderr
+    assert not (unrelated / '.mcp.json').exists()
+    assert not (unrelated / '.adt.creds').exists()
+
+
+def test_setup_preview_and_write_preserve_unrelated_entries(setup_context):
+    _, executable, profile, unrelated = setup_context
+    destination = unrelated / '.mcp.json'
+    original = {'mcpServers': {'existing': {'command': '/existing/server', 'args': ['--keep']}},
+                'customSetting': {'keep': True}}
+    destination.write_text(json.dumps(original), encoding='utf-8')
+    before = destination.read_bytes()
+    flags = ['--client', 'claude-code', '--executable', executable, '--profile', profile,
+             '--output', destination]
+    preview = invoke(setup_context, *flags)
+    assert preview.returncode == 0, preview.stdout + preview.stderr
+    assert destination.read_bytes() == before
+    selected = json.loads(preview.stdout)
+    assert set(selected['mcpServers']) == {'erpl-adt'}
+    written = invoke(setup_context, *flags, '--write')
+    assert written.returncode == 0, written.stdout + written.stderr
+    merged = json.loads(destination.read_text(encoding='utf-8'))
+    assert merged['mcpServers']['existing'] == original['mcpServers']['existing']
+    assert merged['customSetting'] == original['customSetting']
+    assert merged['mcpServers']['erpl-adt'] == selected['mcpServers']['erpl-adt']
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='POSIX executable permission check')
+def test_setup_rejects_nonexecutable_file(setup_context):
+    _, executable, profile, _ = setup_context
+    executable.chmod(0o600)
+    result = invoke(setup_context, '--client', 'claude-code', '--executable', executable, '--profile', profile)
+    assert result.returncode == 1
+    assert 'executable' in result.stderr.lower()
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='POSIX byte filenames')
+def test_setup_rejects_non_utf8_symlink_target(setup_context):
+    _, executable, profile, _ = setup_context
+    target = executable.parent / os.fsdecode(b'program-\xff')
+    try:
+        executable.rename(target)
+    except OSError as error:
+        import errno
+        if error.errno == errno.EILSEQ:
+            pytest.skip('Filesystem rejects non-UTF-8 filenames')
+        raise
+    executable.symlink_to(target)
+    result = invoke(setup_context, '--client', 'claude-code', '--executable', executable, '--profile', profile)
+    assert result.returncode == 1
+    assert 'utf-8' in result.stderr.lower()
+
+
+def test_setup_conflict_requires_explicit_replacement(setup_context):
+    _, executable, profile, unrelated = setup_context
+    output = unrelated / '.mcp.json'
+    original = {'mcpServers': {'erpl-adt': {'command': '/previous/server'}, 'keep': {'command': '/keep'}}}
+    output.write_text(json.dumps(original), encoding='utf-8')
+    before = output.read_bytes()
+    flags = ['--client', 'claude-code', '--executable', executable, '--profile', profile, '--output', output, '--write']
+    result = invoke(setup_context, *flags)
+    assert result.returncode == 1
+    assert '--replace-server' in result.stderr
+    assert output.read_bytes() == before
+    replaced = invoke(setup_context, *flags, '--replace-server')
+    assert replaced.returncode == 0, replaced.stderr
+    assert json.loads(output.read_text(encoding='utf-8'))['mcpServers']['keep'] == original['mcpServers']['keep']
+
+
+@pytest.mark.parametrize('contents', ['{broken', '[]', '{"mcpServers":null}'])
+def test_setup_invalid_existing_config_is_unchanged(setup_context, contents):
+    _, executable, profile, unrelated = setup_context
+    output = unrelated / '.mcp.json'
+    output.write_text(contents, encoding='utf-8')
+    result = invoke(setup_context, '--client', 'claude-code', '--executable', executable,
+                    '--profile', profile, '--output', output, '--write')
+    assert result.returncode == 1
+    assert output.read_text(encoding='utf-8') == contents
+    assert not list(unrelated.glob('.erpl-mcp-*.tmp'))
+
+
+@pytest.mark.parametrize('field', ['client_certificate', 'client_key', 'ca_certificate', 'snc_library'])
+def test_setup_rejects_cwd_dependent_profile_paths(setup_context, field):
+    _, executable, profile, unrelated = setup_context
+    profile.write_text(profile.read_text(encoding='utf-8') + f'  {field}: ./local/provider.pem\n', encoding='utf-8')
+    before = profile.read_bytes()
+    output = unrelated / '.mcp.json'
+    result = invoke(setup_context, '--client', 'claude-code', '--executable', executable,
+                    '--profile', profile, '--output', output, '--write')
+    assert result.returncode == 1
+    assert field in result.stderr
+    assert 'absolute' in result.stderr.lower()
+    assert profile.read_bytes() == before
+    assert not output.exists()
+
+
+def test_setup_rejects_malformed_profile_without_echoing_secrets(setup_context):
+    _, executable, profile, _ = setup_context
+    profile.write_text('connection: [ISSUE113_SECRET_MUST_NOT_BE_EMBEDDED', encoding='utf-8')
+    result = invoke(setup_context, '--client', 'claude-code', '--executable', executable, '--profile', profile)
+    assert result.returncode == 1
+    assert 'profile' in result.stderr.lower()
+    assert 'ISSUE113_SECRET_MUST_NOT_BE_EMBEDDED' not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize('client', ['claude-code', 'claude-desktop'])
+@pytest.mark.parametrize('missing_password', [False, True])
+def test_generated_launch_distinguishes_missing_credentials_from_offline_sap(setup_context, client, missing_password):
+    _, executable, profile, unrelated = setup_context
+    profile.write_text('connection:\n  host: 127.0.0.1\n  port: 1\n  client: "001"\n'
+                       '  auth: basic\n  user: DEVELOPER\n  password_env: ISSUE113_PASSWORD\n', encoding='utf-8')
+    generated = invoke(setup_context, '--client', client, '--executable', executable, '--profile', profile)
+    assert generated.returncode == 0, generated.stderr
+    entry = json.loads(generated.stdout)['mcpServers']['erpl-adt']
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(('SAP_', 'ERPL_ADT_', 'SAPRFC_TRACE_'))}
+    if missing_password:
+        env.pop('ISSUE113_PASSWORD', None)
+    env['DATAZOO_DISABLE_TELEMETRY'] = '1'
+    home = unrelated / 'empty-home'
+    home.mkdir()
+    env.update(HOME=str(home), USERPROFILE=str(home))
+    request = {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {
+        'protocolVersion': '2025-03-26', 'capabilities': {},
+        'clientInfo': {'name': 'generated-config-acceptance', 'version': '1'}}}
+    requests = [request, {'jsonrpc': '2.0', 'method': 'notifications/initialized'},
+                {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',
+                 'params': {'name': 'adt_discover', 'arguments': {}}}]
+    process = subprocess.run([entry['command'], *entry['args']], cwd=unrelated, env=env,
+                             input=''.join(json.dumps(message) + '\n' for message in requests), capture_output=True,
+                             text=True, encoding='utf-8', timeout=15)
+    if missing_password:
+        assert process.returncode != 0
+        assert 'Password environment variable is not set: ISSUE113_PASSWORD' in process.stderr
+        assert not process.stdout.strip()
+        return
+    assert process.returncode == 0, process.stderr
+    messages = [json.loads(line) for line in process.stdout.splitlines()]
+    response = next(message for message in messages if message.get('id') == 1)
+    assert response['result']['protocolVersion'] == '2025-03-26'
+    assert 'tools' in response['result']['capabilities']
+    discovery = next(message for message in messages if message.get('id') == 2)
+    assert discovery['result']['isError'] is True
+    assert 'ISSUE113_SECRET_MUST_NOT_BE_EMBEDDED' not in process.stdout + process.stderr
+    assert not (unrelated / '.adt.creds').exists()
+    assert not (home / '.adt.creds').exists()
+
+
+def test_generated_launch_discovers_and_reads_real_sap(setup_context):
+    """Opt in with a profile whose credentials/provider exist in this environment."""
+    source = os.getenv('SAP_MCP_SETUP_TEST_CONFIG')
+    if not source:
+        pytest.skip('Set SAP_MCP_SETUP_TEST_CONFIG for real SAP acceptance')
+    binary, executable, profile, unrelated = setup_context
+    profile.write_bytes(Path(source).read_bytes())
+    before = profile.read_bytes()
+    generated = invoke(setup_context, '--client', 'claude-code', '--executable', executable, '--profile', profile)
+    assert generated.returncode == 0, generated.stderr
+    entry = json.loads(generated.stdout)['mcpServers']['erpl-adt']
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(('SAP_', 'ERPL_ADT_', 'SAPRFC_TRACE_'))}
+    # Preserve only credential variables explicitly named by the selected profile.
+    import yaml
+    connection = yaml.safe_load(before).get('connection', {})
+    password_env = connection.get('password_env')
+    if password_env and password_env in os.environ:
+        env[password_env] = os.environ[password_env]
+    home = unrelated / 'empty-live-home'
+    home.mkdir()
+    env.update(HOME=str(home), USERPROFILE=str(home), DATAZOO_DISABLE_TELEMETRY='1')
+    messages = [
+        {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {
+            'protocolVersion': '2025-03-26', 'capabilities': {},
+            'clientInfo': {'name': 'setup-live-acceptance', 'version': '1'}}},
+        {'jsonrpc': '2.0', 'method': 'notifications/initialized'},
+        {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',
+         'params': {'name': 'adt_discover', 'arguments': {}}},
+        {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call',
+         'params': {'name': 'adt_read_object',
+                    'arguments': {'uri': '/sap/bc/adt/oo/classes/cl_abap_random'}}},
+    ]
+    process = subprocess.run([entry['command'], *entry['args']], cwd=unrelated, env=env,
+                             input=''.join(json.dumps(message) + '\n' for message in messages),
+                             capture_output=True, text=True, encoding='utf-8', timeout=90)
+    assert process.returncode == 0, process.stderr
+    responses = {message['id']: message for line in process.stdout.splitlines()
+                 if 'id' in (message := json.loads(line))}
+    assert 'result' in responses[1]
+    for response_id in (2, 3):
+        assert 'error' not in responses[response_id], responses[response_id]
+        assert not responses[response_id]['result'].get('isError'), responses[response_id]
+    assert 'CL_ABAP_RANDOM' in json.dumps(responses[3]).upper()
+    verified = subprocess.run([str(binary), 'setup', 'verify-mcp', '--executable', str(executable),
+                               '--profile', str(profile), '--timeout', '30', '--json'],
+                              cwd=unrelated, env=env, capture_output=True, text=True,
+                              encoding='utf-8', timeout=35)
+    assert verified.returncode == 0, verified.stdout + verified.stderr
+    report = json.loads(verified.stdout)
+    assert report['success'] is True
+    assert [check['stage'] for check in report['checks']] == ['initialize', 'discovery', 'object_read']
+    assert profile.read_bytes() == before
+    assert not (home / '.adt.creds').exists()
+    assert not (unrelated / '.adt.creds').exists()
+
+
+def test_preview_and_write_do_not_print_existing_server_secrets(setup_context):
+    _, executable, profile, unrelated = setup_context
+    output = unrelated / '.mcp.json'
+    secret = 'OTHER_SERVER_PRIVATE_TOKEN'
+    existing = {'mcpServers': {'other': {'command': '/other', 'env': {'TOKEN': secret}}}}
+    output.write_text(json.dumps(existing), encoding='utf-8')
+    flags = ['--client', 'claude-code', '--executable', executable, '--profile', profile, '--output', output]
+    for extra in ([], ['--write']):
+        result = invoke(setup_context, *flags, *extra)
+        assert result.returncode == 0, result.stderr
+        assert secret not in result.stdout + result.stderr
+    assert json.loads(output.read_text(encoding='utf-8'))['mcpServers']['other'] == existing['mcpServers']['other']
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='Creating symlinks requires Windows privilege')
+def test_setup_preserves_stable_executable_symlink(setup_context):
+    _, executable, profile, unrelated = setup_context
+    stable = unrelated / 'erpl-adt-current'
+    stable.symlink_to(executable)
+    result = invoke(setup_context, '--client', 'claude-code', '--executable', stable, '--profile', profile)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)['mcpServers']['erpl-adt']['command'] == str(stable)
+
+
+def test_replacement_preserves_selected_server_extra_settings(setup_context):
+    _, executable, profile, unrelated = setup_context
+    output = unrelated / '.mcp.json'
+    output.write_text(json.dumps({'mcpServers': {'erpl-adt': {
+        'command': '/old', 'env': {'EXISTING_SECRET': 'RETAIN_BUT_DO_NOT_PRINT'}, 'custom': True}}}), encoding='utf-8')
+    result = invoke(setup_context, '--client', 'claude-code', '--executable', executable, '--profile', profile,
+                    '--output', output, '--write', '--replace-server')
+    assert result.returncode == 0, result.stderr
+    entry = json.loads(output.read_text(encoding='utf-8'))['mcpServers']['erpl-adt']
+    assert entry['env'] == {'EXISTING_SECRET': 'RETAIN_BUT_DO_NOT_PRINT'}
+    assert entry['custom'] is True
+    assert entry['command'] == str(executable)
+    assert 'RETAIN_BUT_DO_NOT_PRINT' not in result.stdout + result.stderr
+
+
+def test_repeated_setup_preserves_order_and_extra_fields(setup_context):
+    _, executable, profile, unrelated = setup_context
+    output = unrelated / '.mcp.json'
+    existing = {'zSetting': True, 'mcpServers': {
+        'zServer': {'command': '/z'},
+        'erpl-adt': {'command': str(executable), 'args': ['--config', str(profile), 'mcp'],
+                     'type': 'stdio', 'env': {'KEEP': 'local'}},
+        'aServer': {'command': '/a'}}, 'aSetting': False}
+    output.write_text(json.dumps(existing, indent=2) + '\n', encoding='utf-8')
+    flags = ['--client', 'claude-code', '--executable', executable, '--profile', profile,
+             '--output', output, '--write']
+    result = invoke(setup_context, *flags)
+    assert result.returncode == 0, result.stderr
+    after = json.loads(output.read_text(encoding='utf-8'))
+    assert list(after) == list(existing)
+    assert list(after['mcpServers']) == list(existing['mcpServers'])
+    assert after == existing
+    before_repeat = output.read_bytes()
+    assert invoke(setup_context, *flags).returncode == 0
+    assert output.read_bytes() == before_repeat
+
+
+def test_verify_mcp_reports_initialized_but_unavailable_sap(setup_context):
+    binary, executable, profile, unrelated = setup_context
+    profile.write_text('connection:\n  host: 127.0.0.1\n  port: 1\n  client: "001"\n'
+                       '  auth: basic\n  user: DEVELOPER\n  password_env: ISSUE113_PASSWORD\n', encoding='utf-8')
+    result = subprocess.run([str(binary), 'setup', 'verify-mcp', '--executable', str(executable),
+                             '--profile', str(profile), '--timeout', '3', '--json'],
+                            cwd=unrelated, capture_output=True, text=True, encoding='utf-8', timeout=10)
+    assert result.returncode == 1
+    report = json.loads(result.stdout)
+    assert report['success'] is False
+    assert report['checks'][0]['stage'] == 'initialize'
+    assert report['checks'][0]['passed'] is True
+    assert report['checks'][1]['stage'] == 'discovery'
+    assert report['checks'][1]['passed'] is False
+    assert 'ISSUE113_SECRET_MUST_NOT_BE_EMBEDDED' not in result.stdout + result.stderr
+
+
+def test_replacing_http_server_discards_transport_credentials(setup_context):
+    _, executable, profile, unrelated = setup_context
+    output = unrelated / '.mcp.json'
+    output.write_text(json.dumps({'mcpServers': {'erpl-adt': {
+        'type': 'http', 'url': 'https://old.example/mcp',
+        'headers': {'Authorization': 'Bearer STALE_SECRET'}, 'env': {'KEEP': 'value'}}}}), encoding='utf-8')
+    result = invoke(setup_context, '--client', 'claude-code', '--executable', executable,
+                    '--profile', profile, '--output', output, '--write', '--replace-server')
+    assert result.returncode == 0, result.stderr
+    entry = json.loads(output.read_text(encoding='utf-8'))['mcpServers']['erpl-adt']
+    assert 'url' not in entry
+    assert 'headers' not in entry
+    assert entry['env'] == {'KEEP': 'value'}
+    assert 'STALE_SECRET' not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize('mode', ['closed', 'closed_stdin', 'malformed', 'stderr', 'oversized', 'silent'])
+def test_verifier_bounds_and_sanitizes_unresponsive_peers(setup_context, mode):
+    import time
+    binary, _, profile, unrelated = setup_context
+    peer = binary.parent / 'test' / ('erpl_adt_probe_peer.exe' if os.name == 'nt' else 'erpl_adt_probe_peer')
+    assert peer.is_file(), 'Build target erpl_adt_probe_peer for verifier acceptance'
+    profile.write_text('# ' + mode + '\nconnection:\n  host: localhost\n', encoding='utf-8')
+    start = time.monotonic()
+    result = subprocess.run([str(binary), 'setup', 'verify-mcp', '--executable', str(peer),
+                             '--profile', str(profile), '--timeout', '1', '--json'],
+                            cwd=unrelated, capture_output=True, text=True, encoding='utf-8', timeout=8)
+    assert time.monotonic() - start < 5
+    assert result.returncode == 1
+    report = json.loads(result.stdout)
+    assert report['success'] is False
+    assert report['checks'][0]['passed'] is False
+    assert 'PRIVATE_TOKEN' not in result.stdout + result.stderr
+    assert len(result.stdout + result.stderr) < 4096
+    if mode == 'silent':
+        assert 'timed out' in report['checks'][0]['message']
+        assert report['checks'][0]['failure'] == 'timeout'
+    elif mode in ('closed', 'closed_stdin'):
+        assert 'stopped' in report['checks'][0]['message']
+        assert report['checks'][0]['failure'] == 'closed'
+    else:
+        assert 'protocol response' in report['checks'][0]['message']
+    pid = int(Path(str(profile) + '.pid').read_text(encoding='utf-8'))
+    if os.name == 'nt':
+        import ctypes
+        from ctypes import wintypes
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel.OpenProcess.restype = wintypes.HANDLE
+        kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        handle = kernel.OpenProcess(0x1000, False, pid)
+        if handle:
+            try:
+                status = wintypes.DWORD()
+                assert kernel.GetExitCodeProcess(handle, ctypes.byref(status))
+                assert status.value != 259, 'Probe child is still running'
+            finally:
+                kernel.CloseHandle(handle)
+        else:
+            assert ctypes.get_last_error() == 87, 'Cannot establish child exit status'
+    else:
+        with pytest.raises(ProcessLookupError):
+            os.kill(pid, 0)
+
+
+def test_verifier_rejects_profile_paths_dependent_on_working_directory(setup_context):
+    binary, executable, profile, unrelated = setup_context
+    profile.write_text(profile.read_text(encoding='utf-8') + '  ca_certificate: ./local-ca.pem\n', encoding='utf-8')
+    result = subprocess.run([str(binary), 'setup', 'verify-mcp', '--executable', str(executable),
+                             '--profile', str(profile), '--json'], cwd=unrelated,
+                            capture_output=True, text=True, encoding='utf-8', timeout=10)
+    assert result.returncode == 1
+    assert 'absolute' in result.stderr
+    assert 'ca_certificate' in result.stderr
+    assert not result.stdout.strip()
+
+
+def test_setup_generation_does_not_require_password_environment(setup_context, monkeypatch):
+    _, executable, profile, _ = setup_context
+    monkeypatch.delenv('ISSUE113_PASSWORD')
+    result = invoke(setup_context, '--client', 'claude-code', '--executable', executable, '--profile', profile)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)['mcpServers']['erpl-adt']['args'] == ['--config', str(profile), 'mcp']
+
+
+def test_setup_rejects_relative_top_level_log_file(setup_context):
+    _, executable, profile, _ = setup_context
+    profile.write_text(profile.read_text(encoding='utf-8') + 'log_file: ./trace.log\n', encoding='utf-8')
+    result = invoke(setup_context, '--client', 'claude-code', '--executable', executable, '--profile', profile)
+    assert result.returncode == 1
+    assert 'absolute log_file' in result.stderr

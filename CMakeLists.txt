@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(erpl-adt VERSION 0.1.0 LANGUAGES CXX)
+project(erpl-adt VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -37,6 +37,7 @@ find_package(OpenSSL REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(ftxui CONFIG REQUIRED)
 find_package(DuckDB CONFIG REQUIRED)
+find_package(reproc CONFIG REQUIRED)
 
 # --- Shared DataZoo telemetry library (git submodule) ---
 # Built from third_party/posthog-telemetry. It expects a `duckdb_httplib_openssl`
@@ -219,6 +220,7 @@ if(MSVC)
     target_sources(erpl-adt PRIVATE cmake/erpl-adt.manifest)
 endif()
 target_link_libraries(erpl-adt PRIVATE erpl_adt_lib)
+target_link_libraries(erpl_adt_lib PRIVATE reproc)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_options(erpl-adt PRIVATE -static-libgcc -static-libstdc++)
