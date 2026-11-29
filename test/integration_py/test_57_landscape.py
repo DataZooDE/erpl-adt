@@ -545,3 +545,20 @@ def test_landscape_unicode_command_line_paths_and_values(tmp_path, landscape):
     assert report['connection']['snc_library'] == library
     assert report['output'] == str(output)
     assert output.exists()
+
+
+def test_landscape_reference_explicitly_disabling_snc_uses_basic(tmp_path, landscape):
+    # SAP UI Landscape Configuration Guide 8.00 PL07, page 13: sncop=0 is disabled.
+    # A retained partner name does not override this explicit operation setting.
+    alias = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    landscape.write_text(landscape.read_text().replace('</Services>',
+        f'<Service type="Reference" uuid="{alias}" link="{DIRECT_ID}" '
+        'name="Explicitly disabled SNC" sncop="0"/></Services>'))
+    output = tmp_path / 'disabled-reference.yaml'
+    result = run_cli(tmp_path, 'landscape', 'import', landscape, '--destination', alias,
+                     '--http-port', '50000', '--output', output, '--json')
+    assert result.returncode == 0, result.stdout + result.stderr
+    connection = json.loads(result.stdout)['connection']
+    assert connection['auth'] == 'basic'
+    assert connection['password_env'] == 'SAP_PASSWORD'
+    assert 'snc_partner' not in connection

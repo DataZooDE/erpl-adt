@@ -52,3 +52,11 @@ remain unsupported. This is not a Windows SAP Logon capture.
 A second local converter probe with a partner name present retains that name for
 -1 even without a protection level. The importer rejects this ambiguous case
 instead of silently turning a potential SNC connection into Basic authentication.
+
+The meaning of `sncop=0` is defined independently of retained name fields by the
+[SAP UI Landscape Configuration Guide, 8.00 PL07, page 13](https://help.sap.com/doc/df5f752eb4004b2c9ecab769c9f71208/800.07/en-US/sap_ui_landscape_conf_guide.pdf):
+0 disables SNC, while -1 is only described as deprecated compatibility behavior.
+Therefore the importer respects an explicit 0 even if a reference retains its
+central partner name; it does not generalize that rule to ambiguous -1 entries.
+A regression covers the explicit reference override. This resolves the review's
+proposed requirement to reject 0 plus a partner against the published format.
