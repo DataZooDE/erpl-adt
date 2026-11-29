@@ -6,7 +6,14 @@ import re
 from pathlib import Path
 import subprocess
 import threading
-import uuid
+
+
+def _assert_native_entry_missing(peer, environment, identifier):
+    result = subprocess.run([peer, 'read', identifier], env=environment,
+                            capture_output=True, text=True, encoding='utf-8',
+                            errors='replace', timeout=30)
+    assert result.returncode == 1 and result.stdout.strip() == 'missing', \
+        'CLI removal did not remove the native credential'
 
 
 def _cleanup_native_entries(peer, environment, profile_path, identifier, diagnostic):
@@ -37,10 +44,11 @@ def _cleanup_native_entries(peer, environment, profile_path, identifier, diagnos
     assert not failures, 'Native fixture cleanup failed: ' + ', '.join(failures)
 
 
-def verify_native_profile(peer, environment, directory):
+def verify_native_profile(peer, environment, directory, verify_entry_location=None):
     binary = Path(peer).parent.parent / 'erpl-adt'
-    identifier = uuid.uuid4().hex
-    password = 'PLANTED_NATIVE_PROFILE_114'
+    identifier = None
+    diagnostic = ''
+    password = 'PLANTED_NATIVE_PROFILE_114_ä_漢'
     received = []
     discovery = ('<app:service xmlns:app="http://www.w3.org/2007/app" '
                  'xmlns:atom="http://www.w3.org/2005/Atom"><app:workspace>'
@@ -66,27 +74,45 @@ def verify_native_profile(peer, environment, directory):
            if not key.startswith(('SAP_', 'ERPL_ADT_', 'SAPRFC_TRACE_'))}
     profile_path = directory / 'native-profiles.json'
     env.update(ERPL_ADT_PROFILE_STORE=str(profile_path), DATAZOO_DISABLE_TELEMETRY='1')
+    env.pop('NATIVE_TEST_PASSWORD', None)
+    for key in list(env):
+        if key.lower() in ('http_proxy', 'https_proxy', 'all_proxy'):
+            del env[key]
+    env['NO_PROXY'] = '127.0.0.1,localhost'
     identity = dict(host='127.0.0.1', port=server.server_port, https=False,
                     user='TEST', client='040', auth='basic', ca_certificate=None)
     connection = {key: value for key, value in identity.items() if value is not None}
-    profile_path.write_text(json.dumps(dict(schema_version=1, profiles={
-        'NATIVE': dict(id=identifier, connection=connection, credential='native')})))
-    payload = json.dumps(dict(schema_version=1, id=identifier, identity=identity, password=password))
+    source = directory / 'native-profile.yaml'
+    source_content = json.dumps(dict(connection=connection))
     expected = 'Basic ' + base64.b64encode(f'TEST:{password}'.encode()).decode()
 
     def invoke(*args, input_text=None):
         result = subprocess.run([str(binary), '--profile', 'NATIVE', *args], env=env,
                                 cwd=directory, input=input_text, capture_output=True,
-                                text=True, timeout=30)
-        assert password not in result.stdout + result.stderr, 'CLI disclosed native secret'
+                                text=True, encoding='utf-8', errors='replace', timeout=30)
+        assert 'PLANTED_NATIVE_PROFILE_114' not in result.stdout + result.stderr, 'CLI disclosed native secret'
         return result
 
-    created = True
     try:
-        result = subprocess.run([peer, 'create', identifier], input=payload, env=env,
-                                capture_output=True, text=True, timeout=30)
-        assert result.returncode == 0, 'Cannot enroll isolated native test credential'
-        created = True
+        source.write_text(source_content)
+        enrollment_environment = dict(env, NATIVE_TEST_PASSWORD=password)
+        result = subprocess.run([str(binary), 'profile', 'enroll', str(source), '--name', 'NATIVE',
+                                 '--password-env', 'NATIVE_TEST_PASSWORD', '--json'],
+                                cwd=directory, env=enrollment_environment,
+                                capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30)
+        diagnostic = result.stdout + result.stderr
+        assert 'PLANTED_NATIVE_PROFILE_114' not in diagnostic, 'Enrollment disclosed native secret'
+        assert result.returncode == 0, 'Cannot enroll isolated native test credential through CLI'
+        document = json.loads(profile_path.read_text(encoding='utf-8'))
+        identifier = document['profiles']['NATIVE']['id']
+        if verify_entry_location is not None:
+            verify_entry_location(identifier)
+        assert 'selected' not in document
+        assert source.read_text() == source_content
+        # Every later child uses env, which has no enrollment password variable.
+        effective = invoke('profile', 'effective', '--json')
+        assert effective.returncode == 0
+        assert json.loads(effective.stdout)['sources']['password'] == 'profile:NATIVE:native'
         result = invoke('doctor', '--json')
         assert result.returncode == 0 and json.loads(result.stdout)['ok'], result.stdout
         assert received and all(value == expected for value in received)
@@ -99,21 +125,55 @@ def verify_native_profile(peer, environment, directory):
         ]
         result = invoke('mcp', input_text=''.join(json.dumps(item) + '\n' for item in messages))
         assert result.returncode == 0
-        response = next(json.loads(line) for line in result.stdout.splitlines() if json.loads(line).get('id') == 2)
+        response = next((json.loads(line) for line in result.stdout.splitlines()
+                         if json.loads(line).get('id') == 2), None)
+        assert response is not None, 'MCP discovery response missing'
         assert 'result' in response and not response['result'].get('isError', False), response
+        assert '/sap/bc/adt/oo/classes' in json.dumps(response) or 'Classes' in json.dumps(response)
         assert received and all(value == expected for value in received)
         received.clear()
-        result = invoke('--user', 'OTHER', 'discover', 'services', '--json')
-        assert result.returncode != 0 and 'cannot be reused' in result.stdout + result.stderr
-        assert not received, 'Changed identity contacted the server with native credentials'
-        assert password not in profile_path.read_text()
-        print('Native credential CLI/MCP resolution and identity binding passed.', flush=True)
+        # A second listening destination catches credentials sent before an
+        # identity check. Its handler records into the same request list.
+        alternate = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        alternate_thread = threading.Thread(target=alternate.serve_forever, daemon=True)
+        alternate_thread.start()
+        try:
+            for flag, value in (('--user', 'OTHER'), ('--client', '041'),
+                                ('--host', 'localhost'), ('--port', str(alternate.server_port))):
+                result = invoke(flag, value, 'discover', 'services', '--json')
+                assert result.returncode != 0 and 'cannot be reused' in result.stdout + result.stderr
+                assert not received, 'Changed identity contacted a server with native credentials'
+        finally:
+            alternate.shutdown()
+            alternate.server_close()
+            alternate_thread.join(timeout=5)
+        assert 'selected' not in json.loads(profile_path.read_text(encoding='utf-8'))
+        for stored in [profile_path, *directory.glob('.profiles-*.tmp')]:
+            assert 'PLANTED_NATIVE_PROFILE_114' not in stored.read_text(encoding='utf-8')
+        print('Native CLI enrollment, CLI/MCP authentication and identity binding passed.', flush=True)
+    except subprocess.TimeoutExpired as error:
+        for part in (error.stdout, error.stderr):
+            if part:
+                diagnostic += part.decode('utf-8', errors='replace') if isinstance(part, bytes) else part
+        raise
     finally:
         try:
-            if created:
-                result = subprocess.run([peer, 'remove', identifier], env=env,
-                                        capture_output=True, text=True, timeout=30)
-                assert result.stdout.strip() in ('ok', 'missing'), 'Native test credential cleanup failed'
+            # The creating executable owns the macOS item ACL. Remove through
+            # that same CLI, rather than weakening trust for a different helper.
+            cleanup_failed = False
+            try:
+                if profile_path.exists():
+                    deselected = subprocess.run([str(binary), 'profile', 'deselect', '--json'],
+                        cwd=directory, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30)
+                    removed = subprocess.run([str(binary), 'profile', 'remove', 'NATIVE', '--json'],
+                        cwd=directory, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30)
+                    diagnostic += deselected.stdout + deselected.stderr + removed.stdout + removed.stderr
+                    cleanup_failed = deselected.returncode != 0 or removed.returncode != 0
+                    if not cleanup_failed and identifier is not None:
+                        _assert_native_entry_missing(peer, env, identifier)
+            finally:
+                _cleanup_native_entries(peer, env, profile_path, identifier, diagnostic)
+            assert not cleanup_failed, 'Native CLI credential cleanup failed'
         finally:
             server.shutdown()
             server.server_close()
@@ -232,6 +292,7 @@ def verify_native_sap_profile(peer, environment, directory, config, password_var
         result = invoke('--profile', 'LIVE', 'object', 'read', '/sap/bc/adt/oo/classes/cl_abap_random', '--json')
         assert 'CL_ABAP_RANDOM' in result.stdout.upper()
         invoke('profile', 'remove', 'LIVE', '--json')
+        _assert_native_entry_missing(peer, env, identifier)
         assert Path(config).read_bytes() == original
         print('Live SAP native enrollment, doctor, discovery, object read and removal passed.', flush=True)
     finally:

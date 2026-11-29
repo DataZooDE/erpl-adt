@@ -87,6 +87,7 @@ def main():
             cleanup_scope.callback(cleanup_keychain)
             for fixture in (keychain, second_keychain):
                 security('create-keychain', '-p', 'PLANTED_KEYCHAIN_PASSWORD_114', fixture)
+                security('set-keychain-settings', fixture)
                 security('unlock-keychain', '-p', 'PLANTED_KEYCHAIN_PASSWORD_114', fixture)
             security('default-keychain', '-d', 'user', '-s', second_keychain)
             # Keep the explicit fixture out of the user's implicit search list.
@@ -141,8 +142,18 @@ def main():
                 expect('remove', 'locked')
                 security('unlock-keychain', '-p', 'PLANTED_KEYCHAIN_PASSWORD_114', keychain)
                 expect('verify', 'ok', payload)
+            def verify_entry_location(entry_id):
+                # Attributes only: never request the secret or weaken its ACL.
+                security('find-generic-password', '-s', 'de.datazoo.erpl-adt.profile',
+                         '-a', entry_id, second_keychain)
+                for existing in original_search:
+                    located = subprocess.run(['security', 'find-generic-password',
+                        '-s', 'de.datazoo.erpl-adt.profile', '-a', entry_id, existing],
+                        capture_output=True, text=True, timeout=20)
+                    assert located.returncode == 44, 'Native fixture item was not isolated to its keychain'
+            verify_native_profile(peer, dict(os.environ), Path(directory),
+                                  verify_entry_location if second_keychain else None)
             if sys.platform == 'win32':
-                verify_native_profile(peer, dict(os.environ), Path(directory))
                 verify_native_enrollment(peer, dict(os.environ), Path(directory))
                 for persistence, malformed in ((1, b'wrong-persistence'), (3, b'wrong-persistence'),
                                                 (2, b''), (2, b'x' * 2049)):
