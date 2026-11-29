@@ -13,6 +13,7 @@ struct SessionConfiguration {
     std::map<std::string, std::string> sources;
     std::optional<ProfileSelection> selected_profile;
     bool credential_reuse_allowed = true;
+    bool requires_native_credentials = false;
 };
 enum class CredentialResolution { Resolve, ReferencesOnly };
 

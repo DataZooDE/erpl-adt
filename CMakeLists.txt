@@ -191,7 +191,8 @@ if(LIB_SOURCES)
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
         target_link_libraries(erpl_adt_lib PUBLIC
             "-framework IOKit"
-            "-framework CoreFoundation")
+            "-framework CoreFoundation"
+            "-framework Security")
     elseif(MSVC)
         set_property(TARGET erpl_adt_lib PROPERTY
             MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

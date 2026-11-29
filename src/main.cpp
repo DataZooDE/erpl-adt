@@ -1,3 +1,6 @@
+#include <erpl_adt/cli/mcp_arguments.hpp>
+#include <erpl_adt/cli/native_credential_startup.hpp>
+#include <erpl_adt/config/profile_credential_store.hpp>
 #include <erpl_adt/config/session_factory.hpp>
 #include <erpl_adt/adt/adt_session.hpp>
 #include <erpl_adt/adt/xml_codec.hpp>
@@ -407,50 +410,14 @@ bool FindMcpCommand(int argc, const char* const* argv) {
     return false;
 }
 
-// Parse connection flags from argv (same logic as command_executor CreateSession,
-// duplicated here because CreateSession is in an anonymous namespace there).
+// MCP startup and execution share one connection-flag parser.
 int HandleMcpServer(int argc, const char* const* argv) {
     using namespace erpl_adt;
 
-    // Parse flags manually — "mcp" is a single-word command, not group+action.
-    std::map<std::string, std::string> flags;
-    for (int i = 1; i < argc; ++i) {
-        std::string_view arg{argv[i]};
-        if (arg == "mcp" || arg == "-v" || arg == "-vv") {
-            continue;
-        }
-        if (arg == "-h" || arg == "--help") {
-            PrintMcpHelp(std::cout);
-            return 0;
-        }
-        // -c is the only short flag that takes a value here; the long form
-        // falls through to the generic branch below.
-        if (arg == "-c" && i + 1 < argc) {
-            flags["config"] = argv[i + 1];
-            ++i;
-            continue;
-        }
-        if (arg.substr(0, 2) == "--") {
-            auto eq = arg.find('=');
-            if (eq != std::string_view::npos) {
-                flags[std::string(arg.substr(2, eq - 2))] =
-                    std::string(arg.substr(eq + 1));
-            } else {
-                auto key = std::string(arg.substr(2));
-                // Boolean flags don't consume next arg.
-                if (key == "https" || key == "insecure" ||
-                    key == "json" || key == "color" || key == "no-color" ||
-                    key == "http") {
-                    flags[key] = "true";
-                } else if (i + 1 < argc &&
-                    std::string_view{argv[i + 1]}.substr(0, 2) != "--") {
-                    flags[key] = argv[i + 1];
-                    ++i;
-                } else {
-                    flags[key] = "true";
-                }
-            }
-        }
+    const auto flags = ParseMcpFlags(argc, argv);
+    if (flags.count("help")) {
+        PrintMcpHelp(std::cout);
+        return 0;
     }
 
     auto get = [&](const std::string& key,
@@ -690,6 +657,20 @@ int main(int argc, const char* argv[]) {
     // The doctor's controlled report is its only diagnostic output. Retain the
     // default no-op logger so transport/logoff errors cannot leak raw details.
     if (!doctor) InitGlobalLogger(std::make_unique<ColorConsoleSink>(use_color), log_level);
+
+#ifdef __APPLE__
+    // Set the process Keychain policy only for native-credential consumers,
+    // before background threads or any SNC provider is loaded. The factory
+    // checks the live policy and reports unavailable if setup did not succeed.
+    if (startup_arguments.IsOk()) {
+        auto native_arguments = startup_arguments.Value();
+        if (FindMcpCommand(argc, argv)) native_arguments.flags = ParseMcpFlags(argc, argv);
+        if (NeedsNativeCredentialStartup(native_arguments)) {
+            const auto native_runtime = ConfigureNativeCredentialRuntime();
+            static_cast<void>(native_runtime);
+        }
+    }
+#endif
 
     // Telemetry: initialize once, respecting --no-telemetry flag and env vars.
     // install_kind is "server" for the long-lived `mcp` subcommand, "cli"

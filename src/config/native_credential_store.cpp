@@ -276,12 +276,20 @@ CreateNativeProfileCredentialStore(const NativeCredentialStoreOptions& options) 
     return Store::Ok(std::move(store));
 }
 }
-#elif !defined(_WIN32)
+#elif !defined(__APPLE__) && !defined(_WIN32)
 namespace erpl_adt {
 Result<std::unique_ptr<IProfileCredentialStore>, CredentialStoreError>
 CreateNativeProfileCredentialStore(const NativeCredentialStoreOptions&) {
     return Result<std::unique_ptr<IProfileCredentialStore>, CredentialStoreError>::Err(
         CredentialStoreError::Unavailable);
+}
+}
+#endif
+
+#ifndef __APPLE__
+namespace erpl_adt {
+Result<void, CredentialStoreError> ConfigureNativeCredentialRuntime() {
+    return Result<void, CredentialStoreError>::Ok();
 }
 }
 #endif

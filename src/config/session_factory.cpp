@@ -382,6 +382,7 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
                     connection.password = value;
                 }
             } else if (native_credential) {
+                result.requires_native_credentials = result.credential_reuse_allowed;
                 result.sources["password"] = saved_source + ":native";
                 if (credentials == CredentialResolution::Resolve) {
                     auto store = CreateNativeProfileCredentialStore();

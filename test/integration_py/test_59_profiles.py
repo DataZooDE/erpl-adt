@@ -581,3 +581,50 @@ def test_deselect_native_profile_does_not_require_credential_service(profiles_co
     expected = dict(document)
     expected.pop('selected')
     assert json.loads(path.read_text()) == expected
+
+
+@pytest.mark.parametrize('command,overrides,required', [
+    (['doctor'], {}, True),
+    (['mcp'], {}, True),
+    (['mcp', '-c', '{snc_config}'], {}, False),
+    (['profile', 'enroll', 'input.yaml', '--name', 'NEW'], {}, True),
+    (['profile', 'remove', 'NATIVE'], {}, True),
+    (['profile', 'effective'], {}, False),
+    (['doctor', '--help'], {}, False),
+    (['profile', 'enroll', '--help'], {}, False),
+    (['profile', 'deselect'], {}, False),
+    (['doctor', '--password', 'explicit'], {}, False),
+    (['doctor', '--password-env', 'EXPLICIT_PASSWORD'], {}, False),
+    (['doctor'], {'SAP_PASSWORD': 'explicit'}, False),
+    (['doctor', '--user', 'DIFFERENT'], {}, False),
+    (['doctor', '--auth', 'snc'], {}, False),
+])
+def test_native_startup_only_for_native_credential_consumers(profiles_context, tmp_path, command, overrides, required):
+    invoke, home, unrelated = profiles_context
+    source = tmp_path / 'startup.yaml'
+    source.write_text('connection:\n  host: sap.example.test\n  port: 443\n  https: true\n'
+                      '  user: TEST\n  client: "040"\n')
+    assert invoke('profile', 'import', source, '--name', 'NATIVE').returncode == 0
+    assert invoke('profile', 'select', 'NATIVE').returncode == 0
+    path = home / 'profiles.json'
+    document = json.loads(path.read_text())
+    document['profiles']['NATIVE']['credential'] = 'native'
+    path.write_text(json.dumps(document))
+    if '{snc_config}' in command:
+        snc_config = tmp_path / 'snc.yaml'
+        snc_config.write_text('connection:\n  host: sap.example.test\n  port: 3300\n'
+                             '  client: "040"\n  auth: snc\n  sysnr: "00"\n'
+                             '  snc_partner: "p:CN=TEST"\n'
+                             f'  snc_library: {json.dumps(str(tmp_path / "not-loaded-provider"))}\n')
+        assert invoke('profile', 'effective', '--config', snc_config, '--json').returncode == 0
+        command = [str(snc_config) if value == '{snc_config}' else value for value in command]
+    executable = Path(__file__).parents[2] / 'build/test/erpl_adt_profile_peer'
+    if os.name == 'nt':
+        executable = executable.with_suffix('.exe')
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(('SAP_', 'ERPL_ADT_', 'SAPRFC_TRACE_'))}
+    env.update(ERPL_ADT_PROFILE_STORE=str(path), DBUS_SESSION_BUS_ADDRESS='invalid:', **overrides)
+    result = subprocess.run([str(executable), '--startup-probe', *command], cwd=unrelated,
+                            env=env, capture_output=True, text=True, timeout=15)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == ('required' if required else 'not-required')

@@ -24,6 +24,12 @@ public:
     [[nodiscard]] virtual Result<void, CredentialStoreError> Remove(const ProfileId& id) = 0;
 };
 
+// Executable startup only: permanently disable macOS file-Keychain interaction
+// before starting threads or loading providers. Other platforms are no-ops.
+// Call only for commands that need native credentials. Library hosts must opt in
+// before using the native factory; it never changes process interaction policy.
+[[nodiscard]] Result<void, CredentialStoreError> ConfigureNativeCredentialRuntime();
+
 // Uses the current OS user's credential store. Never prompts, unlocks a store,
 // launches a service, or falls back to plaintext files.
 [[nodiscard]] Result<std::unique_ptr<IProfileCredentialStore>, CredentialStoreError>

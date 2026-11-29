@@ -51,6 +51,7 @@ def main():
     payload = '{"password":"PLANTED_PLATFORM_114_ä","identity":"acceptance-only"}'
     identifier, other = uuid.uuid4().hex, uuid.uuid4().hex
     keychain = None
+    second_keychain = None
     enrollment_started = False
 
     def invoke(action, secret='', key=identifier, scope=None):
@@ -73,27 +74,58 @@ def main():
         if sys.platform == 'darwin':
             keychain = Path(directory) / 'acceptance.keychain-db'
             original_search = shlex.split(security('list-keychains', '-d', 'user').stdout)
+            original_default = shlex.split(security('default-keychain', '-d', 'user').stdout)
+            second_keychain = Path(directory) / 'other.keychain-db'
             def cleanup_keychain():
                 try:
-                    if keychain.exists():
-                        security('delete-keychain', keychain)
+                    security('default-keychain', '-d', 'user', '-s', *original_default)
+                    for fixture in (keychain, second_keychain):
+                        if fixture.exists():
+                            security('delete-keychain', fixture)
                 finally:
                     security('list-keychains', '-d', 'user', '-s', *original_search)
             cleanup_scope.callback(cleanup_keychain)
-            security('create-keychain', '-p', 'PLANTED_KEYCHAIN_PASSWORD_114', keychain)
+            for fixture in (keychain, second_keychain):
+                security('create-keychain', '-p', 'PLANTED_KEYCHAIN_PASSWORD_114', fixture)
+                security('unlock-keychain', '-p', 'PLANTED_KEYCHAIN_PASSWORD_114', fixture)
+            security('default-keychain', '-d', 'user', '-s', second_keychain)
             # Keep the explicit fixture out of the user's implicit search list.
             security('list-keychains', '-d', 'user', '-s', *original_search)
-            security('unlock-keychain', '-p', 'PLANTED_KEYCHAIN_PASSWORD_114', keychain)
+            # The Python parent disables interaction; a fresh executable must
+            # retain its independent default policy, not inherit or share it.
+            import ctypes
+            framework = ctypes.CDLL('/System/Library/Frameworks/Security.framework/Security')
+            framework.SecKeychainSetUserInteractionAllowed.argtypes = [ctypes.c_ubyte]
+            framework.SecKeychainSetUserInteractionAllowed.restype = ctypes.c_int32
+            framework.SecKeychainGetUserInteractionAllowed.argtypes = [ctypes.POINTER(ctypes.c_ubyte)]
+            framework.SecKeychainGetUserInteractionAllowed.restype = ctypes.c_int32
+            assert framework.SecKeychainSetUserInteractionAllowed(0) == 0
+            allowed = ctypes.c_ubyte(1)
+            assert framework.SecKeychainGetUserInteractionAllowed(ctypes.byref(allowed)) == 0 and allowed.value == 0
+            fresh = subprocess.run([peer, '--interaction-policy'], capture_output=True, text=True, timeout=15)
+            assert fresh.returncode == 0 and fresh.stdout.strip() == 'allowed', 'Keychain policy leaked across processes'
         try:
             if keychain:
                 expect('read', 'unavailable', scope=Path(directory) / 'missing.keychain-db')
+                expect('uninitialized-read', 'unavailable')
+                expect('changed-policy-read', 'unavailable')
             expect('read', 'missing')
             enrollment_started = True
             expect('create', 'ok', payload)
+            if second_keychain:
+                expect('read', 'missing', scope=second_keychain)
+                expect('remove', 'missing', scope=second_keychain)
+                expect('create', 'ok', 'different-keychain-payload', scope=second_keychain)
             expect('verify', 'ok', payload)
             expect('create', 'conflict', 'replacement-must-not-be-stored')
             expect('verify', 'ok', payload)
             expect('remove', 'ok')
+            if second_keychain:
+                expect('verify', 'ok', 'different-keychain-payload', scope=second_keychain)
+                default = subprocess.run([peer, 'verify', identifier], input='different-keychain-payload',
+                                         capture_output=True, text=True, timeout=40)
+                assert default.returncode == 0, 'Explicit keychain deletion touched the default keychain'
+                expect('remove', 'ok', scope=second_keychain)
             expect('read', 'missing')
             expect('remove', 'missing')
             expect('create', 'invalid', '')

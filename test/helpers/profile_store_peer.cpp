@@ -1,3 +1,6 @@
+#include <erpl_adt/cli/mcp_arguments.hpp>
+#include <erpl_adt/cli/native_credential_startup.hpp>
+#include <erpl_adt/cli/command_router.hpp>
 #include <erpl_adt/config/profile_store.hpp>
 #include <cstdlib>
 #include <filesystem>
@@ -35,6 +38,14 @@ public:
 };
 }
 int main(int argc, char** argv) {
+    if (argc >= 2 && std::string_view(argv[1]) == "--startup-probe") {
+        const auto arguments = erpl_adt::CommandRouter::Parse(argc - 1, argv + 1);
+        if (arguments.IsErr()) return 2;
+        auto parsed = arguments.Value();
+        if (parsed.group == "mcp") parsed.flags = erpl_adt::ParseMcpFlags(argc - 1, argv + 1);
+        std::cout << (erpl_adt::NeedsNativeCredentialStartup(parsed) ? "required" : "not-required") << '\n';
+        return 0;
+    }
     if (argc != 3 && argc != 4) return 2;
     if (argc == 4 && std::string_view(argv[3]) != "remove") return 2;
     const auto name = erpl_adt::ProfileName::Create(argv[2]);

@@ -62,8 +62,8 @@ identify incomplete cleanup rather than silently falling back to plaintext.
 Enrollment is distinct from migrating an existing `.adt.creds`: it does not
 remove any plaintext credential from an existing file.
 
-Windows/macOS native adapters and explicit legacy migration are still under
-implementation in #114. The commands above describe the current Linux path.
+Native enrollment is validated on Linux and Windows. The macOS adapter and
+explicit legacy migration remain under implementation in #114.
 
 ## Selection and overrides
 
@@ -171,8 +171,8 @@ discovery and reading `CL_ABAP_RANDOM`. CLI and actual MCP subprocesses also
 exercise flag, environment and selected-default selection against a controlled
 HTTP peer. Separate native processes test concurrent writers and disk-sync errors.
 
-Native Windows/macOS support and explicit legacy-credential migration are
-still under implementation for issue #114.
+Native macOS support and explicit legacy-credential migration remain
+under implementation for issue #114; Windows native acceptance is described below.
 Plaintext passwords are currently refused on import; use `password_env` or SSO.
 These completed checks do not establish the unfinished features or native Windows
 SAP SSO acceptance.
@@ -184,7 +184,7 @@ bus. It does not start a daemon, unlock a keyring, or write a plaintext fallback
 No session bus, unavailable service, locked keyring and denied access remain
 explicit failures. Headless automation can continue using `password_env`.
 Linux enrollment, selection, CLI/MCP resolution and removal use this adapter.
-Legacy migration and Windows/macOS adapters remain unfinished.
+Legacy migration and the macOS adapter remain unfinished.
 
 Run its isolated acceptance test with:
 
@@ -225,7 +225,7 @@ desktop keyring. The password is passed through the inherited environment, not
 command-line arguments or profile JSON. This supplements the local HTTP CLI/MCP
 checks; it does not establish Windows/macOS native-store support.
 
-### Windows native-store acceptance (implementation pending validation)
+### Windows native-store acceptance
 
 The Windows adapter uses generic Windows Credential Manager entries named
 `de.datazoo.erpl-adt.profile/<profile-id>`. Entries persist for the current Windows
@@ -248,9 +248,12 @@ It also exercises CLI enrollment and removal. It creates only random test IDs an
 removes its test credentials afterward. This is native-store and CLI integration
 coverage; it does not prove a connection to a live SAP system from Windows.
 
-The adapter and these new acceptance steps have not yet passed native Windows CI.
-The earlier CI failure is the red baseline, not evidence that Windows support is
-complete. See Microsoft's [generic credential and persistence documentation](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw)
+The adapter and these acceptance steps passed on Windows x64 at revision
+`385d199`, after the native-store baseline failed with `unavailable` instead of
+`missing`. The [native Windows CI job](https://github.com/DataZooDE/erpl-adt/actions/runs/46290802893/job/141433742480)
+also passed CLI/MCP identity binding and malformed-entry cleanup. Later recovery
+changes require their own CI run; this result does not validate macOS or Windows
+SAP SSO. See Microsoft's [generic credential and persistence documentation](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw)
 for the OS storage semantics.
 
 ### Recovering the only selected profile
@@ -271,3 +274,27 @@ uses it. Missing or malformed entries can be cleaned up; locked, denied or
 unavailable storage preserves the profile so cleanup can be retried. Deselecting
 does not override `--profile` or `ERPL_ADT_PROFILE`. With no explicit selector,
 normal configuration precedence resumes, including an existing legacy connection.
+
+### macOS Keychain implementation and acceptance gates
+
+The macOS implementation uses the current user's existing file Keychain through
+Security.framework. It has no helper process or command that prints stored
+secrets. Before background threads start, native-credential commands configure
+noninteractive Keychain access once for that process. SNC, explicit-password,
+configuration-only and help commands do not change that policy. The store checks
+the policy before and after credential operations and refuses access if prompts
+are allowed; it never unlocks a keychain or changes the user's search list.
+
+Library hosts must explicitly call `ConfigureNativeCredentialRuntime()` before
+threads or other Security.framework consumers, only if they accept permanently
+noninteractive file-Keychain access for their process. The factory never makes
+that policy change itself. Other in-process providers must not re-enable prompts.
+The adapter does not provide isolation from arbitrary code executing as the same
+OS user; profile payloads still bind credentials to the configured SAP identity.
+
+Native macOS acceptance remains pending. CI uses disposable keychains to check
+CRUD, locked storage, cross-process policy isolation, rejection without runtime
+initialization, rejection after policy changes, and isolation from another
+keychain and the default keychain. These checks must pass on both Mac targets.
+Actual CLI/MCP acceptance and access after replacing an unsigned/ad-hoc binary
+also need validation; Linux tests do not establish those results.
