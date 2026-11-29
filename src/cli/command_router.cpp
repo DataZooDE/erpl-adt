@@ -118,7 +118,9 @@ void CommandRouter::SetGroupExamples(const std::string& group,
 }
 
 void CommandRouter::SetDefaultAction(const std::string& group,
-                                      const std::string& action) {
+                                      const std::string& action, bool invoke_when_bare) {
+    if (invoke_when_bare) bare_default_groups_.insert(group);
+    else bare_default_groups_.erase(group);
     default_actions_[group] = action;
 }
 
@@ -182,10 +184,19 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
     auto args = std::move(parse_result).Value();
     json_mode = json_mode || args.flags.count("json") > 0;
 
+    if (args.bare_group && bare_default_groups_.count(args.group) == 0 && HasGroup(args.group)) {
+        if (json_mode) PrintJsonError("Missing action for group '" + args.group + "'", std::cerr);
+        else PrintGroupHelp(args.group, std::cout);
+        return 0;
+    }
     if (args.action.empty()) {
         if (args.flags.count("help") > 0) {
             if (HasGroup(args.group)) {
-                PrintGroupHelp(args.group, std::cout);
+                if (bare_default_groups_.count(args.group) > 0) {
+                    PrintCommandHelp(args.group, default_actions_.at(args.group), std::cout);
+                } else {
+                    PrintGroupHelp(args.group, std::cout);
+                }
             } else {
                 if (json_mode) {
                     PrintJsonError("Unknown command group '" + args.group + "'", std::cerr);
@@ -216,7 +227,11 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
     // If action is --help, -h, or "help" → show group help.
     if (args.action == "--help" || args.action == "-h" || args.action == "help") {
         if (HasGroup(args.group)) {
-            PrintGroupHelp(args.group, std::cout);
+            if (bare_default_groups_.count(args.group) > 0) {
+                PrintCommandHelp(args.group, default_actions_.at(args.group), std::cout);
+            } else {
+                PrintGroupHelp(args.group, std::cout);
+            }
         } else {
             if (json_mode) {
                 PrintJsonError("Unknown command group '" + args.group + "'", std::cerr);
@@ -368,9 +383,8 @@ Result<CommandArgs, std::string> CommandRouter::Parse(
     args.group = argv[i++];
 
     if (i >= argc) {
-        return Result<CommandArgs, std::string>::Err(
-            "Missing action for group '" + args.group +
-            "'. Usage: erpl-adt " + args.group + " <action> [args]");
+        args.bare_group = true;
+        return Result<CommandArgs, std::string>::Ok(std::move(args));
     }
     if (std::string_view{argv[i]}.substr(0, 2) == "--") {
         args.action = "";

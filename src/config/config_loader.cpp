@@ -582,6 +582,9 @@ Result<void, Error> ValidateAuthentication(const ConnectionConfig& c, bool disab
             return Result<void, Error>::Err(MakeConfigError("X.509 credentials cannot be used with RFC/SNC"));
         }
     }
+    if (c.ca_certificate && !c.use_https) {
+        return Result<void, Error>::Err(MakeConfigError("CA certificate settings require HTTPS"));
+    }
     if (auth == AuthenticationMode::X509) {
         const bool pem = c.client_certificate && !c.client_certificate->empty() && c.client_key && !c.client_key->empty();
         const bool native = c.client_certificate_thumbprint && !c.client_certificate_thumbprint->empty();

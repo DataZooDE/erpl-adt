@@ -19,7 +19,9 @@
 namespace erpl_adt::detail {
 namespace {
 Error TransportError(const std::string& message, ErrorCategory category = ErrorCategory::Authentication) {
-    return Error{"Connect", "", std::nullopt, message, std::nullopt, category};
+    auto error = Error{"Connect", "", std::nullopt, message, std::nullopt, category};
+    if (category == ErrorCategory::Authentication) error.transport_failure_phase = TransportFailurePhase::Setup;
+    return error;
 }
 
 #ifdef _WIN32
@@ -65,6 +67,7 @@ Error LastError(const char* operation) {
     error.operation = operation;
     if (code == ERROR_WINHTTP_CLIENT_AUTH_CERT_NEEDED || code == ERROR_WINHTTP_SECURE_FAILURE) {
         error.category = ErrorCategory::Authentication;
+        error.transport_failure_phase = TransportFailurePhase::Tls;
         error.hint = "Check the client certificate's validity and private-key access, and the server certificate trust.";
     }
     return error;

@@ -64,11 +64,12 @@ TEST_CASE("CommandRouter::Parse: missing group", "[cli][router]") {
     CHECK(result.Error().find("Missing command group") != std::string::npos);
 }
 
-TEST_CASE("CommandRouter::Parse: missing action", "[cli][router]") {
+TEST_CASE("CommandRouter::Parse: omitted action is resolved by dispatch", "[cli][router]") {
     const char* argv[] = {"erpl-adt", "search"};
     auto result = CommandRouter::Parse(2, argv);
-    REQUIRE(result.IsErr());
-    CHECK(result.Error().find("Missing action") != std::string::npos);
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().bare_group);
+    CHECK(result.Value().action.empty());
 }
 
 TEST_CASE("CommandRouter::Parse: only global flags, no group", "[cli][router]") {
