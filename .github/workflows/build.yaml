@@ -132,7 +132,7 @@ jobs:
         uses: astral-sh/setup-uv@v6
 
       - name: Release tooling regression tests
-        run: uv run --no-project python -m unittest discover -s test/ci -v
+        run: uv run --project test/integration_py python -m unittest discover -s test/ci -v
 
       - name: Session lifecycle E2E (real CLI, local ICF fault server)
         shell: bash

@@ -1,6 +1,7 @@
 """Shared fixtures for ADT integration tests (CLI-based)."""
 
 import os
+from pathlib import Path
 import random
 import socket
 import sys
@@ -11,6 +12,7 @@ import pytest
 from adt_proxy import Sap740Proxy
 from bw_activation import ensure_bw_activated
 from cli_runner import CliRunner
+from live_suite_lock import LiveSuiteLock
 from hana_oracle import oracle as hana_oracle
 
 
@@ -32,6 +34,18 @@ def pytest_sessionstart(session):
     password = os.getenv("SAP_PASSWORD")
     if not password:
         return  # No SAP system configured — every test skips anyway.
+
+    # Fixtures use fixed SAP object names across worktrees and even different
+    # users/clients can share repository objects. Serialize all live suites for
+    # this OS user, before BW activation or any fixture can touch the system.
+    lock = LiveSuiteLock(Path.home() / ".cache" / "erpl-adt" / "live-sap-tests.lock")
+    try:
+        acquired = lock.acquire()
+    except (OSError, RuntimeError) as error:
+        pytest.exit("Cannot acquire live SAP test lock: " + str(error), returncode=4)
+    if not acquired:
+        pytest.exit("Another live SAP test suite is running for this OS user. Wait for it to finish; do not delete the lock file.", returncode=4)
+    session.config.add_cleanup(lock.close)
 
     # Don't restart a system for BW tests that were deselected.
     markexpr = session.config.getoption("-m", default="") or ""

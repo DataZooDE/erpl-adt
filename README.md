@@ -462,6 +462,15 @@ make test                          # Unit tests (offline, no SAP system needed)
 make test-integration-py           # Integration tests (requires SAP system)
 ```
 
+Live Python suites configured with `SAP_PASSWORD` share fixed SAP fixture names.
+Only one may run at a time for the same OS user, including across worktrees. A
+second run exits before contacting SAP; wait for the first to finish and retry.
+The guard uses `~/.cache/erpl-adt/live-sap-tests.lock` and releases automatically
+on process exit, including crashes. Do not delete the lock file. Offline suites
+without `SAP_PASSWORD` are unaffected. This is a local guard: coordinate runs
+from other machines or OS accounts against the same SAP system separately.
+
+
 ## Docker
 
 ```bash
