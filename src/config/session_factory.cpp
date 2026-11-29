@@ -473,6 +473,21 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
     if (!sysnr.empty()) connection.sysnr = sysnr;
     const auto snc_qop = resolve("snc-qop", "SNC_QOP", "snc_qop");
     if (!snc_qop.empty()) connection.snc_qop = snc_qop;
+    const auto message_host = resolve("message-server-host", "MESSAGE_SERVER_HOST", "message_server_host");
+    const auto message_service = resolve("message-server-service", "MESSAGE_SERVER_SERVICE", "message_server_service");
+    const auto system_id = resolve("system-id", "SYSTEM_ID", "system_id");
+    const auto logon_group = resolve("logon-group", "LOGON_GROUP", "logon_group");
+    const bool grouped = result.sources["message_server_host"] != "default" ||
+        result.sources["message_server_service"] != "default" || result.sources["system_id"] != "default" ||
+        result.sources["logon_group"] != "default";
+    if (grouped) {
+        auto route = MessageServerRoute::Create(message_host, message_service, system_id, logon_group);
+        if (route.IsErr()) return Result<SessionConfiguration, Error>::Err(Invalid(route.Error()));
+        connection.message_server = std::move(route).Value();
+        if (result.sources["host"] == "default") connection.host.clear();
+        const auto valid = ValidateAuthentication(connection, result.options.disable_tls_verify);
+        if (valid.IsErr()) return Result<SessionConfiguration, Error>::Err(valid.Error());
+    }
     return Result<SessionConfiguration, Error>::Ok(std::move(result));
 }
 

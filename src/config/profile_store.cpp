@@ -1,4 +1,5 @@
 #include <erpl_adt/config/legacy_profile.hpp>
+#include <erpl_adt/config/message_server_route.hpp>
 #include <erpl_adt/config/profile_store.hpp>
 #include <erpl_adt/config/atomic_private_file.hpp>
 #include <erpl_adt/config/file_write_lock.hpp>
@@ -48,7 +49,8 @@ bool ValidConnection(const Json& connection) {
         "host", "auth", "client", "user", "language", "password_env",
         "client_certificate", "client_key", "ca_certificate",
         "client_certificate_thumbprint", "snc_library", "snc_partner",
-        "snc_name", "sysnr", "snc_qop"};
+        "snc_name", "sysnr", "snc_qop", "message_server_host",
+        "message_server_service", "system_id", "logon_group"};
     for (auto field = connection.begin(); field != connection.end(); ++field) {
         if (field.key() == "port") {
             if (!field.value().is_number_integer() || field.value() < 1 || field.value() > 65535) return false;
@@ -60,11 +62,20 @@ bool ValidConnection(const Json& connection) {
             return false;
         }
     }
-    for (const auto* required : {"host", "port", "https", "auth"})
+    for (const auto* required : {"port", "https", "auth"})
         if (!connection.contains(required)) return false;
     for (const auto* path : {"client_certificate", "client_key", "ca_certificate", "snc_library"})
         if (connection.contains(path) && !fs::u8path(connection[path].get_ref<const std::string&>()).is_absolute()) return false;
-    if (connection["host"].get_ref<const std::string&>().empty()) return false;
+    const bool grouped = connection.contains("message_server_host") || connection.contains("message_server_service") ||
+                         connection.contains("system_id") || connection.contains("logon_group");
+    if (grouped) {
+        for (const auto* field : {"message_server_host", "message_server_service", "system_id", "logon_group"})
+            if (!connection.contains(field)) return false;
+        if (connection.contains("host") || connection.contains("sysnr") || connection["auth"] != "snc") return false;
+        if (MessageServerRoute::Create(connection["message_server_host"].get<std::string>(),
+            connection["message_server_service"].get<std::string>(), connection["system_id"].get<std::string>(),
+            connection["logon_group"].get<std::string>()).IsErr()) return false;
+    } else if (!connection.contains("host") || connection["host"].get_ref<const std::string&>().empty()) return false;
     const auto auth = ParseAuthenticationMode(connection["auth"].get_ref<const std::string&>());
     if (auth.IsErr()) return false;
     if (connection.contains("password_env") && auth.Value() != AuthenticationMode::Basic) return false;

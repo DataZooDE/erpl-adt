@@ -55,8 +55,16 @@ int Effective(const CommandArgs& args) {
     put("snc_name", connection.snc_name);
     put("sysnr", connection.sysnr);
     put("snc_qop", connection.snc_qop);
+    if (connection.message_server) {
+        const auto& route = *connection.message_server;
+        values.erase("host");
+        values["message_server_host"] = route.Host();
+        values["message_server_service"] = std::to_string(route.Port());
+        values["system_id"] = route.SystemId();
+        values["logon_group"] = route.LogonGroup();
+    }
     if (connection.auth == AuthenticationMode::Snc) {
-        values["sysnr"] = connection.sysnr.value_or("00");
+        if (!connection.message_server) values["sysnr"] = connection.sysnr.value_or("00");
         values["snc_qop"] = connection.snc_qop.value_or("9");
     }
     const auto& password_source = settings.sources.at("password");

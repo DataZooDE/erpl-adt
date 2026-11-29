@@ -119,12 +119,19 @@ Result<Json, std::string> Connection(const LandscapeDestination& destination,
     const auto built = BuildLandscapeConnection(destination, options);
     if (built.IsErr()) return Config::Err(built.Error());
     const auto& profile = built.Value();
-    Json connection = {{"host", profile.host}, {"client", profile.client->Value()},
+    Json connection = {{"client", profile.client->Value()},
                        {"auth", AuthenticationModeName(*profile.auth)}};
+    if (profile.message_server) {
+        const auto& route = *profile.message_server;
+        connection["message_server_host"] = route.Host();
+        connection["message_server_service"] = std::to_string(route.Port());
+        connection["system_id"] = route.SystemId();
+        connection["logon_group"] = route.LogonGroup();
+    } else connection["host"] = profile.host;
     if (!profile.user.empty()) connection["user"] = profile.user;
     if (profile.language) connection["language"] = profile.language->Value();
     if (*profile.auth == AuthenticationMode::Snc) {
-        connection["sysnr"] = *profile.sysnr;
+        if (profile.sysnr) connection["sysnr"] = *profile.sysnr;
         connection["snc_library"] = *profile.snc_library;
         connection["snc_partner"] = *profile.snc_partner;
         connection["snc_qop"] = *profile.snc_qop;

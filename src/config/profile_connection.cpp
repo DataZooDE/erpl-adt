@@ -7,18 +7,28 @@ Result<nlohmann::ordered_json, std::string> ExportProfileConnection(const Connec
     using Export = Result<nlohmann::ordered_json, std::string>;
     if (!connection.password.empty())
         return Export::Err("A plaintext password requires explicit credential migration before profile storage.");
-    if (connection.host.empty()) return Export::Err("A profile requires an explicit SAP host.");
+    if (connection.host.empty() && !connection.message_server) return Export::Err("A profile requires an explicit SAP host or message-server route.");
     for (const auto* path : {&connection.client_certificate, &connection.client_key,
                             &connection.ca_certificate, &connection.snc_library}) {
         if (*path && (ValidateUtf8Text(**path, false) || !std::filesystem::u8path(**path).is_absolute()))
             return Export::Err("Use absolute UTF-8 certificate, key, CA and SNC library paths; named profiles work across directories.");
     }
     const auto auth = connection.auth.value_or(AuthenticationMode::Basic);
+    if (connection.message_server && (auth != AuthenticationMode::Snc || !connection.host.empty() || connection.sysnr))
+        return Export::Err("A message-server profile requires SNC and cannot contain a direct host or system number.");
     if (auth != AuthenticationMode::Basic && connection.password_env)
         return Export::Err("SSO profiles cannot contain Basic password references.");
     nlohmann::ordered_json result = {
         {"host", connection.host}, {"port", connection.port}, {"https", connection.use_https},
         {"auth", std::string(AuthenticationModeName(auth))}};
+    if (connection.message_server) {
+        const auto& route = *connection.message_server;
+        result.erase("host");
+        result["message_server_host"] = route.Host();
+        result["message_server_service"] = std::to_string(route.Port());
+        result["system_id"] = route.SystemId();
+        result["logon_group"] = route.LogonGroup();
+    }
     if (connection.client) result["client"] = connection.client->Value();
     if (!connection.user.empty()) result["user"] = connection.user;
     if (connection.language) result["language"] = connection.language->Value();
