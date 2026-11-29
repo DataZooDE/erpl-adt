@@ -18,6 +18,11 @@ Every command accepts `--json` for machine-readable output.
 
 Having trouble connecting? Run `erpl-adt doctor --config sap.yaml` and follow the
 [connection diagnostic guide](docs/doctor.md).
+If discovery succeeds but a workflow fails, use
+`erpl-adt doctor --capabilities --config sap.yaml --json`
+to check search, BW discovery and the optional abapGit
+ADT backend. The report separates advertised services from successful reads;
+it does not infer write permission.
 
 Already have a SAP GUI connection? Use `erpl-adt landscape list` and
 `landscape import` to create a profile from local landscape XML. See the
