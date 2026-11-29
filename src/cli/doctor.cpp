@@ -132,7 +132,7 @@ int Doctor(const CommandArgs& args) {
         if (value) return PrintDoctorTracingFailure(json);
     }
     const std::set<std::string> allowed = {
-        "config", "json", "host", "port", "user", "password", "password-env",
+        "config", "profile", "json", "host", "port", "user", "password", "password-env",
         "client", "language", "timeout", "https", "insecure", "auth",
         "client-certificate", "client-key", "ca-certificate",
         "client-certificate-thumbprint", "snc-library", "snc-partner",
@@ -240,6 +240,7 @@ void RegisterDoctorCommand(CommandRouter& router) {
     help.long_description = "Read-only connection diagnosis. Uses CLI connection settings, requests ADT discovery, and reports evidence without saving credentials or modifying SAP objects.";
     help.flags = {
         {"config", "<file>", "YAML connection profile (replaces saved credentials)"},
+        {"profile", "<name>", "Named SAP destination"},
         {"host", "<hostname>", "SAP application server"},
         {"port", "<port>", "HTTP/HTTPS port"},
         {"client", "<number>", "SAP client"},

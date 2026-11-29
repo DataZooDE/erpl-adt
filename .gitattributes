@@ -4,3 +4,7 @@
 src/abap/** -text
 test/testdata/abapgit/** -text
 test/integration_py/fixtures/abapgit/** -text
+
+# Preserve upstream licence text and unified-diff context lines verbatim.
+DBUS-LICENSE -whitespace
+vcpkg-overlays/dbus/*.patch -whitespace

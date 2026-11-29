@@ -1,5 +1,6 @@
 #include <erpl_adt/config/session_factory.hpp>
 #include <erpl_adt/config/config_loader.hpp>
+#include <erpl_adt/config/profile_resolver.hpp>
 #include <erpl_adt/core/connection_env.hpp>
 #include <erpl_adt/adt/rfc_tunnel_session.hpp>
 
@@ -18,6 +19,13 @@ Error Invalid(const std::string& message) {
     error.category = ErrorCategory::Validation;
     error.message = message;
     return error;
+}
+std::optional<std::string> EnvironmentSettingName(const std::string& setting) {
+    for (const auto& name : ConnectionEnvNames(setting)) {
+        const auto* value = std::getenv(name.c_str());
+        if (value && *value) return name;
+    }
+    return std::nullopt;
 }
 Result<int, Error> Integer(const std::string& value, int maximum, const std::string& name) {
     int parsed = 0;
@@ -171,12 +179,29 @@ private:
 
 Result<SessionConfiguration, Error> ResolveSessionConfiguration(
     const std::map<std::string, std::string>& flags, const std::string& credentials_path,
-    std::chrono::seconds default_read_timeout) {
+    std::chrono::seconds default_read_timeout, CredentialResolution credentials) {
+    const auto password_reference = flags.find("password-env");
+    if (password_reference != flags.end() && password_reference->second.empty())
+        return Result<SessionConfiguration, Error>::Err(Invalid("--password-env requires a non-empty environment variable name."));
     nlohmann::json saved = nlohmann::json::object();
     const auto config_file = flags.find("config");
     const bool explicit_config = config_file != flags.end();
+    const auto profile_flag = flags.find("profile");
+    const auto profile = ResolveStoredProfile(profile_flag == flags.end() ? std::nullopt :
+        std::optional<std::string>(profile_flag->second), explicit_config,
+        [](const char* name) -> std::optional<std::string> {
+            const auto* value = std::getenv(name);
+            return value ? std::optional<std::string>(value) : std::nullopt;
+        });
+    if (profile.IsErr()) return Result<SessionConfiguration, Error>::Err(Invalid(profile.Error()));
+    const bool named_profile = profile.Value().has_value();
+    if (named_profile) {
+        saved = profile.Value()->record["connection"];
+        saved["use_https"] = saved["https"];
+        saved.erase("https");
+    }
     std::ifstream file;
-    if (!explicit_config) file.open(credentials_path);
+    if (!explicit_config && !named_profile) file.open(credentials_path);
     if (file.is_open()) {
         try { saved = nlohmann::json::parse(file); }
         catch (const nlohmann::json::exception&) {
@@ -207,21 +232,32 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
             return Result<SessionConfiguration, Error>::Err(Invalid("Invalid connection configuration: " + std::string(error.what())));
         }
     }
+    SessionConfiguration result;
+    if (named_profile) result.selected_profile = profile.Value()->selection;
+    const auto saved_source = named_profile ? "profile:" + profile.Value()->selection.name.Value()
+                                           : std::string(explicit_config ? "config" : "legacy");
     auto resolve = [&](const std::string& flag, const std::string& environment,
                        const std::string& key, const std::string& fallback = "") -> std::string {
         const auto found = flags.find(flag);
-        if (found != flags.end()) return found->second;
+        if (found != flags.end()) {
+            result.sources[key] = "flag:" + flag;
+            return found->second;
+        }
         if (!environment.empty()) {
-            auto value = ConnectionEnvValue(environment);
-            if (value) return *value;
+            if (const auto name = EnvironmentSettingName(environment)) {
+                result.sources[key] = "environment:" + *name;
+                return std::getenv(name->c_str());
+            }
         }
         const auto found_saved = saved.find(key);
+        result.sources[key] = "default";
         if (found_saved == saved.end() || found_saved->is_null()) return fallback;
+        result.sources[key] = saved_source;
         if (found_saved->is_string()) return found_saved->get<std::string>();
         if (found_saved->is_number_integer() || found_saved->is_boolean()) return found_saved->dump();
+        result.sources[key] = "default";
         return fallback;
     };
-    SessionConfiguration result;
     auto& connection = result.connection;
     const auto mode = ParseAuthenticationMode(resolve("auth", "AUTH", "auth", "basic"));
     if (mode.IsErr()) return Result<SessionConfiguration, Error>::Err(mode.Error());
@@ -243,7 +279,7 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
         }
         // A project-local profile is not authorization to execute a native
         // library. Only an explicit flag, environment or selected config is.
-        saved.erase("snc_library");
+        if (!named_profile) saved.erase("snc_library");
     }
     if (mode.Value() == AuthenticationMode::Snc && flags.count("session-file")) {
         return Result<SessionConfiguration, Error>::Err(Invalid("RFC/SNC does not support --session-file; keep lock/write/unlock in one MCP process"));
@@ -301,25 +337,59 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
     const auto insecure = boolean("insecure", "", "insecure");
     if (insecure.IsErr()) return Result<SessionConfiguration, Error>::Err(insecure.Error());
     result.options.disable_tls_verify = insecure.Value();
+    const auto ca = resolve("ca-certificate", "CA_CERTIFICATE", "ca_certificate");
+    if (!ca.empty()) connection.ca_certificate = ca;
+    if (named_profile && basic) {
+        const auto& bound = profile.Value()->record["connection"];
+        const bool same_identity = connection.host == bound["host"].get<std::string>() &&
+            connection.port == bound["port"].get<uint16_t>() &&
+            connection.use_https == bound["https"].get<bool>() &&
+            connection.user == bound.value("user", std::string("DEVELOPER")) &&
+            connection.client->Value() == bound.value("client", std::string("001")) &&
+            bound["auth"] == "basic" && !result.options.disable_tls_verify &&
+            ca == bound.value("ca_certificate", std::string());
+        if (!same_identity && bound.contains("password_env")) {
+            const bool explicit_credential = flags.count("password") || flags.count("password-env") ||
+                                             EnvironmentSettingName("PASSWORD").has_value();
+            result.credential_reuse_allowed = explicit_credential;
+            if (!explicit_credential && credentials == CredentialResolution::Resolve)
+                return Result<SessionConfiguration, Error>::Err(Invalid(
+                "Named profile credentials cannot be reused after changing the destination or identity; supply an explicit matching credential source."));
+            saved.erase("password_env");
+        }
+    }
     if (basic) {
         const auto password_flag = flags.find("password");
-        if (password_flag != flags.end()) connection.password = password_flag->second;
-        if (connection.password.empty()) {
+        const auto environment_password = EnvironmentSettingName("PASSWORD");
+        result.sources["password"] = "unset";
+        if (password_flag != flags.end()) {
+            result.sources["password"] = "flag:password";
+            if (credentials == CredentialResolution::Resolve) connection.password = password_flag->second;
+        } else if (environment_password && !flags.count("password-env")) {
+            result.sources["password"] = "environment:" + *environment_password;
+            if (credentials == CredentialResolution::Resolve) connection.password = std::getenv(environment_password->c_str());
+        } else {
             const auto variable = resolve("password-env", "", "password_env");
             if (!variable.empty()) {
-                const auto* value = std::getenv(variable.c_str());
-                if (!value) return Result<SessionConfiguration, Error>::Err(Invalid("Password environment variable is not set: " + variable));
-                connection.password = value;
+                connection.password_env = variable;
+                result.sources["password"] = flags.count("password-env") ? "flag:password-env" : saved_source + ":password_env";
+                if (credentials == CredentialResolution::Resolve) {
+                    const auto* value = std::getenv(variable.c_str());
+                    if (!value) return Result<SessionConfiguration, Error>::Err(Invalid("Password environment variable is not set: " + variable));
+                    connection.password = value;
+                }
+            } else if (saved.contains("password") && saved["password"].is_string() && !saved["password"].get_ref<const std::string&>().empty()) {
+                result.sources["password"] = saved_source;
+                if (credentials == CredentialResolution::Resolve) connection.password = saved["password"].get<std::string>();
             }
         }
-        if (connection.password.empty()) connection.password = resolve("password", "PASSWORD", "password");
-    }
+        if (!result.credential_reuse_allowed)
+            result.sources["password"] = "blocked:" + saved_source + ":password_env";
+    } else result.sources["password"] = "not_applicable";
     auto certificate = resolve("client-certificate", "CLIENT_CERTIFICATE", "client_certificate");
     auto key = resolve("client-key", "CLIENT_KEY", "client_key");
-    auto ca = resolve("ca-certificate", "CA_CERTIFICATE", "ca_certificate");
     if (!certificate.empty()) connection.client_certificate = std::move(certificate);
     if (!key.empty()) connection.client_key = std::move(key);
-    if (!ca.empty()) connection.ca_certificate = std::move(ca);
     const auto client_certificate_thumbprint = resolve("client-certificate-thumbprint", "CLIENT_CERTIFICATE_THUMBPRINT", "client_certificate_thumbprint");
     if (!client_certificate_thumbprint.empty()) connection.client_certificate_thumbprint = NormalizeCertificateThumbprint(client_certificate_thumbprint);
     const auto snc_library = resolve("snc-library", "SNC_LIBRARY", "snc_library");

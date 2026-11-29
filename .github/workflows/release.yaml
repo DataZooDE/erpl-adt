@@ -133,7 +133,7 @@ jobs:
           path: |
             ~/.cache/vcpkg
             ~/AppData/Local/vcpkg/archives
-          key: vcpkg-${{ matrix.name }}-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-${{ matrix.name }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-overlays/**') }}
           restore-keys: |
             vcpkg-${{ matrix.name }}-
 
@@ -198,6 +198,23 @@ jobs:
           ERPL_ADT_BINARY: ${{ github.workspace }}/build/${{ matrix.binary }}
         run: uv run --project test/integration_py pytest -q test/integration_py/test_54_tracing_usage.py -k "not live"
 
+      - name: Named profile process acceptance
+        shell: bash
+        run: uv run --project test/integration_py pytest -q test/integration_py/test_59_profiles.py -k "not live"
+
+      - name: Install isolated Secret Service test dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y gnome-keyring libglib2.0-bin
+
+      - name: Native Linux credential-store acceptance
+        if: runner.os == 'Linux'
+        run: uv run --no-project python scripts/ci/native_credential_smoke.py --peer build/test/erpl_adt_native_credential_peer
+
+      - name: Native Windows and macOS credential-store acceptance
+        if: runner.os != 'Linux'
+        shell: bash
+        run: uv run --no-project python scripts/ci/native_credential_platform_smoke.py --peer build/test/erpl_adt_native_credential_peer${{ runner.os == 'Windows' && '.exe' || '' }}
+
       - name: Audit version, linkage, and RFC dispatch (Unix)
         if: runner.os != 'Windows'
         run: uv run --no-project scripts/ci/release_binary_check.py --binary "build/${{ matrix.binary }}" --expected-version "$RELEASE_VERSION" --expected-arch "$RELEASE_ARCH"
@@ -217,6 +234,10 @@ jobs:
           cp "build/${{ matrix.binary }}" "staging/${{ matrix.binary }}"
           cp LICENSE staging/LICENSE
           cp REPROC-LICENSE staging/REPROC-LICENSE
+          if [[ "${{ runner.os }}" == "Linux" ]]; then
+            cp DBUS-LICENSE staging/DBUS-LICENSE
+            test -s staging/DBUS-LICENSE
+          fi
           cp private-erpl-proto/LICENSE staging/ERPL-PROTO-LICENSE
           cp private-erpl-proto/NOTICE staging/ERPL-PROTO-NOTICE
           test -s staging/LICENSE
