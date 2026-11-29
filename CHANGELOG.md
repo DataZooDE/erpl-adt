@@ -10,6 +10,8 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
   length differs from the original test server and validates adjacent frame
   boundaries. SNC wire traces report framing metadata without misleading
   RFC_PRO truncation errors (DataZooDE/erpl-proto#111).
+- **[fix]** Distinguish recognized gateway diagnostics and empty SNC setup replies
+  from framing errors, retaining handshake round and APPC-function context.
 
 ## v2026.11.25
 
