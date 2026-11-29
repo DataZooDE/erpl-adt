@@ -403,3 +403,19 @@ def test_verifier_rejects_profile_paths_dependent_on_working_directory(setup_con
     assert 'absolute' in result.stderr
     assert 'ca_certificate' in result.stderr
     assert not result.stdout.strip()
+
+
+def test_setup_generation_does_not_require_password_environment(setup_context, monkeypatch):
+    _, executable, profile, _ = setup_context
+    monkeypatch.delenv('ISSUE113_PASSWORD')
+    result = invoke(setup_context, '--client', 'claude-code', '--executable', executable, '--profile', profile)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)['mcpServers']['erpl-adt']['args'] == ['--config', str(profile), 'mcp']
+
+
+def test_setup_rejects_relative_top_level_log_file(setup_context):
+    _, executable, profile, _ = setup_context
+    profile.write_text(profile.read_text(encoding='utf-8') + 'log_file: ./trace.log\n', encoding='utf-8')
+    result = invoke(setup_context, '--client', 'claude-code', '--executable', executable, '--profile', profile)
+    assert result.returncode == 1
+    assert 'absolute log_file' in result.stderr

@@ -3,11 +3,13 @@
 #include <array>
 #include <algorithm>
 #include <limits>
-#include <thread>
-#include <system_error>
+
 #ifndef _WIN32
-#include <pthread.h>
-#include <signal.h>
+#include <cerrno>
+#include <fcntl.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #endif
 
 namespace erpl_adt {
@@ -15,25 +17,62 @@ namespace {
 using Json = nlohmann::json;
 using Failure = McpProbeFailure;
 #ifndef _WIN32
-// A short-lived writer thread keeps SIGPIPE blocked until it exits. Thread-
-// directed signals from EPIPE then die with the thread; no signal-consuming
-// wait or process-wide signal-handler change is needed.
-int WriteWithoutPipeSignal(reproc_t* process, const uint8_t* bytes, std::size_t size) {
-    int result = REPROC_EPIPE;
-    try {
-        std::thread writer([&] {
-            sigset_t blocked;
-            sigemptyset(&blocked);
-            sigaddset(&blocked, SIGPIPE);
-            if (pthread_sigmask(SIG_BLOCK, &blocked, nullptr) == 0)
-                result = reproc_write(process, bytes, size);
-        });
-        writer.join();
-    } catch (const std::system_error&) {
+// Socket writes can suppress SIGPIPE on both Linux and macOS without touching
+// process-wide handlers or relying on thread-directed signal semantics.
+class SocketInput {
+public:
+    SocketInput() = default;
+    SocketInput(const SocketInput&) = delete;
+    SocketInput& operator=(const SocketInput&) = delete;
+    ~SocketInput() { CloseReader(); CloseWriter(); }
+    bool Open() {
+        std::array<int, 2> sockets{};
+        if (socketpair(AF_UNIX, SOCK_STREAM, 0, sockets.data()) != 0) return false;
+        reader_ = sockets[0];
+        writer_ = sockets[1];
+        if (fcntl(*reader_, F_SETFD, FD_CLOEXEC) < 0 || fcntl(*writer_, F_SETFD, FD_CLOEXEC) < 0) return false;
+        const auto flags = fcntl(*writer_, F_GETFL, 0);
+        if (flags < 0 || fcntl(*writer_, F_SETFL, flags | O_NONBLOCK) < 0) return false;
+#ifdef __APPLE__
+        const int enabled = 1;
+        if (setsockopt(*writer_, SOL_SOCKET, SO_NOSIGPIPE, &enabled, sizeof(enabled)) != 0) return false;
+#endif
+        return true;
+    }
+    int Reader() const { return reader_.value(); }
+    void CloseReader() { if (reader_) { close(*reader_); reader_.reset(); } }
+    void CloseWriter() { if (writer_) { close(*writer_); writer_.reset(); } }
+    int Write(const uint8_t* bytes, std::size_t size) const {
+        if (!writer_) return REPROC_EPIPE;
+#ifdef __APPLE__
+        constexpr int flags = 0;
+#else
+        constexpr int flags = MSG_NOSIGNAL;
+#endif
+        const auto sent = send(*writer_, bytes, std::min(size, static_cast<std::size_t>(std::numeric_limits<int>::max())), flags);
+        if (sent >= 0) return static_cast<int>(sent);
+        if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) return REPROC_EWOULDBLOCK;
         return REPROC_EPIPE;
     }
-    return result;
-}
+    std::optional<Failure> Wait(ProbeDeadline deadline) const {
+        if (!writer_) return Failure::Closed;
+        for (;;) {
+            const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
+            if (left <= 0) return Failure::Timeout;
+            pollfd descriptor{};
+            descriptor.fd = *writer_;
+            descriptor.events = POLLOUT;
+            const auto ready = poll(&descriptor, 1, static_cast<int>(std::min<int64_t>(left, std::numeric_limits<int>::max())));
+            if (ready < 0 && errno == EINTR) continue;
+            if (ready == 0) return Failure::Timeout;
+            if (ready < 0 || (descriptor.revents & (POLLERR | POLLHUP | POLLNVAL))) return Failure::Closed;
+            return std::nullopt;
+        }
+    }
+private:
+    std::optional<int> reader_;
+    std::optional<int> writer_;
+};
 #endif
 class ProcessChannel final : public IMcpProbeChannel {
 public:
@@ -41,6 +80,11 @@ public:
         if (!process_) return false;
         reproc_options options{};
         options.nonblocking = true;
+#ifndef _WIN32
+        if (!input_.Open()) return false;
+        options.redirect.in.type = REPROC_REDIRECT_HANDLE;
+        options.redirect.in.handle = input_.Reader();
+#endif
         options.redirect.err.type = REPROC_REDIRECT_DISCARD;
         options.stop.first = {REPROC_STOP_WAIT, 100};
         options.stop.second = {REPROC_STOP_TERMINATE, 100};
@@ -49,9 +93,19 @@ public:
         std::vector<const char*> argv;
         for (const auto& argument : arguments) argv.push_back(argument.c_str());
         argv.push_back(nullptr);
-        return reproc_start(process_.get(), argv.data(), options) >= 0;
+        const bool started = reproc_start(process_.get(), argv.data(), options) >= 0;
+#ifndef _WIN32
+        input_.CloseReader();
+#endif
+        return started;
     }
-    ~ProcessChannel() override { if (process_) static_cast<void>(reproc_close(process_.get(), REPROC_STREAM_IN)); }
+    ~ProcessChannel() override {
+#ifndef _WIN32
+        input_.CloseWriter();
+#else
+        if (process_) static_cast<void>(reproc_close(process_.get(), REPROC_STREAM_IN));
+#endif
+    }
     Result<void, Failure> Notify(const Json& message, ProbeDeadline deadline) override {
         using Sent = Result<void, Failure>;
         const auto text = message.dump() + "\n";
@@ -60,14 +114,18 @@ public:
         while (offset < bytes.size()) {
             if (std::chrono::steady_clock::now() >= deadline) return Sent::Err(Failure::Timeout);
 #ifndef _WIN32
-            const auto written = WriteWithoutPipeSignal(process_.get(), bytes.data() + offset, bytes.size() - offset);
+            const auto written = input_.Write(bytes.data() + offset, bytes.size() - offset);
 #else
             const auto written = reproc_write(process_.get(), bytes.data() + offset, bytes.size() - offset);
 #endif
             if (written > 0) offset += static_cast<std::size_t>(written);
             if (written < 0 && written != REPROC_EWOULDBLOCK) return Sent::Err(Failure::Closed);
             if (offset < bytes.size()) {
+#ifndef _WIN32
+                if (const auto error = input_.Wait(deadline)) return Sent::Err(*error);
+#else
                 if (const auto error = Wait(REPROC_EVENT_IN, deadline)) return Sent::Err(*error);
+#endif
             }
         }
         return Sent::Ok();
@@ -115,6 +173,9 @@ private:
         return std::nullopt;
     }
     std::unique_ptr<reproc_t, decltype(&reproc_destroy)> process_{reproc_new(), reproc_destroy};
+#ifndef _WIN32
+    SocketInput input_;
+#endif
     std::string pending_;
 };
 }
