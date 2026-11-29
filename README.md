@@ -19,6 +19,11 @@ Every command accepts `--json` for machine-readable output.
 Having trouble connecting? Run `erpl-adt doctor --config sap.yaml` and follow the
 [connection diagnostic guide](docs/doctor.md).
 
+Already have a SAP GUI connection? Use `erpl-adt landscape list` and
+`landscape import` to create a profile from local landscape XML. See the
+[SAP GUI connection import guide](docs/landscape.md) for SNC, HTTP and shared
+landscape examples. Direct Eclipse project import is not supported.
+
 ## In action
 
 Find ABAP objects by name pattern:
