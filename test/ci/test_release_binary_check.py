@@ -47,6 +47,7 @@ class DependencyTests(unittest.TestCase):
                 audit.check_dependencies("darwin", "app:\n\t" + library)
 
     def test_windows_casefold_and_system_api_sets(self):
+        self.assertEqual(audit.check_dependencies("win32", "DLL Name: RstrtMgr.DLL", "objdump"), ["RstrtMgr.DLL"])
         output = "Image has the following dependencies:\n\n    KERNEL32.dll\n    api-ms-win-core-file-l1-1-0.dll\n    ADVAPI32.DLL\n\n  Summary\n        1000 .text\n"
         self.assertEqual(len(audit.check_dependencies("win32", output, "dumpbin")), 3)
         self.assertEqual(audit.check_dependencies("win32", "DLL Name: USER32.dll\nDLL Name: WS2_32.dll", "objdump"), ["USER32.dll", "WS2_32.dll"])

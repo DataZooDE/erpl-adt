@@ -24,7 +24,7 @@ WINDOWS_SYSTEM = set("kernel32 kernelbase advapi32 bcrypt bcryptprimitives crypt
                      "userenv shell32 shlwapi ole32 oleaut32 rpcrt4 version winhttp wininet "
                      "normaliz ntdll gdi32 gdi32full comdlg32 comctl32 setupapi cfgmgr32 "
                      "netapi32 wldap32 psapi winmm imm32 usp10 uxtheme dwmapi powrprof "
-                     "msvcrt ucrtbase synchronization runtimeobject".split())
+                     "msvcrt ucrtbase synchronization runtimeobject rstrtmgr".split())
 
 
 def check_architecture(binary, expected):
