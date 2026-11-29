@@ -1,6 +1,7 @@
 """Credential fixtures must clean up even when their acceptance assertion fails."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -120,14 +121,15 @@ class NativeFixtureCleanupTests(unittest.TestCase):
                             'sources': {'password': 'profile:LIVE:native'}})
                     elif 'migrate' in command:
                         legacy = root / '.adt.creds'
-                        self.assertEqual(legacy.stat().st_mode & 0o777, 0o600)
+                        if os.name != 'nt':
+                            self.assertEqual(legacy.stat().st_mode & 0o777, 0o600)
                         (root / 'live-native-profiles.json').write_text(json.dumps({
                             'profiles': {'LIVE': {'id': IDENTIFIER}}}))
                         legacy.write_text(json.dumps({'schema_version': 1,
                             'profile_reference': {'name': 'LIVE', 'id': IDENTIFIER}}))
                         if fault in ('plaintext', 'escaped'):
                             spill = password if fault == 'plaintext' else json.dumps(password)
-                            (root / '.profiles-leftover.tmp').write_text(spill)
+                            (root / '.profiles-leftover.tmp').write_text(spill, encoding='utf-8')
                     elif 'doctor' in command:
                         self.assertNotIn('TEST_PASSWORD', kwargs['env'])
                         self.assertNotIn('--profile', command)
