@@ -5,6 +5,12 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 ## Unreleased
 
+- **[fix]** Update the RFC/SNC transport to calculate handshake header lengths from
+  the exported partner name. This fixes malformed handshakes for names whose
+  length differs from the original test server and validates adjacent frame
+  boundaries. SNC wire traces report framing metadata without misleading
+  RFC_PRO truncation errors (DataZooDE/erpl-proto#111).
+
 ## v2026.11.25
 
 - **[feature]** Publish and unpublish OData service bindings (#104): `service publish <binding> [--service-version
