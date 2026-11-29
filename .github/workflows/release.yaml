@@ -216,9 +216,11 @@ jobs:
           mkdir staging
           cp "build/${{ matrix.binary }}" "staging/${{ matrix.binary }}"
           cp LICENSE staging/LICENSE
+          cp REPROC-LICENSE staging/REPROC-LICENSE
           cp private-erpl-proto/LICENSE staging/ERPL-PROTO-LICENSE
           cp private-erpl-proto/NOTICE staging/ERPL-PROTO-NOTICE
           test -s staging/LICENSE
+          test -s staging/REPROC-LICENSE
           test -s staging/ERPL-PROTO-LICENSE
           test -s staging/ERPL-PROTO-NOTICE
 
@@ -255,6 +257,7 @@ jobs:
           path: |
             staging/${{ matrix.binary }}
             staging/LICENSE
+            staging/REPROC-LICENSE
             staging/ERPL-PROTO-LICENSE
             staging/ERPL-PROTO-NOTICE
 

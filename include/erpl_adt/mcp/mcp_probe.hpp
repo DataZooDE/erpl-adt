@@ -15,6 +15,9 @@ enum class McpProbeStage { Initialize, Discovery, ObjectRead };
 
 // Implementations apply the same absolute deadline to all pipe operations.
 // They own and reap the child process, including on early protocol failures.
+// Discard stderr (it can contain secrets), bound reply sizes and notification
+// counts, and keep stdout reserved for newline-delimited JSON-RPC messages.
+// The child inherits the verifier's environment, not a GUI client's environment.
 class IMcpProbeChannel {
 public:
     virtual ~IMcpProbeChannel() = default;

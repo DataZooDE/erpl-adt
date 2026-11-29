@@ -77,3 +77,38 @@ They also cover preview, merge, explicit replacement, malformed input and profil
 path validation. This is protocol-level evidence, not evidence that the Claude
 Desktop GUI has been tested. Actual client and live SAP acceptance are separate
 checks.
+
+Linux acceptance also exercised the generated configuration in the actual Claude
+Code client: `adt_discover` succeeded and `adt_read_object` returned
+`CL_ABAP_RANDOM` over SNC against A4H. Claude Code may store large discovery
+responses in a local tool-result file rather than display them inline. That is
+client output handling, not a failed MCP connection. This does not establish
+Claude Desktop GUI acceptance or native Windows SAP authentication.
+
+## Verify the MCP launch
+
+```sh
+erpl-adt setup verify-mcp --executable /absolute/path/erpl-adt \
+  --profile /absolute/path/sap.yaml --timeout 30 --json
+```
+
+The verifier starts that executable directly with the selected profile, negotiates
+MCP, calls `adt_discover`, and reads `CL_ABAP_RANDOM` through `adt_read_object`.
+Use `--object /sap/bc/adt/...` to select another readable object. It stops at the
+first failed stage and returns a nonzero exit code. Without `--json`, it prints
+human-readable stage results. Initialization alone is never reported as complete
+SAP acceptance: discovery must contain services and the read must contain object
+metadata.
+
+`--timeout` is one deadline for the protocol exchange (1–300 seconds, default
+30). Cleanup closes the child's input and allows a short grace period before
+terminating and reaping an unresponsive child (up to 1.2 seconds beyond the
+protocol deadline). Replies are limited to 4 MiB and
+notifications are bounded. The report omits raw server output and stderr so that
+credentials and backend payloads do not appear in diagnostics.
+
+This command inherits the environment of the terminal running it. It cannot
+prove that a separately launched GUI client has the same environment or account.
+After a successful probe, confirm discovery and an object read in the actual
+client as well. The process helper is linked statically; no Python interpreter or
+shell is needed to run verification.

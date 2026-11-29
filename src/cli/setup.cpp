@@ -2,9 +2,11 @@
 #include <erpl_adt/cli/command_router.hpp>
 #include <erpl_adt/config/mcp_client_config.hpp>
 #include <erpl_adt/config/config_loader.hpp>
+#include <erpl_adt/mcp/mcp_probe_process.hpp>
 #include <erpl_adt/core/text_validation.hpp>
 
 #include <chrono>
+#include <charconv>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -109,6 +111,80 @@ std::optional<std::string> WriteConfig(const fs::path& path, const std::string& 
 #endif
     return std::nullopt;
 }
+std::optional<std::string> ValidateProfilePaths(const fs::path& profile) {
+    const auto config = LoadFromYaml(profile.u8string());
+    if (config.IsErr()) return "Cannot parse the connection profile; check its YAML and connection settings.";
+    const auto& connection = config.Value().connection;
+    const std::pair<const char*, const std::optional<std::string>*> paths[] = {
+        {"client_certificate", &connection.client_certificate},
+        {"client_key", &connection.client_key},
+        {"ca_certificate", &connection.ca_certificate},
+        {"snc_library", &connection.snc_library},
+        {"log_file", &config.Value().log_file}};
+    for (const auto& path : paths) {
+        if (*path.second && !fs::u8path(**path.second).is_absolute()) {
+            return std::string("Use an absolute ") + path.first +
+                           " path in the profile; MCP clients may start from another directory.";
+        }
+    }
+    return std::nullopt;
+}
+int VerifyMcpCommand(const CommandArgs& args) {
+    if (!args.positional.empty()) return Failure("Use setup verify-mcp with named options.");
+    for (const auto& flag : args.flags) {
+        if (const auto error = ValidateUtf8Text(flag.second, false)) return Failure(*error);
+    }
+    const auto executable = ExistingFile(Flag(args, "executable"), "executable", true);
+    if (executable.IsErr()) return Failure(executable.Error());
+    const auto profile = ExistingFile(Flag(args, "profile"), "profile");
+    if (profile.IsErr()) return Failure(profile.Error());
+    if (const auto error = ValidateProfilePaths(profile.Value())) return Failure(*error);
+    int seconds = 30;
+    if (args.flags.count("timeout")) {
+        const auto value = Flag(args, "timeout");
+        const auto parsed = std::from_chars(value.data(), value.data() + value.size(), seconds);
+        if (parsed.ec != std::errc() || parsed.ptr != value.data() + value.size() || seconds < 1 || seconds > 300)
+            return Failure("Use --timeout with a whole number from 1 to 300 seconds.");
+    }
+    const auto uri = ObjectUri::Create(Flag(args, "object").empty()
+        ? "/sap/bc/adt/oo/classes/cl_abap_random" : Flag(args, "object"));
+    if (uri.IsErr()) return Failure("Supply a valid --object URI for a readable SAP object.");
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
+    auto child = StartMcpProbe(executable.Value(), profile.Value(), deadline);
+    McpProbeReport report;
+    if (child.IsErr()) {
+        McpProbeCheck check;
+        check.failure = child.Error();
+        check.message = "Cannot start MCP server; check the executable and its dependencies.";
+        report.checks.push_back(std::move(check));
+    } else {
+        report = VerifyMcp(*child.Value(), uri.Value(), deadline);
+    }
+    Json checks = Json::array();
+    for (const auto& check : report.checks) {
+        const char* stage = check.stage == McpProbeStage::Initialize ? "initialize"
+            : check.stage == McpProbeStage::Discovery ? "discovery" : "object_read";
+        Json failure = nullptr;
+        if (check.failure) {
+            switch (*check.failure) {
+                case McpProbeFailure::Timeout: failure = "timeout"; break;
+                case McpProbeFailure::Closed: failure = "closed"; break;
+                case McpProbeFailure::Protocol: failure = "protocol"; break;
+                case McpProbeFailure::Sap: failure = "sap"; break;
+            }
+        }
+        checks.push_back({{"stage", stage}, {"passed", check.passed}, {"failure", failure}, {"message", check.message}});
+    }
+    if (Flag(args, "json") == "true") {
+        std::cout << Json{{"schema_version", 1}, {"success", report.Success()}, {"checks", checks}}.dump(2) << '\n';
+    } else {
+        for (const auto& check : checks)
+            std::cout << (check["passed"] == true ? "PASS " : "FAIL ") << check["stage"].get<std::string>()
+                      << ": " << check["message"].get<std::string>() << '\n';
+    }
+    std::cout.flush();
+    return report.Success() && std::cout ? 0 : 1;
+}
 int SetupMcp(const CommandArgs& args) {
     if (!args.positional.empty()) return Failure("Use setup mcp with named options.");
     for (const auto& flag : args.flags) {
@@ -128,21 +204,7 @@ int SetupMcp(const CommandArgs& args) {
     if (executable.IsErr()) return Failure(executable.Error());
     const auto profile = ExistingFile(Flag(args, "profile"), "profile");
     if (profile.IsErr()) return Failure(profile.Error());
-    const auto config = LoadFromYaml(profile.Value().u8string());
-    if (config.IsErr()) return Failure("Cannot parse the connection profile; check its YAML and connection settings.");
-    const auto& connection = config.Value().connection;
-    const std::pair<const char*, const std::optional<std::string>*> paths[] = {
-        {"client_certificate", &connection.client_certificate},
-        {"client_key", &connection.client_key},
-        {"ca_certificate", &connection.ca_certificate},
-        {"snc_library", &connection.snc_library},
-        {"log_file", &config.Value().log_file}};
-    for (const auto& path : paths) {
-        if (*path.second && !fs::u8path(**path.second).is_absolute()) {
-            return Failure(std::string("Use an absolute ") + path.first +
-                           " path in the profile; MCP clients may start from another directory.");
-        }
-    }
+    if (const auto error = ValidateProfilePaths(profile.Value())) return Failure(*error);
     std::optional<fs::path> output;
     bool existed = false;
     Json existing = Json::object();
@@ -193,6 +255,15 @@ void RegisterSetupCommands(CommandRouter& router) {
                   {"write", "", "Atomically write the merged configuration"},
                   {"replace-server", "", "Explicitly replace a conflicting server entry"}};
     router.Register("setup", "mcp", "Generate MCP client configuration", SetupMcp, help);
+    CommandHelp verify;
+    verify.usage = "erpl-adt setup verify-mcp --executable <file> --profile <yaml> [options]";
+    verify.long_description = "Launch a child MCP server, initialize it, then discover SAP and read an object.";
+    verify.flags = {{"executable", "<file>", "Installed erpl-adt executable", true},
+                    {"profile", "<yaml>", "SAP connection profile", true},
+                    {"timeout", "<seconds>", "Protocol deadline; cleanup allows up to 1.2s more (default 30, maximum 300)"},
+                    {"object", "<uri>", "Readable object URI (default CL_ABAP_RANDOM)"},
+                    {"json", "", "Print a structured verification report"}};
+    router.Register("setup", "verify-mcp", "Verify MCP startup and SAP access", VerifyMcpCommand, verify);
     router.SetGroupDescription("setup", "Configure and verify client integration");
 }
 } // namespace erpl_adt

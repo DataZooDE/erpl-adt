@@ -197,7 +197,7 @@ def test_generated_launch_discovers_and_reads_real_sap(setup_context):
     source = os.getenv('SAP_MCP_SETUP_TEST_CONFIG')
     if not source:
         pytest.skip('Set SAP_MCP_SETUP_TEST_CONFIG for real SAP acceptance')
-    _, executable, profile, unrelated = setup_context
+    binary, executable, profile, unrelated = setup_context
     profile.write_bytes(Path(source).read_bytes())
     before = profile.read_bytes()
     generated = invoke(setup_context, '--client', 'claude-code', '--executable', executable, '--profile', profile)
@@ -236,6 +236,14 @@ def test_generated_launch_discovers_and_reads_real_sap(setup_context):
         assert 'error' not in responses[response_id], responses[response_id]
         assert not responses[response_id]['result'].get('isError'), responses[response_id]
     assert 'CL_ABAP_RANDOM' in json.dumps(responses[3]).upper()
+    verified = subprocess.run([str(binary), 'setup', 'verify-mcp', '--executable', str(executable),
+                               '--profile', str(profile), '--timeout', '30', '--json'],
+                              cwd=unrelated, env=env, capture_output=True, text=True,
+                              encoding='utf-8', timeout=35)
+    assert verified.returncode == 0, verified.stdout + verified.stderr
+    report = json.loads(verified.stdout)
+    assert report['success'] is True
+    assert [check['stage'] for check in report['checks']] == ['initialize', 'discovery', 'object_read']
     assert profile.read_bytes() == before
     assert not (home / '.adt.creds').exists()
     assert not (unrelated / '.adt.creds').exists()
@@ -300,3 +308,98 @@ def test_repeated_setup_preserves_order_and_extra_fields(setup_context):
     before_repeat = output.read_bytes()
     assert invoke(setup_context, *flags).returncode == 0
     assert output.read_bytes() == before_repeat
+
+
+def test_verify_mcp_reports_initialized_but_unavailable_sap(setup_context):
+    binary, executable, profile, unrelated = setup_context
+    profile.write_text('connection:\n  host: 127.0.0.1\n  port: 1\n  client: "001"\n'
+                       '  auth: basic\n  user: DEVELOPER\n  password_env: ISSUE113_PASSWORD\n', encoding='utf-8')
+    result = subprocess.run([str(binary), 'setup', 'verify-mcp', '--executable', str(executable),
+                             '--profile', str(profile), '--timeout', '3', '--json'],
+                            cwd=unrelated, capture_output=True, text=True, encoding='utf-8', timeout=10)
+    assert result.returncode == 1
+    report = json.loads(result.stdout)
+    assert report['success'] is False
+    assert report['checks'][0]['stage'] == 'initialize'
+    assert report['checks'][0]['passed'] is True
+    assert report['checks'][1]['stage'] == 'discovery'
+    assert report['checks'][1]['passed'] is False
+    assert 'ISSUE113_SECRET_MUST_NOT_BE_EMBEDDED' not in result.stdout + result.stderr
+
+
+def test_replacing_http_server_discards_transport_credentials(setup_context):
+    _, executable, profile, unrelated = setup_context
+    output = unrelated / '.mcp.json'
+    output.write_text(json.dumps({'mcpServers': {'erpl-adt': {
+        'type': 'http', 'url': 'https://old.example/mcp',
+        'headers': {'Authorization': 'Bearer STALE_SECRET'}, 'env': {'KEEP': 'value'}}}}), encoding='utf-8')
+    result = invoke(setup_context, '--client', 'claude-code', '--executable', executable,
+                    '--profile', profile, '--output', output, '--write', '--replace-server')
+    assert result.returncode == 0, result.stderr
+    entry = json.loads(output.read_text(encoding='utf-8'))['mcpServers']['erpl-adt']
+    assert 'url' not in entry
+    assert 'headers' not in entry
+    assert entry['env'] == {'KEEP': 'value'}
+    assert 'STALE_SECRET' not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize('mode', ['closed', 'closed_stdin', 'malformed', 'stderr', 'oversized', 'silent'])
+def test_verifier_bounds_and_sanitizes_unresponsive_peers(setup_context, mode):
+    import time
+    binary, _, profile, unrelated = setup_context
+    peer = binary.parent / 'test' / ('erpl_adt_probe_peer.exe' if os.name == 'nt' else 'erpl_adt_probe_peer')
+    assert peer.is_file(), 'Build target erpl_adt_probe_peer for verifier acceptance'
+    profile.write_text('# ' + mode + '\nconnection:\n  host: localhost\n', encoding='utf-8')
+    start = time.monotonic()
+    result = subprocess.run([str(binary), 'setup', 'verify-mcp', '--executable', str(peer),
+                             '--profile', str(profile), '--timeout', '1', '--json'],
+                            cwd=unrelated, capture_output=True, text=True, encoding='utf-8', timeout=8)
+    assert time.monotonic() - start < 5
+    assert result.returncode == 1
+    report = json.loads(result.stdout)
+    assert report['success'] is False
+    assert report['checks'][0]['passed'] is False
+    assert 'PRIVATE_TOKEN' not in result.stdout + result.stderr
+    assert len(result.stdout + result.stderr) < 4096
+    if mode == 'silent':
+        assert 'timed out' in report['checks'][0]['message']
+        assert report['checks'][0]['failure'] == 'timeout'
+    elif mode in ('closed', 'closed_stdin'):
+        assert 'stopped' in report['checks'][0]['message']
+        assert report['checks'][0]['failure'] == 'closed'
+    else:
+        assert 'protocol response' in report['checks'][0]['message']
+    pid = int(Path(str(profile) + '.pid').read_text(encoding='utf-8'))
+    if os.name == 'nt':
+        import ctypes
+        from ctypes import wintypes
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel.OpenProcess.restype = wintypes.HANDLE
+        kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        handle = kernel.OpenProcess(0x1000, False, pid)
+        if handle:
+            try:
+                status = wintypes.DWORD()
+                assert kernel.GetExitCodeProcess(handle, ctypes.byref(status))
+                assert status.value != 259, 'Probe child is still running'
+            finally:
+                kernel.CloseHandle(handle)
+        else:
+            assert ctypes.get_last_error() == 87, 'Cannot establish child exit status'
+    else:
+        with pytest.raises(ProcessLookupError):
+            os.kill(pid, 0)
+
+
+def test_verifier_rejects_profile_paths_dependent_on_working_directory(setup_context):
+    binary, executable, profile, unrelated = setup_context
+    profile.write_text(profile.read_text(encoding='utf-8') + '  ca_certificate: ./local-ca.pem\n', encoding='utf-8')
+    result = subprocess.run([str(binary), 'setup', 'verify-mcp', '--executable', str(executable),
+                             '--profile', str(profile), '--json'], cwd=unrelated,
+                            capture_output=True, text=True, encoding='utf-8', timeout=10)
+    assert result.returncode == 1
+    assert 'absolute' in result.stderr
+    assert 'ca_certificate' in result.stderr
+    assert not result.stdout.strip()

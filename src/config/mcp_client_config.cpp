@@ -31,6 +31,8 @@ Result<nlohmann::ordered_json, std::string> MergeMcpClientConfig(
     }
     if (servers.contains(launch.name) && servers[launch.name].is_object()) {
         auto preserved = servers[launch.name];
+        preserved.erase("url");
+        preserved.erase("headers");
         preserved["command"] = entry["command"];
         preserved["args"] = entry["args"];
         if (entry.contains("type")) preserved["type"] = entry["type"];

@@ -29,3 +29,10 @@ if(TEST_SOURCES)
 else()
     message(STATUS "No test sources found — skipping test target")
 endif()
+
+# Real child processes used by the MCP verifier's process acceptance tests.
+add_executable(erpl_adt_probe_peer helpers/mcp_probe_child.cpp)
+if(MSVC)
+    set_property(TARGET erpl_adt_probe_peer PROPERTY
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()

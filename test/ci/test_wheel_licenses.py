@@ -16,7 +16,7 @@ from email import policy
 
 HELPER = Path(__file__).resolve().parents[2] / "scripts/ci/wheel_licenses.py"
 DIST_INFO = "erpl_adt-2026.11.29.dist-info"
-LICENSES = ("LICENSE", "ERPL-PROTO-LICENSE", "ERPL-PROTO-NOTICE")
+LICENSES = ("LICENSE", "ERPL-PROTO-LICENSE", "ERPL-PROTO-NOTICE", "REPROC-LICENSE")
 
 
 class WheelLicensesTest(unittest.TestCase):
