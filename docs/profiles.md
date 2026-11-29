@@ -252,3 +252,22 @@ The adapter and these new acceptance steps have not yet passed native Windows CI
 The earlier CI failure is the red baseline, not evidence that Windows support is
 complete. See Microsoft's [generic credential and persistence documentation](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw)
 for the OS storage semantics.
+
+### Recovering the only selected profile
+
+`erpl-adt profile deselect` clears the saved default without deleting any profile
+or credential. It needs neither a working credential store nor a SAP connection.
+This also makes a broken default removable when it is your only profile:
+
+```sh
+erpl-adt profile deselect
+erpl-adt profile remove DEV
+erpl-adt profile enroll dev.yaml --name DEV --password-env SAP_PASSWORD
+erpl-adt profile select DEV
+```
+
+Removal still requires access to the native credential store, if that profile
+uses it. Missing or malformed entries can be cleaned up; locked, denied or
+unavailable storage preserves the profile so cleanup can be retried. Deselecting
+does not override `--profile` or `ERPL_ADT_PROFILE`. With no explicit selector,
+normal configuration precedence resumes, including an existing legacy connection.

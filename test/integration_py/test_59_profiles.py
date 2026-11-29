@@ -520,3 +520,24 @@ def test_native_enrollment_refuses_mistyped_connection_flags(profiles_context, t
     assert result.returncode == 99, result.stdout + result.stderr
     assert 'Unknown flag --clinet' in result.stdout + result.stderr
     assert not (home / 'profiles.json').exists()
+
+
+def test_only_selected_profile_can_be_deselected_then_removed(profiles_context, tmp_path):
+    invoke, home, _ = profiles_context
+    source = tmp_path / 'broken.yaml'
+    source.write_text('connection:\n  host: sap.example.test\n  port: 443\n  https: true\n'
+                      '  user: TEST\n  client: "040"\n  password_env: NEVER_SET_114\n')
+    assert invoke('profile', 'import', source, '--name', 'ONLY').returncode == 0
+    assert invoke('profile', 'select', 'ONLY').returncode == 0
+    assert invoke('profile', 'remove', 'ONLY').returncode != 0
+    before = json.loads((home / 'profiles.json').read_text())['profiles']
+    deselected = invoke('profile', 'deselect', '--json')
+    assert deselected.returncode == 0, deselected.stdout + deselected.stderr
+    assert json.loads(deselected.stdout)['ok']
+    document = json.loads((home / 'profiles.json').read_text())
+    assert 'selected' not in document
+    assert document['profiles'] == before
+    assert invoke('profile', 'deselect').returncode == 0
+    assert invoke('profile', 'deselect', 'ONLY').returncode != 0
+    assert invoke('profile', 'deselect', '--typo').returncode != 0
+    assert invoke('profile', 'remove', 'ONLY').returncode == 0

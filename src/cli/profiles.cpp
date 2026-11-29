@@ -148,6 +148,14 @@ int Execute(const CommandArgs& args) {
                       << "  " << entry["connection"]["host"].get<std::string>() << '\n';
         return 0;
     }
+    if (args.action == "deselect") {
+        if (!args.positional.empty()) return Failure(args, "profile deselect takes no destination argument.");
+        const auto cleared = store.Deselect();
+        if (cleared.IsErr()) return Failure(args, cleared.Error());
+        if (JsonOutput(args)) std::cout << Json{{"schema_version", 1}, {"ok", true}, {"selected", nullptr}}.dump() << '\n';
+        else std::cout << "Cleared the default profile selection.\n";
+        return 0;
+    }
     if (args.positional.size() != 1) return Failure(args, "Supply exactly one destination name.");
     const auto name = ProfileName::Create(args.positional.front());
     if (name.IsErr()) return Failure(args, name.Error());
@@ -180,11 +188,11 @@ int Execute(const CommandArgs& args) {
 }
 void RegisterProfileCommands(CommandRouter& router) {
     router.SetGroupDescription("profile", "Manage named SAP connection destinations");
-    for (const auto* action : {"import", "enroll", "list", "show", "select", "remove", "effective"}) {
+    for (const auto* action : {"import", "enroll", "list", "show", "select", "deselect", "remove", "effective"}) {
         CommandHelp help;
         help.usage = std::string("erpl-adt profile ") + action;
         if (std::string_view(action) == "import" || std::string_view(action) == "enroll") help.usage += " <connection.yaml> --name <destination>";
-        else if (std::string_view(action) != "list" && std::string_view(action) != "effective") help.usage += " <destination>";
+        else if (std::string_view(action) != "list" && std::string_view(action) != "effective" && std::string_view(action) != "deselect") help.usage += " <destination>";
         help.long_description = "Manage connection settings without reading password environment variables. Imported destinations are not selected automatically. Plaintext passwords require explicit credential migration.";
         help.flags = {{"json", "", "Emit structured output"}};
         if (std::string_view(action) == "effective") {
@@ -192,8 +200,10 @@ void RegisterProfileCommands(CommandRouter& router) {
             help.flags.push_back({"profile", "<name>", "Inspect a named destination"});
             help.flags.push_back({"config", "<file>", "Inspect an explicit YAML configuration"});
         }
+        if (std::string_view(action) == "deselect")
+            help.long_description = "Clear the saved default selection without deleting profiles or credentials. Explicit --profile and ERPL_ADT_PROFILE selectors remain effective. No SAP or native credential-store access is needed.";
         if (std::string_view(action) == "remove")
-            help.long_description = "Remove a named destination and its native credential, if present. A selected default cannot be removed. Native storage must be accessible. A cleanup failure can occur after the profile is removed; the error reports the retained entry ID.";
+            help.long_description = "Remove a named destination and its native credential, if present. A selected default must first be cleared with profile deselect or replaced with profile select. Native storage must be accessible. A cleanup failure can occur after the profile is removed; the error reports the retained entry ID.";
         if (std::string_view(action) == "enroll") {
             help.usage += " --password-env <variable>";
             help.long_description = "Enroll a Basic password from an explicit environment variable in the OS credential store. Connection settings use normal flags/environment/YAML precedence. No SAP request is made; the source YAML and default selection are unchanged. Native storage must already be available and unlocked; no plaintext fallback is used.";
@@ -201,7 +211,7 @@ void RegisterProfileCommands(CommandRouter& router) {
         }
         if (std::string_view(action) == "import" || std::string_view(action) == "enroll") help.flags.push_back({"name", "<destination>", "Name for the new destination", true});
         router.Register("profile", action, std::string(action) + " named destination", Execute, help);
-        if (std::string_view(action) == "enroll" || std::string_view(action) == "remove")
+        if (std::string_view(action) == "enroll" || std::string_view(action) == "remove" || std::string_view(action) == "deselect")
             router.SetStrictFlags("profile", action);
     }
 }

@@ -2,6 +2,7 @@
 import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import re
 from pathlib import Path
 import subprocess
 import threading
@@ -52,7 +53,7 @@ def verify_native_profile(peer, environment, directory):
         assert password not in result.stdout + result.stderr, 'CLI disclosed native secret'
         return result
 
-    created = False
+    created = True
     try:
         result = subprocess.run([peer, 'create', identifier], input=payload, env=env,
                                 capture_output=True, text=True, timeout=30)
@@ -84,7 +85,7 @@ def verify_native_profile(peer, environment, directory):
             if created:
                 result = subprocess.run([peer, 'remove', identifier], env=env,
                                         capture_output=True, text=True, timeout=30)
-                assert result.returncode == 0, 'Native test credential cleanup failed'
+                assert result.stdout.strip() in ('ok', 'missing'), 'Native test credential cleanup failed'
         finally:
             server.shutdown()
             server.server_close()
@@ -102,14 +103,17 @@ def verify_native_enrollment(peer, environment, directory, corrupt_credential=No
     password = 'PLANTED_NATIVE_ENROLLMENT_114'
     env.update(ERPL_ADT_PROFILE_STORE=str(profile_path), DATAZOO_DISABLE_TELEMETRY='1',
                ENROLL_TEST_PASSWORD=password)
-    result = subprocess.run([str(binary), 'profile', 'enroll', str(source), '--name', 'ENROLLED',
-                             '--password-env', 'ENROLL_TEST_PASSWORD', '--json'],
-                            cwd=directory, env=env, capture_output=True, text=True, timeout=30)
-    assert password not in result.stdout + result.stderr
-    assert result.returncode == 0, result.stdout + result.stderr
-    document = json.loads(profile_path.read_text())
-    identifier = document['profiles']['ENROLLED']['id']
+    result = None
+    identifier = None
+    diagnostic = ''
     try:
+        result = subprocess.run([str(binary), 'profile', 'enroll', str(source), '--name', 'ENROLLED',
+                                 '--password-env', 'ENROLL_TEST_PASSWORD', '--json'],
+                                cwd=directory, env=env, capture_output=True, text=True, timeout=30)
+        assert password not in result.stdout + result.stderr
+        assert result.returncode == 0, result.stdout + result.stderr
+        document = json.loads(profile_path.read_text())
+        identifier = document['profiles']['ENROLLED']['id']
         assert 'selected' not in document
         assert password not in profile_path.read_text()
         identity = dict(host='sap.example.test', port=443, https=True, user='TEST',
@@ -125,15 +129,40 @@ def verify_native_enrollment(peer, environment, directory, corrupt_credential=No
         assert password not in result.stdout + result.stderr
         if corrupt_credential is not None:
             corrupt_credential(identifier)
+        selected = subprocess.run([str(binary), 'profile', 'select', 'ENROLLED', '--json'],
+                                  cwd=directory, env=env, capture_output=True, text=True, timeout=30)
+        assert selected.returncode == 0
+        refused = subprocess.run([str(binary), 'profile', 'remove', 'ENROLLED', '--json'],
+                                 cwd=directory, env=env, capture_output=True, text=True, timeout=30)
+        assert refused.returncode != 0, 'Selected-profile removal bypassed explicit deselection'
+        deselected = subprocess.run([str(binary), 'profile', 'deselect', '--json'],
+                                    cwd=directory, env=env, capture_output=True, text=True, timeout=30)
+        assert deselected.returncode == 0, deselected.stdout + deselected.stderr
         result = subprocess.run([str(binary), 'profile', 'remove', 'ENROLLED', '--json'],
                                 cwd=directory, env=env, capture_output=True, text=True, timeout=30)
         assert result.returncode == 0, result.stdout + result.stderr
         result = subprocess.run([peer, 'read', identifier], env=env, capture_output=True, text=True, timeout=30)
         assert result.returncode == 1 and result.stdout.strip() == 'missing'
         print('Native profile CLI enrollment and removal passed.', flush=True)
+    except subprocess.TimeoutExpired as error:
+        for part in (error.stdout, error.stderr):
+            if part:
+                diagnostic += part.decode('utf-8', errors='replace') if isinstance(part, bytes) else part
+        raise
     finally:
-        result = subprocess.run([peer, 'remove', identifier], env=env, capture_output=True, text=True, timeout=30)
-        assert result.stdout.strip() in ('ok', 'missing'), 'Enrollment test cleanup failed'
+        # Enrollment can commit a native entry before returning an error, timing
+        # out, or failing a disclosure assertion. Recover IDs before asserting.
+        identifiers = {identifier} if identifier else set()
+        if profile_path.exists():
+            document_text = profile_path.read_text(encoding='utf-8', errors='replace')
+            identifiers.update(re.findall(r'"id"\s*:\s*"([0-9a-f]{32})"', document_text))
+        if result is not None:
+            diagnostic += result.stdout + result.stderr
+        identifiers.update(re.findall(r'entry ID: ([0-9a-f]{32})(?![0-9a-f])', diagnostic))
+        for owned_id in identifiers:
+            cleanup = subprocess.run([peer, 'remove', owned_id], env=env,
+                                     capture_output=True, text=True, timeout=30)
+            assert cleanup.stdout.strip() in ('ok', 'missing'), 'Enrollment test cleanup failed'
 
 
 def verify_native_sap_profile(peer, environment, directory, config, password_variable):

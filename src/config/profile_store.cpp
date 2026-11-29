@@ -339,6 +339,15 @@ Status ProfileStore::Select(const ProfileName& name) {
     document["selected"] = name.Value();
     return Write(document);
 }
+Status ProfileStore::Deselect() {
+    const auto lock = WriteLock::Acquire(path_);
+    if (lock.IsErr()) return Status::Err(lock.Error());
+    auto loaded = Read();
+    if (loaded.IsErr()) return Status::Err(loaded.Error());
+    auto document = std::move(loaded).Value();
+    if (document.erase("selected") == 0) return Status::Ok();
+    return Write(document);
+}
 Status ProfileStore::Remove(const ProfileName& name) {
     const auto lock = WriteLock::Acquire(path_);
     if (lock.IsErr()) return Status::Err(lock.Error());
@@ -346,7 +355,7 @@ Status ProfileStore::Remove(const ProfileName& name) {
     if (loaded.IsErr()) return Status::Err(loaded.Error());
     auto document = std::move(loaded).Value();
     if (document.contains("selected") && document["selected"] == name.Value())
-        return Status::Err("Select another destination before removing the selected profile.");
+        return Status::Err("Run profile deselect or select another destination before removing the selected profile.");
     if (!document["profiles"].contains(name.Value())) return Status::Err("The requested profile does not exist.");
     const auto& profile = document["profiles"][name.Value()];
     std::optional<ProfileId> credential;

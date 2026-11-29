@@ -16,6 +16,7 @@ public:
     [[nodiscard]] Result<nlohmann::ordered_json, std::string> Read() const;
     [[nodiscard]] Result<void, std::string> Import(const ProfileName& name, const ConnectionConfig& connection);
     [[nodiscard]] Result<void, std::string> Select(const ProfileName& name);
+    [[nodiscard]] Result<void, std::string> Deselect();
     [[nodiscard]] Result<void, std::string> Remove(const ProfileName& name);
 private:
     [[nodiscard]] Result<void, std::string> Write(const nlohmann::ordered_json& document) const;
