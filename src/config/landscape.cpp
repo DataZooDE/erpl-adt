@@ -18,6 +18,15 @@ std::string Attribute(const tinyxml2::XMLElement& element, const char* name) {
     const auto* value = element.Attribute(name);
     return value ? value : "";
 }
+bool SameAttributes(const tinyxml2::XMLElement& left, const tinyxml2::XMLElement& right) {
+    const auto attributes = [](const tinyxml2::XMLElement& element) {
+        std::map<std::string, std::string> values;
+        for (const auto* attribute = element.FirstAttribute(); attribute; attribute = attribute->Next())
+            values.emplace(attribute->Name(), attribute->Value());
+        return values;
+    };
+    return attributes(left) == attributes(right);
+}
 // Resolve references only after every explicitly allowed local file is loaded.
 // Work on the parsed document, never on the user's source files.
 std::optional<std::string> ResolveReferences(tinyxml2::XMLElement& services) {
@@ -119,7 +128,7 @@ Result<std::vector<LandscapeDestination>, std::string> ParseLandscape(std::strin
                      server = server->NextSiblingElement("Messageserver")) {
                     const auto id = LandscapeId::Create(Attribute(*server, "uuid"));
                     if (id.IsOk() && id.Value().Value() == reference.Value().Value()) {
-                        if (selected) duplicate = true;
+                        if (selected && !SameAttributes(*selected, *server)) duplicate = true;
                         selected = server;
                     }
                 }

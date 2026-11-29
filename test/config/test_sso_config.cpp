@@ -344,7 +344,7 @@ TEST_CASE("Message-server routes reject conflicting direct and HTTP authenticati
 TEST_CASE("Deploy CLI accepts message-server routing instead of a direct host", "[config][sso][message-server]") {
     const char* argv[] = {"erpl-adt", "--auth", "snc", "--client", "001",
         "--message-server-host", "ms.example.test", "--message-server-service", "3601",
-        "--system-id", "A4H", "--logon-group", "PUBLIC",
+        "--message-server-sid", "A4H", "--logon-group", "PUBLIC",
         "--snc-library", "/opt/sap/libsapcrypto.so", "--snc-partner", "p:CN=A4H",
         "--repo", "https://github.com/example/example.git", "--package", "ZEXAMPLE"};
     const auto loaded = LoadFromCli(static_cast<int>(sizeof(argv) / sizeof(argv[0])), argv);
@@ -352,4 +352,36 @@ TEST_CASE("Deploy CLI accepts message-server routing instead of a direct host", 
     REQUIRE(loaded.Value().connection.message_server);
     CHECK(loaded.Value().connection.message_server->Host() == "ms.example.test");
     CHECK(ValidateConfig(loaded.Value()).IsOk());
+}
+
+TEST_CASE("Deploy merges replace route families without retaining the previous destination", "[config][sso][message-server]") {
+    AppConfig base;
+    base.connection.auth = AuthenticationMode::Snc;
+    base.connection.snc_library = "/opt/sap/libsapcrypto.so";
+    base.connection.snc_partner = "p:CN=A4H";
+    AppConfig override;
+    const auto route = MessageServerRoute::Create("ms.test", "3601", "A4H", "PUBLIC").Value();
+    SECTION("group replaces direct") {
+        base.connection.host = "old.test";
+        base.connection.sysnr = "07";
+        override.connection.message_server = route;
+        const auto merged = MergeConfigs(base, override);
+        REQUIRE(merged.connection.message_server);
+        CHECK(merged.connection.host.empty());
+        CHECK_FALSE(merged.connection.sysnr);
+        CHECK(ValidateAuthentication(merged.connection, false).IsOk());
+    }
+    SECTION("direct replaces group") {
+        base.connection.message_server = route;
+        override.connection.host = "new.test";
+        const auto merged = MergeConfigs(base, override);
+        CHECK_FALSE(merged.connection.message_server);
+        CHECK(merged.connection.host == "new.test");
+        CHECK(ValidateAuthentication(merged.connection, false).IsOk());
+    }
+    SECTION("same source ambiguity is rejected") {
+        override.connection.message_server = route;
+        override.connection.host = "new.test";
+        CHECK(ValidateAuthentication(MergeConfigs(base, override).connection, false).IsErr());
+    }
 }

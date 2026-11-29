@@ -287,7 +287,7 @@ Result<AppConfig, Error> LoadFromCli(int argc, const char* const* argv) {
     program.add_argument("--sysnr").help("SSO connection setting: sysnr");
     program.add_argument("--message-server-host").help("SAP message-server host for SNC logon-group selection");
     program.add_argument("--message-server-service").help("SAP message-server TCP port");
-    program.add_argument("--system-id").help("Expected three-character SAP system ID");
+    program.add_argument("--message-server-sid").help("Expected three-character SAP system ID");
     program.add_argument("--logon-group").help("SAP logon group");
     program.add_argument("--snc-qop").help("SSO connection setting: snc_qop");
     program.add_argument("--auth").help("Authentication: basic, x509 or snc");
@@ -393,7 +393,7 @@ Result<AppConfig, Error> LoadFromCli(int argc, const char* const* argv) {
     if (auto val = program.present("--sysnr")) config.connection.sysnr = *val;
     const auto message_host = program.present("--message-server-host");
     const auto message_service = program.present("--message-server-service");
-    const auto system_id = program.present("--system-id");
+    const auto system_id = program.present("--message-server-sid");
     const auto logon_group = program.present("--logon-group");
     if (message_host || message_service || system_id || logon_group) {
         auto route = MessageServerRoute::Create(message_host.value_or(""), message_service.value_or(""),
@@ -513,7 +513,13 @@ AppConfig MergeConfigs(const AppConfig& yaml_base, const AppConfig& cli_override
 
     if (cli_overrides.connection.snc_name) merged.connection.snc_name = cli_overrides.connection.snc_name;
 
-    if (cli_overrides.connection.message_server) merged.connection.message_server = cli_overrides.connection.message_server;
+    if (cli_overrides.connection.message_server) {
+        merged.connection.message_server = cli_overrides.connection.message_server;
+        if (cli_overrides.connection.host.empty()) merged.connection.host.clear();
+        if (!cli_overrides.connection.sysnr) merged.connection.sysnr.reset();
+    } else if (!cli_overrides.connection.host.empty()) {
+        merged.connection.message_server.reset();
+    }
     if (cli_overrides.connection.sysnr) merged.connection.sysnr = cli_overrides.connection.sysnr;
 
     if (cli_overrides.connection.snc_qop) merged.connection.snc_qop = cli_overrides.connection.snc_qop;

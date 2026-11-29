@@ -382,7 +382,8 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
     const bool native_credential = named_profile && profile.Value()->record.contains("credential");
     if (named_profile && basic) {
         const auto& bound = profile.Value()->record["connection"];
-        const bool same_identity = connection.host == bound["host"].get<std::string>() &&
+        const bool same_identity = bound["auth"] == "basic" && bound.contains("host") &&
+            connection.host == bound["host"].get<std::string>() &&
             connection.port == bound["port"].get<uint16_t>() &&
             connection.use_https == bound["https"].get<bool>() &&
             connection.user == bound.value("user", std::string("DEVELOPER")) &&
@@ -473,18 +474,43 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
     if (!sysnr.empty()) connection.sysnr = sysnr;
     const auto snc_qop = resolve("snc-qop", "SNC_QOP", "snc_qop");
     if (!snc_qop.empty()) connection.snc_qop = snc_qop;
+    for (const auto* name : {"message-server-host", "message-server-service", "message-server-sid", "logon-group"}) {
+        const auto value = flags.find(name);
+        if (value != flags.end() && (value->second.empty() || value->second == "true"))
+            return Result<SessionConfiguration, Error>::Err(Invalid(std::string("Supply --") + name + " with a value."));
+    }
     const auto message_host = resolve("message-server-host", "MESSAGE_SERVER_HOST", "message_server_host");
     const auto message_service = resolve("message-server-service", "MESSAGE_SERVER_SERVICE", "message_server_service");
-    const auto system_id = resolve("system-id", "SYSTEM_ID", "system_id");
+    const auto system_id = resolve("message-server-sid", "MESSAGE_SERVER_SID", "system_id");
     const auto logon_group = resolve("logon-group", "LOGON_GROUP", "logon_group");
     const bool grouped = result.sources["message_server_host"] != "default" ||
         result.sources["message_server_service"] != "default" || result.sources["system_id"] != "default" ||
         result.sources["logon_group"] != "default";
-    if (grouped) {
+    const auto priority = [&](const char* key) {
+        const auto& source = result.sources.at(key);
+        if (source.rfind("flag:", 0) == 0) return 3;
+        if (source.rfind("environment:", 0) == 0) return 2;
+        return source == "default" ? 0 : 1;
+    };
+    const auto route_priority = std::max({priority("message_server_host"), priority("message_server_service"),
+                                        priority("system_id"), priority("logon_group")});
+    const auto direct_priority = std::max(priority("host"), priority("sysnr"));
+    if (grouped && direct_priority == route_priority)
+        return Result<SessionConfiguration, Error>::Err(Invalid("Choose either a direct host or a message-server route at the same configuration precedence."));
+    if (grouped && direct_priority > route_priority && priority("host") < direct_priority)
+        return Result<SessionConfiguration, Error>::Err(Invalid("Switching to a direct route requires an explicit host."));
+    if (grouped && route_priority > direct_priority) {
+        for (const auto* key : {"message_server_host", "message_server_service", "system_id", "logon_group"}) {
+            if (priority(key) != route_priority)
+                return Result<SessionConfiguration, Error>::Err(Invalid("Supply all four message-server route settings together when overriding a destination."));
+        }
         auto route = MessageServerRoute::Create(message_host, message_service, system_id, logon_group);
         if (route.IsErr()) return Result<SessionConfiguration, Error>::Err(Invalid(route.Error()));
         connection.message_server = std::move(route).Value();
-        if (result.sources["host"] == "default") connection.host.clear();
+        connection.host.clear();
+        connection.sysnr.reset();
+        result.sources["host"] = "not_applicable";
+        result.sources["sysnr"] = "not_applicable";
         const auto valid = ValidateAuthentication(connection, result.options.disable_tls_verify);
         if (valid.IsErr()) return Result<SessionConfiguration, Error>::Err(valid.Error());
     }

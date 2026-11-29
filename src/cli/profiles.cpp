@@ -197,9 +197,14 @@ int Execute(const CommandArgs& args) {
         for (auto profile = document.Value()["profiles"].begin(); profile != document.Value()["profiles"].end(); ++profile)
             entries.push_back(Entry(document.Value(), profile.key()));
         if (JsonOutput(args)) std::cout << Json{{"schema_version", 1}, {"profiles", entries}}.dump() << '\n';
-        else for (const auto& entry : entries)
+        else for (const auto& entry : entries) {
+            const auto& connection = entry["connection"];
+            const auto destination = connection.contains("message_server_host")
+                ? connection["message_server_host"].get<std::string>() + " / " + connection["logon_group"].get<std::string>()
+                : connection["host"].get<std::string>();
             std::cout << (entry["selected"].get<bool>() ? "* " : "  ") << entry["name"].get<std::string>()
-                      << "  " << entry["connection"]["host"].get<std::string>() << '\n';
+                      << "  " << destination << '\n';
+        }
         return 0;
     }
     if (args.action == "deselect") {

@@ -157,6 +157,7 @@ int Doctor(const CommandArgs& args) {
         "client", "language", "timeout", "https", "insecure", "auth",
         "client-certificate", "client-key", "ca-certificate",
         "client-certificate-thumbprint", "snc-library", "snc-partner",
+        "message-server-host", "message-server-service", "message-server-sid", "logon-group",
         "snc-name", "snc-qop", "sysnr", "color", "no-color", "no-telemetry"};
     if (!args.positional.empty() || std::any_of(args.flags.begin(), args.flags.end(),
             [&](const auto& flag) { return allowed.count(flag.first) == 0; })) {

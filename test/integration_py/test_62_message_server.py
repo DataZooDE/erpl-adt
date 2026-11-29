@@ -1,6 +1,8 @@
 """Message-server configuration acceptance through the real CLI (no SAP calls)."""
 import json
 
+import pytest
+
 from test_57_landscape import run_cli
 from test_59_profiles import profiles_context  # noqa: F401
 
@@ -100,9 +102,133 @@ def test_message_server_cli_flags_preserve_a_complete_route(profiles_context, tm
     result = invoke('profile', 'effective', '--auth', 'snc', '--client', '001',
                     '--snc-library', tmp_path / 'not-installed-provider', '--snc-partner', 'p:CN=A4H',
                     '--message-server-host', 'ms.example.test', '--message-server-service', '3601',
-                    '--system-id', 'A4H', '--logon-group', 'PUBLIC', '--json')
+                    '--message-server-sid', 'A4H', '--logon-group', 'PUBLIC', '--json')
     assert result.returncode == 0, result.stdout + result.stderr
     document = json.loads(result.stdout)
     assert document['connection']['logon_group'] == 'PUBLIC'
     assert document['sources']['message_server_host'] == 'flag:message-server-host'
     assert not document['connection'].get('host')
+
+
+@pytest.mark.parametrize("operation", ["list", "auth-switch"])
+def test_message_server_profile_lists_and_rejects_auth_switch_without_crashing(profiles_context, tmp_path, operation):
+    invoke, _, _ = profiles_context
+    source = tmp_path / 'group.yaml'
+    source.write_text('connection:\n  auth: snc\n  client: "001"\n'
+                      f'  snc_library: {json.dumps(str(tmp_path / "provider"))}\n'
+                      '  snc_partner: p:CN=A4H\n  message_server_host: ms.example.test\n'
+                      '  message_server_service: "3601"\n  system_id: A4H\n  logon_group: PUBLIC\n')
+    imported = invoke('profile', 'import', source, '--name', 'GROUP')
+    assert imported.returncode == 0, imported.stdout + imported.stderr
+    if operation == 'list':
+        listed = invoke('profile', 'list')
+        assert listed.returncode == 0, listed.stdout + listed.stderr
+        assert 'ms.example.test' in listed.stdout and 'PUBLIC' in listed.stdout
+        return
+    changed = invoke('profile', 'effective', '--profile', 'GROUP', '--auth', 'basic', '--json')
+    assert changed.returncode == 1, changed.stdout + changed.stderr
+    assert 'Assertion' not in changed.stderr and 'type_error' not in changed.stderr
+
+
+def test_export_system_id_does_not_select_message_server_routing(profiles_context):
+    invoke, _, _ = profiles_context
+    result = invoke('profile', 'effective', '--host', 'direct.example.test', '--system-id', 'EXPORT', '--json')
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(result.stdout)['connection']['host'] == 'direct.example.test'
+
+
+@pytest.mark.parametrize('missing', ['message-server-host', 'logon-group'])
+def test_route_flags_require_explicit_values(profiles_context, tmp_path, missing):
+    invoke, _, _ = profiles_context
+    flags = ['--auth', 'snc', '--client', '001', '--snc-library', str(tmp_path / 'provider'),
+             '--snc-partner', 'p:CN=A4H']
+    for name, value in [('message-server-host', 'ms.test'), ('message-server-service', '3601'),
+                        ('message-server-sid', 'A4H'), ('logon-group', 'PUBLIC')]:
+        flags.append('--' + name)
+        if name != missing:
+            flags.append(value)
+    result = invoke('profile', 'effective', *flags, '--json')
+    assert result.returncode == 1, result.stdout + result.stderr
+
+
+def test_legacy_login_preserves_group_route_without_authorizing_a_provider(profiles_context, tmp_path):
+    invoke, _, working = profiles_context
+    provider = tmp_path / 'not-installed-provider'
+    flags = ['--auth', 'snc', '--client', '001', '--snc-library', str(provider),
+             '--snc-partner', 'p:CN=A4H', '--message-server-host', 'ms.test',
+             '--message-server-service', '3601', '--message-server-sid', 'A4H', '--logon-group', 'PUBLIC']
+    result = invoke('login', *flags)
+    assert result.returncode == 0, result.stdout + result.stderr
+    saved = json.loads((working / '.adt.creds').read_text())
+    assert saved['message_server_host'] == 'ms.test' and saved['logon_group'] == 'PUBLIC'
+    assert not saved.get('host') and not saved.get('sysnr')
+    assert 'snc_library' not in saved and 'password' not in saved
+    effective = invoke('profile', 'effective', '--snc-library', provider, '--json')
+    assert effective.returncode == 0, effective.stdout + effective.stderr
+    assert json.loads(effective.stdout)['connection']['message_server_host'] == 'ms.test'
+    previous = (working / '.adt.creds').read_bytes()
+    conflicting = invoke('login', *flags, '--host', 'direct.test')
+    assert conflicting.returncode != 0
+    assert (working / '.adt.creds').read_bytes() == previous
+
+
+def test_doctor_accepts_explicit_message_server_route_flags(profiles_context, tmp_path):
+    invoke, _, _ = profiles_context
+    result = invoke('doctor', '--auth', 'snc', '--client', '001', '--json',
+                    '--snc-library', tmp_path / 'not-installed-provider', '--snc-partner', 'p:CN=A4H',
+                    '--message-server-host', '127.0.0.1', '--message-server-service', '1',
+                    '--message-server-sid', 'A4H', '--logon-group', 'PUBLIC')
+    assert result.returncode == 1
+    report = json.loads(result.stdout)
+    assert any(check['stage'] == 'configuration' and check['status'] == 'passed'
+               for check in report['checks']), report
+
+
+@pytest.mark.parametrize('direction', ['direct-to-group', 'group-to-direct', 'partial-group'])
+def test_route_overrides_replace_a_complete_route_family(profiles_context, tmp_path, direction):
+    invoke, _, _ = profiles_context
+    source = tmp_path / 'route.yaml'
+    base = ('connection:\n  auth: snc\n  client: "001"\n'
+            f'  snc_library: {json.dumps(str(tmp_path / "provider"))}\n  snc_partner: p:CN=A4H\n')
+    if direction == 'direct-to-group':
+        base += '  host: direct.test\n  sysnr: "07"\n'
+        flags = ['--message-server-host', 'ms.test', '--message-server-service', '3601',
+                 '--message-server-sid', 'A4H', '--logon-group', 'PUBLIC']
+    else:
+        base += '  message_server_host: ms.test\n  message_server_service: "3601"\n  system_id: A4H\n  logon_group: PUBLIC\n'
+        flags = ['--host', 'replacement.test'] if direction == 'group-to-direct' else ['--logon-group', 'OTHER']
+    source.write_text(base)
+    assert invoke('profile', 'import', source, '--name', 'ROUTE').returncode == 0
+    result = invoke('profile', 'effective', '--profile', 'ROUTE', *flags, '--json')
+    if direction == 'partial-group':
+        assert result.returncode == 1, result.stdout + result.stderr
+        return
+    assert result.returncode == 0, result.stdout + result.stderr
+    connection = json.loads(result.stdout)['connection']
+    if direction == 'direct-to-group':
+        assert connection['message_server_host'] == 'ms.test'
+        assert not connection.get('host') and not connection.get('sysnr')
+    else:
+        assert connection['host'] == 'replacement.test'
+        assert 'message_server_host' not in connection
+
+
+@pytest.mark.parametrize('second_host', ['ms.test', 'different.test'])
+def test_landscape_identical_message_server_references_are_safe_to_deduplicate(tmp_path, second_host):
+    source = tmp_path / 'SAPUILandscape.xml'
+    source.write_text(f'''<Landscape><Services><Service type="SAPGUI" uuid="{SERVICE_ID}"
+      name="A4H" mode="0" server="PUBLIC" msid="00000000-0000-4000-8000-000000000003"
+      client="001" sncop="3" sncname="p:CN=A4H"/></Services><Messageservers>
+      <Messageserver uuid="00000000-0000-4000-8000-000000000003" name="A4H" host="ms.test" port="3601"/>
+      <Messageserver port="3601" host="{second_host}" name="A4H" uuid="00000000-0000-4000-8000-000000000003"/>
+      </Messageservers></Landscape>''')
+    output = tmp_path / 'group.yaml'
+    result = run_cli(tmp_path, 'landscape', 'import', source, '--destination', SERVICE_ID,
+                     '--output', output, '--snc-library', '/opt/sap/libsapcrypto.so', '--json')
+    if second_host == 'ms.test':
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert json.loads(result.stdout)['connection']['message_server_host'] == 'ms.test'
+    else:
+        assert result.returncode == 1
+        assert 'duplicate' in json.loads(result.stdout)['error'].lower()
+        assert not output.exists()
