@@ -1,7 +1,7 @@
 # Optional BSL-1.1 dependency. CommonCryptoLib is supplied by the operator at
 # runtime; neither the SAP NW RFC SDK nor SAP crypto binaries are bundled.
 include(FetchContent)
-set(ERPL_PROTO_REVISION "8e40272984ffd3d0d4bc0d38382c3eaec61ee3cd")
+set(ERPL_PROTO_REVISION "50d7cc35c54a8a745f5bdfbbf34350facbc1a186")
 set(ERPL_PROTO_REPOSITORY "https://github.com/DataZooDE/erpl-proto.git")
 set(ERPL_ADT_RUST_TOOLCHAIN "1.99.0" CACHE STRING "Pinned Rust toolchain for RFC support")
 find_program(ERPL_ADT_CARGO cargo REQUIRED)
@@ -27,6 +27,8 @@ else()
     set(_rust_target x86_64-unknown-linux-gnu)
     set(_rust_library libsapnwrfc.a)
 endif()
+# Avoid embedding private checkout paths in panic locations in distributed binaries.
+string(APPEND _rust_flags " --remap-path-prefix=${erpl_proto_SOURCE_DIR}=erpl-proto")
 set(_rust_output "${CMAKE_BINARY_DIR}/erpl-proto-target/${_rust_target}/release/${_rust_library}")
 file(GLOB_RECURSE _rust_sources CONFIGURE_DEPENDS "${erpl_proto_SOURCE_DIR}/crates/*.rs")
 add_custom_command(OUTPUT "${_rust_output}"

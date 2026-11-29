@@ -131,6 +131,9 @@ jobs:
       - name: Set up uv for session lifecycle E2E
         uses: astral-sh/setup-uv@v6
 
+      - name: Release tooling regression tests
+        run: uv run --no-project python -m unittest discover -s test/ci -v
+
       - name: Session lifecycle E2E (real CLI, local ICF fault server)
         shell: bash
         env:
@@ -141,7 +144,7 @@ jobs:
         shell: bash
         env:
           ERPL_ADT_BINARY: ${{ github.workspace }}/build/erpl-adt${{ runner.os == 'Windows' && '.exe' || '' }}
-        run: uv run --project test/integration_py pytest -q test/integration_py/test_54_sso_protocol.py test/integration_py/test_54_sso_lifecycle.py test/integration_py/test_54_profile_usage.py
+        run: uv run --project test/integration_py pytest -q test/integration_py/test_54_sso_protocol.py test/integration_py/test_54_sso_lifecycle.py test/integration_py/test_54_profile_usage.py test/integration_py/test_54_tracing_usage.py
 
       - name: Check the Claude Code plugin against the binary
         if: runner.os != 'Windows'

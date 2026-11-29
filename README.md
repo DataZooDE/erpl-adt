@@ -492,13 +492,18 @@ See [TELEMETRY.md](TELEMETRY.md) for exactly what is collected and the privacy
 contract.
 
 Passwordless SAP connections support explicit HTTPS client certificates and an
-optional RFC/SNC transport. See [SSO configuration and acceptance tests](docs/sso.md)
+RFC/SNC transport included in release binaries. RFC and SNC protocol support are
+statically linked; SNC authentication additionally requires an operator-installed
+SAP crypto provider. See [SSO configuration and acceptance tests](docs/sso.md)
 for PEM and Windows certificate-store setup, SNC credentials, and build requirements.
+
+For problems, follow the [issue reporting and trace guide](docs/reporting-issues.md)
+to capture a small reproduction and share diagnostics safely through GitHub.
 
 ## License
 
 [Apache License 2.0](LICENSE) — Copyright 2026 Datazoo GmbH
 
-The optional RFC/SNC build links a separate BSL 1.1 dependency. Its terms also
+Release binaries link a separate BSL 1.1 dependency for RFC/SNC. Its terms also
 apply to RFC-enabled binaries; see [the dependency notice](third_party/erpl_proto/README.md).
 Default public builds do not include that dependency.

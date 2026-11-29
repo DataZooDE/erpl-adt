@@ -52,8 +52,9 @@ Client installation still needs its own acceptance test.
 
 ## RFC tunnel with SNC SSO
 
-RFC support is an optional build feature. It uses erpl-proto, not the SAP NW RFC
-SDK. The operator supplies an SNC mechanism library and an initiating
+Release archives and Python wheels include statically linked RFC/SNC support
+through erpl-proto. They need no SAP NW RFC SDK or separate erpl-proto library.
+The operator supplies an SNC mechanism library and an initiating
 credential, and SAP must trust/map that identity. No password is required.
 
 ```yaml
@@ -81,6 +82,44 @@ for RFC. Destinations currently use a direct application server (`host` plus
 independent MCP tool call can recover after a failed operation;
 mutations are never replayed automatically.
 
+## RFC diagnostics
+
+Add a top-level `tracing` section to an explicitly selected YAML profile:
+
+```yaml
+tracing:
+  rfc_wire: true
+  rfc_invoke: true
+  rfc_abi: false
+  rfc_stubs: false
+```
+
+Run a single read-only reproduction in PowerShell 7 or newer:
+
+```powershell
+.\erpl-adt.exe discover services --config .\connection.yaml `
+  1> .\discovery-output.txt 2> .\erpl-snc-trace.log
+```
+
+`rfc_wire` records RFC protocol records; it does not trace every early gateway
+or SNC provider handshake step. `rfc_invoke` records function calls and outcomes.
+`rfc_abi` adds selected field-access/conversion diagnostics, and `rfc_stubs`
+reports unimplemented compatibility calls. All output goes to stderr, including
+when running MCP; stdout remains reserved for command results or JSON-RPC.
+
+Settings are applied once at process startup, before connecting. Explicit
+`true` enables the matching `SAPRFC_TRACE_WIRE`, `SAPRFC_TRACE_INVOKE`,
+`SAPRFC_TRACE_ABI`, or `SAPRFC_TRACE_STUBS` environment switch; explicit `false`
+disables it even if inherited. Omitted settings preserve existing environment
+switches. Unknown `tracing` keys and non-boolean tracing values are errors. Tracing is never enabled
+from saved `.adt.creds` credentials. Restart the process after changing settings.
+
+Set the switches to `false` after reproducing the problem. Known sensitive fields
+are redacted, but traces can still contain payloads and identifiers; review them
+before sharing privately. Include the binary version and reproduction time.
+For capture commands, MCP handling, and what belongs in a public GitHub report,
+follow the [issue reporting and trace guide](reporting-issues.md).
+
 ## Saving settings
 
 `erpl-adt login` accepts the same explicit authentication flags and saves
@@ -105,7 +144,9 @@ file can be created and renamed into place.
 
 ## Building and validating
 
-The default build includes HTTPS certificate support. To build RFC support,
+Downloaded release binaries already include RFC/SNC. The default source build
+includes HTTPS certificate support and leaves RFC disabled so contributors can
+build without private-repository access. To build RFC support from source,
 obtain authorized access to the pinned private erpl-proto revision and install
 the Rust toolchain specified in `cmake/ErplProto.cmake`:
 

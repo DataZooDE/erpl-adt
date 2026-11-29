@@ -21,6 +21,46 @@ Error MakeConfigError(const std::string& message) {
     return Error{"ConfigLoader", "", std::nullopt, message, std::nullopt};
 }
 
+Result<TracingConfig, Error> ParseTracing(const YAML::Node& root) {
+    TracingConfig config;
+    if (root.IsNull()) return Result<TracingConfig, Error>::Ok(std::move(config));
+    if (!root.IsMap()) {
+        return Result<TracingConfig, Error>::Err(MakeConfigError("YAML configuration must be a mapping"));
+    }
+    const auto tracing = root["tracing"];
+    if (tracing.IsDefined()) {
+        if (!tracing.IsMap()) {
+            return Result<TracingConfig, Error>::Err(MakeConfigError("tracing must be a mapping"));
+        }
+        std::unordered_set<std::string> seen;
+        for (const auto& entry : tracing) {
+            if (!entry.first.IsScalar()) {
+                return Result<TracingConfig, Error>::Err(MakeConfigError("tracing keys must be names"));
+            }
+            const auto key = entry.first.Scalar();
+            std::optional<bool>* destination = nullptr;
+            if (key == "rfc_wire") destination = &config.rfc_wire;
+            else if (key == "rfc_invoke") destination = &config.rfc_invoke;
+            else if (key == "rfc_abi") destination = &config.rfc_abi;
+            else if (key == "rfc_stubs") destination = &config.rfc_stubs;
+            else return Result<TracingConfig, Error>::Err(MakeConfigError("Unknown tracing key: " + key));
+            if (!seen.insert(key).second) {
+                return Result<TracingConfig, Error>::Err(MakeConfigError("Duplicate tracing key: " + key));
+            }
+            const auto value = entry.second;
+            if (!value.IsScalar() ||
+                (value.Tag() != "?" && value.Tag() != "tag:yaml.org,2002:bool") ||
+                (value.Scalar() != "true" && value.Scalar() != "false")) {
+                return Result<TracingConfig, Error>::Err(
+                    MakeConfigError("tracing." + key + " must be a boolean true or false"));
+            }
+            *destination = value.Scalar() == "true";
+        }
+    }
+
+    return Result<TracingConfig, Error>::Ok(std::move(config));
+}
+
 // Build a RepoConfig from parsed YAML node.
 Result<RepoConfig, Error> ParseYamlRepo(const YAML::Node& node) {
     if (!node["name"]) {
@@ -88,6 +128,15 @@ Result<RepoConfig, Error> ParseYamlRepo(const YAML::Node& node) {
 // ---------------------------------------------------------------------------
 // LoadFromYaml
 // ---------------------------------------------------------------------------
+Result<TracingConfig, Error> LoadTracingFromYaml(std::string_view file_path) {
+    try {
+        return ParseTracing(YAML::LoadFile(std::string(file_path)));
+    } catch (const YAML::Exception& error) {
+        return Result<TracingConfig, Error>::Err(
+            MakeConfigError("Failed to parse tracing YAML: " + std::string(error.what())));
+    }
+}
+
 Result<AppConfig, Error> LoadFromYaml(std::string_view file_path) {
     YAML::Node root;
     try {
@@ -97,92 +146,101 @@ Result<AppConfig, Error> LoadFromYaml(std::string_view file_path) {
             MakeConfigError("Failed to parse YAML file: " + std::string(e.what())));
     }
 
-    AppConfig config;
+    try {
+        AppConfig config;
 
-    // -- Connection --
-    if (root["connection"]) {
-        const auto& conn = root["connection"];
-        if (conn["host"]) {
-            config.connection.host = conn["host"].as<std::string>();
-        }
-        if (conn["port"]) {
-            config.connection.port = conn["port"].as<uint16_t>();
-        }
-        if (conn["https"]) {
-            config.connection.use_https = conn["https"].as<bool>();
-        }
-        if (conn["client"]) {
-            auto client_str = conn["client"].as<std::string>();
-            auto client_result = SapClient::Create(client_str);
-            if (client_result.IsErr()) {
-                return Result<AppConfig, Error>::Err(
-                    MakeConfigError("Invalid SAP client: " + client_result.Error()));
+        const auto tracing = ParseTracing(root);
+        if (tracing.IsErr()) return Result<AppConfig, Error>::Err(tracing.Error());
+        config.tracing = tracing.Value();
+
+        // -- Connection --
+        if (root["connection"]) {
+            const auto& conn = root["connection"];
+            if (conn["host"]) {
+                config.connection.host = conn["host"].as<std::string>();
             }
-            config.connection.client = std::move(client_result).Value();
-        }
-        if (conn["language"]) {
-            auto lang_str = conn["language"].as<std::string>();
-            auto lang_result = SapLanguage::Create(lang_str);
-            if (lang_result.IsErr()) {
-                return Result<AppConfig, Error>::Err(
-                    MakeConfigError("Invalid SAP language: " + lang_result.Error()));
+            if (conn["port"]) {
+                config.connection.port = conn["port"].as<uint16_t>();
             }
-            config.connection.language = std::move(lang_result).Value();
-        }
-        if (conn["user"]) {
-            config.connection.user = conn["user"].as<std::string>();
-        }
-        if (conn["password"]) {
-            config.connection.password = conn["password"].as<std::string>();
-        }
-        if (conn["client_certificate_thumbprint"]) config.connection.client_certificate_thumbprint = NormalizeCertificateThumbprint(conn["client_certificate_thumbprint"].as<std::string>());
-        if (conn["snc_library"]) config.connection.snc_library = conn["snc_library"].as<std::string>();
-        if (conn["snc_partner"]) config.connection.snc_partner = conn["snc_partner"].as<std::string>();
-        if (conn["snc_name"]) config.connection.snc_name = conn["snc_name"].as<std::string>();
-        if (conn["sysnr"]) config.connection.sysnr = conn["sysnr"].as<std::string>();
-        if (conn["snc_qop"]) config.connection.snc_qop = conn["snc_qop"].as<std::string>();
-        if (conn["auth"]) {
-            auto mode = ParseAuthenticationMode(conn["auth"].as<std::string>());
-            if (mode.IsErr()) return Result<AppConfig, Error>::Err(mode.Error());
-            config.connection.auth = mode.Value();
-        }
-        if (conn["client_certificate"]) config.connection.client_certificate = conn["client_certificate"].as<std::string>();
-        if (conn["client_key"]) config.connection.client_key = conn["client_key"].as<std::string>();
-        if (conn["ca_certificate"]) config.connection.ca_certificate = conn["ca_certificate"].as<std::string>();
-        if (conn["password_env"]) {
-            config.connection.password_env = conn["password_env"].as<std::string>();
-        }
-    }
-
-    // -- Repos --
-    if (root["repos"]) {
-        for (const auto& repo_node : root["repos"]) {
-            auto repo_result = ParseYamlRepo(repo_node);
-            if (repo_result.IsErr()) {
-                return Result<AppConfig, Error>::Err(std::move(repo_result).Error());
+            if (conn["https"]) {
+                config.connection.use_https = conn["https"].as<bool>();
             }
-            config.repos.push_back(std::move(repo_result).Value());
+            if (conn["client"]) {
+                auto client_str = conn["client"].as<std::string>();
+                auto client_result = SapClient::Create(client_str);
+                if (client_result.IsErr()) {
+                    return Result<AppConfig, Error>::Err(
+                        MakeConfigError("Invalid SAP client: " + client_result.Error()));
+                }
+                config.connection.client = std::move(client_result).Value();
+            }
+            if (conn["language"]) {
+                auto lang_str = conn["language"].as<std::string>();
+                auto lang_result = SapLanguage::Create(lang_str);
+                if (lang_result.IsErr()) {
+                    return Result<AppConfig, Error>::Err(
+                        MakeConfigError("Invalid SAP language: " + lang_result.Error()));
+                }
+                config.connection.language = std::move(lang_result).Value();
+            }
+            if (conn["user"]) {
+                config.connection.user = conn["user"].as<std::string>();
+            }
+            if (conn["password"]) {
+                config.connection.password = conn["password"].as<std::string>();
+            }
+            if (conn["client_certificate_thumbprint"]) config.connection.client_certificate_thumbprint = NormalizeCertificateThumbprint(conn["client_certificate_thumbprint"].as<std::string>());
+            if (conn["snc_library"]) config.connection.snc_library = conn["snc_library"].as<std::string>();
+            if (conn["snc_partner"]) config.connection.snc_partner = conn["snc_partner"].as<std::string>();
+            if (conn["snc_name"]) config.connection.snc_name = conn["snc_name"].as<std::string>();
+            if (conn["sysnr"]) config.connection.sysnr = conn["sysnr"].as<std::string>();
+            if (conn["snc_qop"]) config.connection.snc_qop = conn["snc_qop"].as<std::string>();
+            if (conn["auth"]) {
+                auto mode = ParseAuthenticationMode(conn["auth"].as<std::string>());
+                if (mode.IsErr()) return Result<AppConfig, Error>::Err(mode.Error());
+                config.connection.auth = mode.Value();
+            }
+            if (conn["client_certificate"]) config.connection.client_certificate = conn["client_certificate"].as<std::string>();
+            if (conn["client_key"]) config.connection.client_key = conn["client_key"].as<std::string>();
+            if (conn["ca_certificate"]) config.connection.ca_certificate = conn["ca_certificate"].as<std::string>();
+            if (conn["password_env"]) {
+                config.connection.password_env = conn["password_env"].as<std::string>();
+            }
         }
-    }
 
-    // -- Options --
-    if (root["log_file"]) {
-        config.log_file = root["log_file"].as<std::string>();
-    }
-    if (root["json_output"]) {
-        config.json_output = root["json_output"].as<bool>();
-    }
-    if (root["verbose"]) {
-        config.verbose = root["verbose"].as<bool>();
-    }
-    if (root["quiet"]) {
-        config.quiet = root["quiet"].as<bool>();
-    }
-    if (root["timeout"]) {
-        config.timeout_seconds = root["timeout"].as<int>();
-    }
+        // -- Repos --
+        if (root["repos"]) {
+            for (const auto& repo_node : root["repos"]) {
+                auto repo_result = ParseYamlRepo(repo_node);
+                if (repo_result.IsErr()) {
+                    return Result<AppConfig, Error>::Err(std::move(repo_result).Error());
+                }
+                config.repos.push_back(std::move(repo_result).Value());
+            }
+        }
 
-    return Result<AppConfig, Error>::Ok(std::move(config));
+        // -- Options --
+        if (root["log_file"]) {
+            config.log_file = root["log_file"].as<std::string>();
+        }
+        if (root["json_output"]) {
+            config.json_output = root["json_output"].as<bool>();
+        }
+        if (root["verbose"]) {
+            config.verbose = root["verbose"].as<bool>();
+        }
+        if (root["quiet"]) {
+            config.quiet = root["quiet"].as<bool>();
+        }
+        if (root["timeout"]) {
+            config.timeout_seconds = root["timeout"].as<int>();
+        }
+
+        return Result<AppConfig, Error>::Ok(std::move(config));
+    } catch (const YAML::Exception& error) {
+        return Result<AppConfig, Error>::Err(
+            MakeConfigError("Invalid YAML configuration: " + std::string(error.what())));
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -387,6 +445,13 @@ Result<AppConfig, Error> LoadFromCli(int argc, const char* const* argv) {
 // ---------------------------------------------------------------------------
 AppConfig MergeConfigs(const AppConfig& yaml_base, const AppConfig& cli_overrides) {
     AppConfig merged = yaml_base;
+
+    // Keep tri-state semantics for programmatic AppConfig callers too: explicit
+    // false overrides true, while an omitted value preserves the base setting.
+    if (cli_overrides.tracing.rfc_wire.has_value()) merged.tracing.rfc_wire = cli_overrides.tracing.rfc_wire;
+    if (cli_overrides.tracing.rfc_invoke.has_value()) merged.tracing.rfc_invoke = cli_overrides.tracing.rfc_invoke;
+    if (cli_overrides.tracing.rfc_abi.has_value()) merged.tracing.rfc_abi = cli_overrides.tracing.rfc_abi;
+    if (cli_overrides.tracing.rfc_stubs.has_value()) merged.tracing.rfc_stubs = cli_overrides.tracing.rfc_stubs;
 
     // Connection overrides
     if (!cli_overrides.connection.host.empty()) {

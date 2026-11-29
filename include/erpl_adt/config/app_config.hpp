@@ -42,7 +42,15 @@ struct RepoConfig {
     std::vector<std::string> depends_on;
 };
 
+struct TracingConfig {
+    std::optional<bool> rfc_wire;
+    std::optional<bool> rfc_invoke;
+    std::optional<bool> rfc_abi;
+    std::optional<bool> rfc_stubs;
+};
+
 struct AppConfig {
+    TracingConfig tracing;
     ConnectionConfig connection;
     std::vector<RepoConfig> repos;
     std::optional<std::string> log_file;

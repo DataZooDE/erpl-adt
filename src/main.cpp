@@ -3,7 +3,9 @@
 #include <erpl_adt/adt/xml_codec.hpp>
 #include <erpl_adt/cli/command_executor.hpp>
 #include <erpl_adt/cli/command_router.hpp>
+#include <erpl_adt/cli/startup_tracing.hpp>
 #include <erpl_adt/config/config_loader.hpp>
+#include <erpl_adt/config/tracing.hpp>
 #include <erpl_adt/config/mcp_server_config.hpp>
 #include <erpl_adt/mcp/abapgit_tool_handlers.hpp>
 #include <erpl_adt/core/connection_env.hpp>
@@ -643,6 +645,22 @@ int main(int argc, const char* argv[]) {
     // --help/-h: print top-level help if no new-style group is present.
     if (HandleHelpFlag(argc, argv)) {
         return kExitSuccess;
+    }
+
+    // RFC wire tracing is cached on first use. Configure explicit YAML switches
+    // once, before any connection, background worker, or library initialization.
+    const auto startup_tracing = LoadStartupTracing(argc, argv);
+    const auto startup_arguments = CommandRouter::Parse(argc, argv);
+    const bool startup_json = startup_arguments.IsOk() &&
+                              startup_arguments.Value().flags.count("json") != 0;
+    if (startup_tracing.IsErr()) {
+        PrintError(startup_tracing.Error(), startup_json);
+        return startup_tracing.Error().ExitCode();
+    }
+    const auto tracing_applied = ApplyStartupTracing(startup_tracing.Value());
+    if (tracing_applied.IsErr()) {
+        PrintError(tracing_applied.Error(), startup_json);
+        return tracing_applied.Error().ExitCode();
     }
 
     // Parse verbosity and color flags.

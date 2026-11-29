@@ -1,0 +1,36 @@
+name: Bug report
+description: Report a reproducible CLI, MCP, connection, or authentication problem.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        See the [diagnostic and trace guide](https://github.com/DataZooDE/erpl-adt/blob/main/docs/reporting-issues.md).
+        This issue is public. Do not upload raw traces, credentials, private keys, PSE files, tokens or unreviewed configuration files.
+        If a confidential trace is needed, a maintainer will agree a private transfer channel first. A trace attachment is not required.
+  - type: textarea
+    id: environment
+    attributes:
+      label: Version and environment
+      description: Include erpl-adt --version, OS/architecture, CLI or MCP client, and authentication mode. For SNC, include provider filename/version/bitness. Omit internal hostnames and identities.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Give a sanitized command or MCP tool call and the steps to reproduce. For connection problems, say whether the same destination works in Eclipse or SAP GUI.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+      description: Include the exit code and a sanitized error excerpt. For intermittent errors, give the attempt time and time zone.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics collected
+      description: Optional. List trace switches used, whether output was produced, and a reviewed public excerpt. If the trace is confidential, say it is available privately without attaching it or linking to it.
