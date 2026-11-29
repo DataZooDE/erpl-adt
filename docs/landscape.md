@@ -107,9 +107,15 @@ A successful import proves that settings were translated, not that the SAP
 connection works. After `doctor`, exercise discovery and an object read against
 the intended system before adopting the profile.
 
-The process tests use synthetic landscape fixtures and a local HTTP server.
-Real SAP acceptance and representative SAP-generated landscape coverage are
-separate release gates; synthetic tests do not establish those gates.
+CI runs the importer process tests on all four build platforms, using synthetic
+fixtures, controlled SAP converter output and a local HTTP server. This checks
+Unicode paths, profile serialization and local include handling in each native
+binary. Fixtures and provenance are in `test/testdata/landscape`.
+
+Real SAP acceptance is a separate gate; offline tests do not establish it. The
+Basic and SNC acceptance cases have passed against local A4H on Linux using SAP
+GUI for Java converter output. Native Windows SAP Logon and enterprise landscape
+coverage remain unverified.
 
 For repeatable live acceptance, set `SAP_LANDSCAPE_TEST_FILE` to a local landscape
 and `SAP_LANDSCAPE_TEST_DESTINATION` to the selected UUID. Set either
