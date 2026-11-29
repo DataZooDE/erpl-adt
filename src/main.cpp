@@ -650,15 +650,16 @@ int main(int argc, const char* argv[]) {
     // RFC wire tracing is cached on first use. Configure explicit YAML switches
     // once, before any connection, background worker, or library initialization.
     const auto startup_tracing = LoadStartupTracing(argc, argv);
+    const auto startup_arguments = CommandRouter::Parse(argc, argv);
+    const bool startup_json = startup_arguments.IsOk() &&
+                              startup_arguments.Value().flags.count("json") != 0;
     if (startup_tracing.IsErr()) {
-        const auto arguments = CommandRouter::Parse(argc, argv);
-        PrintError(startup_tracing.Error(), arguments.IsOk() &&
-                   arguments.Value().flags.count("json") != 0);
+        PrintError(startup_tracing.Error(), startup_json);
         return startup_tracing.Error().ExitCode();
     }
     const auto tracing_applied = ApplyStartupTracing(startup_tracing.Value());
     if (tracing_applied.IsErr()) {
-        PrintError(tracing_applied.Error(), false);
+        PrintError(tracing_applied.Error(), startup_json);
         return tracing_applied.Error().ExitCode();
     }
 

@@ -94,10 +94,10 @@ tracing:
   rfc_stubs: false
 ```
 
-Run a single read-only reproduction in PowerShell:
+Run a single read-only reproduction in PowerShell 7 or newer:
 
 ```powershell
-.\erpl-adt.exe discover services --config .\marcel-snc.yaml `
+.\erpl-adt.exe discover services --config .\connection.yaml `
   1> .\discovery-output.txt 2> .\erpl-snc-trace.log
 ```
 
@@ -111,7 +111,7 @@ Settings are applied once at process startup, before connecting. Explicit
 `true` enables the matching `SAPRFC_TRACE_WIRE`, `SAPRFC_TRACE_INVOKE`,
 `SAPRFC_TRACE_ABI`, or `SAPRFC_TRACE_STUBS` environment switch; explicit `false`
 disables it even if inherited. Omitted settings preserve existing environment
-switches. Unknown keys and non-boolean values are errors. Tracing is never enabled
+switches. Unknown `tracing` keys and non-boolean tracing values are errors. Tracing is never enabled
 from saved `.adt.creds` credentials. Restart the process after changing settings.
 
 Set the switches to `false` after reproducing the problem. Known sensitive fields

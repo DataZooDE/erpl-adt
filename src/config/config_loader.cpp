@@ -21,6 +21,46 @@ Error MakeConfigError(const std::string& message) {
     return Error{"ConfigLoader", "", std::nullopt, message, std::nullopt};
 }
 
+Result<TracingConfig, Error> ParseTracing(const YAML::Node& root) {
+    TracingConfig config;
+    if (root.IsNull()) return Result<TracingConfig, Error>::Ok(std::move(config));
+    if (!root.IsMap()) {
+        return Result<TracingConfig, Error>::Err(MakeConfigError("YAML configuration must be a mapping"));
+    }
+    const auto tracing = root["tracing"];
+    if (tracing.IsDefined()) {
+        if (!tracing.IsMap()) {
+            return Result<TracingConfig, Error>::Err(MakeConfigError("tracing must be a mapping"));
+        }
+        std::unordered_set<std::string> seen;
+        for (const auto& entry : tracing) {
+            if (!entry.first.IsScalar()) {
+                return Result<TracingConfig, Error>::Err(MakeConfigError("tracing keys must be names"));
+            }
+            const auto key = entry.first.Scalar();
+            std::optional<bool>* destination = nullptr;
+            if (key == "rfc_wire") destination = &config.rfc_wire;
+            else if (key == "rfc_invoke") destination = &config.rfc_invoke;
+            else if (key == "rfc_abi") destination = &config.rfc_abi;
+            else if (key == "rfc_stubs") destination = &config.rfc_stubs;
+            else return Result<TracingConfig, Error>::Err(MakeConfigError("Unknown tracing key: " + key));
+            if (!seen.insert(key).second) {
+                return Result<TracingConfig, Error>::Err(MakeConfigError("Duplicate tracing key: " + key));
+            }
+            const auto value = entry.second;
+            if (!value.IsScalar() ||
+                (value.Tag() != "?" && value.Tag() != "tag:yaml.org,2002:bool") ||
+                (value.Scalar() != "true" && value.Scalar() != "false")) {
+                return Result<TracingConfig, Error>::Err(
+                    MakeConfigError("tracing." + key + " must be a boolean true or false"));
+            }
+            *destination = value.Scalar() == "true";
+        }
+    }
+
+    return Result<TracingConfig, Error>::Ok(std::move(config));
+}
+
 // Build a RepoConfig from parsed YAML node.
 Result<RepoConfig, Error> ParseYamlRepo(const YAML::Node& node) {
     if (!node["name"]) {
@@ -88,6 +128,15 @@ Result<RepoConfig, Error> ParseYamlRepo(const YAML::Node& node) {
 // ---------------------------------------------------------------------------
 // LoadFromYaml
 // ---------------------------------------------------------------------------
+Result<TracingConfig, Error> LoadTracingFromYaml(std::string_view file_path) {
+    try {
+        return ParseTracing(YAML::LoadFile(std::string(file_path)));
+    } catch (const YAML::Exception& error) {
+        return Result<TracingConfig, Error>::Err(
+            MakeConfigError("Failed to parse tracing YAML: " + std::string(error.what())));
+    }
+}
+
 Result<AppConfig, Error> LoadFromYaml(std::string_view file_path) {
     YAML::Node root;
     try {
@@ -100,40 +149,9 @@ Result<AppConfig, Error> LoadFromYaml(std::string_view file_path) {
     try {
         AppConfig config;
 
-        if (root.IsNull()) return Result<AppConfig, Error>::Ok(std::move(config));
-        if (!root.IsMap()) {
-            return Result<AppConfig, Error>::Err(MakeConfigError("YAML configuration must be a mapping"));
-        }
-        const auto tracing = root["tracing"];
-        if (tracing.IsDefined()) {
-            if (!tracing.IsMap()) {
-                return Result<AppConfig, Error>::Err(MakeConfigError("tracing must be a mapping"));
-            }
-            std::unordered_set<std::string> seen;
-            for (const auto& entry : tracing) {
-                if (!entry.first.IsScalar()) {
-                    return Result<AppConfig, Error>::Err(MakeConfigError("tracing keys must be names"));
-                }
-                const auto key = entry.first.Scalar();
-                std::optional<bool>* destination = nullptr;
-                if (key == "rfc_wire") destination = &config.tracing.rfc_wire;
-                else if (key == "rfc_invoke") destination = &config.tracing.rfc_invoke;
-                else if (key == "rfc_abi") destination = &config.tracing.rfc_abi;
-                else if (key == "rfc_stubs") destination = &config.tracing.rfc_stubs;
-                else return Result<AppConfig, Error>::Err(MakeConfigError("Unknown tracing key: " + key));
-                if (!seen.insert(key).second) {
-                    return Result<AppConfig, Error>::Err(MakeConfigError("Duplicate tracing key: " + key));
-                }
-                const auto value = entry.second;
-                if (!value.IsScalar() ||
-                    (value.Tag() != "?" && value.Tag() != "tag:yaml.org,2002:bool") ||
-                    (value.Scalar() != "true" && value.Scalar() != "false")) {
-                    return Result<AppConfig, Error>::Err(
-                        MakeConfigError("tracing." + key + " must be a boolean true or false"));
-                }
-                *destination = value.Scalar() == "true";
-            }
-        }
+        const auto tracing = ParseTracing(root);
+        if (tracing.IsErr()) return Result<AppConfig, Error>::Err(tracing.Error());
+        config.tracing = tracing.Value();
 
         // -- Connection --
         if (root["connection"]) {
@@ -428,6 +446,8 @@ Result<AppConfig, Error> LoadFromCli(int argc, const char* const* argv) {
 AppConfig MergeConfigs(const AppConfig& yaml_base, const AppConfig& cli_overrides) {
     AppConfig merged = yaml_base;
 
+    // Keep tri-state semantics for programmatic AppConfig callers too: explicit
+    // false overrides true, while an omitted value preserves the base setting.
     if (cli_overrides.tracing.rfc_wire.has_value()) merged.tracing.rfc_wire = cli_overrides.tracing.rfc_wire;
     if (cli_overrides.tracing.rfc_invoke.has_value()) merged.tracing.rfc_invoke = cli_overrides.tracing.rfc_invoke;
     if (cli_overrides.tracing.rfc_abi.has_value()) merged.tracing.rfc_abi = cli_overrides.tracing.rfc_abi;

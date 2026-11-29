@@ -26,13 +26,21 @@ These settings are available in releases containing PR #110. Older binaries
 ignore this YAML section; update first, or use the environment switches below.
 See [SSO configuration](sso.md) for the connection settings.
 
-From PowerShell, reproduce once and save the exit code immediately:
+From PowerShell 7 or newer, reproduce once and save the exit code immediately:
 
 ```powershell
 .\erpl-adt.exe --version
 Get-Date -Format o
 .\erpl-adt.exe discover services --config .\connection.yaml `
   1> .\discovery-output.txt 2> .\erpl-snc-trace.log
+$LASTEXITCODE
+```
+
+On Windows PowerShell 5.1, use `cmd.exe` redirection to preserve native stderr
+rather than converting it into PowerShell error records:
+
+```powershell
+cmd.exe /d /c ".\erpl-adt.exe discover services --config .\connection.yaml 1> discovery-output.txt 2> erpl-snc-trace.log"
 $LASTEXITCODE
 ```
 
@@ -66,9 +74,9 @@ enables them, even with a value of `0`. Explicit YAML `false` removes the matchi
 switch for this process; omitted YAML keys preserve inherited switches. Startup
 applies the settings once, before connections and workers. Saved `.adt.creds`
 files cannot enable YAML tracing. All four YAML values must be `true` or `false`;
-unknown keys are rejected.
+unknown keys inside `tracing` are rejected.
 
-For an older RFC-enabled binary, in a dedicated PowerShell window:
+For an older RFC-enabled binary, in a dedicated PowerShell 7 window:
 
 ```powershell
 $env:SAPRFC_TRACE_WIRE = '1'
@@ -82,6 +90,9 @@ Remove-Item Env:SAPRFC_TRACE_WIRE, Env:SAPRFC_TRACE_INVOKE
 After reproduction, set every enabled YAML switch to `false`, remove environment
 switches you enabled, and restart any long-lived MCP process. Keep tracing off for
 normal work; verbose protocol output can be large and has no built-in rotation.
+Disabling tracing does not delete existing files or the MCP client's retained
+server logs. Once diagnosis is complete, remove the trace, discovery output and
+retained MCP logs according to your organization's retention policy.
 
 ## What to put in the public GitHub issue
 

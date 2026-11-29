@@ -94,15 +94,13 @@ TEST_CASE("YAML tracing rejects unknown keys and nonboolean values", "[config][t
     }
 }
 
-TEST_CASE("Startup YAML conversion errors return errors instead of escaping as exceptions", "[config][tracing]") {
+TEST_CASE("Full YAML conversion errors return errors instead of escaping as exceptions", "[config][tracing]") {
     for (const auto* contents : {"connection: {port: invalid}",
                                "connection: {https: []}", "timeout: {}"}) {
         INFO(contents);
         TracingFile file(contents);
         const auto parsed = LoadFromYaml(file.path.string());
         CHECK(parsed.IsErr());
-        const auto startup = Startup({"erpl-adt", "mcp", "--config", file.path.string()});
-        CHECK(startup.IsErr());
     }
 }
 
@@ -111,7 +109,9 @@ TEST_CASE("Startup tracing reads explicit config without treating flag values as
     for (const auto& arguments : std::vector<std::vector<std::string>>{
             {"erpl-adt", "--config", file.path.string(), "discover", "services"},
             {"erpl-adt", "mcp", "--config=" + file.path.string()},
-            {"erpl-adt", "login", "-c", file.path.string()},
+            {"erpl-adt", "mcp", "-c", file.path.string()},
+            {"erpl-adt", "discover", "services", "--", "--config", file.path.string()},
+            {"erpl-adt", "source", "read", "X", "-h", "--config", file.path.string()},
             {"erpl-adt", "--http", "--config", file.path.string(), "mcp"}}) {
         const auto result = Startup(arguments);
         REQUIRE(result.IsOk());
@@ -121,7 +121,10 @@ TEST_CASE("Startup tracing reads explicit config without treating flag values as
             {"erpl-adt", "mcp"},
             {"erpl-adt", "search", "--pattern=--config=" + file.path.string()},
             {"erpl-adt", "search", "--pattern", "-c", file.path.string()},
-            {"erpl-adt", "search", "--", "--config", file.path.string()},
+            {"erpl-adt", "discover", "services", "-c", file.path.string()},
+            {"erpl-adt", "login", "-c", file.path.string()},
+            {"erpl-adt", "login", "--config", file.path.string()},
+            {"erpl-adt", "source", "-h", "--config", "/missing.yaml"},
             {"erpl-adt", "mcp", "--help", "--config", "/missing.yaml"},
             {"erpl-adt", "--version", "--config", "/missing.yaml"}}) {
         const auto result = Startup(arguments);
@@ -132,6 +135,15 @@ TEST_CASE("Startup tracing reads explicit config without treating flag values as
     CHECK(Startup({"erpl-adt", "mcp", "--config="}).IsErr());
     CHECK(Startup({"erpl-adt", "mcp", "--config", "/missing.yaml"}).IsErr());
     CHECK(Startup({"erpl-adt", "mcp", "--config", file.path.string(), "--config", file.path.string()}).IsErr());
+}
+
+TEST_CASE("Startup tracing does not validate unrelated legacy deployment settings", "[config][tracing]") {
+    TracingFile file("verbose: 1\nrepos: [{name: x}]\ntimeout: unused\ntracing: {rfc_wire: true}\n");
+    const auto full_config = LoadFromYaml(file.path.string());
+    CHECK(full_config.IsErr());
+    const auto startup = Startup({"erpl-adt", "mcp", "--config", file.path.string()});
+    REQUIRE(startup.IsOk());
+    CHECK(startup.Value().rfc_wire == true);
 }
 
 TEST_CASE("Tracing only applies explicit settings and propagates environment failures", "[config][tracing]") {

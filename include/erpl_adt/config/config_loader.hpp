@@ -11,6 +11,9 @@ namespace erpl_adt {
 // Parse a YAML config file into an AppConfig.
 Result<AppConfig, Error> LoadFromYaml(std::string_view file_path);
 
+// Read only the tracing section; startup must not validate unused deploy fields.
+Result<TracingConfig, Error> LoadTracingFromYaml(std::string_view file_path);
+
 // Parse CLI arguments into an AppConfig.
 // For single-repo CLI usage, connection + repo fields are merged into one config.
 Result<AppConfig, Error> LoadFromCli(int argc, const char* const* argv);
