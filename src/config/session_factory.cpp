@@ -147,6 +147,7 @@ private:
         return error;
     }
     Result<void, Error> Fail(Error error) const {
+        error.operation = "ResolveSsoIdentity";
         if (error.category == ErrorCategory::Authentication) {
             if (error.http_status == 401) {
                 error.message = "X.509 authentication failed: SAP rejected the client certificate or its user mapping";
@@ -169,7 +170,8 @@ private:
 }
 
 Result<SessionConfiguration, Error> ResolveSessionConfiguration(
-    const std::map<std::string, std::string>& flags, const std::string& credentials_path) {
+    const std::map<std::string, std::string>& flags, const std::string& credentials_path,
+    std::chrono::seconds default_read_timeout) {
     nlohmann::json saved = nlohmann::json::object();
     const auto config_file = flags.find("config");
     const bool explicit_config = config_file != flags.end();
@@ -292,7 +294,7 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
         connection.language = parsed.Value();
         result.options.language = parsed.Value();
     }
-    const auto timeout = Integer(resolve("timeout", "", "timeout", std::to_string(kDefaultReadTimeoutSeconds)),
+    const auto timeout = Integer(resolve("timeout", "", "timeout", std::to_string(default_read_timeout.count())),
                                  std::numeric_limits<int>::max(), "--timeout");
     if (timeout.IsErr()) return Result<SessionConfiguration, Error>::Err(timeout.Error());
     result.options.read_timeout = std::chrono::seconds(timeout.Value());

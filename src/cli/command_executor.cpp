@@ -2,6 +2,7 @@
 #include <erpl_adt/config/config_loader.hpp>
 #include <erpl_adt/config/authentication.hpp>
 #include <erpl_adt/cli/command_executor.hpp>
+#include <erpl_adt/cli/doctor.hpp>
 
 #include <erpl_adt/core/connection_env.hpp>
 #include <erpl_adt/cli/login_wizard.hpp>
@@ -158,7 +159,7 @@ inline std::string SectionUriSegment(const std::string& section) {
 }
 
 const std::set<std::string> kNewStyleGroups = {
-    "activate", "bw", "search", "object", "source", "test", "check",
+    "doctor", "activate", "bw", "search", "object", "source", "test", "check",
     "transport", "ddic", "package", "discover", "catalog", "screen", "abapgit", "dump",
     "service"};
 
@@ -7532,7 +7533,7 @@ void PrintTopLevelHelp(const CommandRouter& router, std::ostream& out, bool colo
     // Group ordering.
     const std::vector<std::string> group_order = {
         "search", "object", "source", "activate", "test", "check", "dump",
-        "transport", "ddic", "package", "discover", "service", "bw", "catalog", "screen",
+        "transport", "ddic", "package", "discover", "doctor", "service", "bw", "catalog", "screen",
         "abapgit"};
 
     // Group display names and short descriptions (overrides for cleaner display).
@@ -8002,6 +8003,7 @@ void PrintBwGroupHelp(const CommandRouter& router, std::ostream& out, bool color
 // RegisterAllCommands
 // ---------------------------------------------------------------------------
 void RegisterAllCommands(CommandRouter& router) {
+    RegisterDoctorCommand(router);
     // -----------------------------------------------------------------------
     // Group descriptions and examples
     // -----------------------------------------------------------------------

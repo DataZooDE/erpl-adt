@@ -20,6 +20,7 @@ struct CommandArgs {
     std::string action;                  // e.g. "read", "list", "run"
     std::vector<std::string> positional; // remaining positional arguments
     std::map<std::string, std::string> flags; // --key=value pairs
+    bool bare_group = false;            // group was the final argv token
 };
 
 // ---------------------------------------------------------------------------
@@ -100,7 +101,8 @@ public:
     // any registered action, the default action is used instead and the
     // parsed "action" token is prepended to positional args.
     // Example: "erpl-adt search ZCL_*" → dispatches to search:query with positional[0]="ZCL_*"
-    void SetDefaultAction(const std::string& group, const std::string& action);
+    void SetDefaultAction(const std::string& group, const std::string& action,
+                          bool invoke_when_bare = false);
 
     // Unknown flags. Every command checks its flags against its
     // CommandHelp::flags plus the global connection/output flags. By default
@@ -160,6 +162,7 @@ private:
     std::map<std::string, std::string> group_descriptions_;
     std::map<std::string, std::vector<std::string>> group_examples_;
     std::map<std::string, std::string> default_actions_;
+    std::set<std::string> bare_default_groups_;
     std::set<std::string> strict_flag_groups_;
     std::set<std::string> strict_flag_commands_;  // "group:action"
 };

@@ -199,6 +199,8 @@ enum class ErrorCategory {
 // ---------------------------------------------------------------------------
 // Error — structured error type for ADT operations.
 // ---------------------------------------------------------------------------
+enum class TransportFailurePhase { Setup, Connect, Tls, Exchange };
+
 struct Error {
     std::string operation;
     std::string endpoint;
@@ -210,6 +212,7 @@ struct Error {
 
     // Set by the shared HTTP classifier, not inferred from translated display text.
     bool session_failure = false;
+    std::optional<TransportFailurePhase> transport_failure_phase = std::nullopt;
 
     [[nodiscard]] bool IsSessionFailure() const {
         return session_failure || http_status == 429;
@@ -350,7 +353,8 @@ struct Error {
                message == other.message &&
                sap_error == other.sap_error &&
                category == other.category &&
-               hint == other.hint;
+               hint == other.hint &&
+               transport_failure_phase == other.transport_failure_phase;
     }
 
     bool operator!=(const Error& other) const {
