@@ -1029,7 +1029,7 @@ Result<HttpResponse, Error> AdtSession::Get(std::string_view path,
 
     // On 403, try re-fetching CSRF token and retry once — but only if the
     // body doesn't contain a SAP application error (e.g., BW lock conflict).
-    if (result.Value().status_code == 403 &&
+    if (impl_->options.retry_csrf_on_get && result.Value().status_code == 403 &&
         !HasSapErrorInBody(result.Value().body)) {
         auto token_result = impl_->DoFetchCsrfToken(path);
         if (token_result.IsErr()) {

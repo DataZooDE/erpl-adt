@@ -1,4 +1,5 @@
 #include <erpl_adt/cli/doctor.hpp>
+#include <erpl_adt/adt/capabilities.hpp>
 #include <erpl_adt/config/session_factory.hpp>
 #include <erpl_adt/config/config_loader.hpp>
 
@@ -20,6 +21,15 @@ using Json = nlohmann::json;
 // URLs, configured identities, certificate paths or request/response bodies.
 class Report {
 public:
+    void Capabilities(const std::vector<CapabilityEvidence>& evidence) {
+        capabilities_ = Json::array();
+        for (const auto& entry : evidence) {
+            Json item{{"id", entry.id}, {"advertised", entry.advertised},
+                      {"status", CapabilityStatusName(entry.status)}, {"detail", entry.detail}};
+            item["http_status"] = entry.http_status ? Json(*entry.http_status) : Json(nullptr);
+            capabilities_->push_back(std::move(item));
+        }
+    }
     void Add(const char* stage, const char* status, const char* detail,
              const char* action = "") {
         checks_.push_back({{"stage", stage}, {"status", status},
@@ -28,7 +38,9 @@ public:
     }
     int Print(bool json) const {
         if (json) {
-            std::cout << Json{{"schema_version", 1}, {"ok", ok_}, {"checks", checks_}}.dump() << '\n';
+            Json output{{"schema_version", 1}, {"ok", ok_}, {"checks", checks_}};
+            if (capabilities_) output["capabilities"] = *capabilities_;
+            std::cout << output.dump() << '\n';
         } else {
             for (const auto& check : checks_) {
                 std::cout << check.at("status").get<std::string>() << " "
@@ -36,6 +48,12 @@ public:
                           << check.at("detail").get<std::string>() << '\n';
                 const auto action = check.at("next_action").get<std::string>();
                 if (!action.empty()) std::cout << "  Next: " << action << '\n';
+            }
+            if (capabilities_) for (const auto& entry : *capabilities_) {
+                std::cout << entry.at("status").get<std::string>() << " "
+                          << entry.at("id").get<std::string>() << " (advertised: "
+                          << (entry.at("advertised").get<bool>() ? "yes" : "no") << "): "
+                          << entry.at("detail").get<std::string>() << '\n';
             }
         }
         return ok_ ? 0 : 1;
@@ -89,6 +107,7 @@ public:
     }
 private:
     Json checks_ = Json::array();
+    std::optional<Json> capabilities_;
     bool ok_ = true;
 };
 
@@ -124,6 +143,8 @@ int Doctor(const CommandArgs& args) {
     Report report;
     const auto json_flag = args.flags.find("json");
     const bool json = json_flag != args.flags.end() && json_flag->second == "true";
+    const auto capabilities = args.flags.find("capabilities");
+    const bool probe_capabilities = capabilities != args.flags.end() && capabilities->second == "true";
     for (const auto* name : {"SAPRFC_TRACE_WIRE", "SAPRFC_TRACE_INVOKE",
                              "SAPRFC_TRACE_ABI", "SAPRFC_TRACE_STUBS"}) {
         // A native provider may interpret presence differently from a boolean.
@@ -132,7 +153,7 @@ int Doctor(const CommandArgs& args) {
         if (value) return PrintDoctorTracingFailure(json);
     }
     const std::set<std::string> allowed = {
-        "config", "profile", "json", "host", "port", "user", "password", "password-env",
+        "config", "profile", "capabilities", "json", "host", "port", "user", "password", "password-env",
         "client", "language", "timeout", "https", "insecure", "auth",
         "client-certificate", "client-key", "ca-certificate",
         "client-certificate-thumbprint", "snc-library", "snc-partner",
@@ -149,6 +170,7 @@ int Doctor(const CommandArgs& args) {
     }
     auto settings = std::move(configuration).Value();
     auto& options = settings.options;
+    if (probe_capabilities) options.retry_csrf_on_get = false;
     if (settings.connection.auth.value_or(AuthenticationMode::Basic) == AuthenticationMode::Basic &&
         (settings.connection.user.empty() || settings.connection.password.empty())) {
         report.Add("configuration", "failed", "Basic authentication requires a user and password.",
@@ -216,6 +238,9 @@ int Doctor(const CommandArgs& args) {
     }
     report.Add("discovery", "passed", "ADT discovery returned a service document containing collections.");
     report.Add("write_authorization", "unknown", "Read-only discovery does not establish permission to change SAP objects.");
+    if (probe_capabilities) {
+        report.Capabilities(ProbeCapabilities(*session, response.Value().body));
+    }
     return report.Print(json);
 }
 }  // namespace
@@ -236,9 +261,10 @@ int PrintDoctorTracingFailure(bool json) {
 
 void RegisterDoctorCommand(CommandRouter& router) {
     CommandHelp help;
-    help.usage = "erpl-adt doctor [--config file] [connection flags] [--json]";
+    help.usage = "erpl-adt doctor [--capabilities] [--config file] [connection flags] [--json]";
     help.long_description = "Read-only connection diagnosis. Uses CLI connection settings, requests ADT discovery, and reports evidence without saving credentials or modifying SAP objects.";
     help.flags = {
+        {"capabilities", "", "Three sequential read probes using this session; each uses the configured timeout"},
         {"config", "<file>", "YAML connection profile (replaces saved credentials)"},
         {"profile", "<name>", "Named SAP destination"},
         {"host", "<hostname>", "SAP application server"},
@@ -250,7 +276,7 @@ void RegisterDoctorCommand(CommandRouter& router) {
         {"https", "", "Use HTTPS"},
         {"timeout", "<seconds>", "Per-request timeout; default 10, also configurable in YAML"},
         {"json", "", "Print the diagnostic report as JSON"}};
-    help.examples = {"erpl-adt doctor --config sap.yaml", "erpl-adt doctor --config sap.yaml --json"};
+    help.examples = {"erpl-adt doctor --config sap.yaml", "erpl-adt doctor --capabilities --config sap.yaml --json"};
     router.SetGroupDescription("doctor", "Diagnose SAP connectivity without modifying objects");
     router.Register("doctor", "check", "Diagnose the configured SAP connection", Doctor, std::move(help));
     router.SetDefaultAction("doctor", "check", true);
