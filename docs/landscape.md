@@ -42,6 +42,10 @@ On Windows, quote the provider path if it contains spaces. The library must matc
 the architecture of erpl-adt and must be installed separately. The importer
 preserves the SNC partner name and protection level; it does not copy a library,
 private key or credential. Authentication uses the locally configured provider.
+SNC protection levels 1, 2, 3 and 9 are supported. Value 0 and legacy -1 without
+a partner name use the password-connection path below. Legacy -1 with a partner
+is rejected because its authentication intent is ambiguous. Other protection
+levels are rejected; the importer does not guess their meaning.
 Direct SNC destinations currently require a standard GUI port `32NN`, from which
 the instance number `NN` is obtained.
 

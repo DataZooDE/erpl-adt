@@ -37,6 +37,7 @@ Result<ConnectionConfig, std::string> BuildLandscapeConnection(
         return Config::Err("Invalid GUI port in the landscape destination.");
     }
     const bool basic = destination.snc_qop == "0" ||
+                       (destination.snc_qop == "-1" && destination.snc_partner.empty()) ||
                        (destination.snc_qop.empty() && destination.snc_partner.empty());
     if (basic) {
         if (!options.http_port) return Config::Err("Supply --http-port; a SAP GUI port is not an ADT HTTP port.");

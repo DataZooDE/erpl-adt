@@ -475,3 +475,73 @@ def test_landscape_list_identifies_unsupported_routes(tmp_path, landscape, attri
     assert result.returncode == 0, result.stdout + result.stderr
     entries = {entry['id']: entry for entry in json.loads(result.stdout)['destinations']}
     assert entries[DIRECT_ID]['route'] == route
+
+
+@pytest.mark.parametrize('number,host,sysnr,partner,expected_fragment', [
+    (1, 'alternate.example.test', '01', 'p:CN=Central', 'Override server:conn=/H/alternate.example.test/S/3201'),
+    (2, 'central.example.test', '00', 'p:CN=Central', 'Override msid:conn=/H/central.example.test/S/3200'),
+    (4, 'central.example.test', '00', 'p:CN=Local', 'sncname=p\\:CN=Local'),
+])
+def test_landscape_routing_overrides_match_sap_converter(tmp_path, number, host, sysnr, partner, expected_fragment):
+    fixtures = Path(__file__).parents[1] / 'testdata' / 'landscape'
+    assert expected_fragment in (fixtures / 'override-connections.txt').read_text()
+    result = run_cli(tmp_path, 'landscape', 'import', fixtures / 'reference-overrides.xml',
+                     '--destination', f'77777777-7777-4777-8777-{number:012d}',
+                     '--snc-library', '/opt/provider.so', '--output', tmp_path / 'override.yaml', '--json')
+    assert result.returncode == 0, result.stdout + result.stderr
+    connection = json.loads(result.stdout)['connection']
+    assert connection['host'] == host
+    assert connection['sysnr'] == sysnr
+    assert connection['snc_partner'] == partner
+    assert connection['snc_qop'] == '3'
+
+
+def test_landscape_incomplete_mode_override_is_not_guessed(tmp_path):
+    fixtures = Path(__file__).parents[1] / 'testdata' / 'landscape'
+    assert 'Override mode:conn=\n' in (fixtures / 'override-connections.txt').read_text()
+    output = tmp_path / 'mode.yaml'
+    result = run_cli(tmp_path, 'landscape', 'import', fixtures / 'reference-overrides.xml',
+                     '--destination', '77777777-7777-4777-8777-000000000003',
+                     '--snc-library', '/opt/provider.so', '--output', output, '--json')
+    assert result.returncode == 1
+    assert 'message-server' in json.loads(result.stdout)['error']
+    assert not output.exists()
+
+
+def test_landscape_deprecated_snc_off_matches_sap_converter(tmp_path):
+    fixtures = Path(__file__).parents[1] / 'testdata' / 'landscape'
+    expected = (fixtures / 'protection-connections.txt').read_text()
+    line = next(line for line in expected.splitlines() if line.startswith('Protection -1:'))
+    assert 'sncqop' not in line and 'sncname' not in line
+    result = run_cli(tmp_path, 'landscape', 'import', fixtures / 'protection-input.xml',
+                     '--destination', '99999999-9999-4999-8999-000000000001',
+                     '--http-port', '50000', '--output', tmp_path / 'disabled.yaml', '--json')
+    assert result.returncode == 0, result.stdout + result.stderr
+    connection = json.loads(result.stdout)['connection']
+    assert connection['auth'] == 'basic'
+    assert 'snc_partner' not in connection
+
+
+def test_landscape_legacy_snc_value_with_partner_is_not_downgraded(tmp_path, landscape):
+    landscape.write_text(landscape.read_text().replace('sncop="3"', 'sncop="-1"'))
+    output = tmp_path / 'ambiguous-snc.yaml'
+    result = run_cli(tmp_path, 'landscape', 'import', landscape, '--destination', DIRECT_ID,
+                     '--http-port', '50000', '--output', output, '--json')
+    assert result.returncode == 1
+    assert 'snc' in json.loads(result.stdout)['error'].lower()
+    assert not output.exists()
+
+
+def test_landscape_unicode_command_line_paths_and_values(tmp_path, landscape):
+    source = tmp_path / 'Verbindungen München 日本.xml'
+    source.write_bytes(landscape.read_bytes())
+    output = tmp_path / 'Profil München 日本.yaml'
+    library = str(tmp_path / 'SNC München 日本' / 'provider.dll')
+    result = run_cli(tmp_path, 'landscape', 'import', source, '--destination', DIRECT_ID,
+                     '--user', 'Müller_日本', '--snc-library', library, '--output', output, '--json')
+    assert result.returncode == 0, result.stdout + result.stderr
+    report = json.loads(result.stdout)
+    assert report['connection']['user'] == 'Müller_日本'
+    assert report['connection']['snc_library'] == library
+    assert report['output'] == str(output)
+    assert output.exists()

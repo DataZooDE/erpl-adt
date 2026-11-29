@@ -27,3 +27,28 @@ GuiStartS.jar convert exportConJ reference-input.xml reference-connections refer
 
 All inputs and output paths were under a temporary test directory. Existing SAP
 GUI settings were not changed. SAP software is not included in these fixtures.
+
+`reference-overrides.xml` is a controlled reference matrix derived from the same
+SAP-generated direct connection. SAP's `exportConJ` output is preserved in
+`override-connections.txt`. It establishes these effective values:
+
+- `server` alone replaces host and GUI port, retaining the central SNC identity.
+- `msid` alone retains the explicitly inherited direct mode and host; SAP adds the
+  message-server system name to its legacy output without changing the route.
+- `sncname` alone replaces the partner name while retaining protection level 3.
+- `mode=0` without a usable message-server route produces an empty legacy
+  connection. The importer rejects this as unsupported message-server routing.
+
+This supports per-attribute inheritance for these combinations. It does not
+establish support for every possible routing or authentication combination.
+
+`protection-input.xml` and `protection-connections.txt` record a controlled
+protection-level conversion. SAP's converter emits no SNC settings for `sncop=-1`
+and `sncop=0`. The importer accepts these partner-less entries as disabled SNC, requiring an
+explicit ADT HTTP port. The converter normalizes 8 to 9, but the importer does not
+assume this is portable across SAP clients: SNC levels other than 1, 2, 3 and 9
+remain unsupported. This is not a Windows SAP Logon capture.
+
+A second local converter probe with a partner name present retains that name for
+-1 even without a protection level. The importer rejects this ambiguous case
+instead of silently turning a potential SNC connection into Basic authentication.
