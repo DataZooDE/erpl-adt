@@ -120,8 +120,13 @@ passed on Linux, Windows x64 and both macOS architectures at `2d4057a`
 ([CI evidence](https://github.com/DataZooDE/erpl-adt/actions/runs/46301193823)).
 The Windows run also verified that first creation and replacement of a legacy
 credential file both produce a protected current-user-only access list, even
-under a broadly readable parent directory. Current-head live A4H migration and
-the full SAP regression suite remain required before release.
+under a broadly readable parent directory. The follow-up four-platform run at
+`36982a2` also passed. Live A4H native enrollment and migration passed doctor,
+discovery, object reads and credential removal. A fresh-home acceptance switched
+between two SAP users through CLI and MCP and checked `sy-uname` and `sy-mandt`
+returned by a temporary ABAP class. Named-profile deployment acceptance also
+checks that local deployment records use the same destination as the SAP session.
+The full SAP regression suite remains required before release.
 
 ## Selection and overrides
 

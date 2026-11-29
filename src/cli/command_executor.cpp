@@ -355,29 +355,10 @@ Result<uint16_t, Error> ParsePort(std::string_view raw) {
         static_cast<uint16_t>(std::move(result).Value()));
 }
 
-// Connection settings resolve as: explicit flag > environment > .adt.creds >
-// built-in default.  The environment step accepts both ERPL_ADT_<NAME> and
-// SAP_<NAME> (see core/connection_env.hpp).
-std::string ResolveConnectionSetting(const CommandArgs& args,
-                                     const std::string& flag,
-                                     const std::string& env_setting,
-                                     const std::string& saved,
-                                     const std::string& fallback) {
-    if (HasFlag(args, flag)) {
-        return GetFlag(args, flag);
-    }
-    auto env = ConnectionEnvValue(env_setting);
-    if (env.has_value()) {
-        return *env;
-    }
-    return saved.empty() ? fallback : saved;
-}
-
 // Every command and helper session uses the same connection resolver/factory.
-Result<std::unique_ptr<IAdtSession>, Error> CreateSession(const CommandArgs& args) {
-    auto configuration = ResolveSessionConfiguration(args.flags);
-    if (configuration.IsErr()) return Result<std::unique_ptr<IAdtSession>, Error>::Err(configuration.Error());
-    auto created = CreateAdtSession(configuration.Value());
+Result<std::unique_ptr<IAdtSession>, Error> CreateSession(
+    const CommandArgs& args, const SessionConfiguration& configuration) {
+    auto created = CreateAdtSession(configuration);
     if (created.IsErr()) return created;
     auto session = std::move(created).Value();
     const auto session_file = GetFlag(args, "session-file");
@@ -389,6 +370,12 @@ Result<std::unique_ptr<IAdtSession>, Error> CreateSession(const CommandArgs& arg
         }
     }
     return Result<std::unique_ptr<IAdtSession>, Error>::Ok(std::move(session));
+}
+
+Result<std::unique_ptr<IAdtSession>, Error> CreateSession(const CommandArgs& args) {
+    auto configuration = ResolveSessionConfiguration(args.flags);
+    if (configuration.IsErr()) return Result<std::unique_ptr<IAdtSession>, Error>::Err(configuration.Error());
+    return CreateSession(args, configuration.Value());
 }
 
 Result<std::unique_ptr<IAdtSession>, Error> RequireSession(
@@ -1464,24 +1451,25 @@ int RunAbapGitCli(AbapGitCommand command, const CommandArgs& args) {
         run.options.progress = [](const std::string& line) { std::cerr << line << std::endl; };
     }
 
-    auto session = CreateSession(args);
+    auto configuration = ResolveSessionConfiguration(args.flags);
+    if (configuration.IsErr()) {
+        fmt.PrintError(configuration.Error());
+        return configuration.Error().ExitCode();
+    }
+    auto session = CreateSession(args, configuration.Value());
     if (session.IsErr()) {
         fmt.PrintError(session.Error());
         return session.Error().ExitCode();
     }
     // Separate session for classrun — see workflow/classrun_helper.hpp.
-    auto classrun_session = CreateSession(args);
+    auto classrun_session = CreateSession(args, configuration.Value());
     if (classrun_session.IsErr()) {
         fmt.PrintError(classrun_session.Error());
         return classrun_session.Error().ExitCode();
     }
-    auto creds = LoadCredentials();
-    const std::string system =
-        ResolveConnectionSetting(args, "host", "HOST", creds ? creds->host : "", "localhost") +
-        ":" +
-        ResolveConnectionSetting(args, "port", "PORT",
-                                 creds ? std::to_string(creds->port) : "", "50000") +
-        "/" + ResolveConnectionSetting(args, "client", "CLIENT", creds ? creds->client : "", "001");
+    const auto& connection = configuration.Value().connection;
+    const std::string system = connection.host + ":" + std::to_string(connection.port) +
+                               "/" + connection.client->Value();
     const auto report = RunAbapGit(run, *session.Value(), *classrun_session.Value(),
                                    AbapGitHelperOptions(args), system,
                                    DeployRecordDirectory(run));
