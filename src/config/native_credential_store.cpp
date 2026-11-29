@@ -276,7 +276,7 @@ CreateNativeProfileCredentialStore(const NativeCredentialStoreOptions& options) 
     return Store::Ok(std::move(store));
 }
 }
-#else
+#elif !defined(_WIN32)
 namespace erpl_adt {
 Result<std::unique_ptr<IProfileCredentialStore>, CredentialStoreError>
 CreateNativeProfileCredentialStore(const NativeCredentialStoreOptions&) {

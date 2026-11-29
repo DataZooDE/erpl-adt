@@ -192,3 +192,13 @@ TEST_CASE("A locked or denied native store preserves the profile during removal"
     CHECK(fixture.secrets.entries.size() == 1);
     CHECK(fixture.secrets.removes == 0);
 }
+
+TEST_CASE("An invalid native payload can be removed with its owning profile", "[config][profiles][enrollment]") {
+    Fixture fixture;
+    REQUIRE(fixture.store.EnrollBasic(fixture.Name(), fixture.Connection(), false).IsOk());
+    fixture.secrets.read_error = CredentialStoreError::Invalid;
+    REQUIRE(fixture.store.Remove(fixture.Name()).IsOk());
+    CHECK_FALSE(fixture.store.Read().Value()["profiles"].contains("DEV"));
+    CHECK(fixture.secrets.entries.empty());
+    CHECK(fixture.secrets.removes == 1);
+}

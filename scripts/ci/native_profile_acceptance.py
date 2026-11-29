@@ -91,7 +91,7 @@ def verify_native_profile(peer, environment, directory):
             thread.join(timeout=5)
 
 
-def verify_native_enrollment(peer, environment, directory):
+def verify_native_enrollment(peer, environment, directory, corrupt_credential=None):
     binary = Path(peer).parent.parent / 'erpl-adt'
     source = directory / 'enroll.yaml'
     source.write_text(json.dumps(dict(connection=dict(host='sap.example.test', port=443,
@@ -123,6 +123,8 @@ def verify_native_enrollment(peer, environment, directory):
                                 cwd=directory, env=env, capture_output=True, text=True, timeout=30)
         assert result.returncode == 0 and 'profile:ENROLLED:native' in result.stdout
         assert password not in result.stdout + result.stderr
+        if corrupt_credential is not None:
+            corrupt_credential(identifier)
         result = subprocess.run([str(binary), 'profile', 'remove', 'ENROLLED', '--json'],
                                 cwd=directory, env=env, capture_output=True, text=True, timeout=30)
         assert result.returncode == 0, result.stdout + result.stderr

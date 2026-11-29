@@ -224,3 +224,31 @@ credential. It makes no SAP mutations and does not modify the input YAML or the
 desktop keyring. The password is passed through the inherited environment, not
 command-line arguments or profile JSON. This supplements the local HTTP CLI/MCP
 checks; it does not establish Windows/macOS native-store support.
+
+### Windows native-store acceptance (implementation pending validation)
+
+The Windows adapter uses generic Windows Credential Manager entries named
+`de.datazoo.erpl-adt.profile/<profile-id>`. Entries persist for the current Windows
+user on this computer (`CRED_PERSIST_LOCAL_MACHINE`); they do not roam. The stored
+payload binds the password to the profile ID and connection identity. Passwords
+are not written to the profile JSON file.
+
+The adapter does not display a credentials dialog. A Windows logon session that
+cannot persist generic credentials returns an unavailable-store error instead of
+falling back to a file. A missing entry, an access-denied error, and a conflicting
+existing entry are reported separately. A profile's display name is never used as
+the credential key. Enrollment owns a fresh random ID and holds the profile-store
+write lock; existing credential targets are refused rather than updated.
+
+Windows CI runs `scripts/ci/native_credential_platform_smoke.py` against the actual
+Credential Manager. It checks cross-process persistence, duplicate rejection,
+removal and size limits, then runs real CLI and MCP processes against a local HTTP
+test server to verify native password resolution and changed-identity rejection.
+It also exercises CLI enrollment and removal. It creates only random test IDs and
+removes its test credentials afterward. This is native-store and CLI integration
+coverage; it does not prove a connection to a live SAP system from Windows.
+
+The adapter and these new acceptance steps have not yet passed native Windows CI.
+The earlier CI failure is the red baseline, not evidence that Windows support is
+complete. See Microsoft's [generic credential and persistence documentation](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw)
+for the OS storage semantics.

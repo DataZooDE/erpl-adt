@@ -9,6 +9,35 @@ import sys
 import tempfile
 import uuid
 
+from native_profile_acceptance import verify_native_profile, verify_native_enrollment
+
+
+def write_windows_fixture(identifier, persistence, payload=b''):
+    """Plant a deliberately malformed entry, using only this test's random ID."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Credential(ctypes.Structure):
+        _fields_ = [('Flags', wintypes.DWORD), ('Type', wintypes.DWORD),
+                    ('TargetName', wintypes.LPWSTR), ('Comment', wintypes.LPWSTR),
+                    ('LastWritten', wintypes.FILETIME), ('CredentialBlobSize', wintypes.DWORD),
+                    ('CredentialBlob', ctypes.POINTER(wintypes.BYTE)), ('Persist', wintypes.DWORD),
+                    ('AttributeCount', wintypes.DWORD), ('Attributes', ctypes.c_void_p),
+                    ('TargetAlias', wintypes.LPWSTR), ('UserName', wintypes.LPWSTR)]
+
+    api = ctypes.WinDLL('advapi32', use_last_error=True)
+    api.CredWriteW.argtypes = [ctypes.POINTER(Credential), wintypes.DWORD]
+    api.CredWriteW.restype = wintypes.BOOL
+    blob = (wintypes.BYTE * len(payload)).from_buffer_copy(payload)
+    credential = Credential()
+    credential.Type = 1  # CRED_TYPE_GENERIC
+    credential.TargetName = 'de.datazoo.erpl-adt.profile/' + identifier
+    credential.CredentialBlob = blob
+    credential.CredentialBlobSize = len(payload)
+    credential.Persist = persistence
+    if not api.CredWriteW(ctypes.byref(credential), 0):
+        raise ctypes.WinError(ctypes.get_last_error())
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -80,6 +109,17 @@ def main():
                 expect('remove', 'locked')
                 security('unlock-keychain', '-p', 'PLANTED_KEYCHAIN_PASSWORD_114', keychain)
                 expect('verify', 'ok', payload)
+            if sys.platform == 'win32':
+                verify_native_profile(peer, dict(os.environ), Path(directory))
+                verify_native_enrollment(peer, dict(os.environ), Path(directory))
+                for persistence, malformed in ((1, b'wrong-persistence'), (3, b'wrong-persistence'),
+                                                (2, b''), (2, b'x' * 2049)):
+                    write_windows_fixture(other, persistence, malformed)
+                    expect('read', 'invalid', key=other)
+                    expect('create', 'conflict', payload, key=other)
+                    expect('remove', 'ok', key=other)
+                verify_native_enrollment(peer, dict(os.environ), Path(directory),
+                                         corrupt_credential=lambda key: write_windows_fixture(key, 2))
             print('Native credential persistence, conflict, removal and size checks passed.', flush=True)
         finally:
             if keychain:

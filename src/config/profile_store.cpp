@@ -354,7 +354,8 @@ Status ProfileStore::Remove(const ProfileName& name) {
         if (!credentials_) return Status::Err("Native credential storage is required to remove this profile.");
         credential = ProfileId::Create(profile["id"].get<std::string>()).Value();
         const auto accessible = credentials_->get().Read(*credential);
-        if (accessible.IsErr() && accessible.Error() != CredentialStoreError::Missing)
+        if (accessible.IsErr() && accessible.Error() != CredentialStoreError::Missing &&
+            accessible.Error() != CredentialStoreError::Invalid)
             return Status::Err("Cannot access native credential storage; unlock it or check permissions before removing the profile. No profile was removed.");
     }
     document["profiles"].erase(name.Value());
