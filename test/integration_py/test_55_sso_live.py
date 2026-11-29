@@ -19,9 +19,10 @@ import pytest
 
 class McpProcess:
     def __init__(self, binary, config):
-        env = os.environ.copy()
-        for key in ("SAP_PASSWORD", "SAP_USER", "SAP_PASSWD", "ERPL_ADT_PASSWORD", "ERPL_ADT_USER"):
-            env.pop(key, None)
+        # The full suite's HTTP settings must not override this explicit SSO
+        # profile. Keep provider environment such as SECUDIR and SNC_LIB.
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith(("SAP_", "ERPL_ADT_"))}
         self.process = subprocess.Popen(
             [binary, "--config", str(config), "mcp"], stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
@@ -70,7 +71,7 @@ class McpProcess:
 
 
 @pytest.mark.parametrize("profile_env", ["SAP_SNC_TEST_CONFIG", "SAP_X509_TEST_CONFIG"])
-def test_sso_mcp_unicode_write_activate_failure_cleanup(profile_env):
+def test_sso_mcp_unicode_write_activate_failure_cleanup(profile_env, monkeypatch):
     profile = os.getenv(profile_env)
     if not profile:
         pytest.skip(f"Set {profile_env} to opt into the real SAP SSO E2E")
@@ -106,6 +107,12 @@ ENDCLASS.
 
         original_sessions = session_ids()
         print(f"SM05 baseline sessions: {len(original_sessions)}")
+    # Exercise the conflict present when the HTTP and SSO suites run together.
+    # These invalid overrides must never reach the profile-driven child.
+    monkeypatch.setenv("SAP_HOST", "invalid.example.test")
+    monkeypatch.setenv("ERPL_ADT_HOST", "invalid.example.test")
+    monkeypatch.setenv("SAP_PORT", "1")
+    monkeypatch.setenv("ERPL_ADT_PORT", "1")
     mcp = McpProcess(binary, config)
     created = False
     try:

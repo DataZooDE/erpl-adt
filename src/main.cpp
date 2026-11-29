@@ -4,6 +4,7 @@
 #include <erpl_adt/cli/command_executor.hpp>
 #include <erpl_adt/cli/command_router.hpp>
 #include <erpl_adt/cli/startup_tracing.hpp>
+#include <erpl_adt/cli/doctor.hpp>
 #include <erpl_adt/config/config_loader.hpp>
 #include <erpl_adt/config/tracing.hpp>
 #include <erpl_adt/config/mcp_server_config.hpp>
@@ -652,13 +653,20 @@ int main(int argc, const char* argv[]) {
     const auto startup_tracing = LoadStartupTracing(argc, argv);
     const auto startup_arguments = CommandRouter::Parse(argc, argv);
     const bool startup_json = startup_arguments.IsOk() &&
-                              startup_arguments.Value().flags.count("json") != 0;
+                              startup_arguments.Value().flags.count("json") != 0 &&
+                              startup_arguments.Value().flags.at("json") == "true";
     if (startup_tracing.IsErr()) {
+        if (startup_arguments.IsOk() && startup_arguments.Value().group == "doctor") {
+            return PrintDoctorConfigurationFailure(startup_json);
+        }
         PrintError(startup_tracing.Error(), startup_json);
         return startup_tracing.Error().ExitCode();
     }
     const auto tracing_applied = ApplyStartupTracing(startup_tracing.Value());
     if (tracing_applied.IsErr()) {
+        if (startup_arguments.IsOk() && startup_arguments.Value().group == "doctor") {
+            return PrintDoctorConfigurationFailure(startup_json);
+        }
         PrintError(tracing_applied.Error(), startup_json);
         return tracing_applied.Error().ExitCode();
     }
@@ -677,7 +685,11 @@ int main(int argc, const char* argv[]) {
     // NO_COLOR env var (https://no-color.org/).
     if (NoColorEnvSet()) { force_no_color = true; }
     bool use_color = !force_no_color && (force_color || IsStderrTty());
-    InitGlobalLogger(std::make_unique<ColorConsoleSink>(use_color), log_level);
+    const bool doctor = startup_arguments.IsOk() && startup_arguments.Value().group == "doctor";
+    if (doctor && log_level < LogLevel::Warn) return PrintDoctorTracingFailure(startup_json);
+    // The doctor's controlled report is its only diagnostic output. Retain the
+    // default no-op logger so transport/logoff errors cannot leak raw details.
+    if (!doctor) InitGlobalLogger(std::make_unique<ColorConsoleSink>(use_color), log_level);
 
     // Telemetry: initialize once, respecting --no-telemetry flag and env vars.
     // install_kind is "server" for the long-lived `mcp` subcommand, "cli"

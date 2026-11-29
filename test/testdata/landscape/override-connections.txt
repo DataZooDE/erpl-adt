@@ -1,0 +1,12 @@
+########################################################
+#
+# file    : 
+# created : 2026-11-29T11:36:25Z
+# encoding: UTF-8
+#
+########################################################
+A4H local acceptance:conn=/H/central.example.test/S/3200&sncqop=3&sncname=p\:CN=Central&clnt=001&user=DEVELOPER&lang=EN&expert=true
+Override mode:conn=
+Override msid:conn=/H/central.example.test/S/3200&sncqop=3&sncname=p\:CN=Central&clnt=001&user=DEVELOPER&lang=EN&systemName=TEST&expert=true
+Override server:conn=/H/alternate.example.test/S/3201&sncqop=3&sncname=p\:CN=Central&clnt=001&user=DEVELOPER&lang=EN&expert=true
+Override sncname:conn=/H/central.example.test/S/3200&sncqop=3&sncname=p\:CN=Local&clnt=001&user=DEVELOPER&lang=EN&expert=true

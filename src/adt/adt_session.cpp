@@ -331,6 +331,7 @@ public:
         const auto reject = [&](const std::string& message) {
             configuration_error_ = MakeSessionError("Connect", base_url_, std::nullopt,
                                                     message, ErrorCategory::Authentication);
+            configuration_error_->transport_failure_phase = TransportFailurePhase::Setup;
         };
         if ((certificate_auth || opts.windows_certificate_thumbprint || opts.ca_certificate_path) && !use_https) {
             reject("Client certificates and custom CA trust require HTTPS");
@@ -416,8 +417,21 @@ public:
             if (request.method == "DELETE") return client->Delete(request.path, headers);
             return client->Get(request.path, headers);
         };
+        const auto started = std::chrono::steady_clock::now();
         auto response = send();
-        if (!response) return Outcome::Err(MakeTransportError(request.method, request.path, response.error()));
+        if (!response) {
+            // httplib uses Read for both EOF/reset and read-timeout expiry.
+            // An early failure cannot be an expired configured read timeout.
+            const auto elapsed = std::chrono::steady_clock::now() - started;
+            if (response.error() == httplib::Error::Read &&
+                elapsed + std::chrono::milliseconds(50) < options.read_timeout) {
+                auto error = MakeSessionError(request.method, request.path, std::nullopt,
+                    "Connection ended before a complete response arrived", ErrorCategory::Connection);
+                error.transport_failure_phase = TransportFailurePhase::Exchange;
+                return Outcome::Err(std::move(error));
+            }
+            return Outcome::Err(MakeTransportError(request.method, request.path, response.error()));
+        }
         detail::TransportResponse converted;
         converted.status = response->status;
         converted.headers.assign(response->headers.begin(), response->headers.end());
@@ -446,6 +460,7 @@ private:
                     std::to_string(options.connect_timeout.count()) +
                     "s (connecting to " + base_url_ + ")",
                 category);
+            error.transport_failure_phase = TransportFailurePhase::Connect;
             if (!error.hint.has_value()) {
                 error.hint = "The server did not answer. Check the host, port "
                              "and that it is reachable from here.";
@@ -470,11 +485,23 @@ private:
             return error;
         }
 
-        return MakeSessionError(operation, path, std::nullopt,
-                                "HTTP request failed: " +
-                                    httplib::to_string(http_error) +
-                                    " (connecting to " + base_url_ + ")",
-                                category);
+        auto error = MakeSessionError(operation, path, std::nullopt,
+                                      "HTTP request failed: " + httplib::to_string(http_error) +
+                                          " (connecting to " + base_url_ + ")", category);
+        switch (http_error) {
+            case httplib::Error::SSLConnection:
+            case httplib::Error::SSLLoadingCerts:
+            case httplib::Error::SSLServerVerification:
+            case httplib::Error::SSLServerHostnameVerification:
+                error.transport_failure_phase = TransportFailurePhase::Tls;
+                break;
+            case httplib::Error::Connection:
+                error.transport_failure_phase = TransportFailurePhase::Connect;
+                break;
+            default:
+                break;
+        }
+        return error;
     }
 
     std::unique_ptr<httplib::Client> client;

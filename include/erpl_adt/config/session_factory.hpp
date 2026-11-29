@@ -15,7 +15,8 @@ struct SessionConfiguration {
 // Explicit --config replaces .adt.creds; only explicit sources authorize SNC libraries.
 [[nodiscard]] Result<SessionConfiguration, Error> ResolveSessionConfiguration(
     const std::map<std::string, std::string>& flags,
-    const std::string& credentials_path = ".adt.creds");
+    const std::string& credentials_path = ".adt.creds",
+    std::chrono::seconds default_read_timeout = std::chrono::seconds(kDefaultReadTimeoutSeconds));
 
 [[nodiscard]] Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(
     const SessionConfiguration& configuration);
