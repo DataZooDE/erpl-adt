@@ -117,6 +117,8 @@ from saved `.adt.creds` credentials. Restart the process after changing settings
 Set the switches to `false` after reproducing the problem. Known sensitive fields
 are redacted, but traces can still contain payloads and identifiers; review them
 before sharing privately. Include the binary version and reproduction time.
+For capture commands, MCP handling, and what belongs in a public GitHub report,
+follow the [issue reporting and trace guide](reporting-issues.md).
 
 ## Saving settings
 

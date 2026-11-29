@@ -497,6 +497,9 @@ statically linked; SNC authentication additionally requires an operator-installe
 SAP crypto provider. See [SSO configuration and acceptance tests](docs/sso.md)
 for PEM and Windows certificate-store setup, SNC credentials, and build requirements.
 
+For problems, follow the [issue reporting and trace guide](docs/reporting-issues.md)
+to capture a small reproduction and share diagnostics safely through GitHub.
+
 ## License
 
 [Apache License 2.0](LICENSE) — Copyright 2026 Datazoo GmbH
