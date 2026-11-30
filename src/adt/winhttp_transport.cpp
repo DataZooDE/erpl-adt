@@ -288,7 +288,12 @@ public:
         WINHTTP_PROXY_INFO proxy_info{};
         proxy_info.dwAccessType = proxy_name.empty() ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_NAMED_PROXY;
         proxy_info.lpszProxy = proxy_name.empty() ? WINHTTP_NO_PROXY_NAME : proxy_name.data();
-        proxy_info.lpszProxyBypass = proxy_bypass_.empty() ? WINHTTP_NO_PROXY_BYPASS : proxy_bypass_.data();
+        // WinHTTP implicitly bypasses loopback even for a named proxy. Routing here
+        // is explicit: disable that hidden bypass, retaining user-selected exceptions.
+        // Microsoft documents this WinHTTP token in its Fiddler-on-Windows guidance.
+        auto request_bypass = proxy_name.empty() ? std::wstring{} : L"<-loopback>";
+        if (!proxy_bypass_.empty()) request_bypass += L";" + proxy_bypass_;
+        proxy_info.lpszProxyBypass = request_bypass.empty() ? WINHTTP_NO_PROXY_BYPASS : request_bypass.data();
         if (!WinHttpSetOption(handle.Get(), WINHTTP_OPTION_PROXY, &proxy_info, sizeof(proxy_info))) {
             return Outcome::Err(LastError("WinHttpSetOption proxy"));
         }
