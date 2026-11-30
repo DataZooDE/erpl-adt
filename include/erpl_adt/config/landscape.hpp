@@ -2,6 +2,7 @@
 
 #include <erpl_adt/core/result.hpp>
 #include <erpl_adt/config/app_config.hpp>
+#include <erpl_adt/config/message_server_route.hpp>
 #include <erpl_adt/core/types.hpp>
 
 #include <filesystem>
@@ -29,6 +30,8 @@ struct LandscapeDestination {
     std::string name;
     LandscapeRoute route = LandscapeRoute::Unsupported;
     std::string server;
+    std::optional<MessageServerRoute> message_server;
+    std::optional<std::string> message_server_error;
     std::optional<SapClient> client;
     std::string user;
     std::optional<SapLanguage> language;

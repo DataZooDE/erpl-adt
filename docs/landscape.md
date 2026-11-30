@@ -90,8 +90,8 @@ symlinks. Remote URLs and network-share includes are refused. Missing files,
 cycles, duplicate service UUIDs and size/depth limits produce errors. Obtain local
 copies of centrally managed files rather than enabling remote fetching.
 
-Message-server destinations are identified but cannot yet be imported; logon-group
-support is tracked in #116. SAProuter routes, custom SNC GUI ports and
+Message-server destinations with SNC can be imported; see [logon-group connections](message-server.md)
+for configuration, DNS requirements and supported limits. SAProuter routes, custom SNC GUI ports and
 secure-without-SSO connections are rejected instead of silently dropping routing
 or authentication settings. Service references are resolved across the allowed local files. Explicit local
 attributes override the referenced service, so a personal client or language can

@@ -1,3 +1,4 @@
+#include <erpl_adt/config/connection_destination.hpp>
 #include <erpl_adt/config/atomic_private_file.hpp>
 #include <erpl_adt/config/file_write_lock.hpp>
 #include <erpl_adt/config/session_factory.hpp>
@@ -171,6 +172,7 @@ const std::set<std::string> kNewStyleGroups = {
 constexpr const char* kCredsFile = ".adt.creds";
 
 struct SavedCredentials {
+    std::optional<MessageServerRoute> message_server;
     std::string client_certificate_thumbprint;
     std::string sysnr;
     std::string snc_partner;
@@ -212,6 +214,13 @@ Result<void, std::string> SaveCredentials(const SavedCredentials& creds) {
         "Use profile commands or logout to remove the local reference first.");
     nlohmann::json j;
     j["host"] = creds.host;
+    if (creds.message_server) {
+        j.erase("host");
+        j["message_server_host"] = creds.message_server->Host();
+        j["message_server_service"] = std::to_string(creds.message_server->Port());
+        j["system_id"] = creds.message_server->SystemId();
+        j["logon_group"] = creds.message_server->LogonGroup();
+    }
     j["port"] = creds.port;
     j["user"] = creds.user;
     if (creds.auth == "basic") j["password"] = creds.password;
@@ -250,6 +259,13 @@ std::optional<SavedCredentials> LoadCredentials() {
         auto j = nlohmann::json::parse(ifs);
         SavedCredentials creds;
         creds.auth = j.value("auth", "basic");
+        if (j.contains("message_server_host") || j.contains("message_server_service") ||
+            j.contains("system_id") || j.contains("logon_group")) {
+            auto route = MessageServerRoute::Create(j.value("message_server_host", ""),
+                j.value("message_server_service", ""), j.value("system_id", ""), j.value("logon_group", ""));
+            if (route.IsErr()) return std::nullopt;
+            creds.message_server = std::move(route).Value();
+        }
         creds.client_certificate_thumbprint = j.value("client_certificate_thumbprint", "");
         creds.sysnr = j.value("sysnr", "");
         creds.snc_partner = j.value("snc_partner", "");
@@ -1468,8 +1484,7 @@ int RunAbapGitCli(AbapGitCommand command, const CommandArgs& args) {
         return classrun_session.Error().ExitCode();
     }
     const auto& connection = configuration.Value().connection;
-    const std::string system = connection.host + ":" + std::to_string(connection.port) +
-                               "/" + connection.client->Value();
+    const auto system = ConnectionDestinationKey(connection, *connection.client);
     const auto report = RunAbapGit(run, *session.Value(), *classrun_session.Value(),
                                    AbapGitHelperOptions(args), system,
                                    DeployRecordDirectory(run));
@@ -7681,6 +7696,10 @@ void PrintTopLevelHelp(const CommandRouter& router, std::ostream& out, bool colo
 
     const GlobalFlag global_flags[] = {
         {"--host <host>",           "SAP hostname (default: localhost)"},
+        {"--message-server-host <host>", "SNC message-server hostname"},
+        {"--message-server-service <port>", "Message-server TCP port"},
+        {"--message-server-sid <SID>", "Expected three-character SAP system ID"},
+        {"--logon-group <name>", "SNC logon group (up to 10 ASCII characters)"},
         {"--port <port>",           "SAP port (default: 50000)"},
         {"--user <user>",           "Basic username; expected mapped user for SSO"},
         {"--password <pass>",       "SAP password"},
@@ -10161,6 +10180,10 @@ int HandleLogin(int argc, const char* const* argv) {
     if (!has_login_flags && IsStdinTty()) {
         // Wizard mode: load existing creds as defaults.
         auto existing = LoadCredentials();
+        if (existing && existing->message_server) {
+            std::cerr << "Error: This destination uses a message-server route. Use explicit login flags or profile commands to change it.\n";
+            return 1;
+        }
         std::optional<LoginCredentials> defaults;
         if (existing) {
             LoginCredentials lc;
@@ -10237,12 +10260,32 @@ int HandleLogin(int argc, const char* const* argv) {
     authentication.snc_partner = optional_flag("snc-partner");
     authentication.snc_name = optional_flag("snc-name");
     authentication.snc_qop = optional_flag("snc-qop");
+    authentication.host = host;
+    bool grouped = false;
+    for (const auto* name : {"message-server-host", "message-server-service", "message-server-sid", "logon-group"}) {
+        const auto found = flags.find(name);
+        if (found == flags.end()) continue;
+        grouped = true;
+        if (found->second.empty() || found->second == "true") {
+            std::cerr << "Error: Supply --" << name << " with a value.\n";
+            return 1;
+        }
+    }
+    if (grouped) {
+        auto route = MessageServerRoute::Create(get("message-server-host"), get("message-server-service"),
+                                               get("message-server-sid"), get("logon-group"));
+        if (route.IsErr()) {
+            std::cerr << "Error: " << route.Error() << '\n';
+            return 1;
+        }
+        authentication.message_server = std::move(route).Value();
+    }
     const auto valid_authentication = ValidateAuthentication(authentication, insecure.Value());
     if (valid_authentication.IsErr()) {
         std::cerr << "Error: " << valid_authentication.Error().message << "\n";
         return valid_authentication.Error().ExitCode();
     }
-    if (host.empty()) {
+    if (host.empty() && !authentication.message_server) {
         std::cerr << "Error: --host is required for login\n";
         return 99;
     }
@@ -10286,6 +10329,7 @@ int HandleLogin(int argc, const char* const* argv) {
 
     SavedCredentials creds;
     creds.host = host;
+    creds.message_server = authentication.message_server;
     creds.port = port_result.Value();
     creds.user = user;
     creds.password = basic ? password : "";

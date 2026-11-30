@@ -55,8 +55,18 @@ int Effective(const CommandArgs& args) {
     put("snc_name", connection.snc_name);
     put("sysnr", connection.sysnr);
     put("snc_qop", connection.snc_qop);
+    if (connection.message_server) {
+        const auto& route = *connection.message_server;
+        values.erase("host");
+        values.erase("port");
+        values.erase("https");
+        values["message_server_host"] = route.Host();
+        values["message_server_service"] = std::to_string(route.Port());
+        values["system_id"] = route.SystemId();
+        values["logon_group"] = route.LogonGroup();
+    }
     if (connection.auth == AuthenticationMode::Snc) {
-        values["sysnr"] = connection.sysnr.value_or("00");
+        if (!connection.message_server) values["sysnr"] = connection.sysnr.value_or("00");
         values["snc_qop"] = connection.snc_qop.value_or("9");
     }
     const auto& password_source = settings.sources.at("password");
@@ -189,9 +199,14 @@ int Execute(const CommandArgs& args) {
         for (auto profile = document.Value()["profiles"].begin(); profile != document.Value()["profiles"].end(); ++profile)
             entries.push_back(Entry(document.Value(), profile.key()));
         if (JsonOutput(args)) std::cout << Json{{"schema_version", 1}, {"profiles", entries}}.dump() << '\n';
-        else for (const auto& entry : entries)
+        else for (const auto& entry : entries) {
+            const auto& connection = entry["connection"];
+            const auto destination = connection.contains("message_server_host")
+                ? connection["message_server_host"].get<std::string>() + " / " + connection["logon_group"].get<std::string>()
+                : connection["host"].get<std::string>();
             std::cout << (entry["selected"].get<bool>() ? "* " : "  ") << entry["name"].get<std::string>()
-                      << "  " << entry["connection"]["host"].get<std::string>() << '\n';
+                      << "  " << destination << '\n';
+        }
         return 0;
     }
     if (args.action == "deselect") {

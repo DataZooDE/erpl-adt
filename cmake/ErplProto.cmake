@@ -1,7 +1,7 @@
 # Optional BSL-1.1 dependency. CommonCryptoLib is supplied by the operator at
 # runtime; neither the SAP NW RFC SDK nor SAP crypto binaries are bundled.
 include(FetchContent)
-set(ERPL_PROTO_REVISION "d831e244659539558019525486bbdf2f6719efcf")
+set(ERPL_PROTO_REVISION "924eb4303ac4ff58403cde65f94429a9ee4ddfdf")
 set(ERPL_PROTO_REPOSITORY "https://github.com/DataZooDE/erpl-proto.git")
 set(ERPL_ADT_RUST_TOOLCHAIN "1.99.0" CACHE STRING "Pinned Rust toolchain for RFC support")
 find_program(ERPL_ADT_CARGO cargo REQUIRED)

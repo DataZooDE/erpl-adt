@@ -382,7 +382,8 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
     const bool native_credential = named_profile && profile.Value()->record.contains("credential");
     if (named_profile && basic) {
         const auto& bound = profile.Value()->record["connection"];
-        const bool same_identity = connection.host == bound["host"].get<std::string>() &&
+        const bool same_identity = bound["auth"] == "basic" && bound.contains("host") &&
+            connection.host == bound["host"].get<std::string>() &&
             connection.port == bound["port"].get<uint16_t>() &&
             connection.use_https == bound["https"].get<bool>() &&
             connection.user == bound.value("user", std::string("DEVELOPER")) &&
@@ -473,14 +474,58 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
     if (!sysnr.empty()) connection.sysnr = sysnr;
     const auto snc_qop = resolve("snc-qop", "SNC_QOP", "snc_qop");
     if (!snc_qop.empty()) connection.snc_qop = snc_qop;
+    for (const auto* name : {"message-server-host", "message-server-service", "message-server-sid", "logon-group"}) {
+        const auto value = flags.find(name);
+        if (value != flags.end() && (value->second.empty() || value->second == "true"))
+            return Result<SessionConfiguration, Error>::Err(Invalid(std::string("Supply --") + name + " with a value."));
+    }
+    const auto message_host = resolve("message-server-host", "MESSAGE_SERVER_HOST", "message_server_host");
+    const auto message_service = resolve("message-server-service", "MESSAGE_SERVER_SERVICE", "message_server_service");
+    const auto system_id = resolve("message-server-sid", "MESSAGE_SERVER_SID", "system_id");
+    const auto logon_group = resolve("logon-group", "LOGON_GROUP", "logon_group");
+    const bool grouped = result.sources["message_server_host"] != "default" ||
+        result.sources["message_server_service"] != "default" || result.sources["system_id"] != "default" ||
+        result.sources["logon_group"] != "default";
+    const auto priority = [&](const char* field) {
+        const auto& source = result.sources.at(field);
+        if (source.rfind("flag:", 0) == 0) return 3;
+        if (source.rfind("environment:", 0) == 0) return 2;
+        return source == "default" ? 0 : 1;
+    };
+    const auto route_priority = std::max({priority("message_server_host"), priority("message_server_service"),
+                                        priority("system_id"), priority("logon_group")});
+    const auto direct_priority = std::max(priority("host"), priority("sysnr"));
+    if (grouped && direct_priority == route_priority)
+        return Result<SessionConfiguration, Error>::Err(Invalid("Choose either a direct host or a message-server route at the same configuration precedence."));
+    if (grouped && direct_priority > route_priority && direct_priority != 3)
+        return Result<SessionConfiguration, Error>::Err(Invalid("An environment host cannot replace a saved message-server route; use explicit --host to switch destinations."));
+    if (grouped && direct_priority > route_priority && priority("host") < direct_priority)
+        return Result<SessionConfiguration, Error>::Err(Invalid("Switching to a direct route requires an explicit host."));
+    if (grouped && route_priority > direct_priority) {
+        for (const auto* route_key : {"message_server_host", "message_server_service", "system_id", "logon_group"}) {
+            if (priority(route_key) != route_priority)
+                return Result<SessionConfiguration, Error>::Err(Invalid("Supply all four message-server route settings together when overriding a destination."));
+        }
+        auto route = MessageServerRoute::Create(message_host, message_service, system_id, logon_group);
+        if (route.IsErr()) return Result<SessionConfiguration, Error>::Err(Invalid(route.Error()));
+        connection.message_server = std::move(route).Value();
+        connection.host.clear();
+        connection.sysnr.reset();
+        result.sources["host"] = "not_applicable";
+        result.sources["sysnr"] = "not_applicable";
+        const auto valid = ValidateAuthentication(connection, result.options.disable_tls_verify);
+        if (valid.IsErr()) return Result<SessionConfiguration, Error>::Err(valid.Error());
+    }
     return Result<SessionConfiguration, Error>::Ok(std::move(result));
 }
 
-Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(const SessionConfiguration& configuration) {
+Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(const SessionConfiguration& configuration,
+        const RfcTunnelClientFactory& rfc_factory) {
     const auto& connection = configuration.connection;
     const auto mode = connection.auth.value_or(AuthenticationMode::Basic);
 
-    if (connection.host.empty() || connection.port == 0 || !connection.client) {
+    if ((!connection.message_server && connection.host.empty()) ||
+        (mode != AuthenticationMode::Snc && connection.port == 0) || !connection.client) {
         return Result<std::unique_ptr<IAdtSession>, Error>::Err(Invalid("Connection requires host, port and SAP client"));
     }
     const auto validated = ValidateAuthentication(connection, configuration.options.disable_tls_verify);
@@ -489,14 +534,24 @@ Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(const SessionConfig
         const auto number = connection.sysnr.value_or("00");
         const auto qop = connection.snc_qop.value_or("9");
         std::map<std::string, std::string> parameters{
-            {"ashost", connection.host}, {"sysnr", number}, {"client", connection.client->Value()},
+            {"client", connection.client->Value()},
             {"lang", connection.language ? connection.language->Value() : "EN"},
             {"snc_mode", "1"}, {"snc_sso", "1"}, {"snc_qop", qop},
             {"snc_lib", *connection.snc_library}, {"snc_partnername", *connection.snc_partner},
             {"snc_myname", connection.snc_name.value_or("")},
             {"erpl_connect_timeout", std::to_string(configuration.options.connect_timeout.count())},
             {"erpl_io_timeout", std::to_string(configuration.options.read_timeout.count())}};
-        auto client = CreateRfcTunnelClient(parameters);
+        if (connection.message_server) {
+            const auto& route = *connection.message_server;
+            parameters.emplace("mshost", route.Host());
+            parameters.emplace("msserv", std::to_string(route.Port()));
+            parameters.emplace("sysid", route.SystemId());
+            parameters.emplace("group", route.LogonGroup());
+        } else {
+            parameters.emplace("ashost", connection.host);
+            parameters.emplace("sysnr", number);
+        }
+        auto client = rfc_factory(parameters);
         if (client.IsErr()) return Result<std::unique_ptr<IAdtSession>, Error>::Err(client.Error());
         std::unique_ptr<IAdtSession> session = std::make_unique<RfcTunnelSession>(
             std::move(client).Value(), configuration.options.poll_interval, connection.user);

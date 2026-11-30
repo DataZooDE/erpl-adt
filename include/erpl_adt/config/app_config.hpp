@@ -3,6 +3,7 @@
 #include <erpl_adt/adt/adt_session.hpp>
 #include <erpl_adt/core/types.hpp>
 #include <erpl_adt/config/authentication.hpp>
+#include <erpl_adt/config/message_server_route.hpp>
 
 #include <cstdint>
 #include <optional>
@@ -13,6 +14,7 @@ namespace erpl_adt {
 
 struct ConnectionConfig {
     std::string host;
+    std::optional<MessageServerRoute> message_server;
     uint16_t port = 50000;
     bool use_https = false;
     std::optional<SapClient> client;

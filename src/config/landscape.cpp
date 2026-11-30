@@ -18,6 +18,15 @@ std::string Attribute(const tinyxml2::XMLElement& element, const char* name) {
     const auto* value = element.Attribute(name);
     return value ? value : "";
 }
+bool SameAttributes(const tinyxml2::XMLElement& left, const tinyxml2::XMLElement& right) {
+    const auto attributes = [](const tinyxml2::XMLElement& element) {
+        std::map<std::string, std::string> values;
+        for (const auto* attribute = element.FirstAttribute(); attribute; attribute = attribute->Next())
+            values.emplace(attribute->Name(), attribute->Value());
+        return values;
+    };
+    return attributes(left) == attributes(right);
+}
 // Resolve references only after every explicitly allowed local file is loaded.
 // Work on the parsed document, never on the user's source files.
 std::optional<std::string> ResolveReferences(tinyxml2::XMLElement& services) {
@@ -109,6 +118,30 @@ Result<std::vector<LandscapeDestination>, std::string> ParseLandscape(std::strin
         if (mode == "1") destination.route = LandscapeRoute::Direct;
         else if (mode == "0" || (mode.empty() && !Attribute(*service, "msid").empty())) destination.route = LandscapeRoute::MessageServer;
         destination.server = Attribute(*service, "server");
+        if (destination.route == LandscapeRoute::MessageServer) {
+            const auto reference = LandscapeId::Create(Attribute(*service, "msid"));
+            const tinyxml2::XMLElement* selected = nullptr;
+            const auto* servers = root->FirstChildElement("Messageservers");
+            bool duplicate = false;
+            if (reference.IsOk() && servers) {
+                for (const auto* server = servers->FirstChildElement("Messageserver"); server;
+                     server = server->NextSiblingElement("Messageserver")) {
+                    const auto server_id = LandscapeId::Create(Attribute(*server, "uuid"));
+                    if (server_id.IsOk() && server_id.Value().Value() == reference.Value().Value()) {
+                        if (selected && !SameAttributes(*selected, *server)) duplicate = true;
+                        selected = server;
+                    }
+                }
+            }
+            if (duplicate) destination.message_server_error = "Duplicate message-server UUID in landscape files.";
+            else if (!selected) destination.message_server_error = "Missing or invalid message-server reference in landscape destination.";
+            else {
+                auto route = MessageServerRoute::Create(Attribute(*selected, "host"),
+                    Attribute(*selected, "port"), Attribute(*selected, "name"), destination.server);
+                if (route.IsErr()) destination.message_server_error = "Invalid message-server route: " + route.Error();
+                else destination.message_server = std::move(route).Value();
+            }
+        }
         const auto client = Attribute(*service, "client");
         if (!client.empty()) {
             auto parsed = SapClient::Create(client);
@@ -197,6 +230,8 @@ Result<std::vector<LandscapeDestination>, std::string> LoadLandscape(
     combined.InsertEndChild(combined_root);
     auto* combined_services = combined.NewElement("Services");
     combined_root->InsertEndChild(combined_services);
+    auto* combined_servers = combined.NewElement("Messageservers");
+    combined_root->InsertEndChild(combined_servers);
     std::size_t total_bytes = 0;
     std::function<std::optional<std::string>(const std::filesystem::path&, std::size_t)> visit;
     visit = [&](const std::filesystem::path& file, std::size_t depth) -> std::optional<std::string> {
@@ -230,6 +265,12 @@ Result<std::vector<LandscapeDestination>, std::string> LoadLandscape(
             return "Expected a SAP UI Landscape document.";
         }
         active.insert(canonical);
+        if (const auto* servers = document.RootElement()->FirstChildElement("Messageservers")) {
+            for (const auto* server = servers->FirstChildElement("Messageserver"); server;
+                 server = server->NextSiblingElement("Messageserver")) {
+                combined_servers->InsertEndChild(server->DeepClone(&combined));
+            }
+        }
         if (const auto* services = document.RootElement()->FirstChildElement("Services")) {
             for (const auto* service = services->FirstChildElement("Service"); service;
                  service = service->NextSiblingElement("Service")) {

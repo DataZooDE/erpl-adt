@@ -195,6 +195,16 @@ Result<AppConfig, Error> LoadFromYaml(std::string_view file_path) {
             if (conn["snc_name"]) config.connection.snc_name = conn["snc_name"].as<std::string>();
             if (conn["sysnr"]) config.connection.sysnr = conn["sysnr"].as<std::string>();
             if (conn["snc_qop"]) config.connection.snc_qop = conn["snc_qop"].as<std::string>();
+            if (conn["message_server_host"] || conn["message_server_service"] ||
+                conn["system_id"] || conn["logon_group"]) {
+                const auto field = [&](const char* key) {
+                    return conn[key] ? conn[key].as<std::string>() : std::string{};
+                };
+                auto route = MessageServerRoute::Create(field("message_server_host"),
+                    field("message_server_service"), field("system_id"), field("logon_group"));
+                if (route.IsErr()) return Result<AppConfig, Error>::Err(MakeConfigError(route.Error()));
+                config.connection.message_server = std::move(route).Value();
+            }
             if (conn["auth"]) {
                 auto mode = ParseAuthenticationMode(conn["auth"].as<std::string>());
                 if (mode.IsErr()) return Result<AppConfig, Error>::Err(mode.Error());
@@ -275,6 +285,10 @@ Result<AppConfig, Error> LoadFromCli(int argc, const char* const* argv) {
     program.add_argument("--snc-partner").help("SSO connection setting: snc_partner");
     program.add_argument("--snc-name").help("SSO connection setting: snc_name");
     program.add_argument("--sysnr").help("SSO connection setting: sysnr");
+    program.add_argument("--message-server-host").help("SAP message-server host for SNC logon-group selection");
+    program.add_argument("--message-server-service").help("SAP message-server TCP port");
+    program.add_argument("--message-server-sid").help("Expected three-character SAP system ID");
+    program.add_argument("--logon-group").help("SAP logon group");
     program.add_argument("--snc-qop").help("SSO connection setting: snc_qop");
     program.add_argument("--auth").help("Authentication: basic, x509 or snc");
     program.add_argument("--client-certificate").help("PEM client certificate chain for X.509 authentication");
@@ -377,6 +391,16 @@ Result<AppConfig, Error> LoadFromCli(int argc, const char* const* argv) {
     if (auto val = program.present("--snc-name")) config.connection.snc_name = *val;
 
     if (auto val = program.present("--sysnr")) config.connection.sysnr = *val;
+    const auto message_host = program.present("--message-server-host");
+    const auto message_service = program.present("--message-server-service");
+    const auto system_id = program.present("--message-server-sid");
+    const auto logon_group = program.present("--logon-group");
+    if (message_host || message_service || system_id || logon_group) {
+        auto route = MessageServerRoute::Create(message_host.value_or(""), message_service.value_or(""),
+            system_id.value_or(""), logon_group.value_or(""));
+        if (route.IsErr()) return Result<AppConfig, Error>::Err(MakeConfigError(route.Error()));
+        config.connection.message_server = std::move(route).Value();
+    }
 
     if (auto val = program.present("--snc-qop")) config.connection.snc_qop = *val;
 
@@ -489,6 +513,13 @@ AppConfig MergeConfigs(const AppConfig& yaml_base, const AppConfig& cli_override
 
     if (cli_overrides.connection.snc_name) merged.connection.snc_name = cli_overrides.connection.snc_name;
 
+    if (cli_overrides.connection.message_server) {
+        merged.connection.message_server = cli_overrides.connection.message_server;
+        if (cli_overrides.connection.host.empty()) merged.connection.host.clear();
+        if (!cli_overrides.connection.sysnr) merged.connection.sysnr.reset();
+    } else if (!cli_overrides.connection.host.empty()) {
+        merged.connection.message_server.reset();
+    }
     if (cli_overrides.connection.sysnr) merged.connection.sysnr = cli_overrides.connection.sysnr;
 
     if (cli_overrides.connection.snc_qop) merged.connection.snc_qop = cli_overrides.connection.snc_qop;
@@ -564,10 +595,13 @@ Result<bool, Error> ParseConnectionBoolean(std::string_view name, std::string_vi
 Result<void, Error> ValidateAuthentication(const ConnectionConfig& c, bool disable_tls_verify) {
     const auto auth = c.auth.value_or(AuthenticationMode::Basic);
     if (auth != AuthenticationMode::Snc && (c.snc_library || c.snc_partner ||
-        c.snc_name || c.snc_qop || c.sysnr)) {
+        c.snc_name || c.snc_qop || c.sysnr || c.message_server)) {
         return Result<void, Error>::Err(MakeConfigError("SNC settings require --auth snc"));
     }
     if (auth == AuthenticationMode::Snc) {
+        if (c.message_server && (!c.host.empty() || c.sysnr)) {
+            return Result<void, Error>::Err(MakeConfigError("Message-server routing cannot be combined with a direct host or system number."));
+        }
         if (c.use_https || disable_tls_verify || c.ca_certificate) {
             return Result<void, Error>::Err(MakeConfigError("HTTPS settings cannot be used with RFC/SNC"));
         }
@@ -576,7 +610,7 @@ Result<void, Error> ValidateAuthentication(const ConnectionConfig& c, bool disab
         if (number.size() != 2 || number.find_first_not_of("0123456789") != std::string::npos ||
             !c.snc_library || c.snc_library->empty() || !c.snc_partner || c.snc_partner->empty() ||
             (qop != "1" && qop != "2" && qop != "3" && qop != "9")) {
-            return Result<void, Error>::Err(MakeConfigError("SNC requires --snc-library, --snc-partner, two-digit --sysnr and --snc-qop 1, 2, 3 or 9"));
+            return Result<void, Error>::Err(MakeConfigError("SNC requires --snc-library, --snc-partner and --snc-qop 1, 2, 3 or 9; direct routes use a two-digit --sysnr (default 00)"));
         }
         if (c.client_certificate || c.client_key || c.client_certificate_thumbprint) {
             return Result<void, Error>::Err(MakeConfigError("X.509 credentials cannot be used with RFC/SNC"));
@@ -602,7 +636,7 @@ Result<void, Error> ValidateAuthentication(const ConnectionConfig& c, bool disab
 }
 
 Result<void, Error> ValidateConfig(const AppConfig& config) {
-    if (config.connection.host.empty()) {
+    if (config.connection.host.empty() && !config.connection.message_server) {
         return Result<void, Error>::Err(MakeConfigError("Missing required field: host"));
     }
     if (config.connection.port == 0) {

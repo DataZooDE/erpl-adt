@@ -20,9 +20,8 @@ def profiles_context(tmp_path):
     env.update(HOME=str(home), USERPROFILE=str(home), DATAZOO_DISABLE_TELEMETRY='1',
                ERPL_ADT_PROFILE_STORE=str(home / 'profiles.json'),
                PROFILE_TEST_PASSWORD='PRIVATE114_DO_NOT_PRINT')
-    binary = Path(__file__).parents[2] / 'build/erpl-adt'
-    if os.name == 'nt':
-        binary = binary.with_suffix('.exe')
+    default_binary = Path(__file__).parents[2] / 'build' / ('erpl-adt.exe' if os.name == 'nt' else 'erpl-adt')
+    binary = Path(os.getenv('ERPL_ADT_BINARY', str(default_binary))).resolve()
     def invoke(*args, extra_env=None, input_text=None):
         process_env = dict(env)
         process_env.update(extra_env or {})

@@ -157,6 +157,7 @@ int Doctor(const CommandArgs& args) {
         "client", "language", "timeout", "https", "insecure", "auth",
         "client-certificate", "client-key", "ca-certificate",
         "client-certificate-thumbprint", "snc-library", "snc-partner",
+        "message-server-host", "message-server-service", "message-server-sid", "logon-group",
         "snc-name", "snc-qop", "sysnr", "color", "no-color", "no-telemetry"};
     if (!args.positional.empty() || std::any_of(args.flags.begin(), args.flags.end(),
             [&](const auto& flag) { return allowed.count(flag.first) == 0; })) {
@@ -269,6 +270,10 @@ void RegisterDoctorCommand(CommandRouter& router) {
         {"profile", "<name>", "Named SAP destination"},
         {"host", "<hostname>", "SAP application server"},
         {"port", "<port>", "HTTP/HTTPS port"},
+        {"message-server-host", "<hostname>", "SNC message server"},
+        {"message-server-service", "<port>", "Message-server TCP port"},
+        {"message-server-sid", "<SID>", "Expected SAP system ID"},
+        {"logon-group", "<name>", "Logon group, up to 10 ASCII characters"},
         {"client", "<number>", "SAP client"},
         {"auth", "<basic|x509|snc>", "Authentication mode; see docs/sso.md"},
         {"user", "<name>", "Basic user or expected SSO identity"},

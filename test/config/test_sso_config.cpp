@@ -304,3 +304,84 @@ TEST_CASE("Explicit X509 selectors replace the saved credential family only", "[
         CHECK(ValidateAuthentication(resolved.Value().connection).IsErr());
     }
 }
+
+TEST_CASE("Message-server YAML retains a complete SNC route without a direct host", "[config][sso][message-server]") {
+    ProfileFixture files;
+    const auto path = files.Write("group.yaml",
+        "connection:\n  auth: snc\n  client: '001'\n  snc_library: /opt/sap/libsapcrypto.so\n"
+        "  snc_partner: p:CN=A4H\n  message_server_host: ms.example.test\n"
+        "  message_server_service: '3601'\n  system_id: A4H\n  logon_group: PUBLIC\n");
+    const auto loaded = LoadFromYaml(path);
+    REQUIRE(loaded.IsOk());
+    REQUIRE(loaded.Value().connection.message_server);
+    CHECK(loaded.Value().connection.host.empty());
+    CHECK(loaded.Value().connection.message_server->LogonGroup() == "PUBLIC");
+    CHECK(ValidateAuthentication(loaded.Value().connection, false).IsOk());
+}
+
+TEST_CASE("Message-server YAML cannot silently ignore a partial route", "[config][sso][message-server]") {
+    ProfileFixture files;
+    for (const auto* field : {"message_server_host: ms.example.test", "message_server_service: '3601'",
+                              "system_id: A4H", "logon_group: PUBLIC"}) {
+        const auto path = files.Write("partial.yaml", std::string("connection:\n  auth: snc\n  ") + field + "\n");
+        CHECK(LoadFromYaml(path).IsErr());
+    }
+}
+
+TEST_CASE("Message-server routes reject conflicting direct and HTTP authentication settings", "[config][sso][message-server]") {
+    ConnectionConfig connection;
+    connection.auth = AuthenticationMode::Snc;
+    connection.snc_library = "/opt/sap/libsapcrypto.so";
+    connection.snc_partner = "p:CN=A4H";
+    connection.message_server = MessageServerRoute::Create("ms.example.test", "3601", "A4H", "PUBLIC").Value();
+    REQUIRE(ValidateAuthentication(connection, false).IsOk());
+    SECTION("Direct host") { connection.host = "direct.example.test"; }
+    SECTION("Direct system number") { connection.sysnr = "00"; }
+    SECTION("Basic authentication") { connection.auth = AuthenticationMode::Basic; connection.snc_library.reset(); connection.snc_partner.reset(); }
+    CHECK(ValidateAuthentication(connection, false).IsErr());
+}
+
+TEST_CASE("Deploy CLI accepts message-server routing instead of a direct host", "[config][sso][message-server]") {
+    const char* argv[] = {"erpl-adt", "--auth", "snc", "--client", "001",
+        "--message-server-host", "ms.example.test", "--message-server-service", "3601",
+        "--message-server-sid", "A4H", "--logon-group", "PUBLIC",
+        "--snc-library", "/opt/sap/libsapcrypto.so", "--snc-partner", "p:CN=A4H",
+        "--repo", "https://github.com/example/example.git", "--package", "ZEXAMPLE"};
+    const auto loaded = LoadFromCli(static_cast<int>(sizeof(argv) / sizeof(argv[0])), argv);
+    REQUIRE(loaded.IsOk());
+    REQUIRE(loaded.Value().connection.message_server);
+    CHECK(loaded.Value().connection.message_server->Host() == "ms.example.test");
+    CHECK(ValidateConfig(loaded.Value()).IsOk());
+}
+
+TEST_CASE("Deploy merges replace route families without retaining the previous destination", "[config][sso][message-server]") {
+    AppConfig base;
+    base.connection.auth = AuthenticationMode::Snc;
+    base.connection.snc_library = "/opt/sap/libsapcrypto.so";
+    base.connection.snc_partner = "p:CN=A4H";
+    AppConfig override;
+    const auto route = MessageServerRoute::Create("ms.test", "3601", "A4H", "PUBLIC").Value();
+    SECTION("group replaces direct") {
+        base.connection.host = "old.test";
+        base.connection.sysnr = "07";
+        override.connection.message_server = route;
+        const auto merged = MergeConfigs(base, override);
+        REQUIRE(merged.connection.message_server);
+        CHECK(merged.connection.host.empty());
+        CHECK_FALSE(merged.connection.sysnr);
+        CHECK(ValidateAuthentication(merged.connection, false).IsOk());
+    }
+    SECTION("direct replaces group") {
+        base.connection.message_server = route;
+        override.connection.host = "new.test";
+        const auto merged = MergeConfigs(base, override);
+        CHECK_FALSE(merged.connection.message_server);
+        CHECK(merged.connection.host == "new.test");
+        CHECK(ValidateAuthentication(merged.connection, false).IsOk());
+    }
+    SECTION("same source ambiguity is rejected") {
+        override.connection.message_server = route;
+        override.connection.host = "new.test";
+        CHECK(ValidateAuthentication(MergeConfigs(base, override).connection, false).IsErr());
+    }
+}
