@@ -331,7 +331,14 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
         }
     }
     auto parsed_proxy = ParseProxyConfiguration(proxy_fields);
-    if (parsed_proxy.IsErr()) return Result<SessionConfiguration, Error>::Err(Invalid(parsed_proxy.Error()));
+    if (parsed_proxy.IsErr()) {
+        const auto explanation = proxy_priority > 0
+            ? " Supply the complete proxy configuration at the same precedence: proxy_mode, "
+              "its proxy_url or proxy_pac_url when required, and any bypass or credential references. "
+              "Proxy flags and dedicated proxy environment variables replace the whole lower-precedence proxy configuration."
+            : "";
+        return Result<SessionConfiguration, Error>::Err(Invalid(parsed_proxy.Error() + explanation));
+    }
     connection.proxy = std::move(parsed_proxy).Value();
     const auto mode = ParseAuthenticationMode(resolve("auth", "AUTH", "auth", "basic"));
     if (mode.IsErr()) return Result<SessionConfiguration, Error>::Err(mode.Error());

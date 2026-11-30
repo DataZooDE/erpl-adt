@@ -64,3 +64,18 @@ TEST_CASE("Proxy settings reject ambiguous routes and orphaned secrets", "[proxy
         CHECK(ValidateHttpProxyOptions(options).IsErr());
     }
 }
+
+TEST_CASE("Proxy secrets use a dedicated environment namespace", "[proxy]") {
+    HttpProxyOptions options;
+    options.mode = HttpProxyMode::Explicit;
+    options.endpoint = ProxyEndpoint::Create("http://localhost:3128").Value();
+    options.username = "proxy-user";
+    for (const auto* name : {"SAP_PASSWORD", "ERPL_ADT_PASSWORD", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY"}) {
+        options.password_env = name;
+        CHECK(ValidateHttpProxyOptions(options).IsErr());
+    }
+    for (const auto* name : {"PROXY_PASSWORD", "CORPORATE_PROXY_PASSWORD", "ERPL_ADT_PROXY_PASSWORD"}) {
+        options.password_env = name;
+        CHECK(ValidateHttpProxyOptions(options).IsOk());
+    }
+}

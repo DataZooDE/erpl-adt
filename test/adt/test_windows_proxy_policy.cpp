@@ -33,3 +33,17 @@ TEST_CASE("Windows manual proxy uses exactly one route and validates it", "[prox
     SECTION("empty HTTPS mapping rejected") { CHECK(SelectWindowsHttpsProxy("http=plain.example:80;https=").IsErr()); }
     SECTION("fallback DIRECT is not a proxy") { CHECK(SelectWindowsHttpsProxy("https=DIRECT").IsErr()); }
 }
+
+TEST_CASE("Windows explicit routing preferences precede automatic discovery", "[proxy][windows-proxy]") {
+    using erpl_adt::detail::SelectWindowsProxySource;
+    using erpl_adt::detail::WindowsProxySource;
+    CHECK(SelectWindowsProxySource(true, true, true) == WindowsProxySource::Pac);
+    CHECK(SelectWindowsProxySource(false, true, true) == WindowsProxySource::Manual);
+    CHECK(SelectWindowsProxySource(false, false, true) == WindowsProxySource::AutoDetect);
+    CHECK(SelectWindowsProxySource(false, false, false) == WindowsProxySource::Direct);
+}
+TEST_CASE("Windows PAC evaluation never discloses an ADT resource or query", "[proxy][windows-proxy]") {
+    using erpl_adt::detail::WindowsPacEvaluationUrl;
+    CHECK(WindowsPacEvaluationUrl("sap.example", 443) == "https://sap.example/");
+    CHECK(WindowsPacEvaluationUrl("::1", 8443) == "https://[::1]:8443/");
+}

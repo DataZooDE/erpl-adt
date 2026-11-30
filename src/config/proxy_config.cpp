@@ -30,7 +30,12 @@ Result<std::optional<HttpProxyOptions>, std::string> ParseProxyConfiguration(con
         if (entries.back() == ',') return Parsed::Err("proxy_bypass cannot contain empty entries.");
         std::istringstream items(entries);
         std::string item;
-        while (std::getline(items, item, ',')) options.bypass.push_back(item);
+        while (std::getline(items, item, ',')) {
+            const auto start = item.find_first_not_of(" \t");
+            if (start == std::string::npos) return Parsed::Err("proxy_bypass cannot contain empty entries.");
+            const auto end = item.find_last_not_of(" \t");
+            options.bypass.push_back(item.substr(start, end - start + 1));
+        }
     }
     if (fields.contains("proxy_pac_url")) options.pac_url = fields["proxy_pac_url"].get<std::string>();
     if (fields.contains("proxy_user")) options.username = fields["proxy_user"].get<std::string>();

@@ -15,7 +15,7 @@ TEST_CASE("Proxy configuration roundtrips only a credential reference", "[config
 }
 
 TEST_CASE("Proxy fields cannot silently disappear", "[config][proxy]") {
-    for (const auto* value : {",localhost", "localhost,", "localhost,,example.test"}) {
+    for (const auto* value : {",localhost", "localhost,", "localhost,   ", "localhost,  ,example.test", "localhost,,example.test"}) {
         const auto result = ParseProxyConfiguration({{"proxy_mode", "explicit"},
             {"proxy_url", "http://proxy.example:3128"}, {"proxy_bypass", value}});
         REQUIRE(result.IsErr());

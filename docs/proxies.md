@@ -5,9 +5,12 @@ HTTP proxy routing is explicit. The default remains `direct`; `HTTP_PROXY`,
 use HTTP proxies. Message-server routing is a separate feature.
 
 Use HTTPS when routing ADT through a proxy. The CLI opens a CONNECT tunnel and
-validates the SAP server certificate inside it. Basic SAP credentials, SAP cookies
+validates the SAP server certificate inside it. Active proxy routing rejects
+`--insecure`; configure the correct CA trust instead. Basic SAP credentials, SAP cookies
 and client certificates belong to that protected destination connection. They are
 not sent as proxy credentials. There is no automatic direct retry if a proxy fails.
+System/PAC modes reject `--insecure` before route discovery, even if the resolved
+route would be direct; an explicit `proxy_bypass` match is the exception.
 
 ## An explicit proxy (all platforms)
 
@@ -38,7 +41,11 @@ environment variable in the process launching the CLI or MCP server:
   proxy_password_env: CORPORATE_PROXY_PASSWORD
 ```
 
-Only the variable name is saved in a profile. Proxy and SAP passwords are separate.
+Only the variable name is saved in a profile. It must be exactly `PROXY_PASSWORD` or end
+in the uppercase suffix `_PROXY_PASSWORD` (for example `CORPORATE_PROXY_PASSWORD`
+or `corp_PROXY_PASSWORD`). The prefix may contain lowercase letters. This dedicated
+namespace prevents a profile from using unrelated SAP or service-token variables
+as proxy credentials. Proxy and SAP passwords are separate.
 Proxy Basic authentication travels to the HTTP proxy before the TLS tunnel starts;
 use it only on a network where your organization's proxy policy permits it.
 Integrated proxy authentication (Kerberos/NTLM) is not supported. A 407 is reported
@@ -64,8 +71,8 @@ connection:
   proxy_mode: system
 ```
 
-`system` reads the current Windows user's Internet proxy configuration, including
-its PAC URL or auto-detection setting. It does not read another user's browser
+`system` reads the current Windows user's Internet proxy configuration, using its explicit PAC URL first, then a configured manual HTTPS proxy,
+then auto-detection when neither is configured. It does not read another user's browser
 session or cookies. An explicitly configured direct system route is allowed.
 A failed configuration lookup, PAC download or PAC execution is an error.
 
@@ -79,7 +86,10 @@ To select a PAC file explicitly, replace the last field with:
 PAC URLs cannot contain credentials. PAC retrieval does not automatically use your
 Windows credentials. The resolver selects the first PAC result, which must be an
 HTTP proxy or `DIRECT`; it does not try subsequent entries after failure. Resolution
-has a connection-timeout bound. PAC is evaluated for each request URL.
+has a connection-timeout bound. PAC sees only `https://host:port/`, never ADT
+paths or query terms. The selected route (or resolution failure) is cached for
+the transport lifetime, keeping stateful operations on the same route. Restart
+the CLI/MCP connection to pick up changed system or PAC settings.
 
 System/PAC modes require Windows certificate-store authentication. Other platforms,
 Basic authentication and PEM identities must use `explicit` or `direct` mode;

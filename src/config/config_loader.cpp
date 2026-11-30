@@ -296,8 +296,9 @@ Result<AppConfig, Error> LoadFromCli(int argc, const char* const* argv) {
     program.add_argument("--message-server-service").help("SAP message-server TCP port");
     program.add_argument("--message-server-sid").help("Expected three-character SAP system ID");
     program.add_argument("--logon-group").help("SAP logon group");
-    for (const auto* flag : {"--proxy-mode", "--proxy-url", "--proxy-bypass", "--proxy-pac-url", "--proxy-user", "--proxy-password-env"})
+    for (const auto* flag : {"--proxy-mode", "--proxy-url", "--proxy-bypass", "--proxy-pac-url", "--proxy-user"})
         program.add_argument(flag).help("HTTP proxy configuration");
+    program.add_argument("--proxy-password-env").help("Proxy password variable: PROXY_PASSWORD or *_PROXY_PASSWORD");
     program.add_argument("--snc-qop").help("SSO connection setting: snc_qop");
     program.add_argument("--auth").help("Authentication: basic, x509 or snc");
     program.add_argument("--client-certificate").help("PEM client certificate chain for X.509 authentication");
@@ -620,6 +621,8 @@ Result<void, Error> ValidateAuthentication(const ConnectionConfig& c, bool disab
         const auto valid = ValidateHttpProxyOptions(*c.proxy);
         if (valid.IsErr()) return Result<void, Error>::Err(MakeConfigError(valid.Error()));
         if (c.proxy->mode != HttpProxyMode::Direct) {
+            if (disable_tls_verify && !ProxyBypasses(*c.proxy, c.host))
+                return Result<void, Error>::Err(MakeConfigError("Active HTTP proxy routing requires TLS verification; configure the SAP CA certificate or Windows trust store instead of --insecure."));
             if (auth == AuthenticationMode::Snc)
                 return Result<void, Error>::Err(MakeConfigError("HTTP proxy settings cannot be used with RFC/SNC."));
             if (!c.use_https && !ProxyBypasses(*c.proxy, c.host))

@@ -59,7 +59,12 @@ public:
         return ok_ ? 0 : 1;
     }
     void Failure(const Error& error, bool creating) {
-        if (error.transport_failure_phase == TransportFailurePhase::Setup) {
+        if (error.transport_failure_phase == TransportFailurePhase::Proxy) {
+            // Proxy transport errors contain only locally authored diagnostics,
+            // never intermediary response bodies or authentication challenges.
+            Add("proxy", "failed", error.message.c_str(),
+                error.hint ? error.hint->c_str() : "Check proxy routing and proxy credentials; the SAP connection has not been established.");
+        } else if (error.transport_failure_phase == TransportFailurePhase::Setup) {
             Add("configuration", "failed", "The local certificate or trust configuration could not be loaded.",
                 "Check certificate and key files, their validity and permissions, or the selected Windows certificate store entry.");
         } else if (error.transport_failure_phase == TransportFailurePhase::Tls) {
@@ -280,7 +285,7 @@ void RegisterDoctorCommand(CommandRouter& router) {
         {"proxy-bypass", "<hosts>", "Comma-separated exact hosts or .domain suffixes"},
         {"proxy-pac-url", "<url>", "PAC URL for Windows native certificate transport"},
         {"proxy-user", "<name>", "Proxy username"},
-        {"proxy-password-env", "<variable>", "Environment variable holding the proxy password"},
+        {"proxy-password-env", "<variable>", "Proxy password variable: PROXY_PASSWORD or *_PROXY_PASSWORD"},
         {"client", "<number>", "SAP client"},
         {"auth", "<basic|x509|snc>", "Authentication mode; see docs/sso.md"},
         {"user", "<name>", "Basic user or expected SSO identity"},

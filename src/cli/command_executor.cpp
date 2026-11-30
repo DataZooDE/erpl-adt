@@ -7725,7 +7725,7 @@ void PrintTopLevelHelp(const CommandRouter& router, std::ostream& out, bool colo
         {"--proxy-bypass <hosts>",  "Comma-separated exact hosts or domain suffixes"},
         {"--proxy-pac-url <url>",   "PAC URL for Windows native certificate transport"},
         {"--proxy-user <name>",     "Proxy username (paired with password environment reference)"},
-        {"--proxy-password-env <name>", "Environment variable containing proxy password"},
+        {"--proxy-password-env <name>", "Proxy password variable: PROXY_PASSWORD or *_PROXY_PASSWORD"},
         {"--snc-qop <level>",       "SNC protection: 1, 2, 3, 9 (default: 9)"},
         {"--https",                 "Use HTTPS"},
         {"--insecure",              "Skip TLS verification (with --https)"},

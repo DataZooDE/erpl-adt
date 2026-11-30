@@ -10,7 +10,7 @@ import subprocess
 import threading
 
 import pytest
-from proxy_peer import connect_proxy
+from proxy_peer import connect_proxy, RecordedHeaders
 from test_54_sso_protocol import mtls_peer  # noqa: F401
 
 
@@ -20,7 +20,7 @@ def origin(cert, key):
     discovery = (Path(__file__).parents[1] / 'testdata/discovery_response.xml').read_bytes()
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            received.append(dict(self.headers))
+            received.append(RecordedHeaders(self.headers.items()))
             self.send_response(200)
             self.send_header('Content-Length', str(len(discovery)))
             self.end_headers()
@@ -78,10 +78,14 @@ def test_connect_scopes_sap_and_proxy_credentials(mtls_peer, tmp_path, mcp):
             assert method == 'CONNECT'
             assert 'authorization' not in headers and 'cookie' not in headers and 'sap-client' not in headers
             assert headers.get('proxy-authorization') == expected
+            assert headers.count('proxy-authorization') == 1
+            assert headers.count('authorization') == 0
         for headers in received:
             lowered = {k.lower(): v for k, v in headers.items()}
             assert lowered.get('authorization') == 'Basic ' + base64.b64encode(b'SAPUSER:sap-only-secret').decode()
             assert 'proxy-authorization' not in lowered
+            assert headers.count('authorization') == 1
+            assert headers.count('proxy-authorization') == 0
             assert not any(k.startswith('x-erpl-private') for k in lowered)
         assert 'proxy-only-secret' not in result.stdout + result.stderr
         assert 'sap-only-secret' not in result.stdout + result.stderr
@@ -131,3 +135,50 @@ def test_connect_preserves_mtls_identity(mtls_peer, tmp_path):
         for _, headers, identity in received:
             assert identity
             assert not any(k.lower() in ('authorization', 'proxy-authorization') for k in headers)
+
+
+@pytest.mark.parametrize('behavior', ['close', 'hang'])
+def test_incomplete_connect_is_a_proxy_failure(mtls_peer, tmp_path, behavior):
+    _, cert, key, _, _ = mtls_peer
+    with origin(cert, key) as (port, received), connect_proxy(status=behavior) as (proxy_port, connects):
+        result = invoke(tmp_path, connection(port, cert, proxy_port))
+        assert result.returncode != 0
+        assert connects and not received
+        error = json.loads(result.stderr)['error']
+        assert 'proxy' in error['message'].lower()
+        assert 'Work already' not in json.dumps(error)
+
+
+def test_negotiate_proxy_reports_unsupported_authentication(mtls_peer, tmp_path):
+    _, cert, key, _, _ = mtls_peer
+    with origin(cert, key) as (port, received), connect_proxy(status=407, challenge='Negotiate') as (proxy_port, connects):
+        result = invoke(tmp_path, connection(port, cert, proxy_port))
+        assert result.returncode != 0
+        assert connects and not received
+        error = json.loads(result.stderr)['error']
+        assert 'Negotiate' in json.dumps(error) and 'not supported' in json.dumps(error)
+
+
+@pytest.mark.parametrize('credentials', [False, True])
+@pytest.mark.parametrize('challenge', ['Negotiate\r\nProxy-Authenticate: Basic realm="test"', 'Basic realm="test"\r\nProxy-Authenticate: Negotiate'])
+def test_mixed_proxy_challenges_prefer_supported_basic(mtls_peer, tmp_path, credentials, challenge):
+    _, cert, key, _, _ = mtls_peer
+    with origin(cert, key) as (port, received), connect_proxy(status=407, challenge=challenge) as (proxy_port, connects):
+        settings = connection(port, cert, proxy_port)
+        if credentials:
+            settings.update(proxy_user='proxy-user', proxy_password_env='TEST_PROXY_PASSWORD')
+        result = invoke(tmp_path, settings)
+        assert result.returncode != 0 and connects and not received
+        assert 'not supported' not in result.stderr
+        assert ('rejected the configured' if credentials else 'Configure proxy_user') in result.stderr
+
+
+def test_proxy_rejects_insecure_destination_tls(mtls_peer, tmp_path):
+    _, cert, key, _, _ = mtls_peer
+    with origin(cert, key) as (port, received), connect_proxy() as (proxy_port, connects):
+        settings = connection(port, cert, proxy_port)
+        settings['insecure'] = True
+        result = invoke(tmp_path, settings)
+        assert result.returncode != 0
+        assert not connects and not received
+        assert 'verif' in result.stderr.lower()

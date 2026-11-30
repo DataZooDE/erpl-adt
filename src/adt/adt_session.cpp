@@ -394,20 +394,26 @@ public:
             }
             client->set_ca_cert_path(*opts.ca_certificate_path);
         }
+        const auto reject_proxy = [&](const std::string& message) {
+            reject(message);
+            configuration_error_->transport_failure_phase = TransportFailurePhase::Proxy;
+            configuration_error_->hint = "Check the explicit proxy settings and dedicated proxy credentials.";
+        };
         const auto proxy_valid = ValidateHttpProxyOptions(opts.proxy);
-        if (proxy_valid.IsErr()) { reject(proxy_valid.Error()); return; }
+        if (proxy_valid.IsErr()) { reject_proxy(proxy_valid.Error()); return; }
         if (opts.proxy.mode == HttpProxyMode::System || opts.proxy.mode == HttpProxyMode::Pac) {
-            reject("System/PAC proxy routing requires Windows certificate-store authentication");
+            reject_proxy("System/PAC proxy routing requires Windows certificate-store authentication");
             return;
         }
         proxy_active_ = opts.proxy.mode == HttpProxyMode::Explicit && !ProxyBypasses(opts.proxy, host);
         std::string proxy_authorization;
         if (proxy_active_) {
-            if (!use_https) { reject("HTTP proxy routing requires HTTPS to protect SAP credentials"); return; }
+            if (!use_https) { reject_proxy("HTTP proxy routing requires HTTPS to protect SAP credentials"); return; }
+            if (opts.disable_tls_verify) { reject_proxy("Proxy routing requires verified destination TLS; configure CA trust instead of --insecure"); return; }
             client->set_proxy(opts.proxy.endpoint->Host(), opts.proxy.endpoint->Port());
             if (opts.proxy.username) {
                 const auto* secret = std::getenv(opts.proxy.password_env->c_str());
-                if (!secret || !*secret) { reject("Proxy password environment variable is missing or empty"); return; }
+                if (!secret || !*secret) { reject_proxy("Proxy password environment variable is missing or empty"); return; }
                 proxy_authorization = httplib::make_basic_authentication_header(*opts.proxy.username, secret, true).second;
             }
         }
@@ -415,9 +421,10 @@ public:
         // Tag only our origin requests, strip the private marker before writing,
         // and add proxy authorization exclusively to library-generated CONNECT.
         // The marker is always overwritten in Send; caller headers cannot set it.
-        client->set_header_writer([proxy_authorization](httplib::Stream& stream, httplib::Headers& headers) {
+        client->set_header_writer([this, proxy_authorization](httplib::Stream& stream, httplib::Headers& headers) {
             auto wire_headers = headers; // Retain the marker if httplib retries the request.
             const bool origin = wire_headers.erase("X-Erpl-Private-Origin") != 0;
+            if (origin) origin_request_started_ = true;
             wire_headers.erase("Proxy-Authorization");
             if (!origin && !proxy_authorization.empty()) wire_headers.emplace("Proxy-Authorization", proxy_authorization);
             return httplib::detail::write_headers(stream, wire_headers);
@@ -452,6 +459,7 @@ public:
             if (request.method == "DELETE") return client->Delete(request.path, headers);
             return client->Get(request.path, headers);
         };
+        origin_request_started_ = false;
         const auto started = std::chrono::steady_clock::now();
         auto response = send();
         // This httplib version retains the proxy response even when CONNECT
@@ -461,15 +469,32 @@ public:
             auto error = MakeSessionError("Proxy", request.path, status,
                 status == 407 ? "HTTP proxy authentication required (407)" : "HTTP proxy rejected the CONNECT tunnel",
                 status == 407 ? ErrorCategory::Authentication : ErrorCategory::Connection);
-            error.transport_failure_phase = TransportFailurePhase::Connect;
-            error.hint = "Check proxy routing and proxy credentials; no direct fallback was attempted.";
+            error.transport_failure_phase = TransportFailurePhase::Proxy;
+            error.hint = "Check proxy routing; no direct fallback was attempted.";
+            if (status == 407) {
+                bool basic_offered = false;
+                bool integrated_offered = false;
+                const auto challenges = response->headers.equal_range("Proxy-Authenticate");
+                for (auto it = challenges.first; it != challenges.second; ++it) {
+                    std::string scheme = it->second.substr(0, it->second.find_first_of(" \t"));
+                    std::transform(scheme.begin(), scheme.end(), scheme.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    basic_offered = basic_offered || scheme == "basic";
+                    integrated_offered = integrated_offered || scheme == "negotiate" || scheme == "ntlm";
+                }
+                if (!basic_offered && integrated_offered) {
+                    error.hint = "Proxy Negotiate/NTLM authentication is not supported; ask for an allowed Basic proxy route.";
+                } else {
+                    error.hint = options.proxy.username ? "The proxy rejected the configured proxy credentials; check the dedicated proxy account." :
+                        "Configure proxy_user and a dedicated proxy_password_env for Basic proxy authentication.";
+                }
+            }
             return Outcome::Err(std::move(error));
         }
         if (!response) {
             // httplib uses Read for both EOF/reset and read-timeout expiry.
             // An early failure cannot be an expired configured read timeout.
             const auto elapsed = std::chrono::steady_clock::now() - started;
-            if (response.error() == httplib::Error::Read &&
+            if ((!proxy_active_ || origin_request_started_) && response.error() == httplib::Error::Read &&
                 elapsed + std::chrono::milliseconds(50) < options.read_timeout) {
                 auto error = MakeSessionError(request.method, request.path, std::nullopt,
                     "Connection ended before a complete response arrived", ErrorCategory::Connection);
@@ -495,6 +520,18 @@ private:
             }
         }
         const auto category = CategoryFromHttpTransportError(http_error);
+        const bool tls_failure = http_error == httplib::Error::SSLConnection ||
+            http_error == httplib::Error::SSLLoadingCerts ||
+            http_error == httplib::Error::SSLServerVerification ||
+            http_error == httplib::Error::SSLServerHostnameVerification;
+        if (proxy_active_ && !origin_request_started_ && !tls_failure) {
+            auto error = MakeSessionError("Proxy", path, std::nullopt,
+                "HTTP proxy connection or CONNECT exchange failed (" + httplib::to_string(http_error) +
+                "; proxy " + options.proxy.endpoint->Url() + ")", category);
+            error.transport_failure_phase = TransportFailurePhase::Proxy;
+            error.hint = "Check proxy reachability and CONNECT policy; the SAP request was not sent and no direct fallback was attempted.";
+            return error;
+        }
 
         // Never reached the server at all: the limit that expired is the
         // connection timeout, and --timeout would not have helped — saying
@@ -556,6 +593,7 @@ private:
     std::string certificate_identity_;
     std::string origin_authorization_;
     bool proxy_active_ = false;
+    bool origin_request_started_ = false;
     std::optional<Error> configuration_error_;
 };
 

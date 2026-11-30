@@ -84,6 +84,11 @@ Result<void, std::string> ValidateHttpProxyOptions(const HttpProxyOptions& optio
         if (options.mode != HttpProxyMode::Explicit) return Outcome::Err("Proxy credentials require explicit proxy mode");
         if (options.username->empty() || options.username->find_first_of(":\r\n") != std::string::npos || options.username->find('\0') != std::string::npos) return Outcome::Err("Invalid proxy_user");
         const auto& name = *options.password_env;
+        constexpr std::string_view suffix = "_PROXY_PASSWORD";
+        if (name != "PROXY_PASSWORD" && (name.size() <= suffix.size() ||
+            name.compare(name.size() - suffix.size(), suffix.size(), suffix) != 0)) {
+            return Outcome::Err("proxy_password_env must be PROXY_PASSWORD or end in _PROXY_PASSWORD; use a dedicated proxy secret");
+        }
         if (name.empty() || !((name.front() >= 'A' && name.front() <= 'Z') || (name.front() >= 'a' && name.front() <= 'z') || name.front() == '_') ||
             name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos) return Outcome::Err("proxy_password_env must name an environment variable");
     }

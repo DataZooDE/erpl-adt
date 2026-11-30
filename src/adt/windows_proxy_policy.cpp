@@ -30,4 +30,14 @@ Result<std::string, std::string> SelectWindowsHttpsProxy(std::string_view config
     if (!generic.empty()) return CheckedRoute(generic);
     return Outcome::Err("Windows proxy settings contain no HTTPS route");
 }
+
+WindowsProxySource SelectWindowsProxySource(bool pac_configured, bool manual_configured, bool autodetect) {
+    if (pac_configured) return WindowsProxySource::Pac;
+    if (manual_configured) return WindowsProxySource::Manual;
+    return autodetect ? WindowsProxySource::AutoDetect : WindowsProxySource::Direct;
+}
+std::string WindowsPacEvaluationUrl(std::string host, uint16_t port) {
+    if (host.find(':') != std::string::npos && host.front() != '[') host = "[" + host + "]";
+    return "https://" + host + (port == 443 ? "" : ":" + std::to_string(port)) + "/";
+}
 }

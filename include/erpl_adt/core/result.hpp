@@ -199,7 +199,7 @@ enum class ErrorCategory {
 // ---------------------------------------------------------------------------
 // Error — structured error type for ADT operations.
 // ---------------------------------------------------------------------------
-enum class TransportFailurePhase { Setup, Connect, Tls, Exchange };
+enum class TransportFailurePhase { Setup, Connect, Tls, Exchange, Proxy };
 
 struct Error {
     std::string operation;
