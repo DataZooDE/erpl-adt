@@ -159,12 +159,18 @@ def main():
         connect_requests = []
         pac_requests = []
         state = {"pac": "", "auth": False, "fail": 0}
+        violations = []
+
+        def check_handler(condition, message):
+            if not condition:
+                violations.append(message)
+                raise AssertionError(message)
 
         class Origin(http.server.BaseHTTPRequestHandler):
             def log_message(self, *_): pass
             def do_GET(self):
-                assert self.connection.getpeercert(), "TLS client certificate missing"
-                assert not self.headers.get("Proxy-Authorization"), "proxy credentials leaked to origin"
+                check_handler(self.connection.getpeercert(), "TLS client certificate missing")
+                check_handler(not self.headers.get("Proxy-Authorization"), "proxy credentials leaked to origin")
                 origin_requests.append(self.path)
                 if self.path.startswith("/sap/bc/adt/core/http/systeminformation"):
                     body = b'{"userName":"DEVELOPER","client":"001"}'
@@ -193,8 +199,8 @@ def main():
             def log_message(self, *_): pass
             def do_CONNECT(self):
                 connect_requests.append(dict(self.headers))
-                assert self.path in (f"proxy-test.invalid:{origin_port}", f"{local_ip}:{origin_port}"), self.path
-                assert not self.headers.get("Authorization"), "origin credentials on CONNECT"
+                check_handler(self.path in (f"proxy-test.invalid:{origin_port}", f"{local_ip}:{origin_port}"), "Unexpected CONNECT destination")
+                check_handler(not self.headers.get("Authorization"), "origin credentials on CONNECT")
                 if state["fail"]:
                     self.send_error(state["fail"])
                     return
@@ -222,7 +228,7 @@ def main():
             def log_message(self, *_): pass
             def do_GET(self):
                 pac_requests.append(dict(self.headers))
-                assert not self.headers.get("Authorization"), "PAC received credentials"
+                check_handler(not self.headers.get("Authorization"), "PAC received credentials")
                 if self.path.startswith("/auth"):
                     self.send_response(401)
                     self.send_header("WWW-Authenticate", "Negotiate")
@@ -266,6 +272,7 @@ def main():
                 assert "zcl_proxy_fixture" in json.dumps(replies[3]), "MCP did not read source"
             else:
                 result = subprocess.run(command + ["--json=true", "discover", "services"], cwd=root, env=environment, text=True, capture_output=True, timeout=45)
+            assert not violations, name + ": fixture violations: " + "; ".join(violations)
             output = result.stdout + result.stderr
             assert "proxy-secret" not in output, name + ": secret in diagnostic"
             assert (result.returncode == 0) == success, name + ": " + output

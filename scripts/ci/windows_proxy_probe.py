@@ -29,6 +29,7 @@ api.WinHttpSetTimeouts.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, 
 api.WinHttpSendRequest.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.c_size_t]
 api.WinHttpReceiveResponse.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
 api.WinHttpCloseHandle.argtypes = [ctypes.c_void_p]
+api.WinHttpQueryOption.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD)]
 api.WinHttpSetCredentials.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p]
 api.WinHttpQueryHeaders.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.LPCWSTR, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
 
@@ -90,7 +91,7 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                         (upstream if source is self.connection else self.connection).sendall(data)
     proxy_port = serve(stack, Server(('127.0.0.1', 0), Proxy))
     local_ip = socket.gethostbyname(socket.gethostname())
-    variants = [(status, authenticate, credentials, response_option) for status, authenticate, credentials in ((403, False, False), (502, False, False), (0, True, False), (0, True, True)) for response_option in (False, True)]
+    variants = [(status, authenticate, credentials, response_option) for status, authenticate, credentials in ((403, False, False), (502, False, False), (0, True, True)) for response_option in (False, True)]
     for status, authenticate, credentials, response_option in variants:
         secure, hostname, model, bypass = True, local_ip, 'request', None
         state.update(status=status, auth=authenticate)
@@ -125,4 +126,18 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                 http_status = wintypes.DWORD()
                 status_size = wintypes.DWORD(ctypes.sizeof(http_status))
                 status_ok = bool(api.WinHttpQueryHeaders(request, 19 | 0x20000000, None, ctypes.byref(http_status), ctypes.byref(status_size), None))
-                print(json.dumps({'proxy_status': status, 'auth': authenticate, 'credentials_set': credentials_set, 'response_option': response_option, 'http_status': http_status.value if status_ok else None, 'https': secure, 'hostname': hostname, 'model': model, 'bypass': bypass, 'options': options, 'configured': configured, 'sent': sent, 'send_error': send_error, 'received': received, 'error': error, 'proxy_delta': counts['proxy']-before['proxy'], 'origin_delta': counts['origin']-before['origin']}), flush=True)
+                is_connect = wintypes.BOOL()
+                connect_size = wintypes.DWORD(ctypes.sizeof(is_connect))
+                connect_ok = bool(api.WinHttpQueryOption(request, 104, ctypes.byref(is_connect), ctypes.byref(connect_size)))
+                retry = None
+                if credentials and http_status.value == 407:
+                    if response_option:
+                        disabled = wintypes.DWORD(3)
+                        assert api.WinHttpSetOption(request, 63, ctypes.byref(disabled), ctypes.sizeof(disabled))
+                    assert api.WinHttpSetCredentials(request, 1, 1, 'proxy-user', 'proxy-secret', None)
+                    resent = bool(api.WinHttpSendRequest(request, None, 0, None, 0, 0, 0))
+                    rereceived = bool(api.WinHttpReceiveResponse(request, None)) if resent else False
+                    restatus = wintypes.DWORD()
+                    retry_status_ok = bool(api.WinHttpQueryHeaders(request, 19 | 0x20000000, None, ctypes.byref(restatus), ctypes.byref(status_size), None))
+                    retry = {'auth_enabled': response_option, 'sent': resent, 'received': rereceived, 'status': restatus.value if retry_status_ok else None, 'error': ctypes.get_last_error()}
+                print(json.dumps({'is_connect': bool(is_connect.value) if connect_ok else None, 'retry': retry, 'proxy_status': status, 'auth': authenticate, 'credentials_set': credentials_set, 'response_option': response_option, 'http_status': http_status.value if status_ok else None, 'https': secure, 'hostname': hostname, 'model': model, 'bypass': bypass, 'options': options, 'configured': configured, 'sent': sent, 'send_error': send_error, 'received': received, 'error': error, 'proxy_delta': counts['proxy']-before['proxy'], 'origin_delta': counts['origin']-before['origin']}), flush=True)
