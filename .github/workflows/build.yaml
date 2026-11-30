@@ -226,19 +226,3 @@ jobs:
         with:
           name: erpl-adt-windows-x64-failed-acceptance-diagnostic
           path: build/erpl-adt.exe
-
-  windows-native-fixture-diagnostic:
-    runs-on: windows-2022
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@v6
-      - uses: actions/download-artifact@v4
-        with:
-          name: erpl-adt-windows-x64-failed-acceptance-diagnostic
-          path: diagnostic-binary
-          run-id: 46430962720
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Run corrected native fixture against the compiled Windows binary
-        shell: bash
-        run: uv run --no-project --with cryptography python scripts/ci/windows_proxy_acceptance.py --binary diagnostic-binary/erpl-adt.exe --keep-going
