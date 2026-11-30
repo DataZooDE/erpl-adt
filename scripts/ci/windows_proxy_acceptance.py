@@ -49,7 +49,7 @@ def quote(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def certificate(subject, issuer, public_key, signer, *, ca=False, client=False):
+def certificate(subject, issuer, public_key, signer, *, ca=False, client=False, server_ip=None):
     now = datetime.now(timezone.utc)
     builder = (x509.CertificateBuilder().subject_name(subject).issuer_name(issuer)
                .public_key(public_key).serial_number(x509.random_serial_number())
@@ -58,7 +58,9 @@ def certificate(subject, issuer, public_key, signer, *, ca=False, client=False):
     if not ca:
         builder = builder.add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH if client else ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
         if not client:
-            builder = builder.add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost"), x509.DNSName("proxy-test.invalid"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), critical=False)
+            names = [x509.DNSName("localhost"), x509.DNSName("proxy-test.invalid"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]
+            if server_ip: names.append(x509.IPAddress(ipaddress.ip_address(server_ip)))
+            builder = builder.add_extension(x509.SubjectAlternativeName(names), critical=False)
     return builder.sign(signer, hashes.SHA256())
 
 
@@ -138,8 +140,10 @@ def main():
         client_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         client_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "ERPL proxy client " + suffix)])
         client = certificate(client_name, ca_name, client_key.public_key(), ca_key, client=True)
+        local_ip = socket.gethostbyname(socket.gethostname())
+        assert not ipaddress.ip_address(local_ip).is_loopback, "native acceptance needs a non-loopback local interface"
         server_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        server_cert = certificate(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")]), ca_name, server_key.public_key(), ca_key)
+        server_cert = certificate(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")]), ca_name, server_key.public_key(), ca_key, server_ip=local_ip)
         (root / "ca.cer").write_bytes(ca.public_bytes(serialization.Encoding.DER))
         (root / "ca.pem").write_bytes(ca.public_bytes(serialization.Encoding.PEM))
         (root / "server.pem").write_bytes(server_cert.public_bytes(serialization.Encoding.PEM))
@@ -177,7 +181,7 @@ def main():
                 self.end_headers()
                 self.wfile.write(body)
 
-        tls_server = Server(("127.0.0.1", 0), Origin)
+        tls_server = Server(("0.0.0.0", 0), Origin)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(str(root/"server.pem"), str(root/"server.key"))
         context.load_verify_locations(str(root/"ca.pem"))
@@ -189,7 +193,7 @@ def main():
             def log_message(self, *_): pass
             def do_CONNECT(self):
                 connect_requests.append(dict(self.headers))
-                assert self.path == f"proxy-test.invalid:{origin_port}", self.path
+                assert self.path in (f"proxy-test.invalid:{origin_port}", f"{local_ip}:{origin_port}"), self.path
                 assert not self.headers.get("Authorization"), "origin credentials on CONNECT"
                 if state["fail"]:
                     self.send_error(state["fail"])
@@ -242,7 +246,7 @@ def main():
         environment["TEST_PROXY_PASSWORD"] = "proxy-secret"
         cases = []
 
-        def run(name, proxy, *, success=True, routed=True, contains=None, mcp=False, insecure=False, host="proxy-test.invalid", no_connect=False):
+        def run(name, proxy, *, success=True, routed=True, contains=None, mcp=False, insecure=False, host="proxy-test.invalid", no_connect=False, attempted=False):
             config = {"host": host, "port": origin_port, "client": "001", "auth": "x509", "https": True, "client_certificate_thumbprint": thumb, **proxy}
             path = root / "config.yaml"
             # JSON scalar syntax is also valid YAML; no dependency on a YAML package.
@@ -271,12 +275,14 @@ def main():
                 assert (len(connect_requests) > before_proxy) == routed, name + ": incorrect route; CONNECT delta=" + str(len(connect_requests) - before_proxy) + "; origin delta=" + str(len(origin_requests) - before_origin) + "; " + output
             else:
                 assert len(origin_requests) == before_origin, name + ": failed route fell back to direct"
+            if attempted: assert len(connect_requests) > before_proxy, name + ": proxy was never attempted"
             if no_connect: assert len(connect_requests) == before_proxy, name + ": unexpected CONNECT"
             cases.append(name)
             print("PASS", name, flush=True)
 
         explicit = {"proxy_mode": "explicit", "proxy_url": f"http://127.0.0.1:{proxy_port}"}
         run("native mTLS direct baseline", {"proxy_mode": "direct"}, routed=False, host="localhost")
+        run("native mTLS LAN direct baseline", {"proxy_mode": "direct"}, routed=False, host=local_ip)
         for loopback_host in ("localhost", "127.0.0.1"):
             run("native proxy loopback fails closed " + loopback_host, explicit, host=loopback_host, success=False, contains="loopback", no_connect=True)
         run("native mTLS explicit CONNECT", explicit)
@@ -285,7 +291,7 @@ def main():
         run("insecure bypass remains direct", {**explicit, "proxy_bypass": "localhost"}, routed=False, insecure=True, host="localhost")
         for denied_status in (403, 502):
             state["fail"] = denied_status
-            run(f"CONNECT {denied_status} remains a proxy failure", explicit, success=False, contains="proxy")
+            run(f"CONNECT {denied_status} remains a proxy failure", explicit, success=False, contains="proxy", host=local_ip, attempted=True)
         state["fail"] = 0
         state["auth"] = True
         run("proxy 407 diagnostic", explicit, success=False, contains="407")
@@ -294,6 +300,7 @@ def main():
         state["pac"] = f'function FindProxyForURL(url, host) {{ return "PROXY 127.0.0.1:{proxy_port}; DIRECT"; }}'
         pac = {"proxy_mode": "pac", "proxy_pac_url": f"http://127.0.0.1:{pac_port}/proxy.pac?run={suffix}"}
         run("PAC native mTLS CONNECT", pac)
+        run("PAC loopback fails closed", pac, host="localhost", success=False, contains="loopback", no_connect=True)
         state["pac"] = f'function FindProxyForURL(url, host) {{ if (url !== "https://proxy-test.invalid:{origin_port}/") return "PROXY 127.0.0.1:1"; return "PROXY 127.0.0.1:{proxy_port}"; }}'
         privacy_pac = {**pac, "proxy_pac_url": pac["proxy_pac_url"] + "-privacy"}
         before_pac = len(pac_requests)
@@ -304,6 +311,7 @@ def main():
         stack.callback(internet_settings, previous_settings)
         internet_settings({1: 3, 2: f"127.0.0.1:{proxy_port}", 3: "", 4: ""})
         run("system static proxy", {"proxy_mode": "system"})
+        run("system loopback fails closed", {"proxy_mode": "system"}, host="localhost", success=False, contains="loopback", no_connect=True)
         internet_settings({1: 11, 2: f"127.0.0.1:{proxy_port}", 3: "", 4: ""})
         run("system manual proxy precedes autodetect", {"proxy_mode": "system"})
         internet_settings({1: 3, 2: f"127.0.0.1:{proxy_port}", 3: "localhost", 4: ""})
@@ -312,7 +320,7 @@ def main():
         run("system PAC proxy", {"proxy_mode": "system"})
         internet_settings(previous_settings)
         state["fail"] = 502
-        run("PAC does not fall back DIRECT", pac, success=False)
+        run("PAC does not fall back DIRECT", pac, success=False, host=local_ip, attempted=True)
         state["fail"] = 0
         state["pac"] = 'function FindProxyForURL(url, host) { return "DIRECT"; }'
         run("PAC explicit DIRECT", {**pac, "proxy_pac_url": pac["proxy_pac_url"] + "-direct"}, routed=False, host="localhost")
@@ -324,7 +332,7 @@ def main():
         assert time.monotonic() - started < 45, "PAC timeout exceeded configured connect timeout"
         # Removing only this temporary CA proves that proxy/PAC does not bypass TLS trust.
         powershell(f"Remove-Item 'Cert:\\{root_scope}\\Root\\{ca_thumb}' -Force")
-        run("proxied TLS rejects untrusted CA", explicit, success=False)
+        run("proxied TLS rejects untrusted CA", explicit, success=False, host=local_ip, attempted=True)
         assert pac_requests, "PAC was never fetched"
         print(json.dumps({"passed": True, "cases": cases, "origin_requests": len(origin_requests), "connect_requests": len(connect_requests), "pac_requests": len(pac_requests)}))
 

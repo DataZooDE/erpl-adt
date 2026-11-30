@@ -201,7 +201,7 @@ Result<std::wstring, Error> ResolvePac(const std::wstring& url, const std::wstri
 
 Result<std::wstring, Error> SelectProxy(const HttpProxyOptions& proxy, const std::string& host,
                                       uint16_t port,
-                                      std::chrono::seconds timeout, std::wstring& system_bypass) {
+                                      std::chrono::seconds timeout) {
     using Outcome = Result<std::wstring, Error>;
     if (proxy.mode == HttpProxyMode::Direct || ProxyBypasses(proxy, host)) return Outcome::Ok(L"");
     if (proxy.mode == HttpProxyMode::Explicit) {
@@ -230,8 +230,7 @@ Result<std::wstring, Error> SelectProxy(const HttpProxyOptions& proxy, const std
     if (source == WindowsProxySource::Pac) return ResolvePac(url, current.lpszAutoConfigUrl, false, timeout);
     if (source == WindowsProxySource::AutoDetect) return ResolvePac(url, L"", true, timeout);
     if (source == WindowsProxySource::Direct) return Outcome::Ok(L"");
-    if (current.lpszProxyBypass) system_bypass = current.lpszProxyBypass;
-    if (WindowsSystemProxyBypasses(host, Utf8(system_bypass))) return Outcome::Ok(L"");
+    if (current.lpszProxyBypass && WindowsSystemProxyBypasses(host, Utf8(current.lpszProxyBypass))) return Outcome::Ok(L"");
     const auto selected = SelectWindowsHttpsProxy(Utf8(current.lpszProxy));
     if (selected.IsErr()) return Outcome::Err(ProxyError(selected.Error()));
     return Outcome::Ok(Wide(selected.Value()));
@@ -280,7 +279,7 @@ public:
         // Keep one routing decision for the transport lifetime, including stateful ADT
         // sessions. PAC evaluates the origin only; ADT paths and query data never enter it.
         if (!proxy_route_) {
-            proxy_route_ = SelectProxy(options_.proxy, host_, port_, options_.connect_timeout, proxy_bypass_);
+            proxy_route_ = SelectProxy(options_.proxy, host_, port_, options_.connect_timeout);
         }
         if (proxy_route_->IsErr()) return Outcome::Err(proxy_route_->Error());
         auto proxy_name = proxy_route_->Value();
@@ -295,7 +294,9 @@ public:
         // Native WinHTTP can silently bypass loopback despite a named proxy.
         // Refuse that route before sending; explicit bypass and DIRECT remain valid.
         if (!proxy_name.empty() && WindowsProxyTargetIsLoopback(host_)) {
-            return Outcome::Err(ProxyError("Windows native proxy routing cannot enforce a proxy for a loopback target; use a non-loopback SAP hostname or explicitly choose proxy_bypass/direct"));
+            auto error = ProxyError("Windows native proxy routing cannot enforce a proxy for a loopback or ambiguous target");
+            error.hint = "Use an ASCII SAP hostname or canonical non-loopback IP; for intentional direct access configure proxy_bypass or proxy_mode: direct.";
+            return Outcome::Err(std::move(error));
         }
         proxy_info.lpszProxyBypass = WINHTTP_NO_PROXY_BYPASS;
         if (!WinHttpSetOption(handle.Get(), WINHTTP_OPTION_PROXY, &proxy_info, sizeof(proxy_info))) {
@@ -416,7 +417,6 @@ private:
     std::string host_;
     uint16_t port_;
     std::optional<Result<std::wstring, Error>> proxy_route_;
-    std::wstring proxy_bypass_;
 };
 #endif
 } // namespace

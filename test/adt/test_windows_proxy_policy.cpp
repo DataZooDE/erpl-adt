@@ -50,7 +50,7 @@ TEST_CASE("Windows PAC evaluation never discloses an ADT resource or query", "[p
 
 TEST_CASE("Windows active proxies reject implicit loopback routing", "[proxy][windows-proxy]") {
     using erpl_adt::detail::WindowsProxyTargetIsLoopback;
-    for (const auto* host : {"localhost", "LOCALHOST.", "dev.localhost", "127.0.0.1", "127.42.3.4", "::1", "[::1]", "0:0:0:0:0:0:0:1", "0::1", "0000:0::0001", "::ffff:7f00:1", "::ffff:127.0.0.1", "0.0.0.0", "::", "2130706433", "0177.0.0.1", "0x7f000001"}) {
+    for (const auto* host : {"localhost", "LOCALHOST.", "dev.localhost", "127.0.0.1", "127.42.3.4", "::1", "[::1]", "0:0:0:0:0:0:0:1", "0::1", "0000:0::0001", "::ffff:7f00:1", "::ffff:127.0.0.1", "0.0.0.0", "::", "2130706433", "0177.0.0.1", "0x7f000001", "::1%1", "127.0x0.0.1", "0177.0x0.0.1", "0x7f.1", "::7f00:1", "::ffff:0.0.0.0", "10.010.0.1", "\xef\xbd\x8cocalhost"}) {
         INFO(host);
         CHECK(WindowsProxyTargetIsLoopback(host));
     }

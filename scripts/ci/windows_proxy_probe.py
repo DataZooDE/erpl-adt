@@ -1,4 +1,5 @@
 """Temporary native WinHTTP routing probe; no trust-store/global setting changes."""
+import base64
 import ctypes
 from ctypes import wintypes
 from contextlib import ExitStack
@@ -28,6 +29,8 @@ api.WinHttpSetTimeouts.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, 
 api.WinHttpSendRequest.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.c_size_t]
 api.WinHttpReceiveResponse.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
 api.WinHttpCloseHandle.argtypes = [ctypes.c_void_p]
+api.WinHttpSetCredentials.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p]
+api.WinHttpQueryHeaders.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.LPCWSTR, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
 
 class ProxyInfo(ctypes.Structure):
     _fields_ = [('access', wintypes.DWORD), ('proxy', wintypes.LPWSTR), ('bypass', wintypes.LPWSTR)]
@@ -54,6 +57,7 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
     context.load_cert_chain(str(root/'cert.pem'), str(root/'key.pem'))
     tls.socket = context.wrap_socket(tls.socket, server_side=True)
     tls_port = serve(stack, tls)
+    state = {'status': 0, 'auth': False}
     class Proxy(http.server.BaseHTTPRequestHandler):
         def log_message(self, *_): pass
         def do_GET(self):
@@ -64,6 +68,15 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
             self.wfile.write(b'ok')
         def do_CONNECT(self):
             counts['proxy'] += 1
+            if state['status']:
+                self.send_error(state['status'])
+                return
+            if state['auth'] and self.headers.get('Proxy-Authorization') != 'Basic ' + base64.b64encode(b'proxy-user:proxy-secret').decode():
+                self.send_response(407)
+                self.send_header('Proxy-Authenticate', 'Basic realm=probe')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
             with socket.create_connection(('127.0.0.1', tls_port), timeout=5) as upstream:
                 self.send_response(200)
                 self.end_headers()
@@ -77,9 +90,11 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                         (upstream if source is self.connection else self.connection).sendall(data)
     proxy_port = serve(stack, Server(('127.0.0.1', 0), Proxy))
     local_ip = socket.gethostbyname(socket.gethostname())
-    variants = [(True, host, model) for host in ('localhost', local_ip, 'proxy-test.invalid') for model in ('request', 'session-open', 'session-option')]
-    for secure, hostname, model in variants:
-        for bypass in (None, '<-loopback>'):
+    variants = [(status, authenticate, credentials, response_option) for status, authenticate, credentials in ((403, False, False), (502, False, False), (0, True, False), (0, True, True)) for response_option in (False, True)]
+    for status, authenticate, credentials, response_option in variants:
+        secure, hostname, model, bypass = True, local_ip, 'request', None
+        state.update(status=status, auth=authenticate)
+        if True:
             before = counts.copy()
             with ExitStack() as handles:
                 session = api.WinHttpOpen('erpl-adt native probe', 3 if model == 'session-open' else 1, f'127.0.0.1:{proxy_port}' if model == 'session-open' else None, bypass if model == 'session-open' else None, 0)
@@ -99,8 +114,15 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                 api.WinHttpSetTimeouts(request, 5000, 5000, 5000, 5000)
                 info = ProxyInfo(3, f'127.0.0.1:{proxy_port}', bypass)
                 configured = bool(api.WinHttpSetOption(request, 38, ctypes.byref(info), ctypes.sizeof(info)))
+                if response_option:
+                    enabled = wintypes.BOOL(True)
+                    assert api.WinHttpSetOption(request, 103, ctypes.byref(enabled), ctypes.sizeof(enabled))
+                credentials_set = bool(api.WinHttpSetCredentials(request, 1, 1, 'proxy-user', 'proxy-secret', None)) if credentials else None
                 sent = bool(api.WinHttpSendRequest(request, None, 0, None, 0, 0, 0))
                 send_error = ctypes.get_last_error()
                 received = bool(api.WinHttpReceiveResponse(request, None)) if sent else False
                 error = ctypes.get_last_error()
-                print(json.dumps({'https': secure, 'hostname': hostname, 'model': model, 'bypass': bypass, 'options': options, 'configured': configured, 'sent': sent, 'send_error': send_error, 'received': received, 'error': error, 'proxy_delta': counts['proxy']-before['proxy'], 'origin_delta': counts['origin']-before['origin']}), flush=True)
+                http_status = wintypes.DWORD()
+                status_size = wintypes.DWORD(ctypes.sizeof(http_status))
+                status_ok = bool(api.WinHttpQueryHeaders(request, 19 | 0x20000000, None, ctypes.byref(http_status), ctypes.byref(status_size), None))
+                print(json.dumps({'proxy_status': status, 'auth': authenticate, 'credentials_set': credentials_set, 'response_option': response_option, 'http_status': http_status.value if status_ok else None, 'https': secure, 'hostname': hostname, 'model': model, 'bypass': bypass, 'options': options, 'configured': configured, 'sent': sent, 'send_error': send_error, 'received': received, 'error': error, 'proxy_delta': counts['proxy']-before['proxy'], 'origin_delta': counts['origin']-before['origin']}), flush=True)

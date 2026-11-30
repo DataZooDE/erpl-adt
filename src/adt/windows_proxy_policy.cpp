@@ -12,6 +12,8 @@
 #include <algorithm>
 #include <cctype>
 #include <array>
+#include <optional>
+#include <utility>
 
 namespace erpl_adt::detail {
 namespace {
@@ -68,6 +70,7 @@ bool WindowsProxyTargetIsLoopback(std::string host) {
     host = NormalizedHost(std::move(host));
     if (host == "localhost" || host == "loopback" ||
         (host.size() > 10 && host.compare(host.size() - 10, 10, ".localhost") == 0)) return true;
+    if (std::any_of(host.begin(), host.end(), [](unsigned char value) { return value > 127; })) return true;
     // Parse literals only: never resolve a DNS name outside the selected proxy.
     std::array<unsigned char, 16> address{};
 #ifdef _WIN32
@@ -80,24 +83,30 @@ bool WindowsProxyTargetIsLoopback(std::string host) {
         if (zero_prefix && address[15] <= 1) return true;
         const auto mapped = std::all_of(address.begin(), address.begin() + 10, [](unsigned char value) { return value == 0; }) &&
             address[10] == 0xff && address[11] == 0xff;
-        return mapped && (address[12] == 127 || std::all_of(address.begin() + 12, address.end(), [](unsigned char value) { return value == 0; }));
+        const auto compatible = std::all_of(address.begin(), address.begin() + 12, [](unsigned char value) { return value == 0; });
+        return (mapped || compatible) && (address[12] == 127 || std::all_of(address.begin() + 12, address.end(), [](unsigned char value) { return value == 0; }));
     }
-    if (host.rfind("0x", 0) == 0) return true;
-    if (!host.empty() && host.find_first_not_of("0123456789.") == std::string::npos) {
-        // Refuse abbreviated/octal integer forms whose WinHTTP normalization can
-        // turn into loopback. Ordinary canonical non-loopback IPv4 stays valid.
-        return host.find('.') == std::string::npos || host.front() == '0' || host.rfind("127.", 0) == 0;
-    }
+    // Invalid/scoped IPv6 and noncanonical numeric IPv4 must not be normalized
+    // by WinHTTP into an unanticipated loopback bypass.
+    if (host.find(':') != std::string::npos) return true;
+#ifdef _WIN32
+    const auto ipv4 = InetPtonA(AF_INET, host.c_str(), address.data());
+#else
+    const auto ipv4 = inet_pton(AF_INET, host.c_str(), address.data());
+#endif
+    if (ipv4 == 1) return address[0] == 127 || address[0] == 0;
+    if (!host.empty() && std::isdigit(static_cast<unsigned char>(host.front())) &&
+        host.find_first_not_of("0123456789abcdefx.") == std::string::npos) return true;
     return false;
 }
-bool WindowsSystemProxyBypasses(std::string host, std::string configured) {
+bool WindowsSystemProxyBypasses(std::string host, std::string_view configured) {
     host = NormalizedHost(std::move(host));
     size_t position = 0;
     while (position < configured.size()) {
         const auto begin = configured.find_first_not_of(" ;\t", position);
         if (begin == std::string::npos) break;
         const auto end = configured.find_first_of(" ;\t", begin);
-        const auto pattern = NormalizedHost(configured.substr(begin, end == std::string::npos ? end : end - begin));
+        const auto pattern = NormalizedHost(std::string(configured.substr(begin, end == std::string::npos ? end : end - begin)));
         if (pattern == "<local>" ? host.find_first_of(".:") == std::string::npos : WildcardMatches(pattern, host)) return true;
         if (end == std::string::npos) break;
         position = end;
