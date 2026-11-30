@@ -96,3 +96,9 @@ separate multi-server environment.
 Offline factory tests additionally verify that group routing sends no direct-server
 parameters or password and does not retry the factory after failure. Live errors
 verify rejection; they do not by themselves prove the absence of every network attempt.
+
+Deployment records are scoped to the configured route, including its group and
+client, using a fixed-length filesystem-safe key. Two different routes to the
+same SAP system keep separate local histories, just as different direct host
+aliases do. Use one consistent profile for a deployment workspace; do not rely
+on local history to detect changes made through another route or workspace.
