@@ -23,6 +23,7 @@ Result<void, Error> RfcTunnelSession::EnsureIdentity() const {
     auto connected = client_->EnsureConnected();
     if (connected.IsErr()) {
         terminal_error_ = connected.Error();
+        terminal_error_->session_failure = true;
         return Result<void, Error>::Err(*terminal_error_);
     }
     const auto actual = client_->AuthenticatedUser();
@@ -37,6 +38,7 @@ Result<void, Error> RfcTunnelSession::EnsureIdentity() const {
         error.category = ErrorCategory::Authentication;
         error.message = "RFC authenticated identity is empty, changed, or differs from the configured expected user";
         error.hint = "Verify the SNC user mapping and the configured expected user; password fallback is disabled.";
+        error.session_failure = true;
         terminal_error_ = std::move(error);
         client_->Close();
         return Result<void, Error>::Err(*terminal_error_);
@@ -79,7 +81,8 @@ Result<HttpResponse, Error> RfcTunnelSession::Request(std::string_view method,
         // The transport cannot know whether SAP already applied a mutation.
         // Stop this operation rather than reconnecting or replaying it.
         terminal_error_ = result.Error();
-        return result;
+        terminal_error_->session_failure = true;
+        return Result<HttpResponse, Error>::Err(*terminal_error_);
     }
     const auto& response = result.Value();
     if (response.status_code == 400 || response.status_code == 429) {

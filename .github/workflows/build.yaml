@@ -150,7 +150,7 @@ jobs:
         shell: bash
         env:
           ERPL_ADT_BINARY: ${{ github.workspace }}/build/erpl-adt${{ runner.os == 'Windows' && '.exe' || '' }}
-        run: uv run --project test/integration_py pytest -q test/integration_py/test_56_doctor.py -k "not live"
+        run: uv run --project test/integration_py pytest -q test/integration_py/test_56_doctor.py test/integration_py/test_61_capabilities.py -k "not live"
 
       - name: Landscape import process acceptance
         shell: bash

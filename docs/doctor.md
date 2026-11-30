@@ -91,3 +91,56 @@ HANA checks that repeated probes leave no additional HTTP security sessions.
 `SAP_SSO_EXPECTED_USER` selects the mapped SSO user for that check. The oracle
 requires local Docker access and reads session IDs only. Avoid concurrent SAP
 work for that user while measuring session cleanup.
+
+## Read-only capability checks
+
+Use `erpl-adt doctor --capabilities --config sap.yaml --json` when discovery
+works but a workflow does not. The ordinary `doctor` command remains the quick
+connection check. Capability mode uses the same session for up to three additional GETs:
+ADT repository search (at most one result), BW discovery and the optional abapGit
+ADT repository list. It neither activates services nor creates objects. Each
+request uses the configured timeout (10 seconds by default); the checks run
+sequentially. SSO can also require its normal identity-resolution request.
+Capability mode disables automatic CSRF-token fetch/retry for all diagnostic
+GETs, including the initial discovery request. After a terminal session failure,
+later capabilities are `unknown` with no HTTP status because no probe was sent.
+
+The report keeps `advertised` separate from the observed `status`:
+
+| Status | Evidence |
+| --- | --- |
+| `usable` | HTTP 200 with the expected XML document for this read |
+| `forbidden` | HTTP 403; service activation or user authorization needs investigation |
+| `unavailable` | Endpoint missing, rate limited, or currently unavailable |
+| `unsupported` | HTTP 405 or 501 for this read |
+| `unknown` | Transport/authentication failure, redirect, or unexpected/empty response |
+
+`advertised: false` means the particular endpoint was not found among discovery
+collections; it does not prove SAP lacks the feature. A 404 describes that route
+on this system, not all releases. Valid empty search results establish that the
+read worked; an empty response body does not. `bw_discovery: usable` proves access
+to the BW service document, not permission to read or change every BW object.
+Likewise, `abapgit` refers to the optional ADT backend, not the CLI's separate
+classrun-based abapGit deployment helper. Write authorization remains unknown.
+Capability statuses are advisory: exit status and `ok` still describe the initial
+connection/discovery check, so an absent optional backend does not make a working
+connection fail.
+
+For a GitHub support issue, include the sanitized JSON report, binary version,
+platform and the command group that failed. The report contains controlled
+explanations and HTTP statuses, not backend payloads or configured identities.
+Review any separately collected traces using the trace guide before attaching
+them; a raw trace has different privacy properties from this report.
+
+Maintainers can reproduce the live comparison on the local disposable A4H from
+the repository root, with `SAP_PASSWORD` set separately:
+
+```sh
+SAP_CAPABILITIES_ACCEPTANCE=1 SAP_BW_AUTOACTIVATE=never uv run --project test/integration_py pytest -q test/integration_py/test_61_capabilities.py -k live
+```
+
+BW must already be available. The test compares discovery,
+search and BW reads with the report and independently checks the known absent
+optional abapGit ADT endpoint. It never activates BW. Positive abapGit responses
+are covered by controlled protocol fixtures; that backend is not installed on
+the local A4H, so positive live abapGit acceptance is not claimed.

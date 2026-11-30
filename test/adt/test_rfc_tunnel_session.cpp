@@ -1,4 +1,5 @@
 #include <erpl_adt/adt/rfc_tunnel_session.hpp>
+#include <erpl_adt/adt/capabilities.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <deque>
 
@@ -248,4 +249,41 @@ TEST_CASE("RFC expected identity is checked on lazy first connect", "[rfc][sessi
     CHECK(result.Error().category == ErrorCategory::Authentication);
     CHECK(result.Error().ExitCode() == 1);
     CHECK(state.requests.empty());
+}
+
+TEST_CASE("Capability diagnostics stop after terminal RFC errors", "[rfc][session][capabilities]") {
+    State state;
+    auto client = std::make_unique<Client>(state);
+    auto& responses = client->responses;
+    RfcTunnelSession session(std::move(client));
+    REQUIRE(session.Get("/sap/bc/adt/discovery").IsOk());
+    size_t expected_requests = 1;
+    auto expected_status = CapabilityStatus::Unknown;
+    SECTION("execute loses the connection") {
+        Error error;
+        error.category = ErrorCategory::Connection;
+        error.message = "connection lost";
+        responses.push_back(Result<HttpResponse, Error>::Err(error));
+        expected_requests = 2;
+    }
+    SECTION("connection cannot be reestablished") { state.unavailable = true; }
+    SECTION("authenticated identity changes") { state.reconnected_user = "ANOTHER_USER"; }
+    SECTION("client returns a session limit error") {
+        auto error = Error::FromHttpStatus("Execute", "/sap/bc/adt/test", 429);
+        responses.push_back(Result<HttpResponse, Error>::Err(error));
+        expected_requests = 2;
+        expected_status = CapabilityStatus::Unavailable;
+    }
+    const auto evidence = ProbeCapabilities(session, "<unused/>");
+    REQUIRE(evidence.size() == 3);
+    CHECK(evidence[0].status == expected_status);
+    for (size_t i = 1; i < evidence.size(); ++i) {
+        CHECK(evidence[i].status == CapabilityStatus::Unknown);
+        CHECK_FALSE(evidence[i].http_status.has_value());
+        CHECK(evidence[i].detail.find("no probe was sent") != std::string::npos);
+    }
+    CHECK(state.requests.size() == expected_requests);
+    const auto latched = session.Get("/sap/bc/adt/test");
+    REQUIRE(latched.IsErr());
+    CHECK(latched.Error().IsSessionFailure());
 }

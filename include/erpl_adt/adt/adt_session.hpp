@@ -27,6 +27,9 @@ struct AdtSessionOptions {
     std::chrono::seconds connect_timeout{30};
     std::chrono::seconds read_timeout{kDefaultReadTimeoutSeconds};
     bool disable_tls_verify = false;
+    // Diagnostics must observe a forbidden GET without fetching a CSRF token.
+    // Normal command behavior keeps the existing automatic retry.
+    bool retry_csrf_on_get = true;
     // PEM client identity selects certificate authentication; Basic is disabled.
     std::optional<std::string> client_certificate_path;
     std::optional<std::string> client_key_path;
