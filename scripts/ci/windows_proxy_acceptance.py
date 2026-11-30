@@ -314,7 +314,9 @@ def main():
             for secret in ("proxy-secret", "wrong-secret", base64.b64encode(b"proxy-user:proxy-secret").decode(), base64.b64encode(b"proxy-user:wrong-secret").decode()):
                 assert secret not in output, name + ": secret in diagnostic"
             assert (result.returncode == 0) == success, name + ": " + output
-            if contains: assert contains.lower() in output.lower(), name + ": " + output
+            if contains:
+                expected = (contains,) if isinstance(contains, str) else contains
+                assert any(text.lower() in output.lower() for text in expected), name + ": " + output
             if success:
                 assert len(origin_requests) > before_origin, name + ": origin not reached"
                 assert (len(connect_requests) > before_proxy) == routed, name + ": incorrect route; CONNECT delta=" + str(len(connect_requests) - before_proxy) + "; origin delta=" + str(len(origin_requests) - before_origin) + "; " + output
@@ -405,7 +407,9 @@ def main():
         run("PAC syntax error fails closed", {**pac, "proxy_pac_url": pac["proxy_pac_url"] + "-bad"}, success=False, contains="PAC")
         run("PAC authentication refused", {**pac, "proxy_pac_url": f"http://127.0.0.1:{pac_port}/auth"}, success=False, contains="PAC")
         started = time.monotonic()
-        run("PAC fetch timeout bounded", {**pac, "proxy_pac_url": f"http://127.0.0.1:{pac_port}/stall"}, success=False, contains="timed out")
+        # The resolver may report WinHTTP 12167 just before our timeout fires;
+        # both must fail closed within the bound, without reaching the origin.
+        run("PAC fetch timeout bounded", {**pac, "proxy_pac_url": f"http://127.0.0.1:{pac_port}/stall"}, success=False, contains=("PAC resolution timed out", "Windows PAC resolution failed (Windows error 12167)"), no_connect=True)
         assert time.monotonic() - started < 45, "PAC timeout exceeded configured connect timeout"
         # Removing only this temporary CA proves that proxy/PAC does not bypass TLS trust.
         powershell(f"Remove-Item 'Cert:\\{root_scope}\\Root\\{ca_thumb}' -Force")
