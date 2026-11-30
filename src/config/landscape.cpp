@@ -126,8 +126,8 @@ Result<std::vector<LandscapeDestination>, std::string> ParseLandscape(std::strin
             if (reference.IsOk() && servers) {
                 for (const auto* server = servers->FirstChildElement("Messageserver"); server;
                      server = server->NextSiblingElement("Messageserver")) {
-                    const auto id = LandscapeId::Create(Attribute(*server, "uuid"));
-                    if (id.IsOk() && id.Value().Value() == reference.Value().Value()) {
+                    const auto server_id = LandscapeId::Create(Attribute(*server, "uuid"));
+                    if (server_id.IsOk() && server_id.Value().Value() == reference.Value().Value()) {
                         if (selected && !SameAttributes(*selected, *server)) duplicate = true;
                         selected = server;
                     }

@@ -1,5 +1,6 @@
 """Message-server configuration acceptance through the real CLI (no SAP calls)."""
 import json
+import os
 
 import pytest
 
@@ -280,6 +281,9 @@ def test_message_server_connection_reaches_the_selected_listener(profiles_contex
                         '--message-server-sid', 'A4H', '--logon-group', 'PUBLIC', '--json')
         worker.join(timeout=12)
         assert not worker.is_alive()
+    if 'RFC tunnel support is not enabled' in result.stdout + result.stderr:
+        assert os.getenv('ERPL_ADT_EXPECT_RFC') != '1', 'RFC-enabled acceptance requires the RFC transport'
+        pytest.skip('This build intentionally omits the optional RFC transport')
     assert result.returncode == 1, result.stdout + result.stderr
     assert observed and b'**MESSAGE**' in observed[0], result.stdout + result.stderr
     assert 'requires host' not in result.stdout + result.stderr
