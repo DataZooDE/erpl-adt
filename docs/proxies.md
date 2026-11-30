@@ -64,6 +64,10 @@ hostname for a proxied connection, or deliberately choose `proxy_mode: direct`
 or a matching `proxy_bypass` entry for local access. This restriction does not
 apply to the portable transport used by Basic and PEM authentication.
 
+PAC/WPAD resolution also rejects loopback targets before evaluating the script,
+because Windows can silently bypass the proxy at that stage. For a local SAP
+system, use an explicit `proxy_bypass` entry or `proxy_mode: direct`.
+
 ## Windows system settings and PAC
 
 The native Windows certificate-store transport also supports:

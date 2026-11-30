@@ -127,6 +127,7 @@ def internet_settings(values=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", required=True)
+    parser.add_argument("--keep-going", action="store_true", help="Report all independent failures; the process still exits unsuccessfully")
     args = parser.parse_args()
     if os.name != "nt":
         raise SystemExit("Windows native transport acceptance requires Windows")
@@ -285,8 +286,9 @@ def main():
         environment["DATAZOO_DISABLE_TELEMETRY"] = "1"
         environment["TEST_PROXY_PASSWORD"] = "proxy-secret"
         cases = []
+        failures = []
 
-        def run(name, proxy, *, success=True, routed=True, contains=None, mcp=False, insecure=False, host="proxy-test.invalid", no_connect=False, attempted=False, origin_failure=False):
+        def run_case(name, proxy, *, success=True, routed=True, contains=None, mcp=False, insecure=False, host="proxy-test.invalid", no_connect=False, attempted=False, origin_failure=False):
             config = {"host": host, "port": origin_port, "client": "001", "auth": "x509", "https": True, "client_certificate_thumbprint": thumb, **proxy}
             path = root / "config.yaml"
             # JSON scalar syntax is also valid YAML; no dependency on a YAML package.
@@ -326,6 +328,15 @@ def main():
             if no_connect: assert len(connect_requests) == before_proxy, name + ": unexpected CONNECT"
             cases.append(name)
             print("PASS", name, flush=True)
+
+        def run(name, proxy, **options):
+            try:
+                run_case(name, proxy, **options)
+            except (AssertionError, subprocess.TimeoutExpired) as error:
+                if not args.keep_going:
+                    raise
+                failures.append(name + ": " + str(error))
+                print("FAIL", failures[-1], flush=True)
 
         explicit = {"proxy_mode": "explicit", "proxy_url": f"http://127.0.0.1:{proxy_port}"}
         run("native mTLS direct baseline", {"proxy_mode": "direct"}, routed=False, host="localhost")
@@ -389,7 +400,7 @@ def main():
         run("PAC does not fall back DIRECT", pac, success=False, host=local_ip, attempted=True)
         state["fail"] = 0
         state["pac"] = 'function FindProxyForURL(url, host) { return "DIRECT"; }'
-        run("PAC explicit DIRECT", {**pac, "proxy_pac_url": pac["proxy_pac_url"] + "-direct"}, routed=False, host="localhost")
+        run("PAC explicit DIRECT", {**pac, "proxy_pac_url": pac["proxy_pac_url"] + "-direct"}, routed=False, host=local_ip)
         state["pac"] = "invalid javascript {"
         run("PAC syntax error fails closed", {**pac, "proxy_pac_url": pac["proxy_pac_url"] + "-bad"}, success=False, contains="PAC")
         run("PAC authentication refused", {**pac, "proxy_pac_url": f"http://127.0.0.1:{pac_port}/auth"}, success=False, contains="PAC")
@@ -400,6 +411,8 @@ def main():
         powershell(f"Remove-Item 'Cert:\\{root_scope}\\Root\\{ca_thumb}' -Force")
         run("proxied TLS rejects untrusted CA", explicit, success=False, host=local_ip, attempted=True)
         assert pac_requests, "PAC was never fetched"
+        if failures:
+            raise AssertionError("Native acceptance failures: " + "\n".join(failures))
         print(json.dumps({"passed": True, "cases": cases, "origin_requests": len(origin_requests), "connect_requests": len(connect_requests), "pac_requests": len(pac_requests)}))
 
 

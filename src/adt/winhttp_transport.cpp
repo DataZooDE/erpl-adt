@@ -209,8 +209,18 @@ Result<std::wstring, Error> SelectProxy(const HttpProxyOptions& proxy, const std
         return Outcome::Ok(Wide(proxy.endpoint->Url().substr(7)));
     }
     const auto url = Wide(WindowsPacEvaluationUrl(host, port));
+    const auto resolve_pac = [&](const std::wstring& pac_url, bool autodetect) -> Outcome {
+        // WinHTTP's resolver can silently return DIRECT for loopback before
+        // evaluating a PAC script. Only an explicit configured bypass may do so.
+        if (WindowsProxyTargetIsLoopback(host)) {
+            auto error = ProxyError("Windows native PAC routing cannot enforce a proxy for a loopback or ambiguous target");
+            error.hint = "Use an ASCII SAP hostname or canonical non-loopback IP; for intentional direct access configure proxy_bypass or proxy_mode: direct.";
+            return Outcome::Err(std::move(error));
+        }
+        return ResolvePac(url, pac_url, autodetect, timeout);
+    };
     if (proxy.mode == HttpProxyMode::Pac) {
-        return ResolvePac(url, Wide(proxy.pac_url.value_or("")), false, timeout);
+        return resolve_pac(Wide(proxy.pac_url.value_or("")), false);
     }
     WINHTTP_CURRENT_USER_IE_PROXY_CONFIG current{};
     if (!WinHttpGetIEProxyConfigForCurrentUser(&current)) {
@@ -227,8 +237,8 @@ Result<std::wstring, Error> SelectProxy(const HttpProxyOptions& proxy, const std
     const auto source = SelectWindowsProxySource(
         current.lpszAutoConfigUrl && *current.lpszAutoConfigUrl,
         current.lpszProxy && *current.lpszProxy, current.fAutoDetect != FALSE);
-    if (source == WindowsProxySource::Pac) return ResolvePac(url, current.lpszAutoConfigUrl, false, timeout);
-    if (source == WindowsProxySource::AutoDetect) return ResolvePac(url, L"", true, timeout);
+    if (source == WindowsProxySource::Pac) return resolve_pac(current.lpszAutoConfigUrl, false);
+    if (source == WindowsProxySource::AutoDetect) return resolve_pac(L"", true);
     if (source == WindowsProxySource::Direct) return Outcome::Ok(L"");
     if (current.lpszProxyBypass && WindowsSystemProxyBypasses(host, Utf8(current.lpszProxyBypass))) return Outcome::Ok(L"");
     const auto selected = SelectWindowsHttpsProxy(Utf8(current.lpszProxy));

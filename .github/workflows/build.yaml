@@ -241,4 +241,4 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run corrected native fixture against the compiled Windows binary
         shell: bash
-        run: uv run --no-project --with cryptography python scripts/ci/windows_proxy_acceptance.py --binary diagnostic-binary/erpl-adt.exe
+        run: uv run --no-project --with cryptography python scripts/ci/windows_proxy_acceptance.py --binary diagnostic-binary/erpl-adt.exe --keep-going
