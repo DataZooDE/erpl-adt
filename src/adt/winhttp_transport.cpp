@@ -231,6 +231,7 @@ Result<std::wstring, Error> SelectProxy(const HttpProxyOptions& proxy, const std
     if (source == WindowsProxySource::AutoDetect) return ResolvePac(url, L"", true, timeout);
     if (source == WindowsProxySource::Direct) return Outcome::Ok(L"");
     if (current.lpszProxyBypass) system_bypass = current.lpszProxyBypass;
+    if (WindowsSystemProxyBypasses(host, Utf8(system_bypass))) return Outcome::Ok(L"");
     const auto selected = SelectWindowsHttpsProxy(Utf8(current.lpszProxy));
     if (selected.IsErr()) return Outcome::Err(ProxyError(selected.Error()));
     return Outcome::Ok(Wide(selected.Value()));
@@ -291,12 +292,12 @@ public:
         WINHTTP_PROXY_INFO proxy_info{};
         proxy_info.dwAccessType = proxy_name.empty() ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_NAMED_PROXY;
         proxy_info.lpszProxy = proxy_name.empty() ? WINHTTP_NO_PROXY_NAME : proxy_name.data();
-        // WinHTTP implicitly bypasses loopback even for a named proxy. Routing here
-        // is explicit: disable that hidden bypass, retaining user-selected exceptions.
-        // Microsoft documents this WinHTTP token in its Fiddler-on-Windows guidance.
-        auto request_bypass = proxy_name.empty() ? std::wstring{} : L"<-loopback>";
-        if (!proxy_bypass_.empty()) request_bypass += L";" + proxy_bypass_;
-        proxy_info.lpszProxyBypass = request_bypass.empty() ? WINHTTP_NO_PROXY_BYPASS : request_bypass.data();
+        // Native WinHTTP can silently bypass loopback despite a named proxy.
+        // Refuse that route before sending; explicit bypass and DIRECT remain valid.
+        if (!proxy_name.empty() && WindowsProxyTargetIsLoopback(host_)) {
+            return Outcome::Err(ProxyError("Windows native proxy routing cannot enforce a proxy for a loopback target; use a non-loopback SAP hostname or explicitly choose proxy_bypass/direct"));
+        }
+        proxy_info.lpszProxyBypass = WINHTTP_NO_PROXY_BYPASS;
         if (!WinHttpSetOption(handle.Get(), WINHTTP_OPTION_PROXY, &proxy_info, sizeof(proxy_info))) {
             return Outcome::Err(LastError("WinHttpSetOption proxy"));
         }

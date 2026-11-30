@@ -47,3 +47,25 @@ TEST_CASE("Windows PAC evaluation never discloses an ADT resource or query", "[p
     CHECK(WindowsPacEvaluationUrl("sap.example", 443) == "https://sap.example/");
     CHECK(WindowsPacEvaluationUrl("::1", 8443) == "https://[::1]:8443/");
 }
+
+TEST_CASE("Windows active proxies reject implicit loopback routing", "[proxy][windows-proxy]") {
+    using erpl_adt::detail::WindowsProxyTargetIsLoopback;
+    for (const auto* host : {"localhost", "LOCALHOST.", "dev.localhost", "127.0.0.1", "127.42.3.4", "::1", "[::1]", "0:0:0:0:0:0:0:1", "0::1", "0000:0::0001", "::ffff:7f00:1", "::ffff:127.0.0.1", "0.0.0.0", "::", "2130706433", "0177.0.0.1", "0x7f000001"}) {
+        INFO(host);
+        CHECK(WindowsProxyTargetIsLoopback(host));
+    }
+    for (const auto* host : {"sap.example", "proxy-test.invalid", "localhost.example", "128.0.0.1", "10.0.0.1"}) {
+        INFO(host);
+        CHECK_FALSE(WindowsProxyTargetIsLoopback(host));
+    }
+}
+TEST_CASE("Windows system bypass resolves only configured exceptions", "[proxy][windows-proxy]") {
+    using erpl_adt::detail::WindowsSystemProxyBypasses;
+    CHECK(WindowsSystemProxyBypasses("localhost", "localhost"));
+    CHECK(WindowsSystemProxyBypasses("SAP.EXAMPLE", "other;*.example"));
+    CHECK(WindowsSystemProxyBypasses("sap", "<local>"));
+    CHECK_FALSE(WindowsSystemProxyBypasses("localhost", "other.example"));
+    CHECK_FALSE(WindowsSystemProxyBypasses("sap.example", "<local>"));
+    CHECK_FALSE(WindowsSystemProxyBypasses("::1", "<local>"));
+    CHECK_FALSE(WindowsSystemProxyBypasses("localhost", ""));
+}

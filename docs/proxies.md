@@ -56,6 +56,14 @@ store authentication. Keep the usual `auth: x509` and certificate fields. TLS
 verification remains enabled; install the appropriate trust or configure a PEM CA
 for the portable transport. Windows certificate authentication uses Windows trust.
 
+The native Windows certificate-store transport cannot reliably force loopback
+SAP destinations (`localhost` or loopback IP addresses) through a proxy: WinHTTP
+can bypass the proxy internally. erpl-adt therefore rejects active proxy routing
+to these destinations rather than silently connecting directly. Use the real SAP
+hostname for a proxied connection, or deliberately choose `proxy_mode: direct`
+or a matching `proxy_bypass` entry for local access. This restriction does not
+apply to the portable transport used by Basic and PEM authentication.
+
 ## Windows system settings and PAC
 
 The native Windows certificate-store transport also supports:
@@ -147,6 +155,9 @@ proxy and inspect both CONNECT headers and TLS destination headers. They cover
 credential separation, bypass, rejected tunnels, preserved TLS verification and
 client-certificate authentication. Windows native acceptance additionally exercises
 system settings and PAC in an isolated test account with temporary certificates.
+Native Windows proxy tests use a non-loopback SAP hostname; a localhost connection
+cannot establish that WinHTTP used the requested proxy. Portable transport tests
+can use loopback destinations through the controlled proxy.
 
 Live SAP acceptance is separate: `test/integration_py/test_66_proxy_live.py` uses an
 explicit opt-in profile to perform discovery and source reads against real A4H.

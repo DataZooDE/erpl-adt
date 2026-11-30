@@ -58,7 +58,7 @@ def certificate(subject, issuer, public_key, signer, *, ca=False, client=False):
     if not ca:
         builder = builder.add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH if client else ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
         if not client:
-            builder = builder.add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), critical=False)
+            builder = builder.add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost"), x509.DNSName("proxy-test.invalid"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), critical=False)
     return builder.sign(signer, hashes.SHA256())
 
 
@@ -189,7 +189,7 @@ def main():
             def log_message(self, *_): pass
             def do_CONNECT(self):
                 connect_requests.append(dict(self.headers))
-                assert self.path == f"localhost:{origin_port}", self.path
+                assert self.path == f"proxy-test.invalid:{origin_port}", self.path
                 assert not self.headers.get("Authorization"), "origin credentials on CONNECT"
                 if state["fail"]:
                     self.send_error(state["fail"])
@@ -242,8 +242,8 @@ def main():
         environment["TEST_PROXY_PASSWORD"] = "proxy-secret"
         cases = []
 
-        def run(name, proxy, *, success=True, routed=True, contains=None, mcp=False, insecure=False):
-            config = {"host": "localhost", "port": origin_port, "client": "001", "auth": "x509", "https": True, "client_certificate_thumbprint": thumb, **proxy}
+        def run(name, proxy, *, success=True, routed=True, contains=None, mcp=False, insecure=False, host="proxy-test.invalid", no_connect=False):
+            config = {"host": host, "port": origin_port, "client": "001", "auth": "x509", "https": True, "client_certificate_thumbprint": thumb, **proxy}
             path = root / "config.yaml"
             # JSON scalar syntax is also valid YAML; no dependency on a YAML package.
             path.write_text("connection:\n" + "".join(f"  {k}: {json.dumps(v)}\n" for k,v in config.items()), encoding="utf-8")
@@ -271,15 +271,18 @@ def main():
                 assert (len(connect_requests) > before_proxy) == routed, name + ": incorrect route; CONNECT delta=" + str(len(connect_requests) - before_proxy) + "; origin delta=" + str(len(origin_requests) - before_origin) + "; " + output
             else:
                 assert len(origin_requests) == before_origin, name + ": failed route fell back to direct"
+            if no_connect: assert len(connect_requests) == before_proxy, name + ": unexpected CONNECT"
             cases.append(name)
             print("PASS", name, flush=True)
 
         explicit = {"proxy_mode": "explicit", "proxy_url": f"http://127.0.0.1:{proxy_port}"}
-        run("native mTLS direct baseline", {"proxy_mode": "direct"}, routed=False)
+        run("native mTLS direct baseline", {"proxy_mode": "direct"}, routed=False, host="localhost")
+        for loopback_host in ("localhost", "127.0.0.1"):
+            run("native proxy loopback fails closed " + loopback_host, explicit, host=loopback_host, success=False, contains="loopback", no_connect=True)
         run("native mTLS explicit CONNECT", explicit)
-        run("explicit bypass", {**explicit, "proxy_bypass": "localhost"}, routed=False)
+        run("explicit bypass", {**explicit, "proxy_bypass": "localhost"}, routed=False, host="localhost")
         run("insecure proxy rejected", explicit, insecure=True, success=False, contains="TLS verification")
-        run("insecure bypass remains direct", {**explicit, "proxy_bypass": "localhost"}, routed=False, insecure=True)
+        run("insecure bypass remains direct", {**explicit, "proxy_bypass": "localhost"}, routed=False, insecure=True, host="localhost")
         for denied_status in (403, 502):
             state["fail"] = denied_status
             run(f"CONNECT {denied_status} remains a proxy failure", explicit, success=False, contains="proxy")
@@ -291,7 +294,7 @@ def main():
         state["pac"] = f'function FindProxyForURL(url, host) {{ return "PROXY 127.0.0.1:{proxy_port}; DIRECT"; }}'
         pac = {"proxy_mode": "pac", "proxy_pac_url": f"http://127.0.0.1:{pac_port}/proxy.pac?run={suffix}"}
         run("PAC native mTLS CONNECT", pac)
-        state["pac"] = f'function FindProxyForURL(url, host) {{ if (url !== "https://localhost:{origin_port}/") return "PROXY 127.0.0.1:1"; return "PROXY 127.0.0.1:{proxy_port}"; }}'
+        state["pac"] = f'function FindProxyForURL(url, host) {{ if (url !== "https://proxy-test.invalid:{origin_port}/") return "PROXY 127.0.0.1:1"; return "PROXY 127.0.0.1:{proxy_port}"; }}'
         privacy_pac = {**pac, "proxy_pac_url": pac["proxy_pac_url"] + "-privacy"}
         before_pac = len(pac_requests)
         run("PAC origin privacy and cached MCP route", privacy_pac, mcp=True)
@@ -304,7 +307,7 @@ def main():
         internet_settings({1: 11, 2: f"127.0.0.1:{proxy_port}", 3: "", 4: ""})
         run("system manual proxy precedes autodetect", {"proxy_mode": "system"})
         internet_settings({1: 3, 2: f"127.0.0.1:{proxy_port}", 3: "localhost", 4: ""})
-        run("system proxy bypass", {"proxy_mode": "system"}, routed=False)
+        run("system proxy bypass", {"proxy_mode": "system"}, routed=False, host="localhost")
         internet_settings({1: 5, 2: "", 3: "", 4: pac["proxy_pac_url"]})
         run("system PAC proxy", {"proxy_mode": "system"})
         internet_settings(previous_settings)
@@ -312,7 +315,7 @@ def main():
         run("PAC does not fall back DIRECT", pac, success=False)
         state["fail"] = 0
         state["pac"] = 'function FindProxyForURL(url, host) { return "DIRECT"; }'
-        run("PAC explicit DIRECT", {**pac, "proxy_pac_url": pac["proxy_pac_url"] + "-direct"}, routed=False)
+        run("PAC explicit DIRECT", {**pac, "proxy_pac_url": pac["proxy_pac_url"] + "-direct"}, routed=False, host="localhost")
         state["pac"] = "invalid javascript {"
         run("PAC syntax error fails closed", {**pac, "proxy_pac_url": pac["proxy_pac_url"] + "-bad"}, success=False, contains="PAC")
         run("PAC authentication refused", {**pac, "proxy_pac_url": f"http://127.0.0.1:{pac_port}/auth"}, success=False, contains="PAC")

@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
             self.end_headers()
             self.wfile.write(b'ok')
     plain_port = serve(stack, Server(('127.0.0.1', 0), Origin))
-    tls = Server(('127.0.0.1', 0), Origin)
+    tls = Server(('0.0.0.0', 0), Origin)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(str(root/'cert.pem'), str(root/'key.pem'))
     tls.socket = context.wrap_socket(tls.socket, server_side=True)
@@ -76,12 +76,17 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                         if not data: return
                         (upstream if source is self.connection else self.connection).sendall(data)
     proxy_port = serve(stack, Server(('127.0.0.1', 0), Proxy))
-    for secure, hostname, session_proxy in ((True, 'localhost', False), (True, 'localhost', True), (True, '127.0.0.1', False), (True, 'proxy-test.invalid', False), (True, 'proxy-test.invalid', True)):
+    local_ip = socket.gethostbyname(socket.gethostname())
+    variants = [(True, host, model) for host in ('localhost', local_ip, 'proxy-test.invalid') for model in ('request', 'session-open', 'session-option')]
+    for secure, hostname, model in variants:
         for bypass in (None, '<-loopback>'):
             before = counts.copy()
             with ExitStack() as handles:
-                session = api.WinHttpOpen('erpl-adt native probe', 3 if session_proxy else 1, f'127.0.0.1:{proxy_port}' if session_proxy else None, bypass if session_proxy else None, 0)
+                session = api.WinHttpOpen('erpl-adt native probe', 3 if model == 'session-open' else 1, f'127.0.0.1:{proxy_port}' if model == 'session-open' else None, bypass if model == 'session-open' else None, 0)
                 handles.callback(api.WinHttpCloseHandle, session)
+                if model == 'session-option':
+                    session_info = ProxyInfo(3, f'127.0.0.1:{proxy_port}', bypass)
+                    assert api.WinHttpSetOption(session, 38, ctypes.byref(session_info), ctypes.sizeof(session_info))
                 connection = api.WinHttpConnect(session, hostname, tls_port if secure else plain_port, 0)
                 handles.callback(api.WinHttpCloseHandle, connection)
                 request = api.WinHttpOpenRequest(connection, 'GET', '/', None, None, None, 0x800000 if secure else 0)
@@ -98,4 +103,4 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                 send_error = ctypes.get_last_error()
                 received = bool(api.WinHttpReceiveResponse(request, None)) if sent else False
                 error = ctypes.get_last_error()
-                print(json.dumps({'https': secure, 'hostname': hostname, 'session_proxy': session_proxy, 'bypass': bypass, 'options': options, 'configured': configured, 'sent': sent, 'send_error': send_error, 'received': received, 'error': error, 'proxy_delta': counts['proxy']-before['proxy'], 'origin_delta': counts['origin']-before['origin']}), flush=True)
+                print(json.dumps({'https': secure, 'hostname': hostname, 'model': model, 'bypass': bypass, 'options': options, 'configured': configured, 'sent': sent, 'send_error': send_error, 'received': received, 'error': error, 'proxy_delta': counts['proxy']-before['proxy'], 'origin_delta': counts['origin']-before['origin']}), flush=True)
