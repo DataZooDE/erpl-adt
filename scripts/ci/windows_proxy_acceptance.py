@@ -130,6 +130,8 @@ def main():
     args = parser.parse_args()
     if os.name != "nt":
         raise SystemExit("Windows native transport acceptance requires Windows")
+    if not __debug__:
+        raise SystemExit("Acceptance assertions require Python without -O/PYTHONOPTIMIZE")
     binary = str(Path(args.binary).resolve())
     with tempfile.TemporaryDirectory(prefix="erpl-proxy-117-") as directory, ExitStack() as stack:
         root = Path(directory)
@@ -158,7 +160,7 @@ def main():
         origin_requests = []
         connect_requests = []
         pac_requests = []
-        state = {"pac": "", "auth": False, "fail": 0, "origin_status": 0, "integrated_proxy": False}
+        state = {"pac": "", "auth": False, "fail": 0, "origin_status": 0, "origin_basic": False, "integrated_proxy": False}
         violations = []
 
         def check_handler(condition, message):
@@ -175,8 +177,11 @@ def main():
                 origin_requests.append(self.path)
                 if state["origin_status"]:
                     self.send_response(state["origin_status"])
-                    self.send_header("WWW-Authenticate", "Negotiate")
-                    self.send_header("WWW-Authenticate", "NTLM")
+                    if state["origin_basic"]:
+                        self.send_header("Proxy-Authenticate" if state["origin_status"] == 407 else "WWW-Authenticate", 'Basic realm="origin"')
+                    else:
+                        self.send_header("WWW-Authenticate", "Negotiate")
+                        self.send_header("WWW-Authenticate", "NTLM")
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
@@ -290,7 +295,8 @@ def main():
                 result = subprocess.run(command + ["--json=true", "discover", "services"], cwd=root, env=environment, text=True, capture_output=True, timeout=45)
             assert not violations, name + ": fixture violations: " + "; ".join(violations)
             output = result.stdout + result.stderr
-            assert "proxy-secret" not in output, name + ": secret in diagnostic"
+            for secret in ("proxy-secret", "wrong-secret", base64.b64encode(b"proxy-user:proxy-secret").decode(), base64.b64encode(b"proxy-user:wrong-secret").decode()):
+                assert secret not in output, name + ": secret in diagnostic"
             assert (result.returncode == 0) == success, name + ": " + output
             if contains: assert contains.lower() in output.lower(), name + ": " + output
             if success:
@@ -317,7 +323,7 @@ def main():
         run("insecure bypass remains direct", {**explicit, "proxy_bypass": "localhost"}, routed=False, insecure=True, host="localhost")
         for denied_status in (403, 502):
             state["fail"] = denied_status
-            run(f"CONNECT {denied_status} remains a proxy failure", explicit, success=False, contains="proxy", host=local_ip, attempted=True)
+            run(f"CONNECT {denied_status} remains a proxy failure", explicit, success=False, contains=f"HTTP proxy rejected CONNECT (HTTP {denied_status})", host=local_ip, attempted=True)
         state["fail"] = 0
         state["auth"] = True
         run("proxy 407 diagnostic", explicit, success=False, contains="407")
@@ -332,10 +338,17 @@ def main():
         for origin_status in (401, 403, 407):
             state["origin_status"] = origin_status
             run(f"origin {origin_status} stays an origin failure", authenticated, success=False, contains=str(origin_status), attempted=True, origin_failure=True)
+        state["origin_basic"] = True
+        for origin_status in (401, 407):
+            state["origin_status"] = origin_status
+            run(f"origin Basic {origin_status} never receives proxy credentials", authenticated, success=False, contains=str(origin_status), attempted=True, origin_failure=True)
+        state["origin_basic"] = False
         state["origin_status"] = 0
         state["auth"] = False
         state["pac"] = f'function FindProxyForURL(url, host) {{ return "PROXY 127.0.0.1:{proxy_port}; DIRECT"; }}'
         pac = {"proxy_mode": "pac", "proxy_pac_url": f"http://127.0.0.1:{pac_port}/proxy.pac?run={suffix}"}
+        run("PAC credentials rejected", {**pac, "proxy_user": "proxy-user", "proxy_password_env": "TEST_PROXY_PASSWORD"}, success=False, contains="explicit", no_connect=True)
+        run("system credentials rejected", {"proxy_mode": "system", "proxy_user": "proxy-user", "proxy_password_env": "TEST_PROXY_PASSWORD"}, success=False, contains="explicit", no_connect=True)
         run("PAC native mTLS CONNECT", pac)
         run("PAC loopback fails closed", pac, host="localhost", success=False, contains="loopback", no_connect=True)
         state["pac"] = f'function FindProxyForURL(url, host) {{ if (url !== "https://proxy-test.invalid:{origin_port}/") return "PROXY 127.0.0.1:1"; return "PROXY 127.0.0.1:{proxy_port}"; }}'

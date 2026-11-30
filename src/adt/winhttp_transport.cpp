@@ -283,7 +283,7 @@ public:
         // WinHTTP suppresses even explicitly supplied Basic proxy credentials when
         // authentication is disabled. Enable only for that deliberately configured
         // proxy; HIGH autologon policy still forbids ambient Windows credentials.
-        if (proxy_name.empty() || !options_.proxy.username || !options_.proxy.password_env) {
+        if (options_.proxy.mode != HttpProxyMode::Explicit || proxy_name.empty() || !options_.proxy.username || !options_.proxy.password_env) {
             disabled |= WINHTTP_DISABLE_AUTHENTICATION;
         }
         if (!WinHttpSetOption(handle.Get(), WINHTTP_OPTION_DISABLE_FEATURE, &disabled, sizeof(disabled)) ||
@@ -323,7 +323,7 @@ public:
         if (!WinHttpSetOption(handle.Get(), WINHTTP_OPTION_AUTOLOGON_POLICY, &autologon, sizeof(autologon))) {
             return Outcome::Err(LastError("WinHttpSetOption autologon"));
         }
-        if (!proxy_name.empty() && options_.proxy.username && options_.proxy.password_env) {
+        if (options_.proxy.mode == HttpProxyMode::Explicit && !proxy_name.empty() && options_.proxy.username && options_.proxy.password_env) {
             const auto* secret = std::getenv(options_.proxy.password_env->c_str());
             if (!secret || !*secret) return Outcome::Err(ProxyError("Proxy password environment variable is missing or empty"));
             const auto username = Wide(*options_.proxy.username);

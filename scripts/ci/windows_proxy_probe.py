@@ -43,16 +43,16 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
     cert = certificate(name, name, key.public_key(), key)
     (root/'cert.pem').write_bytes(cert.public_bytes(serialization.Encoding.PEM))
     (root/'key.pem').write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
-    counts = {'origin': 0, 'proxy': 0, 'origin_auth': 0, 'proxy_integrated': 0}
+    counts = {'origin': 0, 'proxy': 0, 'origin_auth': 0, 'origin_proxy_auth': 0, 'proxy_integrated': 0}
     class Origin(http.server.BaseHTTPRequestHandler):
         def log_message(self, *_): pass
         def do_GET(self):
             counts['origin'] += 1
             if self.headers.get('Authorization'): counts['origin_auth'] += 1
+            if self.headers.get('Proxy-Authorization'): counts['origin_proxy_auth'] += 1
             if state['origin_challenge']:
-                self.send_response(401)
-                self.send_header('WWW-Authenticate', 'Negotiate')
-                self.send_header('WWW-Authenticate', 'NTLM')
+                self.send_response(407 if state['origin_challenge'] == 'origin407' else 401)
+                self.send_header('Proxy-Authenticate' if state['origin_challenge'] == 'origin407' else 'WWW-Authenticate', 'Basic realm=origin')
                 self.send_header('Content-Length', '0')
                 self.end_headers()
                 return
@@ -108,11 +108,11 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                         (upstream if source is self.connection else self.connection).sendall(data)
     proxy_port = serve(stack, Server(('127.0.0.1', 0), Proxy))
     local_ip = socket.gethostbyname(socket.gethostname())
-    variants = [(host, challenge, wrong) for host in (local_ip, 'proxy-test.invalid') for challenge, wrong in (('origin', False), ('proxy', False), ('none', True))]
+    variants = [(host, challenge, wrong) for host in (local_ip, 'proxy-test.invalid') for challenge, wrong in (('origin401', False), ('origin407', False))]
     for hostname, challenge, wrong in variants:
         secure, model, bypass = True, 'request', None
         status, authenticate, credentials, response_option = 0, True, True, True
-        state.update(status=0, auth=True, origin_challenge=challenge == 'origin', proxy_challenge=challenge == 'proxy')
+        state.update(status=0, auth=True, origin_challenge=challenge, proxy_challenge=challenge == 'proxy')
         if True:
             before = counts.copy()
             with ExitStack() as handles:
@@ -158,4 +158,4 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                     restatus = wintypes.DWORD()
                     retry_status_ok = bool(api.WinHttpQueryHeaders(request, 19 | 0x20000000, None, ctypes.byref(restatus), ctypes.byref(status_size), None))
                     retry = {'auth_enabled': response_option, 'sent': resent, 'received': rereceived, 'status': restatus.value if retry_status_ok else None, 'error': ctypes.get_last_error()}
-                print(json.dumps({'challenge': challenge, 'wrong_credentials': wrong, 'origin_auth_delta': counts['origin_auth']-before['origin_auth'], 'proxy_integrated_delta': counts['proxy_integrated']-before['proxy_integrated'], 'is_connect': bool(is_connect.value) if connect_ok else None, 'retry': retry, 'proxy_status': status, 'auth': authenticate, 'credentials_set': credentials_set, 'response_option': response_option, 'http_status': http_status.value if status_ok else None, 'https': secure, 'hostname': hostname, 'model': model, 'bypass': bypass, 'options': options, 'configured': configured, 'sent': sent, 'send_error': send_error, 'received': received, 'error': error, 'proxy_delta': counts['proxy']-before['proxy'], 'origin_delta': counts['origin']-before['origin']}), flush=True)
+                print(json.dumps({'challenge': challenge, 'wrong_credentials': wrong, 'origin_auth_delta': counts['origin_auth']-before['origin_auth'], 'origin_proxy_auth_delta': counts['origin_proxy_auth']-before['origin_proxy_auth'], 'proxy_integrated_delta': counts['proxy_integrated']-before['proxy_integrated'], 'is_connect': bool(is_connect.value) if connect_ok else None, 'retry': retry, 'proxy_status': status, 'auth': authenticate, 'credentials_set': credentials_set, 'response_option': response_option, 'http_status': http_status.value if status_ok else None, 'https': secure, 'hostname': hostname, 'model': model, 'bypass': bypass, 'options': options, 'configured': configured, 'sent': sent, 'send_error': send_error, 'received': received, 'error': error, 'proxy_delta': counts['proxy']-before['proxy'], 'origin_delta': counts['origin']-before['origin']}), flush=True)

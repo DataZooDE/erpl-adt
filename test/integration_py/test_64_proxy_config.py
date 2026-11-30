@@ -49,6 +49,24 @@ def test_proxy_flag_requires_value(profiles_context):
     assert result.returncode != 0, result.stdout
 
 
+@pytest.mark.parametrize('mode', ['system', 'pac'])
+def test_discovered_proxy_cannot_receive_configured_credentials(profiles_context, tmp_path, mode):
+    invoke, home, _ = profiles_context
+    extra = f'  proxy_mode: {mode}\n  proxy_user: bob\n  proxy_password_env: CORP_PROXY_PASSWORD\n'
+    if mode == 'pac':
+        extra += '  proxy_pac_url: https://configuration.example.test/proxy.pac\n'
+    path = config(tmp_path, extra)
+    secret = 'PROXY117_DISCOVERED_ROUTE_SECRET'
+    for arguments in [
+        ('profile', 'effective', '--config', path, '--json'),
+        ('profile', 'import', path, '--name', 'UNSAFE'),
+    ]:
+        result = invoke(*arguments, extra_env={'CORP_PROXY_PASSWORD': secret})
+        assert result.returncode != 0, result.stdout
+        assert secret not in result.stdout + result.stderr
+    assert not (home / 'profiles.json').exists()
+
+
 def test_proxy_environment_is_explicit_and_atomic(profiles_context, tmp_path):
     invoke, _, _ = profiles_context
     path = config(tmp_path, '  proxy_mode: explicit\n  proxy_url: http://old.example.test:8080\n  proxy_user: olduser\n  proxy_password_env: OLD_PROXY_PASSWORD\n')

@@ -114,7 +114,7 @@ unsupported combinations are rejected before connecting.
 
 There are no wildcard, CIDR or port patterns. Explicit bypass selects a direct
 connection; it is not a response to proxy failure. Windows static system bypass
-settings support host patterns (`*` and `?`) and `<local>`. Entries containing a
+settings support host patterns with `*` and `<local>`; `?` is treated literally. Entries containing a
 scheme or port are not supported and do not select a bypass; use a host pattern or
 an explicit `proxy_bypass` entry instead.
 
