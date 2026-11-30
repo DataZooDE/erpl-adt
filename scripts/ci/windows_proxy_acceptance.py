@@ -248,7 +248,7 @@ def main():
             # JSON scalar syntax is also valid YAML; no dependency on a YAML package.
             path.write_text("connection:\n" + "".join(f"  {k}: {json.dumps(v)}\n" for k,v in config.items()), encoding="utf-8")
             before_proxy, before_origin = len(connect_requests), len(origin_requests)
-            command = [binary, "--config", str(path)] + (["--insecure"] if insecure else [])
+            command = [binary, "-v", "--config", str(path)] + (["--insecure"] if insecure else [])
             if mcp:
                 messages = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "proxy-test", "version": "1"}}},
                             {"jsonrpc": "2.0", "method": "notifications/initialized"},
@@ -268,7 +268,7 @@ def main():
             if contains: assert contains.lower() in output.lower(), name + ": " + output
             if success:
                 assert len(origin_requests) > before_origin, name + ": origin not reached"
-                assert (len(connect_requests) > before_proxy) == routed, name + ": incorrect route"
+                assert (len(connect_requests) > before_proxy) == routed, name + ": incorrect route; CONNECT delta=" + str(len(connect_requests) - before_proxy) + "; origin delta=" + str(len(origin_requests) - before_origin) + "; " + output
             else:
                 assert len(origin_requests) == before_origin, name + ": failed route fell back to direct"
             cases.append(name)

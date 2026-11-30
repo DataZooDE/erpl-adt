@@ -219,3 +219,20 @@ jobs:
         with:
           name: erpl-adt-${{ matrix.name }}
           path: build/erpl-adt.exe
+
+      - name: Upload Windows binary for failed acceptance diagnostics
+        if: ${{ failure() && runner.os == 'Windows' && hashFiles('build/erpl-adt.exe') != '' }}
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          name: erpl-adt-windows-x64-failed-acceptance-diagnostic
+          path: build/erpl-adt.exe
+
+  windows-proxy-diagnostic:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Probe native WinHTTP routing without application layers
+        shell: bash
+        run: uv run --no-project --with cryptography python scripts/ci/windows_proxy_probe.py

@@ -1,6 +1,7 @@
 #include "http_transport.hpp"
 #include "adt_utils.hpp"
 #include "windows_proxy_policy.hpp"
+#include <erpl_adt/core/log.hpp>
 
 #include <algorithm>
 #include <array>
@@ -282,6 +283,8 @@ public:
         }
         if (proxy_route_->IsErr()) return Outcome::Err(proxy_route_->Error());
         auto proxy_name = proxy_route_->Value();
+        LogInfo("proxy", "WinHTTP configured mode=" + std::to_string(static_cast<int>(options_.proxy.mode)) +
+            "; selected route=" + (proxy_name.empty() ? std::string("DIRECT") : Utf8(proxy_name)));
         if (!proxy_name.empty() && options_.disable_tls_verify) {
             return Outcome::Err(ProxyError("Active HTTP proxy routing requires TLS verification; configure the Windows trust store instead of --insecure"));
         }
@@ -296,6 +299,17 @@ public:
         proxy_info.lpszProxyBypass = request_bypass.empty() ? WINHTTP_NO_PROXY_BYPASS : request_bypass.data();
         if (!WinHttpSetOption(handle.Get(), WINHTTP_OPTION_PROXY, &proxy_info, sizeof(proxy_info))) {
             return Outcome::Err(LastError("WinHttpSetOption proxy"));
+        }
+        WINHTTP_PROXY_INFO observed_proxy{};
+        DWORD observed_size = sizeof(observed_proxy);
+        if (WinHttpQueryOption(handle.Get(), WINHTTP_OPTION_PROXY, &observed_proxy, &observed_size)) {
+            LogInfo("proxy", "WinHTTP request access=" + std::to_string(observed_proxy.dwAccessType) +
+                "; proxy=" + (observed_proxy.lpszProxy ? Utf8(observed_proxy.lpszProxy) : "none") +
+                "; bypass=" + (observed_proxy.lpszProxyBypass ? Utf8(observed_proxy.lpszProxyBypass) : "none"));
+            GlobalFree(observed_proxy.lpszProxy);
+            GlobalFree(observed_proxy.lpszProxyBypass);
+        } else {
+            LogInfo("proxy", "WinHTTP proxy readback failed (Windows error " + std::to_string(GetLastError()) + ")");
         }
         DWORD autologon = WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH;
         if (!WinHttpSetOption(handle.Get(), WINHTTP_OPTION_AUTOLOGON_POLICY, &autologon, sizeof(autologon))) {
