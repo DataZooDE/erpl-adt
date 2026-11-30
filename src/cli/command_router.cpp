@@ -76,7 +76,7 @@ bool CommandRouter::IsBooleanFlag(std::string_view arg) {
            arg == "--no-telemetry" || arg == "--embed" || arg == "--resume" ||
            arg == "--resolve-ddic-types" || arg == "--include-raw-source" ||
            arg == "--keep-lock" || arg == "--dry-run" || arg == "--keep-helper" ||
-           arg == "--full";
+           arg == "--full" || arg == "--apply";
 }
 
 void CommandRouter::Register(const std::string& group,
@@ -140,7 +140,7 @@ bool CommandRouter::IsStrictFlags(const std::string& group, const std::string& a
 const std::vector<std::string>& CommandRouter::GlobalFlagNames() {
     static const std::vector<std::string> names = {
         "host", "port", "user", "password", "password-env", "client", "language",
-        "config", "auth", "client-certificate", "client-key", "ca-certificate",
+        "config", "profile", "auth", "client-certificate", "client-key", "ca-certificate",
         "client-certificate-thumbprint", "snc-library", "snc-partner", "snc-name", "sysnr", "snc-qop",
         "https", "insecure", "json", "timeout", "session-file", "color", "no-color",
         "no-telemetry", "config", "help", "quiet", "no-banner"};

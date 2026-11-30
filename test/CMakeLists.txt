@@ -36,3 +36,22 @@ if(MSVC)
     set_property(TARGET erpl_adt_probe_peer PROPERTY
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
+
+add_executable(erpl_adt_profile_peer helpers/profile_store_peer.cpp)
+add_executable(erpl_adt_native_credential_peer helpers/native_credential_peer.cpp)
+target_link_libraries(erpl_adt_native_credential_peer PRIVATE erpl_adt_lib)
+if(MSVC)
+    set_property(TARGET erpl_adt_native_credential_peer PROPERTY
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+target_link_libraries(erpl_adt_profile_peer PRIVATE erpl_adt_lib)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # Inject disk-sync failures only into this test process, never production.
+    target_compile_definitions(erpl_adt_profile_peer PRIVATE ERPL_ADT_TEST_WRAP_FSYNC)
+    target_link_options(erpl_adt_profile_peer PRIVATE "-Wl,--wrap=fsync")
+endif()
+if(MSVC)
+    target_sources(erpl_adt_profile_peer PRIVATE ${CMAKE_SOURCE_DIR}/cmake/erpl-adt.manifest)
+    set_property(TARGET erpl_adt_profile_peer PROPERTY
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()

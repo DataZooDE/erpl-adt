@@ -22,6 +22,8 @@ compile_commands.json
 Thumbs.db
 
 .adt.creds
+.adt.creds.lock
+.profiles-*.tmp
 
 # Python
 __pycache__/

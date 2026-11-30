@@ -33,6 +33,13 @@ int main(int argc, char** argv) {
         std::fclose(stdin);
         std::cout << R"({"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"peer","version":"1"}}})" << '\n' << std::flush;
     }
+    // Response fixtures must consume the request before replying. Otherwise a
+    // fast child can exit before the verifier writes, testing a closed input
+    // pipe instead of malformed output (especially on macOS).
+    if (mode == "malformed" || mode == "stderr" || mode == "oversized") {
+        std::string request;
+        if (!std::getline(std::cin, request)) return 2;
+    }
     if (mode == "malformed") {
         std::cout << "PRIVATE_TOKEN invalid JSON\n" << std::flush;
         return 0;

@@ -58,7 +58,7 @@ jobs:
           path: |
             ~/.cache/vcpkg
             ~/AppData/Local/vcpkg/archives
-          key: vcpkg-${{ matrix.name }}-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-${{ matrix.name }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-overlays/**') }}
           restore-keys: |
             vcpkg-${{ matrix.name }}-
 
@@ -167,6 +167,28 @@ jobs:
         env:
           ERPL_ADT_BINARY: ${{ github.workspace }}/build/erpl-adt${{ runner.os == 'Windows' && '.exe' || '' }}
         run: uv run --project test/integration_py pytest -q test/integration_py/test_58_mcp_setup.py -k "not real_sap"
+
+      - name: Named profile process acceptance
+        shell: bash
+        run: uv run --project test/integration_py pytest -q test/integration_py/test_59_profiles.py -k "not live"
+
+      - name: Windows private credential-file acceptance
+        if: runner.os == 'Windows'
+        shell: bash
+        run: uv run --no-project python scripts/ci/windows_private_file_smoke.py --binary build/erpl-adt.exe
+
+      - name: Install isolated Secret Service test dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y gnome-keyring libglib2.0-bin
+
+      - name: Native Linux credential-store acceptance
+        if: runner.os == 'Linux'
+        run: uv run --no-project python scripts/ci/native_credential_smoke.py --peer build/test/erpl_adt_native_credential_peer
+
+      - name: Native Windows and macOS credential-store acceptance
+        if: runner.os != 'Linux'
+        shell: bash
+        run: uv run --no-project python scripts/ci/native_credential_platform_smoke.py --peer build/test/erpl_adt_native_credential_peer${{ runner.os == 'Windows' && '.exe' || '' }}
 
       - name: Webui smoke test (Windows)
         if: runner.os == 'Windows'

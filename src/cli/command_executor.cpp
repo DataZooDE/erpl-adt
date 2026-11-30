@@ -1,3 +1,5 @@
+#include <erpl_adt/config/atomic_private_file.hpp>
+#include <erpl_adt/config/file_write_lock.hpp>
 #include <erpl_adt/config/session_factory.hpp>
 #include <erpl_adt/config/config_loader.hpp>
 #include <erpl_adt/config/authentication.hpp>
@@ -5,6 +7,7 @@
 #include <erpl_adt/cli/doctor.hpp>
 #include <erpl_adt/cli/landscape.hpp>
 #include <erpl_adt/cli/setup.hpp>
+#include <erpl_adt/cli/profiles.hpp>
 
 #include <erpl_adt/core/connection_env.hpp>
 #include <erpl_adt/cli/login_wizard.hpp>
@@ -161,7 +164,7 @@ inline std::string SectionUriSegment(const std::string& section) {
 }
 
 const std::set<std::string> kNewStyleGroups = {
-    "doctor", "landscape", "setup", "activate", "bw", "search", "object", "source", "test", "check",
+    "doctor", "landscape", "setup", "profile", "activate", "bw", "search", "object", "source", "test", "check",
     "transport", "ddic", "package", "discover", "catalog", "screen", "abapgit", "dump",
     "service"};
 
@@ -188,7 +191,25 @@ struct SavedCredentials {
     std::string language;  // SAP logon language (ISO, e.g. "EN"); empty = default
 };
 
-bool SaveCredentials(const SavedCredentials& creds) {
+bool CanWriteLegacyCredentials() {
+    std::error_code error;
+    const bool exists = std::filesystem::exists(kCredsFile, error);
+    if (error) return false;
+    if (!exists) return true;
+    std::ifstream file(kCredsFile);
+    if (!file) return false;
+    const auto document = nlohmann::json::parse(file, nullptr, false);
+    return document.is_object() && !document.contains("schema_version") &&
+           !document.contains("profile_reference");
+}
+
+Result<void, std::string> SaveCredentials(const SavedCredentials& creds) {
+    using Saved = Result<void, std::string>;
+    const auto lock = AcquireFileWriteLock(kCredsFile);
+    if (lock.IsErr()) return Saved::Err(lock.Error());
+    if (!CanWriteLegacyCredentials()) return Saved::Err(
+        ".adt.creds became a migrated reference or cannot be read; login did not overwrite it. "
+        "Use profile commands or logout to remove the local reference first.");
     nlohmann::json j;
     j["host"] = creds.host;
     j["port"] = creds.port;
@@ -211,18 +232,8 @@ bool SaveCredentials(const SavedCredentials& creds) {
         j["language"] = creds.language;
     }
 
-    std::ofstream ofs(kCredsFile);
-    if (!ofs) {
-        return false;
-    }
-    ofs << j.dump(2) << "\n";
-    ofs.close();
-
-#ifndef _WIN32
-    // Set file permissions to owner read/write only (chmod 600).
-    chmod(kCredsFile, S_IRUSR | S_IWUSR);
-#endif
-    return true;
+    const auto written = AtomicWritePrivateFile(kCredsFile, j.dump(2) + "\n");
+    return written.IsOk() ? Saved::Ok() : Saved::Err(written.Error().message);
 }
 
 std::optional<SavedCredentials> LoadCredentials() {
@@ -344,29 +355,10 @@ Result<uint16_t, Error> ParsePort(std::string_view raw) {
         static_cast<uint16_t>(std::move(result).Value()));
 }
 
-// Connection settings resolve as: explicit flag > environment > .adt.creds >
-// built-in default.  The environment step accepts both ERPL_ADT_<NAME> and
-// SAP_<NAME> (see core/connection_env.hpp).
-std::string ResolveConnectionSetting(const CommandArgs& args,
-                                     const std::string& flag,
-                                     const std::string& env_setting,
-                                     const std::string& saved,
-                                     const std::string& fallback) {
-    if (HasFlag(args, flag)) {
-        return GetFlag(args, flag);
-    }
-    auto env = ConnectionEnvValue(env_setting);
-    if (env.has_value()) {
-        return *env;
-    }
-    return saved.empty() ? fallback : saved;
-}
-
 // Every command and helper session uses the same connection resolver/factory.
-Result<std::unique_ptr<IAdtSession>, Error> CreateSession(const CommandArgs& args) {
-    auto configuration = ResolveSessionConfiguration(args.flags);
-    if (configuration.IsErr()) return Result<std::unique_ptr<IAdtSession>, Error>::Err(configuration.Error());
-    auto created = CreateAdtSession(configuration.Value());
+Result<std::unique_ptr<IAdtSession>, Error> CreateSession(
+    const CommandArgs& args, const SessionConfiguration& configuration) {
+    auto created = CreateAdtSession(configuration);
     if (created.IsErr()) return created;
     auto session = std::move(created).Value();
     const auto session_file = GetFlag(args, "session-file");
@@ -378,6 +370,12 @@ Result<std::unique_ptr<IAdtSession>, Error> CreateSession(const CommandArgs& arg
         }
     }
     return Result<std::unique_ptr<IAdtSession>, Error>::Ok(std::move(session));
+}
+
+Result<std::unique_ptr<IAdtSession>, Error> CreateSession(const CommandArgs& args) {
+    auto configuration = ResolveSessionConfiguration(args.flags);
+    if (configuration.IsErr()) return Result<std::unique_ptr<IAdtSession>, Error>::Err(configuration.Error());
+    return CreateSession(args, configuration.Value());
 }
 
 Result<std::unique_ptr<IAdtSession>, Error> RequireSession(
@@ -1453,24 +1451,25 @@ int RunAbapGitCli(AbapGitCommand command, const CommandArgs& args) {
         run.options.progress = [](const std::string& line) { std::cerr << line << std::endl; };
     }
 
-    auto session = CreateSession(args);
+    auto configuration = ResolveSessionConfiguration(args.flags);
+    if (configuration.IsErr()) {
+        fmt.PrintError(configuration.Error());
+        return configuration.Error().ExitCode();
+    }
+    auto session = CreateSession(args, configuration.Value());
     if (session.IsErr()) {
         fmt.PrintError(session.Error());
         return session.Error().ExitCode();
     }
     // Separate session for classrun — see workflow/classrun_helper.hpp.
-    auto classrun_session = CreateSession(args);
+    auto classrun_session = CreateSession(args, configuration.Value());
     if (classrun_session.IsErr()) {
         fmt.PrintError(classrun_session.Error());
         return classrun_session.Error().ExitCode();
     }
-    auto creds = LoadCredentials();
-    const std::string system =
-        ResolveConnectionSetting(args, "host", "HOST", creds ? creds->host : "", "localhost") +
-        ":" +
-        ResolveConnectionSetting(args, "port", "PORT",
-                                 creds ? std::to_string(creds->port) : "", "50000") +
-        "/" + ResolveConnectionSetting(args, "client", "CLIENT", creds ? creds->client : "", "001");
+    const auto& connection = configuration.Value().connection;
+    const std::string system = connection.host + ":" + std::to_string(connection.port) +
+                               "/" + connection.client->Value();
     const auto report = RunAbapGit(run, *session.Value(), *classrun_session.Value(),
                                    AbapGitHelperOptions(args), system,
                                    DeployRecordDirectory(run));
@@ -7535,7 +7534,7 @@ void PrintTopLevelHelp(const CommandRouter& router, std::ostream& out, bool colo
     // Group ordering.
     const std::vector<std::string> group_order = {
         "search", "object", "source", "activate", "test", "check", "dump",
-        "transport", "ddic", "package", "discover", "doctor", "landscape", "setup", "service", "bw", "catalog", "screen",
+        "transport", "ddic", "package", "discover", "doctor", "landscape", "setup", "profile", "service", "bw", "catalog", "screen",
         "abapgit"};
 
     // Group display names and short descriptions (overrides for cleaner display).
@@ -8008,6 +8007,7 @@ void RegisterAllCommands(CommandRouter& router) {
     RegisterDoctorCommand(router);
     RegisterLandscapeCommands(router);
     RegisterSetupCommands(router);
+    RegisterProfileCommands(router);
     // -----------------------------------------------------------------------
     // Group descriptions and examples
     // -----------------------------------------------------------------------
@@ -10115,6 +10115,12 @@ void RegisterAllCommands(CommandRouter& router) {
 // ---------------------------------------------------------------------------
 
 int HandleLogin(int argc, const char* const* argv) {
+    if (!CanWriteLegacyCredentials()) {
+        std::cerr << "Error: .adt.creds contains a migrated profile reference or cannot be read. "
+                     "Login will not replace it with plaintext credentials. Use profile commands "
+                     "to manage the destination, or run logout to remove the local reference first.\n";
+        return 1;
+    }
     // Parse flags manually — "login" is a single-word command, not group+action.
     std::map<std::string, std::string> flags;
     for (int i = 1; i < argc; ++i) {
@@ -10182,8 +10188,9 @@ int HandleLogin(int argc, const char* const* argv) {
         if (existing) {
             creds.language = existing->language;
         }
-        if (!SaveCredentials(creds)) {
-            std::cerr << "Error: failed to write " << kCredsFile << "\n";
+        const auto saved = SaveCredentials(creds);
+        if (saved.IsErr()) {
+            std::cerr << "Error: " << saved.Error() << "\n";
             return 99;
         }
         std::cout << "Credentials saved to " << kCredsFile << "\n";
@@ -10316,8 +10323,9 @@ int HandleLogin(int argc, const char* const* argv) {
     creds.insecure = insecure.Value();
     creds.language = language;
 
-    if (!SaveCredentials(creds)) {
-        std::cerr << "Error: failed to write " << kCredsFile << "\n";
+    const auto saved = SaveCredentials(creds);
+    if (saved.IsErr()) {
+        std::cerr << "Error: " << saved.Error() << "\n";
         return 99;
     }
 
@@ -10326,6 +10334,12 @@ int HandleLogin(int argc, const char* const* argv) {
 }
 
 int HandleLogout() {
+    const auto lock = AcquireFileWriteLock(kCredsFile);
+    if (lock.IsErr()) {
+        std::cerr << "Error: " << lock.Error() << '\n';
+        return 99;
+    }
+
     if (DeleteCredentials()) {
         std::cout << "Credentials removed (" << kCredsFile << " deleted)\n";
     } else {

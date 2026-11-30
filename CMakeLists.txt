@@ -38,6 +38,9 @@ find_package(nlohmann_json CONFIG REQUIRED)
 find_package(ftxui CONFIG REQUIRED)
 find_package(DuckDB CONFIG REQUIRED)
 find_package(reproc CONFIG REQUIRED)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    include(cmake/StaticDBus.cmake)
+endif()
 
 # --- Shared DataZoo telemetry library (git submodule) ---
 # Built from third_party/posthog-telemetry. It expects a `duckdb_httplib_openssl`
@@ -188,7 +191,8 @@ if(LIB_SOURCES)
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
         target_link_libraries(erpl_adt_lib PUBLIC
             "-framework IOKit"
-            "-framework CoreFoundation")
+            "-framework CoreFoundation"
+            "-framework Security")
     elseif(MSVC)
         set_property(TARGET erpl_adt_lib PROPERTY
             MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -221,6 +225,9 @@ if(MSVC)
 endif()
 target_link_libraries(erpl-adt PRIVATE erpl_adt_lib)
 target_link_libraries(erpl_adt_lib PRIVATE reproc)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(erpl_adt_lib PRIVATE PkgConfig::ERPL_DBUS)
+endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_options(erpl-adt PRIVATE -static-libgcc -static-libstdc++)
