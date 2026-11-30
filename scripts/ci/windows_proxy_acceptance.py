@@ -158,7 +158,7 @@ def main():
         origin_requests = []
         connect_requests = []
         pac_requests = []
-        state = {"pac": "", "auth": False, "fail": 0}
+        state = {"pac": "", "auth": False, "fail": 0, "origin_status": 0, "integrated_proxy": False}
         violations = []
 
         def check_handler(condition, message):
@@ -171,7 +171,15 @@ def main():
             def do_GET(self):
                 check_handler(self.connection.getpeercert(), "TLS client certificate missing")
                 check_handler(not self.headers.get("Proxy-Authorization"), "proxy credentials leaked to origin")
+                check_handler(not self.headers.get("Authorization"), "ambient credentials leaked to origin")
                 origin_requests.append(self.path)
+                if state["origin_status"]:
+                    self.send_response(state["origin_status"])
+                    self.send_header("WWW-Authenticate", "Negotiate")
+                    self.send_header("WWW-Authenticate", "NTLM")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
                 if self.path.startswith("/sap/bc/adt/core/http/systeminformation"):
                     body = b'{"userName":"DEVELOPER","client":"001"}'
                     content_type = "application/json"
@@ -201,6 +209,14 @@ def main():
                 connect_requests.append(dict(self.headers))
                 check_handler(self.path in (f"proxy-test.invalid:{origin_port}", f"{local_ip}:{origin_port}"), "Unexpected CONNECT destination")
                 check_handler(not self.headers.get("Authorization"), "origin credentials on CONNECT")
+                check_handler(not self.headers.get("Proxy-Authorization", "").startswith(("NTLM ", "Negotiate ")), "ambient credentials leaked to proxy")
+                if state["integrated_proxy"]:
+                    self.send_response(407)
+                    self.send_header("Proxy-Authenticate", "Negotiate")
+                    self.send_header("Proxy-Authenticate", "NTLM")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
                 if state["fail"]:
                     self.send_error(state["fail"])
                     return
@@ -252,7 +268,7 @@ def main():
         environment["TEST_PROXY_PASSWORD"] = "proxy-secret"
         cases = []
 
-        def run(name, proxy, *, success=True, routed=True, contains=None, mcp=False, insecure=False, host="proxy-test.invalid", no_connect=False, attempted=False):
+        def run(name, proxy, *, success=True, routed=True, contains=None, mcp=False, insecure=False, host="proxy-test.invalid", no_connect=False, attempted=False, origin_failure=False):
             config = {"host": host, "port": origin_port, "client": "001", "auth": "x509", "https": True, "client_certificate_thumbprint": thumb, **proxy}
             path = root / "config.yaml"
             # JSON scalar syntax is also valid YAML; no dependency on a YAML package.
@@ -280,6 +296,9 @@ def main():
             if success:
                 assert len(origin_requests) > before_origin, name + ": origin not reached"
                 assert (len(connect_requests) > before_proxy) == routed, name + ": incorrect route; CONNECT delta=" + str(len(connect_requests) - before_proxy) + "; origin delta=" + str(len(origin_requests) - before_origin) + "; " + output
+            elif origin_failure:
+                assert len(origin_requests) > before_origin, name + ": expected origin response not reached"
+                assert "SAP was not reached" not in output and "SAP authentication was not reached" not in output, name + ": origin error mislabeled as CONNECT"
             else:
                 assert len(origin_requests) == before_origin, name + ": failed route fell back to direct"
             if attempted: assert len(connect_requests) > before_proxy, name + ": proxy was never attempted"
@@ -303,6 +322,17 @@ def main():
         state["auth"] = True
         run("proxy 407 diagnostic", explicit, success=False, contains="407")
         run("proxy credentials isolated", {**explicit, "proxy_user": "proxy-user", "proxy_password_env": "TEST_PROXY_PASSWORD"})
+        authenticated = {**explicit, "proxy_user": "proxy-user", "proxy_password_env": "TEST_PROXY_PASSWORD"}
+        environment["TEST_PROXY_PASSWORD"] = "wrong-secret"
+        run("wrong proxy credentials stay proxy 407", authenticated, success=False, contains="407", attempted=True)
+        environment["TEST_PROXY_PASSWORD"] = "proxy-secret"
+        state["integrated_proxy"] = True
+        run("integrated proxy credentials are never automatic", authenticated, success=False, contains="407", attempted=True)
+        state["integrated_proxy"] = False
+        for origin_status in (401, 403, 407):
+            state["origin_status"] = origin_status
+            run(f"origin {origin_status} stays an origin failure", authenticated, success=False, contains=str(origin_status), attempted=True, origin_failure=True)
+        state["origin_status"] = 0
         state["auth"] = False
         state["pac"] = f'function FindProxyForURL(url, host) {{ return "PROXY 127.0.0.1:{proxy_port}; DIRECT"; }}'
         pac = {"proxy_mode": "pac", "proxy_pac_url": f"http://127.0.0.1:{pac_port}/proxy.pac?run={suffix}"}

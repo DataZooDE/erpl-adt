@@ -43,11 +43,19 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
     cert = certificate(name, name, key.public_key(), key)
     (root/'cert.pem').write_bytes(cert.public_bytes(serialization.Encoding.PEM))
     (root/'key.pem').write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
-    counts = {'origin': 0, 'proxy': 0}
+    counts = {'origin': 0, 'proxy': 0, 'origin_auth': 0, 'proxy_integrated': 0}
     class Origin(http.server.BaseHTTPRequestHandler):
         def log_message(self, *_): pass
         def do_GET(self):
             counts['origin'] += 1
+            if self.headers.get('Authorization'): counts['origin_auth'] += 1
+            if state['origin_challenge']:
+                self.send_response(401)
+                self.send_header('WWW-Authenticate', 'Negotiate')
+                self.send_header('WWW-Authenticate', 'NTLM')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
             self.send_response(200)
             self.send_header('Content-Length', '2')
             self.end_headers()
@@ -58,7 +66,7 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
     context.load_cert_chain(str(root/'cert.pem'), str(root/'key.pem'))
     tls.socket = context.wrap_socket(tls.socket, server_side=True)
     tls_port = serve(stack, tls)
-    state = {'status': 0, 'auth': False}
+    state = {'status': 0, 'auth': False, 'origin_challenge': False, 'proxy_challenge': False}
     class Proxy(http.server.BaseHTTPRequestHandler):
         def log_message(self, *_): pass
         def do_GET(self):
@@ -69,6 +77,15 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
             self.wfile.write(b'ok')
         def do_CONNECT(self):
             counts['proxy'] += 1
+            authorization = self.headers.get('Proxy-Authorization', '')
+            if authorization.startswith(('NTLM ', 'Negotiate ')): counts['proxy_integrated'] += 1
+            if state['proxy_challenge']:
+                self.send_response(407)
+                self.send_header('Proxy-Authenticate', 'Negotiate')
+                self.send_header('Proxy-Authenticate', 'NTLM')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
             if state['status']:
                 self.send_error(state['status'])
                 return
@@ -91,10 +108,11 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                         (upstream if source is self.connection else self.connection).sendall(data)
     proxy_port = serve(stack, Server(('127.0.0.1', 0), Proxy))
     local_ip = socket.gethostbyname(socket.gethostname())
-    variants = [(0, True, credentials, response_option) for credentials in (False, True) for response_option in (False, True)]
-    for status, authenticate, credentials, response_option in variants:
-        secure, hostname, model, bypass = True, local_ip, 'request', None
-        state.update(status=status, auth=authenticate)
+    variants = [(host, challenge, wrong) for host in (local_ip, 'proxy-test.invalid') for challenge, wrong in (('origin', False), ('proxy', False), ('none', True))]
+    for hostname, challenge, wrong in variants:
+        secure, model, bypass = True, 'request', None
+        status, authenticate, credentials, response_option = 0, True, True, True
+        state.update(status=0, auth=True, origin_challenge=challenge == 'origin', proxy_challenge=challenge == 'proxy')
         if True:
             before = counts.copy()
             with ExitStack() as handles:
@@ -118,7 +136,7 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                 if response_option:
                     enabled = wintypes.BOOL(True)
                     assert api.WinHttpSetOption(request, 103, ctypes.byref(enabled), ctypes.sizeof(enabled))
-                credentials_set = bool(api.WinHttpSetCredentials(request, 1, 1, 'proxy-user', 'proxy-secret', None)) if credentials else None
+                credentials_set = bool(api.WinHttpSetCredentials(request, 1, 1, 'proxy-user', 'wrong-secret' if wrong else 'proxy-secret', None)) if credentials else None
                 sent = bool(api.WinHttpSendRequest(request, None, 0, None, 0, 0, 0))
                 send_error = ctypes.get_last_error()
                 received = bool(api.WinHttpReceiveResponse(request, None)) if sent else False
@@ -134,10 +152,10 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                     if response_option:
                         disabled = wintypes.DWORD(3)
                         assert api.WinHttpSetOption(request, 63, ctypes.byref(disabled), ctypes.sizeof(disabled))
-                    assert api.WinHttpSetCredentials(request, 1, 1, 'proxy-user', 'proxy-secret', None)
+                    assert api.WinHttpSetCredentials(request, 1, 1, 'proxy-user', 'wrong-secret' if wrong else 'proxy-secret', None)
                     resent = bool(api.WinHttpSendRequest(request, None, 0, None, 0, 0, 0))
                     rereceived = bool(api.WinHttpReceiveResponse(request, None)) if resent else False
                     restatus = wintypes.DWORD()
                     retry_status_ok = bool(api.WinHttpQueryHeaders(request, 19 | 0x20000000, None, ctypes.byref(restatus), ctypes.byref(status_size), None))
                     retry = {'auth_enabled': response_option, 'sent': resent, 'received': rereceived, 'status': restatus.value if retry_status_ok else None, 'error': ctypes.get_last_error()}
-                print(json.dumps({'is_connect': bool(is_connect.value) if connect_ok else None, 'retry': retry, 'proxy_status': status, 'auth': authenticate, 'credentials_set': credentials_set, 'response_option': response_option, 'http_status': http_status.value if status_ok else None, 'https': secure, 'hostname': hostname, 'model': model, 'bypass': bypass, 'options': options, 'configured': configured, 'sent': sent, 'send_error': send_error, 'received': received, 'error': error, 'proxy_delta': counts['proxy']-before['proxy'], 'origin_delta': counts['origin']-before['origin']}), flush=True)
+                print(json.dumps({'challenge': challenge, 'wrong_credentials': wrong, 'origin_auth_delta': counts['origin_auth']-before['origin_auth'], 'proxy_integrated_delta': counts['proxy_integrated']-before['proxy_integrated'], 'is_connect': bool(is_connect.value) if connect_ok else None, 'retry': retry, 'proxy_status': status, 'auth': authenticate, 'credentials_set': credentials_set, 'response_option': response_option, 'http_status': http_status.value if status_ok else None, 'https': secure, 'hostname': hostname, 'model': model, 'bypass': bypass, 'options': options, 'configured': configured, 'sent': sent, 'send_error': send_error, 'received': received, 'error': error, 'proxy_delta': counts['proxy']-before['proxy'], 'origin_delta': counts['origin']-before['origin']}), flush=True)

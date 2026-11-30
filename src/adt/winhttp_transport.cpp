@@ -267,15 +267,6 @@ public:
         const InternetHandle handle(WinHttpOpenRequest(connection_.Get(), method.c_str(), path.c_str(),
             nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE));
         if (!handle.Get()) return Outcome::Err(LastError("WinHttpOpenRequest"));
-        DWORD disabled = WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_AUTHENTICATION;
-        if (!WinHttpSetOption(handle.Get(), WINHTTP_OPTION_DISABLE_FEATURE, &disabled, sizeof(disabled)) ||
-            !WinHttpSetTimeouts(handle.Get(), Milliseconds(options_.connect_timeout),
-                Milliseconds(options_.connect_timeout), Milliseconds(options_.read_timeout),
-                Milliseconds(options_.read_timeout)) ||
-            !WinHttpSetOption(handle.Get(), WINHTTP_OPTION_CLIENT_CERT_CONTEXT,
-                const_cast<CERT_CONTEXT*>(certificate_.get()), sizeof(CERT_CONTEXT))) {
-            return Outcome::Err(LastError("WinHttpSetOption"));
-        }
         // Keep one routing decision for the transport lifetime, including stateful ADT
         // sessions. PAC evaluates the origin only; ADT paths and query data never enter it.
         if (!proxy_route_) {
@@ -287,6 +278,21 @@ public:
             "; selected route=" + (proxy_name.empty() ? std::string("DIRECT") : Utf8(proxy_name)));
         if (!proxy_name.empty() && options_.disable_tls_verify) {
             return Outcome::Err(ProxyError("Active HTTP proxy routing requires TLS verification; configure the Windows trust store instead of --insecure"));
+        }
+        DWORD disabled = WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_REDIRECTS;
+        // WinHTTP suppresses even explicitly supplied Basic proxy credentials when
+        // authentication is disabled. Enable only for that deliberately configured
+        // proxy; HIGH autologon policy still forbids ambient Windows credentials.
+        if (proxy_name.empty() || !options_.proxy.username || !options_.proxy.password_env) {
+            disabled |= WINHTTP_DISABLE_AUTHENTICATION;
+        }
+        if (!WinHttpSetOption(handle.Get(), WINHTTP_OPTION_DISABLE_FEATURE, &disabled, sizeof(disabled)) ||
+            !WinHttpSetTimeouts(handle.Get(), Milliseconds(options_.connect_timeout),
+                Milliseconds(options_.connect_timeout), Milliseconds(options_.read_timeout),
+                Milliseconds(options_.read_timeout)) ||
+            !WinHttpSetOption(handle.Get(), WINHTTP_OPTION_CLIENT_CERT_CONTEXT,
+                const_cast<CERT_CONTEXT*>(certificate_.get()), sizeof(CERT_CONTEXT))) {
+            return Outcome::Err(LastError("WinHttpSetOption"));
         }
         WINHTTP_PROXY_INFO proxy_info{};
         proxy_info.dwAccessType = proxy_name.empty() ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_NAMED_PROXY;
@@ -366,10 +372,22 @@ public:
                                 WINHTTP_HEADER_NAME_BY_INDEX, &status, &length, WINHTTP_NO_HEADER_INDEX)) {
             return Outcome::Err(LastError("WinHttpQueryHeaders"));
         }
-        if (status == 407) {
+        BOOL proxy_connect_response = FALSE;
+        DWORD proxy_response_size = sizeof(proxy_connect_response);
+        if (!proxy_name.empty() && !WinHttpQueryOption(handle.Get(), WINHTTP_OPTION_IS_PROXY_CONNECT_RESPONSE,
+                &proxy_connect_response, &proxy_response_size)) {
+            return Outcome::Err(ProxyError("Cannot distinguish the HTTP proxy CONNECT response from the SAP response (Windows error " +
+                std::to_string(GetLastError()) + ")"));
+        }
+        if (proxy_connect_response && status == 407) {
             auto error = ProxyError("HTTP proxy authentication required (407); SAP authentication was not reached");
             error.http_status = 407;
             error.hint = "Configure proxy username and password_env for Basic authentication; integrated proxy authentication is unsupported.";
+            return Outcome::Err(std::move(error));
+        }
+        if (proxy_connect_response) {
+            auto error = ProxyError("HTTP proxy rejected CONNECT (HTTP " + std::to_string(status) + "); SAP was not reached");
+            error.http_status = static_cast<int>(status);
             return Outcome::Err(std::move(error));
         }
         response.status = static_cast<int>(status);
