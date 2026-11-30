@@ -486,8 +486,8 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
     const bool grouped = result.sources["message_server_host"] != "default" ||
         result.sources["message_server_service"] != "default" || result.sources["system_id"] != "default" ||
         result.sources["logon_group"] != "default";
-    const auto priority = [&](const char* key) {
-        const auto& source = result.sources.at(key);
+    const auto priority = [&](const char* field) {
+        const auto& source = result.sources.at(field);
         if (source.rfind("flag:", 0) == 0) return 3;
         if (source.rfind("environment:", 0) == 0) return 2;
         return source == "default" ? 0 : 1;
