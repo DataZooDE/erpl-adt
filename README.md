@@ -525,6 +525,8 @@ statically linked; SNC authentication additionally requires an operator-installe
 SAP crypto provider. See [SSO configuration and acceptance tests](docs/sso.md)
 for PEM and Windows certificate-store setup, SNC credentials, and build requirements.
 
+For SNC connections selected through a message server, see [logon groups](docs/message-server.md).
+
 For problems, follow the [issue reporting and trace guide](docs/reporting-issues.md)
 to capture a small reproduction and share diagnostics safely through GitHub.
 

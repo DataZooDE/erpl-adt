@@ -64,11 +64,11 @@ Result<MessageServerRoute, std::string> MessageServerRoute::Create(
         })) {
         return Route::Err("SAP system ID must contain three ASCII letters or digits and start with a letter.");
     }
-    if (logon_group.empty() || logon_group.size() > 20 ||
+    if (logon_group.empty() || logon_group.size() > 10 ||
         !std::all_of(logon_group.begin(), logon_group.end(), [](unsigned char c) {
             return c >= 0x20 && c <= 0x7e;
         }) || logon_group.front() == ' ' || logon_group.back() == ' ') {
-        return Route::Err("Logon group must contain 1 to 20 printable ASCII characters without surrounding spaces.");
+        return Route::Err("Logon group must contain 1 to 10 printable ASCII characters without surrounding spaces.");
     }
     return Route::Ok(MessageServerRoute(std::string(host), static_cast<uint16_t>(port),
                                         std::move(sid), std::string(logon_group)));

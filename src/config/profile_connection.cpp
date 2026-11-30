@@ -24,6 +24,8 @@ Result<nlohmann::ordered_json, std::string> ExportProfileConnection(const Connec
     if (connection.message_server) {
         const auto& route = *connection.message_server;
         result.erase("host");
+        result.erase("port");
+        result.erase("https");
         result["message_server_host"] = route.Host();
         result["message_server_service"] = std::to_string(route.Port());
         result["system_id"] = route.SystemId();

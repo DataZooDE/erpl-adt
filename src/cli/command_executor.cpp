@@ -1,3 +1,4 @@
+#include <erpl_adt/config/connection_destination.hpp>
 #include <erpl_adt/config/atomic_private_file.hpp>
 #include <erpl_adt/config/file_write_lock.hpp>
 #include <erpl_adt/config/session_factory.hpp>
@@ -1483,8 +1484,7 @@ int RunAbapGitCli(AbapGitCommand command, const CommandArgs& args) {
         return classrun_session.Error().ExitCode();
     }
     const auto& connection = configuration.Value().connection;
-    const std::string system = connection.host + ":" + std::to_string(connection.port) +
-                               "/" + connection.client->Value();
+    const auto system = ConnectionDestinationKey(connection, *connection.client);
     const auto report = RunAbapGit(run, *session.Value(), *classrun_session.Value(),
                                    AbapGitHelperOptions(args), system,
                                    DeployRecordDirectory(run));
@@ -7696,6 +7696,10 @@ void PrintTopLevelHelp(const CommandRouter& router, std::ostream& out, bool colo
 
     const GlobalFlag global_flags[] = {
         {"--host <host>",           "SAP hostname (default: localhost)"},
+        {"--message-server-host <host>", "SNC message-server hostname"},
+        {"--message-server-service <port>", "Message-server TCP port"},
+        {"--message-server-sid <SID>", "Expected three-character SAP system ID"},
+        {"--logon-group <name>", "SNC logon group (up to 10 ASCII characters)"},
         {"--port <port>",           "SAP port (default: 50000)"},
         {"--user <user>",           "Basic username; expected mapped user for SSO"},
         {"--password <pass>",       "SAP password"},

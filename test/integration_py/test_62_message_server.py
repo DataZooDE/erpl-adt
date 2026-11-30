@@ -29,6 +29,10 @@ def test_named_profile_roundtrips_a_message_server_route(profiles_context, tmp_p
     assert connection['logon_group'] == 'PUBLIC'
     assert not connection.get('host') and not connection.get('sysnr')
     assert document['sources']['logon_group'] == 'profile:GROUP'
+    assert 'port' not in connection and 'https' not in connection
+    stored = invoke('profile', 'show', 'GROUP', '--json')
+    stored_connection = json.loads(stored.stdout)['connection']
+    assert 'port' not in stored_connection and 'https' not in stored_connection
 
 
 def test_message_server_landscape_import_preserves_the_snc_route(tmp_path):
@@ -232,3 +236,96 @@ def test_landscape_identical_message_server_references_are_safe_to_deduplicate(t
         assert result.returncode == 1
         assert 'duplicate' in json.loads(result.stdout)['error'].lower()
         assert not output.exists()
+
+
+def test_message_server_connection_reaches_the_selected_listener(profiles_context, tmp_path):
+    """Real CLI -> C++ factory -> RFC ABI -> message-server handshake, offline."""
+    import socket
+    import threading
+    invoke, _, _ = profiles_context
+    observed = []
+    with socket.socket() as listener:
+        listener.bind(('127.0.0.1', 0))
+        listener.listen(1)
+        listener.settimeout(10)
+        def receive():
+            try:
+                peer, _ = listener.accept()
+                with peer:
+                    peer.settimeout(3)
+                    header = b''
+                    while len(header) < 4:
+                        chunk = peer.recv(4 - len(header))
+                        if not chunk:
+                            return
+                        header += chunk
+                    length = int.from_bytes(header, 'big')
+                    if not 0 < length <= 65536:
+                        return
+                    frame = b''
+                    while len(frame) < length:
+                        chunk = peer.recv(length - len(frame))
+                        if not chunk:
+                            return
+                        frame += chunk
+                    observed.append(frame)
+            except OSError:
+                pass
+        worker = threading.Thread(target=receive)
+        worker.start()
+        result = invoke('discover', 'services', '--auth', 'snc', '--client', '001',
+                        '--snc-library', tmp_path / 'unused-provider', '--snc-partner', 'p:CN=A4H',
+                        '--message-server-host', '127.0.0.1',
+                        '--message-server-service', str(listener.getsockname()[1]),
+                        '--message-server-sid', 'A4H', '--logon-group', 'PUBLIC', '--json')
+        worker.join(timeout=12)
+        assert not worker.is_alive()
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert observed and b'**MESSAGE**' in observed[0], result.stdout + result.stderr
+    assert 'requires host' not in result.stdout + result.stderr
+
+
+def test_group_length_matches_supported_wire_limit(profiles_context, tmp_path):
+    invoke, _, _ = profiles_context
+    result = invoke('profile', 'effective', '--auth', 'snc', '--client', '001',
+                    '--snc-library', tmp_path / 'unused-provider', '--snc-partner', 'p:CN=A4H',
+                    '--message-server-host', 'ms.test', '--message-server-service', '3601',
+                    '--message-server-sid', 'A4H', '--logon-group', 'ELEVENCHARS', '--json')
+    assert result.returncode == 1, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize('variant', ['complete', 'partial', 'conflict', 'flags-win'])
+def test_message_server_environment_is_atomic_and_obeys_precedence(profiles_context, tmp_path, variant):
+    invoke, _, _ = profiles_context
+    env = {'SAP_MESSAGE_SERVER_HOST': 'environment.test', 'SAP_MESSAGE_SERVER_SERVICE': '3601',
+           'SAP_MESSAGE_SERVER_SID': 'A4H', 'SAP_LOGON_GROUP': 'PUBLIC'}
+    flags = ['--auth', 'snc', '--client', '001', '--snc-library', str(tmp_path / 'provider'),
+             '--snc-partner', 'p:CN=A4H', '--json']
+    if variant == 'partial':
+        del env['SAP_LOGON_GROUP']
+    elif variant == 'conflict':
+        env['SAP_HOST'] = 'direct.test'
+    elif variant == 'flags-win':
+        flags += ['--message-server-host', 'flag.test', '--message-server-service', '3602',
+                  '--message-server-sid', 'DEV', '--logon-group', 'DEVGROUP']
+    result = invoke('profile', 'effective', *flags, extra_env=env)
+    if variant in ('partial', 'conflict'):
+        assert result.returncode == 1, result.stdout + result.stderr
+    else:
+        assert result.returncode == 0, result.stdout + result.stderr
+        connection = json.loads(result.stdout)['connection']
+        assert connection['message_server_host'] == ('flag.test' if variant == 'flags-win' else 'environment.test')
+        assert 'host' not in connection
+
+
+def test_ambient_direct_host_cannot_replace_a_saved_group_route(profiles_context, tmp_path):
+    invoke, _, _ = profiles_context
+    source = tmp_path / 'group.json'
+    source.write_text(json.dumps({'connection': {'auth': 'snc', 'client': '001',
+        'snc_library': str(tmp_path / 'provider'), 'snc_partner': 'p:CN=A4H',
+        'message_server_host': 'ms.test', 'message_server_service': '3601',
+        'system_id': 'A4H', 'logon_group': 'PUBLIC'}}))
+    assert invoke('profile', 'import', source, '--name', 'GROUP').returncode == 0
+    result = invoke('profile', 'effective', '--profile', 'GROUP', '--json',
+                    extra_env={'SAP_HOST': 'ambient.test'})
+    assert result.returncode == 1, result.stdout + result.stderr

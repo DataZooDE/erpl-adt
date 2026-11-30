@@ -2,6 +2,8 @@
 
 #include <erpl_adt/config/app_config.hpp>
 #include <erpl_adt/config/profile_selection.hpp>
+#include <erpl_adt/adt/rfc_tunnel_session.hpp>
+#include <functional>
 #include <map>
 #include <memory>
 
@@ -27,7 +29,11 @@ enum class CredentialResolution { Resolve, ReferencesOnly };
     std::chrono::seconds default_read_timeout = std::chrono::seconds(kDefaultReadTimeoutSeconds),
     CredentialResolution credentials = CredentialResolution::Resolve);
 
+using RfcTunnelClientFactory = std::function<Result<std::unique_ptr<IRfcTunnelClient>, Error>(
+    const std::map<std::string, std::string>&)>;
+
 [[nodiscard]] Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(
-    const SessionConfiguration& configuration);
+    const SessionConfiguration& configuration,
+    const RfcTunnelClientFactory& rfc_factory = CreateRfcTunnelClient);
 
 } // namespace erpl_adt

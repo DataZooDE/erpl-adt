@@ -372,3 +372,6 @@ owning the item.
 Access after replacing an unsigned/ad-hoc binary remains unverified; these checks
 do not establish live SAP connectivity from macOS. Native migration against the
 controlled HTTP peer is covered by the linked run.
+
+Message-server SNC destinations preserve their complete four-field route. See
+[logon-group connections](message-server.md) for import, precedence and diagnostics.

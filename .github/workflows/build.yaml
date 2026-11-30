@@ -156,7 +156,7 @@ jobs:
         shell: bash
         env:
           ERPL_ADT_BINARY: ${{ github.workspace }}/build/erpl-adt${{ runner.os == 'Windows' && '.exe' || '' }}
-        run: uv run --project test/integration_py pytest -q test/integration_py/test_57_landscape.py -k "not live"
+        run: uv run --project test/integration_py pytest -q test/integration_py/test_57_landscape.py test/integration_py/test_62_message_server.py -k "not live"
 
       - name: Check the Claude Code plugin against the binary
         if: runner.os != 'Windows'

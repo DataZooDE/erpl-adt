@@ -610,7 +610,7 @@ Result<void, Error> ValidateAuthentication(const ConnectionConfig& c, bool disab
         if (number.size() != 2 || number.find_first_not_of("0123456789") != std::string::npos ||
             !c.snc_library || c.snc_library->empty() || !c.snc_partner || c.snc_partner->empty() ||
             (qop != "1" && qop != "2" && qop != "3" && qop != "9")) {
-            return Result<void, Error>::Err(MakeConfigError("SNC requires --snc-library, --snc-partner, two-digit --sysnr and --snc-qop 1, 2, 3 or 9"));
+            return Result<void, Error>::Err(MakeConfigError("SNC requires --snc-library, --snc-partner and --snc-qop 1, 2, 3 or 9; direct routes use a two-digit --sysnr (default 00)"));
         }
         if (c.client_certificate || c.client_key || c.client_certificate_thumbprint) {
             return Result<void, Error>::Err(MakeConfigError("X.509 credentials cannot be used with RFC/SNC"));

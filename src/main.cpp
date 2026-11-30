@@ -1,3 +1,4 @@
+#include <erpl_adt/config/connection_destination.hpp>
 #include <erpl_adt/cli/mcp_arguments.hpp>
 #include <erpl_adt/cli/native_credential_startup.hpp>
 #include <erpl_adt/config/profile_credential_store.hpp>
@@ -438,8 +439,6 @@ int HandleMcpServer(int argc, const char* const* argv) {
     }
     auto session = std::move(created).Value();
     const auto& connection = configuration.Value().connection;
-    const auto& host = connection.host;
-    const auto port = connection.port;
     const auto sap_client = *connection.client;
     std::string parse_error;
 
@@ -471,7 +470,7 @@ int HandleMcpServer(int argc, const char* const* argv) {
         abapgit.make_classrun_session = [=]() {
             return CreateAdtSession(configuration.Value());
         };
-        abapgit.system = host + ":" + std::to_string(port) + "/" + sap_client.Value();
+        abapgit.system = ConnectionDestinationKey(configuration.Value().connection, sap_client);
         RegisterAbapGitTools(registry, *session, std::move(abapgit));
     }
 
@@ -851,7 +850,7 @@ int main(int argc, const char* argv[]) {
         }
     } else {
         // Discover only needs connection info.
-        if (config.connection.host.empty()) {
+        if (config.connection.host.empty() && !config.connection.message_server) {
             PrintError(Error{"ConfigLoader", "", std::nullopt,
                              "Missing required field: host for discover", std::nullopt},
                        config.json_output);

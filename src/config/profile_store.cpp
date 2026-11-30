@@ -62,8 +62,7 @@ bool ValidConnection(const Json& connection) {
             return false;
         }
     }
-    for (const auto* required : {"port", "https", "auth"})
-        if (!connection.contains(required)) return false;
+    if (!connection.contains("auth")) return false;
     for (const auto* path : {"client_certificate", "client_key", "ca_certificate", "snc_library"})
         if (connection.contains(path) && !fs::u8path(connection[path].get_ref<const std::string&>()).is_absolute()) return false;
     const bool grouped = connection.contains("message_server_host") || connection.contains("message_server_service") ||
@@ -75,7 +74,8 @@ bool ValidConnection(const Json& connection) {
         if (MessageServerRoute::Create(connection["message_server_host"].get<std::string>(),
             connection["message_server_service"].get<std::string>(), connection["system_id"].get<std::string>(),
             connection["logon_group"].get<std::string>()).IsErr()) return false;
-    } else if (!connection.contains("host") || connection["host"].get_ref<const std::string&>().empty()) return false;
+    } else if (!connection.contains("host") || connection["host"].get_ref<const std::string&>().empty() ||
+               !connection.contains("port") || !connection.contains("https")) return false;
     const auto auth = ParseAuthenticationMode(connection["auth"].get_ref<const std::string&>());
     if (auth.IsErr()) return false;
     if (connection.contains("password_env") && auth.Value() != AuthenticationMode::Basic) return false;

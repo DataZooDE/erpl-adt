@@ -58,6 +58,8 @@ int Effective(const CommandArgs& args) {
     if (connection.message_server) {
         const auto& route = *connection.message_server;
         values.erase("host");
+        values.erase("port");
+        values.erase("https");
         values["message_server_host"] = route.Host();
         values["message_server_service"] = std::to_string(route.Port());
         values["system_id"] = route.SystemId();

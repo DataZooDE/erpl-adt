@@ -497,6 +497,8 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
     const auto direct_priority = std::max(priority("host"), priority("sysnr"));
     if (grouped && direct_priority == route_priority)
         return Result<SessionConfiguration, Error>::Err(Invalid("Choose either a direct host or a message-server route at the same configuration precedence."));
+    if (grouped && direct_priority > route_priority && direct_priority != 3)
+        return Result<SessionConfiguration, Error>::Err(Invalid("An environment host cannot replace a saved message-server route; use explicit --host to switch destinations."));
     if (grouped && direct_priority > route_priority && priority("host") < direct_priority)
         return Result<SessionConfiguration, Error>::Err(Invalid("Switching to a direct route requires an explicit host."));
     if (grouped && route_priority > direct_priority) {
@@ -517,11 +519,13 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
     return Result<SessionConfiguration, Error>::Ok(std::move(result));
 }
 
-Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(const SessionConfiguration& configuration) {
+Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(const SessionConfiguration& configuration,
+        const RfcTunnelClientFactory& rfc_factory) {
     const auto& connection = configuration.connection;
     const auto mode = connection.auth.value_or(AuthenticationMode::Basic);
 
-    if (connection.host.empty() || connection.port == 0 || !connection.client) {
+    if ((!connection.message_server && connection.host.empty()) ||
+        (mode != AuthenticationMode::Snc && connection.port == 0) || !connection.client) {
         return Result<std::unique_ptr<IAdtSession>, Error>::Err(Invalid("Connection requires host, port and SAP client"));
     }
     const auto validated = ValidateAuthentication(connection, configuration.options.disable_tls_verify);
@@ -530,14 +534,24 @@ Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(const SessionConfig
         const auto number = connection.sysnr.value_or("00");
         const auto qop = connection.snc_qop.value_or("9");
         std::map<std::string, std::string> parameters{
-            {"ashost", connection.host}, {"sysnr", number}, {"client", connection.client->Value()},
+            {"client", connection.client->Value()},
             {"lang", connection.language ? connection.language->Value() : "EN"},
             {"snc_mode", "1"}, {"snc_sso", "1"}, {"snc_qop", qop},
             {"snc_lib", *connection.snc_library}, {"snc_partnername", *connection.snc_partner},
             {"snc_myname", connection.snc_name.value_or("")},
             {"erpl_connect_timeout", std::to_string(configuration.options.connect_timeout.count())},
             {"erpl_io_timeout", std::to_string(configuration.options.read_timeout.count())}};
-        auto client = CreateRfcTunnelClient(parameters);
+        if (connection.message_server) {
+            const auto& route = *connection.message_server;
+            parameters.emplace("mshost", route.Host());
+            parameters.emplace("msserv", std::to_string(route.Port()));
+            parameters.emplace("sysid", route.SystemId());
+            parameters.emplace("group", route.LogonGroup());
+        } else {
+            parameters.emplace("ashost", connection.host);
+            parameters.emplace("sysnr", number);
+        }
+        auto client = rfc_factory(parameters);
         if (client.IsErr()) return Result<std::unique_ptr<IAdtSession>, Error>::Err(client.Error());
         std::unique_ptr<IAdtSession> session = std::make_unique<RfcTunnelSession>(
             std::move(client).Value(), configuration.options.poll_interval, connection.user);
