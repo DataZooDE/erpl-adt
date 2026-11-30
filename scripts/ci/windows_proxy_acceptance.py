@@ -158,6 +158,8 @@ def main():
         stack.callback(powershell, f"$ErrorActionPreference='Stop'; $client='Cert:\\CurrentUser\\My\\{thumb}'; $ca='Cert:\\{root_scope}\\Root\\{ca_thumb}'; if(Test-Path $client) {{ Remove-Item $client -Force -DeleteKey }}; if(Test-Path $ca) {{ Remove-Item $ca -Force }}")
         powershell(f"$ErrorActionPreference='Stop'; Import-Certificate -FilePath {quote(str(root/'ca.cer'))} -CertStoreLocation Cert:\\{root_scope}\\Root | Out-Null; Import-PfxCertificate -FilePath {quote(str(root/'client.pfx'))} -CertStoreLocation Cert:\\CurrentUser\\My | Out-Null")
         origin_requests = []
+        origin_connections = []
+        proxy_upstreams = []
         connect_requests = []
         pac_requests = []
         state = {"pac": "", "auth": False, "fail": 0, "origin_status": 0, "origin_basic": False, "integrated_proxy": False}
@@ -200,13 +202,23 @@ def main():
                 self.end_headers()
                 self.wfile.write(body)
 
-        tls_server = Server(("0.0.0.0", 0), Origin)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(str(root/"server.pem"), str(root/"server.key"))
         context.load_verify_locations(str(root/"ca.pem"))
         context.verify_mode = ssl.CERT_REQUIRED
-        tls_server.socket = context.wrap_socket(tls_server.socket, server_side=True)
-        origin_port = serve(stack, tls_server)
+        class TlsServer(Server):
+            def get_request(self):
+                client_socket, address = super().get_request()
+                # Count before TLS: an illicit direct fallback can fail certificate
+                # verification without ever reaching an HTTP handler.
+                origin_connections.append(address)
+                try:
+                    return context.wrap_socket(client_socket, server_side=True), address
+                except BaseException:
+                    client_socket.close()
+                    raise
+
+        origin_port = serve(stack, TlsServer(("0.0.0.0", 0), Origin))
 
         class Proxy(http.server.BaseHTTPRequestHandler):
             def log_message(self, *_): pass
@@ -232,6 +244,7 @@ def main():
                     self.end_headers()
                     return
                 with socket.create_connection(("127.0.0.1", origin_port), timeout=5) as upstream:
+                    proxy_upstreams.append(True)
                     self.send_response(200)
                     self.end_headers()
                     sockets = [self.connection, upstream]
@@ -279,6 +292,7 @@ def main():
             # JSON scalar syntax is also valid YAML; no dependency on a YAML package.
             path.write_text("connection:\n" + "".join(f"  {k}: {json.dumps(v)}\n" for k,v in config.items()), encoding="utf-8")
             before_proxy, before_origin = len(connect_requests), len(origin_requests)
+            before_connections, before_upstreams = len(origin_connections), len(proxy_upstreams)
             command = [binary, "-v", "--config", str(path)] + (["--insecure"] if insecure else [])
             if mcp:
                 messages = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "proxy-test", "version": "1"}}},
@@ -307,6 +321,7 @@ def main():
                 assert "SAP was not reached" not in output and "SAP authentication was not reached" not in output, name + ": origin error mislabeled as CONNECT"
             else:
                 assert len(origin_requests) == before_origin, name + ": failed route fell back to direct"
+                assert len(origin_connections) - before_connections == len(proxy_upstreams) - before_upstreams, name + ": direct TCP fallback attempted"
             if attempted: assert len(connect_requests) > before_proxy, name + ": proxy was never attempted"
             if no_connect: assert len(connect_requests) == before_proxy, name + ": unexpected CONNECT"
             cases.append(name)
