@@ -502,8 +502,8 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
     if (grouped && direct_priority > route_priority && priority("host") < direct_priority)
         return Result<SessionConfiguration, Error>::Err(Invalid("Switching to a direct route requires an explicit host."));
     if (grouped && route_priority > direct_priority) {
-        for (const auto* key : {"message_server_host", "message_server_service", "system_id", "logon_group"}) {
-            if (priority(key) != route_priority)
+        for (const auto* route_key : {"message_server_host", "message_server_service", "system_id", "logon_group"}) {
+            if (priority(route_key) != route_priority)
                 return Result<SessionConfiguration, Error>::Err(Invalid("Supply all four message-server route settings together when overriding a destination."));
         }
         auto route = MessageServerRoute::Create(message_host, message_service, system_id, logon_group);
