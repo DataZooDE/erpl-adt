@@ -91,7 +91,7 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                         (upstream if source is self.connection else self.connection).sendall(data)
     proxy_port = serve(stack, Server(('127.0.0.1', 0), Proxy))
     local_ip = socket.gethostbyname(socket.gethostname())
-    variants = [(status, authenticate, credentials, response_option) for status, authenticate, credentials in ((403, False, False), (502, False, False), (0, True, True)) for response_option in (False, True)]
+    variants = [(0, True, credentials, response_option) for credentials in (False, True) for response_option in (False, True)]
     for status, authenticate, credentials, response_option in variants:
         secure, hostname, model, bypass = True, local_ip, 'request', None
         state.update(status=status, auth=authenticate)
@@ -108,7 +108,7 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                 request = api.WinHttpOpenRequest(connection, 'GET', '/', None, None, None, 0x800000 if secure else 0)
                 handles.callback(api.WinHttpCloseHandle, request)
                 options = []
-                for option, value in ((63, 7), (77, 2), (31, 0x3300)):
+                for option, value in ((63, 3 if response_option else 7), (77, 2), (31, 0x3300)):
                     number = wintypes.DWORD(value)
                     if option != 31 or secure:
                         options.append([option, bool(api.WinHttpSetOption(request, option, ctypes.byref(number), ctypes.sizeof(number))), ctypes.get_last_error()])

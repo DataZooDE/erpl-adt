@@ -290,7 +290,7 @@ def main():
         explicit = {"proxy_mode": "explicit", "proxy_url": f"http://127.0.0.1:{proxy_port}"}
         run("native mTLS direct baseline", {"proxy_mode": "direct"}, routed=False, host="localhost")
         run("native mTLS LAN direct baseline", {"proxy_mode": "direct"}, routed=False, host=local_ip)
-        for loopback_host in ("localhost", "127.0.0.1"):
+        for loopback_host in ("localhost", "127.0.0.1", "localhost.", "127.1", "2130706433", "0177.0.0.1", "::1"):
             run("native proxy loopback fails closed " + loopback_host, explicit, host=loopback_host, success=False, contains="loopback", no_connect=True)
         run("native mTLS explicit CONNECT", explicit)
         run("explicit bypass", {**explicit, "proxy_bypass": "localhost"}, routed=False, host="localhost")

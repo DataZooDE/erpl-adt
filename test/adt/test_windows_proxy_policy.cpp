@@ -68,4 +68,6 @@ TEST_CASE("Windows system bypass resolves only configured exceptions", "[proxy][
     CHECK_FALSE(WindowsSystemProxyBypasses("sap.example", "<local>"));
     CHECK_FALSE(WindowsSystemProxyBypasses("::1", "<local>"));
     CHECK_FALSE(WindowsSystemProxyBypasses("localhost", ""));
+    CHECK_FALSE(WindowsSystemProxyBypasses("sap", "sa?"));
+    CHECK(WindowsSystemProxyBypasses("aab", "*a*b"));
 }

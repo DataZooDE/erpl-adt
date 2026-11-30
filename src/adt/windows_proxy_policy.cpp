@@ -57,7 +57,7 @@ bool WildcardMatches(std::string_view pattern, std::string_view host) {
     std::optional<size_t> star;
     size_t retry = 0;
     while (h < host.size()) {
-        if (p < pattern.size() && (pattern[p] == '?' || pattern[p] == host[h])) { ++p; ++h; }
+        if (p < pattern.size() && pattern[p] == host[h]) { ++p; ++h; }
         else if (p < pattern.size() && pattern[p] == '*') { star = p++; retry = h; }
         else if (star) { p = *star + 1; h = ++retry; }
         else return false;
@@ -71,6 +71,14 @@ bool WindowsProxyTargetIsLoopback(std::string host) {
     if (host == "localhost" || host == "loopback" ||
         (host.size() > 10 && host.compare(host.size() - 10, 10, ".localhost") == 0)) return true;
     if (std::any_of(host.begin(), host.end(), [](unsigned char value) { return value > 127; })) return true;
+    size_t label = 0;
+    while (label < host.size() && host.find(':') == std::string::npos) {
+        const auto end = host.find('.', label);
+        const auto part = host.substr(label, end == std::string::npos ? end : end - label);
+        if (part.size() > 1 && part.front() == '0' && part.find_first_not_of("0123456789") == std::string::npos) return true;
+        if (end == std::string::npos) break;
+        label = end + 1;
+    }
     // Parse literals only: never resolve a DNS name outside the selected proxy.
     std::array<unsigned char, 16> address{};
 #ifdef _WIN32
