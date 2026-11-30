@@ -41,7 +41,7 @@ def origin(cert, key):
         worker.join(timeout=5)
 
 
-def invoke(tmp_path, connection, *, mcp=False, extra_env=None):
+def invoke(tmp_path, connection, *, mcp=False, extra_env=None, config_first=False):
     config = tmp_path / 'proxy.json'
     config.write_text(json.dumps({'connection': connection}))
     binary = str(Path(os.environ.get('ERPL_ADT_BINARY', Path(__file__).parents[2] / 'build/erpl-adt')).resolve())
@@ -49,7 +49,10 @@ def invoke(tmp_path, connection, *, mcp=False, extra_env=None):
     env.update(DATAZOO_DISABLE_TELEMETRY='1', TEST_PROXY_PASSWORD='proxy-only-secret', TEST_SAP_PASSWORD='sap-only-secret')
     env.update(extra_env or {})
     requests = [ {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'adt_discover', 'arguments': {}}} ]
-    return subprocess.run([binary, *(['mcp'] if mcp else ['discover', 'services', '--json']), '--config', str(config), '--timeout', '2'],
+    command = ['mcp'] if mcp else ['discover', 'services', '--json']
+    config_flags = ['--config', str(config), '--timeout', '2']
+    arguments = config_flags + command if config_first else command + config_flags
+    return subprocess.run([binary, *arguments],
         input=''.join(json.dumps(r)+'\n' for r in requests) if mcp else None,
         cwd=tmp_path, env=env, text=True, capture_output=True, timeout=15)
 
@@ -89,6 +92,14 @@ def test_connect_scopes_sap_and_proxy_credentials(mtls_peer, tmp_path, mcp):
             assert not any(k.startswith('x-erpl-private') for k in lowered)
         assert 'proxy-only-secret' not in result.stdout + result.stderr
         assert 'sap-only-secret' not in result.stdout + result.stderr
+
+
+def test_leading_config_preserves_proxy_route(mtls_peer, tmp_path):
+    _, cert, key, _, _ = mtls_peer
+    with origin(cert, key) as (port, received), connect_proxy() as (proxy_port, connects):
+        result = invoke(tmp_path, connection(port, cert, proxy_port), config_first=True)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert connects and received
 
 
 @pytest.mark.parametrize('status', [407, 502, 302])

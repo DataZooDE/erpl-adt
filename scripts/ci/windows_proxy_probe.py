@@ -76,13 +76,13 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                         if not data: return
                         (upstream if source is self.connection else self.connection).sendall(data)
     proxy_port = serve(stack, Server(('127.0.0.1', 0), Proxy))
-    for secure in (False, True):
-        for bypass in (None, '<-loopback>', '<-loopback>;localhost'):
+    for secure, hostname, session_proxy in ((True, 'localhost', False), (True, 'localhost', True), (True, '127.0.0.1', False), (True, 'proxy-test.invalid', False), (True, 'proxy-test.invalid', True)):
+        for bypass in (None, '<-loopback>'):
             before = counts.copy()
             with ExitStack() as handles:
-                session = api.WinHttpOpen('erpl-adt native probe', 1, None, None, 0)
+                session = api.WinHttpOpen('erpl-adt native probe', 3 if session_proxy else 1, f'127.0.0.1:{proxy_port}' if session_proxy else None, bypass if session_proxy else None, 0)
                 handles.callback(api.WinHttpCloseHandle, session)
-                connection = api.WinHttpConnect(session, 'localhost', tls_port if secure else plain_port, 0)
+                connection = api.WinHttpConnect(session, hostname, tls_port if secure else plain_port, 0)
                 handles.callback(api.WinHttpCloseHandle, connection)
                 request = api.WinHttpOpenRequest(connection, 'GET', '/', None, None, None, 0x800000 if secure else 0)
                 handles.callback(api.WinHttpCloseHandle, request)
@@ -98,4 +98,4 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                 send_error = ctypes.get_last_error()
                 received = bool(api.WinHttpReceiveResponse(request, None)) if sent else False
                 error = ctypes.get_last_error()
-                print(json.dumps({'https': secure, 'bypass': bypass, 'options': options, 'configured': configured, 'sent': sent, 'send_error': send_error, 'received': received, 'error': error, 'proxy_delta': counts['proxy']-before['proxy'], 'origin_delta': counts['origin']-before['origin']}), flush=True)
+                print(json.dumps({'https': secure, 'hostname': hostname, 'session_proxy': session_proxy, 'bypass': bypass, 'options': options, 'configured': configured, 'sent': sent, 'send_error': send_error, 'received': received, 'error': error, 'proxy_delta': counts['proxy']-before['proxy'], 'origin_delta': counts['origin']-before['origin']}), flush=True)
