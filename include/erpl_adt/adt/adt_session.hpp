@@ -2,6 +2,7 @@
 
 #include <erpl_adt/adt/i_adt_session.hpp>
 #include <erpl_adt/core/types.hpp>
+#include <erpl_adt/core/http_proxy.hpp>
 
 #include <chrono>
 #include <memory>
@@ -24,6 +25,7 @@ inline constexpr int kDefaultReadTimeoutSeconds = 600;
 // AdtSessionOptions — configuration for the ADT HTTP session.
 // ---------------------------------------------------------------------------
 struct AdtSessionOptions {
+    HttpProxyOptions proxy;
     std::chrono::seconds connect_timeout{30};
     std::chrono::seconds read_timeout{kDefaultReadTimeoutSeconds};
     bool disable_tls_verify = false;

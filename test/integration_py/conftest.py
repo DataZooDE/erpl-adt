@@ -34,7 +34,7 @@ def pytest_sessionstart(session):
     password = os.getenv("SAP_PASSWORD")
     profile_configured = any(os.getenv(name) for name in (
         "SAP_PROFILE_DEPLOY_TEST_CONFIG", "SAP_PROFILE_TEST_CONFIG",
-        "SAP_MCP_SETUP_TEST_CONFIG", "SAP_SNC_TEST_CONFIG", "SAP_MESSAGE_SERVER_TEST_CONFIG"))
+        "SAP_MCP_SETUP_TEST_CONFIG", "SAP_SNC_TEST_CONFIG", "SAP_MESSAGE_SERVER_TEST_CONFIG", "SAP_PROXY_TEST_CONFIG"))
     if not password and not profile_configured:
         return  # No explicitly configured live connection.
 

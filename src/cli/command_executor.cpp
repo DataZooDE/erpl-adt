@@ -201,6 +201,10 @@ bool CanWriteLegacyCredentials() {
     std::ifstream file(kCredsFile);
     if (!file) return false;
     const auto document = nlohmann::json::parse(file, nullptr, false);
+    if (document.is_object()) {
+        for (const auto* field : {"proxy_mode", "proxy_url", "proxy_bypass", "proxy_pac_url", "proxy_user", "proxy_password_env"})
+            if (document.contains(field)) return false;
+    }
     return document.is_object() && !document.contains("schema_version") &&
            !document.contains("profile_reference");
 }
@@ -210,7 +214,7 @@ Result<void, std::string> SaveCredentials(const SavedCredentials& creds) {
     const auto lock = AcquireFileWriteLock(kCredsFile);
     if (lock.IsErr()) return Saved::Err(lock.Error());
     if (!CanWriteLegacyCredentials()) return Saved::Err(
-        ".adt.creds became a migrated reference or cannot be read; login did not overwrite it. "
+        ".adt.creds contains a migrated reference, proxy settings, or cannot be read; login did not overwrite it. "
         "Use profile commands or logout to remove the local reference first.");
     nlohmann::json j;
     j["host"] = creds.host;
@@ -7716,6 +7720,12 @@ void PrintTopLevelHelp(const CommandRouter& router, std::ostream& out, bool colo
         {"--snc-library <file>",    "SNC mechanism library (SNC)"},
         {"--snc-partner <name>",    "Expected SAP SNC identity (SNC)"},
         {"--snc-name <name>",       "Own SNC identity (default: mechanism credential)"},
+        {"--proxy-mode <mode>",     "HTTP routing: direct, explicit, system or pac"},
+        {"--proxy-url <url>",       "Explicit HTTP proxy URL (HTTPS CONNECT only)"},
+        {"--proxy-bypass <hosts>",  "Comma-separated exact hosts or domain suffixes"},
+        {"--proxy-pac-url <url>",   "PAC URL for Windows native certificate transport"},
+        {"--proxy-user <name>",     "Proxy username (paired with password environment reference)"},
+        {"--proxy-password-env <name>", "Environment variable containing proxy password"},
         {"--snc-qop <level>",       "SNC protection: 1, 2, 3, 9 (default: 9)"},
         {"--https",                 "Use HTTPS"},
         {"--insecure",              "Skip TLS verification (with --https)"},
@@ -10135,7 +10145,7 @@ void RegisterAllCommands(CommandRouter& router) {
 
 int HandleLogin(int argc, const char* const* argv) {
     if (!CanWriteLegacyCredentials()) {
-        std::cerr << "Error: .adt.creds contains a migrated profile reference or cannot be read. "
+        std::cerr << "Error: .adt.creds contains a migrated profile reference, proxy settings, or cannot be read. "
                      "Login will not replace it with plaintext credentials. Use profile commands "
                      "to manage the destination, or run logout to remove the local reference first.\n";
         return 1;
@@ -10171,6 +10181,17 @@ int HandleLogin(int argc, const char* const* argv) {
         return (it != flags.end()) ? it->second : def;
     };
 
+    for (const auto* field : {"mode", "url", "bypass", "pac-url", "user", "password-env"}) {
+        auto variable = std::string("PROXY_") + field;
+        std::transform(variable.begin(), variable.end(), variable.begin(), [](unsigned char c) {
+            return c == '-' ? '_' : static_cast<char>(std::toupper(c));
+        });
+        if (flags.count(std::string("proxy-") + field) || std::getenv(("SAP_" + variable).c_str()) ||
+            std::getenv(("ERPL_ADT_" + variable).c_str())) {
+            std::cerr << "Error: Legacy login cannot persist proxy settings; use connection YAML and profile import.\n";
+            return 1;
+        }
+    }
     // Check if any login-specific flags were provided.
     const bool has_login_flags = std::any_of(flags.begin(), flags.end(), [](const auto& entry) {
         return entry.first != "json" && entry.first != "verbose" &&

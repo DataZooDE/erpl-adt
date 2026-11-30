@@ -1,11 +1,15 @@
 #include "http_transport.hpp"
 #include "adt_utils.hpp"
+#include "windows_proxy_policy.hpp"
 
 #include <algorithm>
 #include <array>
 #include <climits>
 #include <cctype>
 #include <limits>
+#include <cstdlib>
+#include <condition_variable>
+#include <mutex>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -79,6 +83,140 @@ int Milliseconds(std::chrono::seconds duration) {
     return static_cast<int>(seconds * 1000);
 }
 
+Error ProxyError(const std::string& message) {
+    auto error = TransportError(message, ErrorCategory::Connection);
+    error.operation = "Proxy";
+    error.transport_failure_phase = TransportFailurePhase::Setup;
+    error.hint = "Check proxy_mode/proxy_url and proxy authentication; no direct fallback was attempted.";
+    return error;
+}
+
+struct ProxyCompletion {
+    std::mutex mutex;
+    std::condition_variable ready;
+    bool finished = false;
+    DWORD error = ERROR_SUCCESS;
+};
+struct ProxyCallbackContext { std::shared_ptr<ProxyCompletion> completion; };
+// Context lives until WinHTTP's final HANDLE_CLOSING callback, including cancellation.
+void CALLBACK ProxyCallback(HINTERNET, DWORD_PTR context, DWORD status, LPVOID information, DWORD) {
+    auto* state = reinterpret_cast<ProxyCallbackContext*>(context);
+    if (!state) return;
+    if (status == WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING) {
+        const std::unique_ptr<ProxyCallbackContext> owner(state);
+        return;
+    }
+    if (status != WINHTTP_CALLBACK_STATUS_GETPROXYFORURL_COMPLETE &&
+        status != WINHTTP_CALLBACK_STATUS_REQUEST_ERROR) return;
+    const auto completion = state->completion;
+    std::lock_guard<std::mutex> lock(completion->mutex);
+    completion->error = status == WINHTTP_CALLBACK_STATUS_REQUEST_ERROR
+        ? static_cast<const WINHTTP_ASYNC_RESULT*>(information)->dwError : ERROR_SUCCESS;
+    completion->finished = true;
+    completion->ready.notify_all();
+}
+
+Result<std::wstring, Error> ResolvePac(const std::wstring& url, const std::wstring& pac_url,
+                                     bool autodetect, std::chrono::seconds timeout) {
+    using Outcome = Result<std::wstring, Error>;
+    const InternetHandle session(WinHttpOpen(L"erpl-adt PAC", WINHTTP_ACCESS_TYPE_NO_PROXY,
+        WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC));
+    if (!session.Get()) return Outcome::Err(LastError("WinHttpOpen PAC"));
+    if (WinHttpSetStatusCallback(session.Get(), ProxyCallback,
+        WINHTTP_CALLBACK_FLAG_GETPROXYFORURL_COMPLETE | WINHTTP_CALLBACK_FLAG_REQUEST_ERROR |
+        WINHTTP_CALLBACK_FLAG_HANDLES, 0) == WINHTTP_INVALID_STATUS_CALLBACK) {
+        return Outcome::Err(LastError("WinHttpSetStatusCallback PAC"));
+    }
+    HINTERNET raw_resolver = nullptr;
+    const auto create_error = WinHttpCreateProxyResolver(session.Get(), &raw_resolver);
+    if (create_error != ERROR_SUCCESS) return Outcome::Err(ProxyError("Cannot create Windows PAC resolver"));
+    const InternetHandle resolver(raw_resolver);
+    const auto completion = std::make_shared<ProxyCompletion>();
+    auto callback_context = std::make_unique<ProxyCallbackContext>();
+    callback_context->completion = completion;
+    auto context = reinterpret_cast<DWORD_PTR>(callback_context.get());
+    if (!WinHttpSetOption(resolver.Get(), WINHTTP_OPTION_CONTEXT_VALUE,
+                          &context, sizeof(context))) {
+        return Outcome::Err(LastError("WinHttpSetOption PAC context"));
+    }
+    // The HANDLE_CLOSING callback now owns the context, not the stack frame.
+    static_cast<void>(callback_context.release());
+    WINHTTP_AUTOPROXY_OPTIONS automatic{};
+    automatic.dwFlags = pac_url.empty() ? WINHTTP_AUTOPROXY_AUTO_DETECT : WINHTTP_AUTOPROXY_CONFIG_URL;
+    automatic.dwAutoDetectFlags = autodetect ? WINHTTP_AUTO_DETECT_TYPE_DHCP | WINHTTP_AUTO_DETECT_TYPE_DNS_A : 0;
+    automatic.lpszAutoConfigUrl = pac_url.empty() ? nullptr : pac_url.c_str();
+    automatic.fAutoLogonIfChallenged = FALSE;
+    const auto start_error = WinHttpGetProxyForUrlEx(resolver.Get(), url.c_str(), &automatic, context);
+    if (start_error != ERROR_IO_PENDING) return Outcome::Err(ProxyError("Windows PAC resolution could not start"));
+    std::unique_lock<std::mutex> lock(completion->mutex);
+    if (!completion->ready.wait_for(lock, timeout, [&] { return completion->finished; })) {
+        auto error = ProxyError("Windows PAC resolution timed out");
+        error.category = ErrorCategory::Timeout;
+        return Outcome::Err(std::move(error));
+    }
+    if (completion->error != ERROR_SUCCESS) {
+        return Outcome::Err(ProxyError("Windows PAC resolution failed (Windows error " +
+            std::to_string(completion->error) + ")"));
+    }
+    WINHTTP_PROXY_RESULT result{};
+    const auto result_error = WinHttpGetProxyResult(resolver.Get(), &result);
+    if (result_error != ERROR_SUCCESS) return Outcome::Err(ProxyError("Cannot read Windows PAC result"));
+    struct ResultGuard {
+        WINHTTP_PROXY_RESULT& result;
+        ~ResultGuard() { WinHttpFreeProxyResult(&result); }
+    } guard{result};
+    if (result.cEntries == 0) return Outcome::Err(ProxyError("Windows PAC returned no route"));
+    // Select exactly the first route. Never retry another proxy or DIRECT on failure.
+    const auto& entry = result.pEntries[0];
+    if (!entry.fProxy) return Outcome::Ok(L"");
+    if (entry.ProxyScheme != INTERNET_SCHEME_HTTP || !entry.pwszProxy || entry.ProxyPort == 0) {
+        return Outcome::Err(ProxyError("Windows PAC must select an HTTP CONNECT proxy or DIRECT"));
+    }
+    auto proxy_host = Utf8(entry.pwszProxy);
+    if (proxy_host.find(':') != std::string::npos && proxy_host.front() != '[') proxy_host = "[" + proxy_host + "]";
+    const auto selected = SelectWindowsHttpsProxy(proxy_host + ":" + std::to_string(entry.ProxyPort));
+    if (selected.IsErr()) return Outcome::Err(ProxyError(selected.Error()));
+    return Outcome::Ok(Wide(selected.Value()));
+}
+
+Result<std::wstring, Error> SelectProxy(const HttpProxyOptions& proxy, const std::string& host,
+                                      uint16_t port, const std::string& path,
+                                      std::chrono::seconds timeout, std::wstring& system_bypass) {
+    using Outcome = Result<std::wstring, Error>;
+    if (proxy.mode == HttpProxyMode::Direct || ProxyBypasses(proxy, host)) return Outcome::Ok(L"");
+    if (proxy.mode == HttpProxyMode::Explicit) {
+        if (!proxy.endpoint) return Outcome::Err(ProxyError("Explicit proxy requires an endpoint"));
+        return Outcome::Ok(Wide(proxy.endpoint->Url().substr(7)));
+    }
+    auto authority = host;
+    if (authority.find(':') != std::string::npos && authority.front() != '[') authority = "[" + authority + "]";
+    const auto url = Wide("https://" + authority + ":" + std::to_string(port) + path);
+    if (proxy.mode == HttpProxyMode::Pac) {
+        return ResolvePac(url, Wide(proxy.pac_url.value_or("")), false, timeout);
+    }
+    WINHTTP_CURRENT_USER_IE_PROXY_CONFIG current{};
+    if (!WinHttpGetIEProxyConfigForCurrentUser(&current)) {
+        return Outcome::Err(ProxyError("Cannot read current-user Windows proxy settings"));
+    }
+    struct ConfigGuard {
+        WINHTTP_CURRENT_USER_IE_PROXY_CONFIG& current;
+        ~ConfigGuard() {
+            GlobalFree(current.lpszAutoConfigUrl);
+            GlobalFree(current.lpszProxy);
+            GlobalFree(current.lpszProxyBypass);
+        }
+    } guard{current};
+    if ((current.lpszAutoConfigUrl && *current.lpszAutoConfigUrl) || current.fAutoDetect) {
+        return ResolvePac(url, (current.lpszAutoConfigUrl && *current.lpszAutoConfigUrl) ? current.lpszAutoConfigUrl : L"",
+                          current.fAutoDetect != FALSE, timeout);
+    }
+    if (!current.lpszProxy || !*current.lpszProxy) return Outcome::Ok(L"");
+    if (current.lpszProxyBypass) system_bypass = current.lpszProxyBypass;
+    const auto selected = SelectWindowsHttpsProxy(Utf8(current.lpszProxy));
+    if (selected.IsErr()) return Outcome::Err(ProxyError(selected.Error()));
+    return Outcome::Ok(Wide(selected.Value()));
+}
+
 class WindowsCertificateTransport final : public IHttpTransport {
 public:
     WindowsCertificateTransport(const std::wstring& host, uint16_t port,
@@ -86,7 +224,7 @@ public:
         : session_(WinHttpOpen(L"erpl-adt", WINHTTP_ACCESS_TYPE_NO_PROXY,
                                WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0)),
           connection_(session_.Get() ? WinHttpConnect(session_.Get(), host.c_str(), port, 0) : nullptr),
-          certificate_(std::move(certificate)), options_(options) {}
+          certificate_(std::move(certificate)), options_(options), host_(Utf8(host)), port_(port) {}
 
     bool IsValid() const { return session_.Get() && connection_.Get(); }
 
@@ -118,6 +256,32 @@ public:
             !WinHttpSetOption(handle.Get(), WINHTTP_OPTION_CLIENT_CERT_CONTEXT,
                 const_cast<CERT_CONTEXT*>(certificate_.get()), sizeof(CERT_CONTEXT))) {
             return Outcome::Err(LastError("WinHttpSetOption"));
+        }
+        std::wstring system_bypass;
+        auto selected_proxy = SelectProxy(options_.proxy, host_, port_, request.path, options_.connect_timeout, system_bypass);
+        if (!selected_proxy) return Outcome::Err(selected_proxy.Error());
+        auto proxy_name = selected_proxy.Value();
+        WINHTTP_PROXY_INFO proxy_info{};
+        proxy_info.dwAccessType = proxy_name.empty() ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_NAMED_PROXY;
+        proxy_info.lpszProxy = proxy_name.empty() ? WINHTTP_NO_PROXY_NAME : proxy_name.data();
+        proxy_info.lpszProxyBypass = system_bypass.empty() ? WINHTTP_NO_PROXY_BYPASS : system_bypass.data();
+        if (!WinHttpSetOption(handle.Get(), WINHTTP_OPTION_PROXY, &proxy_info, sizeof(proxy_info))) {
+            return Outcome::Err(LastError("WinHttpSetOption proxy"));
+        }
+        DWORD autologon = WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH;
+        if (!WinHttpSetOption(handle.Get(), WINHTTP_OPTION_AUTOLOGON_POLICY, &autologon, sizeof(autologon))) {
+            return Outcome::Err(LastError("WinHttpSetOption autologon"));
+        }
+        if (!proxy_name.empty() && options_.proxy.username && options_.proxy.password_env) {
+            const auto* secret = std::getenv(options_.proxy.password_env->c_str());
+            if (!secret || !*secret) return Outcome::Err(ProxyError("Proxy password environment variable is missing or empty"));
+            const auto username = Wide(*options_.proxy.username);
+            const auto password = Wide(secret);
+            if (username.empty() || password.empty()) return Outcome::Err(ProxyError("Proxy credentials must contain valid UTF-8"));
+            if (!WinHttpSetCredentials(handle.Get(), WINHTTP_AUTH_TARGET_PROXY, WINHTTP_AUTH_SCHEME_BASIC,
+                                       username.c_str(), password.c_str(), nullptr)) {
+                return Outcome::Err(LastError("WinHttpSetCredentials proxy"));
+            }
         }
         if (options_.disable_tls_verify) {
             DWORD insecure = SECURITY_FLAG_IGNORE_UNKNOWN_CA | SECURITY_FLAG_IGNORE_CERT_DATE_INVALID |
@@ -156,6 +320,12 @@ public:
         if (!WinHttpQueryHeaders(handle.Get(), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                                 WINHTTP_HEADER_NAME_BY_INDEX, &status, &length, WINHTTP_NO_HEADER_INDEX)) {
             return Outcome::Err(LastError("WinHttpQueryHeaders"));
+        }
+        if (status == 407) {
+            auto error = ProxyError("HTTP proxy authentication required (407); SAP authentication was not reached");
+            error.http_status = 407;
+            error.hint = "Configure proxy username and password_env for Basic authentication; integrated proxy authentication is unsupported.";
+            return Outcome::Err(std::move(error));
         }
         response.status = static_cast<int>(status);
         length = 0;
@@ -199,6 +369,8 @@ private:
     InternetHandle connection_;
     Certificate certificate_;
     AdtSessionOptions options_;
+    std::string host_;
+    uint16_t port_;
 };
 #endif
 } // namespace
@@ -207,6 +379,8 @@ Result<std::unique_ptr<IHttpTransport>, Error> CreateWindowsCertificateTransport
     const std::string& host, uint16_t port, const AdtSessionOptions& options) {
     using Outcome = Result<std::unique_ptr<IHttpTransport>, Error>;
 #ifdef _WIN32
+    const auto proxy_valid = ValidateHttpProxyOptions(options.proxy);
+    if (proxy_valid.IsErr()) return Outcome::Err(ProxyError(proxy_valid.Error()));
     std::array<unsigned char, 20> hash{};
     const auto& thumbprint = options.windows_certificate_thumbprint;
     if (!thumbprint || thumbprint->size() != hash.size() * 2) {

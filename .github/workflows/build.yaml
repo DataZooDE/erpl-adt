@@ -146,6 +146,17 @@ jobs:
           ERPL_ADT_BINARY: ${{ github.workspace }}/build/erpl-adt${{ runner.os == 'Windows' && '.exe' || '' }}
         run: uv run --project test/integration_py pytest -q test/integration_py/test_54_sso_protocol.py test/integration_py/test_54_sso_lifecycle.py test/integration_py/test_54_profile_usage.py test/integration_py/test_54_tracing_usage.py
 
+      - name: HTTPS proxy process acceptance
+        shell: bash
+        env:
+          ERPL_ADT_BINARY: ${{ github.workspace }}/build/erpl-adt${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: uv run --project test/integration_py pytest -q test/integration_py/test_64_proxy_config.py test/integration_py/test_65_proxy_protocol.py
+
+      - name: Native Windows proxy and PAC acceptance
+        if: runner.os == 'Windows'
+        shell: bash
+        run: uv run --no-project --with cryptography python scripts/ci/windows_proxy_acceptance.py --binary build/erpl-adt.exe
+
       - name: Doctor process acceptance
         shell: bash
         env:

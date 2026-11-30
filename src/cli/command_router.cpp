@@ -141,6 +141,7 @@ const std::vector<std::string>& CommandRouter::GlobalFlagNames() {
     static const std::vector<std::string> names = {
         "host", "port", "user", "password", "password-env", "client", "language",
         "config", "profile", "auth", "client-certificate", "client-key", "ca-certificate",
+        "proxy-mode", "proxy-url", "proxy-bypass", "proxy-pac-url", "proxy-user", "proxy-password-env",
         "client-certificate-thumbprint", "snc-library", "snc-partner", "snc-name", "sysnr", "snc-qop",
         "message-server-host", "message-server-service", "message-server-sid", "logon-group",
         "https", "insecure", "json", "timeout", "session-file", "color", "no-color",

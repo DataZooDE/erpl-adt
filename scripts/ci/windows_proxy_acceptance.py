@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""Real native WinHTTP/mTLS + CONNECT/PAC acceptance on an ephemeral Windows host.
+
+uv run --no-project --with cryptography python scripts/ci/windows_proxy_acceptance.py --binary build/erpl-adt.exe
+Temporarily imports an isolated CA/client certificate into CurrentUser Root/My and
+removes both in finally. Snapshots/restores current-user Windows proxy settings for system-mode tests. Use an ephemeral CI
+runner; obtain permission before running on a personal workstation.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+from contextlib import ExitStack
+from datetime import datetime, timedelta, timezone
+import http.server
+import ipaddress
+import json
+import os
+from pathlib import Path
+import select
+import socket
+import socketserver
+import ssl
+import subprocess
+import tempfile
+import threading
+import time
+import uuid
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.serialization import pkcs12
+from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+DISCOVERY = b'''<?xml version="1.0"?><app:service xmlns:app="http://www.w3.org/2007/app" xmlns:atom="http://www.w3.org/2005/Atom"><app:workspace><atom:title>Proxy acceptance</atom:title><app:collection href="/sap/bc/adt/oo/classes"><atom:title>Classes</atom:title></app:collection></app:workspace></app:service>'''
+
+
+def powershell(script: str, *args: str) -> str:
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode()
+    result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded, *args], text=True, capture_output=True, timeout=30)
+    if result.returncode:
+        raise RuntimeError("Certificate setup/cleanup failed: " + result.stderr)
+    return result.stdout.strip()
+
+
+def quote(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def certificate(subject, issuer, public_key, signer, *, ca=False, client=False):
+    now = datetime.now(timezone.utc)
+    builder = (x509.CertificateBuilder().subject_name(subject).issuer_name(issuer)
+               .public_key(public_key).serial_number(x509.random_serial_number())
+               .not_valid_before(now - timedelta(minutes=5)).not_valid_after(now + timedelta(hours=2))
+               .add_extension(x509.BasicConstraints(ca=ca, path_length=0 if ca else None), critical=True))
+    if not ca:
+        builder = builder.add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH if client else ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+        if not client:
+            builder = builder.add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), critical=False)
+    return builder.sign(signer, hashes.SHA256())
+
+
+class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+
+
+def serve(stack, server):
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    stack.callback(server.server_close)
+    stack.callback(server.shutdown)
+    return server.server_address[1]
+
+
+def internet_settings(values=None):
+    """Query/set current-user LAN configuration using the supported WinINet API."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Value(ctypes.Union):
+        _fields_ = [("number", wintypes.DWORD), ("text", ctypes.c_void_p), ("time", wintypes.FILETIME)]
+    class Option(ctypes.Structure):
+        _fields_ = [("kind", wintypes.DWORD), ("value", Value)]
+    class Options(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("connection", wintypes.LPWSTR), ("count", wintypes.DWORD), ("error", wintypes.DWORD), ("options", ctypes.POINTER(Option))]
+    api = ctypes.WinDLL("wininet", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.GlobalFree.argtypes = [ctypes.c_void_p]
+    kernel.GlobalFree.restype = ctypes.c_void_p
+    api.InternetQueryOptionW.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD)]
+    api.InternetSetOptionW.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+    options = (Option * 4)()
+    buffers = []
+    for index in range(4):
+        options[index].kind = index + 1
+        if values is not None:
+            if index == 0:
+                options[index].value.number = values[1]
+            elif values.get(index + 1):
+                buffer = ctypes.create_unicode_buffer(values[index + 1])
+                buffers.append(buffer)
+                options[index].value.text = ctypes.cast(buffer, ctypes.c_void_p)
+    request = Options(ctypes.sizeof(Options), None, 4, 0, options)
+    size = wintypes.DWORD(ctypes.sizeof(request))
+    if values is None:
+        if not api.InternetQueryOptionW(None, 75, ctypes.byref(request), ctypes.byref(size)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        result = {1: options[0].value.number}
+        for index in range(1, 4):
+            pointer = options[index].value.text
+            result[index + 1] = ctypes.wstring_at(pointer) if pointer else ""
+            if pointer:
+                kernel.GlobalFree(pointer)
+        return result
+    if not api.InternetSetOptionW(None, 75, ctypes.byref(request), size):
+        raise ctypes.WinError(ctypes.get_last_error())
+    for notification in (39, 37):
+        if not api.InternetSetOptionW(None, notification, None, 0):
+            raise ctypes.WinError(ctypes.get_last_error())
+    return None
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--binary", required=True)
+    args = parser.parse_args()
+    if os.name != "nt":
+        raise SystemExit("Windows native transport acceptance requires Windows")
+    binary = str(Path(args.binary).resolve())
+    with tempfile.TemporaryDirectory(prefix="erpl-proxy-117-") as directory, ExitStack() as stack:
+        root = Path(directory)
+        suffix = uuid.uuid4().hex
+        ca_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "ERPL proxy test CA " + suffix)])
+        ca = certificate(ca_name, ca_name, ca_key.public_key(), ca_key, ca=True)
+        client_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        client_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "ERPL proxy client " + suffix)])
+        client = certificate(client_name, ca_name, client_key.public_key(), ca_key, client=True)
+        server_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        server_cert = certificate(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")]), ca_name, server_key.public_key(), ca_key)
+        (root / "ca.cer").write_bytes(ca.public_bytes(serialization.Encoding.DER))
+        (root / "ca.pem").write_bytes(ca.public_bytes(serialization.Encoding.PEM))
+        (root / "server.pem").write_bytes(server_cert.public_bytes(serialization.Encoding.PEM))
+        (root / "server.key").write_bytes(server_key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+        (root / "client.pfx").write_bytes(pkcs12.serialize_key_and_certificates(b"proxy-test", client_key, client, None, serialization.NoEncryption()))
+        ca_thumb = ca.fingerprint(hashes.SHA1()).hex().upper()
+        thumb = client.fingerprint(hashes.SHA1()).hex().upper()
+        # Register cleanup before setup, including partially successful imports.
+        stack.callback(powershell, f"$ErrorActionPreference='Stop'; $client='Cert:\\CurrentUser\\My\\{thumb}'; $ca='Cert:\\CurrentUser\\Root\\{ca_thumb}'; if(Test-Path $client) {{ Remove-Item $client -Force -DeleteKey }}; if(Test-Path $ca) {{ Remove-Item $ca -Force }}")
+        powershell(f"$ErrorActionPreference='Stop'; Import-Certificate -FilePath {quote(str(root/'ca.cer'))} -CertStoreLocation Cert:\\CurrentUser\\Root | Out-Null; Import-PfxCertificate -FilePath {quote(str(root/'client.pfx'))} -CertStoreLocation Cert:\\CurrentUser\\My | Out-Null")
+        origin_requests = []
+        connect_requests = []
+        pac_requests = []
+        state = {"pac": "", "auth": False, "fail": False}
+
+        class Origin(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_): pass
+            def do_GET(self):
+                assert self.connection.getpeercert(), "TLS client certificate missing"
+                assert not self.headers.get("Proxy-Authorization"), "proxy credentials leaked to origin"
+                origin_requests.append(self.path)
+                if self.path.startswith("/sap/bc/adt/core/http/systeminformation"):
+                    body = b'{"userName":"DEVELOPER","client":"001"}'
+                    content_type = "application/json"
+                elif "/source/main" in self.path:
+                    body = b"CLASS zcl_proxy_fixture DEFINITION PUBLIC. ENDCLASS."
+                    content_type = "text/plain"
+                else:
+                    body = DISCOVERY
+                    content_type = "application/atomsvc+xml"
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        tls_server = Server(("127.0.0.1", 0), Origin)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(str(root/"server.pem"), str(root/"server.key"))
+        context.load_verify_locations(str(root/"ca.pem"))
+        context.verify_mode = ssl.CERT_REQUIRED
+        tls_server.socket = context.wrap_socket(tls_server.socket, server_side=True)
+        origin_port = serve(stack, tls_server)
+
+        class Proxy(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_): pass
+            def do_CONNECT(self):
+                connect_requests.append(dict(self.headers))
+                assert self.path == f"localhost:{origin_port}", self.path
+                assert not self.headers.get("Authorization"), "origin credentials on CONNECT"
+                if state["fail"]:
+                    self.send_error(502)
+                    return
+                if state["auth"] and self.headers.get("Proxy-Authorization") != "Basic " + base64.b64encode(b"proxy-user:proxy-secret").decode():
+                    self.send_response(407)
+                    self.send_header("Proxy-Authenticate", 'Basic realm="proxy-test"')
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                with socket.create_connection(("127.0.0.1", origin_port), timeout=5) as upstream:
+                    self.send_response(200)
+                    self.end_headers()
+                    sockets = [self.connection, upstream]
+                    while True:
+                        readable, _, _ = select.select(sockets, [], [], 10)
+                        if not readable: return
+                        for source in readable:
+                            data = source.recv(65536)
+                            if not data: return
+                            (upstream if source is self.connection else self.connection).sendall(data)
+
+        proxy_port = serve(stack, Server(("127.0.0.1", 0), Proxy))
+
+        class Pac(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_): pass
+            def do_GET(self):
+                pac_requests.append(dict(self.headers))
+                assert not self.headers.get("Authorization"), "PAC received credentials"
+                if self.path.startswith("/auth"):
+                    self.send_response(401)
+                    self.send_header("WWW-Authenticate", "Negotiate")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                if self.path.startswith("/stall"):
+                    time.sleep(40)
+                    return
+                body = state["pac"].encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ns-proxy-autoconfig")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+        pac_port = serve(stack, Server(("127.0.0.1", 0), Pac))
+        environment = {k:v for k,v in os.environ.items() if not k.startswith(("SAP_", "ERPL_ADT_"))}
+        environment["USERPROFILE"] = str(root)
+        environment["HOME"] = str(root)
+        environment["PROXY_TEST_SECRET"] = "proxy-secret"
+        cases = []
+
+        def run(name, proxy, *, success=True, routed=True, contains=None, mcp=False):
+            config = {"host": "localhost", "port": origin_port, "client": "001", "auth": "x509", "https": True, "client_certificate_thumbprint": thumb, **proxy}
+            path = root / "config.yaml"
+            # JSON scalar syntax is also valid YAML; no dependency on a YAML package.
+            path.write_text("connection:\n" + "".join(f"  {k}: {json.dumps(v)}\n" for k,v in config.items()), encoding="utf-8")
+            before_proxy, before_origin = len(connect_requests), len(origin_requests)
+            if mcp:
+                messages = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "proxy-test", "version": "1"}}},
+                            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "adt_discover", "arguments": {}}},
+                            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "adt_read_source", "arguments": {"uri": "/sap/bc/adt/oo/classes/zcl_proxy_fixture/source/main"}}}]
+                result = subprocess.run([binary, "--config", str(path), "mcp"], input="".join(json.dumps(message) + "\n" for message in messages), cwd=root, env=environment, text=True, capture_output=True, timeout=35)
+                replies = {message.get("id"): message for line in result.stdout.splitlines() if line.strip() for message in [json.loads(line)]}
+                for request_id in (2, 3):
+                    assert request_id in replies, name + ": MCP reply missing"
+                    assert "error" not in replies[request_id] and not replies[request_id].get("result", {}).get("isError"), name + ": MCP error " + str(replies[request_id])
+                assert "zcl_proxy_fixture" in json.dumps(replies[3]), "MCP did not read source"
+            else:
+                result = subprocess.run([binary, "--config", str(path), "--json=true", "discover", "services"], cwd=root, env=environment, text=True, capture_output=True, timeout=35)
+            output = result.stdout + result.stderr
+            assert "proxy-secret" not in output, name + ": secret in diagnostic"
+            assert (result.returncode == 0) == success, name + ": " + output
+            if contains: assert contains.lower() in output.lower(), name + ": " + output
+            if success:
+                assert len(origin_requests) > before_origin, name + ": origin not reached"
+                assert (len(connect_requests) > before_proxy) == routed, name + ": incorrect route"
+            else:
+                assert len(origin_requests) == before_origin, name + ": failed route fell back to direct"
+            cases.append(name)
+            print("PASS", name, flush=True)
+
+        explicit = {"proxy_mode": "explicit", "proxy_url": f"http://127.0.0.1:{proxy_port}"}
+        run("native mTLS direct baseline", {"proxy_mode": "direct"}, routed=False)
+        run("native mTLS explicit CONNECT", explicit)
+        run("explicit bypass", {**explicit, "proxy_bypass": "localhost"}, routed=False)
+        state["auth"] = True
+        run("proxy 407 diagnostic", explicit, success=False, contains="407")
+        run("proxy credentials isolated", {**explicit, "proxy_user": "proxy-user", "proxy_password_env": "PROXY_TEST_SECRET"})
+        state["auth"] = False
+        state["pac"] = f'function FindProxyForURL(url, host) {{ return "PROXY 127.0.0.1:{proxy_port}; DIRECT"; }}'
+        pac = {"proxy_mode": "pac", "proxy_pac_url": f"http://127.0.0.1:{pac_port}/proxy.pac?run={suffix}"}
+        run("PAC native mTLS CONNECT", pac)
+        run("PAC MCP discovery and source", pac, mcp=True)
+        previous_settings = internet_settings()
+        stack.callback(internet_settings, previous_settings)
+        internet_settings({1: 3, 2: f"127.0.0.1:{proxy_port}", 3: "", 4: ""})
+        run("system static proxy", {"proxy_mode": "system"})
+        internet_settings({1: 3, 2: f"127.0.0.1:{proxy_port}", 3: "localhost", 4: ""})
+        run("system proxy bypass", {"proxy_mode": "system"}, routed=False)
+        internet_settings({1: 5, 2: "", 3: "", 4: pac["proxy_pac_url"]})
+        run("system PAC proxy", {"proxy_mode": "system"})
+        internet_settings(previous_settings)
+        state["fail"] = True
+        run("PAC does not fall back DIRECT", pac, success=False)
+        state["fail"] = False
+        state["pac"] = 'function FindProxyForURL(url, host) { return "DIRECT"; }'
+        run("PAC explicit DIRECT", {**pac, "proxy_pac_url": pac["proxy_pac_url"] + "-direct"}, routed=False)
+        state["pac"] = "invalid javascript {"
+        run("PAC syntax error fails closed", {**pac, "proxy_pac_url": pac["proxy_pac_url"] + "-bad"}, success=False, contains="PAC")
+        run("PAC authentication refused", {**pac, "proxy_pac_url": f"http://127.0.0.1:{pac_port}/auth"}, success=False, contains="PAC")
+        started = time.monotonic()
+        run("PAC fetch timeout bounded", {**pac, "proxy_pac_url": f"http://127.0.0.1:{pac_port}/stall"}, success=False, contains="timed out")
+        assert time.monotonic() - started < 35, "PAC timeout exceeded configured connect timeout"
+        # Removing only this temporary CA proves that proxy/PAC does not bypass TLS trust.
+        powershell(f"Remove-Item 'Cert:\\CurrentUser\\Root\\{ca_thumb}' -Force")
+        run("proxied TLS rejects untrusted CA", explicit, success=False)
+        assert pac_requests, "PAC was never fetched"
+        print(json.dumps({"passed": True, "cases": cases, "origin_requests": len(origin_requests), "connect_requests": len(connect_requests), "pac_requests": len(pac_requests)}))
+
+
+if __name__ == "__main__":
+    main()

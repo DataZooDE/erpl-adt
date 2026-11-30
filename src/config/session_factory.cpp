@@ -1,3 +1,4 @@
+#include <erpl_adt/config/proxy_config.hpp>
 #include <erpl_adt/config/profile_credential.hpp>
 #include <erpl_adt/config/profile_credential_store.hpp>
 #include <erpl_adt/config/session_factory.hpp>
@@ -298,6 +299,40 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
         return fallback;
     };
     auto& connection = result.connection;
+    // A proxy override is an atomic route: no lower-precedence credentials or
+    // bypass rules follow a newly selected destination.
+    nlohmann::ordered_json proxy_fields = nlohmann::ordered_json::object();
+    const std::vector<std::pair<std::string, std::string>> proxy_keys = {
+        {"proxy-mode", "PROXY_MODE"}, {"proxy-url", "PROXY_URL"},
+        {"proxy-bypass", "PROXY_BYPASS"}, {"proxy-pac-url", "PROXY_PAC_URL"},
+        {"proxy-user", "PROXY_USER"}, {"proxy-password-env", "PROXY_PASSWORD_ENV"}};
+    int proxy_priority = 0;
+    for (const auto& entry : proxy_keys) {
+        if (flags.count(entry.first)) proxy_priority = 3;
+        else if (EnvironmentSettingName(entry.second)) proxy_priority = std::max(proxy_priority, 2);
+    }
+    for (const auto& entry : proxy_keys) {
+        auto name = entry.first;
+        std::replace(name.begin(), name.end(), '-', '_');
+        const auto found = flags.find(entry.first);
+        const auto environment = EnvironmentSettingName(entry.second);
+        result.sources[name] = "default";
+        if (proxy_priority == 3 && found != flags.end()) {
+            if (found->second.empty() || found->second == "true")
+                return Result<SessionConfiguration, Error>::Err(Invalid("Supply --" + entry.first + " with a value."));
+            proxy_fields[name] = found->second;
+            result.sources[name] = "flag:" + entry.first;
+        } else if (proxy_priority == 2 && environment) {
+            proxy_fields[name] = std::getenv(environment->c_str());
+            result.sources[name] = "environment:" + *environment;
+        } else if (proxy_priority == 0 && saved.contains(name)) {
+            proxy_fields[name] = saved[name];
+            result.sources[name] = saved_source;
+        }
+    }
+    auto parsed_proxy = ParseProxyConfiguration(proxy_fields);
+    if (parsed_proxy.IsErr()) return Result<SessionConfiguration, Error>::Err(Invalid(parsed_proxy.Error()));
+    connection.proxy = std::move(parsed_proxy).Value();
     const auto mode = ParseAuthenticationMode(resolve("auth", "AUTH", "auth", "basic"));
     if (mode.IsErr()) return Result<SessionConfiguration, Error>::Err(mode.Error());
     connection.auth = mode.Value();
@@ -516,6 +551,10 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
         const auto valid = ValidateAuthentication(connection, result.options.disable_tls_verify);
         if (valid.IsErr()) return Result<SessionConfiguration, Error>::Err(valid.Error());
     }
+    if (connection.proxy) {
+        const auto valid = ValidateAuthentication(connection, result.options.disable_tls_verify);
+        if (valid.IsErr()) return Result<SessionConfiguration, Error>::Err(valid.Error());
+    }
     return Result<SessionConfiguration, Error>::Ok(std::move(result));
 }
 
@@ -558,6 +597,7 @@ Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(const SessionConfig
         return Result<std::unique_ptr<IAdtSession>, Error>::Ok(std::move(session));
     }
     auto options = configuration.options;
+    options.proxy = connection.proxy.value_or(HttpProxyOptions{});
     options.language = connection.language;
     options.ca_certificate_path = connection.ca_certificate;
     if (mode == AuthenticationMode::X509) {
