@@ -1111,3 +1111,25 @@ SAP behavior and make stateless-only retry advice explicit. Both were corrected.
 The targeted existing session suite passed: 15 cases, 351 assertions. These
 changes only correct documentation; no new runtime behavior or native acceptance
 is claimed. Final CI and the outstanding native SAP gates still apply.
+
+### Native Windows launcher verified on the reviewed head
+
+Native job 142797222773 in run 46690766128 passed at
+`02829605c776c856c9cde9ea62fa0f414e967926`. Its actual Windows execution ran all
+three launcher tests in 10.458 seconds, including separate logon-session identity,
+argument/exit-code roundtrip and descendant cleanup after timeout. SSPI contract,
+provider availability and unusable-logon rejection checks also passed. Local log:
+`/tmp/negotiate-118-native-launcher-green.log`. This supersedes the earlier
+“native execution pending” launcher status, not the missing positive Kerberos/SAP
+acceptance. The local VM has not produced a launcher report.
+
+The VM staging plan still needs a controlled realm/KDC route, positive SSPI
+exchange, SAP orchestration and cleanup. Microsoft documents a restart after
+`ksetup /addkdc` and describes its KDC argument as a fully qualified hostname:
+<https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/ksetup-addkdc>.
+The earlier scratch plan's claim that an IP address is documented was too broad.
+Guest routing, hostname resolution and use of the realm mapping must be measured;
+no silent assumption of port syntax or reboot-free activation is acceptable.
+No guest realm/registry changes, reboot or new SAP SPNEGO setup have been performed
+for this Windows run. The old Linux-only setup helper cannot yet be treated as a
+Windows acceptance orchestrator.
