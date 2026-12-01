@@ -1,6 +1,7 @@
 This overlay preserves the krb5 1.22.1 port from the repository's pinned vcpkg
 baseline `11bbc873e00e9e58d4e9dffb30b7a5493a030e0b`, adding MIT's upstream macOS
-CCAPI fork-safety correction `e7a22fc32d`. The source archive remains SHA-512
+CCAPI fork-safety correction `e7a22fc32d` and the upstream Autoconf 2.72
+compatibility correction `b7290e0cab5` used by the current vcpkg port. The source archive remains SHA-512
 verified by the inherited port. The patch applies to that exact release source.
 
 macOS links MIT statically and accesses native KCM/XCACHE credentials through

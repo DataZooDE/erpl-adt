@@ -5,6 +5,7 @@ vcpkg_from_github(
     SHA512 4abfc37679483727fdad827afcf53729e6316febdf985a70133ee1dabaf8516e7fa771c1cfbc8fd557fed868c50f16b26bb59939ec091c2dd7019d0b2234ef1f
     HEAD_REF master
     PATCHES
+        autoconf-2.72.patch # MIT b7290e0cab5: expose AC_INIT to modern autoreconf
         macos-fork-safety.patch # MIT e7a22fc32d: avoid unsafe CCAPI use after fork
         static-deps.diff
         define-des-zeroblock.diff
