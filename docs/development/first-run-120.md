@@ -1,7 +1,8 @@
 # First-run onboarding acceptance (#120)
 
-Status: Linux walkthrough and live smoke pass; Windows live acceptance and final
-review remain outstanding. This does not close #120 or the native SAP gates in
+Status: Linux Bash and PowerShell HTTP/HTTPS walkthroughs and live smoke pass;
+Windows live acceptance and final regression gates remain outstanding.
+This does not close #120 or the native SAP gates in
 #118. Work is isolated on `docs/first-run-120`, based on main `7b55614`.
 
 ## Red
@@ -57,7 +58,7 @@ localhost:50000; the public Basic example requires verified HTTPS.
 - Execute the marked PowerShell block on actual Windows against SAP, including
   its generated reports and changed-directory assertions. The test selects that
   block only on Windows; Linux success does not count for it.
-- Complete external Claude review and address confirmed findings.
+- External Claude review and two follow-ups completed; confirmed findings were addressed.
 - Run required final regressions before closure and link the implementation PR.
 - The MCP verifier uses a real subprocess. It does not prove that an independently
   launched Claude Desktop GUI inherited the same credentials or environment.
@@ -89,3 +90,53 @@ The test checks the operational command blocks, not interactive password entry o
 fresh package-index installation. TLS trust with the documented CA field and the
 PowerShell blocks still require their own live acceptance. A Claude follow-up
 review is running; issue #120 records these limits and remains open.
+
+## Verified HTTPS and executable PowerShell follow-up
+
+The guide's commands and YAML now pass against real A4H in Bash and PowerShell
+7.7.0 on Linux, with both HTTP and verified HTTPS. The HTTPS case opens a bounded
+local CONNECT tunnel to A4H, retains the certificate hostname and explicit CA,
+and never changes DNS, the host trust store or SAP configuration. A separate
+wrong-hostname run is rejected at the TLS stage and stops before discovery/MCP.
+The failure stage proves TLS rejection; the mismatch reason follows from the
+controlled setup, not from a dedicated hostname-only error code.
+
+PowerShell exposed a real error-reporting defect: doctor failed correctly but the
+helper threw before saving its JSON report. That missing-file assertion failed
+red; after moving report writing before the saved-exit-code throw, all four
+HTTP/HTTPS × Bash/PowerShell cases passed, including non-ASCII paths. The combined
+health and first-run run passed **18 tests in 10.62 seconds**. This uses actual
+PowerShell execution on Linux, not native Windows acceptance.
+
+Binary: `/tmp/erpl-adt-tls-hostname-130/build/erpl-adt`, SHA-256
+`c3f4db69029b6376d02c5b833054d10b7b35cb05c90ecd5c3d2899375ad7f41d`.
+Portable PowerShell came from Microsoft's `PowerShell/PowerShell` release
+`v7.7.0`; its archive matched `hashes.sha256`:
+`c89d9c682d2c403dfe726f3df948e359675235a5bd6fab535776de69729ca0cb`.
+It was extracted into a private tool cache, not installed system-wide.
+
+For HTTPS acceptance, supply these nonsecret environment settings in addition to
+`SAP_PASSWORD` and `ERPL_ADT_BINARY`:
+
+```bash
+export SAP_FIRST_RUN_TLS_HOST=a4h.wdf.sap.corp
+export SAP_FIRST_RUN_TLS_PORT=50001
+export SAP_FIRST_RUN_TLS_CA=/absolute/path/to/trusted-sap-ca.pem
+# Optional controlled routing when the certificate name is not locally resolvable:
+export SAP_FIRST_RUN_TLS_UPSTREAM_HOST=127.0.0.1
+export SAP_FIRST_RUN_TLS_UPSTREAM_PORT=50001
+uv run pytest -q test_68_first_run.py -m 'not bw' --tb=short
+```
+
+Run from `test/integration_py`. HOST is the certificate hostname, PORT the logical
+HTTPS service port, and CA a trusted PEM bundle. UPSTREAM_HOST/PORT only tell the
+local test tunnel where to connect; they do not replace TLS identity checks.
+If all TLS settings are absent, HTTPS is explicitly skipped. Partial settings
+fail instead of silently skipping. Missing shells are also explicit skips.
+Those skips do not satisfy acceptance. Add `pwsh` to PATH to exercise PowerShell 7;
+on Windows the test additionally selects `powershell.exe` for Windows PowerShell.
+
+Final incremental Claude review found no blockers. Optional follow-ups applied:
+label the CONNECT route accurately, document the TLS settings, reject partial
+configuration and check the negative tunnel's method/authority/credential scope.
+Native Windows execution, interactive setup and final closure gates remain open.

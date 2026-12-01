@@ -86,6 +86,8 @@ Skip the password prompt for X.509/SNC. Environment variables are inherited by
 child processes and are not an OS credential vault. For regular Basic use, see
 `profile enroll` in the [profile guide](profiles.md); it requires an available,
 unlocked native credential store and has no plaintext fallback.
+That is a separate named-profile launch method; see the caveat in
+[Connect your MCP client](#connect-your-mcp-client) before changing this walkthrough.
 
 `CL_ABAP_RANDOM` is a standard example. If unavailable or unauthorized on your
 system, set `ADT_OBJECT` to a known readable ADT object URI. Before continuing,
@@ -125,8 +127,9 @@ trap 'echo "First-run check failed; inspect the reports in this directory." >&2'
         [Console]::OutputEncoding = $utf8
         function Save-AdtReport([string]$File, [string[]]$Arguments) {
             $lines = & $ADT_BINARY @Arguments
-            if ($LASTEXITCODE -ne 0) { throw "First-run check failed: $File" }
-            [IO.File]::WriteAllText((Join-Path (Get-Location) $File), ($lines -join "`n"), $utf8)
+            $status = $LASTEXITCODE
+            [IO.File]::WriteAllText((Join-Path $PWD.ProviderPath $File), ($lines -join "`n"), $utf8)
+            if ($status -ne 0) { throw "First-run check failed; inspect $File" }
         }
         Save-AdtReport 'version.txt' @('--version')
         Save-AdtReport 'effective.json' @('--config', $ADT_PROFILE, 'profile', 'effective', '--json')
@@ -159,11 +162,16 @@ An already-running GUI application may not inherit a terminal's environment.
 Launch the client from the terminal with the intended environment, then ask it to
 discover services and read the same object. The verifier
 tests an MCP subprocess, not the GUI application's environment or permissions.
+The generated entry requires `ADT_PASSWORD` in the GUI process's own environment;
+opening a desktop shortcut or using macOS `open -a` is not proof of inheritance.
 
 Enrollment does not change the original YAML. A named credential-store profile
 uses `erpl-adt --profile DEV mcp` under the same OS user; the YAML-based
-`setup mcp --profile <file>` command does not select that named profile. See the
-[named-profile guide](profiles.md) before switching launch methods.
+`setup mcp --profile <file>` command does not select that named profile. Neither
+`setup mcp` nor `setup verify-mcp` currently generates or verifies a named-profile
+launch: global `--profile DEV` means a name, whereas setup's `--profile` means a
+YAML file. A manually configured named-profile entry needs separate client
+discovery/read verification. See the [named-profile guide](profiles.md).
 
 After password-based checks, remove the temporary environment value with
 `unset ADT_PASSWORD` in Bash or `Remove-Item Env:ADT_PASSWORD` in PowerShell once
@@ -181,6 +189,8 @@ may be unavailable. Follow the [doctor guide](doctor.md) and
 before attaching it to GitHub; never attach credential files, cookies or keytabs.
 
 The live integration test executes these shell blocks from a fresh home and two
-unrelated directories against SAP. A platform's instructions remain unverified
-until that platform's live run passes; parsing a PowerShell block on Linux is not
-Windows acceptance.
+unrelated directories against SAP. Bash and PowerShell 7 on Linux have passed
+against local A4H over verified HTTPS routed through a local CONNECT tunnel,
+including wrong-hostname rejection. Native
+Windows acceptance remains pending; executing PowerShell on Linux does not verify
+Windows executable loading, filesystem behavior or credential handling.
