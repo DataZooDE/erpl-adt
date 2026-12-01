@@ -795,3 +795,25 @@ restored, temporary keytab cleanup complete, profile SHA-256 matching the baseli
 The post-cleanup live smoke suite passed all 14 cases. The negative controlled-realm
 fixture with a usable client keytab also passes on Linux; its native Apple result
 is still pending.
+
+### Native interoperability and cache alias findings
+
+Run 46656174723 verifies the plain-path FILE cache fix on actual Intel and Apple
+Silicon. The preceding run 46655783264 reproduced that failure for the plain-path
+form while the FILE-prefixed form worked. Selection now queries the existing
+credential's full cache name for that alias; it does not change `KRB5CCNAME`,
+acquire credentials, or change the default cache. Usable-keytab refusal also
+passes on both architectures. Persistent default-cache switching remains open.
+
+The controlled MIT acceptor still rejects a correctly bound Apple token. External
+Claude source review traced this to Apple's private type-0 authenticator checksum
+extension: Apple encodes a 16-bit little-endian tag/length, while MIT interprets
+extensions as 32-bit big-endian tag/length and returns `KG_BAD_LENGTH`. In mutual
+mode that becomes a Kerberos generic error token. Apple's public context options
+do not suppress that extension while preserving bindings; SPNEGO carries the
+same checksum. Do not remove channel bindings or patch the acceptor to pass.
+
+A separate diagnostic job step exercises the native Apple acceptor against the
+same disposable MIT KDC. It does not replace the failing MIT interoperability
+step or establish SAP acceptance. SAP's handling of this native token format
+still requires measurement from macOS.
