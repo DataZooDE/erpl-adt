@@ -31,14 +31,17 @@ from cryptography.x509.oid import NameOID
 from negotiate_realm import KerberosRealm
 
 BINARY = None
+SOURCE_URI = '/sap/bc/adt/programs/programs/zfixture/source/main'
+SOURCE = "REPORT zfixture.\r\nWRITE 'Negotiate acceptance'.\r\n"
 ROOT = Path(__file__).resolve().parents[2]
 
 
 @contextmanager
 def https_peer(realm, wrong_binding=False, control=None):
     control = control if control is not None else {}
+    peer_id = secrets.token_hex(8)
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'ERPL118 HTTPS fixture')])
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'ERPL118 HTTPS fixture ' + peer_id)])
     now = datetime.now(timezone.utc)
     certificate = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
                    .public_key(key.public_key()).serial_number(x509.random_serial_number())
@@ -46,13 +49,14 @@ def https_peer(realm, wrong_binding=False, control=None):
                    .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
                    .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address('127.0.0.1'))]), critical=False)
                    .sign(key, hashes.SHA256()))
-    cert_path, key_path = realm.directory / 'https.pem', realm.directory / 'https.key'
+    cert_path = realm.directory / ('https-' + peer_id + '.pem')
+    key_path = realm.directory / ('https-' + peer_id + '.key')
     cert_path.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
     key_path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                            serialization.NoEncryption()))
     key_path.chmod(0o600)
     binding = bytes(32) if wrong_binding else certificate.fingerprint(hashes.SHA256())
-    evidence = {'identities': [], 'errors': [], 'paths': [], 'tokens': [], 'basic': False, 'issued': [], 'logged_off': [], 'expired': []}
+    evidence = {'identities': [], 'errors': [], 'paths': [], 'tokens': [], 'basic': False, 'issued': [], 'logged_off': [], 'expired': [], 'connections': 0, 'redirects': [], 'keytab_rejections': 0}
     sessions = {}
     session_lock = threading.Lock()
 
@@ -82,6 +86,10 @@ def https_peer(realm, wrong_binding=False, control=None):
         def do_GET(self):
             evidence['paths'].append(self.path)
             authorization = self.headers.get('Authorization')
+            if self.path == control.get('redirect_path'):
+                evidence['redirects'].append(self.path)
+                self.reply(302, headers={'Location': control['redirect_location']})
+                return
             headers = {}
             session_id = None
             if authorization:
@@ -114,7 +122,9 @@ def https_peer(realm, wrong_binding=False, control=None):
                         evidence['issued'].append(session_id)
                     headers['Set-Cookie'] = 'SAP_SESSIONID_TST_001=' + session_id + '; Secure; HttpOnly; Path=/'
                     self.proof_header = headers.get('WWW-Authenticate')
-                except Exception:
+                except Exception as error:
+                    if 'not found in keytab' in str(error):
+                        evidence['keytab_rejections'] += 1
                     evidence['errors'].append('Kerberos acceptor rejected exchange')
                     self.reply(403)
                     return
@@ -135,6 +145,12 @@ def https_peer(realm, wrong_binding=False, control=None):
                 with session_lock:
                     mapped_user = sessions[session_id]
                 body = json.dumps({'userName': mapped_user, 'client': '001'}).encode()
+            elif self.path.split('?', 1)[0] == SOURCE_URI:
+                if 'text/plain' not in self.headers.get('Accept', ''):
+                    self.reply(415)
+                    return
+                headers['Content-Type'] = 'text/plain; charset=utf-8'
+                body = SOURCE.encode()
             elif self.path.startswith('/sap/bc/adt/discovery'):
                 headers['Content-Type'] = 'application/atomsvc+xml'
                 body = discovery
@@ -152,11 +168,25 @@ def https_peer(realm, wrong_binding=False, control=None):
                 return
             self.reply(200, body, headers)
 
-    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-    server.daemon_threads = True
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(cert_path, key_path)
-    server.socket = tls.wrap_socket(server.socket, server_side=True)
+
+    class HttpsServer(ThreadingHTTPServer):
+        daemon_threads = True
+
+        def get_request(self):
+            connection, address = self.socket.accept()
+            evidence['connections'] += 1
+            try:
+                connection.settimeout(5)
+                secured = tls.wrap_socket(connection, server_side=True)
+                secured.settimeout(None)
+                return secured, address
+            except BaseException:
+                connection.close()
+                raise
+
+    server = HttpsServer(('127.0.0.1', 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -282,6 +312,10 @@ class NegotiateHttpTests(unittest.TestCase):
                                      capture_output=True, text=True, timeout=20)
                 self.assertEqual(cli.returncode, 0, 'Actual CLI discovery did not authenticate successfully')
                 self.assertTrue(json.loads(cli.stdout))
+                source = subprocess.run([*args, '--json', 'source', 'read', SOURCE_URI], env=environment,
+                    cwd=realm.directory, capture_output=True, text=True, timeout=20)
+                self.assertEqual(source.returncode, 0, 'Actual CLI source read failed')
+                self.assertEqual(json.loads(source.stdout)['source'], SOURCE)
                 requests = [
                     {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {
                         'protocolVersion': '2025-06-18', 'capabilities': {},
@@ -291,16 +325,20 @@ class NegotiateHttpTests(unittest.TestCase):
                      'params': {'name': 'adt_discover', 'arguments': {}}},
                     {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call',
                      'params': {'name': 'adt_discover', 'arguments': {}}},
+                    {'jsonrpc': '2.0', 'id': 4, 'method': 'tools/call',
+                     'params': {'name': 'adt_read_source', 'arguments': {'uri': SOURCE_URI}}},
                 ]
                 mcp = subprocess.run([*args, 'mcp'], env=environment, cwd=realm.directory,
                     input=''.join(json.dumps(request) + '\n' for request in requests),
                     capture_output=True, text=True, timeout=20)
                 self.assertEqual(mcp.returncode, 0, 'MCP process failed')
                 responses = [json.loads(line) for line in mcp.stdout.splitlines() if line.strip()]
-                for request_id in (2, 3):
+                for request_id in (2, 3, 4):
                     discovered = next(response for response in responses if response.get('id') == request_id)
                     self.assertIn('result', discovered)
                     self.assertFalse(discovered['result'].get('isError', False))
+                read = next(response for response in responses if response.get('id') == 4)
+                self.assertEqual(read['result']['structuredContent']['source'], SOURCE)
                 doctor = subprocess.run([*(arg for arg in args if arg != '-vv'), 'doctor', '--json'], env=environment, cwd=realm.directory,
                     capture_output=True, text=True, timeout=20)
                 report = json.loads(doctor.stdout)
@@ -308,17 +346,17 @@ class NegotiateHttpTests(unittest.TestCase):
                     c for c in report['checks'] if c['status'] == 'failed']))
                 self.assertTrue(report['ok'])
                 self.assertEqual(next(c for c in report['checks'] if c['stage'] == 'authentication_mode')['detail'], 'negotiate')
-                self.assertEqual(evidence['identities'], [realm.client_principal] * 3)
+                self.assertEqual(evidence['identities'], [realm.client_principal] * 4)
                 self.assertEqual(evidence['errors'], [])
                 self.assertFalse(evidence['basic'])
-                self.assertEqual(len(evidence['logged_off']), 3)
+                self.assertEqual(len(evidence['logged_off']), 4)
                 self.assertTrue(set(evidence['issued']) == set(evidence['logged_off']), 'Not every issued session was logged off')
                 self.assertTrue('Negotiate authentication probe' in cli.stderr, 'CLI probe trace missing')
                 self.assertTrue('Negotiate authentication probe' in mcp.stderr, 'MCP probe trace missing')
                 self.assertTrue('<redacted>' in cli.stderr, 'CLI verbose logging was not exercised')
                 self.assertTrue('<redacted>' in mcp.stderr, 'MCP verbose logging was not exercised')
                 for token in evidence['tokens']:
-                    self.assertFalse(token in cli.stdout + cli.stderr + mcp.stdout + mcp.stderr + doctor.stdout + doctor.stderr,
+                    self.assertFalse(token in cli.stdout + cli.stderr + source.stdout + source.stderr + mcp.stdout + mcp.stderr + doctor.stdout + doctor.stderr,
                                      'Authentication token appeared in process output')
 
 
@@ -352,6 +390,70 @@ class NegotiateHttpTests(unittest.TestCase):
                 self.assertEqual(evidence['identities'], [])
                 self.assertEqual(evidence['tokens'], [])
                 self.assertFalse(evidence['basic'])
+
+    def test_registered_wrong_service_principal_is_rejected_by_real_acceptor(self):
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            wrong_spn = 'HTTP/other.erpl118.test@' + realm.name
+            realm._run('kadmin.local', '-r', realm.name, '-q', 'addprinc -randkey ' + wrong_spn)
+            with https_peer(realm) as (port, certificate, evidence):
+                args, environment = client_settings(realm, port, certificate)
+                result = subprocess.run([*args, '--kerberos-principal', wrong_spn,
+                    '--json', 'discover', 'services'], env=environment,
+                    cwd=realm.directory, capture_output=True, text=True, timeout=20)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(evidence['tokens'], 'KDC did not issue a ticket for the registered wrong SPN')
+                tickets = realm._run('klist').stdout
+                self.assertIn(wrong_spn, tickets)
+                self.assertNotIn(realm.service_principal, tickets)
+                self.assertEqual(evidence['keytab_rejections'], 1, 'Acceptor failure was not a missing keytab entry')
+                self.assertEqual(evidence['identities'], [])
+                self.assertEqual(evidence['errors'], ['Kerberos acceptor rejected exchange'])
+                self.assertNotIn('/sap/bc/adt/discovery', evidence['paths'])
+                self.assertFalse(evidence['basic'])
+                for token in evidence['tokens']:
+                    self.assertFalse(token in result.stdout + result.stderr, 'Token appeared in process output')
+
+    def test_cli_and_mcp_do_not_follow_https_redirects_to_trusted_other_origin(self):
+        for path in ('/sap/bc/adt/core/http/systeminformation', '/sap/bc/adt/discovery'):
+            with self.subTest(path=path), KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+                control = {}
+                with https_peer(realm) as (target_port, target_cert, target), \
+                        https_peer(realm, control=control) as (port, certificate, evidence):
+                    bundle = realm.directory / 'both-peers.pem'
+                    bundle.write_bytes(target_cert.read_bytes() + certificate.read_bytes())
+                    target_args, environment = client_settings(realm, target_port, bundle)
+                    positive = subprocess.run([*target_args, '--json', 'discover', 'services'],
+                        env=environment, cwd=realm.directory, capture_output=True, text=True, timeout=20)
+                    self.assertEqual(positive.returncode, 0, 'Redirect target positive control failed')
+                    self.assertEqual(target['identities'], [realm.client_principal])
+                    target_requests = list(target['paths'])
+                    target_connections = target['connections']
+                    self.assertCountEqual(target['issued'], target['logged_off'])
+                    control.update(redirect_path=path,
+                        redirect_location='https://127.0.0.1:' + str(target_port) + path)
+                    args, environment = client_settings(realm, port, bundle)
+                    result = subprocess.run([*args, '--json', 'discover', 'services'],
+                        env=environment, cwd=realm.directory, capture_output=True, text=True, timeout=20)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(target['paths'], target_requests, 'CLI followed a cross-origin redirect')
+                    with McpProcess(args, environment, realm.directory) as client:
+                        self.assertFalse(tool_succeeded(client.discover(2)))
+                    self.assertEqual(client.process.returncode, 0)
+                    self.assertEqual(target['paths'], target_requests, 'MCP followed a cross-origin redirect')
+                    self.assertEqual(target['connections'], target_connections, 'Redirect caused a target connection')
+                    self.assertEqual(evidence['redirects'], [path, path], 'Peer did not issue both redirects')
+                    self.assertEqual(evidence['paths'].count(path), 2)
+                    self.assertEqual(evidence['errors'], [])
+                    if path.endswith('/discovery'):
+                        self.assertEqual(evidence['identities'], [realm.client_principal] * 2)
+                    else:
+                        self.assertEqual(evidence['tokens'], [])
+                        self.assertEqual(evidence['identities'], [])
+                    self.assertFalse(evidence['basic'])
+                    self.assertCountEqual(evidence['issued'], evidence['logged_off'])
+                    for token in evidence['tokens'] + evidence['issued'] + target['tokens'] + target['issued']:
+                        self.assertFalse(token in positive.stdout + positive.stderr + result.stdout + result.stderr + ''.join(client.output + client.diagnostics),
+                                         'Authentication secret appeared in process output')
 
     def test_real_acceptor_rejects_wrong_channel_binding(self):
         with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):

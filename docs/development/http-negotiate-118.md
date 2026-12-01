@@ -465,3 +465,36 @@ blockers. Its last test-harness finding was reproduced: failed destructor cleanu
 adds a warning after the JSON error. Parsing the JSON error separately fixes the
 assertion while preserving the expected cleanup retry. Full issue/release DoD
 remains outstanding as listed above.
+
+### Redirects, service-principal mismatch and source reads
+
+Controlled HTTPS acceptance now covers a registered SPN whose ticket cannot be
+decrypted by the server keytab. The test verifies the requested service ticket in
+the private cache, the absence of a ticket for the configured good principal, the
+acceptor's missing-keytab failure, and no application dispatch or token disclosure.
+Both CLI and MCP refuse to follow a 302 from authentication or discovery to a second
+trusted HTTPS origin. A real login to the target is the positive control. The
+fixture counts TCP accepts before TLS and requires the source to issue both 302s;
+the discovery case additionally requires completed Kerberos authentication.
+
+Claude review exposed a false positive in the initial redirect fixture: peers with
+identical issuer names made the second trust root ambiguous, so the client failed
+before receiving a redirect. The strengthened assertions failed, then unique issuer
+names made the actual redirect cases pass. This is a test-fixture red/green fix,
+not a claim that product redirect behavior changed. Exact CRLF ABAP source and
+`Accept: text/plain` are now exercised by actual CLI and MCP reads.
+
+Native Windows CI at `ad94d7d` failed three TLS-binding positive cases. Those peers
+listen only on IPv4, while the tests used `localhost`. The downloaded Windows binary
+under Wine failed to connect through `localhost` but reached verified HTTPS through
+`127.0.0.1`. Fixtures now address the actual bound IPv4 listener and its certificate
+IP SAN. Negative trust/name tests use independent matching/unmatching SANs and require
+a TLS failure, so connection failure cannot satisfy their assertions. Native Windows
+CI must still confirm the fix; Wine evidence is not Windows platform acceptance.
+
+Validation for this slice: 11 controlled HTTPS/Kerberos scenarios, five focused TLS
+binding cases / 258 assertions, and 14 live A4H smoke checks pass. Final external
+Claude review found no correctness/security blockers in the test changes. These
+redirect cases guard the current no-redirect-following policy; they do not prove
+that redirects are followed within an origin. Full native-platform CI and real SAP
+Negotiate acceptance remain required before merging the draft.

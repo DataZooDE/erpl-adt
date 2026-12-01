@@ -788,7 +788,7 @@ TEST_CASE("HTTP transport returns only verified TLS channel bindings and pins be
     RunningServer running(server);
     AdtSessionOptions options;
     options.ca_certificate_path = identity.cert;
-    auto created = detail::CreateHttpTransport("localhost", static_cast<uint16_t>(running.port), true, "", "", options);
+    auto created = detail::CreateHttpTransport("127.0.0.1", static_cast<uint16_t>(running.port), true, "", "", options);
     REQUIRE(created.IsOk());
     auto transport = std::move(created).Value();
     detail::TransportRequest request;
@@ -796,7 +796,7 @@ TEST_CASE("HTTP transport returns only verified TLS channel bindings and pins be
     request.path = "/probe";
     request.require_tls_channel_binding = true;
     const auto first = transport->Send(request);
-    INFO(first.IsErr() ? first.Error().message : "TLS request succeeded");
+    INFO((first.IsErr() ? first.Error().message : "TLS request succeeded"));
     REQUIRE(first.IsOk());
     REQUIRE(first.Value().tls_server_end_point);
     CHECK(first.Value().tls_server_end_point->size() == 32);
@@ -822,7 +822,7 @@ TEST_CASE("HTTP transport refuses channel binding without verified TLS before se
     std::atomic<int> calls{0};
     server.Get("/probe", [&](const httplib::Request&, httplib::Response& response) { ++calls; response.status = 401; });
     RunningServer running(server);
-    auto created = detail::CreateHttpTransport("localhost", static_cast<uint16_t>(running.port), false, "", "", {});
+    auto created = detail::CreateHttpTransport("127.0.0.1", static_cast<uint16_t>(running.port), false, "", "", {});
     REQUIRE(created.IsOk());
     detail::TransportRequest request;
     request.method = "GET";
@@ -856,11 +856,11 @@ TEST_CASE("Channel binding pin rejects a different trusted certificate on reconn
         server.Get("/probe", [](const httplib::Request&, httplib::Response& response) { response.status = 401; });
         RunningServer running(server);
         port = running.port;
-        auto created = detail::CreateHttpTransport("localhost", static_cast<uint16_t>(*port), true, "", "", options);
+        auto created = detail::CreateHttpTransport("127.0.0.1", static_cast<uint16_t>(*port), true, "", "", options);
         REQUIRE(created.IsOk());
         transport = std::move(created).Value();
         const auto initial = transport->Send(request);
-        INFO(initial.IsErr() ? initial.Error().message : "TLS request succeeded");
+        INFO((initial.IsErr() ? initial.Error().message : "TLS request succeeded"));
         REQUIRE(initial.IsOk());
         REQUIRE(initial.Value().tls_server_end_point);
         request.expected_tls_server_end_point = initial.Value().tls_server_end_point;
@@ -871,11 +871,13 @@ TEST_CASE("Channel binding pin rejects a different trusted certificate on reconn
     server.Get("/probe", [&](const httplib::Request&, httplib::Response& response) { ++calls; response.status = 401; });
     RunningServer replacement(server, port);
     // Positive control: the replacement certificate is trusted independently.
-    auto control = detail::CreateHttpTransport("localhost", static_cast<uint16_t>(*port), true, "", "", options);
+    auto control = detail::CreateHttpTransport("127.0.0.1", static_cast<uint16_t>(*port), true, "", "", options);
     REQUIRE(control.IsOk());
     auto unpinned = request;
     unpinned.expected_tls_server_end_point.reset();
-    REQUIRE(control.Value()->Send(unpinned).IsOk());
+    const auto control_response = control.Value()->Send(unpinned);
+    INFO((control_response.IsErr() ? control_response.Error().message : "TLS control succeeded"));
+    REQUIRE(control_response.IsOk());
     REQUIRE(calls == 1);
     request.headers.emplace_back("Authorization", "Negotiate must-not-reach-replacement");
     const auto rejected = transport->Send(request);
@@ -893,19 +895,21 @@ TEST_CASE("Channel binding pin rejects a different trusted certificate on reconn
 }
 
 TEST_CASE("Channel binding cannot override TLS verification", "[adt][session][negotiate][tls-binding]") {
-    TestIdentity identity(3600, "localhost", "DNS:localhost");
+    bool mismatch = false;
+    bool empty_pin = false;
+    bool trust = false;
+    AdtSessionOptions options;
+    SECTION("untrusted certificate") {}
+    SECTION("hostname mismatch") { mismatch = true; trust = true; }
+    SECTION("empty pin") { empty_pin = true; trust = true; }
+    SECTION("verification explicitly disabled") { options.disable_tls_verify = true; }
+    TestIdentity identity(3600, "localhost", mismatch ? "DNS:localhost" : "DNS:localhost,IP:127.0.0.1");
     httplib::SSLServer server(identity.cert.c_str(), identity.key.c_str());
     std::atomic<int> calls{0};
     server.Get("/probe", [&](const httplib::Request&, httplib::Response& response) { ++calls; response.status = 401; });
     RunningServer running(server);
-    AdtSessionOptions options;
-    std::string host = "localhost";
-    bool empty_pin = false;
-    SECTION("untrusted certificate") {}
-    SECTION("hostname mismatch") { host = "127.0.0.1"; options.ca_certificate_path = identity.cert; }
-    SECTION("empty pin") { empty_pin = true; options.ca_certificate_path = identity.cert; }
-    SECTION("verification explicitly disabled") { options.disable_tls_verify = true; }
-    auto created = detail::CreateHttpTransport(host, static_cast<uint16_t>(running.port), true, "", "", options);
+    if (trust) options.ca_certificate_path = identity.cert;
+    auto created = detail::CreateHttpTransport("127.0.0.1", static_cast<uint16_t>(running.port), true, "", "", options);
     REQUIRE(created.IsOk());
     detail::TransportRequest request;
     request.method = "GET";
@@ -913,7 +917,10 @@ TEST_CASE("Channel binding cannot override TLS verification", "[adt][session][ne
     request.require_tls_channel_binding = true;
     if (empty_pin) request.expected_tls_server_end_point = "";
     request.headers.emplace_back("Authorization", "Negotiate must-not-be-sent");
-    CHECK(created.Value()->Send(request).IsErr());
+    const auto rejected = created.Value()->Send(request);
+    REQUIRE(rejected.IsErr());
+    INFO(rejected.Error().message);
+    CHECK(rejected.Error().transport_failure_phase == TransportFailurePhase::Tls);
     CHECK(calls == 0);
 }
 
@@ -944,11 +951,11 @@ TEST_CASE("A reconnect without a derivable binding cannot reuse the previous cer
         });
         RunningServer running(server);
         port = running.port;
-        auto created = detail::CreateHttpTransport("localhost", static_cast<uint16_t>(*port), true, "", "", options);
+        auto created = detail::CreateHttpTransport("127.0.0.1", static_cast<uint16_t>(*port), true, "", "", options);
         REQUIRE(created.IsOk());
         transport = std::move(created).Value();
         const auto initial = transport->Send(request);
-        INFO(initial.IsErr() ? initial.Error().message : "TLS request succeeded");
+        INFO((initial.IsErr() ? initial.Error().message : "TLS request succeeded"));
         REQUIRE(initial.IsOk());
         REQUIRE(initial.Value().tls_server_end_point);
         request.expected_tls_server_end_point = initial.Value().tls_server_end_point;
