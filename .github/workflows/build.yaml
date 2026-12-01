@@ -209,6 +209,8 @@ jobs:
       - name: Real isolated Kerberos provider acceptance
         if: runner.os == 'Linux'
         run: |
+          uv run --no-project --with gssapi==1.12.0 python scripts/ci/test_negotiate_realm.py
+          uv run --no-project python scripts/ci/test_negotiate_kdc_relay.py
           uv run --no-project --with gssapi==1.12.0 python scripts/ci/test_negotiate_provider.py --peer build/test/erpl_adt_negotiate_peer
           uv run --no-project --with gssapi==1.12.0 python scripts/ci/test_negotiate_apple.py --peer build/test/erpl_adt_negotiate_peer
 
