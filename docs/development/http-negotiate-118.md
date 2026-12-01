@@ -934,6 +934,13 @@ as passing until executed on the native runners.
 Native renewal, real SAP from macOS, positive Windows realm/SAP acceptance and
 final regression/review remain outstanding. PR #129 must remain draft.
 
+Run 46669317796, arm64 job 142719861490, subsequently passed all three native
+cache cases: identity switching, natural expiry/reacquisition, and actual
+renewable-ticket renewal. The renewal test verifies a TGS issue retaining the
+original authentication time with no AS request, then authenticates in the same
+process after the original ticket's recorded expiry. Intel execution is still
+pending at this checkpoint. This is native provider evidence, not real SAP.
+
 ### Windows contract-test seam review
 
 External Claude review recommends a private injected SSPI interface, with methods
@@ -949,3 +956,11 @@ binding on every step, exact target, rejection of delegation or invalid buffers,
 bounded tokens, secret-free failures, and exactly-once cleanup on completion,
 failure and abandonment. This remains supplementary contract coverage; positive
 Windows Kerberos and real SAP acceptance are separate required gates.
+
+The private SSPI seam and first contract suite passed native MSVC `/W4 /WX` and
+execution in job 142719860640 (head f5ef715). The suite is also registered in
+normal Windows CTest. Claude's implementation review found no production
+regression, but requested stronger negative cases. Those additions are committed
+at 53e7da7 and await native execution and follow-up review. Local Wine-header
+compilation is supplementary only; Wine execution failed and is not green
+evidence. The public provider API and System32-only loader are unchanged.
