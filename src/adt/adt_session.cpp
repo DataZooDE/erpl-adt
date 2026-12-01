@@ -2,6 +2,7 @@
 #include "adt_utils.hpp"
 #include "http_transport.hpp"
 #include "tls_channel_binding.hpp"
+#include "gss_negotiate_context.hpp"
 #include <erpl_adt/adt/bw_hints.hpp>
 #include <erpl_adt/core/log.hpp>
 
@@ -341,6 +342,11 @@ public:
             reject("Client certificates and custom CA trust require HTTPS");
             return;
         }
+        if (opts.kerberos_principal && (!use_https || opts.disable_tls_verify || certificate_auth ||
+            opts.windows_certificate_thumbprint)) {
+            reject("HTTP Negotiate requires verified HTTPS without client certificate authentication");
+            return;
+        }
         if (certificate_auth) {
             if (!opts.client_certificate_path || opts.client_certificate_path->empty() ||
                 !opts.client_key_path || opts.client_key_path->empty()) {
@@ -385,7 +391,7 @@ public:
                 certificate_identity_ += hex[digest[index] & 15];
             }
         } else {
-            if (!user.empty() || !password.empty()) {
+            if (!opts.kerberos_principal && (!user.empty() || !password.empty())) {
                 origin_authorization_ = httplib::make_basic_authentication_header(user, password).second;
             }
         }
@@ -681,6 +687,15 @@ private:
     std::optional<Error> configuration_error_;
 };
 
+class GssContextFactory final : public detail::INegotiateContextFactory {
+public:
+    Result<void, Error> CheckSupport() const override { return detail::CheckGssNegotiateSupport(); }
+    Result<std::unique_ptr<detail::INegotiateSecurityContext>, Error> Create(
+            const KerberosServicePrincipal& principal, const std::string& binding) const override {
+        return detail::CreateGssNegotiateContext(principal.Value(), binding);
+    }
+};
+
 class HttpTransportFactory final : public detail::IHttpTransportFactory {
 public:
     Result<std::unique_ptr<detail::IHttpTransport>, Error> Create(
@@ -716,6 +731,8 @@ Result<std::unique_ptr<detail::IHttpTransport>, Error> detail::CreateHttpTranspo
 struct AdtSession::Impl {
     std::unique_ptr<detail::IHttpTransport> transport_;
     std::shared_ptr<detail::IHttpTransportFactory> transport_factory_;
+    std::shared_ptr<detail::INegotiateContextFactory> negotiate_factory_;
+    std::optional<std::string> negotiate_binding_;
     std::string sap_client;
     std::string logon_user;
     std::string accept_language;                 // resolved SAP logon language
@@ -756,16 +773,96 @@ struct AdtSession::Impl {
          const std::string& password,
          const std::string& sap_client_value,
          const AdtSessionOptions& opts,
-         std::shared_ptr<detail::IHttpTransportFactory> factory)
+         std::shared_ptr<detail::IHttpTransportFactory> factory,
+         std::shared_ptr<detail::INegotiateContextFactory> negotiate_factory = {})
         : transport_factory_(factory ? std::move(factory) : std::make_shared<HttpTransportFactory>()),
+          negotiate_factory_(negotiate_factory ? std::move(negotiate_factory) : std::make_shared<GssContextFactory>()),
           sap_client(sap_client_value),
-          logon_user(user),
+          logon_user(opts.kerberos_principal ? "" : user),
           accept_language(ResolveAcceptLanguage(opts.language)),
           options(opts), host_(host), port_(port), use_https_(use_https) {
         base_url_ = (use_https ? "https://" : "http://") + host + ":" + std::to_string(port);
-        auto created = transport_factory_->Create(host, port, use_https, user, password, opts);
+        if (opts.kerberos_principal && (!use_https || opts.disable_tls_verify || opts.client_certificate_path ||
+            opts.client_key_path || opts.windows_certificate_thumbprint)) {
+            configuration_error_ = MakeSessionError("Negotiate", base_url_, std::nullopt,
+                "HTTP Negotiate requires verified HTTPS without a client certificate", ErrorCategory::Authentication);
+            return;
+        }
+        if (opts.kerberos_principal) {
+            const auto supported = negotiate_factory_->CheckSupport();
+            if (supported.IsErr()) {
+                configuration_error_ = supported.Error();
+                configuration_error_->transport_failure_phase = TransportFailurePhase::Setup;
+                return;
+            }
+        }
+        auto created = transport_factory_->Create(host, port, use_https,
+            opts.kerberos_principal ? "" : user, opts.kerberos_principal ? "" : password, opts);
         if (created.IsErr()) configuration_error_ = created.Error();
         else transport_ = std::move(created).Value();
+    }
+
+    Result<void, Error> NegotiateFailure(Error error) {
+        terminal_error_ = error;
+        return Result<void, Error>::Err(std::move(error));
+    }
+
+    Result<void, Error> AuthenticateNegotiate() {
+        if (!options.kerberos_principal || negotiate_binding_) return Result<void, Error>::Ok();
+        if (terminal_error_) return Result<void, Error>::Err(*terminal_error_);
+        constexpr const char* probe_path = "/sap/bc/adt/core/http/systeminformation";
+        auto fail = [&](const std::string& message) {
+            return NegotiateFailure(MakeSessionError("Negotiate", probe_path, std::nullopt,
+                message, ErrorCategory::Authentication));
+        };
+        auto probe_headers = [&] {
+            return BuildRequestHeaders({{"Accept", "application/vnd.sap.adt.core.http.systeminformation.v1+json"}},
+                sap_client, accept_language, std::nullopt, cookies_, false);
+        };
+        detail::TransportRequest probe;
+        probe.method = "GET";
+        probe.path = probe_path;
+        probe.require_tls_channel_binding = true;
+        auto headers = probe_headers();
+        probe.headers.assign(headers.begin(), headers.end());
+        const auto send_probe = [&] {
+            LogInfo("http", "GET " + probe.path + " (Negotiate authentication probe)");
+            LogRequestHeaders(httplib::Headers(probe.headers.begin(), probe.headers.end()));
+            auto received = transport_->Send(probe);
+            if (received.IsOk()) LogInfo("http", "  < " + std::to_string(received.Value().status));
+            return received;
+        };
+        auto response = send_probe();
+        if (response.IsErr()) return NegotiateFailure(response.Error());
+        if (response.Value().status != 401) return fail("SAP did not offer an initial HTTP Negotiate authentication challenge");
+        if (!response.Value().tls_server_end_point || response.Value().tls_server_end_point->empty())
+            return fail("HTTP Negotiate requires a channel binding from verified destination TLS");
+        const auto offered = detail::ParseNegotiateChallenge(response.Value().headers);
+        if (offered.IsErr()) return NegotiateFailure(offered.Error());
+        if (!offered.Value()) return fail("SAP did not offer HTTP Negotiate; Basic and NTLM fallback are disabled");
+        const auto binding = *response.Value().tls_server_end_point;
+        auto context = negotiate_factory_->Create(*options.kerberos_principal, binding);
+        if (context.IsErr()) return NegotiateFailure(context.Error());
+        detail::NegotiateExchange exchange(std::move(context).Value());
+        for (unsigned int round = 0; round < 5; ++round) {
+            if (response.Value().tls_server_end_point != binding)
+                return fail("TLS channel binding changed during HTTP Negotiate authentication");
+            auto action = exchange.Receive(response.Value().status, response.Value().headers);
+            if (action.IsErr()) return NegotiateFailure(action.Error());
+            CaptureCookies(httplib::Headers(response.Value().headers.begin(), response.Value().headers.end()));
+            if (action.Value().authenticated) {
+                negotiate_binding_ = binding;
+                return Result<void, Error>::Ok();
+            }
+            if (!action.Value().authorization) return fail("HTTP Negotiate exchange produced no next action");
+            headers = probe_headers();
+            headers.emplace("Authorization", *action.Value().authorization);
+            probe.headers.assign(headers.begin(), headers.end());
+            probe.expected_tls_server_end_point = binding;
+            response = send_probe();
+            if (response.IsErr()) return NegotiateFailure(response.Error());
+        }
+        return fail("HTTP Negotiate authentication exceeded its exchange limit");
     }
 
     Result<httplib::Response, Error> Exchange(
@@ -803,6 +900,23 @@ struct AdtSession::Impl {
         if (!content_type.empty() && headers.find("Content-Type") == headers.end()) {
             request.headers.emplace_back("Content-Type", content_type);
         }
+        if (options.kerberos_principal) {
+            if (headers.find("Authorization") != headers.end()) {
+                return Outcome::Err(MakeSessionError(operation, std::string(path), std::nullopt,
+                    "Explicit Authorization headers cannot be combined with HTTP Negotiate", ErrorCategory::Authentication));
+            }
+            const auto authenticated = AuthenticateNegotiate();
+            if (authenticated.IsErr()) return Outcome::Err(authenticated.Error());
+            // Authentication may set routing/security cookies after this request's
+            // headers were prepared. Keep one cookie jar for probe and application.
+            request.headers.erase(std::remove_if(request.headers.begin(), request.headers.end(),
+                [](const auto& entry) { return adt_utils::IEquals(entry.first, "Cookie"); }), request.headers.end());
+            const auto current = BuildRequestHeaders({}, sap_client, accept_language, std::nullopt, cookies_, stateful_);
+            const auto cookie = current.find("Cookie");
+            if (cookie != current.end()) request.headers.emplace_back(cookie->first, cookie->second);
+            request.require_tls_channel_binding = true;
+            request.expected_tls_server_end_point = negotiate_binding_;
+        }
         auto received = transport_->Send(request);
         if (received.IsErr()) {
             auto error = received.Error();
@@ -812,6 +926,14 @@ struct AdtSession::Impl {
             return Outcome::Err(std::move(error));
         }
         auto response = std::move(received).Value();
+        if (options.kerberos_principal && (response.status == 401 || response.tls_server_end_point != negotiate_binding_)) {
+            auto error = MakeSessionError(operation, std::string(path), response.status,
+                response.status == 401 ? "SAP rejected the authenticated session; no application request was replayed" :
+                                         "TLS binding changed after HTTP Negotiate authentication",
+                ErrorCategory::Authentication);
+            terminal_error_ = error;
+            return Outcome::Err(std::move(error));
+        }
         httplib::Response converted;
         converted.status = response.status;
         converted.headers.insert(response.headers.begin(), response.headers.end());
@@ -960,6 +1082,14 @@ struct AdtSession::Impl {
         LogResponse(res.Value().status, res.Value().headers, res.Value().body);
         CaptureContextId(res.Value().headers);
         CaptureCookies(res.Value().headers);
+        if (options.kerberos_principal && path.substr(0, path.find('?')) == "/sap/public/bc/icf/logoff" &&
+            res.Value().status >= 200 && res.Value().status < 300) {
+            negotiate_binding_.reset();
+            cookies_.clear();
+            csrf_token.reset();
+            bw_csrf_token_.reset();
+            sap_context_id_.clear();
+        }
         RememberSessionFailure("Get", path, res.Value().status, res.Value().body);
         return Result<HttpResponse, Error>::Ok(HttpResponse{
             res.Value().status, ToHttpHeaders(res.Value().headers), res.Value().body});
@@ -1114,9 +1244,10 @@ AdtSession::AdtSession(const std::string& host,
                        const std::string& password,
                        const SapClient& sap_client,
                        const AdtSessionOptions& options,
-                       std::shared_ptr<detail::IHttpTransportFactory> transport_factory)
+                       std::shared_ptr<detail::IHttpTransportFactory> transport_factory,
+                       std::shared_ptr<detail::INegotiateContextFactory> negotiate_factory)
     : impl_(std::make_unique<Impl>(host, port, use_https, user, password,
-                                   sap_client.Value(), options, std::move(transport_factory))) {}
+                                   sap_client.Value(), options, std::move(transport_factory), std::move(negotiate_factory))) {}
 
 namespace {
 
@@ -1338,6 +1469,25 @@ void AdtSession::SetStateful(bool enabled) {
 }
 
 bool AdtSession::RecoverForNextOperation() {
+    if (impl_->options.kerberos_principal && impl_->terminal_error_) {
+        // Never replace a failed stateful context: a server-side lock may still
+        // exist. Independent stateless operations may start a fresh handshake,
+        // which also causes IdentifiedSession to recheck the bound SAP identity.
+        if (impl_->stateful_) return false;
+        const bool context_remains = !impl_->sap_context_id_.empty() || impl_->cookies_.count("sap-contextid");
+        // After the workflow leaves stateful mode, retry cleanup, but never
+        // infer that an ABAP lock was released merely from an HTTP 401.
+        if (context_remains && !EndServerSession()) return false;
+        // A 401 invalidates the security session. Other failures can leave a
+        // live SAP logon; retain its cookies until cleanup actually succeeds.
+        if (impl_->terminal_error_->http_status != 401 && HoldsLogonSession(impl_->cookies_) && !EndServerSession()) return false;
+        impl_->negotiate_binding_.reset();
+        impl_->csrf_token.reset();
+        impl_->bw_csrf_token_.reset();
+        impl_->cookies_.clear();
+        impl_->terminal_error_.reset();
+        return true;
+    }
     bool refresh_recovered = false;
     if (impl_->options.client_certificate_path || impl_->options.client_key_path) {
         // Reuse the complete TLS setup and validation path. Never transfer an
@@ -1458,6 +1608,11 @@ Result<PollResult, Error> AdtSession::PollUntilComplete(
 // SaveSession / LoadSession
 // ---------------------------------------------------------------------------
 Result<void, Error> AdtSession::SaveSession(const std::string& path) const {
+    if (impl_->options.kerberos_principal) {
+        return Result<void, Error>::Err(MakeSessionError("SaveSession", path, std::nullopt,
+            "HTTP Negotiate cannot export or import a process-bound security context; use one MCP process",
+            ErrorCategory::Validation));
+    }
     // A failed resave must not leave a loaded context orphaned on the server.
     impl_->keep_logon_ = false;
     if (impl_->configuration_error_) return Result<void, Error>::Err(*impl_->configuration_error_);
@@ -1483,6 +1638,11 @@ Result<void, Error> AdtSession::SaveSession(const std::string& path) const {
 }
 
 Result<void, Error> AdtSession::LoadSession(const std::string& path) {
+    if (impl_->options.kerberos_principal) {
+        return Result<void, Error>::Err(MakeSessionError("LoadSession", path, std::nullopt,
+            "HTTP Negotiate cannot export or import a process-bound security context; use one MCP process",
+            ErrorCategory::Validation));
+    }
     std::ifstream ifs(path);
     if (!ifs) {
         return Result<void, Error>::Err(

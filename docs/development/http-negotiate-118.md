@@ -1,7 +1,8 @@
 # HTTP Negotiate implementation and acceptance plan (#118)
 
-Status: implementation in progress. Configuration accepts `auth: negotiate`, but
-session creation deliberately fails closed until HTTP integration is complete.
+Status: implementation in progress. Linux CLI, MCP and doctor now authenticate
+against a controlled verified-HTTPS peer using real Kerberos. Real SAP acceptance
+and macOS/Windows providers remain outstanding.
 The baseline CLI rejects a password-free Negotiate profile. This is the first
 product RED; passing the realm tests below is not product or SAP acceptance.
 
@@ -263,8 +264,8 @@ suite on Linux for builds and releases; it does not touch SAP or host Kerberos
 configuration. The initial unavailable-provider stub failed all three initial
 real-handshake tests before implementation.
 
-The provider is not yet connected to the HTTP exchange. CLI/MCP configuration
-parses the mode and principal, but cannot create an authenticated session yet.
+At the provider milestone, the HTTP exchange was not yet connected. The later
+session integration described below now wires it into Linux CLI/MCP.
 macOS GSSAPI and Windows SSPI remain outstanding; neither platform is claimed
 as working. Full product real-SAP CLI/MCP acceptance is still required.
 
@@ -320,9 +321,9 @@ that precedence or higher, preventing reuse of another destination's identity.
 The legacy deploy merge clears an inherited principal when the destination is
 overridden without a replacement; subsequent validation rejects that configuration.
 
-These are configuration checks, not SAP acceptance. The temporary transport guard
-must be removed when verified TLS, the exchange and platform providers are wired
-together. Its regression must then evolve to test real authenticated CLI/MCP use.
+These were configuration checks, not SAP acceptance. The temporary transport guard
+was subsequently replaced by the real CLI/MCP/doctor HTTPS Kerberos test described
+below. Unsupported platform providers still fail without sending a token.
 
 Configuration review evidence: the initial destination-override regression failed
 four assertions; after the fix all eight configuration cases (57 assertions) pass.
@@ -356,7 +357,8 @@ trust/hostname failures, disabled verification, empty/wrong pins, a different
 trusted certificate on reconnect, and recovery after a failed handshake. The
 replacement-certificate test first proves that the replacement is independently
 trusted, so rejection cannot pass accidentally through an ordinary trust failure.
-These transport checks do not yet enable Negotiate CLI/MCP authentication.
+These transport checks alone did not enable Negotiate CLI/MCP authentication;
+the session integration below completes the Linux path to a controlled HTTPS peer.
 
 Review-driven regressions also cover a successful unbound read after reconnecting
 from RSA to a trusted Ed25519 certificate, followed by a bound request with the
@@ -368,3 +370,55 @@ the complete 2,009-case C++ suite / 16,199 assertions, and 14 live A4H smoke che
 pass. The final external Claude review found both follow-up findings fixed and
 no blockers in this boundary slice. Native Windows binding and product Negotiate
 CLI/MCP/SAP acceptance remain outstanding.
+
+
+### Linux session and actual CLI/MCP integration
+
+`AdtSession` now performs a bounded safe systeminformation GET exchange, with a
+fresh injected security context factory and the shared cookie jar. No Basic
+credentials reach the transport. Every authentication round and later application
+request is bound to the verified initial certificate. Application 401 responses
+are terminal and do not replay reads or writes. Explicit recovery between independent
+stateless operations creates a fresh context and invalidates the identified-session
+cache. Stateful contexts remain latched, including residual context cookies after
+failed cleanup. Non-401 failures must successfully log off live logons before
+cookies are discarded. Negotiate session-file import/export is explicitly rejected.
+
+The configuration factory always wraps Negotiate in `IdentifiedSession`, which
+checks SAP client/user and retains the first verified user across recovery. Bare
+low-level `AdtSession` does not supply a guessed SAP user. Kerberos provider errors
+retain their meaning instead of being rewritten as X.509 certificate failures.
+
+Run actual CLI, MCP and doctor acceptance against the private local fixture:
+
+```sh
+uv run --no-project --with gssapi==1.12.0 --with cryptography==50.0.2 python scripts/ci/test_negotiate_http.py --binary build/erpl-adt
+```
+
+The fixture combines real MIT Kerberos, verified HTTPS, SAP-shaped logon cookies,
+identity/discovery documents and logoff. It verifies the client identity, channel
+binding and absence of delegation, and checks verbose process output for token
+leaks. Negative cases cover a missing ticket with an available client keytab and
+ambient password, wrong acceptor channel binding, and a mismatched SAP user that
+must fail before discovery and still log off. Linux build/release CI runs this
+suite. This is controlled-peer acceptance, not proof of SAP Negotiate interoperability.
+
+
+Session integration validation: 11 focused session cases, the complete 2,020-case
+C++ suite / 16,378 assertions, 163 doctor/profile process tests, five actual
+CLI/MCP/doctor HTTPS Kerberos scenarios, and all 14 live A4H smoke checks pass.
+Workflow linting passes. Real-peer regression initially failed at the development
+transport guard. Review-driven tests then reproduced abandoned live logons,
+unsupported session export, stuck transient cleanup and network access before a
+missing-provider failure; each was fixed. The final external Claude review found
+no remaining correctness/security blockers in this integration slice.
+
+The fixture assigns a random cookie per completed context and records a logout
+only when that cookie identifies a live session. It checks all issued sessions
+were logged off once. Two MCP tool calls share one handshake. Provider availability
+is checked before transport construction, without acquiring credentials or making
+network requests. Authentication probes now have method/status logs and redacted
+request headers. If stateful cleanup keeps failing, recovery deliberately retains
+the context rather than inferring a lock release from HTTP 401; an operator must
+restart the client and verify outstanding SAP locks. Do not equate any of these
+controlled-peer results with the pending real-SAP Negotiate DoD.

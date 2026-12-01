@@ -45,8 +45,8 @@ Result<int, Error> Integer(const std::string& value, int maximum, const std::str
 // keeps callers from confusing a configured name with a certificate mapping.
 class IdentifiedSession final : public IAdtSession {
 public:
-    IdentifiedSession(std::unique_ptr<IAdtSession> session, std::string client, std::string expected_user)
-        : session_(std::move(session)), client_(std::move(client)), expected_user_(std::move(expected_user)) {}
+    IdentifiedSession(std::unique_ptr<IAdtSession> session, std::string client, std::string expected_user, AuthenticationMode mode)
+        : session_(std::move(session)), client_(std::move(client)), expected_user_(std::move(expected_user)), mode_(mode) {}
     Result<void, Error> Identify() const {
         RecoverPending();
         if (identity_error_) return Result<void, Error>::Err(*identity_error_);
@@ -162,7 +162,7 @@ private:
     }
     Result<void, Error> Fail(Error error) const {
         error.operation = "ResolveSsoIdentity";
-        if (error.category == ErrorCategory::Authentication) {
+        if (error.category == ErrorCategory::Authentication && mode_ == AuthenticationMode::X509) {
             if (error.http_status == 401) {
                 error.message = "X.509 authentication failed: SAP rejected the client certificate or its user mapping";
             }
@@ -175,6 +175,7 @@ private:
     std::unique_ptr<IAdtSession> session_;
     std::string client_;
     std::string expected_user_;
+    AuthenticationMode mode_;
     mutable std::string user_;
     mutable std::optional<std::string> bound_user_;
     mutable bool identified_ = false;
@@ -362,6 +363,9 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
         // library. Only an explicit flag, environment or selected config is.
         if (!named_profile || profile.Value()->selection.source == ProfileSelectionSource::LegacyReference)
             saved.erase("snc_library");
+    }
+    if (mode.Value() == AuthenticationMode::Negotiate && flags.count("session-file")) {
+        return Result<SessionConfiguration, Error>::Err(Invalid("HTTP Negotiate cannot export a process-bound security context with --session-file; keep operations in one MCP process"));
     }
     if (mode.Value() == AuthenticationMode::Snc && flags.count("session-file")) {
         return Result<SessionConfiguration, Error>::Err(Invalid("RFC/SNC does not support --session-file; keep lock/write/unlock in one MCP process"));
@@ -597,11 +601,6 @@ Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(const SessionConfig
     }
     const auto validated = ValidateAuthentication(connection, configuration.options.disable_tls_verify);
     if (validated.IsErr()) return Result<std::unique_ptr<IAdtSession>, Error>::Err(validated.Error());
-    if (mode == AuthenticationMode::Negotiate) {
-        auto error = Invalid("HTTP Negotiate transport integration is not available in this development build");
-        error.operation = "NegotiateTransportUnavailable";
-        return Result<std::unique_ptr<IAdtSession>, Error>::Err(std::move(error));
-    }
     if (mode == AuthenticationMode::Snc) {
         const auto number = connection.sysnr.value_or("00");
         const auto qop = connection.snc_qop.value_or("9");
@@ -633,6 +632,7 @@ Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(const SessionConfig
     options.proxy = connection.proxy.value_or(HttpProxyOptions{});
     options.language = connection.language;
     options.ca_certificate_path = connection.ca_certificate;
+    options.kerberos_principal = mode == AuthenticationMode::Negotiate ? connection.kerberos_principal : std::nullopt;
     if (mode == AuthenticationMode::X509) {
         options.client_certificate_path = connection.client_certificate;
         options.client_key_path = connection.client_key;
@@ -641,8 +641,8 @@ Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(const SessionConfig
     std::unique_ptr<IAdtSession> session = std::make_unique<AdtSession>(connection.host, connection.port,
         connection.use_https, mode == AuthenticationMode::Basic ? connection.user : "",
         mode == AuthenticationMode::Basic ? connection.password : "", *connection.client, options);
-    if (mode == AuthenticationMode::X509) {
-        auto identified = std::make_unique<IdentifiedSession>(std::move(session), connection.client->Value(), connection.user);
+    if (mode == AuthenticationMode::X509 || mode == AuthenticationMode::Negotiate) {
+        auto identified = std::make_unique<IdentifiedSession>(std::move(session), connection.client->Value(), connection.user, mode);
         session = std::move(identified);
     }
     return Result<std::unique_ptr<IAdtSession>, Error>::Ok(std::move(session));

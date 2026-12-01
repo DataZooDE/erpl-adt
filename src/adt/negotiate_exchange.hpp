@@ -1,6 +1,7 @@
 #pragma once
 
 #include "negotiate_challenge.hpp"
+#include <erpl_adt/core/kerberos_principal.hpp>
 #include <memory>
 #include <optional>
 #include <string>
@@ -28,6 +29,14 @@ public:
     virtual ~INegotiateSecurityContext() = default;
     [[nodiscard]] virtual Result<SecurityContextStep, Error> Step(
         std::optional<std::string_view> server_token) = 0;
+};
+
+class INegotiateContextFactory {
+public:
+    virtual ~INegotiateContextFactory() = default;
+    [[nodiscard]] virtual Result<void, Error> CheckSupport() const = 0;
+    [[nodiscard]] virtual Result<std::unique_ptr<INegotiateSecurityContext>, Error> Create(
+        const KerberosServicePrincipal& principal, const std::string& verified_tls_binding) const = 0;
 };
 
 struct NegotiateAction {

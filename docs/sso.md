@@ -5,8 +5,72 @@ use SAP's mapped user identity; `--user` optionally asserts the expected user.
 They never fall back to a Basic password, including an ambient `SAP_PASSWORD`.
 A browser downloading discovery without a prompt does not identify its
 mechanism: a cached certificate selection, HTTP Negotiate, or an existing
-browser session can all produce that observation. HTTP Negotiate and browser
-cookie import are not implemented.
+browser session can all produce that observation. The Linux HTTP Negotiate
+implementation below is under development; browser cookie import is not supported.
+
+## HTTP Negotiate / Kerberos (Linux development builds)
+
+Issue #118 and draft PR #129 contain this implementation. Actual CLI, MCP and
+`doctor` commands are tested against verified HTTPS and an isolated MIT Kerberos
+realm. Acceptance against a Negotiate-protected SAP system, macOS GSSAPI and
+Windows SSPI remains outstanding. This is separate from the released X.509 and
+RFC/SNC paths below.
+
+Use the Kerberos ticket of the process running erpl-adt. The optional Linux
+runtime is MIT `libgssapi_krb5.so.2`; obtain a ticket through your organization's
+normal login tooling before starting the CLI or MCP server. The client does not
+prompt for a password, acquire credentials from a client keytab, delegate your
+credentials, select NTLM, or fall back to Basic authentication. A browser's cookies
+and SSO session are not transferred to the CLI.
+
+Configure the service principal explicitly; its hostname/realm spelling is
+preserved and is not rewritten through reverse DNS:
+
+```yaml
+connection:
+  host: sap.example.test
+  port: 443
+  https: true
+  client: "040"
+  auth: negotiate
+  kerberos_principal: HTTP/sap.example.test@EXAMPLE.TEST
+  # Optional when the enterprise CA is not in the default trust store:
+  ca_certificate: /path/to/enterprise-ca.pem
+  # Optional assertion of the SAP user to which Kerberos maps:
+  user: MARCEL
+```
+
+```sh
+erpl-adt --config adt.yaml doctor --json
+erpl-adt --config adt.yaml discover services
+erpl-adt --config adt.yaml mcp
+```
+
+The principal is also accepted as `--kerberos-principal` or
+`ERPL_ADT_KERBEROS_PRINCIPAL` (`SAP_KERBEROS_PRINCIPAL` is an alias). A higher-priority
+host, port or HTTPS override requires an explicit principal at the same or higher
+priority. `profile effective --json` shows the principal and its source. Saved
+login and named profiles retain settings, but `--session-file` and the session
+import/export API are unsupported: keep a lock/write/unlock workflow in one MCP
+process.
+
+Verified HTTPS, a Kerberos-only mutually authenticated exchange, and TLS channel
+binding are mandatory. The client authenticates with a safe systeminformation
+GET before application requests, then checks the mapped SAP user and client.
+It carries routing/security cookies across the exchange and pins subsequent
+requests to that verified certificate binding. A failed write is never retried
+as part of authentication. After a stateless authentication failure, the next
+independent MCP operation may obtain fresh process credentials and must recheck
+the original SAP identity. Stateful authentication loss retains the failed
+context; a new session and verification of outstanding SAP locks may be required.
+No automatic recovery claims that those locks were released. If logoff keeps
+failing, restart the MCP process and verify outstanding SAP locks before resuming;
+restarting the client itself does not release a server-side lock.
+
+For diagnostics use `-vv` on `discover services`; authentication tokens and
+security cookies remain redacted. Keep `doctor` free of verbose/raw tracing so its
+report stays sanitized. Follow the issue-reporting guidance in
+[the tracing guide](reporting-issues.md); do not attach credential caches, keytabs or tokens.
 
 ## HTTPS with a client certificate
 

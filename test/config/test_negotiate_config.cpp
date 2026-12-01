@@ -47,7 +47,7 @@ TEST_CASE("Negotiate requires verified HTTPS and an explicit principal", "[confi
     SECTION("principal under Basic") { connection.auth = AuthenticationMode::Basic; CHECK(ValidateAuthentication(connection).IsErr()); }
 }
 
-TEST_CASE("Negotiate cannot fall through to generic HTTP before transport integration", "[config][negotiate]") {
+TEST_CASE("Negotiate factory creates a lazy passwordless identified session", "[config][negotiate]") {
     SessionConfiguration config;
     config.connection.auth = AuthenticationMode::Negotiate;
     config.connection.host = "sap.example.test";
@@ -57,9 +57,9 @@ TEST_CASE("Negotiate cannot fall through to generic HTTP before transport integr
     config.connection.password = "must-not-be-sent";
     config.connection.kerberos_principal = KerberosServicePrincipal::Create("HTTP/sap.example.test@EXAMPLE.TEST").Value();
     const auto created = CreateAdtSession(config);
-    REQUIRE(created.IsErr());
-    CHECK(created.Error().message.find("Negotiate") != std::string::npos);
-    CHECK(created.Error().message.find("must-not-be-sent") == std::string::npos);
+    // Factory construction must not contact SAP or resolve current credentials.
+    // Actual passwordless exchange is covered by test_negotiate_http.py.
+    REQUIRE(created.IsOk());
 }
 
 TEST_CASE("Negotiate YAML and deploy CLI preserve the explicit principal", "[config][negotiate]") {

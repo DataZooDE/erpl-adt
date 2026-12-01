@@ -218,6 +218,20 @@ private:
 #endif
 } // namespace
 
+Result<void, Error> CheckGssNegotiateSupport() {
+#if defined(__linux__)
+    GssApi api;
+    if (!api.Available()) {
+        auto error = ProviderError("MIT GSSAPI runtime is unavailable or lacks required Kerberos-only credential APIs");
+        error.hint = "Install the system MIT Kerberos GSSAPI runtime (libgssapi_krb5.so.2) to use HTTP Negotiate.";
+        return Result<void, Error>::Err(std::move(error));
+    }
+    return Result<void, Error>::Ok();
+#else
+    return Result<void, Error>::Err(ProviderError("HTTP Negotiate provider is not implemented for this platform yet"));
+#endif
+}
+
 ContextResult CreateGssNegotiateContext(const std::string& principal, const std::string& tls_endpoint_digest) {
     const auto at = principal.find('@');
     if (principal.size() > 512 || principal.compare(0, 5, "HTTP/") != 0 ||

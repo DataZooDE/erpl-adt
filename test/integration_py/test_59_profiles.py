@@ -1010,15 +1010,3 @@ def test_negotiate_profile_import_rejects_incomplete_or_conflicting_authenticati
     source.write_text('connection:\n  host: sap.example.test\n' + fields)
     rejected = invoke('profile', 'import', source, '--name', 'INVALID')
     assert rejected.returncode != 0
-
-
-def test_negotiate_development_transport_block_is_not_reported_as_sap_rejection(profiles_context):
-    invoke, _, _ = profiles_context
-    result = invoke('--auth', 'negotiate', '--https', '--host', 'sap.example.test',
-                    '--kerberos-principal', 'HTTP/sap.example.test@EXAMPLE.TEST', 'doctor', '--json')
-    assert result.returncode != 0
-    checks = json.loads(result.stdout)['checks']
-    assert next(c for c in checks if c['stage'] == 'authentication_mode')['detail'] == 'negotiate'
-    failed = [c for c in checks if c['status'] == 'failed']
-    assert failed and all(c['stage'] != 'authentication' for c in failed)
-    assert any('not available' in c['detail'] for c in failed)

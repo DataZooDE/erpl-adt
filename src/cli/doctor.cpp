@@ -58,15 +58,15 @@ public:
         }
         return ok_ ? 0 : 1;
     }
-    void Failure(const Error& error, bool creating) {
-        if (error.operation == "NegotiateTransportUnavailable") {
-            Add("session", "failed", "HTTP Negotiate is not available in this development build.",
-                "No SAP authentication was attempted. Use a build with completed HTTP Negotiate support.");
-        } else if (error.transport_failure_phase == TransportFailurePhase::Proxy) {
+    void Failure(const Error& error, bool creating, AuthenticationMode mode) {
+        if (error.transport_failure_phase == TransportFailurePhase::Proxy) {
             // Proxy transport errors contain only locally authored diagnostics,
             // never intermediary response bodies or authentication challenges.
             Add("proxy", "failed", error.message.c_str(),
                 error.hint ? error.hint->c_str() : "Check proxy routing and proxy credentials; the SAP connection has not been established.");
+        } else if (error.transport_failure_phase == TransportFailurePhase::Setup && mode == AuthenticationMode::Negotiate) {
+            Add("configuration", "failed", "Local HTTPS or Kerberos provider initialization failed.",
+                "Check CA trust and platform support. On Linux install the MIT Kerberos GSSAPI runtime (libgssapi_krb5.so.2).");
         } else if (error.transport_failure_phase == TransportFailurePhase::Setup) {
             Add("configuration", "failed", "The local certificate or trust configuration could not be loaded.",
                 "Check certificate and key files, their validity and permissions, or the selected Windows certificate store entry.");
@@ -84,6 +84,10 @@ public:
         } else if (error.category == ErrorCategory::Timeout && !error.http_status) {
             Add("timeout", "failed", "The configured request or connection timeout expired.",
                 "Check destination reachability and SAP availability; adjust timeout in the profile or with --timeout if needed.");
+        } else if (mode == AuthenticationMode::Negotiate &&
+                   (error.category == ErrorCategory::Authentication || error.http_status == 401)) {
+            Add("authentication", "failed", "HTTP Negotiate or SAP identity verification did not complete.",
+                "Check the process Kerberos ticket, KDC reachability, clock, explicit HTTP service principal and SAP client/user mapping. Use discover services for provider diagnostics.");
         } else if (error.category == ErrorCategory::Authentication || error.http_status == 401) {
             Add("authentication", "failed", "SAP authentication or identity verification failed.",
                 "Check the SAP client and credentials; for SSO verify the current login and SAP identity mapping.");
@@ -205,7 +209,7 @@ int Doctor(const CommandArgs& args) {
     report.Add("authentication_mode", "passed", authentication_name.c_str());
     auto created = CreateAdtSession(settings);
     if (created.IsErr()) {
-        report.Failure(created.Error(), true);
+        report.Failure(created.Error(), true, auth);
         return report.Print(json);
     }
     auto session = std::move(created).Value();
@@ -214,12 +218,12 @@ int Doctor(const CommandArgs& args) {
         if (response.Error().transport_failure_phase != TransportFailurePhase::Setup) {
             report.Add("session", "passed", "Transport initialized; this alone does not prove SAP access.");
         }
-        report.Failure(response.Error(), false);
+        report.Failure(response.Error(), false, auth);
         return report.Print(json);
     }
     report.Add("session", "passed", "Transport initialized; this alone does not prove SAP access.");
     if (response.Value().status_code != 200) {
-        report.Failure(Error::FromHttpStatus("Doctor", "", response.Value().status_code), false);
+        report.Failure(Error::FromHttpStatus("Doctor", "", response.Value().status_code), false, auth);
         return report.Print(json);
     }
     report.Add("connection", "passed", "The configured transport returned an HTTP response.");
