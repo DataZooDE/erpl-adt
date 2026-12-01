@@ -380,6 +380,8 @@ class NegotiateHttpTests(unittest.TestCase):
                 report = run_acceptance(BINARY, config, SOURCE_URI, SOURCE, '040', environment)
                 self.assertTrue(report['ok'], report)
                 self.assertEqual(len(report['checks']), 8)
+                self.assertTrue(report['complete'])
+                self.assertEqual(report['scope'], 'full')
                 self.assertEqual(evidence['issued'], evidence['logged_off'])
                 rejected = run_acceptance(BINARY, config, SOURCE_URI, 'UNEXPECTED SOURCE CONTENT', '040', environment)
                 self.assertFalse(rejected['ok'])
@@ -391,6 +393,70 @@ class NegotiateHttpTests(unittest.TestCase):
                 accepted_client = run_acceptance(BINARY, config, SOURCE_URI, SOURCE, '001', environment)
                 self.assertFalse(accepted_client['checks']['wrong_client'])
                 self.assertEqual(evidence['issued'], evidence['logged_off'])
+
+    def test_acceptance_runner_separates_logon_session_negative_from_positive_checks(self):
+        from negotiate_sap_acceptance import run_acceptance, verify_pair
+        run_id = secrets.token_hex(16)
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            with https_peer(realm, control={'omit_final_proof': True}) as (port, certificate, evidence):
+                _, environment = client_settings(realm, port, certificate)
+                config = realm.directory / 'adt.yaml'
+                config.write_text(config.read_text() + '  negotiate_server_auth: tls\n')
+                positive = run_acceptance(BINARY, config, SOURCE_URI, SOURCE, '040', environment,
+                                          phase='positive', run_id=run_id)
+                self.assertTrue(positive['ok'], positive)
+                self.assertEqual(positive['scope'], 'positive')
+                self.assertFalse(positive['complete'])
+                self.assertEqual(len(positive['checks']), 7)
+                self.assertNotIn('missing_ticket', positive['checks'])
+                # A credentialed process must fail the negative phase. The runner must
+                # not silently manufacture an empty MIT cache for a Windows logon test.
+                credentialed = run_acceptance(BINARY, config, SOURCE_URI, SOURCE, '040', environment,
+                                              phase='missing-ticket', run_id=run_id)
+                self.assertFalse(credentialed['ok'], credentialed)
+                saved_config = config.read_text()
+                self.assertIn(realm.service_principal, saved_config)
+                config.write_text(saved_config.replace(realm.service_principal,
+                    'HTTP/absent.erpl118.test@ERPL118.TEST'))
+                wrong_spn = run_acceptance(BINARY, config, SOURCE_URI, SOURCE, '040', environment,
+                                           phase='missing-ticket', run_id=run_id)
+                self.assertFalse(wrong_spn['ok'], 'Wrong SPN must not count as missing credentials')
+                self.assertNotEqual(positive['evidence']['connection_sha256'],
+                                    wrong_spn['evidence']['connection_sha256'])
+                config.write_text(saved_config)
+                missing_env = {**environment, 'KRB5CCNAME': 'FILE:' + str(realm.directory / 'missing')}
+                missing = run_acceptance(BINARY, config, SOURCE_URI, SOURCE, '040', missing_env,
+                                        phase='missing-ticket', run_id=run_id)
+                self.assertTrue(missing['ok'], missing)
+                self.assertEqual(missing['scope'], 'missing-ticket')
+                self.assertFalse(missing['complete'])
+                self.assertEqual(positive['evidence'], missing['evidence'])
+                self.assertEqual(len(missing['evidence']['binary_sha256']), 64)
+                self.assertEqual(missing['checks'], {'missing_ticket': True})
+                paired = verify_pair(positive, missing)
+                self.assertTrue(paired['complete'])
+                self.assertEqual(len(paired['checks']), 8)
+                for field in ('binary_sha256', 'connection_sha256', 'platform', 'run_id'):
+                    altered = json.loads(json.dumps(missing))
+                    altered['evidence'][field] = 'different'
+                    with self.subTest(field=field), self.assertRaises(ValueError):
+                        verify_pair(positive, altered)
+                for altered in (credentialed, positive, {'ok': True}):
+                    with self.assertRaises(ValueError):
+                        verify_pair(positive, altered)
+                incomplete = json.loads(json.dumps(positive))
+                del incomplete['checks']['doctor']
+                with self.assertRaises(ValueError):
+                    verify_pair(incomplete, missing)
+                self.assertEqual(evidence['issued'], evidence['logged_off'])
+
+    def test_full_acceptance_refuses_windows_cache_emulation_before_launch(self):
+        from negotiate_sap_acceptance import run_acceptance
+        with patch('negotiate_sap_acceptance.sys.platform', 'win32'), \
+             patch('negotiate_sap_acceptance.subprocess.run') as invoke:
+            with self.assertRaisesRegex(ValueError, 'logon sessions'):
+                run_acceptance('unused', 'unused', SOURCE_URI, SOURCE, '040', {})
+            invoke.assert_not_called()
 
     def test_acceptance_runner_covers_sap_client_401_rejection(self):
         from negotiate_sap_acceptance import run_acceptance

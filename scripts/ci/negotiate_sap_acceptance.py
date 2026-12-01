@@ -1,9 +1,13 @@
 """Read-only Linux TLS/Negotiate acceptance against an already configured SAP.
 
 No SAP setup, password login, ticket acquisition or TLS exceptions are performed.
-Only boolean results are emitted; process output may contain private system data.
+Reports contain booleans and nonsecret fingerprints/run IDs; raw process output is private.
+Connection fingerprints are not anonymization; keep reports with the test evidence.
 """
 import argparse
+import hashlib
+import re
+import secrets
 import json
 import os
 from pathlib import Path
@@ -42,8 +46,49 @@ def _authentication_rejected(result, identity_required=False):
     return identity_mismatch or error.get('http_status') == 401
 
 
-def run_acceptance(binary, config, source_uri, expected_source, wrong_client, environment):
-    """The caller must hold the live-suite lock when using a real SAP endpoint."""
+def verify_pair(positive, missing):
+    """Verify two successful phases from the same controlled acceptance run."""
+    expected = ({'doctor', 'cli_discovery', 'cli_source', 'mcp_discovery',
+                 'mcp_source', 'wrong_user', 'wrong_client'}, {'missing_ticket'})
+    for value, scope, keys in zip((positive, missing), ('positive', 'missing-ticket'), expected):
+        if not isinstance(value, dict):
+            raise ValueError('Invalid split acceptance report')
+        checks = value.get('checks')
+        evidence = value.get('evidence')
+        if (value.get('scope') != scope or value.get('ok') is not True or
+                value.get('complete') is not False or not isinstance(checks, dict) or
+                set(checks) != keys or any(result is not True for result in checks.values()) or
+                not isinstance(evidence, dict) or set(evidence) != {
+                    'binary_sha256', 'connection_sha256', 'platform', 'run_id'}):
+            raise ValueError('Incomplete or failed split acceptance report')
+        for field, length in (('binary_sha256', 64), ('connection_sha256', 64), ('run_id', 32)):
+            if not isinstance(evidence[field], str) or not re.fullmatch('[0-9a-f]{' + str(length) + '}', evidence[field]):
+                raise ValueError('Invalid split acceptance fingerprint or run ID')
+        if not isinstance(evidence['platform'], str) or not evidence['platform']:
+            raise ValueError('Missing split acceptance platform')
+    if positive['evidence'] != missing['evidence']:
+        raise ValueError('Split acceptance reports belong to different runs, binaries or connections')
+    return {'ok': True, 'complete': True, 'scope': 'paired',
+            'evidence': dict(positive['evidence']),
+            'checks': {**positive['checks'], **missing['checks']}}
+
+
+def run_acceptance(binary, config, source_uri, expected_source, wrong_client, environment, *,
+                   phase='full', run_id=None):
+    """Caller holds the host live-suite lock; split phases require separate logon sessions.
+
+    A positive-only report is not complete SAP acceptance. Windows callers must
+    additionally run missing-ticket in an uncredentialed logon session and retain
+    both scoped reports. That phase deliberately preserves the caller's cache.
+    """
+    if phase not in ('full', 'positive', 'missing-ticket'):
+        raise ValueError('Unknown acceptance phase')
+    if phase == 'full' and sys.platform == 'win32':
+        raise ValueError('Windows acceptance requires separate positive and missing-ticket logon sessions')
+    if run_id is None and phase == 'full':
+        run_id = secrets.token_hex(16)
+    if not isinstance(run_id, str) or not re.fullmatch('[0-9a-f]{32}', run_id):
+        raise ValueError('Split phases require the same freshly generated 32-hex-character run ID')
     if not expected_source or not source_uri.startswith('/sap/bc/adt/'):
         raise ValueError('Provide an ADT source URI and nonempty known source text')
     if len(wrong_client) != 3 or not wrong_client.isascii() or not wrong_client.isdigit():
@@ -66,6 +111,40 @@ def run_acceptance(binary, config, source_uri, expected_source, wrong_client, en
                 connection.get('auth') != 'negotiate' or connection.get('negotiate_server_auth') != 'tls' or
                 connection.get('https') is not True or connection.get('insecure') is not False):
             raise ValueError('Acceptance requires an explicit verified-HTTPS TLS Negotiate configuration')
+
+        binary_hash = hashlib.sha256()
+        with Path(binary).open('rb') as binary_file:
+            for block in iter(lambda: binary_file.read(1024 * 1024), b''):
+                binary_hash.update(block)
+        evidence = {
+            'binary_sha256': binary_hash.hexdigest(),
+            'connection_sha256': hashlib.sha256(json.dumps(
+                connection, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
+            'platform': sys.platform,
+            'run_id': run_id,
+        }
+
+        def report():
+            passed = all(checks.values())
+            return {'ok': passed, 'complete': passed and phase == 'full',
+                    'scope': phase, 'evidence': evidence, 'checks': checks}
+
+        def missing_ticket(child_env):
+            missing = invoke(['--json', 'discover', 'services'], child_env)
+            error = _document(missing.stderr).get('error', {})
+            message = error.get('message', '') if isinstance(error, dict) else ''
+            # Product-generated diagnostics preserve stable provider status codes;
+            # do not confuse KDC/network/SPN/logon failures with absent credentials.
+            no_credentials = isinstance(message, str) and (
+                re.search(r'\(SSPI status=0x8009030[de]\)$', message) is not None or
+                re.search(r'\(GSS major 458752, process-local minor [0-9]+\)$', message) is not None)
+            return (missing.returncode == 1 and isinstance(error, dict) and
+                    error.get('category') == 'authentication' and
+                    error.get('http_status') is None and no_credentials)
+
+        if phase == 'missing-ticket':
+            checks['missing_ticket'] = missing_ticket(env)
+            return report()
 
         doctor = invoke(['doctor', '--json'])
         rows = {row.get('stage'): row for row in _document(doctor.stdout).get('checks', [])}
@@ -100,16 +179,14 @@ def run_acceptance(binary, config, source_uri, expected_source, wrong_client, en
             valid = _has_services(content) if number == 2 else expected_source in content.get('source', '')
             checks[label] = initialized and not result.get('isError', False) and valid
 
-        missing = invoke(['--json', 'discover', 'services'],
-                         {**env, 'KRB5CCNAME': 'FILE:' + str(Path(directory) / 'absent-cache')})
-        error = _document(missing.stderr).get('error', {})
-        checks['missing_ticket'] = (missing.returncode == 1 and
-            error.get('category') == 'authentication' and error.get('http_status') is None)
+        if phase == 'full':
+            checks['missing_ticket'] = missing_ticket(
+                {**env, 'KRB5CCNAME': 'FILE:' + str(Path(directory) / 'absent-cache')})
         wrong_user = invoke(['--user', 'ERPL118_DOES_NOT_EXIST', '--json', 'discover', 'services'])
         checks['wrong_user'] = _authentication_rejected(wrong_user, identity_required=True)
         bad_client = invoke(['--client', wrong_client, '--json', 'discover', 'services'])
         checks['wrong_client'] = _authentication_rejected(bad_client)
-    return {'ok': all(checks.values()), 'checks': checks}
+    return report()
 
 
 def main():

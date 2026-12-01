@@ -993,3 +993,43 @@ cleared, the loopback relay container was removed, and the isolated realm exited
 through its cleanup context. The route report explicitly records `aborted: true`;
 its `tcp88: false` is not a measured network failure. Do not count this probe as
 connectivity evidence or use interactive VM input while the desktop is in use.
+
+### Split logon-session acceptance runner
+
+The callable `run_acceptance` API now takes `phase='positive'` or
+`phase='missing-ticket'` for a host orchestrator that holds the live SAP suite
+lock. Windows must run these in distinct credentialed/uncredentialed logon
+sessions. The negative phase preserves the supplied credentials: it must fail
+when a credentialed caller can discover services. It accepts only explicit
+provider no-credential statuses, not arbitrary pre-HTTP authentication failures.
+
+Each phase reports its scope, binary SHA-256, canonical effective-connection
+SHA-256 and platform. Match these when pairing reports. Split reports always say
+`complete: false`; a successful positive phase alone is not SAP acceptance.
+The existing CLI retains its host-local full-suite locking and is not yet a
+Windows guest orchestration interface. `phase='full'` refuses Windows before
+launching a process because changing `KRB5CCNAME` cannot remove SSPI credentials.
+
+Red/green coverage first reproduced the missing split-phase API, then exercised
+actual CLI/MCP processes against the controlled MIT/HTTPS peer: seven positive
+checks, a credentialed negative that must fail, an absent-cache negative that
+must pass, wrong-SPN rejection, matching report fingerprints and a changed
+fingerprint when the principal changes. All 26 controlled HTTPS cases passed
+after the stricter oracle. These are Linux execution results, not native Windows
+logon or SAP evidence.
+
+Claude's follow-up requested executable pairing rather than relying on a caller's
+manual comparison. `verify_pair(positive, missing)` now requires both exact
+scopes/check sets, every result true, matching fingerprints/platform and a shared
+fresh 32-hex-character run ID supplied by the host orchestrator. It rejects
+incomplete, failed, mismatched and stale-run reports before returning
+`complete: true`. Tests use real phase reports and independently alter every
+pairing field, remove a required check and substitute a failed/wrong-scope report.
+Connection hashes are comparison metadata, not anonymization; retain them with
+the test evidence rather than treating them as public-safe by construction.
+
+Final external Claude review of pairing found no correctness defect producing a
+false complete result and independently ran the two new focused tests. The full
+26-case controlled HTTPS suite passed again. The host orchestrator must generate
+a new random run ID for each run; this API validates format and equality, not
+historical uniqueness. Native Windows/SAP acceptance is still outstanding.
