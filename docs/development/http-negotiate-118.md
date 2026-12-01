@@ -1068,3 +1068,15 @@ and prove the valid validation baseline reaches the native-platform guard.
 The local VM stopped accepting automated input during the agreed idle window;
 a manual invocation of the staged test script was requested. No native launcher
 pass is claimed until its report arrives.
+
+### Staged Windows application artifact
+
+The artifact `erpl-adt-windows-x64` (15503060035) from successful Windows job
+142725911645 in run 46670924951 was downloaded for the VM acceptance run. The job
+and run were checked against head `13134813730caa17b4031a73fe41e9005742e11d`.
+The 82,107,392-byte executable has SHA-256
+`56f97f6e3fcb86abd9d2081ac5bd7a05fd1f0bf84cd459d0dd04ae2f1885bace`.
+PE inspection confirms x86-64 and lists only Windows system DLLs as direct
+imports. This does not inventory optional dynamically loaded providers and is
+not evidence of successful native SAP authentication. The binary and provenance
+record are staged in the host's shared cache; native execution is pending.
