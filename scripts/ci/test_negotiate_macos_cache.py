@@ -1,4 +1,4 @@
-"""Real macOS API: cache switching; only for disposable native CI runners.
+"""Real macOS API: cache switching and expiry on disposable native CI runners.
 
 Uses Apple's kinit/kswitch/kdestroy with a private MIT realm. Refuses a runner
 with preexisting native caches. Cleanup targets only the two test principals.
@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 import unittest
 from unittest.mock import patch
 
@@ -33,6 +34,47 @@ class NativeCacheTests(provider.ProviderTests):
         process.stdin.write('{"reset":true}\n')
         process.stdin.flush()
         self.authenticate_peer(realm, process)
+
+    def test_native_expiry_and_reacquisition_in_same_process(self):
+        with provider.ProviderRealm() as realm:
+            realm.environment.pop('KRB5CCNAME')
+            environment = {**os.environ, **realm.environment, 'LC_ALL': 'C'}
+            environment.pop('KRB5CCNAME', None)
+            keytab = str(realm.directory / 'client.keytab')
+            with patch.dict(os.environ, environment, clear=True):
+                self.assertEqual(self.caches(), [], 'Refusing to alter preexisting native caches')
+                try:
+                    self.native('kinit', '-k', '-t', keytab, '-l', '10s',
+                                realm.client_principal)
+                    initial = self.caches()
+                    self.assertEqual(self.native('klist', '-t', check=False).returncode, 0)
+                    with self.peer(realm, environment={
+                            'KRB5_CLIENT_KTNAME': 'FILE:' + keytab}) as process:
+                        self.authenticate_peer(realm, process)
+                        # Let the ticket expire in the cache just authenticated
+                        # with. Verify the fixture expired independently of the
+                        # provider, rather than assuming a sleep proves expiry.
+                        deadline = time.monotonic() + 20
+                        while self.native('klist', '-t', check=False).returncode == 0:
+                            self.assertLess(time.monotonic(), deadline,
+                                            'Native ticket did not expire')
+                            time.sleep(0.5)
+                        time.sleep(2)  # Beyond the fixture's one-second clock skew.
+                        self.assertEqual(self.caches(), initial)
+                        process.stdin.write('{"reset":true}\n')
+                        process.stdin.flush()
+                        ready = self.receive(process)
+                        failed = self.step(process) if ready.get('ready') else ready
+                        self.assertIn('Kerberos ticket has expired', failed.get('error', ''))
+                        self.assertNotIn('token', failed, 'Expired cache emitted a token')
+                        self.native('kinit', '-k', '-t', keytab, realm.client_principal)
+                        self.reset_and_authenticate(realm, process)
+                        self.assertIsNone(process.poll())
+                        self.assertEqual([name for name, _ in self.caches()],
+                                         [realm.client_principal])
+                finally:
+                    self.native('kdestroy', '-p', realm.client_principal, check=False)
+                    self.assertEqual(self.caches(), [], 'Temporary native cache cleanup failed')
 
     def test_native_default_switches_in_existing_and_new_processes(self):
         with provider.ProviderRealm() as realm:
@@ -92,7 +134,9 @@ if __name__ == '__main__':
     if sys.platform != 'darwin':
         parser.error('This acceptance test requires native macOS')
     provider.PEER = args.peer.resolve()
-    suite = unittest.TestSuite([NativeCacheTests(
-        'test_native_default_switches_in_existing_and_new_processes')])
+    suite = unittest.TestSuite(NativeCacheTests(name) for name in (
+        'test_native_default_switches_in_existing_and_new_processes',
+        'test_native_expiry_and_reacquisition_in_same_process',
+    ))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() else 1)

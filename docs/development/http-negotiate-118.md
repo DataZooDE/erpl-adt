@@ -911,11 +911,20 @@ all five MIT libraries resolve to archives and that the native cache framework i
 present. The binary audit rejects non-system dylibs. Optional PKINIT/system-verto
 probing is disabled for this existing-ticket client build.
 
-The next native test creates two identities using Apple's kinit and switches the
+Run 46664533211 passed the native cache test on both architectures. It creates
+two identities using Apple's kinit and switches the
 primary with kswitch. It requires the already-running process and a new process
 to authenticate as the selected identity, checks cache identities/counts, then
 removes only the test principals and proves a usable ambient keytab cannot recreate
-tickets. It refuses to modify a runner with preexisting native caches. This new
-API:/KCM test is pending; FILE-cache success is not native-cache acceptance.
+tickets. It refuses to modify a runner with preexisting native caches. These
+results prove native API:/KCM selection and same-process identity switching with
+the controlled MIT acceptor, not SAP acceptance.
+
+A separate native expiry/reacquisition test is staged for review and execution.
+It authenticates with a ten-second ticket, confirms expiry with native klist in
+that same cache, requires the existing process to reject it despite an available
+client keytab, and then
+requires successful authentication after explicit kinit acquisition in that same
+process. This is ticket reacquisition, not renewable-ticket `kinit -R` coverage.
 Native renewal, real SAP from macOS, positive Windows realm/SAP acceptance and
 final regression/review remain outstanding. PR #129 must remain draft.
