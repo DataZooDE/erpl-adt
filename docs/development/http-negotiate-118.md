@@ -164,3 +164,63 @@ checked the fixed certificate's digest. Final local validation passes 1,982
 C++ cases / 15,671 assertions, all six isolated Kerberos infrastructure tests,
 and all 14 live A4H smoke checks. These are regressions for this internal slice;
 real product Negotiate CLI/MCP acceptance remains outstanding.
+
+## Shared Negotiate exchange
+
+`NegotiateExchange` owns one injected security context for one origin handshake.
+It accepts an initial bare origin challenge, encodes binary provider tokens,
+processes continuation/final tokens and requires completed mutual Kerberos
+without delegation before declaring success. At most four outgoing tokens are
+allowed; a final successful response after the fourth token can still complete
+mutual authentication. Initial unsolicited success, proxy responses, redirects,
+challenge restarts, invalid/oversized tokens and ambiguous challenges fail
+closed. Any failure or successful completion makes the exchange terminal and
+releases the security context; a new handshake needs a new context.
+
+This component neither sends HTTP nor retries requests. The transport must
+provide responses only from the verified origin, enforce TLS/channel-binding
+continuity, and run safe authentication GETs before mutations. It must not feed
+407/CONNECT challenges into origin authentication, forward tokens on redirects,
+replay uncertain writes or silently replace lost stateful sessions. Providers
+must restrict the mechanism to Kerberos before consuming input and return only
+sanitized diagnostic errors, never raw token content. The exchange checks the
+completed mechanism and flags as an additional guard, not a substitute for
+provider restrictions.
+
+The initial stub failed five of six cases. A subsequent regression reproduced
+premature processing of a server token on the initial challenge; this now fails
+before invoking the provider, matching the initial-bare-challenge contract in
+[RFC 4559 section 4.1](https://www.rfc-editor.org/rfc/rfc4559.html#section-4.1).
+Tests also cover final mutual authentication, round/token boundaries, padded
+and binary tokens, terminal behavior, provider cleanup and actionable errors.
+Platform providers and transport/config integration remain unimplemented.
+
+
+The exchange is specifically for a safe, protected probe such as ADT discovery
+that is expected to answer 2xx after authentication. It is not a filter over
+all application requests. Authenticated application 403/404/500 responses must
+continue through normal SAP response/error classification. A failed probe must
+retain its original HTTP status for diagnostics and service/authorization
+classification by the transport/session integration. The exchange itself
+returns authentication failure if this dedicated probe cannot complete.
+
+External Claude review identified that an incomplete context needed distinct
+`Unknown` and `Other` mechanisms: a known non-Kerberos selection is now rejected
+before sending any continuation token. Regression tests also reproduce and fix
+the misleading bare-401 rejection diagnostic; it now points to SPN, keytab and
+user mapping and preserves HTTP status. Early mechanism checks supplement the
+provider's mandatory Kerberos-only restriction; they do not replace it.
+
+A follow-up Claude review suggested guarding against a provider incorrectly
+claiming mutual completion on its first call. A regression reproduced that
+acceptance; completion now requires that a server token was supplied. Parser
+and provider errors also retain the probe HTTP status. The focused exchange
+suite passes 14 cases / 217 assertions, including unknown-mechanism completion.
+The real SAP final-token behavior remains unverified and is a required
+acceptance gate; no weaker success policy is inferred from these mock tests.
+
+Final validation after the review fixes: 1,996 C++ cases / 15,888 assertions and
+all 14 live A4H smoke checks pass. External Claude's final review found no
+regressions in the server-proof, status-preservation or mechanism checks.
+These checks validate the internal exchange only; real product CLI/MCP
+Negotiate acceptance and four-platform builds remain required before merging.
