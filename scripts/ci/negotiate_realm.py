@@ -77,7 +77,7 @@ class KerberosRealm:
  }}
 ''')
             (self.directory / 'kdc.conf').write_text(f'''[kdcdefaults]
- kdc_listen = ""
+ kdc_listen = 127.0.0.1:{port}
  kdc_tcp_listen = 127.0.0.1:{port}
 [realms]
  {self.name} = {{
