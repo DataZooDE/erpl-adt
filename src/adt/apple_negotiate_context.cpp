@@ -149,7 +149,9 @@ public:
             gss_mech_krb5, requested, 0, &bindings, server_token ? &input_buffer : GSS_C_NO_BUFFER,
             &mechanism, &output.value, &flags, nullptr);
         if (major != GSS_S_COMPLETE && major != GSS_S_CONTINUE_NEEDED)
-            return fail("Native Kerberos authentication failed; check ticket expiry, service principal, server proof and TLS channel binding");
+            return fail("Native Kerberos authentication failed (GSS major=" + std::to_string(major) +
+                        ", minor=" + std::to_string(minor) +
+                        "); check ticket expiry, service principal, server proof and TLS channel binding");
         if (!Kerberos(mechanism) || (flags & GSS_C_DELEG_FLAG) || output.value.length > 49152 ||
             (output.value.length && !output.value.value))
             return fail("Kerberos provider returned an unsupported mechanism, delegation or invalid token");

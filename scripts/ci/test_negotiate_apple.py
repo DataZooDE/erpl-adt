@@ -4,13 +4,29 @@ This is provider interoperability acceptance, not real SAP acceptance. The C++
 peer must link Apple's GSS.framework; Python must link Homebrew MIT Kerberos.
 """
 import argparse
+import os
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 import test_negotiate_provider as provider
 
 
 class AppleProviderTests(provider.ProviderTests):
+    def test_missing_cache_cannot_use_available_client_keytab(self):
+        with provider.ProviderRealm() as realm, patch.dict(os.environ, realm.environment):
+            # This keytab is usable: the realm used it to obtain the initial TGT.
+            # Remove that TGT, leave the keytab available, then exercise both modes.
+            (realm.directory / 'client.ccache').unlink()
+            environment = {'KRB5_CLIENT_KTNAME': 'FILE:' + str(realm.directory / 'client.keytab')}
+            for mode in (None, 'tls'):
+                with self.peer(realm, environment=environment, mode=mode) as process:
+                    response = self.receive(process)
+                    self.assertIn('Kerberos credentials are unavailable', response.get('error', ''))
+                    self.assertNotIn('token', response)
+            self.assertFalse((realm.directory / 'client.ccache').exists(),
+                             'Provider recreated a ticket cache from the client keytab')
+
     def assert_kerberos_offer(self, token):
         # Raw initial Kerberos GSS token: application tag, exact outer length,
         # Kerberos mechanism OID, then AP-REQ token identifier. No SPNEGO/NTLM.
@@ -35,6 +51,9 @@ if __name__ == '__main__':
     provider.PEER = args.peer.resolve()
     suite = unittest.TestSuite(AppleProviderTests(name) for name in (
         'test_real_mutual_spnego_with_channel_binding',
+        'test_missing_cache_cannot_use_available_client_keytab',
+        'test_mismatched_binding_is_rejected_by_real_acceptor',
+        'test_spnego_ntlm_selection_and_corrupt_server_proof_fail_closed',
         'test_explicit_tls_mode_uses_complete_raw_kerberos_without_mutual_or_delegation',
     ))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
