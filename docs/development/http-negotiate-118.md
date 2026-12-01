@@ -848,3 +848,39 @@ Microsoft API contracts:
 - https://learn.microsoft.com/en-us/windows/win32/secauthn/acquirecredentialshandle--kerberos
 - https://learn.microsoft.com/en-us/windows/win32/secauthn/initializesecuritycontext--kerberos
 - https://learn.microsoft.com/en-us/windows/win32/secauthn/querycontextattributes--kerberos
+
+### macOS provider replacement decision
+
+The external MIT/CCAPI design review recommends replacing the Apple GSS context
+with the existing shared MIT policy implementation, statically linked on macOS.
+MIT's modern `API:` cache backend reads the native KCM/XCACHE collection through
+Kerberos.framework and queries the current primary through GSSCred. This preserves
+platform credential use while avoiding Apple's incompatible authenticator-checksum
+extension. It must be verified on actual runners and real SAP, not inferred from
+source review. The Apple acceptor diagnostic also failed to reject mismatched
+bindings, so it is not a suitable substitute for the failing MIT acceptance gate.
+
+Implementation sequence:
+
+1. Keep the existing failed native exchange evidence; use the same MIT acceptor
+   to verify the shared MIT provider on actual Intel and Apple Silicon.
+2. Add static macOS MIT linkage and its NOTICE. Remove Apple GSS linkage/provider;
+   verify imports contain no dynamic `gss_*`, `krb5_*` or `profile_*` symbols and
+   no GSS.framework. System CCAPI symbols from Kerberos.framework are expected.
+3. Preserve the empty-client-keytab credential store. Test explicit FILE paths,
+   including colon-containing absolute paths, without changing global environment.
+4. Exercise native `API:` credentials with two identities, `kswitch`, expiry and
+   renewal in the same process, and no credentials with a usable ambient keytab.
+   Verify the principal and cache count remain unchanged after service-ticket use.
+5. Keep MIT's existing realm-aware selection semantics consistent with Linux;
+   document native cache selection and pin cross-realm behavior with tests.
+6. Run CLI/MCP HTTP acceptance, real SAP reads, final regression and Claude review.
+
+The baseline vcpkg port uses MIT 1.22.1. Evaluate the upstream fork-safety correction
+`e7a22fc32d` before shipping that version with native cache access. Managed macOS
+Kerberos configuration/SSO-extension enrollment remains a real-world acceptance
+concern; source review does not prove a managed-Mac login.
+
+The reviewed SSPI availability and narrowed no-ticket checks passed on Windows in
+run 46659665960. All 2,033 Linux unit cases / 16,758 assertions passed after the
+SSPI changes. These results do not prove a positive Windows Kerberos login.
