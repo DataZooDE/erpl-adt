@@ -884,3 +884,38 @@ concern; source review does not prove a managed-Mac login.
 The reviewed SSPI availability and narrowed no-ticket checks passed on Windows in
 run 46659665960. All 2,033 Linux unit cases / 16,758 assertions passed after the
 SSPI changes. These results do not prove a positive Windows Kerberos login.
+
+### Static MIT replacement: native red/green evidence
+
+The shared MIT implementation replaces Apple GSS on macOS. Run 46662654018 passed
+on both actual arm64 and x86_64 runners: the pinned static port built, the final
+peer imported no dynamic GSS/Kerberos implementation, and real mutual/TLS exchanges
+with a separate MIT acceptor passed. The Linux-only dynamic-loader case is not
+applicable to static macOS; all other 12 provider cases and both FILE-cache cases
+passed. This resolves the earlier Apple-extension failure without dropping channel
+bindings or weakening the successful-exchange assertions.
+
+The shared absolute-path fix reproduced the colon case on Linux before passing
+it through the `ccache` credential-store entry as `FILE:<path>`. The environment
+is not changed, and the empty client-keytab store remains mandatory. The exact
+committed two-case cache script, all 13 Linux provider cases, all 24 controlled
+HTTPS CLI/MCP cases, 2,033 unit cases / 16,758 assertions, four wheel-notice cases,
+and 14 live A4H smoke cases passed locally after the change.
+
+Initial native port builds exposed an Autoconf 2.72 incompatibility; the upstream
+MIT correction is now included with the fork-safety backport. The full macOS build
+also reproduced the missing-autoconf dependency; main build and release workflows
+now install the required tools. vcpkg's `vcpkg_fixup_pkgconfig` explicitly merges
+private static dependencies into its .pc files; CMake additionally verifies that
+all five MIT libraries resolve to archives and that the native cache framework is
+present. The binary audit rejects non-system dylibs. Optional PKINIT/system-verto
+probing is disabled for this existing-ticket client build.
+
+The next native test creates two identities using Apple's kinit and switches the
+primary with kswitch. It requires the already-running process and a new process
+to authenticate as the selected identity, checks cache identities/counts, then
+removes only the test principals and proves a usable ambient keytab cannot recreate
+tickets. It refuses to modify a runner with preexisting native caches. This new
+API:/KCM test is pending; FILE-cache success is not native-cache acceptance.
+Native renewal, real SAP from macOS, positive Windows realm/SAP acceptance and
+final regression/review remain outstanding. PR #129 must remain draft.
