@@ -35,6 +35,46 @@ class NativeCacheTests(provider.ProviderTests):
         process.stdin.flush()
         self.authenticate_peer(realm, process)
 
+    def tgt_expiry(self, realm):
+        document = json.loads(self.native('klist', '--json').stdout)
+        tickets = [ticket for ticket in document['tickets']
+                   if ticket['Principal'] == 'krbtgt/' + realm.name + '@' + realm.name]
+        self.assertEqual(len(tickets), 1, 'Expected exactly one native realm TGT')
+        return tickets[0]['Expires']
+
+    def test_native_renewable_ticket_in_same_process(self):
+        with provider.ProviderRealm() as realm:
+            realm.environment.pop('KRB5CCNAME')
+            environment = {**os.environ, **realm.environment, 'LC_ALL': 'C', 'TZ': 'UTC'}
+            environment.pop('KRB5CCNAME', None)
+            with patch.dict(os.environ, environment, clear=True):
+                self.assertEqual(self.caches(), [], 'Refusing to alter preexisting native caches')
+                try:
+                    self.native('kinit', '-k', '-t', str(realm.directory / 'client.keytab'),
+                                '-l', '40s', '-r', '1h', realm.client_principal)
+                    acquired = time.monotonic()
+                    initial = self.caches()
+                    original_expiry = self.tgt_expiry(realm)
+                    with self.peer(realm) as process:
+                        self.authenticate_peer(realm, process)
+                        time.sleep(max(0, acquired + 20 - time.monotonic()))
+                        # Renewal uses the existing renewable TGT; no password or
+                        # keytab is supplied to this command.
+                        self.native('kinit', '-R')
+                        self.assertGreater(self.tgt_expiry(realm), original_expiry,
+                                           'Renewal did not extend the native TGT')
+                        self.assertEqual(self.caches(), initial)
+                        # The original TGT and service ticket are now expired.
+                        # Authentication must use the renewed cache, not a held
+                        # credential or the service ticket from the first exchange.
+                        time.sleep(max(0, acquired + 42 - time.monotonic()))
+                        self.assertEqual(self.native('klist', '-t', check=False).returncode, 0)
+                        self.reset_and_authenticate(realm, process)
+                        self.assertIsNone(process.poll())
+                finally:
+                    self.native('kdestroy', '-p', realm.client_principal, check=False)
+                    self.assertEqual(self.caches(), [], 'Temporary native cache cleanup failed')
+
     def test_native_expiry_and_reacquisition_in_same_process(self):
         with provider.ProviderRealm() as realm:
             realm.environment.pop('KRB5CCNAME')
@@ -137,6 +177,7 @@ if __name__ == '__main__':
     suite = unittest.TestSuite(NativeCacheTests(name) for name in (
         'test_native_default_switches_in_existing_and_new_processes',
         'test_native_expiry_and_reacquisition_in_same_process',
+        'test_native_renewable_ticket_in_same_process',
     ))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() else 1)

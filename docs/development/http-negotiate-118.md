@@ -926,5 +926,26 @@ that same cache, requires the existing process to reject it despite an available
 client keytab, and then
 requires successful authentication after explicit kinit acquisition in that same
 process. This is ticket reacquisition, not renewable-ticket `kinit -R` coverage.
+A separate pending test explicitly requests a renewable native ticket and invokes
+`kinit -R` without supplying a keytab or password. It checks the TGT expiry in
+Apple's JSON output increased, waits past the original ticket lifetime, and then
+authenticates through the same provider process. Neither pending test is counted
+as passing until executed on the native runners.
 Native renewal, real SAP from macOS, positive Windows realm/SAP acceptance and
 final regression/review remain outstanding. PR #129 must remain draft.
+
+### Windows contract-test seam review
+
+External Claude review recommends a private injected SSPI interface, with methods
+matching the seven Windows SDK calls used here. The production implementation
+continues loading System32's secur32.dll and forwarding to its function table.
+Per-test fake objects can then record binding bytes, exact call arguments and
+handle ownership without static or thread-local mutable callback state. Plain C
+function-table callbacks have no user-data argument for the acquisition/package
+queries, so they cannot provide that isolation on their own.
+
+Required cases cover final-only package/flag queries, both authentication policies,
+binding on every step, exact target, rejection of delegation or invalid buffers,
+bounded tokens, secret-free failures, and exactly-once cleanup on completion,
+failure and abandonment. This remains supplementary contract coverage; positive
+Windows Kerberos and real SAP acceptance are separate required gates.
