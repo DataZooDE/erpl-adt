@@ -49,6 +49,15 @@ def inject_licenses(wheel: Path, notices: Path) -> None:
         contents = {info.filename: source.read(info) for info in infos}
         comment = source.comment
 
+    wheel_metadata = BytesParser(policy=policy.default).parsebytes(contents[f"{root}/WHEEL"])
+    platform_tags = [platform for tag in wheel_metadata.get_all("Tag", [])
+                     for platform in tag.rsplit("-", 1)[-1].split(".")]
+    if any(tag.startswith("macosx_") for tag in platform_tags):
+        notice = (notices / "MIT-KRB5-NOTICE").read_bytes()
+        if not notice.strip():
+            raise ValueError("macOS MIT Kerberos notice must not be empty")
+        approved["MIT-KRB5-NOTICE"] = notice
+
     metadata_path = f"{root}/METADATA"
     metadata = BytesParser(policy=policy.default).parsebytes(contents[metadata_path])
     for field in ("Metadata-Version", "Name", "Version"):
@@ -65,7 +74,7 @@ def inject_licenses(wheel: Path, notices: Path) -> None:
     del metadata["License-Expression"]
     metadata["License-Expression"] = EXPRESSION
     metadata.replace_header("Metadata-Version", "2.4")
-    license_files = list(dict.fromkeys(metadata.get_all("License-File", []) + list(NOTICES)))
+    license_files = list(dict.fromkeys(metadata.get_all("License-File", []) + list(approved)))
     del metadata["License-File"]
     for name in license_files:
         metadata["License-File"] = name

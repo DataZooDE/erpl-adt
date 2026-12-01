@@ -1,10 +1,10 @@
 #include "gss_negotiate_context.hpp"
-#include "apple_negotiate_context.hpp"
 #include "windows_negotiate_context.hpp"
 #include <array>
 #include <cstring>
+#include <cstdlib>
 
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
 #include <dlfcn.h>
 #include <gssapi/gssapi.h>
 #include <gssapi/gssapi_ext.h>
@@ -23,12 +23,20 @@ Error ProviderError(const std::string& message) {
     return error;
 }
 
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
 class GssApi final {
 public:
-    GssApi() : library_(dlopen("libgssapi_krb5.so.2", RTLD_NOW | RTLD_LOCAL)) {
+    GssApi() {
+#if defined(__APPLE__)
+        // macOS ships our static MIT implementation, which reads the platform
+        // KCM/XCACHE collection through MIT's API: cache bridge. Do not bind
+        // these symbols to Apple's incompatible GSS.framework implementation.
+#define LOAD_GSS(name) name = &::name
+#else
+        library_ = dlopen("libgssapi_krb5.so.2", RTLD_NOW | RTLD_LOCAL);
         if (!library_) return;
 #define LOAD_GSS(name) name = reinterpret_cast<decltype(name)>(dlsym(library_, #name))
+#endif
         LOAD_GSS(gss_display_status);
         LOAD_GSS(gss_import_name);
         LOAD_GSS(gss_release_name);
@@ -44,7 +52,7 @@ public:
     GssApi(const GssApi&) = delete;
     GssApi& operator=(const GssApi&) = delete;
     bool Available() const {
-        return library_ && gss_display_status && gss_import_name && gss_release_name && gss_acquire_cred_from &&
+        return gss_display_status && gss_import_name && gss_release_name && gss_acquire_cred_from &&
             gss_release_cred && gss_set_neg_mechs && gss_init_sec_context &&
             gss_delete_sec_context && gss_release_buffer;
     }
@@ -100,8 +108,15 @@ public:
             mode_ == KerberosContextMode::MutualSpnego ? &spnego_ : &kerberos_};
         // An existing user ticket is required. MIT's default client-keytab
         // acquisition/refresh must not silently switch to a machine identity.
-        gss_key_value_element_desc no_keytab{"client_keytab", "FILE:/dev/null"};
-        gss_key_value_set_desc store{1, &no_keytab};
+        const char* configured_cache = std::getenv("KRB5CCNAME");
+        const std::string explicit_file = configured_cache && configured_cache[0] == '/' ?
+            "FILE:" + std::string(configured_cache) : std::string{};
+        // MIT interprets a colon in a plain absolute filename as a cache type.
+        // Select the same explicit file through the credential store, without
+        // mutating process environment or falling back to another identity.
+        std::array<gss_key_value_element_desc, 2> entries{{
+            {"client_keytab", "FILE:/dev/null"}, {"ccache", explicit_file.c_str()}}};
+        gss_key_value_set_desc store{explicit_file.empty() ? 1U : 2U, entries.data()};
         major = api_->gss_acquire_cred_from(&minor, GSS_C_NO_NAME, 0, &acquire_mechanisms,
             GSS_C_INITIATE, &store, &credential_, nullptr, nullptr);
         if (major != GSS_S_COMPLETE) return Result<bool, Error>::Err(StatusError(major, minor));
@@ -231,7 +246,7 @@ private:
 } // namespace
 
 Result<void, Error> CheckGssNegotiateSupport() {
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
     GssApi api;
     if (!api.Available()) {
         auto error = ProviderError("MIT GSSAPI runtime is unavailable or lacks required Kerberos-only credential APIs");
@@ -239,8 +254,6 @@ Result<void, Error> CheckGssNegotiateSupport() {
         return Result<void, Error>::Err(std::move(error));
     }
     return Result<void, Error>::Ok();
-#elif defined(__APPLE__)
-    return CheckAppleNegotiateSupport();
 #elif defined(_WIN32)
     return CheckWindowsNegotiateSupport();
 #else
@@ -262,7 +275,7 @@ ContextResult CreateGssNegotiateContext(const std::string& principal, const std:
         tls_endpoint_digest.empty() || tls_endpoint_digest.size() > 64) {
         return ContextResult::Err(ProviderError("Kerberos requires an explicit HTTP/hostname@REALM principal and verified TLS endpoint digest"));
     }
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
     auto api = std::make_shared<GssApi>();
     if (!api->Available()) {
         auto error = ProviderError("MIT GSSAPI runtime is unavailable or lacks required Kerberos-only credential APIs");
@@ -274,8 +287,6 @@ ContextResult CreateGssNegotiateContext(const std::string& principal, const std:
     if (initialized.IsErr()) return ContextResult::Err(initialized.Error());
     std::unique_ptr<INegotiateSecurityContext> result = std::move(context);
     return ContextResult::Ok(std::move(result));
-#elif defined(__APPLE__)
-    return CreateAppleNegotiateContext(principal, tls_endpoint_digest, mode);
 #elif defined(_WIN32)
     return CreateWindowsNegotiateContext(principal, tls_endpoint_digest, mode);
 #else

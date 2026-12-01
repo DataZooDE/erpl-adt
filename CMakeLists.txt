@@ -192,9 +192,12 @@ if(LIB_SOURCES)
         target_include_directories(erpl_adt_lib PRIVATE ${ERPL_GSSAPI_INCLUDE_DIR})
         target_link_libraries(erpl_adt_lib PRIVATE ${CMAKE_DL_LIBS})
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
-        set_source_files_properties(src/adt/apple_negotiate_context.cpp PROPERTIES COMPILE_OPTIONS "-fblocks")
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(ERPL_MIT_GSS REQUIRED IMPORTED_TARGET krb5-gssapi)
+        target_link_libraries(erpl_adt_lib PRIVATE PkgConfig::ERPL_MIT_GSS)
+        configure_file("${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/krb5/copyright"
+            "${CMAKE_BINARY_DIR}/MIT-KRB5-NOTICE" COPYONLY)
         target_link_libraries(erpl_adt_lib PUBLIC
-            "-framework GSS"
             "-framework IOKit"
             "-framework CoreFoundation"
             "-framework Security")

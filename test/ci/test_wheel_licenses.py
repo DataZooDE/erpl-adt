@@ -55,6 +55,22 @@ class WheelLicensesTest(unittest.TestCase):
                 info.comment = b"preserved entry"
                 archive.writestr(info, content)
 
+    def test_macos_requires_and_embeds_mit_notice(self):
+        self.make_wheel(extra={f"{DIST_INFO}/WHEEL":
+            b"Wheel-Version: 1.0\nTag: py3-none-macosx_11_0_arm64\n"})
+        original = self.wheel.read_bytes()
+        rejected = self.run_helper()
+        self.assertNotEqual(rejected.returncode, 0, 'Missing macOS MIT notice was accepted')
+        self.assertEqual(self.wheel.read_bytes(), original)
+        notice = b"MIT Kerberos distribution notice\n"
+        (self.notices / 'MIT-KRB5-NOTICE').write_bytes(notice)
+        accepted = self.run_helper()
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        with zipfile.ZipFile(self.wheel) as archive:
+            self.assertEqual(archive.read(f"{DIST_INFO}/licenses/MIT-KRB5-NOTICE"), notice)
+            self.assertIn(b'License-File: MIT-KRB5-NOTICE', archive.read(f"{DIST_INFO}/METADATA"))
+            self.assertIn(b'MIT-KRB5-NOTICE', archive.read(f"{DIST_INFO}/RECORD"))
+
     def run_helper(self):
         return subprocess.run(
             [sys.executable, str(HELPER), str(self.wheel), str(self.notices)],

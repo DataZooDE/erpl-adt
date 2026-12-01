@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import select
 import subprocess
+import sys
 import time
 import tempfile
 from types import SimpleNamespace
@@ -287,6 +288,7 @@ class ProviderTests(unittest.TestCase):
                 self.assertIn('KDC is unreachable', failed.get('error', ''))
                 self.assertIn('VPN', failed['error'])
 
+    @unittest.skipUnless(sys.platform == "linux", "Linux-only optional dlopen runtime contract; macOS links MIT statically")
     def test_runtime_is_optional_and_missing_symbols_fail_actionably(self):
         dependencies = subprocess.check_output(['ldd', str(PEER)], text=True)
         self.assertNotIn('libgssapi', dependencies)

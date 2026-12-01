@@ -184,6 +184,24 @@ jobs:
         if: runner.os != 'Windows'
         run: python3 scripts/check_plugin_docs.py --binary build/erpl-adt
 
+      - name: Verify static macOS Kerberos linkage
+        if: runner.os == 'macOS'
+        run: uv run --no-project python scripts/ci/assert_macos_static_kerberos.py build/erpl-adt
+
+      - name: Real macOS Kerberos provider and CLI/MCP acceptance
+        if: runner.os == 'macOS'
+        run: |
+          brew install krb5
+          krb_prefix="$(brew --prefix krb5)"
+          export PATH="$krb_prefix/bin:$krb_prefix/sbin:$PATH"
+          export GSSAPI_LINKER_ARGS="-L$krb_prefix/lib -lgssapi_krb5"
+          export GSSAPI_COMPILER_ARGS="-I$krb_prefix/include"
+          export GSSAPI_MAIN_LIB="$krb_prefix/lib/libgssapi_krb5.dylib"
+          uv run --no-project --no-binary-package gssapi --with gssapi==1.12.0 \
+            python scripts/ci/test_negotiate_provider.py --peer build/test/erpl_adt_negotiate_peer
+          uv run --no-project --no-binary-package gssapi --with gssapi==1.12.0 --with cryptography==50.0.2 \
+            python scripts/ci/test_negotiate_http.py --binary build/erpl-adt
+
       - name: Real isolated Kerberos provider acceptance
         if: runner.os == 'Linux'
         run: uv run --no-project --with gssapi==1.12.0 python scripts/ci/test_negotiate_provider.py --peer build/test/erpl_adt_negotiate_peer

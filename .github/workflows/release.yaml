@@ -212,6 +212,20 @@ jobs:
         shell: bash
         run: uv run --project test/integration_py pytest -q test/integration_py/test_59_profiles.py -k "not live"
 
+      - name: Real macOS Kerberos provider and CLI/MCP acceptance
+        if: runner.os == 'macOS'
+        run: |
+          brew install krb5
+          krb_prefix="$(brew --prefix krb5)"
+          export PATH="$krb_prefix/bin:$krb_prefix/sbin:$PATH"
+          export GSSAPI_LINKER_ARGS="-L$krb_prefix/lib -lgssapi_krb5"
+          export GSSAPI_COMPILER_ARGS="-I$krb_prefix/include"
+          export GSSAPI_MAIN_LIB="$krb_prefix/lib/libgssapi_krb5.dylib"
+          uv run --no-project --no-binary-package gssapi --with gssapi==1.12.0 \
+            python scripts/ci/test_negotiate_provider.py --peer build/test/erpl_adt_negotiate_peer
+          uv run --no-project --no-binary-package gssapi --with gssapi==1.12.0 --with cryptography==50.0.2 \
+            python scripts/ci/test_negotiate_http.py --binary build/erpl-adt
+
       - name: Real isolated Kerberos provider acceptance
         if: runner.os == 'Linux'
         run: uv run --no-project --with gssapi==1.12.0 python scripts/ci/test_negotiate_provider.py --peer build/test/erpl_adt_negotiate_peer
@@ -233,6 +247,10 @@ jobs:
         shell: bash
         run: uv run --no-project python scripts/ci/native_credential_platform_smoke.py --peer build/test/erpl_adt_native_credential_peer${{ runner.os == 'Windows' && '.exe' || '' }}
 
+      - name: Verify static macOS Kerberos linkage
+        if: runner.os == 'macOS'
+        run: uv run --no-project python scripts/ci/assert_macos_static_kerberos.py build/erpl-adt
+
       - name: Audit version, linkage, and RFC dispatch (Unix)
         if: runner.os != 'Windows'
         run: uv run --no-project scripts/ci/release_binary_check.py --binary "build/${{ matrix.binary }}" --expected-version "$RELEASE_VERSION" --expected-arch "$RELEASE_ARCH"
@@ -252,6 +270,10 @@ jobs:
           cp "build/${{ matrix.binary }}" "staging/${{ matrix.binary }}"
           cp LICENSE staging/LICENSE
           cp REPROC-LICENSE staging/REPROC-LICENSE
+          if [[ "${{ runner.os }}" == "macOS" ]]; then
+            cp build/MIT-KRB5-NOTICE staging/MIT-KRB5-NOTICE
+            test -s staging/MIT-KRB5-NOTICE
+          fi
           if [[ "${{ runner.os }}" == "Linux" ]]; then
             cp DBUS-LICENSE staging/DBUS-LICENSE
             test -s staging/DBUS-LICENSE
@@ -297,6 +319,7 @@ jobs:
             staging/${{ matrix.binary }}
             staging/LICENSE
             staging/REPROC-LICENSE
+            staging/MIT-KRB5-NOTICE
             staging/ERPL-PROTO-LICENSE
             staging/ERPL-PROTO-NOTICE
 
