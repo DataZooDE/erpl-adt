@@ -5,8 +5,10 @@ with preexisting native caches. Cleanup targets only the two test principals.
 FILE-cache acceptance and real SAP acceptance remain separate gates.
 """
 import argparse
+from datetime import datetime, timezone
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -20,7 +22,7 @@ import test_negotiate_provider as provider
 class NativeCacheTests(provider.ProviderTests):
     def native(self, command, *args, check=True):
         result = subprocess.run(['/usr/bin/' + command, *args], env=os.environ.copy(),
-                                capture_output=True, text=True, timeout=20)
+                                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
         if check and result.returncode:
             self.fail(f'Native {command} failed with exit {result.returncode}')
         return result
@@ -37,10 +39,12 @@ class NativeCacheTests(provider.ProviderTests):
 
     def tgt_expiry(self, realm):
         document = json.loads(self.native('klist', '--json').stdout)
+        self.assertIsInstance(document.get('tickets'), list, 'Native klist omitted ticket list')
         tickets = [ticket for ticket in document['tickets']
                    if ticket['Principal'] == 'krbtgt/' + realm.name + '@' + realm.name]
         self.assertEqual(len(tickets), 1, 'Expected exactly one native realm TGT')
-        return tickets[0]['Expires']
+        return datetime.strptime(tickets[0]['Expires'], '%Y%m%d%H%M%S').replace(
+            tzinfo=timezone.utc).timestamp()
 
     def test_native_renewable_ticket_in_same_process(self):
         with provider.ProviderRealm() as realm:
@@ -55,19 +59,39 @@ class NativeCacheTests(provider.ProviderTests):
                     acquired = time.monotonic()
                     initial = self.caches()
                     original_expiry = self.tgt_expiry(realm)
+                    kdc_log = realm.directory / 'kdc-details.log'
+                    original_log = kdc_log.read_text()
+                    ticket_target = re.escape(realm.client_principal + ' for krbtgt/' +
+                                              realm.name + '@' + realm.name)
+                    issued = re.findall(r'AS_REQ[^\n]*ISSUE: authtime (\d+),[^\n]*' +
+                                        ticket_target, original_log)
+                    self.assertTrue(issued, 'KDC did not record the initial native login')
                     with self.peer(realm) as process:
                         self.authenticate_peer(realm, process)
                         time.sleep(max(0, acquired + 20 - time.monotonic()))
+                        self.assertLess(time.monotonic(), acquired + 35,
+                                        'Runner missed the ticket renewal window')
                         # Renewal uses the existing renewable TGT; no password or
                         # keytab is supplied to this command.
+                        before_renewal = kdc_log.read_text()
                         self.native('kinit', '-R')
+                        renewal_log = kdc_log.read_text()[len(before_renewal):]
+                        self.assertNotIn('AS_REQ', renewal_log, 'Renewal performed a fresh login')
+                        renewed = re.findall(r'TGS_REQ[^\n]*ISSUE: authtime (\d+),[^\n]*' +
+                                             ticket_target, renewal_log)
+                        self.assertIn(issued[-1], renewed,
+                                      'Renewed TGT did not preserve original authentication time')
                         self.assertGreater(self.tgt_expiry(realm), original_expiry,
                                            'Renewal did not extend the native TGT')
                         self.assertEqual(self.caches(), initial)
                         # The original TGT and service ticket are now expired.
                         # Authentication must use the renewed cache, not a held
                         # credential or the service ticket from the first exchange.
-                        time.sleep(max(0, acquired + 42 - time.monotonic()))
+                        deadline = time.monotonic() + 45
+                        while time.time() < original_expiry + 2:
+                            self.assertLess(time.monotonic(), deadline,
+                                            'Wall clock did not pass original ticket expiry')
+                            time.sleep(0.5)
                         self.assertEqual(self.native('klist', '-t', check=False).returncode, 0)
                         self.reset_and_authenticate(realm, process)
                         self.assertIsNone(process.poll())
