@@ -986,3 +986,10 @@ removes manual command entry as a blocker, but does not prove that the guest can
 reach the test KDC or that SSPI can authenticate to it. Stage setup and scoped
 cleanup before adding the temporary realm; positive native Kerberos, real SAP,
 and expiry/renewal acceptance remain required.
+
+A subsequent guest-to-KDC connectivity probe was aborted before execution because
+extra keyboard input appeared in the guest command line. The staged command was
+cleared, the loopback relay container was removed, and the isolated realm exited
+through its cleanup context. The route report explicitly records `aborted: true`;
+its `tcp88: false` is not a measured network failure. Do not count this probe as
+connectivity evidence or use interactive VM input while the desktop is in use.
