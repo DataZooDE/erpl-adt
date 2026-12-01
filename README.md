@@ -453,7 +453,7 @@ Requires CMake 3.21+, Ninja, and a C++17 compiler (GCC 13+, Apple Clang 15+, or 
 
 Linux builds also require MIT Kerberos development headers (`libkrb5-dev` on Debian/Ubuntu, `krb5-devel` on Fedora). The GSSAPI runtime is loaded on demand, so this does not add a mandatory runtime dependency for existing authentication modes. HTTP Negotiate integration is still in development; see the [implementation and acceptance plan](docs/development/http-negotiate-118.md).
 
-macOS builds compile the pinned MIT Kerberos vcpkg port statically and use the system Kerberos framework for native credential caches. The build needs Autoconf, Automake, Libtool and pkg-config; the resulting binary does not require Homebrew Kerberos. Windows uses the system Kerberos SSPI package. See the [development SSO configuration guide](docs/sso.md#http-negotiate--kerberos-development-builds) for credential selection and the remaining acceptance limits.
+macOS builds compile the pinned MIT Kerberos vcpkg port statically and use the system Kerberos framework for native credential caches. The build needs Autoconf, Automake, Libtool and pkg-config; the resulting binary does not require Homebrew Kerberos. Windows uses the system Kerberos SSPI package. Real-SAP Negotiate acceptance is still pending on both platforms. See the [development SSO configuration guide](docs/sso.md#http-negotiate--kerberos-development-builds) for credential selection and the remaining acceptance limits.
 
 To also embed the [catalog web UI](#catalog) into the binary (optional — not required for the CLI/MCP server), build the Flutter client first, then rebuild:
 

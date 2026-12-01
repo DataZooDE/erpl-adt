@@ -35,7 +35,9 @@ not be the configured expected user. Before any network request, the script chec
 verified HTTPS with the explicit TLS Negotiate policy. It sends read-only ADT requests and
 logoff, including deliberately unsuccessful authentication attempts. It takes the
 shared live-suite lock and never deletes the lock file. Its JSON report contains
-only check names and booleans. Exit 1 means a check did not pass; exit 2 means
+check names and booleans, phase/completion status, platform, run ID and binary and
+effective-connection fingerprints. Fingerprints are not anonymization; retain the
+report with private test evidence. Exit 1 means a check did not pass; exit 2 means
 the runner could not complete (for example a busy lock or invalid configuration).
 Extra stderr diagnostics make negative checks unverified rather than being
 discarded; investigate possible cleanup warnings before retrying.
@@ -1080,3 +1082,32 @@ PE inspection confirms x86-64 and lists only Windows system DLLs as direct
 imports. This does not inventory optional dynamically loaded providers and is
 not evidence of successful native SAP authentication. The binary and provenance
 record are staged in the host's shared cache; native execution is pending.
+
+### Cross-component Claude review and evidence clarification
+
+An external Claude Opus review of the complete branch examined credential
+lifecycle, reauthentication, platform behavior, configuration and user guidance.
+The SSO guide now labels controlled-peer versus real-SAP evidence per platform,
+states that successful real-SAP mutual authentication remains unproven, and
+explains the raw Kerberos versus SPNEGO wire-format difference. The README marks
+native Windows/macOS SAP acceptance as pending. The runner report description
+also includes its current fingerprints and phase metadata.
+
+The recommendation to replay a stateless GET automatically was not adopted:
+application requests intentionally are not replayed on an authentication failure.
+The existing session tests and controlled HTTPS lifecycle tests assert that
+contract, including explicit recovery on a later independent operation and no
+replacement of a failed stateful context. The guide now explains the first-call
+failure and scopes retry advice to stateless sessions, while explicitly noting
+that recovery after actual SAP session expiry remains unobserved. The suggested
+Linux-runtime diagnostic defect was not confirmed: the message already qualifies
+that instruction with “On Linux”. Windows continues to select the Kerberos SSP;
+native positive interoperability remains an acceptance gate, not a Linux-derived
+claim.
+
+Claude's follow-up accepted the evidence and platform corrections and identified
+two smaller documentation issues: distinguish implemented recovery from observed
+SAP behavior and make stateless-only retry advice explicit. Both were corrected.
+The targeted existing session suite passed: 15 cases, 351 assertions. These
+changes only correct documentation; no new runtime behavior or native acceptance
+is claimed. Final CI and the outstanding native SAP gates still apply.
