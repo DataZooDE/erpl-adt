@@ -734,3 +734,28 @@ prove Intel macOS execution. CI now selects `macos-15-intel` for x86_64, passes 
 matrix triplet explicitly and checks the runner architecture before building.
 The lightweight native-provider gate checks and compiles explicitly for both
 architectures; it is a preflight gate, not successful SSO acceptance.
+
+### Native macOS credential boundary (review follow-up)
+
+The follow-up Claude source review recommends the native Kerberos mechanism
+rather than Apple's SPNEGO wrapper. Both policies must remain explicit: mutual
+mode requires a verified server reply; TLS mode requires the existing pinned
+trust and SAP identity checks. Raw Kerberos interoperability is a separate native
+acceptance requirement, not established by Linux results. There is no automatic
+fallback to another mechanism or policy.
+
+Do not use ordinary `gss_acquire_cred` on Apple: its implementation can fall back
+to a keytab. The planned provider enumerates existing Kerberos credentials,
+selects exactly one current default credential, checks its lifetime and mechanism,
+and releases all unused handles. Enumeration callbacks need bounded waiting and
+safe late-callback ownership. Before returning a token, verify the context's
+initiator identity against the selected credential because Apple's native plugin
+hook can replace credentials. No cache renewal, default switching or keytab
+acquisition is permitted.
+
+The fast native workflow now also requires a missing FILE cache to produce an
+explicit missing-cached-credentials authentication error. Unsupported-platform
+errors do not satisfy this test. This is a red implementation gate, not evidence
+of successful SSO. Native positive acceptance still needs an actual cached ticket,
+a controlled Kerberos acceptor, and real SAP reads. Apple's process-local failure
+cache also requires ticket-renewal tests in a persistent MCP process.

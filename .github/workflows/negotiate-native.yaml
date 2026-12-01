@@ -59,3 +59,11 @@ jobs:
           file "$RUNNER_TEMP/negotiate-preflight"
       - name: Require native provider availability
         run: '"$RUNNER_TEMP/negotiate-preflight"'
+      - name: Require cache-only credential acquisition
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/negotiate-empty-home"
+          KRB5CCNAME="FILE:$RUNNER_TEMP/nonexistent-erpl118-cache" \
+          KRB5_CLIENT_KTNAME="FILE:$RUNNER_TEMP/nonexistent-erpl118-keytab" \
+          HOME="$RUNNER_TEMP/negotiate-empty-home" \
+            "$RUNNER_TEMP/negotiate-preflight" --no-credentials
