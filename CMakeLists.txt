@@ -192,7 +192,9 @@ if(LIB_SOURCES)
         target_include_directories(erpl_adt_lib PRIVATE ${ERPL_GSSAPI_INCLUDE_DIR})
         target_link_libraries(erpl_adt_lib PRIVATE ${CMAKE_DL_LIBS})
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+        set_source_files_properties(src/adt/apple_negotiate_context.cpp PROPERTIES COMPILE_OPTIONS "-fblocks")
         target_link_libraries(erpl_adt_lib PUBLIC
+            "-framework GSS"
             "-framework IOKit"
             "-framework CoreFoundation"
             "-framework Security")

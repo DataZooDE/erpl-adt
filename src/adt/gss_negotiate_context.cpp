@@ -1,4 +1,5 @@
 #include "gss_negotiate_context.hpp"
+#include "apple_negotiate_context.hpp"
 #include <array>
 #include <cstring>
 
@@ -237,6 +238,8 @@ Result<void, Error> CheckGssNegotiateSupport() {
         return Result<void, Error>::Err(std::move(error));
     }
     return Result<void, Error>::Ok();
+#elif defined(__APPLE__)
+    return CheckAppleNegotiateSupport();
 #else
     return Result<void, Error>::Err(ProviderError("HTTP Negotiate provider is not implemented for this platform yet"));
 #endif
@@ -268,6 +271,8 @@ ContextResult CreateGssNegotiateContext(const std::string& principal, const std:
     if (initialized.IsErr()) return ContextResult::Err(initialized.Error());
     std::unique_ptr<INegotiateSecurityContext> result = std::move(context);
     return ContextResult::Ok(std::move(result));
+#elif defined(__APPLE__)
+    return CreateAppleNegotiateContext(principal, tls_endpoint_digest, mode);
 #else
     return ContextResult::Err(ProviderError("GSSAPI provider is not implemented for this platform yet"));
 #endif
