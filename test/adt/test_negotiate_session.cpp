@@ -13,6 +13,7 @@ struct State {
     std::vector<TransportRequest> requests;
     std::vector<std::string> credentials;
     int contexts = 0;
+    bool tls_mode = false;
 };
 TransportResponse Reply(int status, TransportHeaders headers = {}) {
     TransportResponse response;
@@ -27,10 +28,14 @@ std::string Header(const TransportRequest& request, const std::string& name) {
 }
 class Context final : public INegotiateSecurityContext {
 public:
+    explicit Context(bool tls_mode = false) : tls_mode_(tls_mode) {}
     Result<SecurityContextStep, Error> Step(std::optional<std::string_view> token) override {
         SecurityContextStep step;
         step.mechanism = SecurityMechanism::Kerberos;
-        if (!token) step.output_token = "client";
+        if (!token) {
+            step.output_token = "client";
+            if (tls_mode_) step.state = SecurityContextState::Complete;
+        }
         else {
             REQUIRE(*token == "server");
             step.state = SecurityContextState::Complete;
@@ -38,6 +43,8 @@ public:
         }
         return Result<SecurityContextStep, Error>::Ok(std::move(step));
     }
+private:
+    bool tls_mode_;
 };
 class ContextFactory final : public INegotiateContextFactory {
 public:
@@ -48,7 +55,7 @@ public:
         CHECK(principal.Value() == "HTTP/sap.test@TEST");
         CHECK(binding == std::string(32, 'b'));
         ++state_->contexts;
-        return Result<std::unique_ptr<INegotiateSecurityContext>, Error>::Ok(std::make_unique<Context>());
+        return Result<std::unique_ptr<INegotiateSecurityContext>, Error>::Ok(std::make_unique<Context>(state_->tls_mode));
     }
 private:
     std::shared_ptr<State> state_;
@@ -78,12 +85,74 @@ public:
 private:
     std::shared_ptr<State> state_;
 };
-std::unique_ptr<AdtSession> Session(const std::shared_ptr<State>& state) {
+std::unique_ptr<AdtSession> Session(const std::shared_ptr<State>& state, bool tls_mode = false) {
     AdtSessionOptions options;
     options.kerberos_principal = KerberosServicePrincipal::Create("HTTP/sap.test@TEST").Value();
+    state->tls_mode = tls_mode;
+    if (tls_mode) {
+        options.negotiate_server_auth = NegotiateServerAuth::Tls;
+        options.ca_certificate_path = "mock-trust.pem";
+        options.negotiate_expected_user = "DEVELOPER";
+    }
     return std::make_unique<AdtSession>("sap.test", 443, true, "ambient-user", "ambient-password",
         SapClient::Create("001").Value(), options, std::make_shared<Factory>(state), std::make_shared<ContextFactory>(state));
 }
+}
+
+TEST_CASE("TLS Negotiate rejects unverified SAP identity and retains logoff only", "[adt][negotiate-session]") {
+    auto answer = Reply(200, {{"Set-Cookie", "SAP_SESSIONID_TST_001=rejected; Path=/"}});
+    answer.body = R"({"userName":"DEVELOPER","client":"001"})";
+    SECTION("wrong user") { answer.body = R"({"userName":"OTHER","client":"001"})"; }
+    SECTION("wrong client") { answer.body = R"({"userName":"DEVELOPER","client":"040"})"; }
+    SECTION("missing user") { answer.body = R"({"client":"001"})"; }
+    SECTION("non-JSON body") { answer.body = "Login successful"; }
+    SECTION("empty 204") { answer.status = 204; answer.body.clear(); }
+    SECTION("unexpected mutual proof") { answer.headers.emplace_back("WWW-Authenticate", "Negotiate c2VydmVy"); }
+    auto state = std::make_shared<State>();
+    state->replies = {Reply(401, {{"WWW-Authenticate", "Negotiate"}}), answer, Reply(200)};
+    auto session = Session(state, true);
+    CHECK(session->Get("/sap/bc/adt/discovery").IsErr());
+    CHECK(session->Get("/sap/bc/adt/discovery").IsErr());
+    REQUIRE(state->requests.size() == 2);
+    session.reset();
+    REQUIRE(state->requests.size() == 3);
+    CHECK(state->requests.back().path == "/sap/public/bc/icf/logoff");
+    CHECK(state->requests.back().expected_tls_server_end_point == std::string(32, 'b'));
+    CHECK(Header(state->requests.back(), "Authorization").empty());
+    CHECK(Header(state->requests.back(), "Cookie").find("SAP_SESSIONID_TST_001=rejected") != std::string::npos);
+    CHECK(state->contexts == 1);
+}
+
+TEST_CASE("TLS Negotiate checks identity before the first application request", "[adt][negotiate-session]") {
+    auto answer = Reply(200, {{"Set-Cookie", "SAP_SESSIONID_TST_001=verified; Path=/"}});
+    answer.body = R"({"userName":"DEVELOPER","client":"001"})";
+    auto state = std::make_shared<State>();
+    state->replies = {Reply(401, {{"WWW-Authenticate", "Negotiate"}}), answer, Reply(200), Reply(200)};
+    auto session = Session(state, true);
+    CHECK(session->Get("/sap/bc/adt/discovery").IsOk());
+    REQUIRE(state->requests.size() == 3);
+    CHECK(state->requests.back().path == "/sap/bc/adt/discovery");
+    CHECK(Header(state->requests.back(), "Authorization").empty());
+    CHECK(Header(state->requests.back(), "Cookie").find("SAP_SESSIONID_TST_001=verified") != std::string::npos);
+}
+
+TEST_CASE("TLS Negotiate prerequisites fail before creating a transport", "[adt][negotiate-session]") {
+    auto state = std::make_shared<State>();
+    AdtSessionOptions options;
+    options.kerberos_principal = KerberosServicePrincipal::Create("HTTP/sap.test@TEST").Value();
+    options.negotiate_server_auth = NegotiateServerAuth::Tls;
+    options.negotiate_expected_user = "DEVELOPER";
+    options.ca_certificate_path = "mock-trust.pem";
+    SECTION("missing expected user") { options.negotiate_expected_user.reset(); }
+    SECTION("missing trust") { options.ca_certificate_path.reset(); }
+    SECTION("missing principal") { options.kerberos_principal.reset(); }
+    SECTION("unverified TLS") { options.disable_tls_verify = true; }
+    AdtSession session("sap.test", 443, true, "", "", SapClient::Create("001").Value(), options,
+        std::make_shared<Factory>(state), std::make_shared<ContextFactory>(state));
+    CHECK(session.Get("/sap/bc/adt/discovery").IsErr());
+    CHECK(state->credentials.empty());
+    CHECK(state->requests.empty());
+    CHECK(state->contexts == 0);
 }
 
 TEST_CASE("Negotiate session authenticates using safe GET and preserves challenge cookies", "[adt][negotiate-session]") {

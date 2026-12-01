@@ -47,6 +47,9 @@ int Effective(const CommandArgs& args) {
         if (value) values[name] = *value;
     };
     if (connection.kerberos_principal) values["kerberos_principal"] = connection.kerberos_principal->Value();
+    if (connection.auth == AuthenticationMode::Negotiate)
+        values["negotiate_server_auth"] = std::string(NegotiateServerAuthName(
+            connection.negotiate_server_auth.value_or(NegotiateServerAuth::KerberosMutual)));
     put("password_env", connection.password_env);
     put("client_certificate", connection.client_certificate);
     put("client_key", connection.client_key);

@@ -168,7 +168,7 @@ int Doctor(const CommandArgs& args) {
         "config", "profile", "capabilities", "json", "host", "port", "user", "password", "password-env",
         "client", "language", "timeout", "https", "insecure", "auth",
         "client-certificate", "client-key", "ca-certificate",
-        "client-certificate-thumbprint", "kerberos-principal", "snc-library", "snc-partner",
+        "client-certificate-thumbprint", "kerberos-principal", "negotiate-server-auth", "snc-library", "snc-partner",
         "message-server-host", "message-server-service", "message-server-sid", "logon-group",
         "proxy-mode", "proxy-url", "proxy-bypass", "proxy-pac-url", "proxy-user", "proxy-password-env",
         "snc-name", "snc-qop", "sysnr", "color", "no-color", "no-telemetry"};
@@ -207,6 +207,12 @@ int Doctor(const CommandArgs& args) {
     const auto auth = settings.connection.auth.value_or(AuthenticationMode::Basic);
     const auto authentication_name = std::string(AuthenticationModeName(auth));
     report.Add("authentication_mode", "passed", authentication_name.c_str());
+    if (auth == AuthenticationMode::Negotiate) {
+        const auto policy = std::string(NegotiateServerAuthName(
+            settings.connection.negotiate_server_auth.value_or(NegotiateServerAuth::KerberosMutual)));
+        report.Add("negotiate_server_auth",
+            settings.connection.negotiate_server_auth == NegotiateServerAuth::Tls ? "warning" : "passed", policy.c_str());
+    }
     auto created = CreateAdtSession(settings);
     if (created.IsErr()) {
         report.Failure(created.Error(), true, auth);
@@ -227,6 +233,12 @@ int Doctor(const CommandArgs& args) {
         return report.Print(json);
     }
     report.Add("connection", "passed", "The configured transport returned an HTTP response.");
+    if (auth == AuthenticationMode::Negotiate) {
+        const bool mutual = settings.connection.negotiate_server_auth != NegotiateServerAuth::Tls;
+        report.Add("kerberos_mutual", mutual ? "passed" : "warning",
+                   mutual ? "true (server proof verified)" : "false (server authentication uses verified TLS)");
+        report.Add("channel_binding", "warning", "Sent; SAP enforcement unverified.");
+    }
     if (settings.connection.use_https && auth != AuthenticationMode::Snc) {
         if (options.disable_tls_verify) {
             report.Add("tls", "warning", "TLS certificate verification is disabled; server identity is unverified.",

@@ -48,7 +48,7 @@ Result<std::string, std::string> Identifier() {
 bool ValidConnection(const Json& connection) {
     if (!connection.is_object()) return false;
     const std::set<std::string> string_fields = {
-        "host", "auth", "client", "user", "language", "password_env", "kerberos_principal",
+        "host", "auth", "client", "user", "language", "password_env", "kerberos_principal", "negotiate_server_auth",
         "client_certificate", "client_key", "ca_certificate",
         "client_certificate_thumbprint", "snc_library", "snc_partner",
         "snc_name", "sysnr", "snc_qop", "message_server_host",
@@ -81,6 +81,13 @@ bool ValidConnection(const Json& connection) {
                !connection.contains("port") || !connection.contains("https")) return false;
     const auto auth = ParseAuthenticationMode(connection["auth"].get_ref<const std::string&>());
     if (auth.IsErr()) return false;
+    if (connection.contains("negotiate_server_auth")) {
+        const auto policy = ParseNegotiateServerAuth(connection["negotiate_server_auth"].get_ref<const std::string&>());
+        if (auth.Value() != AuthenticationMode::Negotiate || policy.IsErr()) return false;
+        if (policy.Value() == NegotiateServerAuth::Tls &&
+            (!connection.contains("ca_certificate") || connection["ca_certificate"].get_ref<const std::string&>().empty() ||
+             !connection.contains("user") || connection["user"].get_ref<const std::string&>().empty() || !connection.contains("client"))) return false;
+    }
     if (connection.contains("kerberos_principal")) {
         if (auth.Value() != AuthenticationMode::Negotiate ||
             KerberosServicePrincipal::Create(connection["kerberos_principal"].get_ref<const std::string&>()).IsErr()) return false;

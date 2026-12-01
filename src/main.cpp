@@ -849,6 +849,12 @@ int main(int argc, const char* argv[]) {
             return kExitInternal;
         }
     } else {
+        // Discover omits repository validation, not authentication policy.
+        const auto valid_authentication = ValidateAuthentication(config.connection);
+        if (valid_authentication.IsErr()) {
+            PrintError(valid_authentication.Error(), config.json_output);
+            return valid_authentication.Error().ExitCode();
+        }
         // Discover only needs connection info.
         if (config.connection.host.empty() && !config.connection.message_server) {
             PrintError(Error{"ConfigLoader", "", std::nullopt,

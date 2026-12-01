@@ -142,7 +142,7 @@ const std::vector<std::string>& CommandRouter::GlobalFlagNames() {
         "host", "port", "user", "password", "password-env", "client", "language",
         "config", "profile", "auth", "client-certificate", "client-key", "ca-certificate",
         "proxy-mode", "proxy-url", "proxy-bypass", "proxy-pac-url", "proxy-user", "proxy-password-env",
-        "client-certificate-thumbprint", "kerberos-principal", "snc-library", "snc-partner", "snc-name", "sysnr", "snc-qop",
+        "client-certificate-thumbprint", "kerberos-principal", "negotiate-server-auth", "snc-library", "snc-partner", "snc-name", "sysnr", "snc-qop",
         "message-server-host", "message-server-service", "message-server-sid", "logon-group",
         "https", "insecure", "json", "timeout", "session-file", "color", "no-color",
         "no-telemetry", "config", "help", "quiet", "no-banner"};

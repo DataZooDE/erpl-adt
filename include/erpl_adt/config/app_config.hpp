@@ -25,6 +25,7 @@ struct ConnectionConfig {
     std::string password;
     std::optional<AuthenticationMode> auth; // unset preserves legacy Basic mode
     std::optional<KerberosServicePrincipal> kerberos_principal;
+    std::optional<NegotiateServerAuth> negotiate_server_auth;
     std::optional<std::string> client_certificate;
     std::optional<std::string> client_key;
     std::optional<std::string> ca_certificate;

@@ -1,11 +1,132 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <cstdlib>
+#include <algorithm>
 #include <erpl_adt/config/config_loader.hpp>
 #include <erpl_adt/config/session_factory.hpp>
 #include <erpl_adt/config/profile_connection.hpp>
 #include <erpl_adt/core/kerberos_principal.hpp>
 
 using namespace erpl_adt;
+
+namespace {
+class PolicyEnvironment {
+public:
+    PolicyEnvironment(const std::string& name, const std::string& value) : name_(name) {
+        if (const auto* previous = std::getenv(name_.c_str())) previous_ = previous;
+        Set(value.c_str());
+    }
+    ~PolicyEnvironment() { Set(previous_ ? previous_->c_str() : nullptr); }
+    PolicyEnvironment(const PolicyEnvironment&) = delete;
+    PolicyEnvironment& operator=(const PolicyEnvironment&) = delete;
+private:
+    void Set(const char* value) const {
+#ifdef _WIN32
+        _putenv_s(name_.c_str(), value ? value : "");
+#else
+        if (value) ::setenv(name_.c_str(), value, 1);
+        else ::unsetenv(name_.c_str());
+#endif
+    }
+    std::string name_;
+    std::optional<std::string> previous_;
+};
+}
+
+TEST_CASE("TLS Negotiate rejects inherited trust settings but allows explicit flags", "[config][negotiate]") {
+    const auto path = std::filesystem::path(__FILE__).parent_path().parent_path() / "testdata/negotiate_tls_config.yaml";
+    const std::map<std::string, std::string> settings{{"CA_CERTIFICATE", "ca-certificate"},
+        {"USER", "user"}, {"CLIENT", "client"}, {"KERBEROS_PRINCIPAL", "kerberos-principal"}};
+    const std::map<std::string, std::string> values{{"CA_CERTIFICATE", "explicit-root.pem"},
+        {"USER", "DEVELOPER"}, {"CLIENT", "001"}, {"KERBEROS_PRINCIPAL", "HTTP/sap.example.test@EXAMPLE.TEST"}};
+    for (const auto* prefix : {"ERPL_ADT_", "SAP_"}) {
+        for (const auto& setting : settings) {
+            CAPTURE(prefix, setting.first);
+            const PolicyEnvironment environment(std::string(prefix) + setting.first, values.at(setting.first));
+            const auto inherited = ResolveSessionConfiguration({{"config", path.string()}});
+            REQUIRE(inherited.IsErr());
+            CHECK(inherited.Error().message.find("environment") != std::string::npos);
+            const auto explicit_value = ResolveSessionConfiguration({{"config", path.string()},
+                {setting.second, values.at(setting.first)}});
+            REQUIRE(explicit_value.IsOk());
+            std::string source_key = setting.second;
+            std::replace(source_key.begin(), source_key.end(), '-', '_');
+            CHECK(explicit_value.Value().sources.at(source_key).rfind("flag:", 0) == 0);
+            const auto mutual_path = path.parent_path() / "negotiate_config.yaml";
+            CHECK(ResolveSessionConfiguration({{"config", mutual_path.string()}}).IsOk());
+        }
+        const PolicyEnvironment irrelevant(std::string(prefix) + "NEGOTIATE_SERVER_AUTH", "tls");
+        CHECK(ResolveSessionConfiguration({{"auth", "basic"}, {"host", "localhost"},
+            {"user", "DEVELOPER"}, {"password", "dummy"}}).IsOk());
+    }
+}
+
+TEST_CASE("Explicit TLS Negotiate policy requires CA trust and an expected SAP identity", "[config][negotiate]") {
+    const auto path = std::filesystem::path(__FILE__).parent_path().parent_path() / "testdata/negotiate_config.yaml";
+    SECTION("missing explicit CA") {
+        const auto result = ResolveSessionConfiguration({{"config", path.string()},
+            {"negotiate-server-auth", "tls"}, {"user", "DEVELOPER"}});
+        REQUIRE(result.IsErr());
+        CHECK(result.Error().message.find("CA") != std::string::npos);
+    }
+    SECTION("missing expected SAP user") {
+        const auto result = ResolveSessionConfiguration({{"config", path.string()},
+            {"negotiate-server-auth", "tls"}, {"ca-certificate", "/test/root.pem"}});
+        REQUIRE(result.IsErr());
+        CHECK(result.Error().message.find("user") != std::string::npos);
+    }
+    SECTION("invalid policy") {
+        const auto result = ResolveSessionConfiguration({{"config", path.string()},
+            {"negotiate-server-auth", "automatic"}});
+        REQUIRE(result.IsErr());
+        CHECK(result.Error().message.find("policy") != std::string::npos);
+    }
+}
+
+TEST_CASE("TLS Negotiate policy survives profile export and requires explicit destination rebinding", "[config][negotiate]") {
+    const auto path = std::filesystem::path(__FILE__).parent_path().parent_path() / "testdata/negotiate_tls_config.yaml";
+    const auto loaded = LoadFromYaml(path.string());
+    REQUIRE(loaded.IsOk());
+    auto connection = loaded.Value().connection;
+    REQUIRE(connection.negotiate_server_auth == NegotiateServerAuth::Tls);
+    CHECK(ValidateAuthentication(connection).IsOk());
+    connection.ca_certificate = (std::filesystem::temp_directory_path() / "test-root.pem").string();
+    const auto exported = ExportProfileConnection(connection);
+    REQUIRE(exported.IsOk());
+    CHECK(exported.Value().at("negotiate_server_auth") == "tls");
+
+    std::map<std::string, std::string> flags{{"config", path.string()}, {"host", "other.example.test"},
+        {"kerberos-principal", "HTTP/other.example.test@EXAMPLE.TEST"}, {"negotiate-server-auth", "tls"},
+        {"ca-certificate", "explicit-root.pem"}, {"user", "DEVELOPER"}, {"client", "001"}};
+    REQUIRE(ResolveSessionConfiguration(flags).IsOk());
+    for (const auto* field : {"negotiate-server-auth", "ca-certificate", "user", "client"}) {
+        auto incomplete = flags;
+        incomplete.erase(field);
+        CHECK(ResolveSessionConfiguration(incomplete).IsErr());
+    }
+    AppConfig overrides;
+    overrides.connection.host = "other.example.test";
+    overrides.connection.kerberos_principal = KerberosServicePrincipal::Create("HTTP/other.example.test@EXAMPLE.TEST").Value();
+    CHECK(ValidateAuthentication(MergeConfigs(loaded.Value(), overrides).connection).IsErr());
+    overrides.connection.negotiate_server_auth = NegotiateServerAuth::Tls;
+    overrides.connection.user = "DEVELOPER";
+    overrides.connection.client = SapClient::Create("001").Value();
+    overrides.connection.ca_certificate = "explicit-root.pem";
+    CHECK(ValidateAuthentication(MergeConfigs(loaded.Value(), overrides).connection).IsOk());
+}
+
+TEST_CASE("Selecting TLS policy for a new legacy destination cannot inherit mutual-profile trust", "[config][negotiate]") {
+    const auto path = std::filesystem::path(__FILE__).parent_path().parent_path() / "testdata/negotiate_tls_config.yaml";
+    auto base = LoadFromYaml(path.string());
+    REQUIRE(base.IsOk());
+    auto mutual_base = base.Value();
+    mutual_base.connection.negotiate_server_auth = NegotiateServerAuth::KerberosMutual;
+    AppConfig overrides;
+    overrides.connection.host = "other.example.test";
+    overrides.connection.kerberos_principal = KerberosServicePrincipal::Create("HTTP/other.example.test@EXAMPLE.TEST").Value();
+    overrides.connection.negotiate_server_auth = NegotiateServerAuth::Tls;
+    CHECK(ValidateAuthentication(MergeConfigs(mutual_base, overrides).connection).IsErr());
+}
 
 TEST_CASE("Negotiate configuration selects explicit passwordless authentication", "[config][negotiate]") {
     auto mode = ParseAuthenticationMode("negotiate");

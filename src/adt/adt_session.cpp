@@ -736,13 +736,21 @@ private:
     std::optional<Error> configuration_error_;
 };
 
+detail::KerberosContextMode ContextModeFor(NegotiateServerAuth policy) {
+    return policy == NegotiateServerAuth::Tls ? detail::KerberosContextMode::TlsAuthenticatedKerberos
+                                            : detail::KerberosContextMode::MutualSpnego;
+}
+
 class GssContextFactory final : public detail::INegotiateContextFactory {
 public:
+    explicit GssContextFactory(detail::KerberosContextMode mode) : mode_(mode) {}
     Result<void, Error> CheckSupport() const override { return detail::CheckGssNegotiateSupport(); }
     Result<std::unique_ptr<detail::INegotiateSecurityContext>, Error> Create(
             const KerberosServicePrincipal& principal, const std::string& binding) const override {
-        return detail::CreateGssNegotiateContext(principal.Value(), binding);
+        return detail::CreateGssNegotiateContext(principal.Value(), binding, mode_);
     }
+private:
+    detail::KerberosContextMode mode_;
 };
 
 class HttpTransportFactory final : public detail::IHttpTransportFactory {
@@ -785,6 +793,7 @@ struct AdtSession::Impl {
     // A rejected 2xx may still create a SAP logon. This binding permits only
     // cleanup at the same verified TLS endpoint, never application traffic.
     std::optional<std::string> negotiate_cleanup_binding_;
+    bool tls_policy_reported_ = false;
     std::string sap_client;
     std::string logon_user;
     std::string accept_language;                 // resolved SAP logon language
@@ -828,7 +837,7 @@ struct AdtSession::Impl {
          std::shared_ptr<detail::IHttpTransportFactory> factory,
          std::shared_ptr<detail::INegotiateContextFactory> negotiate_factory = {})
         : transport_factory_(factory ? std::move(factory) : std::make_shared<HttpTransportFactory>()),
-          negotiate_factory_(negotiate_factory ? std::move(negotiate_factory) : std::make_shared<GssContextFactory>()),
+          negotiate_factory_(negotiate_factory ? std::move(negotiate_factory) : std::make_shared<GssContextFactory>(ContextModeFor(opts.negotiate_server_auth))),
           sap_client(sap_client_value),
           logon_user(opts.kerberos_principal ? "" : user),
           accept_language(ResolveAcceptLanguage(opts.language)),
@@ -838,6 +847,14 @@ struct AdtSession::Impl {
             opts.client_key_path || opts.windows_certificate_thumbprint)) {
             configuration_error_ = MakeSessionError("Negotiate", base_url_, std::nullopt,
                 "HTTP Negotiate requires verified HTTPS without a client certificate", ErrorCategory::Authentication);
+            return;
+        }
+        if ((opts.negotiate_server_auth != NegotiateServerAuth::KerberosMutual && opts.negotiate_server_auth != NegotiateServerAuth::Tls) ||
+            (opts.negotiate_server_auth == NegotiateServerAuth::Tls &&
+             (!opts.kerberos_principal || !opts.ca_certificate_path || opts.ca_certificate_path->empty() ||
+              !opts.negotiate_expected_user || opts.negotiate_expected_user->empty()))) {
+            configuration_error_ = MakeSessionError("Negotiate", base_url_, std::nullopt,
+                "TLS-authenticated Negotiate requires an explicit policy, CA trust and expected SAP user", ErrorCategory::Authentication);
             return;
         }
         if (opts.kerberos_principal) {
@@ -895,7 +912,7 @@ struct AdtSession::Impl {
         const auto binding = *response.Value().tls_server_end_point;
         auto context = negotiate_factory_->Create(*options.kerberos_principal, binding);
         if (context.IsErr()) return NegotiateFailure(context.Error());
-        detail::NegotiateExchange exchange(std::move(context).Value());
+        detail::NegotiateExchange exchange(std::move(context).Value(), ContextModeFor(options.negotiate_server_auth));
         for (unsigned int round = 0; round < 5; ++round) {
             if (response.Value().tls_server_end_point != binding)
                 return fail("TLS channel binding changed during HTTP Negotiate authentication");
@@ -909,6 +926,30 @@ struct AdtSession::Impl {
             }
             CaptureCookies(httplib::Headers(response.Value().headers.begin(), response.Value().headers.end()));
             if (action.Value().authenticated) {
+                const bool require_mutual = options.negotiate_server_auth == NegotiateServerAuth::KerberosMutual;
+                if (action.Value().mutual_authenticated != require_mutual) {
+                    negotiate_cleanup_binding_ = binding;
+                    return fail("Kerberos result does not match the selected server authentication policy");
+                }
+                if (!require_mutual) {
+                    bool identified = false;
+                    try {
+                        const auto info = nlohmann::json::parse(response.Value().body);
+                        identified = info.at("client").get<std::string>() == sap_client &&
+                            adt_utils::IEquals(info.at("userName").get<std::string>(), *options.negotiate_expected_user);
+                    } catch (const nlohmann::json::exception&) {
+                        // A missing/malformed identity cannot authorize application traffic.
+                    }
+                    if (!identified) {
+                        negotiate_cleanup_binding_ = binding;
+                        return fail("TLS-authenticated Negotiate did not verify the configured expected SAP user and client");
+                    }
+                    if (!tls_policy_reported_) {
+                        LogWarn("auth", "Negotiate server authentication: verified TLS; mutual Kerberos: no; "
+                                        "channel binding sent (SAP enforcement unverified).");
+                        tls_policy_reported_ = true;
+                    }
+                }
                 negotiate_binding_ = binding;
                 return Result<void, Error>::Ok();
             }

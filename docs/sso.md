@@ -54,8 +54,8 @@ login and named profiles retain settings, but `--session-file` and the session
 import/export API are unsupported: keep a lock/write/unlock workflow in one MCP
 process.
 
-Verified HTTPS, a Kerberos-only mutually authenticated exchange, and TLS channel
-binding are mandatory. The client authenticates with a safe systeminformation
+By default, verified HTTPS, a Kerberos-only mutually authenticated exchange, and
+TLS channel binding are mandatory. The client authenticates with a safe systeminformation
 GET before application requests, then checks the mapped SAP user and client.
 It carries routing/security cookies across the exchange and pins subsequent
 requests to that verified certificate binding. A failed write is never retried
@@ -71,6 +71,50 @@ For diagnostics use `-vv` on `discover services`; authentication tokens and
 security cookies remain redacted. Keep `doctor` free of verbose/raw tracing so its
 report stays sanitized. Follow the issue-reporting guidance in
 [the tracing guide](reporting-issues.md); do not attach credential caches, keytabs or tokens.
+
+### Explicit TLS server authentication (development)
+
+Some SAP responses omit the final Kerberos proof even after accepting the user's
+ticket. The default `negotiate_server_auth: kerberos-mutual` rejects those responses.
+An experimental, explicit alternative uses TLS to authenticate the server and
+one-token Kerberos to authenticate the client. Linux CLI/MCP discovery and source
+reads have passed against a local A4H system configured with a controlled Kerberos
+realm. This does not establish compatibility with every SAP system or native
+Windows/macOS credential providers.
+
+To select it, add these fields to the HTTPS Negotiate connection above:
+
+```yaml
+  negotiate_server_auth: tls
+  ca_certificate: /path/to/trusted-sap-ca.pem
+  user: MARCEL
+  client: "040"
+```
+
+All three trust/identity fields are required explicitly. Use a CA bundle you trust
+for this SAP endpoint. System trust alone, HTTP and `--insecure` are refused. The
+client checks SAP's returned user and client before allowing application requests.
+There is no automatic fallback from mutual authentication. A bare HTTP 200 without
+the required completed Kerberos context and matching SAP identity is insufficient.
+
+The policy also accepts `--negotiate-server-auth tls`. Environment variables cannot
+select this policy: use the flag or a deliberately selected configuration/profile.
+In TLS mode, CA trust, the expected SAP user/client and the Kerberos principal must
+also come from explicit flags or that configuration/profile. Environment overrides
+for these settings are rejected, even when they match the configured value.
+Named profiles preserve it; legacy `.adt.creds` cannot authorize it, and `login`
+rejects the policy flag with guidance to use profiles. When overriding
+host, port or HTTPS at higher precedence, restate the policy, principal, CA bundle,
+expected user and client using explicit flags. `profile effective --json` shows the
+resolved policy and its source.
+
+Doctor reports the selected server-authentication policy, whether Kerberos mutual
+authentication was established, and that SAP channel-binding enforcement is
+unverified. CLI/MCP diagnostics also identify TLS-only server authentication after
+a successful login. Quiet logging can suppress that diagnostic; use `doctor --json`
+to inspect the authentication checks independently of log verbosity. This mode does not prove that the TLS endpoint holds the SAP
+Kerberos service key. Sending channel-binding data does not prove SAP enforced it;
+trusting a TLS-inspection CA can therefore expose the ticket to that intermediary.
 
 ## HTTPS with a client certificate
 
@@ -301,7 +345,8 @@ WinHTTP connections; proxy/PAC routing is not configured by this transport.
 
 ### TLS certificate names
 
-For HTTPS connections using the OpenSSL transport (Basic, PEM X.509), DNS certificate names match regardless of letter case. A DNS Subject
+For HTTPS connections using the OpenSSL transport (Basic, PEM X.509 or Linux
+Negotiate), DNS certificate names match regardless of letter case. A DNS Subject
 Alternative Name takes precedence over Common Name. An IP address must appear as
 an IP Subject Alternative Name; a numeric Common Name or DNS entry is insufficient.
 For older SAP certificates without a DNS SAN, a matching DNS Common Name remains

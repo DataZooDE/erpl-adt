@@ -59,6 +59,7 @@ def https_peer(realm, wrong_binding=False, control=None):
     evidence = {'identities': [], 'errors': [], 'paths': [], 'tokens': [], 'basic': False, 'issued': [], 'logged_off': [], 'expired': [], 'connections': 0, 'redirects': [], 'keytab_rejections': 0}
     sessions = {}
     evidence['authorization_paths'] = []
+    evidence['mutual'] = []
     session_lock = threading.Lock()
 
     def expire_sessions():
@@ -118,6 +119,7 @@ def https_peer(realm, wrong_binding=False, control=None):
                             gssapi.RequirementFlag.channel_bound not in context.actual_flags):
                         raise RuntimeError('Invalid mechanism, binding or delegation')
                     evidence['identities'].append(str(context.initiator_name))
+                    evidence['mutual'].append(gssapi.RequirementFlag.mutual_authentication in context.actual_flags)
                     session_id = secrets.token_hex(24)
                     with session_lock:
                         sessions[session_id] = control.get('mapped_user', 'DEVELOPER')
@@ -148,7 +150,7 @@ def https_peer(realm, wrong_binding=False, control=None):
                 headers['Content-Type'] = 'application/vnd.sap.adt.core.http.systeminformation.v1+json'
                 with session_lock:
                     mapped_user = sessions[session_id]
-                body = json.dumps({'userName': mapped_user, 'client': '001'}).encode()
+                body = json.dumps({'userName': mapped_user, 'client': control.get('mapped_client', '001')}).encode()
             elif self.path.split('?', 1)[0] == SOURCE_URI:
                 if 'text/plain' not in self.headers.get('Accept', ''):
                     self.reply(415)
@@ -364,6 +366,122 @@ class NegotiateHttpTests(unittest.TestCase):
                                      'Authentication token appeared in process output')
 
 
+    def test_explicit_tls_policy_reads_with_cli_and_mcp_without_claiming_mutual(self):
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            with https_peer(realm, control={'omit_final_proof': True}) as (port, certificate, evidence):
+                args, environment = client_settings(realm, port, certificate)
+                config = realm.directory / 'adt.yaml'
+                config.write_text(config.read_text() + '  negotiate_server_auth: tls\n')
+                for command in (['discover', 'services'], ['source', 'read', SOURCE_URI]):
+                    result = subprocess.run([*args, '--json', *command], env=environment,
+                        cwd=realm.directory, capture_output=True, text=True, timeout=20)
+                    self.assertEqual(result.returncode, 0, 'Explicit TLS-authenticated CLI request failed')
+                    document = json.loads(result.stdout)
+                    if command[0] == 'source': self.assertEqual(document['source'], SOURCE)
+                    else: self.assertTrue(document)
+                with McpProcess(args, environment, realm.directory) as client:
+                    self.assertTrue(tool_succeeded(client.discover(2)))
+                    source = client.call(3, 'tools/call', {'name': 'adt_read_source', 'arguments': {'uri': SOURCE_URI}})
+                    self.assertTrue(tool_succeeded(source))
+                    self.assertEqual(source['result']['structuredContent']['source'], SOURCE)
+                self.assertEqual(evidence['identities'], [realm.client_principal] * 3)
+                self.assertEqual(evidence['mutual'], [False] * 3)
+                self.assertEqual(evidence['issued'], evidence['logged_off'])
+                self.assert_private_output(client, evidence)
+
+    def test_tls_policy_doctor_reports_non_mutual_server_authentication(self):
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            with https_peer(realm, control={'omit_final_proof': True}) as (port, certificate, evidence):
+                args, environment = client_settings(realm, port, certificate)
+                config = realm.directory / 'adt.yaml'
+                config.write_text(config.read_text() + '  negotiate_server_auth: tls\n')
+                result = subprocess.run([*(arg for arg in args if arg != '-vv'), 'doctor', '--json', '--negotiate-server-auth', 'tls'],
+                    env=environment, cwd=realm.directory, capture_output=True, text=True, timeout=20)
+                self.assertEqual(result.returncode, 0)
+                checks = {check['stage']: check for check in json.loads(result.stdout)['checks']}
+                self.assertEqual(checks['negotiate_server_auth']['detail'], 'tls')
+                self.assertEqual(checks['negotiate_server_auth']['status'], 'warning')
+                self.assertIn('false', checks['kerberos_mutual']['detail'])
+                self.assertIn('unverified', checks['channel_binding']['detail'])
+                self.assertEqual(evidence['issued'], evidence['logged_off'])
+
+    def test_tls_policy_rejects_environment_trust_and_identity_overrides(self):
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            with https_peer(realm, control={'omit_final_proof': True}) as (port, certificate, evidence):
+                args, environment = client_settings(realm, port, certificate)
+                config = realm.directory / 'adt.yaml'
+                config.write_text(config.read_text() + '  negotiate_server_auth: tls\n')
+                settings = {'CA_CERTIFICATE': str(certificate), 'USER': 'DEVELOPER',
+                            'CLIENT': '001', 'KERBEROS_PRINCIPAL': realm.service_principal}
+                for prefix in ('ERPL_ADT_', 'SAP_'):
+                    for key, value in settings.items():
+                        with self.subTest(variable=prefix + key):
+                            result = subprocess.run([*args, '--json', 'discover', 'services'],
+                                env={**environment, prefix + key: value}, cwd=realm.directory,
+                                capture_output=True, text=True, timeout=20)
+                            self.assertNotEqual(result.returncode, 0, 'Inherited environment replaced explicit TLS policy settings')
+                            self.assertIn('environment overrides are not supported', result.stdout + result.stderr)
+                            self.assertFalse(evidence['paths'])
+
+    def test_environment_cannot_weaken_mutual_policy(self):
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            with https_peer(realm, control={'omit_final_proof': True}) as (port, certificate, evidence):
+                args, environment = client_settings(realm, port, certificate)
+                environment['ERPL_ADT_NEGOTIATE_SERVER_AUTH'] = 'tls'
+                result = subprocess.run([*args, '--json', 'discover', 'services'], env=environment,
+                    cwd=realm.directory, capture_output=True, text=True, timeout=20)
+                self.assertNotEqual(result.returncode, 0, 'Inherited environment weakened mutual authentication')
+                self.assertFalse(evidence['paths'])
+
+    def test_tls_policy_rejects_wrong_sap_client_and_logs_off(self):
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            with https_peer(realm, control={'omit_final_proof': True, 'mapped_client': '040'}) as (port, certificate, evidence):
+                args, environment = client_settings(realm, port, certificate)
+                config = realm.directory / 'adt.yaml'
+                config.write_text(config.read_text() + '  negotiate_server_auth: tls\n')
+                result = subprocess.run([*args, '--json', 'discover', 'services'], env=environment,
+                    cwd=realm.directory, capture_output=True, text=True, timeout=20)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('expected SAP user and client', result.stdout + result.stderr)
+                self.assertNotIn('/sap/bc/adt/discovery', evidence['paths'])
+                self.assertEqual(len(evidence['issued']), 1)
+                self.assertEqual(evidence['issued'], evidence['logged_off'])
+
+    def test_tls_policy_refuses_missing_prerequisites_before_network(self):
+        cases = [('ca_certificate', None), ('user', None), ('client', None),
+                 ('https', 'false'), ('negotiate_server_auth', 'automatic'), ('insecure', 'true')]
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            for field, value in cases:
+                with self.subTest(field=field), https_peer(realm) as (port, certificate, evidence):
+                    args, environment = client_settings(realm, port, certificate)
+                    config = realm.directory / 'adt.yaml'
+                    lines = (config.read_text() + '  negotiate_server_auth: tls\n').splitlines()
+                    lines = [line for line in lines if not line.startswith('  ' + field + ':')]
+                    if value is not None: lines.append('  ' + field + ': ' + value)
+                    config.write_text('\n'.join(lines) + '\n')
+                    result = subprocess.run([*args, '--json', 'discover', 'services'], env=environment,
+                        cwd=realm.directory, capture_output=True, text=True, timeout=20)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(evidence['paths'], 'Invalid TLS policy contacted the server')
+                    self.assertFalse(evidence['tokens'])
+
+    def test_tls_policy_mcp_rejects_wrong_identity_then_recovers_after_cleanup(self):
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            control = {'omit_final_proof': True, 'mapped_user': 'OTHER'}
+            with https_peer(realm, control=control) as (port, certificate, evidence):
+                args, environment = client_settings(realm, port, certificate)
+                config = realm.directory / 'adt.yaml'
+                config.write_text(config.read_text() + '  negotiate_server_auth: tls\n')
+                with McpProcess(args, environment, realm.directory) as client:
+                    self.assert_tool_error(client.discover(2), 'expected SAP user')
+                    self.assertNotIn('/sap/bc/adt/discovery', evidence['paths'])
+                    control['mapped_user'] = 'DEVELOPER'
+                    self.assertTrue(tool_succeeded(client.discover(3)))
+                self.assertEqual(len(evidence['issued']), 2)
+                self.assertEqual(evidence['issued'], evidence['logged_off'])
+                self.assertEqual(evidence['mutual'], [False] * 2)
+                self.assert_private_output(client, evidence)
+
     def test_missing_final_proof_rejects_login_but_logs_off_issued_session(self):
         with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
             with https_peer(realm, control={'omit_final_proof': True}) as (port, certificate, evidence):
@@ -543,10 +661,19 @@ class NegotiateHttpTests(unittest.TestCase):
 
 
     def test_running_mcp_recovers_after_real_ticket_expiry_and_renewal(self):
+        self._check_running_mcp_ticket_renewal(tls_policy=False)
+
+    def test_tls_policy_running_mcp_recovers_after_real_ticket_expiry_and_renewal(self):
+        self._check_running_mcp_ticket_renewal(tls_policy=True)
+
+    def _check_running_mcp_ticket_renewal(self, tls_policy):
         with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
             control = {}
             with https_peer(realm, control=control) as (port, certificate, evidence):
                 args, environment = client_settings(realm, port, certificate)
+                if tls_policy:
+                    config = realm.directory / 'adt.yaml'
+                    config.write_text(config.read_text() + '  negotiate_server_auth: tls\n')
                 realm.acquire_ticket(lifetime='20s')
                 with McpProcess(args, environment, realm.directory) as client:
                     self.assertTrue(tool_succeeded(client.discover(2)))

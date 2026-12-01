@@ -370,7 +370,7 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
         if (previous_mode != AuthenticationModeName(mode.Value())) {
             for (const auto* key : {"user", "password", "password_env", "client_certificate",
                     "client_key", "client_certificate_thumbprint", "snc_library",
-                    "snc_partner", "snc_name", "snc_qop", "sysnr", "kerberos_principal"}) saved.erase(key);
+                    "snc_partner", "snc_name", "snc_qop", "sysnr", "kerberos_principal", "negotiate_server_auth"}) saved.erase(key);
             if (mode.Value() == AuthenticationMode::Snc) {
                 for (const auto* key : {"use_https", "insecure", "ca_certificate"}) saved.erase(key);
             }
@@ -528,6 +528,17 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
             "SNC requires an explicitly trusted library: use --snc-library, ERPL_ADT_SNC_LIBRARY, "
             "SAP_SNC_LIBRARY or snc_library in an explicit --config file; .adt.creds cannot authorize native code"));
     }
+    if (mode.Value() == AuthenticationMode::Negotiate &&
+        !flags.count("negotiate-server-auth") && EnvironmentSettingName("NEGOTIATE_SERVER_AUTH")) {
+        return Result<SessionConfiguration, Error>::Err(Invalid(
+            "Negotiate server authentication policy requires an explicit flag or selected configuration/profile; environment policy selection is not supported."));
+    }
+    const auto server_auth = resolve("negotiate-server-auth", "", "negotiate_server_auth");
+    if (!server_auth.empty()) {
+        auto policy = ParseNegotiateServerAuth(server_auth);
+        if (policy.IsErr()) return Result<SessionConfiguration, Error>::Err(policy.Error());
+        connection.negotiate_server_auth = policy.Value();
+    }
     const auto kerberos_principal = resolve("kerberos-principal", "KERBEROS_PRINCIPAL", "kerberos_principal");
     if (!kerberos_principal.empty()) {
         auto principal = KerberosServicePrincipal::Create(kerberos_principal);
@@ -541,6 +552,20 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
             return source == "default" ? 0 : 1;
         };
         const auto principal_precedence = precedence(result.sources.at("kerberos_principal"));
+        if (connection.negotiate_server_auth == NegotiateServerAuth::Tls) {
+            for (const auto* setting : {"negotiate_server_auth", "ca_certificate", "user", "client", "kerberos_principal"}) {
+                const auto setting_precedence = precedence(result.sources.at(setting));
+                if (setting_precedence == 0 || result.sources.at(setting) == "legacy" ||
+                    result.sources.at(setting).rfind("environment:", 0) == 0)
+                    return Result<SessionConfiguration, Error>::Err(Invalid(
+                        "TLS-authenticated Negotiate requires CA trust, expected SAP user/client and Kerberos principal from explicit flags or selected configuration/profile; environment overrides are not supported."));
+                for (const auto* destination : {"host", "port", "use_https"}) {
+                    if (precedence(result.sources.at(destination)) > setting_precedence)
+                        return Result<SessionConfiguration, Error>::Err(Invalid(
+                            "A TLS-authenticated Negotiate destination override requires policy, CA trust, expected user and client at the same or higher precedence."));
+                }
+            }
+        }
         for (const auto* field : {"host", "port", "use_https"}) {
             if (precedence(result.sources.at(field)) > principal_precedence) {
                 return Result<SessionConfiguration, Error>::Err(Invalid(
@@ -599,7 +624,7 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
         const auto valid = ValidateAuthentication(connection, result.options.disable_tls_verify);
         if (valid.IsErr()) return Result<SessionConfiguration, Error>::Err(valid.Error());
     }
-    if (connection.proxy || connection.auth == AuthenticationMode::Negotiate || connection.kerberos_principal) {
+    if (connection.proxy || connection.auth == AuthenticationMode::Negotiate || connection.kerberos_principal || connection.negotiate_server_auth) {
         const auto valid = ValidateAuthentication(connection, result.options.disable_tls_verify);
         if (valid.IsErr()) return Result<SessionConfiguration, Error>::Err(valid.Error());
     }
@@ -649,6 +674,8 @@ Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(const SessionConfig
     options.language = connection.language;
     options.ca_certificate_path = connection.ca_certificate;
     options.kerberos_principal = mode == AuthenticationMode::Negotiate ? connection.kerberos_principal : std::nullopt;
+    options.negotiate_server_auth = connection.negotiate_server_auth.value_or(NegotiateServerAuth::KerberosMutual);
+    if (mode == AuthenticationMode::Negotiate && !connection.user.empty()) options.negotiate_expected_user = connection.user;
     if (mode == AuthenticationMode::X509) {
         options.client_certificate_path = connection.client_certificate;
         options.client_key_path = connection.client_key;

@@ -7,7 +7,7 @@
 namespace erpl_adt {
 Result<nlohmann::ordered_json, std::string> ExportProfileConnection(const ConnectionConfig& connection) {
     using Export = Result<nlohmann::ordered_json, std::string>;
-    if (connection.proxy || connection.auth == AuthenticationMode::Negotiate || connection.kerberos_principal) {
+    if (connection.proxy || connection.auth == AuthenticationMode::Negotiate || connection.kerberos_principal || connection.negotiate_server_auth) {
         const auto valid = ValidateAuthentication(connection);
         if (valid.IsErr()) return Export::Err(valid.Error().message);
     }
@@ -44,6 +44,7 @@ Result<nlohmann::ordered_json, std::string> ExportProfileConnection(const Connec
         if (value) result[name] = *value;
     };
     if (connection.kerberos_principal) result["kerberos_principal"] = connection.kerberos_principal->Value();
+    if (connection.negotiate_server_auth) result["negotiate_server_auth"] = std::string(NegotiateServerAuthName(*connection.negotiate_server_auth));
     put("password_env", connection.password_env);
     put("client_certificate", connection.client_certificate);
     put("client_key", connection.client_key);

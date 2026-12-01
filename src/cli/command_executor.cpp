@@ -7726,6 +7726,7 @@ void PrintTopLevelHelp(const CommandRouter& router, std::ostream& out, bool colo
         {"--sysnr <nn>",            "RFC system number (SNC, default: 00)"},
         {"--snc-library <file>",    "SNC mechanism library (SNC)"},
         {"--kerberos-principal <spn>", "Exact HTTP/hostname@REALM principal (Negotiate)"},
+        {"--negotiate-server-auth <policy>", "kerberos-mutual (default) or explicit tls; use config/profile for persistence"},
         {"--snc-partner <name>",    "Expected SAP SNC identity (SNC)"},
         {"--snc-name <name>",       "Own SNC identity (default: mechanism credential)"},
         {"--proxy-mode <mode>",     "HTTP routing: direct, explicit, system or pac"},
@@ -10181,6 +10182,12 @@ int HandleLogin(int argc, const char* const* argv) {
                 }
             }
         }
+    }
+
+    if (flags.count("negotiate-server-auth") || std::getenv("ERPL_ADT_NEGOTIATE_SERVER_AUTH") ||
+        std::getenv("SAP_NEGOTIATE_SERVER_AUTH")) {
+        std::cerr << "Error: Legacy login cannot persist a Negotiate server-authentication policy; use connection YAML and profile import.\n";
+        return 1;
     }
 
     auto get = [&](const std::string& key,

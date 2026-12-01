@@ -4,6 +4,7 @@
 #include <erpl_adt/core/types.hpp>
 #include <erpl_adt/core/http_proxy.hpp>
 #include <erpl_adt/core/kerberos_principal.hpp>
+#include <erpl_adt/core/negotiate_policy.hpp>
 
 #include <chrono>
 #include <memory>
@@ -28,6 +29,8 @@ inline constexpr int kDefaultReadTimeoutSeconds = 600;
 struct AdtSessionOptions {
     HttpProxyOptions proxy;
     std::optional<KerberosServicePrincipal> kerberos_principal;
+    NegotiateServerAuth negotiate_server_auth = NegotiateServerAuth::KerberosMutual;
+    std::optional<std::string> negotiate_expected_user;
     std::chrono::seconds connect_timeout{30};
     std::chrono::seconds read_timeout{kDefaultReadTimeoutSeconds};
     bool disable_tls_verify = false;
