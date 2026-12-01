@@ -12,6 +12,8 @@
 #include <cstddef>
 #include <cstring>
 #include <cwchar>
+#include <iomanip>
+#include <sstream>
 
 namespace erpl_adt::detail {
 namespace {
@@ -24,7 +26,7 @@ Error Failure(const std::string& message) {
     error.hint = "Use a Windows logon session with Kerberos credentials and check the exact HTTP principal, KDC reachability and clock. The Kerberos package is required; no NTLM, password prompt or delegation fallback is used.";
     return error;
 }
-Error StatusError(SECURITY_STATUS status) {
+Error StatusError(SECURITY_STATUS status, const char* phase) {
     std::string message;
     switch (status) {
     case SEC_E_NO_CREDENTIALS: case SEC_E_UNKNOWN_CREDENTIALS:
@@ -37,13 +39,23 @@ Error StatusError(SECURITY_STATUS status) {
         message = "Kerberos security context has expired"; break;
     case SEC_E_BAD_BINDINGS:
         message = "Kerberos TLS channel binding was rejected"; break;
-    case SEC_E_INVALID_TOKEN: case SEC_E_MESSAGE_ALTERED:
+    case SEC_E_INVALID_TOKEN:
+        message = "Kerberos token or context parameters are invalid"; break;
+    case SEC_E_MESSAGE_ALTERED:
         message = "Kerberos server proof is invalid"; break;
+    case SEC_E_TIME_SKEW:
+        message = "Kerberos client and server clocks differ"; break;
+    case SEC_E_BUFFER_TOO_SMALL:
+        message = "Kerberos token exceeds the supported buffer size"; break;
+    case SEC_E_INSUFFICIENT_MEMORY:
+        message = "Windows could not allocate Kerberos security resources"; break;
     case SEC_E_LOGON_DENIED:
         message = "Windows Kerberos logon was denied"; break;
     default: message = "Windows Kerberos authentication failed"; break;
     }
-    return Failure(message + " (SSPI status=" + std::to_string(status) + ")");
+    std::ostringstream code;
+    code << std::hex << std::setw(8) << std::setfill('0') << static_cast<unsigned long>(status);
+    return Failure(message + " during " + phase + " (SSPI status=0x" + code.str() + ")");
 }
 class SspiApi final {
 public:
@@ -108,7 +120,7 @@ public:
         TimeStamp expiry{};
         const auto status = api_->functions->AcquireCredentialsHandleW(nullptr, package.data(),
             SECPKG_CRED_OUTBOUND, nullptr, nullptr, nullptr, nullptr, &credential_, &expiry);
-        if (status != SEC_E_OK) return Result<void, Error>::Err(StatusError(status));
+        if (status != SEC_E_OK) return Result<void, Error>::Err(StatusError(status, "AcquireCredentialsHandle"));
         credential_valid_ = true;
         return Result<void, Error>::Ok();
     }
@@ -153,20 +165,21 @@ public:
             context_valid_ ? &context_ : nullptr, target_.data(), requested, 0,
             SECURITY_NATIVE_DREP, &in, 0, &context_, &out, &attributes, &expiry);
         if ((status >= 0) && SecIsValidHandle(&context_)) context_valid_ = true;
-        if (status != SEC_E_OK && status != SEC_I_CONTINUE_NEEDED) return fail(StatusError(status));
+        if (status != SEC_E_OK && status != SEC_I_CONTINUE_NEEDED) return fail(StatusError(status, server_token ? "InitializeSecurityContext server proof" :
+                                                "InitializeSecurityContext initial token"));
         if (!context_valid_ || (attributes & (ISC_RET_DELEGATE | ISC_RET_USED_DCE_STYLE)) ||
             output.cbBuffer > bytes.size() || output.pvBuffer != bytes.data() ||
             output.BufferType != SECBUFFER_TOKEN)
             return fail(Failure("SSPI returned an invalid context, delegation or token buffer"));
-        SecPkgContext_PackageInfoW package{};
-        const auto package_status = api_->functions->QueryContextAttributesW(&context_, SECPKG_ATTR_PACKAGE_INFO, &package);
-        const bool kerberos = package_status == SEC_E_OK && package.PackageInfo && package.PackageInfo->Name &&
-            std::wcscmp(package.PackageInfo->Name, L"Kerberos") == 0;
-        if (package.PackageInfo) api_->functions->FreeContextBuffer(package.PackageInfo);
-        if (!kerberos) return fail(Failure("SSPI did not establish the Kerberos package"));
         const bool complete = status == SEC_E_OK;
         bool proved = false;
         if (complete) {
+            SecPkgContext_PackageInfoW package{};
+            const auto package_status = api_->functions->QueryContextAttributesW(&context_, SECPKG_ATTR_PACKAGE_INFO, &package);
+            const bool kerberos = package_status == SEC_E_OK && package.PackageInfo && package.PackageInfo->Name &&
+                std::wcscmp(package.PackageInfo->Name, L"Kerberos") == 0;
+            if (package.PackageInfo) api_->functions->FreeContextBuffer(package.PackageInfo);
+            if (!kerberos) return fail(Failure("SSPI did not establish the Kerberos package"));
             SecPkgContext_Flags flags{};
             if (api_->functions->QueryContextAttributesW(&context_, SECPKG_ATTR_FLAGS, &flags) != SEC_E_OK ||
                 (flags.Flags & (ISC_RET_DELEGATE | ISC_RET_USED_DCE_STYLE)))
@@ -182,7 +195,7 @@ public:
         SecurityContextStep step;
         step.state = complete ? SecurityContextState::Complete : SecurityContextState::Continue;
         step.output_token.assign(bytes.data(), output.cbBuffer);
-        step.mechanism = SecurityMechanism::Kerberos;
+        step.mechanism = complete ? SecurityMechanism::Kerberos : SecurityMechanism::Unknown;
         step.mutual_authenticated = proved;
         if (complete) { terminal_ = true; Release(); }
         return StepResult::Ok(std::move(step));
@@ -211,6 +224,9 @@ Result<void, Error> CheckWindowsNegotiateSupport() {
 }
 ContextResult CreateWindowsNegotiateContext(const std::string& principal, const std::string& digest,
                                            KerberosContextMode mode) {
+    if (digest.empty() || digest.size() > 64 ||
+        (mode != KerberosContextMode::MutualSpnego && mode != KerberosContextMode::TlsAuthenticatedKerberos))
+        return ContextResult::Err(Failure("Invalid Kerberos TLS endpoint digest or context mode"));
     auto api = std::make_shared<SspiApi>();
     const auto supported = api->CheckKerberos();
     if (supported.IsErr()) return ContextResult::Err(supported.Error());
