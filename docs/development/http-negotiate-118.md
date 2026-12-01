@@ -1033,3 +1033,38 @@ false complete result and independently ran the two new focused tests. The full
 26-case controlled HTTPS suite passed again. The host orchestrator must generate
 a new random run ID for each run; this API validates format and equality, not
 historical uniqueness. Native Windows/SAP acceptance is still outstanding.
+
+### Full live SAP regression after the shared MIT provider change
+
+The full Python integration suite against local A4H completed with exit code 0:
+918 passed, 103 skipped, 1 xfailed in 3772 seconds. Raw local evidence is retained
+at `/tmp/negotiate-118-mit-full-sap.log`. The suite held the shared live-SAP lock
+throughout. This is the ordinary SAP regression, not positive Windows/macOS
+Negotiate-to-SAP acceptance. Skipped and expected-failure cases are not counted as
+verified functionality.
+
+### Windows isolated-logon launcher (staged, native execution pending)
+
+`windows_netonly.run_netonly` uses `CreateProcessWithLogonW` with
+`LOGON_NETCREDENTIALS_ONLY`: the child retains local permissions but has a distinct
+network logon session. Credentials are API arguments, never command-line arguments
+or environment entries. The API buffer is cleared after creation; the caller's
+Python string is not claimed to be securely erasable. No domain/realm setup or
+profile loading is performed, and creation does not validate network credentials.
+
+The child starts suspended, enters a job with kill-on-close, then resumes. Its
+process tree is terminated on timeout, failure or completion. Native tests verify
+a different authentication ID, unchanged parent/local user, argument roundtrip,
+actual exit code, and descendant termination after timeout. The native workflow
+will execute these on Windows; local Linux execution only passed argument
+validation and explicitly skipped both native tests. Do not count this as Windows
+acceptance until those native gates execute successfully.
+
+External Claude review checked the launcher ABI, handle cleanup, test oracles and
+workflow and found no blocking defect. Follow-ups applied: reject UPN plus a
+separate realm (red then green validation), remove ignored CREATE_NO_WINDOW,
+sort the environment by uppercase keys, filter hidden drive variables in tests,
+and prove the valid validation baseline reaches the native-platform guard.
+The local VM stopped accepting automated input during the agreed idle window;
+a manual invocation of the staged test script was requested. No native launcher
+pass is claimed until its report arrives.

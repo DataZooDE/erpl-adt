@@ -21,6 +21,8 @@ on:
       - 'scripts/ci/test_negotiate_macos_cache.py'
       - 'scripts/ci/test_negotiate_provider.py'
       - 'scripts/ci/negotiate_realm.py'
+      - 'scripts/ci/windows_netonly.py'
+      - 'scripts/ci/test_windows_netonly.py'
   push:
     branches: [main]
     paths:
@@ -41,6 +43,8 @@ on:
       - 'scripts/ci/test_negotiate_macos_cache.py'
       - 'scripts/ci/test_negotiate_provider.py'
       - 'scripts/ci/negotiate_realm.py'
+      - 'scripts/ci/windows_netonly.py'
+      - 'scripts/ci/test_windows_netonly.py'
 
 permissions:
   contents: read
@@ -135,6 +139,10 @@ jobs:
           if errorlevel 1 exit /b 1
           cl /nologo /std:c++17 /EHsc /W4 /WX /Iinclude src\adt\windows_negotiate_context.cpp test\helpers\windows_sspi_contract.cpp /Fe:"%RUNNER_TEMP%\sspi-contract.exe"
           if errorlevel 1 exit /b 1
+      - uses: astral-sh/setup-uv@v7
+      - name: Verify isolated Windows network logon and process cleanup
+        shell: pwsh
+        run: uv run --no-project python scripts/ci/test_windows_netonly.py
       - name: Verify SSPI call contracts and handle cleanup
         shell: pwsh
         run: '& "$env:RUNNER_TEMP\sspi-contract.exe"'
