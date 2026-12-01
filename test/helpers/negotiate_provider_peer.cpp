@@ -24,9 +24,11 @@ std::string Unhex(const std::string& value) {
 }
 int main(int argc, char** argv) {
     using namespace erpl_adt::detail;
-    if (argc != 3) return 2;
+    if (argc != 3 && argc != 4) return 2;
+    if (argc == 4 && std::string(argv[3]) != "tls") return 2;
+    const auto mode = argc == 4 ? KerberosContextMode::TlsAuthenticatedKerberos : KerberosContextMode::MutualSpnego;
     const auto binding = Unhex(argv[2]);
-    auto context = CreateGssNegotiateContext(argv[1], binding);
+    auto context = CreateGssNegotiateContext(argv[1], binding, mode);
     if (context.IsErr()) {
         std::cout << nlohmann::json{{"error", context.Error().message}}.dump() << std::endl;
         return 1;
@@ -38,7 +40,7 @@ int main(int argc, char** argv) {
             auto command = nlohmann::json::parse(line);
             if (command.value("reset", false)) {
                 context = decltype(context)::Err(erpl_adt::Error{}); // Drop library before re-opening.
-                context = CreateGssNegotiateContext(argv[1], binding);
+                context = CreateGssNegotiateContext(argv[1], binding, mode);
                 std::cout << (context.IsOk() ? nlohmann::json{{"ready", true}}
                     : nlohmann::json{{"error", context.Error().message}}).dump() << std::endl;
                 continue;

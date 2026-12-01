@@ -32,8 +32,9 @@ class ProviderRealm(KerberosRealm):
 
 class ProviderTests(unittest.TestCase):
     @contextmanager
-    def peer(self, realm, principal=None, environment=None, binding=BINDING):
-        process = subprocess.Popen([str(PEER), principal or realm.service_principal, binding.hex()],
+    def peer(self, realm, principal=None, environment=None, binding=BINDING, mode=None):
+        process = subprocess.Popen([str(PEER), principal or realm.service_principal, binding.hex(),
+                                    *([mode] if mode else [])],
                                    env={**os.environ, **realm.environment, **(environment or {})},
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    stderr=subprocess.DEVNULL, text=True, bufsize=1)
@@ -123,6 +124,52 @@ class ProviderTests(unittest.TestCase):
     def test_real_mutual_spnego_with_channel_binding(self):
         with ProviderRealm() as realm, patch.dict(os.environ, realm.environment):
             self.authenticate(realm)
+
+    def test_explicit_tls_mode_uses_complete_raw_kerberos_without_mutual_or_delegation(self):
+        with ProviderRealm() as realm, patch.dict(os.environ, realm.environment):
+            with self.peer(realm, mode='tls') as process:
+                self.assertTrue(self.receive(process).get('ready'))
+                first = self.step(process)
+                self.assertNotIn('error', first)
+                self.assertTrue(first['complete'], 'TLS mode must complete rather than disguise incomplete SPNEGO')
+                self.assertTrue(first['kerberos'])
+                self.assertFalse(first['mutual'])
+                self.assertFalse(first['delegated'])
+                server = gssapi.SecurityContext(usage='accept', channel_bindings=ChannelBindings(
+                    application_data=b'tls-server-end-point:' + BINDING))
+                proof = server.step(bytes.fromhex(first['token']))
+                self.assertFalse(proof)
+                self.assertTrue(server.complete)
+                self.assertEqual(server.mech, gssapi.MechType.kerberos)
+                self.assertEqual(str(server.target_name), realm.service_principal)
+                self.assertEqual(str(server.initiator_name), realm.client_principal)
+                self.assertIn(gssapi.RequirementFlag.channel_bound, server.actual_flags)
+                self.assertNotIn(gssapi.RequirementFlag.mutual_authentication, server.actual_flags)
+                self.assertIsNone(server.delegated_creds)
+                self.assertIn('error', self.step(process), 'Completed context was reusable')
+
+    def test_tls_mode_preserves_missing_ticket_wrong_spn_and_binding_failures(self):
+        with ProviderRealm() as realm, patch.dict(os.environ, realm.environment):
+            scenarios = [
+                ({'KRB5CCNAME': 'FILE:' + str(realm.directory / 'missing.ccache'),
+                  'KRB5_CLIENT_KTNAME': 'FILE:' + str(realm.directory / 'client.keytab')}, None,
+                 'Kerberos credentials are unavailable'),
+                ({}, 'HTTP/wrong.example.test@' + realm.name, 'Kerberos service principal was not found'),
+            ]
+            for environment, principal, expected in scenarios:
+                with self.peer(realm, principal, environment, mode='tls') as process:
+                    ready = self.receive(process)
+                    outcome = self.step(process) if ready.get('ready') else ready
+                    self.assertIn(expected, outcome.get('error', ''))
+                    self.assertNotIn('token', outcome)
+            with self.peer(realm, mode='tls') as process:
+                self.assertTrue(self.receive(process).get('ready'))
+                first = self.step(process)
+                self.assertTrue(first.get('complete'))
+                server = gssapi.SecurityContext(usage='accept', channel_bindings=ChannelBindings(application_data=b'wrong'))
+                with self.assertRaises(gssapi.exceptions.BadChannelBindingsError):
+                    server.step(bytes.fromhex(first['token']))
+                    _ = server.complete
 
     def test_mismatched_binding_is_rejected_by_real_acceptor(self):
         with ProviderRealm() as realm, patch.dict(os.environ, realm.environment), self.peer(realm) as process:

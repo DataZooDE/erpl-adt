@@ -77,8 +77,8 @@ bool SameOid(const gss_OID value, const gss_OID_desc& expected) {
 
 class GssContext final : public INegotiateSecurityContext {
 public:
-    GssContext(std::shared_ptr<GssApi> api, const std::string& digest)
-        : api_(std::move(api)), binding_("tls-server-end-point:" + digest) {}
+    GssContext(std::shared_ptr<GssApi> api, const std::string& digest, KerberosContextMode mode)
+        : api_(std::move(api)), binding_("tls-server-end-point:" + digest), mode_(mode) {}
     ~GssContext() override { Release(); }
     GssContext(const GssContext&) = delete;
     GssContext& operator=(const GssContext&) = delete;
@@ -94,7 +94,8 @@ public:
         auto major = api_->gss_import_name(&minor, &buffer, &name_type, &target_);
         if (major != GSS_S_COMPLETE) return Result<bool, Error>::Err(StatusError(major, minor));
         gss_OID_set_desc mechanisms{1, &kerberos_};
-        gss_OID_set_desc acquire_mechanisms{1, &spnego_};
+        gss_OID_set_desc acquire_mechanisms{1,
+            mode_ == KerberosContextMode::MutualSpnego ? &spnego_ : &kerberos_};
         // An existing user ticket is required. MIT's default client-keytab
         // acquisition/refresh must not silently switch to a machine identity.
         gss_key_value_element_desc no_keytab{"client_keytab", "FILE:/dev/null"};
@@ -102,8 +103,10 @@ public:
         major = api_->gss_acquire_cred_from(&minor, GSS_C_NO_NAME, 0, &acquire_mechanisms,
             GSS_C_INITIATE, &store, &credential_, nullptr, nullptr);
         if (major != GSS_S_COMPLETE) return Result<bool, Error>::Err(StatusError(major, minor));
-        major = api_->gss_set_neg_mechs(&minor, credential_, &mechanisms);
-        if (major != GSS_S_COMPLETE) return Result<bool, Error>::Err(StatusError(major, minor));
+        if (mode_ == KerberosContextMode::MutualSpnego) {
+            major = api_->gss_set_neg_mechs(&minor, credential_, &mechanisms);
+            if (major != GSS_S_COMPLETE) return Result<bool, Error>::Err(StatusError(major, minor));
+        }
         return Result<bool, Error>::Ok(true);
     }
 
@@ -130,8 +133,11 @@ public:
         OM_uint32 minor = 0;
         OM_uint32 flags = 0;
         gss_OID selected = GSS_C_NO_OID;
+        const bool mutual = mode_ == KerberosContextMode::MutualSpnego;
+        const OM_uint32 requested_flags = GSS_C_REPLAY_FLAG | GSS_C_SEQUENCE_FLAG |
+            (mutual ? GSS_C_MUTUAL_FLAG : 0U);
         const auto major = api_->gss_init_sec_context(&minor, credential_, &context_, target_,
-            &spnego_, GSS_C_MUTUAL_FLAG | GSS_C_REPLAY_FLAG | GSS_C_SEQUENCE_FLAG,
+            mutual ? &spnego_ : &kerberos_, requested_flags,
             0, &bindings, server_token ? &input_buffer : GSS_C_NO_BUFFER,
             &selected, &output.value, &flags, nullptr);
         if (major != GSS_S_COMPLETE && major != GSS_S_CONTINUE_NEEDED) {
@@ -146,8 +152,11 @@ public:
         step.state = major == GSS_S_COMPLETE ? SecurityContextState::Complete : SecurityContextState::Continue;
         step.mechanism = kerberos ? SecurityMechanism::Kerberos : SecurityMechanism::Unknown;
         step.mutual_authenticated = (flags & GSS_C_MUTUAL_FLAG) != 0;
-        if (major == GSS_S_COMPLETE && (!server_token || !kerberos || !step.mutual_authenticated)) {
+        if (mutual && major == GSS_S_COMPLETE && (!server_token || !kerberos || !step.mutual_authenticated)) {
             return fail(ProviderError("Kerberos provider did not establish mutual authentication"));
+        }
+        if (!mutual && (major != GSS_S_COMPLETE || !kerberos || step.mutual_authenticated || server_token)) {
+            return fail(ProviderError("Kerberos provider did not complete the explicit TLS-authenticated exchange"));
         }
         if (output.value.length != 0) {
             if (!output.value.value) return fail(ProviderError("Kerberos provider returned an invalid token buffer"));
@@ -205,6 +214,7 @@ private:
     }
     std::shared_ptr<GssApi> api_;
     std::string binding_;
+    KerberosContextMode mode_;
     std::array<unsigned char, 9> kerberos_bytes_{0x2a,0x86,0x48,0x86,0xf7,0x12,0x01,0x02,0x02};
     std::array<unsigned char, 6> spnego_bytes_{0x2b,0x06,0x01,0x05,0x05,0x02};
     gss_OID_desc kerberos_{static_cast<OM_uint32>(kerberos_bytes_.size()), kerberos_bytes_.data()};
@@ -232,7 +242,11 @@ Result<void, Error> CheckGssNegotiateSupport() {
 #endif
 }
 
-ContextResult CreateGssNegotiateContext(const std::string& principal, const std::string& tls_endpoint_digest) {
+ContextResult CreateGssNegotiateContext(const std::string& principal, const std::string& tls_endpoint_digest,
+                                      KerberosContextMode mode) {
+    if (mode != KerberosContextMode::MutualSpnego && mode != KerberosContextMode::TlsAuthenticatedKerberos) {
+        return ContextResult::Err(ProviderError("Unsupported Kerberos context mode"));
+    }
     const auto at = principal.find('@');
     if (principal.size() > 512 || principal.compare(0, 5, "HTTP/") != 0 ||
         at == std::string::npos || at <= 5 || at + 1 == principal.size() ||
@@ -249,7 +263,7 @@ ContextResult CreateGssNegotiateContext(const std::string& principal, const std:
         error.hint = "Install the system MIT Kerberos GSSAPI runtime (libgssapi_krb5.so.2) to use HTTP Negotiate.";
         return ContextResult::Err(std::move(error));
     }
-    auto context = std::make_unique<GssContext>(std::move(api), tls_endpoint_digest);
+    auto context = std::make_unique<GssContext>(std::move(api), tls_endpoint_digest, mode);
     const auto initialized = context->Initialize(principal);
     if (initialized.IsErr()) return ContextResult::Err(initialized.Error());
     std::unique_ptr<INegotiateSecurityContext> result = std::move(context);

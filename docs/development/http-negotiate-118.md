@@ -561,3 +561,20 @@ the fix was tested through separately linked artifacts.
 The 13 controlled HTTPS/Kerberos process scenarios pass, including both new cleanup
 cases. These fixtures verify real protocol/process behavior, but the rejected-login
 cleanup still needs a repeat against the temporarily configured SAP experiment.
+
+### Explicit raw-Kerberos provider experiment
+
+The provider now has an internal, explicitly selected one-token Kerberos mode.
+Its red test required first-step completion and failed against the existing SPNEGO
+path. With the new mode, the real MIT acceptor verifies the exact initiator and
+service identities, channel binding and absence of delegation; the initiator
+completes without claiming mutual authentication. Missing tickets (even with a
+client keytab configured), a wrong SPN and a wrong channel binding still fail.
+All 13 provider scenarios pass, including the existing mutual-SPNEGO regressions.
+
+This is not yet a user-facing compatibility option. The HTTP session still selects
+mutual SPNEGO and rejects non-mutual completion. Explicit trust and expected SAP
+identity validation, policy/reporting integration, real SAP raw-token acceptance
+and native platform support remain required. Sending a binding does not establish
+that SAP enforces it. The provider tests use an acceptor that explicitly enforces
+bindings, and cannot prove that behavior for SAP.
