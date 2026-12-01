@@ -62,12 +62,12 @@ In **Bash** (start `bash` first if your macOS terminal uses zsh), set the paths 
 read a Basic password without adding it to history. Confirm `command -v erpl-adt`
 returns an executable before continuing; `uvx` alone does not install one on PATH.
 
+<!-- acceptance:first-run:bash-setup -->
 ```bash
 ADT_BINARY="$(command -v erpl-adt)"  # Or an absolute extracted executable path.
 ADT_PROFILE="$HOME/SAP Profiles/sap.yaml"
 ADT_OBJECT=/sap/bc/adt/oo/classes/cl_abap_random
-read -r -s -p 'SAP password: ' ADT_PASSWORD; printf '\n'
-export ADT_PASSWORD
+read -r -s -p 'SAP password: ' ADT_PASSWORD; printf '\n'; export ADT_PASSWORD
 ```
 
 In **Windows PowerShell 5.1 or PowerShell 7**, use the corresponding paths:

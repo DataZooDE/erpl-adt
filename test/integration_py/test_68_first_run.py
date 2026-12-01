@@ -5,10 +5,98 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import time
 
 import pytest
 
 from proxy_peer import connect_proxy
+
+
+def interactive_bash(setup, script, cwd, environment, password):
+    """Type into a real terminal only after Bash's silent password prompt."""
+    import errno
+    import pty
+    import select
+    import shlex
+    import signal
+    import termios
+
+    master, slave = pty.openpty()
+    prompt = b'__ERPL_FIRST_RUN_PROMPT__ '
+    env = {key: value for key, value in environment.items()
+           if not key.startswith(('ADT_', 'BASH_FUNC_')) and
+           key not in ('PROMPT_COMMAND', 'BASH_ENV', 'ENV', 'SHELLOPTS', 'BASHOPTS')}
+    env.update(PS1=prompt.decode(), HISTFILE='/dev/null', TERM='dumb')
+    output = bytearray()
+    child = None
+    deadline = time.monotonic() + 90
+    try:
+        child = subprocess.Popen(['bash', '--noprofile', '--norc', '-i'], cwd=cwd,
+                                 env=env, stdin=slave, stdout=slave, stderr=slave,
+                                 start_new_session=True)
+        os.close(slave)
+        slave = None
+
+        def receive():
+            if time.monotonic() >= deadline:
+                raise TimeoutError('Interactive onboarding exceeded its deadline')
+            if not select.select([master], [], [], 0.1)[0]:
+                return True
+            try:
+                data = os.read(master, 65536)
+            except OSError as error:
+                if error.errno == errno.EIO:
+                    return False
+                raise
+            output.extend(data)
+            if len(output) > 1024 * 1024:
+                raise RuntimeError('Unexpected interactive onboarding output size')
+            return bool(data)
+
+        def expect(text, offset):
+            while text not in output[offset:]:
+                if not receive():
+                    raise AssertionError('Interactive shell ended before its expected prompt')
+
+        expect(prompt, 0)
+        # Paste the actual block with bracketed paste disabled (TERM=dumb).
+        # Match the real standalone prompt, not the echoed read command, and
+        # require echo to be disabled before sending any real SAP password.
+        os.write(master, setup.read_bytes() + b'\n')
+        prompt_deadline = time.monotonic() + 10
+        while not (re.search(rb'(?:^|[\r\n])SAP password: \Z', output) and
+                   not termios.tcgetattr(master)[3] & termios.ECHO):
+            if time.monotonic() >= prompt_deadline or not receive():
+                raise AssertionError('Pasted setup did not wait at the silent password prompt')
+        offset = len(output)
+        os.write(master, password.encode() + b'\n')
+        expect(prompt, offset)
+        os.write(master, ('source ' + shlex.quote(str(script)) + '; exit "$?"\n').encode())
+        while receive():
+            pass
+        code = child.wait(timeout=max(0.1, deadline - time.monotonic()))
+        return subprocess.CompletedProcess(['bash', 'documented interactive setup'], code,
+                                           stdout=output.decode('utf-8', errors='replace'), stderr='')
+    finally:
+        try:
+            if child is not None:
+                groups = {child.pid} if child.returncode is None else set()
+                try:
+                    foreground = os.tcgetpgrp(master)
+                    if foreground > 0 and os.getsid(foreground) == child.pid:
+                        groups.add(foreground)
+                except OSError:
+                    pass
+                for group in groups:
+                    try:
+                        os.killpg(group, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                child.wait(timeout=5)
+        finally:
+            os.close(master)
+            if slave is not None:
+                os.close(slave)
 
 
 @pytest.fixture(params=['http', 'https'])
@@ -49,14 +137,19 @@ def test_documented_first_run_is_independent_of_working_directory(sap_config, fi
     blocks = re.findall(r'<!-- acceptance:first-run:' + platform + r' -->\s*```' +
                         platform + r'\n(.*?)\n```', guide, re.DOTALL)
     assert len(blocks) == 1, 'Expected exactly one executable first-run block'
+    if shell == 'bash':
+        setup_blocks = re.findall(r'<!-- acceptance:first-run:bash-setup -->\s*```bash\n(.*?)\n```',
+                                  guide, re.DOTALL)
+        assert len(setup_blocks) == 1, 'Expected one documented Bash setup block'
     binary = Path(os.environ.get('ERPL_ADT_BINARY', root / 'build/erpl-adt')).resolve()
     installation = tmp_path / 'Installed Tools Überprüfung'
     installation.mkdir()
     executable = installation / binary.name
     shutil.copy2(binary, executable)
-    home = tmp_path / 'Fresh Home'
+    home = tmp_path / 'Fresh Home Überprüfung'
     home.mkdir()
-    profile = tmp_path / 'SAP Verbindung ü.yaml'
+    (home / 'SAP Profiles').mkdir()
+    profile = home / 'SAP Profiles/sap.yaml'
     templates = re.findall(r'<!-- acceptance:first-run:yaml -->\s*```yaml\n(.*?)\n```',
                            guide, re.DOTALL)
     assert len(templates) == 1, 'Expected one documented connection template'
@@ -83,6 +176,7 @@ def test_documented_first_run_is_independent_of_working_directory(sap_config, fi
                ADT_BINARY=str(executable), ADT_PROFILE=str(profile),
                ADT_OBJECT='/sap/bc/adt/oo/classes/cl_abap_random',
                ADT_PASSWORD=sap_config['password'])
+    env['PATH'] = str(installation) + os.pathsep + env['PATH']
     for label in ('first project', 'unrelated project'):
         cwd = tmp_path / label
         cwd.mkdir()
@@ -99,9 +193,15 @@ def test_documented_first_run_is_independent_of_working_directory(sap_config, fi
             script = cwd / 'first-run.sh'
             script.write_text(blocks[0], encoding='utf-8')
             command = ['bash', str(script)]
-        result = subprocess.run(command, cwd=cwd, env=env, capture_output=True,
-                                text=True, timeout=90)
-        assert sap_config['password'] not in result.stdout + result.stderr, 'Output exposed password'
+        if shell == 'bash':
+            setup = cwd / 'documented-setup.sh'
+            setup.write_text(setup_blocks[0], encoding='utf-8')
+            result = interactive_bash(setup, script, cwd, env, sap_config['password'])
+        else:
+            result = subprocess.run(command, cwd=cwd, env=env, capture_output=True,
+                                    text=True, timeout=90)
+        leaked = sap_config['password'] in result.stdout + result.stderr
+        assert not leaked, 'Output exposed password'
         assert result.returncode == 0, 'Documented first-run command failed; inspect private reports'
         def report(name):
             return json.loads((cwd / name).read_text(encoding='utf-8'))
@@ -128,7 +228,8 @@ def test_documented_first_run_is_independent_of_working_directory(sap_config, fi
             assert not (cwd / '.adt.creds').exists()
         for artifact in cwd.iterdir():
             if artifact.is_file():
-                assert sap_config['password'].encode() not in artifact.read_bytes(), 'File exposed password'
+                leaked = sap_config['password'].encode() in artifact.read_bytes()
+                assert not leaked, 'File exposed password'
     assert profile.read_bytes() == original
     assert not (home / '.adt.creds').exists()
     # Effective configuration must reveal stale shell overrides without trying
@@ -170,4 +271,5 @@ def test_documented_first_run_is_independent_of_working_directory(sap_config, fi
             assert requests
             assert all(method == 'CONNECT' and destination == authority and 'authorization' not in headers
                        for method, destination, headers in requests)
-            assert sap_config['password'] not in result.stdout + result.stderr
+            leaked = sap_config['password'] in result.stdout + result.stderr
+            assert not leaked, 'Rejected TLS output exposed password'

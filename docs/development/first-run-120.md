@@ -140,3 +140,25 @@ Final incremental Claude review found no blockers. Optional follow-ups applied:
 label the CONNECT route accurately, document the TLS settings, reject partial
 configuration and check the negative tunnel's method/authority/credential scope.
 Native Windows execution, interactive setup and final closure gates remain open.
+
+## Interactive Bash setup and paste regression
+
+The Bash case now runs in an actual terminal, with inherited `ADT_*` values and
+Bash startup hooks/functions removed. It pastes the documented setup block,
+waits for the anchored silent password prompt with terminal echo disabled, enters
+the password through the terminal, then executes the documented checks. The
+transcript and generated files are checked for leakage using boolean assertions
+that do not print the password when they fail. No password is passed in argv.
+
+External review found that a separate `export` line could be consumed by `read`
+when a user pasted the block without bracketed-paste support. The actual pasted
+block reproduced that failure red before any real password was sent. Putting
+read/printf/export together on the final line fixed it; all four HTTP/HTTPS ×
+Bash/PowerShell cases passed again in 8.09 seconds. The README's password prompts
+are also separate blocks from subsequent deploy/container commands.
+
+Claude's focused follow-up confirmed the prompt oracle, environment isolation and
+terminal cleanup changes, with no remaining required fixes. Small follow-ups
+avoid signaling a reaped shell's old group and use a strict end-of-buffer prompt
+anchor. Native Windows and interactive PowerShell setup remain unverified; the
+PowerShell operational blocks still receive the password through their environment.

@@ -440,8 +440,12 @@ repos:
     activate: true
 EOF
 
-read -r -s -p 'SAP password: ' SAP_PASSWORD; printf '\n'
-export SAP_PASSWORD
+read -r -s -p 'SAP password: ' SAP_PASSWORD; printf '\n'; export SAP_PASSWORD
+```
+
+After the password prompt finishes, run the deployment:
+
+```bash
 erpl-adt deploy -c config.yaml
 ```
 
@@ -486,8 +490,12 @@ from other machines or OS accounts against the same SAP system separately.
 
 ```bash
 docker build -t erpl-adt .
-read -r -s -p 'SAP password: ' SAP_PASSWORD; printf '\n'
-export SAP_PASSWORD
+read -r -s -p 'SAP password: ' SAP_PASSWORD; printf '\n'; export SAP_PASSWORD
+```
+
+After the password prompt finishes, start the container:
+
+```bash
 docker run --rm -v "$(pwd)/config.yaml:/config.yaml" \
     -e SAP_PASSWORD \
     erpl-adt deploy -c /config.yaml
