@@ -817,3 +817,34 @@ A separate diagnostic job step exercises the native Apple acceptor against the
 same disposable MIT KDC. It does not replace the failing MIT interoperability
 step or establish SAP acceptance. SAP's handling of this native token format
 still requires measurement from macOS.
+
+### Windows SSPI implementation checkpoint
+
+The Windows preflight was red on a real MSVC runner in run 46657628450, with the
+provider-not-implemented error after successful compilation. The first SSPI
+implementation now explicitly selects the system Kerberos package, uses current
+Windows security-context credentials, passes bounded TLS channel-binding buffers,
+and owns its context/credential handles with RAII. It never requests delegation
+or selects the Negotiate package's NTLM fallback. System32-only module loading
+keeps the SSPI function table alive for each context.
+
+Run 46659191708 passed Windows compilation, provider availability and the initial
+unusable-logon check. External Claude review identified that the latter accepted
+any SSPI failure: it now only accepts missing-credential, missing-authority,
+unknown-target and denied-logon statuses, with the failed API phase and hex status
+in diagnostics. The review also corrected premature attribute queries: negotiated
+package and flags are queried only after successful context completion, while a
+continuing exchange reports an unknown mechanism. Mutual success requires a server
+token and both returned and queried mutual flags. Native CI must verify this
+reviewed version; no positive Windows Kerberos login is claimed yet.
+
+Windows uses the current process/thread security context, including when launched
+as a service. It does not import a Linux FILE cache. Explicit SAP user/client
+checks still apply to the TLS policy. Native handle/flag/buffer contract tests,
+controlled realm logon, renewal, actual CLI/MCP SAP reads, and final review remain
+required before Windows acceptance is complete.
+
+Microsoft API contracts:
+- https://learn.microsoft.com/en-us/windows/win32/secauthn/acquirecredentialshandle--kerberos
+- https://learn.microsoft.com/en-us/windows/win32/secauthn/initializesecuritycontext--kerberos
+- https://learn.microsoft.com/en-us/windows/win32/secauthn/querycontextattributes--kerberos
