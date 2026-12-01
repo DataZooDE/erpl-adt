@@ -18,7 +18,8 @@ class KerberosRealm:
     service_principal = 'HTTP/sap.erpl118.test@' + name
     client_principal = 'developer@' + name
 
-    def __init__(self):
+    def __init__(self, forwardable=False):
+        self.forwardable = forwardable
         self.process = None
         self._temporary = None
         self._log = None
@@ -98,6 +99,9 @@ class KerberosRealm:
                 self._run('kadmin.local', '-r', self.name, '-q',
                           f'ktadd -k "{self.directory / filename}" -norandkey {principal}')
                 (self.directory / filename).chmod(0o600)
+            if self.forwardable:
+                self._run('kadmin.local', '-r', self.name, '-q',
+                          f'modprinc +ok_as_delegate {self.service_principal}')
             self._log = (self.directory / 'kdc.log').open('w')
             for attempt in range(3):
                 try:
@@ -138,7 +142,7 @@ class KerberosRealm:
             raise
 
     def acquire_ticket(self, lifetime="10m"):
-        self._run('kinit', '-k', '-t', str(self.directory / 'client.keytab'),
+        self._run('kinit', *(['-f'] if self.forwardable else []), '-k', '-t', str(self.directory / 'client.keytab'),
                   '-l', lifetime, '-r', '1h', self.client_principal)
 
     def _kdc_diagnostics(self):

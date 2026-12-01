@@ -10,7 +10,7 @@ On Linux with MIT `krb5kdc`, `kdb5_util`, `kadmin.local`, `kinit` and developmen
 headers installed:
 
 ```sh
-uv run --with gssapi python scripts/ci/test_negotiate_realm.py
+uv run --no-project --with gssapi==1.12.0 python scripts/ci/test_negotiate_realm.py
 ```
 
 The fixture creates a private temporary realm and starts a KDC on a loopback high
@@ -224,3 +224,82 @@ all 14 live A4H smoke checks pass. External Claude's final review found no
 regressions in the server-proof, status-preservation or mechanism checks.
 These checks validate the internal exchange only; real product CLI/MCP
 Negotiate acceptance and four-platform builds remain required before merging.
+
+
+## Linux MIT GSSAPI provider
+
+The Linux provider now loads `libgssapi_krb5.so.2` on demand, resolves required
+GSSAPI entry points, acquires an SPNEGO credential and restricts its mechanisms
+to Kerberos before consuming or emitting tokens. It imports the exact
+`HTTP/hostname@REALM` principal rather than a host-based name, avoiding implicit
+DNS canonicalization. Existing process tickets are required: the credential
+store explicitly disables MIT's client-keytab acquisition fallback. Contexts,
+credentials, names, provider buffers and the dynamic library have scoped
+ownership; successful or failed contexts cannot be reused.
+
+The provider sends `tls-server-end-point:` plus the verified certificate digest
+as channel-binding application data. Address types and lengths are zero,
+matching HTTP client conventions (including [curl's GSSAPI implementation](https://github.com/curl/curl/blob/master/lib/vauth/spnego_gssapi.c)).
+The real acceptor tests exposed that using `GSS_C_AF_NULLADDR` (255) instead
+changes the binding hash. Explicit mismatch tests verify actual rejection,
+including Python GSSAPI's deferred SPNEGO error behavior. Tests do not establish
+whether SAP enforces channel binding.
+
+Build on Linux with MIT headers installed, then run:
+
+```sh
+cmake --build build --target erpl_adt_negotiate_peer
+uv run --no-project --with gssapi==1.12.0 python scripts/ci/test_negotiate_provider.py --peer build/test/erpl_adt_negotiate_peer
+```
+
+The eleven real-provider tests cover mutual authentication and the expected initiator,
+no delegation, wrong binding, wrong service principal, missing/expired tickets,
+reacquisition and new contexts in the same process, optional runtime loading,
+and invalid inputs. The missing-ticket scenario deliberately supplies a usable
+client keytab: fallback must still fail. Tokens travel only through private
+parent/child pipes and are not written to logs. CI runs this isolated realm
+suite on Linux for builds and releases; it does not touch SAP or host Kerberos
+configuration. The initial unavailable-provider stub failed all three initial
+real-handshake tests before implementation.
+
+The provider is not yet connected to the HTTP exchange or CLI/MCP configuration.
+macOS GSSAPI and Windows SSPI remain outstanding; neither platform is claimed
+as working. Full product real-SAP CLI/MCP acceptance is still required.
+
+
+Claude's provider review found weaknesses in the original test oracles. The
+fixture now issues forwardable tickets and marks the service delegation-capable;
+a positive control proves delegation would succeed, while the C++ provider must
+still never delegate. Tests assert the acceptor's channel-bound flag, preserve
+a mixed-case principal, exchange binary digests (including NUL bytes), and reject
+a valid mutual proof from a different session. Expired-ticket checks also supply
+a usable client keytab. Separate temporary mutation builds confirmed that removing
+bindings, enabling delegation or switching to host-based import each makes the
+positive real-provider test fail. The production source was not changed by those
+mutation builds.
+
+Common missing-credential, expired-ticket and unknown-service failures receive
+fixed safe diagnostics. MIT's SPNEGO glue remaps minor error codes per process,
+so native descriptions are resolved internally; unrecognized/localized descriptions
+retain generic diagnostics and numeric codes. Provider strings and identities
+are never copied into errors. Python GSSAPI is pinned to 1.12.0 in CI. The binary
+binding input is bounded rather than restricted to only SHA-256/384/512 lengths:
+RFC 5929 also permits other single signature digests, such as SHA-224 (28 bytes).
+The transport is responsible for supplying the digest derived from verified TLS.
+
+
+The follow-up review confirmed no remaining insecure acceptance path. Additional
+checks now inspect the initial SPNEGO mechanism list (exactly Kerberos), destroy
+the old context/library handle before creating a replacement, and distinguish
+KDC network failure from credential failure. An unreachable-KDC regression failed
+before adding its VPN/network diagnostic and then passed. Stable major codes get
+fixed reasons; remapped minor numbers are explicitly labeled process-local.
+Both explicit delegation and the KDC's delegation-policy path have positive
+controls, while the production provider permits neither.
+
+Validation after provider review fixes: eleven isolated real-provider tests,
+six realm-infrastructure tests, 1,996 C++ cases / 15,888 assertions, and all 14
+live A4H smoke checks pass. Workflow linting passes. This proves the Linux
+provider component, not HTTP Negotiate product or SAP acceptance. A draft PR
+can collect cross-platform build evidence while the remaining platform and
+transport integration is implemented; it must not be merged on these checks alone.

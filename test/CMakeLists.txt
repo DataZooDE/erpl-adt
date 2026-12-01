@@ -55,3 +55,8 @@ if(MSVC)
     set_property(TARGET erpl_adt_profile_peer PROPERTY
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(erpl_adt_negotiate_peer helpers/negotiate_provider_peer.cpp)
+    target_link_libraries(erpl_adt_negotiate_peer PRIVATE erpl_adt_lib)
+endif()

@@ -42,6 +42,10 @@ jobs:
         with:
           submodules: recursive   # third_party/posthog-telemetry
 
+      - name: Install Linux Kerberos build and acceptance dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y libkrb5-dev krb5-kdc krb5-admin-server krb5-user
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -172,6 +176,10 @@ jobs:
       - name: Check the Claude Code plugin against the binary
         if: runner.os != 'Windows'
         run: python3 scripts/check_plugin_docs.py --binary build/erpl-adt
+
+      - name: Real isolated Kerberos provider acceptance
+        if: runner.os == 'Linux'
+        run: uv run --no-project --with gssapi==1.12.0 python scripts/ci/test_negotiate_provider.py --peer build/test/erpl_adt_negotiate_peer
 
       - name: MCP setup process acceptance
         shell: bash

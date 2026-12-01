@@ -188,6 +188,9 @@ if(LIB_SOURCES)
     endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_link_options(erpl_adt_lib PUBLIC -static-libgcc -static-libstdc++)
+        find_path(ERPL_GSSAPI_INCLUDE_DIR gssapi/gssapi_ext.h REQUIRED)
+        target_include_directories(erpl_adt_lib PRIVATE ${ERPL_GSSAPI_INCLUDE_DIR})
+        target_link_libraries(erpl_adt_lib PRIVATE ${CMAKE_DL_LIBS})
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
         target_link_libraries(erpl_adt_lib PUBLIC
             "-framework IOKit"
