@@ -21,7 +21,8 @@ class AppleProviderTests(provider.ProviderTests):
             shutil.copyfile(path, colon_path)
             Path(colon_path).chmod(0o600)
             for cache_name in ('FILE:' + path, path, colon_path):
-                with self.subTest(cache_form='prefixed' if cache_name.startswith('FILE:') else 'plain'):
+                with self.subTest(cache_form='prefixed' if cache_name.startswith('FILE:') else
+                                  'absolute-colon' if ':' in cache_name else 'plain'):
                     with self.peer(realm, environment={'KRB5CCNAME': cache_name}) as process:
                         response = self.receive(process)
                         self.assertTrue(response.get('ready'), response.get('error', 'No provider response'))

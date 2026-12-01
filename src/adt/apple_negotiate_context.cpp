@@ -59,7 +59,8 @@ bool IsDefault(const Credential& credential) {
     // Query only that existing handle's name; never change the process default
     // or acquire another credential to make the alias work.
     const char* configured = std::getenv("KRB5CCNAME");
-    const bool plain_path = configured && *configured && !std::strchr(configured, ':');
+    const bool plain_path = configured && *configured &&
+        (configured[0] == '/' || !std::strchr(configured, ':'));
     const std::string expected = plain_path ? "FILE:" + std::string(configured) : "default";
     const auto major = gss_inquire_cred_by_oid(&minor, credential.value,
         plain_path ? GSS_KRB5_COPY_CCACHE_X : GSS_C_CRED_GET_DEFAULT, &data);
