@@ -12,6 +12,10 @@ on:
       - 'include/erpl_adt/core/**'
       - 'include/erpl_adt/adt/i_http_transport.hpp'
       - 'test/helpers/negotiate_preflight_peer.cpp'
+      - 'test/helpers/negotiate_provider_peer.cpp'
+      - 'scripts/ci/test_negotiate_apple.py'
+      - 'scripts/ci/test_negotiate_provider.py'
+      - 'scripts/ci/negotiate_realm.py'
   push:
     branches: [main]
     paths:
@@ -23,6 +27,10 @@ on:
       - 'include/erpl_adt/core/**'
       - 'include/erpl_adt/adt/i_http_transport.hpp'
       - 'test/helpers/negotiate_preflight_peer.cpp'
+      - 'test/helpers/negotiate_provider_peer.cpp'
+      - 'scripts/ci/test_negotiate_apple.py'
+      - 'scripts/ci/test_negotiate_provider.py'
+      - 'scripts/ci/negotiate_realm.py'
 
 permissions:
   contents: read
@@ -35,7 +43,7 @@ jobs:
   macos:
     name: Native GSS (${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -69,3 +77,25 @@ jobs:
           KRB5_CLIENT_KTNAME="FILE:$RUNNER_TEMP/nonexistent-erpl118-keytab" \
           HOME="$RUNNER_TEMP/negotiate-empty-home" \
             "$RUNNER_TEMP/negotiate-preflight" --no-credentials
+      - uses: astral-sh/setup-uv@v7
+      - name: Install controlled Kerberos acceptor dependencies
+        run: brew install krb5 nlohmann-json
+      - name: Build native token-exchange peer
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -fblocks -arch "$EXPECTED_ARCH" \
+            -Iinclude -I"$(brew --prefix nlohmann-json)/include" \
+            src/adt/gss_negotiate_context.cpp src/adt/apple_negotiate_context.cpp \
+            test/helpers/negotiate_provider_peer.cpp \
+            -framework GSS -o "$RUNNER_TEMP/negotiate-peer"
+          otool -L "$RUNNER_TEMP/negotiate-peer"
+      - name: Exchange real Kerberos tokens with MIT acceptor
+        run: |
+          krb_prefix="$(brew --prefix krb5)"
+          export PATH="$krb_prefix/bin:$krb_prefix/sbin:$PATH"
+          export GSSAPI_LINKER_ARGS="-L$krb_prefix/lib -lgssapi_krb5"
+          export GSSAPI_COMPILER_ARGS="-I$krb_prefix/include"
+          export GSSAPI_MAIN_LIB="$krb_prefix/lib/libgssapi_krb5.dylib"
+          uv run --no-project --no-binary-package gssapi --with gssapi==1.12.0 \
+            python scripts/ci/test_negotiate_apple.py --peer "$RUNNER_TEMP/negotiate-peer"
