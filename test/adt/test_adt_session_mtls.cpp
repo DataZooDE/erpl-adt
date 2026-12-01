@@ -796,6 +796,7 @@ TEST_CASE("HTTP transport returns only verified TLS channel bindings and pins be
     request.path = "/probe";
     request.require_tls_channel_binding = true;
     const auto first = transport->Send(request);
+    INFO(first.IsErr() ? first.Error().message : "TLS request succeeded");
     REQUIRE(first.IsOk());
     REQUIRE(first.Value().tls_server_end_point);
     CHECK(first.Value().tls_server_end_point->size() == 32);
@@ -859,6 +860,7 @@ TEST_CASE("Channel binding pin rejects a different trusted certificate on reconn
         REQUIRE(created.IsOk());
         transport = std::move(created).Value();
         const auto initial = transport->Send(request);
+        INFO(initial.IsErr() ? initial.Error().message : "TLS request succeeded");
         REQUIRE(initial.IsOk());
         REQUIRE(initial.Value().tls_server_end_point);
         request.expected_tls_server_end_point = initial.Value().tls_server_end_point;
@@ -946,6 +948,7 @@ TEST_CASE("A reconnect without a derivable binding cannot reuse the previous cer
         REQUIRE(created.IsOk());
         transport = std::move(created).Value();
         const auto initial = transport->Send(request);
+        INFO(initial.IsErr() ? initial.Error().message : "TLS request succeeded");
         REQUIRE(initial.IsOk());
         REQUIRE(initial.Value().tls_server_end_point);
         request.expected_tls_server_end_point = initial.Value().tls_server_end_point;
