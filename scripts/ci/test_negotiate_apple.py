@@ -13,6 +13,15 @@ import test_negotiate_provider as provider
 
 
 class AppleProviderTests(provider.ProviderTests):
+    def test_explicit_file_cache_accepts_prefixed_and_plain_path(self):
+        with provider.ProviderRealm() as realm, patch.dict(os.environ, realm.environment):
+            path = str(realm.directory / 'client.ccache')
+            for cache_name in ('FILE:' + path, path):
+                with self.subTest(cache_form='prefixed' if cache_name.startswith('FILE:') else 'plain'):
+                    with self.peer(realm, environment={'KRB5CCNAME': cache_name}) as process:
+                        response = self.receive(process)
+                        self.assertTrue(response.get('ready'), response.get('error', 'No provider response'))
+
     def test_missing_cache_cannot_use_available_client_keytab(self):
         with provider.ProviderRealm() as realm, patch.dict(os.environ, realm.environment):
             # This keytab is usable: the realm used it to obtain the initial TGT.
@@ -52,6 +61,7 @@ if __name__ == '__main__':
     suite = unittest.TestSuite(AppleProviderTests(name) for name in (
         'test_real_mutual_spnego_with_channel_binding',
         'test_missing_cache_cannot_use_available_client_keytab',
+        'test_explicit_file_cache_accepts_prefixed_and_plain_path',
         'test_mismatched_binding_is_rejected_by_real_acceptor',
         'test_spnego_ntlm_selection_and_corrupt_server_proof_fail_closed',
         'test_explicit_tls_mode_uses_complete_raw_kerberos_without_mutual_or_delegation',
