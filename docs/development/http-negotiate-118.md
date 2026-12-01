@@ -938,8 +938,8 @@ Run 46669317796, arm64 job 142719861490, subsequently passed all three native
 cache cases: identity switching, natural expiry/reacquisition, and actual
 renewable-ticket renewal. The renewal test verifies a TGS issue retaining the
 original authentication time with no AS request, then authenticates in the same
-process after the original ticket's recorded expiry. Intel execution is still
-pending at this checkpoint. This is native provider evidence, not real SAP.
+process after the original ticket's recorded expiry. Intel job 142719861321 also
+passed all three cases. This is native provider evidence, not real SAP.
 
 ### Windows contract-test seam review
 

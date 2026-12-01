@@ -64,6 +64,7 @@ public:
             (tls ? 0UL : ISC_REQ_MUTUAL_AUTH);
         Require(request == expected, "Wrong requested security flags");
         Require((calls == 0) == (old == nullptr), "Wrong prior context");
+        if (old) Require(old->dwLower == 201 && old->dwUpper == 202, "Prior context handle changed");
         Require(input->ulVersion == SECBUFFER_VERSION && input->cBuffers == (calls ? 2UL : 1UL),
                 "Wrong input descriptor");
         const auto& binding = input->pBuffers[0];
@@ -89,14 +90,15 @@ public:
         ++calls;
         const auto status = calls == 2 ? second_status : step_status;
         if (status < 0) return status;
-        context->dwLower = 201; context->dwUpper = 202;
+        if (!omit_context) { context->dwLower = 201; context->dwUpper = 202; }
         *attributes = returned_flags | ((!tls && calls == 2 && !omit_returned_mutual) ? ISC_RET_MUTUAL_AUTH : 0UL);
         std::memcpy(output->pBuffers[0].pvBuffer, "token", 5);
         output->pBuffers[0].cbBuffer = oversize ? 49153 : 5;
         if (empty_output) output->pBuffers[0].cbBuffer = 0;
         if (wrong_pointer) output->pBuffers[0].pvBuffer = nullptr;
         if (wrong_type) output->pBuffers[0].BufferType = SECBUFFER_DATA;
-        return early_complete || (tls && !continue_tls) || calls == 2 ? SEC_E_OK : SEC_I_CONTINUE_NEEDED;
+        if (calls == 2) return second_status;
+        return early_complete || (tls && !continue_tls) ? SEC_E_OK : SEC_I_CONTINUE_NEEDED;
     }
     SECURITY_STATUS QueryContextAttributesW(PCtxtHandle, ULONG attribute, PVOID buffer) override {
         Require(tls || early_complete || calls == 2, "Security queried before completion");
@@ -128,6 +130,7 @@ public:
     bool oversize = false;
     bool omit_returned_mutual = false, omit_queried_mutual = false;
     bool early_complete = false, continue_tls = false;
+    bool omit_context = false;
     int calls = 0, queries = 0, acquisitions = 0, credential_frees = 0, context_frees = 0, package_frees = 0;
 };
 auto Create(const std::shared_ptr<FakeSspi>& api) {
@@ -165,21 +168,22 @@ void Run() {
         }
         Require(api->cleanup_valid && api->credential_frees == 1 && api->context_frees == 1, "Destructor double freed");
     }
-    for (int scenario = 0; scenario < 7; ++scenario) {
+    for (int scenario = 0; scenario < 8; ++scenario) {
         auto api = std::make_shared<FakeSspi>();
         api->omit_returned_mutual = scenario == 0;
         api->omit_queried_mutual = scenario == 1;
         api->early_complete = scenario == 2;
         api->second_status = scenario == 3 ? SEC_E_MESSAGE_ALTERED :
-                             scenario == 4 ? SEC_E_BAD_BINDINGS : SEC_E_OK;
-        api->tls = scenario >= 5;
+                             scenario == 4 ? SEC_E_BAD_BINDINGS :
+                             scenario == 7 ? SEC_I_CONTINUE_NEEDED : SEC_E_OK;
+        api->tls = scenario == 5 || scenario == 6;
         api->continue_tls = scenario == 5;
         api->returned_flags = scenario == 6 ? ISC_RET_MUTUAL_AUTH : 0UL;
         {
             auto context = Create(api);
             Require(context.IsOk(), "Negative setup failed");
             auto result = context.Value()->Step(std::nullopt);
-            if (scenario < 2 || scenario == 3 || scenario == 4) {
+            if (scenario < 2 || scenario == 3 || scenario == 4 || scenario == 7) {
                 Require(result.IsOk(), "Mutual setup rejected before server proof");
                 result = context.Value()->Step("proof");
             }
@@ -231,14 +235,22 @@ void Run() {
         Require(api->cleanup_valid && api->package_frees == 2 && api->context_frees == 1 && api->credential_frees == 1,
                 "Final security-check failure leaked resources");
     }
-    for (int scenario = 0; scenario < 3; ++scenario) {
+    for (int scenario = 0; scenario < 4; ++scenario) {
         auto api = std::make_shared<FakeSspi>();
         api->empty_output = scenario == 0;
         api->wrong_pointer = scenario == 1;
         api->wrong_type = scenario == 2;
+        api->omit_context = scenario == 3;
         { auto context = Create(api); Require(context.IsOk(), "Creation failed");
-          Require(context.Value()->Step(std::nullopt).IsErr(), "Invalid output buffer accepted"); }
-        Require(api->cleanup_valid && api->context_frees == 1 && api->credential_frees == 1, "Output-error cleanup wrong");
+          Require(context.Value()->Step(std::nullopt).IsErr(), "Invalid output/context accepted");
+          const auto calls = api->calls;
+          const auto contexts = api->context_frees;
+          const auto credentials = api->credential_frees;
+          Require(context.Value()->Step("proof").IsErr(), "Failed context reused");
+          Require(api->calls == calls && api->context_frees == contexts &&
+                  api->credential_frees == credentials, "Failed context called SSPI or freed twice"); }
+        Require(api->cleanup_valid && api->context_frees == (scenario == 3 ? 0 : 1) &&
+                api->credential_frees == 1, "Output-error cleanup wrong");
     }
     for (int scenario = 0; scenario < 5; ++scenario) {
         auto api = std::make_shared<FakeSspi>();
@@ -249,7 +261,7 @@ void Run() {
                 api->expected_input.assign(49152, 'a');
                 Require(context.Value()->Step(api->expected_input).IsOk(), "Maximum input rejected");
             } else {
-                const std::string token(scenario == 3 ? 49153 : 0, 'a');
+                const std::string token(scenario == 0 ? 5 : scenario == 3 ? 49153 : 0, 'a');
                 const auto result = context.Value()->Step(scenario == 1 ? std::nullopt :
                     std::optional<std::string_view>(token));
                 Require(result.IsErr(), "Invalid input sequence/size accepted");
