@@ -152,9 +152,9 @@ public:
         const auto status = api_->functions->InitializeSecurityContextW(&credential_,
             context_valid_ ? &context_ : nullptr, target_.data(), requested, 0,
             SECURITY_NATIVE_DREP, &in, 0, &context_, &out, &attributes, &expiry);
-        if (SEC_SUCCESS(status) && SecIsValidHandle(&context_)) context_valid_ = true;
+        if ((status >= 0) && SecIsValidHandle(&context_)) context_valid_ = true;
         if (status != SEC_E_OK && status != SEC_I_CONTINUE_NEEDED) return fail(StatusError(status));
-        if (!context_valid_ || (attributes & (ISC_RET_DELEGATE | ISC_RET_DCE_STYLE)) ||
+        if (!context_valid_ || (attributes & (ISC_RET_DELEGATE | ISC_RET_USED_DCE_STYLE)) ||
             output.cbBuffer > bytes.size() || output.pvBuffer != bytes.data() ||
             output.BufferType != SECBUFFER_TOKEN)
             return fail(Failure("SSPI returned an invalid context, delegation or token buffer"));
@@ -169,7 +169,7 @@ public:
         if (complete) {
             SecPkgContext_Flags flags{};
             if (api_->functions->QueryContextAttributesW(&context_, SECPKG_ATTR_FLAGS, &flags) != SEC_E_OK ||
-                (flags.Flags & (ISC_RET_DELEGATE | ISC_RET_DCE_STYLE)))
+                (flags.Flags & (ISC_RET_DELEGATE | ISC_RET_USED_DCE_STYLE)))
                 return fail(Failure("SSPI context security attributes could not be verified"));
             proved = server_token.has_value() && (attributes & ISC_RET_MUTUAL_AUTH) &&
                 (flags.Flags & ISC_RET_MUTUAL_AUTH);
