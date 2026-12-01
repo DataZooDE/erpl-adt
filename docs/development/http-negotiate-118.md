@@ -333,3 +333,38 @@ with one platform skip, all 2,004 C++ cases / 15,945 assertions pass, and all 14
 live A4H smoke checks pass. Claude's read-only follow-up found no remaining
 correctness or security failures in this slice. These checks do not replace the
 outstanding Negotiate transport and SAP acceptance requirements.
+
+### Verified TLS binding at the transport boundary
+
+The HTTP transport request can require a verified `tls-server-end-point` binding
+and pin an expected binary digest. A successful response exposes the verified
+digest. Plain HTTP, disabled verification and an empty expected pin are rejected
+before sending. On a new connection, the certificate callback checks the pin but
+returns `NoDecisionMade` so httplib still performs its normal trust and hostname
+checks. A candidate digest becomes usable only after those checks succeed; failed
+exchanges clear both candidate and verified state and close the connection.
+
+Pin checks happen before sending and during the handshake. They deliberately do
+not rely on the header-writer return value, which httplib ignores for clients.
+`Send` is serialized so another request cannot alter the callback's pin policy.
+Binding-required exchanges enable connection reuse for the authentication rounds.
+TLS renegotiation is disabled. Native WinHTTP currently rejects binding-required
+requests before sending; its implementation remains outstanding.
+
+Real local HTTPS tests use fresh certificates and cover verified digest values,
+trust/hostname failures, disabled verification, empty/wrong pins, a different
+trusted certificate on reconnect, and recovery after a failed handshake. The
+replacement-certificate test first proves that the replacement is independently
+trusted, so rejection cannot pass accidentally through an ordinary trust failure.
+These transport checks do not yet enable Negotiate CLI/MCP authentication.
+
+Review-driven regressions also cover a successful unbound read after reconnecting
+from RSA to a trusted Ed25519 certificate, followed by a bound request with the
+old pin on the reused connection. The test initially exposed a leaked test header;
+resetting verified state at the start of every handshake makes it fail closed.
+A separate recovery regression reproduced the stale candidate and inconsistent
+error mapping before their fixes. All five TLS transport cases / 254 assertions,
+the complete 2,009-case C++ suite / 16,199 assertions, and 14 live A4H smoke checks
+pass. The final external Claude review found both follow-up findings fixed and
+no blockers in this boundary slice. Native Windows binding and product Negotiate
+CLI/MCP/SAP acceptance remain outstanding.

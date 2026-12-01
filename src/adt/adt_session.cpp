@@ -1,12 +1,15 @@
 #include <erpl_adt/adt/adt_session.hpp>
 #include "adt_utils.hpp"
 #include "http_transport.hpp"
+#include "tls_channel_binding.hpp"
 #include <erpl_adt/adt/bw_hints.hpp>
 #include <erpl_adt/core/log.hpp>
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 #include <openssl/rand.h>
+#include <openssl/err.h>
+#include <mutex>
 
 #include <algorithm>
 #include <array>
@@ -325,6 +328,7 @@ public:
         base_url_ = (use_https ? "https://" : "http://") + host + ":" +
                     std::to_string(port);
         client = std::make_unique<httplib::Client>(base_url_);
+        if (auto* tls = client->ssl_context()) SSL_CTX_set_options(tls, SSL_OP_NO_RENEGOTIATION);
 
         const bool certificate_auth = opts.client_certificate_path.has_value() ||
                                       opts.client_key_path.has_value();
@@ -421,6 +425,43 @@ public:
         // Tag only our origin requests, strip the private marker before writing,
         // and add proxy authorization exclusively to library-generated CONNECT.
         // The marker is always overwritten in Send; caller headers cannot set it.
+        client->set_server_certificate_verifier([this](SSL* ssl) {
+            // A new connection invalidates the previous connection's digest,
+            // even if this certificate has no supported binding algorithm.
+            tls_binding_.reset();
+            pending_binding_.reset();
+            const bool marked = ERR_set_mark() == 1;
+            const auto errors = httplib::detail::scope_exit([marked] {
+                if (marked) ERR_pop_to_mark();
+                else ERR_clear_error();
+            });
+            const std::unique_ptr<X509, decltype(&X509_free)> certificate(
+                SSL_get1_peer_certificate(ssl), X509_free);
+            if (certificate) {
+                const auto size = i2d_X509(certificate.get(), nullptr);
+                if (size > 0 && size <= 1024 * 1024) {
+                    std::string der(static_cast<std::size_t>(size), '\0');
+                    auto* cursor = reinterpret_cast<unsigned char*>(der.data());
+                    if (i2d_X509(certificate.get(), &cursor) == size) {
+                        auto binding = detail::DeriveTlsServerEndPoint(der);
+                        if (binding.IsOk()) pending_binding_ = std::move(binding).Value();
+                        else if (binding_required_) binding_error_ = binding.Error();
+                    }
+                }
+            }
+            if (binding_required_ && (!pending_binding_ ||
+                (expected_binding_ && pending_binding_ != expected_binding_))) {
+                if (!binding_error_) binding_error_ = MakeSessionError("Negotiate", base_url_, std::nullopt,
+                    pending_binding_ ? "TLS server certificate changed during channel-bound authentication" :
+                                       "Cannot derive TLS server-end-point channel binding from the server certificate",
+                    ErrorCategory::Authentication);
+                binding_error_->transport_failure_phase = TransportFailurePhase::Tls;
+                return httplib::SSLVerifierResponse::CertificateRejected;
+            }
+            // This callback runs BEFORE httplib's chain/name verification.
+            // Never accept here: normal certificate checks must still run.
+            return httplib::SSLVerifierResponse::NoDecisionMade;
+        });
         client->set_header_writer([this, proxy_authorization](httplib::Stream& stream, httplib::Headers& headers) {
             auto wire_headers = headers; // Retain the marker if httplib retries the request.
             const bool origin = wire_headers.erase("X-Erpl-Private-Origin") != 0;
@@ -445,6 +486,36 @@ public:
 
     Result<detail::TransportResponse, Error> Send(const detail::TransportRequest& request) override {
         using Outcome = Result<detail::TransportResponse, Error>;
+        const std::lock_guard<std::mutex> lock(send_mutex_);
+        bool succeeded = false;
+        const auto cleanup = httplib::detail::scope_exit([&] {
+            if (!succeeded) {
+                tls_binding_.reset();
+                pending_binding_.reset();
+                client->stop();
+            }
+        });
+        binding_error_.reset();
+        binding_required_ = request.require_tls_channel_binding || request.expected_tls_server_end_point.has_value();
+        expected_binding_ = request.expected_tls_server_end_point;
+        if (binding_required_) client->set_keep_alive(true);
+        if (binding_required_ && (base_url_.rfind("https://", 0) != 0 || options.disable_tls_verify ||
+            (expected_binding_ && expected_binding_->empty()))) {
+            auto error = MakeSessionError(request.method, request.path, std::nullopt,
+                "Channel-bound authentication requires verified HTTPS and a non-empty expected binding",
+                ErrorCategory::Authentication);
+            error.transport_failure_phase = TransportFailurePhase::Tls;
+            return Outcome::Err(std::move(error));
+        }
+        if (expected_binding_ && tls_binding_ && expected_binding_ != tls_binding_) {
+            auto error = MakeSessionError(request.method, request.path, std::nullopt,
+                "TLS server certificate changed during channel-bound authentication", ErrorCategory::Authentication);
+            error.transport_failure_phase = TransportFailurePhase::Tls;
+            return Outcome::Err(std::move(error));
+        }
+        // Force a verified handshake if a previous non-bound request left an
+        // open connection without a supported certificate digest.
+        if (binding_required_ && !tls_binding_) client->stop();
         httplib::Headers headers(request.headers.begin(), request.headers.end());
         headers.erase("X-Erpl-Private-Origin");
         headers.emplace("X-Erpl-Private-Origin", "1");
@@ -491,6 +562,7 @@ public:
             return Outcome::Err(std::move(error));
         }
         if (!response) {
+            if (binding_error_) return Outcome::Err(*binding_error_);
             // httplib uses Read for both EOF/reset and read-timeout expiry.
             // An early failure cannot be an expired configured read timeout.
             const auto elapsed = std::chrono::steady_clock::now() - started;
@@ -507,6 +579,12 @@ public:
         converted.status = response->status;
         converted.headers.assign(response->headers.begin(), response->headers.end());
         converted.body = std::move(response->body);
+        // A response proves httplib completed its default trust and hostname
+        // checks. Only now publish the candidate captured by the callback.
+        if (pending_binding_) tls_binding_ = std::move(pending_binding_);
+        pending_binding_.reset();
+        if (binding_required_) converted.tls_server_end_point = tls_binding_;
+        succeeded = true;
         return Outcome::Ok(std::move(converted));
     }
 
@@ -592,6 +670,12 @@ private:
     std::string base_url_;
     std::string certificate_identity_;
     std::string origin_authorization_;
+    std::mutex send_mutex_;
+    bool binding_required_ = false;
+    std::optional<std::string> tls_binding_;
+    std::optional<std::string> pending_binding_;
+    std::optional<Error> binding_error_;
+    std::optional<std::string> expected_binding_;
     bool proxy_active_ = false;
     bool origin_request_started_ = false;
     std::optional<Error> configuration_error_;
@@ -619,6 +703,12 @@ public:
 };
 
 } // anonymous namespace
+
+Result<std::unique_ptr<detail::IHttpTransport>, Error> detail::CreateHttpTransport(
+        const std::string& host, uint16_t port, bool use_https,
+        const std::string& user, const std::string& password, const AdtSessionOptions& options) {
+    return HttpTransportFactory().Create(host, port, use_https, user, password, options);
+}
 
 // ---------------------------------------------------------------------------
 // Impl — shared HTTP policy and a replaceable transport.

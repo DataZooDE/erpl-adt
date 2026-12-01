@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <erpl_adt/adt/adt_session.hpp>
 #include <httplib.h>
+#include "../../src/adt/http_transport.hpp"
 #include <openssl/pem.h>
 #include <openssl/x509v3.h>
 
@@ -33,17 +34,19 @@ namespace {
 // This self-signed test identity is trusted explicitly by both TLS peers.
 class TestIdentity {
 public:
-    explicit TestIdentity(long validity = 3600, const std::string& common_name = "localhost") {
+    explicit TestIdentity(long validity = 3600, const std::string& common_name = "localhost",
+                          const std::string& alternative_names = "DNS:localhost,IP:127.0.0.1",
+                          int key_type = EVP_PKEY_RSA) {
         const auto nonce = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
         directory_ = std::filesystem::temp_directory_path() / ("erpl-mtls-" + nonce);
         REQUIRE(std::filesystem::create_directory(directory_));
         cert = (directory_ / "cert.pem").string();
         key = (directory_ / "key.pem").string();
         const std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)> context(
-            EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, nullptr), EVP_PKEY_CTX_free);
+            EVP_PKEY_CTX_new_id(key_type, nullptr), EVP_PKEY_CTX_free);
         REQUIRE(context);
         REQUIRE(EVP_PKEY_keygen_init(context.get()) == 1);
-        REQUIRE(EVP_PKEY_CTX_set_rsa_keygen_bits(context.get(), 2048) == 1);
+        if (key_type == EVP_PKEY_RSA) REQUIRE(EVP_PKEY_CTX_set_rsa_keygen_bits(context.get(), 2048) == 1);
         EVP_PKEY* generated = nullptr;
         REQUIRE(EVP_PKEY_keygen(context.get(), &generated) == 1);
         const std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> identity(generated, EVP_PKEY_free);
@@ -59,8 +62,8 @@ public:
                                           reinterpret_cast<const unsigned char*>(common_name.c_str()), -1, -1, 0) == 1);
         REQUIRE(X509_set_issuer_name(certificate.get(), subject) == 1);
         AddExtension(certificate.get(), NID_basic_constraints, "critical,CA:TRUE");
-        AddExtension(certificate.get(), NID_subject_alt_name, "DNS:localhost,IP:127.0.0.1");
-        REQUIRE(X509_sign(certificate.get(), identity.get(), EVP_sha256()) > 0);
+        AddExtension(certificate.get(), NID_subject_alt_name, alternative_names.c_str());
+        REQUIRE(X509_sign(certificate.get(), identity.get(), key_type == EVP_PKEY_ED25519 ? nullptr : EVP_sha256()) > 0);
         const std::unique_ptr<BIO, decltype(&BIO_free)> cert_file(BIO_new_file(cert.c_str(), "w"), BIO_free);
         const std::unique_ptr<BIO, decltype(&BIO_free)> key_file(BIO_new_file(key.c_str(), "w"), BIO_free);
         REQUIRE(cert_file);
@@ -86,9 +89,14 @@ private:
 
 class RunningServer {
 public:
-    explicit RunningServer(httplib::Server& server) : server_(server) {
-        port = server_.bind_to_any_port("127.0.0.1");
-        REQUIRE(port > 0);
+    explicit RunningServer(httplib::Server& server, std::optional<int> fixed_port = std::nullopt) : server_(server) {
+        if (fixed_port) {
+            port = *fixed_port;
+            REQUIRE(server_.bind_to_port("127.0.0.1", port));
+        } else {
+            port = server_.bind_to_any_port("127.0.0.1");
+            REQUIRE(port > 0);
+        }
         thread_ = std::thread([this] { server_.listen_after_bind(); });
         server_.wait_until_ready();
     }
@@ -765,3 +773,194 @@ TEST_CASE("Rejected device destination retains destructor logoff ownership", "[a
     CHECK(std::filesystem::status("/dev/full").permissions() == original_permissions);
 }
 #endif
+
+
+TEST_CASE("HTTP transport returns only verified TLS channel bindings and pins before sending", "[adt][session][negotiate][tls-binding]") {
+    TestIdentity identity;
+    httplib::SSLServer server(identity.cert.c_str(), identity.key.c_str());
+    REQUIRE(server.is_valid());
+    std::atomic<int> calls{0};
+    server.Get("/probe", [&](const httplib::Request&, httplib::Response& response) {
+        ++calls;
+        response.status = 401;
+        response.set_header("WWW-Authenticate", "Negotiate");
+    });
+    RunningServer running(server);
+    AdtSessionOptions options;
+    options.ca_certificate_path = identity.cert;
+    auto created = detail::CreateHttpTransport("localhost", static_cast<uint16_t>(running.port), true, "", "", options);
+    REQUIRE(created.IsOk());
+    auto transport = std::move(created).Value();
+    detail::TransportRequest request;
+    request.method = "GET";
+    request.path = "/probe";
+    request.require_tls_channel_binding = true;
+    const auto first = transport->Send(request);
+    REQUIRE(first.IsOk());
+    REQUIRE(first.Value().tls_server_end_point);
+    CHECK(first.Value().tls_server_end_point->size() == 32);
+    const std::unique_ptr<BIO, decltype(&BIO_free)> pem(BIO_new_file(identity.cert.c_str(), "rb"), BIO_free);
+    REQUIRE(pem);
+    const std::unique_ptr<X509, decltype(&X509_free)> leaf(PEM_read_bio_X509(pem.get(), nullptr, nullptr, nullptr), X509_free);
+    REQUIRE(leaf);
+    std::array<unsigned char, EVP_MAX_MD_SIZE> digest{};
+    unsigned int length = 0;
+    REQUIRE(X509_digest(leaf.get(), EVP_sha256(), digest.data(), &length) == 1);
+    CHECK(*first.Value().tls_server_end_point == std::string(reinterpret_cast<const char*>(digest.data()), length));
+    request.expected_tls_server_end_point = first.Value().tls_server_end_point;
+    request.headers.emplace_back("Authorization", "Negotiate test-token");
+    CHECK(transport->Send(request).IsOk());
+    CHECK(calls == 2);
+    request.expected_tls_server_end_point = std::string(32, 'x');
+    CHECK(transport->Send(request).IsErr());
+    CHECK(calls == 2);
+}
+
+TEST_CASE("HTTP transport refuses channel binding without verified TLS before sending", "[adt][session][negotiate][tls-binding]") {
+    httplib::Server server;
+    std::atomic<int> calls{0};
+    server.Get("/probe", [&](const httplib::Request&, httplib::Response& response) { ++calls; response.status = 401; });
+    RunningServer running(server);
+    auto created = detail::CreateHttpTransport("localhost", static_cast<uint16_t>(running.port), false, "", "", {});
+    REQUIRE(created.IsOk());
+    detail::TransportRequest request;
+    request.method = "GET";
+    request.path = "/probe";
+    request.require_tls_channel_binding = true;
+    CHECK(created.Value()->Send(request).IsErr());
+    CHECK(calls == 0);
+}
+
+
+TEST_CASE("Channel binding pin rejects a different trusted certificate on reconnect", "[adt][session][negotiate][tls-binding]") {
+    TestIdentity first_identity;
+    TestIdentity second_identity(3600, "replacement-root");
+    const auto bundle = (std::filesystem::path(first_identity.cert).parent_path() / "both.pem").string();
+    {
+        std::ofstream output(bundle);
+        std::ifstream first(first_identity.cert);
+        std::ifstream second(second_identity.cert);
+        output << first.rdbuf() << second.rdbuf();
+    }
+    AdtSessionOptions options;
+    options.ca_certificate_path = bundle;
+    std::unique_ptr<detail::IHttpTransport> transport;
+    detail::TransportRequest request;
+    request.method = "GET";
+    request.path = "/probe";
+    request.require_tls_channel_binding = true;
+    std::optional<int> port;
+    {
+        httplib::SSLServer server(first_identity.cert.c_str(), first_identity.key.c_str());
+        server.Get("/probe", [](const httplib::Request&, httplib::Response& response) { response.status = 401; });
+        RunningServer running(server);
+        port = running.port;
+        auto created = detail::CreateHttpTransport("localhost", static_cast<uint16_t>(*port), true, "", "", options);
+        REQUIRE(created.IsOk());
+        transport = std::move(created).Value();
+        const auto initial = transport->Send(request);
+        REQUIRE(initial.IsOk());
+        REQUIRE(initial.Value().tls_server_end_point);
+        request.expected_tls_server_end_point = initial.Value().tls_server_end_point;
+    }
+    {
+    httplib::SSLServer server(second_identity.cert.c_str(), second_identity.key.c_str());
+    std::atomic<int> calls{0};
+    server.Get("/probe", [&](const httplib::Request&, httplib::Response& response) { ++calls; response.status = 401; });
+    RunningServer replacement(server, port);
+    // Positive control: the replacement certificate is trusted independently.
+    auto control = detail::CreateHttpTransport("localhost", static_cast<uint16_t>(*port), true, "", "", options);
+    REQUIRE(control.IsOk());
+    auto unpinned = request;
+    unpinned.expected_tls_server_end_point.reset();
+    REQUIRE(control.Value()->Send(unpinned).IsOk());
+    REQUIRE(calls == 1);
+    request.headers.emplace_back("Authorization", "Negotiate must-not-reach-replacement");
+    const auto rejected = transport->Send(request);
+    REQUIRE(rejected.IsErr());
+    CHECK(rejected.Error().category == ErrorCategory::Authentication);
+    CHECK(rejected.Error().message.find("certificate changed") != std::string::npos);
+    CHECK(calls == 1);
+    }
+    // A failed handshake must not leave the replacement's unverified binding
+    // poisoning a subsequent connection to the original trusted certificate.
+    httplib::SSLServer restored(first_identity.cert.c_str(), first_identity.key.c_str());
+    restored.Get("/probe", [](const httplib::Request&, httplib::Response& response) { response.status = 401; });
+    RunningServer restored_running(restored, port);
+    CHECK(transport->Send(request).IsOk());
+}
+
+TEST_CASE("Channel binding cannot override TLS verification", "[adt][session][negotiate][tls-binding]") {
+    TestIdentity identity(3600, "localhost", "DNS:localhost");
+    httplib::SSLServer server(identity.cert.c_str(), identity.key.c_str());
+    std::atomic<int> calls{0};
+    server.Get("/probe", [&](const httplib::Request&, httplib::Response& response) { ++calls; response.status = 401; });
+    RunningServer running(server);
+    AdtSessionOptions options;
+    std::string host = "localhost";
+    bool empty_pin = false;
+    SECTION("untrusted certificate") {}
+    SECTION("hostname mismatch") { host = "127.0.0.1"; options.ca_certificate_path = identity.cert; }
+    SECTION("empty pin") { empty_pin = true; options.ca_certificate_path = identity.cert; }
+    SECTION("verification explicitly disabled") { options.disable_tls_verify = true; }
+    auto created = detail::CreateHttpTransport(host, static_cast<uint16_t>(running.port), true, "", "", options);
+    REQUIRE(created.IsOk());
+    detail::TransportRequest request;
+    request.method = "GET";
+    request.path = "/probe";
+    request.require_tls_channel_binding = true;
+    if (empty_pin) request.expected_tls_server_end_point = "";
+    request.headers.emplace_back("Authorization", "Negotiate must-not-be-sent");
+    CHECK(created.Value()->Send(request).IsErr());
+    CHECK(calls == 0);
+}
+
+
+TEST_CASE("A reconnect without a derivable binding cannot reuse the previous certificate digest", "[adt][session][negotiate][tls-binding]") {
+    TestIdentity rsa;
+    TestIdentity ed25519(3600, "ed25519-root", "DNS:localhost,IP:127.0.0.1", EVP_PKEY_ED25519);
+    const auto bundle = (std::filesystem::path(rsa.cert).parent_path() / "both.pem").string();
+    {
+        std::ofstream output(bundle);
+        std::ifstream first(rsa.cert);
+        std::ifstream second(ed25519.cert);
+        output << first.rdbuf() << second.rdbuf();
+    }
+    AdtSessionOptions options;
+    options.ca_certificate_path = bundle;
+    std::unique_ptr<detail::IHttpTransport> transport;
+    detail::TransportRequest request;
+    request.method = "GET";
+    request.path = "/probe";
+    request.require_tls_channel_binding = true;
+    std::optional<int> port;
+    {
+        httplib::SSLServer server(rsa.cert.c_str(), rsa.key.c_str());
+        server.Get("/probe", [](const httplib::Request&, httplib::Response& response) {
+            response.status = 401;
+            response.set_header("Connection", "close");
+        });
+        RunningServer running(server);
+        port = running.port;
+        auto created = detail::CreateHttpTransport("localhost", static_cast<uint16_t>(*port), true, "", "", options);
+        REQUIRE(created.IsOk());
+        transport = std::move(created).Value();
+        const auto initial = transport->Send(request);
+        REQUIRE(initial.IsOk());
+        REQUIRE(initial.Value().tls_server_end_point);
+        request.expected_tls_server_end_point = initial.Value().tls_server_end_point;
+    }
+    httplib::SSLServer server(ed25519.cert.c_str(), ed25519.key.c_str());
+    std::atomic<int> calls{0};
+    server.Get("/probe", [&](const httplib::Request&, httplib::Response& response) { ++calls; response.set_content("ok", "text/plain"); });
+    RunningServer replacement(server, port);
+    auto unbound = request;
+    unbound.require_tls_channel_binding = false;
+    unbound.expected_tls_server_end_point.reset();
+    REQUIRE(transport->Send(unbound).IsOk());
+    REQUIRE(calls == 1);
+    request.headers.emplace_back("Authorization", "Negotiate must-not-reuse-old-binding");
+    CHECK(transport->Send(request).IsErr());
+    CHECK(calls == 1);
+    transport.reset();
+}

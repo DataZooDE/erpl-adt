@@ -267,6 +267,9 @@ public:
 
     Result<TransportResponse, Error> Send(const TransportRequest& request) override {
         using Outcome = Result<TransportResponse, Error>;
+        if (request.require_tls_channel_binding || request.expected_tls_server_end_point) {
+            return Outcome::Err(TransportError("Native Windows TLS channel binding is not implemented yet; no request was sent"));
+        }
         if (request.path.empty() || request.path.front() != '/' || request.path.rfind("//", 0) == 0 ||
             request.path.find_first_of("\r\n") != std::string::npos) {
             return Outcome::Err(TransportError("Windows HTTPS transport requires an origin-relative request path"));
