@@ -234,3 +234,18 @@ renewal to a different thumbprint, update the configuration and restart MCP. Thi
 release does not automatically select certificates by subject, prompt for smart-card
 PINs, or infer a Secure Login Client enrollment profile. Native requests use direct
 WinHTTP connections; proxy/PAC routing is not configured by this transport.
+
+### TLS certificate names
+
+For HTTPS connections using the OpenSSL transport (Basic, PEM X.509), DNS certificate names match regardless of letter case. A DNS Subject
+Alternative Name takes precedence over Common Name. An IP address must appear as
+an IP Subject Alternative Name; a numeric Common Name or DNS entry is insufficient.
+For older SAP certificates without a DNS SAN, a matching DNS Common Name remains
+supported. Wildcards match one complete leftmost label, not a partial label or
+multiple subdomains. Use canonical IP addresses, including brackets around IPv6
+addresses in connection host settings.
+
+Certificate verification errors distinguish a hostname/IP mismatch from a trust-chain
+failure. Fix the hostname or install the appropriate CA certificate; do not disable
+TLS verification to work around an identity mismatch. Windows certificate-store
+connections use Windows' native certificate verification.
