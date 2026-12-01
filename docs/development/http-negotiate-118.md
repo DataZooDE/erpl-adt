@@ -96,3 +96,28 @@ wrapper's authentication result exposes a logon ticket, but does not establish
 whether the HTTP response includes a final GSS token. That must still be
 verified on the real configured route. Backend source is retained locally for
 inspection, not copied into this repository.
+
+## Protocol slice and current validation
+
+The internal origin-challenge parser now handles repeated/combined
+`WWW-Authenticate` fields, quoted realms and escaped quotes without treating
+proxy challenges or parameter names as origin authentication. It bounds header
+and token sizes, validates canonical base64, rejects raw NTLM tokens and refuses
+repeated Negotiate challenges (including identical duplicates). Providers must
+still restrict negotiation to Kerberos **before** processing a token: framing
+checks cannot exclude NTLM wrapped inside SPNEGO.
+
+The initial stub failed three cases. After implementation and Claude review,
+74 assertions in six cases pass, including the review's auth-parameter regression.
+The full local suite passes 1,974 cases / 15,423 assertions. This helper is not
+yet connected to an authentication mode and does not make `auth: negotiate` work.
+
+A temporary read-only ABAP audit confirmed that A4H's Kerberos library is not
+loaded, its SPNEGO-disable flag is unset and DEVELOPER already has an SNC mapping.
+The audit helper was removed and its absence verified. A proposed compatibility
+experiment must preserve that mapping and the instance profile. Staged setup and
+cleanup helpers have passed syntax checks only; authentication settings have not
+been changed. Profile changes/restarts and keytab/user mapping changes await a
+reviewed recovery procedure and explicit approval. Empty secure-store metadata
+may remain after removing all temporary service keys; do not describe that as
+byte-for-byte secure-store restoration.

@@ -83,6 +83,7 @@ class KerberosRealm:
   database_name = {self.directory}/principal
   key_stash_file = {self.directory}/stash
   acl_file = {self.directory}/kadm5.acl
+  supported_enctypes = aes256-cts-hmac-sha1-96:normal aes128-cts-hmac-sha1-96:normal
   max_life = 1h
   max_renewable_life = 2h
  }}
