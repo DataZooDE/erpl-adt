@@ -686,3 +686,40 @@ session must select both modes together, verify the resulting proof classificati
 and preserve mapped-user checks before application requests. Doctor/JSON/MCP
 must report TLS server authentication without claiming mutual Kerberos or SAP
 channel-binding enforcement. Actual SAP raw-token acceptance remains a gate.
+
+## Native macOS provider: implementation decision
+
+The Linux credential-acquisition call is not portable unchanged. Apple's published
+Heimdal implementation can acquire a TGT from a keytab when its default cache is
+missing; `GSS_C_CRED_NO_UI` alone does not establish a cache-only policy. The native
+implementation must not call that default acquisition path.
+
+Use the public GSS credential iterator restricted to Kerberos, identify the default
+cached credential with `GSS_C_CRED_GET_DEFAULT`, and retain only that credential.
+Release every unselected handle. Refuse missing, expired or ambiguous defaults;
+never select an arbitrary identity from the collection. Iterator callbacks need
+owned state and bounded completion handling, including late-callback cleanup.
+Use the block callback API rather than introducing a `void*` callback into project
+code. Reacquire from the cache for every new context so renewal can be observed.
+
+Keep the shared exchange, exact service-principal import, verified TLS endpoint
+binding, no-delegation checks and explicit mutual/TLS policies. Native SPNEGO must
+be constrained by the Kerberos-only credential; acceptance must inspect the real
+exchange and reject a mechanism switch before emitting a non-Kerberos token.
+The platform runtime is the system GSS framework, not a bundled Kerberos library.
+
+Red/green sequence: native framework preflight on both macOS CI architectures;
+cache-only selection tests; native real-ticket provider exchanges against an
+isolated MIT realm; CLI/MCP HTTPS acceptance; then real SAP acceptance. Native tests
+must use a private cache and preserve existing user credentials. Merely making the
+preflight or compiler pass is not the native SSO DoD.
+
+Primary references inspected:
+- [Apple default credential acquisition](https://github.com/apple-oss-distributions/Heimdal/blob/main/lib/gssapi/krb5/acquire_cred.c)
+- [Apple cached credential enumeration](https://github.com/apple-oss-distributions/Heimdal/blob/main/lib/gssapi/krb5/iter_cred.c)
+- [Apple default-cache credential query](https://github.com/apple-oss-distributions/Heimdal/blob/main/lib/gssapi/krb5/inquire_cred_by_oid.c)
+- [Public iterator declarations and ownership contract](https://github.com/apple-oss-distributions/Heimdal/blob/main/lib/gssapi/gssapi/gssapi_protos.h)
+
+Windows remains a separate SSPI implementation and acceptance track. Its API's
+returned context flags, not requested flags alone, determine mutual-authentication
+success ([Microsoft context requirements](https://learn.microsoft.com/en-us/windows/win32/secauthn/context-requirements)).
