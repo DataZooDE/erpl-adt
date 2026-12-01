@@ -108,7 +108,7 @@ jobs:
           # the MIT-linked Python acceptor above. Never count this as MIT or
           # SAP interoperability, and keep the preceding failure visible.
           uv run --no-cache --no-project --no-binary-package gssapi --with gssapi==1.12.0 \
-            python scripts/ci/test_negotiate_apple.py --peer "$RUNNER_TEMP/negotiate-peer"
+            python scripts/ci/test_negotiate_apple.py --native-acceptor --peer "$RUNNER_TEMP/negotiate-peer"
 
   windows:
     name: Native SSPI (x86_64)

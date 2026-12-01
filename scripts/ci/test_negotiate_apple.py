@@ -46,6 +46,50 @@ class AppleProviderTests(provider.ProviderTests):
             self.assertFalse((realm.directory / 'client.ccache').exists(),
                              'Provider recreated a ticket cache from the client keytab')
 
+    def test_native_acceptor_exchange_and_binding_negative_control(self):
+        # One realm per process: Apple's acceptor caches its keytab path. A
+        # matched-binding positive paired with a mismatched-binding rejection
+        # verifies binding without relying on MIT's channel_bound result flag.
+        with provider.ProviderRealm() as realm, patch.dict(os.environ, realm.environment):
+            for mode in (None, 'tls'):
+                with self.subTest(policy=mode or 'mutual'):
+                    with self.peer(realm, mode=mode) as process:
+                        self.assertTrue(self.receive(process).get('ready'))
+                        first = self.step(process)
+                        self.assertNotIn('error', first)
+                        self.assert_kerberos_offer(bytes.fromhex(first['token']))
+                        server = provider.gssapi.SecurityContext(usage='accept',
+                            channel_bindings=provider.ChannelBindings(
+                                application_data=b'tls-server-end-point:' + provider.BINDING))
+                        reply = server.step(bytes.fromhex(first['token']))
+                        if mode is None:
+                            self.assertFalse(first['complete'])
+                            self.assertTrue(reply)
+                            final = self.step(process, reply)
+                            self.assertNotIn('error', final)
+                            self.assertTrue(final['complete'])
+                            self.assertTrue(final['mutual'])
+                            self.assertTrue(final['kerberos'])
+                        else:
+                            self.assertTrue(first['complete'])
+                            self.assertFalse(first['mutual'])
+                            self.assertFalse(reply)
+                        self.assertTrue(server.complete)
+                        self.assertEqual(str(server.target_name), realm.service_principal)
+                        self.assertEqual(str(server.initiator_name), realm.client_principal)
+                        self.assertEqual(server.mech, provider.gssapi.MechType.kerberos)
+                        self.assertIsNone(server.delegated_creds)
+                        self.assertIn('error', self.step(process))
+                    with self.peer(realm, mode=mode) as process:
+                        self.assertTrue(self.receive(process).get('ready'))
+                        first = self.step(process)
+                        self.assertNotIn('error', first)
+                        server = provider.gssapi.SecurityContext(usage='accept',
+                            channel_bindings=provider.ChannelBindings(application_data=b'wrong'))
+                        with self.assertRaises(provider.gssapi.exceptions.BadChannelBindingsError):
+                            server.step(bytes.fromhex(first['token']))
+                            _ = server.complete
+
     def assert_kerberos_offer(self, token):
         # Raw initial Kerberos GSS token: application tag, exact outer length,
         # Kerberos mechanism OID, then AP-REQ token identifier. No SPNEGO/NTLM.
@@ -66,15 +110,17 @@ class AppleProviderTests(provider.ProviderTests):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--peer', required=True, type=Path)
+    parser.add_argument('--native-acceptor', action='store_true')
     args = parser.parse_args()
     provider.PEER = args.peer.resolve()
-    suite = unittest.TestSuite(AppleProviderTests(name) for name in (
+    names = ('test_native_acceptor_exchange_and_binding_negative_control',) if args.native_acceptor else (
         'test_real_mutual_spnego_with_channel_binding',
         'test_missing_cache_cannot_use_available_client_keytab',
         'test_explicit_file_cache_accepts_prefixed_and_plain_path',
         'test_mismatched_binding_is_rejected_by_real_acceptor',
         'test_spnego_ntlm_selection_and_corrupt_server_proof_fail_closed',
         'test_explicit_tls_mode_uses_complete_raw_kerberos_without_mutual_or_delegation',
-    ))
+    )
+    suite = unittest.TestSuite(AppleProviderTests(name) for name in names)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() else 1)
