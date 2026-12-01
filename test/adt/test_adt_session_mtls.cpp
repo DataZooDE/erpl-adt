@@ -89,12 +89,13 @@ private:
 
 class RunningServer {
 public:
-    explicit RunningServer(httplib::Server& server, std::optional<int> fixed_port = std::nullopt) : server_(server) {
+    explicit RunningServer(httplib::Server& server, std::optional<int> fixed_port = std::nullopt,
+                           const char* bind_host = "127.0.0.1") : server_(server) {
         if (fixed_port) {
             port = *fixed_port;
-            REQUIRE(server_.bind_to_port("127.0.0.1", port));
+            REQUIRE(server_.bind_to_port(bind_host, port));
         } else {
-            port = server_.bind_to_any_port("127.0.0.1");
+            port = server_.bind_to_any_port(bind_host);
             REQUIRE(port > 0);
         }
         thread_ = std::thread([this] { server_.listen_after_bind(); });
@@ -125,6 +126,38 @@ std::unique_ptr<AdtSession> Session(int port, bool https, const AdtSessionOption
         "AMBIENT_USER", "ambient-password", SapClient::Create("001").Value(), options);
 }
 } // namespace
+
+TEST_CASE("Direct HTTPS uses DNS SAN identity without case sensitivity or CN override", "[adt][session][tls-hostname]") {
+    std::string san = "DNS:LOCALHOST";
+    bool accepted = true;
+    SECTION("DNS names ignore case") {}
+    SECTION("DNS SAN overrides a matching common name") {
+        san = "DNS:unrelated.invalid";
+        accepted = false;
+    }
+    TestIdentity identity(3600, accepted ? "unrelated.invalid" : "localhost", san);
+    httplib::SSLServer server(identity.cert.c_str(), identity.key.c_str());
+    REQUIRE(server.is_valid());
+    std::atomic<int> calls{0};
+    server.Get("/identity", [&](const httplib::Request&, httplib::Response& response) {
+        ++calls;
+        response.set_content("verified", "text/plain");
+    });
+    RunningServer running(server, std::nullopt, "localhost");
+    AdtSessionOptions options;
+    options.ca_certificate_path = identity.cert;
+    auto transport = detail::CreateHttpTransport("localhost", static_cast<uint16_t>(running.port),
+                                                 true, "", "", options);
+    REQUIRE(transport.IsOk());
+    detail::TransportRequest request;
+    request.method = "GET";
+    request.path = "/identity";
+    const auto result = transport.Value()->Send(request);
+    REQUIRE(result.IsOk() == accepted);
+    if (accepted) CHECK(result.Value().body == "verified");
+    else CHECK(result.Error().transport_failure_phase == TransportFailurePhase::Tls);
+    CHECK(calls == (accepted ? 1 : 0));
+}
 
 TEST_CASE("mTLS authenticates with a client certificate and never sends Basic", "[adt][session][mtls]") {
     TestIdentity identity;

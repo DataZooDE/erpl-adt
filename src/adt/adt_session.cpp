@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 #include <openssl/rand.h>
 #include <openssl/err.h>
+#include <openssl/x509v3.h>
 #include <mutex>
 
 #include <algorithm>
@@ -338,6 +339,47 @@ public:
                                                     message, ErrorCategory::Authentication);
             configuration_error_->transport_failure_phase = TransportFailurePhase::Setup;
         };
+        if (use_https && !opts.disable_tls_verify) {
+            auto* tls = client->ssl_context();
+            if (!tls || host.empty() || host.find('\0') != std::string::npos) {
+                reject("Cannot configure TLS destination identity verification");
+                return;
+            }
+            // Verify identity as part of OpenSSL's certificate verification.
+            // httplib's separate matcher is case-sensitive and falls back to
+            // CN even when a DNS SAN exists or the destination is an IP address.
+            auto* parameters = SSL_CTX_get0_param(tls);
+            X509_VERIFY_PARAM_set_hostflags(parameters, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
+            const auto verification_host = client->host(); // IPv6 without URI brackets.
+            std::array<unsigned char, 16> address{};
+            const auto address_size = inet_pton(AF_INET6, verification_host.c_str(), address.data()) == 1
+                ? 16U : (inet_pton(AF_INET, verification_host.c_str(), address.data()) == 1 ? 4U : 0U);
+            // Some platform parsers accept leading-zero IPv4 components.
+            // Compare their result with canonical decimal spelling explicitly.
+            std::string canonical_ipv4;
+            if (address_size == 4) {
+                for (std::size_t i = 0; i < 4; ++i) {
+                    if (i != 0) canonical_ipv4 += '.';
+                    canonical_ipv4 += std::to_string(address[i]);
+                }
+            }
+            if ((address_size == 4 && verification_host != canonical_ipv4) ||
+                (address_size == 0 && std::all_of(verification_host.begin(), verification_host.end(),
+                    [](unsigned char ch) { return (ch >= '0' && ch <= '9') || ch == '.'; }))) {
+                reject("Ambiguous numeric TLS destination; use a canonical IP address");
+                return;
+            }
+            const auto configured = address_size != 0
+                ? X509_VERIFY_PARAM_set1_ip(parameters, address.data(), address_size)
+                : X509_VERIFY_PARAM_set1_host(parameters, verification_host.data(), verification_host.size());
+            if (configured != 1) {
+                reject("Cannot configure TLS destination identity verification");
+                return;
+            }
+            // Chain and identity checks remain enabled through OpenSSL; remove
+            // only the duplicate, incompatible httplib hostname comparison.
+            client->enable_server_hostname_verification(false);
+        }
         if ((certificate_auth || opts.windows_certificate_thumbprint || opts.ca_certificate_path) && !use_https) {
             reject("Client certificates and custom CA trust require HTTPS");
             return;
@@ -652,8 +694,15 @@ private:
             return error;
         }
 
+        auto detail = httplib::to_string(http_error);
+        if (http_error == httplib::Error::SSLServerVerification) {
+            const auto verification = client->get_openssl_verify_result();
+            if (verification != X509_V_OK) {
+                detail += std::string(" (") + X509_verify_cert_error_string(verification) + ")";
+            }
+        }
         auto error = MakeSessionError(operation, path, std::nullopt,
-                                      (proxy_active_ ? "HTTPS request through configured proxy failed: " : "HTTP request failed: ") + httplib::to_string(http_error) +
+                                      (proxy_active_ ? "HTTPS request through configured proxy failed: " : "HTTP request failed: ") + detail +
                                           " (connecting to " + base_url_ + ")", category);
         switch (http_error) {
             case httplib::Error::SSLConnection:
