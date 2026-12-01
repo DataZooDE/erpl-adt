@@ -5,20 +5,36 @@ use SAP's mapped user identity; `--user` optionally asserts the expected user.
 They never fall back to a Basic password, including an ambient `SAP_PASSWORD`.
 A browser downloading discovery without a prompt does not identify its
 mechanism: a cached certificate selection, HTTP Negotiate, or an existing
-browser session can all produce that observation. The Linux HTTP Negotiate
+browser session can all produce that observation. The HTTP Negotiate
 implementation below is under development; browser cookie import is not supported.
 
-## HTTP Negotiate / Kerberos (Linux development builds)
+## HTTP Negotiate / Kerberos (development builds)
 
 Issue #118 and draft PR #129 contain this implementation. Actual CLI, MCP and
 `doctor` commands are tested against verified HTTPS and an isolated MIT Kerberos
-realm. Acceptance against a Negotiate-protected SAP system, macOS GSSAPI and
-Windows SSPI remains outstanding. This is separate from the released X.509 and
+realm. Linux CLI/MCP reads also passed against local A4H using the explicit TLS
+server-authentication policy below. Native Windows and macOS real-SAP acceptance
+remains outstanding. This is separate from the released X.509 and
 RFC/SNC paths below.
 
-Use the Kerberos ticket of the process running erpl-adt. The optional Linux
-runtime is MIT `libgssapi_krb5.so.2`; obtain a ticket through your organization's
-normal login tooling before starting the CLI or MCP server. The client does not
+Use the Kerberos ticket of the process running erpl-adt. Obtain a ticket through
+your organization's normal login tooling before starting the CLI or MCP server.
+The provider depends on the platform:
+
+| Platform | Credential source and runtime |
+| --- | --- |
+| Linux | Existing MIT credential cache; loads `libgssapi_krb5.so.2` on demand. Other authentication modes do not require that runtime. |
+| macOS | Statically linked MIT Kerberos reads the native `API:` cache through the system Kerberos framework. No separate Homebrew Kerberos runtime is required. |
+| Windows | The system Kerberos SSPI package uses the current process/thread logon context. A local Windows account alone does not establish a usable enterprise Kerberos identity. |
+
+On Linux and macOS, `klist` shows the selected tickets. On macOS, `/usr/bin/klist -l`
+lists native identities and `/usr/bin/kswitch -p user@REALM` selects one. A new
+security context observes that selection; it does not change an already
+authenticated SAP session's pinned identity. Restart MCP after deliberately
+switching the SAP identity. Windows uses the logon context of the process running
+MCP, which can differ from your interactive browser's context.
+
+The client does not
 prompt for a password, acquire credentials from a client keytab, delegate your
 credentials, select NTLM, or fall back to Basic authentication. A browser's cookies
 and SSO session are not transferred to the CLI.
@@ -345,7 +361,7 @@ WinHTTP connections; proxy/PAC routing is not configured by this transport.
 
 ### TLS certificate names
 
-For HTTPS connections using the OpenSSL transport (Basic, PEM X.509 or Linux
+For HTTPS connections using the OpenSSL transport (Basic, PEM X.509 or HTTP
 Negotiate), DNS certificate names match regardless of letter case. A DNS Subject
 Alternative Name takes precedence over Common Name. An IP address must appear as
 an IP Subject Alternative Name; a numeric Common Name or DNS entry is insufficient.
