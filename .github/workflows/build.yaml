@@ -22,7 +22,7 @@ jobs:
           - os: macos-15
             name: macos-arm64
             triplet: arm64-osx
-          - os: macos-15
+          - os: macos-15-intel
             name: macos-x86_64
             triplet: x64-osx
           - os: windows-2022
@@ -41,6 +41,12 @@ jobs:
         uses: actions/checkout@v6
         with:
           submodules: recursive   # third_party/posthog-telemetry
+
+      - name: Verify native Unix architecture
+        if: runner.os != 'Windows'
+        env:
+          EXPECTED_ARCH: ${{ matrix.name == 'macos-arm64' && 'arm64' || 'x86_64' }}
+        run: test "$(uname -m)" = "$EXPECTED_ARCH"
 
       - name: Install Linux Kerberos build and acceptance dependencies
         if: runner.os == 'Linux'
@@ -89,6 +95,7 @@ jobs:
         run: |
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }} \
             -DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake
           cmake --build build
 

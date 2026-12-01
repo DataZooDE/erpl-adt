@@ -1,0 +1,61 @@
+name: Native Negotiate provider
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/negotiate-native.yaml'
+      - 'src/adt/gss_negotiate_context.*'
+      - 'src/adt/negotiate_exchange.*'
+      - 'src/adt/negotiate_challenge.*'
+      - 'include/erpl_adt/core/**'
+      - 'include/erpl_adt/adt/i_http_transport.hpp'
+      - 'test/helpers/negotiate_preflight_peer.cpp'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/negotiate-native.yaml'
+      - 'src/adt/gss_negotiate_context.*'
+      - 'src/adt/negotiate_exchange.*'
+      - 'src/adt/negotiate_challenge.*'
+      - 'include/erpl_adt/core/**'
+      - 'include/erpl_adt/adt/i_http_transport.hpp'
+      - 'test/helpers/negotiate_preflight_peer.cpp'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-negotiate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: Native GSS (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+          - os: macos-15-intel
+            arch: x86_64
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verify native architecture
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: test "$(uname -m)" = "$EXPECTED_ARCH"
+      - name: Build provider preflight with the system SDK
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -fblocks -arch "$EXPECTED_ARCH" \
+            -Iinclude src/adt/gss_negotiate_context.cpp \
+            test/helpers/negotiate_preflight_peer.cpp \
+            -framework GSS -o "$RUNNER_TEMP/negotiate-preflight"
+          file "$RUNNER_TEMP/negotiate-preflight"
+      - name: Require native provider availability
+        run: '"$RUNNER_TEMP/negotiate-preflight"'

@@ -723,3 +723,14 @@ Primary references inspected:
 Windows remains a separate SSPI implementation and acceptance track. Its API's
 returned context flags, not requested flags alone, determine mutual-authentication
 success ([Microsoft context requirements](https://learn.microsoft.com/en-us/windows/win32/secauthn/context-requirements)).
+
+### Native architecture verification
+
+The earlier job named `Build (macos-x86_64)` used the `macos-15` arm64 runner and
+did not pass its matrix triplet to CMake. The saved log for
+[job 142600378644](https://github.com/DataZooDE/erpl-adt/actions/runs/46635335462/job/142600378644)
+shows `arm64-osx` dependencies. Earlier statements that four CI jobs passed do not
+prove Intel macOS execution. CI now selects `macos-15-intel` for x86_64, passes the
+matrix triplet explicitly and checks the runner architecture before building.
+The lightweight native-provider gate checks and compiles explicitly for both
+architectures; it is a preflight gate, not successful SSO acceptance.
