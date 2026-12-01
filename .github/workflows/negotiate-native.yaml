@@ -59,7 +59,7 @@ jobs:
           file "$RUNNER_TEMP/negotiate-preflight"
       - name: Require native provider availability
         run: '"$RUNNER_TEMP/negotiate-preflight"'
-      - name: Require cache-only credential acquisition
+      - name: Reject missing credentials in both policies
         if: ${{ !cancelled() }}
         run: |
           mkdir -p "$RUNNER_TEMP/negotiate-empty-home"

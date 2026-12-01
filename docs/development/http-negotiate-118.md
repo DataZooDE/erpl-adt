@@ -753,9 +753,15 @@ initiator identity against the selected credential because Apple's native plugin
 hook can replace credentials. No cache renewal, default switching or keytab
 acquisition is permitted.
 
-The fast native workflow now also requires a missing FILE cache to produce an
-explicit missing-cached-credentials authentication error. Unsupported-platform
+The fast native workflow now also requires a fresh runner without tickets to
+produce a missing-credentials authentication error in both policies. Unsupported-platform
 errors do not satisfy this test. This is a red implementation gate, not evidence
 of successful SSO. Native positive acceptance still needs an actual cached ticket,
 a controlled Kerberos acceptor, and real SAP reads. Apple's process-local failure
 cache also requires ticket-renewal tests in a persistent MCP process.
+
+The empty-runner gate does not prove refusal of a usable client keytab or correct
+selection among multiple macOS caches. Those require a controlled KDC with a real
+client keytab and multiple ticket identities. Setting `KRB5CCNAME` alone does not
+establish which cache Apple's enumeration API selects. Keep those positive and
+negative credential-selection scenarios as separate acceptance requirements.
