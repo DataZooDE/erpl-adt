@@ -17,11 +17,15 @@ class RealmTests(unittest.TestCase):
     def test_password_is_redacted_from_failed_tool_diagnostics(self):
         password = secrets.token_urlsafe(24)
         realm = KerberosRealm(client_password=password)
-        failure = subprocess.CompletedProcess(['kinit'], 1, '', 'Rejected secret: ' + password)
+        # Truncating first would leave the last ten password characters intact.
+        failure = subprocess.CompletedProcess(['kinit'], 1, '', 'x' * 600 + password + 'y' * 490)
         with patch('negotiate_realm.subprocess.run', return_value=failure):
             with self.assertRaises(RuntimeError) as error:
                 realm._run('kinit', realm.client_principal, input_text=password + '\n')
         self.assertFalse(password in str(error.exception), 'Failure diagnostic disclosed the test password')
+        self.assertFalse(any(password[index:index + 6] in str(error.exception)
+                             for index in range(len(password) - 5)),
+                         'Truncation disclosed a password fragment')
         self.assertIn('kinit failed with exit 1', str(error.exception))
 
     def test_password_client_and_explicit_service_for_native_windows(self):
@@ -41,15 +45,26 @@ class RealmTests(unittest.TestCase):
                     server = gssapi.SecurityContext(usage='accept')
                     client.step(server.step(client.step()))
                     self.assertTrue(client.complete and server.complete)
+                    self.assertIn(gssapi.RequirementFlag.mutual_authentication, client.actual_flags)
                     self.assertEqual(str(server.initiator_name), realm.client_principal)
                     self.assertEqual(str(server.target_name), service)
                 realm._run('kdestroy')
+                log = realm.directory / 'kdc-details.log'
+                before = log.read_text()
                 with self.assertRaises(RuntimeError):
                     realm._run('kinit', realm.client_principal, input_text='incorrect-test-password\n')
+                self.assertIn('PREAUTH_FAILED', log.read_text()[len(before):])
+                self.assertFalse((realm.directory / 'client.ccache').exists())
+                with patch.dict(os.environ, realm.environment):
+                    with self.assertRaises(gssapi.exceptions.GSSError) as missing:
+                        gssapi.SecurityContext(name=target, mech=gssapi.MechType.kerberos).step()
+                    self.assertEqual(missing.exception.maj_code, 458752)
                 directory = realm.directory
+                process = realm.process
             for call in commands.call_args_list:
                 self.assertFalse(password in repr(call.args), 'Test password appeared in process arguments')
             self.assertFalse(directory.exists())
+            self.assertIsNotNone(process.poll(), 'KDC survived fixture cleanup')
 
     def test_real_mutual_authentication_and_credential_boundaries(self):
         previous = {key: os.environ.get(key) for key in ('KRB5_CONFIG', 'KRB5CCNAME', 'KRB5_KTNAME')}

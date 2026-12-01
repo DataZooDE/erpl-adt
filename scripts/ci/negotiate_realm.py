@@ -113,7 +113,7 @@ class KerberosRealm:
             for principal, filename in ((self.client_principal, 'client.keytab'),
                                         (self.service_principal, 'service.keytab')):
                 if principal == self.client_principal and self.client_password is not None:
-                    self._run('kadmin.local', '-r', self.name, '-q', f'addprinc {principal}',
+                    self._run('kadmin.local', '-r', self.name, '-q', f'addprinc +requires_preauth {principal}',
                               input_text=self.client_password + '\n' + self.client_password + '\n')
                 else:
                     self._run('kadmin.local', '-r', self.name, '-q', f'addprinc -randkey {principal}')
