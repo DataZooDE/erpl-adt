@@ -2,8 +2,11 @@
 
 Run with the privilege needed for port 88 only in the temporary test container.
 The upstream is always loopback. No credentials or packet contents are logged.
+Containers require host networking; ordinary published-port NAT cannot reach a
+listener bound to the container's loopback interface.
 """
 import argparse
+import errno
 from contextlib import ExitStack
 import json
 import select
@@ -56,6 +59,7 @@ def run(listen_port, upstream_port, protocol):
         tcp = None
         if protocol in ('tcp', 'both'):
             tcp = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_STREAM))
+            tcp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             tcp.bind(('127.0.0.1', listen_port))
             tcp.listen(8)
             listeners.append(tcp)
@@ -68,13 +72,29 @@ def run(listen_port, upstream_port, protocol):
             readable, _, _ = select.select(listeners, [], [], 1)
             for listener in readable:
                 if listener is tcp:
-                    client, _ = listener.accept()
+                    try:
+                        client, _ = listener.accept()
+                    except OSError as error:
+                        if error.errno in (errno.EMFILE, errno.ENFILE):
+                            time.sleep(0.05)
+                        elif error.errno not in (errno.ECONNABORTED, errno.ECONNRESET, errno.EINTR,
+                                                 errno.EAGAIN, errno.EWOULDBLOCK):
+                            raise
+                        continue
                     if not slots.acquire(blocking=False):
                         client.close()
                         continue
                     operation, args = tcp_exchange, (client, upstream_port)
                 else:
-                    data, address = listener.recvfrom(65507)
+                    try:
+                        data, address = listener.recvfrom(65507)
+                    except OSError as error:
+                        if error.errno in (errno.EMFILE, errno.ENFILE):
+                            time.sleep(0.05)
+                        elif error.errno not in (errno.ECONNABORTED, errno.ECONNRESET, errno.EINTR,
+                                                 errno.EAGAIN, errno.EWOULDBLOCK):
+                            raise
+                        continue
                     if not slots.acquire(blocking=False):
                         continue
                     operation, args = udp_exchange, (listener, data, address, upstream_port)
@@ -99,7 +119,9 @@ def main():
     try:
         run(args.listen_port, args.upstream_port, args.protocol)
     except OSError:
-        parser.exit(1, 'Cannot start loopback KDC relay\n')
+        parser.exit(1, 'Loopback KDC relay failed\n')
+    except KeyboardInterrupt:
+        return
 
 
 if __name__ == '__main__':
