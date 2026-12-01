@@ -162,3 +162,23 @@ terminal cleanup changes, with no remaining required fixes. Small follow-ups
 avoid signaling a reaped shell's old group and use a strict end-of-buffer prompt
 anchor. Native Windows and interactive PowerShell setup remain unverified; the
 PowerShell operational blocks still receive the password through their environment.
+
+## Windows acceptance staging and PowerShell prompt check
+
+The staged Windows kit contains the immutable guide/test snapshot at
+`e59eeb2e86948321ea36f0ec59c2ee71faa6c6e1`. It verifies copied file hashes,
+selects Windows PowerShell 5.1 HTTP and HTTPS cases, and coordinates with the host
+live-SAP lock. The guest deletes its isolated environment and pytest base directory;
+the host checks both reported case results and the exported JUnit report. External
+Claude review found four launcher issues (exit-code retention, optional shell
+selection, temporary-directory cleanup and request freshness). They were fixed;
+the follow-up reported no remaining blockers. This is staging evidence, not a
+completed Windows acceptance run.
+
+A separate local PTY probe pasted the guide's PowerShell password prompt and
+SecureString conversion lines into PowerShell 7.7.0 on Linux using a dummy password.
+The exported value matched the entered value. The probe used a nonzero terminal
+size, handled cursor-position requests, and required a standalone success line,
+not an echoed command. No real SAP password or request was involved. This checks
+that prompt fragment only; it does not establish Windows PowerShell 5.1 behavior,
+full interactive path setup, or native SAP acceptance. Those gates remain open.
