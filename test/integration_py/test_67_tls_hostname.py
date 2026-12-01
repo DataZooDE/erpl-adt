@@ -52,15 +52,16 @@ def test_tls_hostname_identity(tmp_path, mcp, host, common_name, san, trusted, a
 
 
 @pytest.mark.parametrize('mcp', [False, True])
-def test_ambiguous_numeric_tls_destination_is_rejected_before_connect(tmp_path, mcp):
+@pytest.mark.parametrize('host', ['010.0.0.1', '10.00.0.1', '10.0.0.01', '10.0.1', '167772161'])
+def test_ambiguous_numeric_tls_destination_is_rejected_before_connect(tmp_path, mcp, host):
     cert, key = tmp_path / 'numeric.pem', tmp_path / 'numeric.key'
     subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
         '-subj', '/CN=unrelated.invalid', '-addext', 'subjectAltName=IP:10.0.0.1',
         '-keyout', str(key), '-out', str(cert)], check=True, capture_output=True)
     with origin(cert, key) as (port, received), connect_proxy(
-            allowed_authority=f'010.0.0.1:{port}', upstream=('127.0.0.1', port)) as (proxy_port, connects):
+            allowed_authority=f'{host}:{port}', upstream=('127.0.0.1', port)) as (proxy_port, connects):
         settings = connection(port, cert, proxy_port)
-        settings['host'] = '010.0.0.1'
+        settings['host'] = host
         result = invoke(tmp_path, settings, mcp=mcp)
         if mcp:
             reply = json.loads(result.stdout.splitlines()[0])

@@ -349,8 +349,18 @@ public:
             std::array<unsigned char, 16> address{};
             const auto address_size = inet_pton(AF_INET6, verification_host.c_str(), address.data()) == 1
                 ? 16U : (inet_pton(AF_INET, verification_host.c_str(), address.data()) == 1 ? 4U : 0U);
-            if (address_size == 0 && std::all_of(verification_host.begin(), verification_host.end(),
-                    [](unsigned char ch) { return (ch >= '0' && ch <= '9') || ch == '.'; })) {
+            // Some platform parsers accept leading-zero IPv4 components.
+            // Compare their result with canonical decimal spelling explicitly.
+            std::string canonical_ipv4;
+            if (address_size == 4) {
+                for (std::size_t i = 0; i < 4; ++i) {
+                    if (i != 0) canonical_ipv4 += '.';
+                    canonical_ipv4 += std::to_string(address[i]);
+                }
+            }
+            if ((address_size == 4 && verification_host != canonical_ipv4) ||
+                (address_size == 0 && std::all_of(verification_host.begin(), verification_host.end(),
+                    [](unsigned char ch) { return (ch >= '0' && ch <= '9') || ch == '.'; }))) {
                 reject("Ambiguous numeric TLS destination; use a canonical IP address");
                 return;
             }
