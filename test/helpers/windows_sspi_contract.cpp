@@ -12,13 +12,13 @@ void Require(bool condition, const char* message) {
 }
 class FakeSspi final : public ISspi {
 public:
-    bool Available() const override { return true; }
+    bool Available() const override { return available; }
     SECURITY_STATUS QuerySecurityPackageInfoW(SEC_WCHAR* name, PSecPkgInfoW* info) override {
         Require(std::wcscmp(name, L"Kerberos") == 0, "Wrong package requested");
         package.Name = package_name.data();
-        package.cbMaxToken = 49152;
+        package.cbMaxToken = max_token;
         *info = &package;
-        return SEC_E_OK;
+        return package_status;
     }
     SECURITY_STATUS FreeContextBuffer(PVOID buffer) override {
         Require(buffer == &package, "Unexpected package buffer");
@@ -37,12 +37,18 @@ public:
         return acquire_status;
     }
     SECURITY_STATUS FreeCredentialsHandle(PCredHandle credential) override {
-        Require(credential->dwLower == 101 && credential->dwUpper == 102, "Wrong credential freed");
+        if (credential->dwLower != 101 || credential->dwUpper != 102) {
+            cleanup_valid = false; // Preserve failure evidence without throwing from a destructor.
+            return SEC_E_INVALID_HANDLE;
+        }
         ++credential_frees;
         return SEC_E_OK;
     }
     SECURITY_STATUS DeleteSecurityContext(PCtxtHandle context) override {
-        Require(context->dwLower == 201 && context->dwUpper == 202, "Wrong context deleted");
+        if (context->dwLower != 201 || context->dwUpper != 202) {
+            cleanup_valid = false;
+            return SEC_E_INVALID_HANDLE;
+        }
         ++context_frees;
         return SEC_E_OK;
     }
@@ -74,36 +80,54 @@ public:
         Require(std::memcmp(static_cast<const char*>(binding.pvBuffer) + 32,
                             expected_binding.data(), expected_binding.size()) == 0, "Binding bytes changed");
         if (calls) {
-            Require(input->pBuffers[1].BufferType == SECBUFFER_TOKEN && input->pBuffers[1].cbBuffer == 5 &&
-                    std::memcmp(input->pBuffers[1].pvBuffer, "proof", 5) == 0, "Server token changed");
+            Require(input->pBuffers[1].BufferType == SECBUFFER_TOKEN &&
+                    input->pBuffers[1].cbBuffer == expected_input.size() &&
+                    std::memcmp(input->pBuffers[1].pvBuffer, expected_input.data(), expected_input.size()) == 0,
+                    "Server token changed");
         }
         Require(output->cBuffers == 1 && output->pBuffers[0].cbBuffer == 49152, "Wrong output bound");
         ++calls;
-        if (step_status < 0) return step_status;
+        const auto status = calls == 2 ? second_status : step_status;
+        if (status < 0) return status;
         context->dwLower = 201; context->dwUpper = 202;
-        *attributes = returned_flags | ((!tls && calls == 2) ? ISC_RET_MUTUAL_AUTH : 0UL);
+        *attributes = returned_flags | ((!tls && calls == 2 && !omit_returned_mutual) ? ISC_RET_MUTUAL_AUTH : 0UL);
         std::memcpy(output->pBuffers[0].pvBuffer, "token", 5);
         output->pBuffers[0].cbBuffer = oversize ? 49153 : 5;
-        return tls || calls == 2 ? SEC_E_OK : SEC_I_CONTINUE_NEEDED;
+        if (empty_output) output->pBuffers[0].cbBuffer = 0;
+        if (wrong_pointer) output->pBuffers[0].pvBuffer = nullptr;
+        if (wrong_type) output->pBuffers[0].BufferType = SECBUFFER_DATA;
+        return early_complete || (tls && !continue_tls) || calls == 2 ? SEC_E_OK : SEC_I_CONTINUE_NEEDED;
     }
     SECURITY_STATUS QueryContextAttributesW(PCtxtHandle, ULONG attribute, PVOID buffer) override {
-        Require(tls || calls == 2, "Security queried before completion");
+        Require(tls || early_complete || calls == 2, "Security queried before completion");
         ++queries;
         if (attribute == SECPKG_ATTR_PACKAGE_INFO) {
+            if (wrong_final_package) package.Name = ntlm_name.data();
             static_cast<SecPkgContext_PackageInfoW*>(buffer)->PackageInfo = &package;
+            return query_package_status;
         } else {
             Require(attribute == SECPKG_ATTR_FLAGS, "Unexpected security query");
-            static_cast<SecPkgContext_Flags*>(buffer)->Flags = tls ? 0UL : ISC_RET_MUTUAL_AUTH;
+            static_cast<SecPkgContext_Flags*>(buffer)->Flags = final_flags |
+                (tls || omit_queried_mutual ? 0UL : ISC_RET_MUTUAL_AUTH);
+            return query_flags_status;
         }
-        return SEC_E_OK;
     }
     std::wstring package_name = L"Kerberos";
+    std::wstring ntlm_name = L"NTLM";
+    std::string expected_input = "proof";
     SecPkgInfoW package{};
     SECURITY_STATUS acquire_status = SEC_E_OK;
     SECURITY_STATUS step_status = SEC_E_OK;
+    SECURITY_STATUS second_status = SEC_E_OK;
+    SECURITY_STATUS package_status = SEC_E_OK, query_package_status = SEC_E_OK, query_flags_status = SEC_E_OK;
     ULONG returned_flags = 0;
+    ULONG final_flags = 0, max_token = 49152;
+    bool available = true, wrong_final_package = false, cleanup_valid = true;
+    bool empty_output = false, wrong_pointer = false, wrong_type = false;
     bool tls = false;
     bool oversize = false;
+    bool omit_returned_mutual = false, omit_queried_mutual = false;
+    bool early_complete = false, continue_tls = false;
     int calls = 0, queries = 0, acquisitions = 0, credential_frees = 0, context_frees = 0, package_frees = 0;
 };
 auto Create(const std::shared_ptr<FakeSspi>& api) {
@@ -119,19 +143,121 @@ void Run() {
             Require(context.IsOk(), "Context creation failed");
             auto first = context.Value()->Step(std::nullopt);
             Require(first.IsOk(), "First step failed");
-            Require(api->queries == (tls ? 2 : 0), "Security query timing wrong");
-            if (!tls) Require(context.Value()->Step("proof").IsOk(), "Mutual completion failed");
-            Require(api->credential_frees == 1 && api->context_frees == 1, "Completion leaked handles");
+            Require(first.Value().output_token == "token", "Output token changed");
+            Require(first.Value().state == (tls ? SecurityContextState::Complete : SecurityContextState::Continue),
+                    "Wrong first-step state");
+            Require(first.Value().mechanism == (tls ? SecurityMechanism::Kerberos : SecurityMechanism::Unknown),
+                    "Wrong first-step mechanism");
+            Require(!first.Value().mutual_authenticated && !first.Value().delegated, "Unproved security claim");
+            Require(api->cleanup_valid && api->queries == (tls ? 2 : 0), "Security query timing wrong");
+            if (!tls) {
+                const auto final = context.Value()->Step("proof");
+                Require(final.IsOk(), "Mutual completion failed");
+                Require(final.Value().state == SecurityContextState::Complete &&
+                        final.Value().mechanism == SecurityMechanism::Kerberos &&
+                        final.Value().mutual_authenticated && !final.Value().delegated &&
+                        final.Value().output_token == "token", "Wrong completed security result");
+            }
+            Require(api->cleanup_valid && api->package_frees == 2, "Package information leaked");
+            Require(api->cleanup_valid && api->credential_frees == 1 && api->context_frees == 1, "Completion leaked handles");
             Require(context.Value()->Step("proof").IsErr(), "Completed context reused");
+            Require(api->cleanup_valid && api->calls == (tls ? 1 : 2), "Terminal step called SSPI");
         }
-        Require(api->credential_frees == 1 && api->context_frees == 1, "Destructor double freed");
+        Require(api->cleanup_valid && api->credential_frees == 1 && api->context_frees == 1, "Destructor double freed");
+    }
+    for (int scenario = 0; scenario < 7; ++scenario) {
+        auto api = std::make_shared<FakeSspi>();
+        api->omit_returned_mutual = scenario == 0;
+        api->omit_queried_mutual = scenario == 1;
+        api->early_complete = scenario == 2;
+        api->second_status = scenario == 3 ? SEC_E_MESSAGE_ALTERED :
+                             scenario == 4 ? SEC_E_BAD_BINDINGS : SEC_E_OK;
+        api->tls = scenario >= 5;
+        api->continue_tls = scenario == 5;
+        api->returned_flags = scenario == 6 ? ISC_RET_MUTUAL_AUTH : 0UL;
+        {
+            auto context = Create(api);
+            Require(context.IsOk(), "Negative setup failed");
+            auto result = context.Value()->Step(std::nullopt);
+            if (scenario < 2 || scenario == 3 || scenario == 4) {
+                Require(result.IsOk(), "Mutual setup rejected before server proof");
+                result = context.Value()->Step("proof");
+            }
+            Require(result.IsErr(), "Invalid proof/security policy accepted");
+            Require(result.Error().category == erpl_adt::ErrorCategory::Authentication &&
+                    result.Error().operation == "Negotiate", "Wrong failure classification");
+            const auto diagnostic = result.Error().message + result.Error().hint.value_or("");
+            Require(diagnostic.find("HTTP/test.example@EXAMPLE.TEST") == std::string::npos &&
+                    diagnostic.find(std::string(32, 'x')) == std::string::npos &&
+                    diagnostic.find("tls-server-end-point:") == std::string::npos,
+                    "Failure disclosed sensitive context");
+            if (scenario == 3 || scenario == 4) {
+                Require(diagnostic.find("InitializeSecurityContext server proof") != std::string::npos &&
+                        diagnostic.find(scenario == 3 ? "0x8009030f" : "0x80090346") != std::string::npos,
+                        "Missing actionable server-proof status");
+            }
+        }
+        Require(api->cleanup_valid && api->credential_frees == 1 && api->context_frees == 1, "Proof-failure cleanup wrong");
     }
     for (const auto failure : {SEC_E_INVALID_TOKEN, SEC_E_NO_CREDENTIALS}) {
         auto api = std::make_shared<FakeSspi>();
         api->step_status = failure;
         { auto context = Create(api); Require(context.IsOk(), "Creation failed");
           Require(context.Value()->Step(std::nullopt).IsErr(), "SSPI failure accepted"); }
-        Require(api->context_frees == 0 && api->credential_frees == 1, "First-error cleanup wrong");
+        Require(api->cleanup_valid && api->context_frees == 0 && api->credential_frees == 1, "First-error cleanup wrong");
+    }
+    for (int scenario = 0; scenario < 5; ++scenario) {
+        auto api = std::make_shared<FakeSspi>();
+        api->available = scenario != 0;
+        if (scenario == 1) api->package_name = L"NTLM";
+        if (scenario == 2) api->max_token = 0;
+        if (scenario == 3) api->package_status = SEC_E_SECPKG_NOT_FOUND;
+        if (scenario == 4) api->acquire_status = SEC_E_NO_CREDENTIALS;
+        Require(Create(api).IsErr(), "Invalid setup accepted");
+        Require(api->cleanup_valid && api->calls == 0 && api->context_frees == 0 && api->credential_frees == 0,
+                "Failed setup used or freed nonexistent handles");
+        Require(api->cleanup_valid && api->package_frees == (scenario == 0 ? 0 : 1), "Setup package buffer leaked");
+    }
+    for (int scenario = 0; scenario < 5; ++scenario) {
+        auto api = std::make_shared<FakeSspi>();
+        api->wrong_final_package = scenario == 0;
+        if (scenario == 1) api->query_package_status = SEC_E_INVALID_HANDLE;
+        if (scenario == 2) api->query_flags_status = SEC_E_INVALID_HANDLE;
+        if (scenario == 3) api->final_flags = ISC_RET_DELEGATE;
+        if (scenario == 4) api->final_flags = ISC_RET_USED_DCE_STYLE;
+        { auto context = Create(api); Require(context.IsOk(), "Creation failed");
+          Require(context.Value()->Step(std::nullopt).IsOk(), "First step failed");
+          Require(context.Value()->Step("proof").IsErr(), "Unverified completion accepted"); }
+        Require(api->cleanup_valid && api->package_frees == 2 && api->context_frees == 1 && api->credential_frees == 1,
+                "Final security-check failure leaked resources");
+    }
+    for (int scenario = 0; scenario < 3; ++scenario) {
+        auto api = std::make_shared<FakeSspi>();
+        api->empty_output = scenario == 0;
+        api->wrong_pointer = scenario == 1;
+        api->wrong_type = scenario == 2;
+        { auto context = Create(api); Require(context.IsOk(), "Creation failed");
+          Require(context.Value()->Step(std::nullopt).IsErr(), "Invalid output buffer accepted"); }
+        Require(api->cleanup_valid && api->context_frees == 1 && api->credential_frees == 1, "Output-error cleanup wrong");
+    }
+    for (int scenario = 0; scenario < 5; ++scenario) {
+        auto api = std::make_shared<FakeSspi>();
+        {
+            auto context = Create(api); Require(context.IsOk(), "Creation failed");
+            if (scenario != 0) Require(context.Value()->Step(std::nullopt).IsOk(), "First step failed");
+            if (scenario == 4) {
+                api->expected_input.assign(49152, 'a');
+                Require(context.Value()->Step(api->expected_input).IsOk(), "Maximum input rejected");
+            } else {
+                const std::string token(scenario == 3 ? 49153 : 0, 'a');
+                const auto result = context.Value()->Step(scenario == 1 ? std::nullopt :
+                    std::optional<std::string_view>(token));
+                Require(result.IsErr(), "Invalid input sequence/size accepted");
+                Require(api->cleanup_valid && api->calls == (scenario == 0 ? 0 : 1), "Invalid input reached SSPI");
+            }
+        }
+        Require(api->cleanup_valid && api->credential_frees == 1 && api->context_frees == (scenario == 0 ? 0 : 1),
+                "Input-validation cleanup wrong");
     }
     for (int scenario = 0; scenario < 3; ++scenario) {
         auto api = std::make_shared<FakeSspi>();
@@ -140,7 +266,7 @@ void Run() {
         { auto context = Create(api); Require(context.IsOk(), "Creation failed");
           auto step = context.Value()->Step(std::nullopt);
           Require(scenario == 2 ? step.IsOk() : step.IsErr(), "Invalid result accepted"); }
-        Require(api->context_frees == 1 && api->credential_frees == 1, "Failure/abandonment cleanup wrong");
+        Require(api->cleanup_valid && api->context_frees == 1 && api->credential_frees == 1, "Failure/abandonment cleanup wrong");
     }
 }
 }
