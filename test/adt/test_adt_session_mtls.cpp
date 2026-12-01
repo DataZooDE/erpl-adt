@@ -33,7 +33,8 @@ namespace {
 // This self-signed test identity is trusted explicitly by both TLS peers.
 class TestIdentity {
 public:
-    explicit TestIdentity(long validity = 3600, const std::string& common_name = "localhost") {
+    explicit TestIdentity(long validity = 3600, const std::string& common_name = "localhost",
+                          const std::string& alternative_names = "DNS:localhost,IP:127.0.0.1") {
         const auto nonce = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
         directory_ = std::filesystem::temp_directory_path() / ("erpl-mtls-" + nonce);
         REQUIRE(std::filesystem::create_directory(directory_));
@@ -59,7 +60,7 @@ public:
                                           reinterpret_cast<const unsigned char*>(common_name.c_str()), -1, -1, 0) == 1);
         REQUIRE(X509_set_issuer_name(certificate.get(), subject) == 1);
         AddExtension(certificate.get(), NID_basic_constraints, "critical,CA:TRUE");
-        AddExtension(certificate.get(), NID_subject_alt_name, "DNS:localhost,IP:127.0.0.1");
+        AddExtension(certificate.get(), NID_subject_alt_name, alternative_names.c_str());
         REQUIRE(X509_sign(certificate.get(), identity.get(), EVP_sha256()) > 0);
         const std::unique_ptr<BIO, decltype(&BIO_free)> cert_file(BIO_new_file(cert.c_str(), "w"), BIO_free);
         const std::unique_ptr<BIO, decltype(&BIO_free)> key_file(BIO_new_file(key.c_str(), "w"), BIO_free);
@@ -86,8 +87,8 @@ private:
 
 class RunningServer {
 public:
-    explicit RunningServer(httplib::Server& server) : server_(server) {
-        port = server_.bind_to_any_port("127.0.0.1");
+    explicit RunningServer(httplib::Server& server, const char* bind_host = "127.0.0.1") : server_(server) {
+        port = server_.bind_to_any_port(bind_host);
         REQUIRE(port > 0);
         thread_ = std::thread([this] { server_.listen_after_bind(); });
         server_.wait_until_ready();
@@ -117,6 +118,34 @@ std::unique_ptr<AdtSession> Session(int port, bool https, const AdtSessionOption
         "AMBIENT_USER", "ambient-password", SapClient::Create("001").Value(), options);
 }
 } // namespace
+
+TEST_CASE("Direct HTTPS uses DNS SAN identity without case sensitivity or CN override", "[adt][session][tls-hostname]") {
+    std::string san = "DNS:LOCALHOST";
+    bool accepted = true;
+    SECTION("DNS names ignore case") {}
+    SECTION("DNS SAN overrides a matching common name") {
+        san = "DNS:unrelated.invalid";
+        accepted = false;
+    }
+    TestIdentity identity(3600, accepted ? "unrelated.invalid" : "localhost", san);
+    httplib::SSLServer server(identity.cert.c_str(), identity.key.c_str());
+    REQUIRE(server.is_valid());
+    std::atomic<int> calls{0};
+    server.Get("/identity", [&](const httplib::Request&, httplib::Response& response) {
+        ++calls;
+        response.set_content("verified", "text/plain");
+    });
+    RunningServer running(server, "localhost");
+    AdtSessionOptions options;
+    options.ca_certificate_path = identity.cert;
+    AdtSession session("localhost", static_cast<uint16_t>(running.port), true,
+                       "", "", SapClient::Create("001").Value(), options);
+    const auto result = session.Get("/identity");
+    REQUIRE(result.IsOk() == accepted);
+    if (accepted) CHECK(result.Value().body == "verified");
+    else CHECK(result.Error().transport_failure_phase == TransportFailurePhase::Tls);
+    CHECK(calls == (accepted ? 1 : 0));
+}
 
 TEST_CASE("mTLS authenticates with a client certificate and never sends Basic", "[adt][session][mtls]") {
     TestIdentity identity;

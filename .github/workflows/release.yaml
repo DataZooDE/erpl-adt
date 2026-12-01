@@ -198,6 +198,12 @@ jobs:
           ERPL_ADT_BINARY: ${{ github.workspace }}/build/${{ matrix.binary }}
         run: uv run --project test/integration_py pytest -q test/integration_py/test_54_tracing_usage.py -k "not live"
 
+      - name: TLS hostname identity process acceptance
+        shell: bash
+        env:
+          ERPL_ADT_BINARY: ${{ github.workspace }}/build/${{ matrix.binary }}
+        run: uv run --project test/integration_py pytest -q test/integration_py/test_67_tls_hostname.py
+
       - name: Named profile process acceptance
         shell: bash
         run: uv run --project test/integration_py pytest -q test/integration_py/test_59_profiles.py -k "not live"
