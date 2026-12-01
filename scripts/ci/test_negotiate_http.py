@@ -20,6 +20,7 @@ import threading
 import queue
 import time
 import unittest
+import sys
 from unittest.mock import patch
 
 import gssapi
@@ -689,6 +690,7 @@ class NegotiateHttpTests(unittest.TestCase):
 
 
 
+    @unittest.skipUnless(sys.platform == 'linux', 'Linux optional dlopen runtime; macOS links MIT statically')
     def test_missing_runtime_fails_before_network_and_doctor_names_kerberos(self):
         with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
             source = realm.directory / 'unavailable.c'

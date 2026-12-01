@@ -60,3 +60,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     add_executable(erpl_adt_negotiate_peer helpers/negotiate_provider_peer.cpp)
     target_link_libraries(erpl_adt_negotiate_peer PRIVATE erpl_adt_lib)
 endif()
+
+if(WIN32)
+    add_executable(erpl_adt_sspi_contract helpers/windows_sspi_contract.cpp)
+    target_link_libraries(erpl_adt_sspi_contract PRIVATE erpl_adt_lib)
+    if(MSVC)
+        set_property(TARGET erpl_adt_sspi_contract PROPERTY
+            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    endif()
+    add_test(NAME windows_sspi_contract COMMAND erpl_adt_sspi_contract)
+endif()

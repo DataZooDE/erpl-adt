@@ -9,6 +9,8 @@ on:
       - 'vcpkg-overlays/krb5/**'
       - 'scripts/ci/assert_macos_static_kerberos.py'
       - 'src/adt/windows_negotiate_context.*'
+      - 'src/adt/windows_sspi.hpp'
+      - 'test/helpers/windows_sspi_contract.cpp'
       - 'src/adt/negotiate_exchange.*'
       - 'src/adt/negotiate_challenge.*'
       - 'include/erpl_adt/core/**'
@@ -27,6 +29,8 @@ on:
       - 'vcpkg-overlays/krb5/**'
       - 'scripts/ci/assert_macos_static_kerberos.py'
       - 'src/adt/windows_negotiate_context.*'
+      - 'src/adt/windows_sspi.hpp'
+      - 'test/helpers/windows_sspi_contract.cpp'
       - 'src/adt/negotiate_exchange.*'
       - 'src/adt/negotiate_challenge.*'
       - 'include/erpl_adt/core/**'
@@ -129,6 +133,11 @@ jobs:
           if errorlevel 1 exit /b 1
           cl /nologo /std:c++17 /EHsc /W4 /WX /Iinclude src\adt\gss_negotiate_context.cpp src\adt\windows_negotiate_context.cpp test\helpers\negotiate_preflight_peer.cpp /Fe:"%RUNNER_TEMP%\negotiate-preflight.exe"
           if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /W4 /WX /Iinclude src\adt\windows_negotiate_context.cpp test\helpers\windows_sspi_contract.cpp /Fe:"%RUNNER_TEMP%\sspi-contract.exe"
+          if errorlevel 1 exit /b 1
+      - name: Verify SSPI call contracts and handle cleanup
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP\sspi-contract.exe"'
       - name: Require native Kerberos provider availability
         shell: pwsh
         run: '& "$env:RUNNER_TEMP\negotiate-preflight.exe"'
