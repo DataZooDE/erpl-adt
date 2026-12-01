@@ -498,3 +498,66 @@ Claude review found no correctness/security blockers in the test changes. These
 redirect cases guard the current no-redirect-following policy; they do not prove
 that redirects are followed within an origin. Full native-platform CI and real SAP
 Negotiate acceptance remain required before merging the draft.
+
+### Live SAP compatibility experiment and TLS identity follow-up
+
+The approved local A4H experiment enabled SPNEGO temporarily, imported a private
+realm's service key and mapped its initiator to DEVELOPER/client 001. The probe
+received 401 then 200, parsed ADT discovery XML and verified that SAP identity.
+However, the 200 response contained no final Negotiate token, and the initiating
+GSS context did not complete. Channel-binding enforcement by SAP is unverified.
+Actual CLI discovery/source returned authentication errors on HTTP 200; MCP checks
+did not pass. This does not satisfy the product E2E requirement.
+
+Read-only inspection of this system's `CL_HTTP_SERVER_NET`, `CL_SPNEGO_RUNTIME`
+and `CL_SPNEGO_KERNEL` confirms that the exposed authentication path returns logon
+status and an SAP logon ticket, without an ABAP output parameter for a final GSS
+token. This supports the observed compatibility limitation; it does not prove that
+all SAP releases or kernel configurations behave identically. No mutual-authentication
+requirement was relaxed. Temporary profile, keytab, mapping and helper changes were
+restored, and 14 post-experiment smoke tests passed.
+
+The same experiment exposed #130: the bundled HTTP library compared DNS certificate
+names case-sensitively. A lowercase configured hostname failed against A4H's mixed-case
+SAN. Exact certificate spelling passed TLS and isolated the Negotiate failure.
+The independent fix in PR #131 configures DNS/IP identity verification in the TLS context,
+retaining chain verification and the channel-binding checks. DNS names ignore case;
+a DNS SAN takes precedence over Common Name; IP destinations require an IP SAN.
+For compatibility, Common Name remains usable for DNS destinations when no DNS SAN
+exists. Only whole-label wildcards are accepted. Bracketed IPv6 uses the parsed
+address, and ambiguous decimal numeric hosts are rejected before connecting.
+
+Regression coverage uses actual CLI/MCP processes over CONNECT with matching and
+mismatching DNS, IPv4 and IPv6 identities, trusted/untrusted certificates, wildcard
+boundaries and Common-Name-only certificates. A direct HTTPS C++ case guards the
+same verification path without a proxy. The controlled peer does not substitute for
+SAP: real A4H CLI/MCP discovery and source reads separately passed through verified
+HTTPS using the lowercase name and unchanged mixed-case server certificate.
+
+A follow-up private-realm experiment tested first-token completion independently
+of SAP. Raw Kerberos with integrity requested and mutual authentication omitted
+completed immediately; SPNEGO remained incomplete. Both mechanisms remained
+incomplete when mutual authentication was requested. An initial Python probe used
+an empty flags list, which did not reliably express the intended non-mutual case;
+the explicit integrity flag corrected that probe. This is mechanism evidence only:
+SAP acceptance of raw Kerberos and a safe explicit compatibility policy remain
+unimplemented and unverified. The product still requires mutual authentication.
+
+### Cleanup after a rejected final response
+
+A controlled HTTPS/Kerberos acceptor now reproduces SAP's successful login response
+without the final token. Both real CLI and consecutive MCP tool calls failed the
+cleanup assertion before the fix: the server issued a security session, the client
+correctly rejected authentication, but the session remained open.
+
+The session now retains a separate cleanup-only TLS binding and response cookies
+when it rejects a 2xx authentication response from the verified endpoint. This
+does not authenticate the connection. Only a GET to the same origin's ICF logoff
+service can use that binding; application requests remain blocked. Recovery logs
+off before starting a fresh handshake, and destruction retries failed cleanup.
+The original executable used by the full SAP regression was kept unchanged while
+the fix was tested through separately linked artifacts.
+
+The 13 controlled HTTPS/Kerberos process scenarios pass, including both new cleanup
+cases. These fixtures verify real protocol/process behavior, but the rejected-login
+cleanup still needs a repeat against the temporarily configured SAP experiment.

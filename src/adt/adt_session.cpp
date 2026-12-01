@@ -733,6 +733,9 @@ struct AdtSession::Impl {
     std::shared_ptr<detail::IHttpTransportFactory> transport_factory_;
     std::shared_ptr<detail::INegotiateContextFactory> negotiate_factory_;
     std::optional<std::string> negotiate_binding_;
+    // A rejected 2xx may still create a SAP logon. This binding permits only
+    // cleanup at the same verified TLS endpoint, never application traffic.
+    std::optional<std::string> negotiate_cleanup_binding_;
     std::string sap_client;
     std::string logon_user;
     std::string accept_language;                 // resolved SAP logon language
@@ -848,7 +851,13 @@ struct AdtSession::Impl {
             if (response.Value().tls_server_end_point != binding)
                 return fail("TLS channel binding changed during HTTP Negotiate authentication");
             auto action = exchange.Receive(response.Value().status, response.Value().headers);
-            if (action.IsErr()) return NegotiateFailure(action.Error());
+            if (action.IsErr()) {
+                if (response.Value().status >= 200 && response.Value().status < 300) {
+                    CaptureCookies(httplib::Headers(response.Value().headers.begin(), response.Value().headers.end()));
+                    negotiate_cleanup_binding_ = binding;
+                }
+                return NegotiateFailure(action.Error());
+            }
             CaptureCookies(httplib::Headers(response.Value().headers.begin(), response.Value().headers.end()));
             if (action.Value().authenticated) {
                 negotiate_binding_ = binding;
@@ -905,8 +914,12 @@ struct AdtSession::Impl {
                 return Outcome::Err(MakeSessionError(operation, std::string(path), std::nullopt,
                     "Explicit Authorization headers cannot be combined with HTTP Negotiate", ErrorCategory::Authentication));
             }
-            const auto authenticated = AuthenticateNegotiate();
-            if (authenticated.IsErr()) return Outcome::Err(authenticated.Error());
+            const bool rejected_logon_cleanup = method == "GET" &&
+                path == "/sap/public/bc/icf/logoff" && negotiate_cleanup_binding_;
+            if (!rejected_logon_cleanup) {
+                const auto authenticated = AuthenticateNegotiate();
+                if (authenticated.IsErr()) return Outcome::Err(authenticated.Error());
+            }
             // Authentication may set routing/security cookies after this request's
             // headers were prepared. Keep one cookie jar for probe and application.
             request.headers.erase(std::remove_if(request.headers.begin(), request.headers.end(),
@@ -915,7 +928,8 @@ struct AdtSession::Impl {
             const auto cookie = current.find("Cookie");
             if (cookie != current.end()) request.headers.emplace_back(cookie->first, cookie->second);
             request.require_tls_channel_binding = true;
-            request.expected_tls_server_end_point = negotiate_binding_;
+            request.expected_tls_server_end_point = rejected_logon_cleanup
+                ? negotiate_cleanup_binding_ : negotiate_binding_;
         }
         auto received = transport_->Send(request);
         if (received.IsErr()) {
@@ -926,7 +940,7 @@ struct AdtSession::Impl {
             return Outcome::Err(std::move(error));
         }
         auto response = std::move(received).Value();
-        if (options.kerberos_principal && (response.status == 401 || response.tls_server_end_point != negotiate_binding_)) {
+        if (options.kerberos_principal && (response.status == 401 || response.tls_server_end_point != request.expected_tls_server_end_point)) {
             auto error = MakeSessionError(operation, std::string(path), response.status,
                 response.status == 401 ? "SAP rejected the authenticated session; no application request was replayed" :
                                          "TLS binding changed after HTTP Negotiate authentication",
@@ -1085,6 +1099,7 @@ struct AdtSession::Impl {
         if (path.substr(0, path.find('?')) == "/sap/public/bc/icf/logoff" &&
             res.Value().status >= 200 && res.Value().status < 300) {
             negotiate_binding_.reset();
+            negotiate_cleanup_binding_.reset();
             for (auto it = cookies_.begin(); it != cookies_.end();) {
                 const auto& name = it->first;
                 if (options.kerberos_principal || name == "sap-contextid" || name == "MYSAPSSO2" ||
@@ -1309,7 +1324,7 @@ bool AdtSession::EndServerSession() {
 // open on the server.
 AdtSession::~AdtSession() {
     if (!impl_ || (impl_->keep_logon_ && !impl_->terminal_error_) ||
-        (!HoldsLogonSession(impl_->cookies_) && impl_->cookies_.count("sap-contextid") == 0)) {
+        (!impl_->negotiate_cleanup_binding_ && !HoldsLogonSession(impl_->cookies_) && impl_->cookies_.count("sap-contextid") == 0)) {
         return;
     }
     try {
@@ -1477,7 +1492,9 @@ bool AdtSession::RecoverForNextOperation() {
         if (context_remains && !EndServerSession()) return false;
         // A 401 invalidates the security session. Other failures can leave a
         // live SAP logon; retain its cookies until cleanup actually succeeds.
-        if (impl_->terminal_error_->http_status != 401 && HoldsLogonSession(impl_->cookies_) && !EndServerSession()) return false;
+        if ((impl_->negotiate_cleanup_binding_ ||
+             (impl_->terminal_error_->http_status != 401 && HoldsLogonSession(impl_->cookies_))) &&
+            !EndServerSession()) return false;
         impl_->negotiate_binding_.reset();
         impl_->csrf_token.reset();
         impl_->bw_csrf_token_.reset();

@@ -112,7 +112,7 @@ TEST_CASE("Negotiate session requires verified binding and mutual proof before a
     auto state = std::make_shared<State>();
     auto first = Reply(401, {{"WWW-Authenticate", "Negotiate"}});
     SECTION("missing binding") { first.tls_server_end_point.reset(); state->replies = {first}; }
-    SECTION("no mutual proof") { state->replies = {first, Reply(200)}; }
+    SECTION("no mutual proof") { state->replies = {first, Reply(200), Reply(200)}; }
     SECTION("redirect") { state->replies = {Reply(302, {{"Location", "https://other.test/"}})}; }
     auto session = Session(state);
     CHECK(session->Get("/sap/bc/adt/discovery").IsErr());
@@ -199,6 +199,41 @@ TEST_CASE("Negotiate recovery cleans up a live logon before dropping its cookies
         CHECK(session->Get("/sap/bc/adt/discovery").IsErr());
         CHECK(state->requests.size() == 4);
     }
+}
+
+TEST_CASE("Rejected Negotiate success retains only a TLS-bound cleanup capability", "[adt][negotiate-session]") {
+    auto failed_cleanup = Reply(503);
+    SECTION("logoff unavailable") {}
+    SECTION("logoff TLS binding changed") {
+        failed_cleanup = Reply(200);
+        failed_cleanup.tls_server_end_point = std::string(32, 'x');
+    }
+    auto state = std::make_shared<State>();
+    state->replies = {Reply(401, {{"WWW-Authenticate", "Negotiate"}}),
+        Reply(200, {{"Set-Cookie", "SAP_SESSIONID_TST_001=rejected; Path=/"}}), failed_cleanup, Reply(200)};
+    auto session = Session(state);
+    const auto rejected = session->Get("/sap/bc/adt/discovery");
+    REQUIRE(rejected.IsErr());
+    CHECK(rejected.Error().message.find("final token") != std::string::npos);
+    CHECK(state->requests.size() == 2);
+    CHECK(session->Get("/sap/bc/adt/discovery").IsErr());
+    CHECK(state->requests.size() == 2);
+    CHECK_FALSE(session->RecoverForNextOperation());
+    REQUIRE(state->requests.size() == 3);
+    CHECK(session->Get("/sap/bc/adt/discovery").IsErr());
+    CHECK(state->requests.size() == 3);
+    session.reset(); // Retry failed cleanup, without another Kerberos handshake.
+    REQUIRE(state->requests.size() == 4);
+    for (std::size_t i = 2; i < state->requests.size(); ++i) {
+        const auto& cleanup = state->requests[i];
+        CHECK(cleanup.method == "GET");
+        CHECK(cleanup.path == "/sap/public/bc/icf/logoff");
+        CHECK(cleanup.require_tls_channel_binding);
+        CHECK(cleanup.expected_tls_server_end_point == std::string(32, 'b'));
+        CHECK(Header(cleanup, "Authorization").empty());
+        CHECK(Header(cleanup, "Cookie").find("SAP_SESSIONID_TST_001=rejected") != std::string::npos);
+    }
+    CHECK(state->contexts == 1);
 }
 
 TEST_CASE("Negotiate blocks conflicting authentication before network access", "[adt][negotiate-session]") {

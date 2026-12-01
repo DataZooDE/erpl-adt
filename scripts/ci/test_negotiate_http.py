@@ -58,6 +58,7 @@ def https_peer(realm, wrong_binding=False, control=None):
     binding = bytes(32) if wrong_binding else certificate.fingerprint(hashes.SHA256())
     evidence = {'identities': [], 'errors': [], 'paths': [], 'tokens': [], 'basic': False, 'issued': [], 'logged_off': [], 'expired': [], 'connections': 0, 'redirects': [], 'keytab_rejections': 0}
     sessions = {}
+    evidence['authorization_paths'] = []
     session_lock = threading.Lock()
 
     def expire_sessions():
@@ -93,6 +94,7 @@ def https_peer(realm, wrong_binding=False, control=None):
             headers = {}
             session_id = None
             if authorization:
+                evidence['authorization_paths'].append(self.path)
                 if not authorization.startswith('Negotiate '):
                     evidence['basic'] = True
                     self.reply(401)
@@ -140,6 +142,8 @@ def https_peer(realm, wrong_binding=False, control=None):
                     return
             if getattr(self, 'proof_header', None):
                 headers['WWW-Authenticate'] = self.proof_header
+            if control.get('omit_final_proof'):
+                headers.pop('WWW-Authenticate', None)
             if self.path.startswith('/sap/bc/adt/core/http/systeminformation'):
                 headers['Content-Type'] = 'application/vnd.sap.adt.core.http.systeminformation.v1+json'
                 with session_lock:
@@ -359,6 +363,38 @@ class NegotiateHttpTests(unittest.TestCase):
                     self.assertFalse(token in cli.stdout + cli.stderr + source.stdout + source.stderr + mcp.stdout + mcp.stderr + doctor.stdout + doctor.stderr,
                                      'Authentication token appeared in process output')
 
+
+    def test_missing_final_proof_rejects_login_but_logs_off_issued_session(self):
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            with https_peer(realm, control={'omit_final_proof': True}) as (port, certificate, evidence):
+                args, environment = client_settings(realm, port, certificate)
+                result = subprocess.run([*args, '--json', 'discover', 'services'],
+                    env=environment, cwd=realm.directory, capture_output=True, text=True, timeout=20)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('final token', result.stdout + result.stderr)
+                self.assertEqual(evidence['identities'], [realm.client_principal])
+                self.assertNotIn('/sap/bc/adt/discovery', evidence['paths'])
+                self.assertEqual(len(evidence['issued']), 1)
+                self.assertEqual(len(evidence['tokens']), 2)
+                self.assertNotIn('/sap/public/bc/icf/logoff', evidence['authorization_paths'])
+                self.assertEqual(evidence['issued'], evidence['logged_off'],
+                    'Rejected mutual authentication leaked an issued SAP security session')
+                for secret in evidence['tokens'] + evidence['issued']:
+                    self.assertNotIn(secret, result.stdout + result.stderr)
+
+    def test_mcp_missing_final_proof_cleans_up_before_fresh_handshake(self):
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            with https_peer(realm, control={'omit_final_proof': True}) as (port, certificate, evidence):
+                args, environment = client_settings(realm, port, certificate)
+                with McpProcess(args, environment, realm.directory) as client:
+                    self.assert_tool_error(client.discover(2), 'final token')
+                    self.assert_tool_error(client.discover(3), 'final token')
+                self.assertEqual(len(evidence['issued']), 2)
+                self.assertEqual(len(evidence['tokens']), 4)
+                self.assertNotIn('/sap/public/bc/icf/logoff', evidence['authorization_paths'])
+                self.assertEqual(evidence['issued'], evidence['logged_off'])
+                self.assertNotIn('/sap/bc/adt/discovery', evidence['paths'])
+                self.assert_private_output(client, evidence)
 
     def test_missing_ticket_does_not_fall_back_to_password_or_client_keytab(self):
         with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
