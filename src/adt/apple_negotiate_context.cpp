@@ -26,14 +26,23 @@ struct Credential final {
     gss_cred_id_t value;
 };
 struct Name final {
+    Name() = default;
+    Name(const Name&) = delete;
+    Name& operator=(const Name&) = delete;
     ~Name() { OM_uint32 minor = 0; if (value) gss_release_name(&minor, &value); }
     gss_name_t value = GSS_C_NO_NAME;
 };
 struct Mechanisms final {
+    Mechanisms() = default;
+    Mechanisms(const Mechanisms&) = delete;
+    Mechanisms& operator=(const Mechanisms&) = delete;
     ~Mechanisms() { OM_uint32 minor = 0; if (value) gss_release_oid_set(&minor, &value); }
     gss_OID_set value = GSS_C_NO_OID_SET;
 };
 struct Buffer final {
+    Buffer() = default;
+    Buffer(const Buffer&) = delete;
+    Buffer& operator=(const Buffer&) = delete;
     ~Buffer() { OM_uint32 minor = 0; gss_release_buffer(&minor, &value); }
     gss_buffer_desc value{0, nullptr};
 };
@@ -102,6 +111,8 @@ public:
     AppleContext(std::shared_ptr<Credential> credential, const std::string& digest, KerberosContextMode mode)
         : credential_(std::move(credential)), binding_("tls-server-end-point:" + digest), mode_(mode) {}
     ~AppleContext() override { Release(); }
+    AppleContext(const AppleContext&) = delete;
+    AppleContext& operator=(const AppleContext&) = delete;
     Result<void, Error> Initialize(const std::string& principal) {
         OM_uint32 minor = 0;
         OM_uint32 lifetime = 0;

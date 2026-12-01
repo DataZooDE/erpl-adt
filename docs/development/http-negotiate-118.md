@@ -765,3 +765,33 @@ selection among multiple macOS caches. Those require a controlled KDC with a rea
 client keytab and multiple ticket identities. Setting `KRB5CCNAME` alone does not
 establish which cache Apple's enumeration API selects. Keep those positive and
 negative credential-selection scenarios as separate acceptance requirements.
+
+
+### Native implementation checkpoint (2026-12-01)
+
+The first Apple GSS implementation is present. Native arm64 and x86_64 SDK
+compilation, mechanism preflight and both missing-ticket cases passed in run
+46653848058. This is not successful native SSO acceptance. The stronger controlled
+MIT acceptor run 46654229296 fails during the initial native token step; diagnostic
+and negative scenarios are being added to resolve that failure. Linux regression
+at this checkpoint passed 2,033 cases / 16,758 assertions.
+
+The external Claude implementation review confirmed the context identity check
+can run before an incomplete mutual context emits its initial token. Outstanding
+review concerns include plain-path cache aliases and default-cache switching in
+persistent processes; these need native tests and a fix before readiness. Native
+credential creation already reaches the first Step in the controlled acceptance,
+so the review's concern that the initiator-usage check might reject every login is
+not borne out by that run. Raw Kerberos wire compatibility still needs live SAP
+acceptance on native platforms.
+
+The 1,870-second Linux A4H idle observation did not force SAP to reject its existing
+session. Ticket expiry/new-login rejection and ticket renewal/read access passed,
+but same-process reauthentication after SAP session expiry remains unproven. Do
+not interpret successful reads after that idle period as proof of reauthentication.
+
+That idle experiment's cleanup completed without errors: SAP mapping and profile
+restored, temporary keytab cleanup complete, profile SHA-256 matching the baseline.
+The post-cleanup live smoke suite passed all 14 cases. The negative controlled-realm
+fixture with a usable client keytab also passes on Linux; its native Apple result
+is still pending.
