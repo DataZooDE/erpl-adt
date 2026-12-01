@@ -1,0 +1,98 @@
+"""Real macOS API: cache switching; only for disposable native CI runners.
+
+Uses Apple's kinit/kswitch/kdestroy with a private MIT realm. Refuses a runner
+with preexisting native caches. Cleanup targets only the two test principals.
+FILE-cache acceptance and real SAP acceptance remain separate gates.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+from unittest.mock import patch
+
+import test_negotiate_provider as provider
+
+
+class NativeCacheTests(provider.ProviderTests):
+    def native(self, command, *args, check=True):
+        result = subprocess.run(['/usr/bin/' + command, *args], env=os.environ.copy(),
+                                capture_output=True, text=True, timeout=20)
+        if check and result.returncode:
+            self.fail(f'Native {command} failed with exit {result.returncode}')
+        return result
+
+    def caches(self):
+        rows = json.loads(self.native('klist', '--json', '-l').stdout)
+        self.assertIsInstance(rows, list)
+        return sorted((row['Name'], row['Cache name']) for row in rows)
+
+    def reset_and_authenticate(self, realm, process):
+        process.stdin.write('{"reset":true}\n')
+        process.stdin.flush()
+        self.authenticate_peer(realm, process)
+
+    def test_native_default_switches_in_existing_and_new_processes(self):
+        with provider.ProviderRealm() as realm:
+            first = realm.client_principal
+            second = 'other@' + realm.name
+            second_keytab = realm.directory / 'other.keytab'
+            realm._run('kadmin.local', '-r', realm.name, '-q', f'addprinc -randkey {second}')
+            realm._run('kadmin.local', '-r', realm.name, '-q',
+                       f'ktadd -k "{second_keytab}" -norandkey {second}')
+            # Leave the fixture's FILE ticket on disk but remove its selection.
+            # The production peer must discover the native API: primary itself.
+            realm.environment.pop('KRB5CCNAME')
+            environment = {**os.environ, **realm.environment, 'LC_ALL': 'C'}
+            environment.pop('KRB5CCNAME', None)
+            with patch.dict(os.environ, environment, clear=True):
+                self.assertEqual(self.caches(), [], 'Refusing to alter preexisting native caches')
+                try:
+                    self.native('kinit', '-k', '-t', str(realm.directory / 'client.keytab'), first)
+                    self.native('kinit', '-k', '-t', str(second_keytab), second)
+                    initial = self.caches()
+                    self.assertEqual(sorted(name for name, _ in initial), sorted((first, second)))
+                    self.native('kswitch', '-p', first)
+                    with self.peer(realm) as process:
+                        pid = process.pid
+                        self.authenticate_peer(realm, process)
+                        self.assertEqual(self.caches(), initial, 'Exchange changed cache identity/count')
+                        self.native('kswitch', '-p', second)
+                        realm.client_principal = second
+                        self.reset_and_authenticate(realm, process)
+                        with self.peer(realm) as separate:
+                            self.authenticate_peer(realm, separate)
+                        self.assertEqual(self.caches(), initial)
+                        self.native('kswitch', '-p', first)
+                        realm.client_principal = first
+                        self.reset_and_authenticate(realm, process)
+                        self.assertEqual(process.pid, pid)
+                        self.assertIsNone(process.poll())
+                        self.assertEqual(self.caches(), initial)
+                finally:
+                    for principal in (first, second):
+                        self.native('kdestroy', '-p', principal, check=False)
+                    self.assertEqual(self.caches(), [], 'Temporary native cache cleanup failed')
+                # A usable ambient keytab must not recreate native credentials.
+                for mode in (None, 'tls'):
+                    with self.peer(realm, mode=mode, environment={
+                            'KRB5_CLIENT_KTNAME': 'FILE:' + str(realm.directory / 'client.keytab')}) as process:
+                        rejected = self.receive(process)
+                        self.assertIn('Kerberos credentials are unavailable', rejected.get('error', ''))
+                        self.assertNotIn('token', rejected)
+                    self.assertEqual(self.caches(), [])
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--peer', required=True, type=Path)
+    args = parser.parse_args()
+    if sys.platform != 'darwin':
+        parser.error('This acceptance test requires native macOS')
+    provider.PEER = args.peer.resolve()
+    suite = unittest.TestSuite([NativeCacheTests(
+        'test_native_default_switches_in_existing_and_new_processes')])
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    raise SystemExit(0 if result.wasSuccessful() else 1)

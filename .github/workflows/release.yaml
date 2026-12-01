@@ -122,6 +122,10 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y libkrb5-dev krb5-kdc krb5-admin-server krb5-user
 
+      - name: Install macOS static Kerberos build tools
+        if: runner.os == 'macOS'
+        run: brew install autoconf automake libtool pkgconf
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -228,7 +232,9 @@ jobs:
 
       - name: Real isolated Kerberos provider acceptance
         if: runner.os == 'Linux'
-        run: uv run --no-project --with gssapi==1.12.0 python scripts/ci/test_negotiate_provider.py --peer build/test/erpl_adt_negotiate_peer
+        run: |
+          uv run --no-project --with gssapi==1.12.0 python scripts/ci/test_negotiate_provider.py --peer build/test/erpl_adt_negotiate_peer
+          uv run --no-project --with gssapi==1.12.0 python scripts/ci/test_negotiate_apple.py --peer build/test/erpl_adt_negotiate_peer
 
       - name: Test real Kerberos CLI and MCP over HTTPS
         if: runner.os == 'Linux'

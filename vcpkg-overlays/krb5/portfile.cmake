@@ -86,6 +86,9 @@ else()
         AUTOCONFIG
         OPTIONS
             --disable-nls
+            --disable-pkinit
+            --without-system-verto
+            --without-krb5-config
             --with-tls-impl=no
             "CFLAGS=-fcommon \$CFLAGS"
     )

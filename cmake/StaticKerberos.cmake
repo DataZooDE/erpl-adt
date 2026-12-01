@@ -1,0 +1,22 @@
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(ERPL_MIT_GSS REQUIRED IMPORTED_TARGET krb5-gssapi)
+
+# vcpkg_fixup_pkgconfig merges Libs.private/Requires.private for static ports.
+# Verify the resolved target rather than accidentally accepting Homebrew's .pc.
+foreach(_erpl_mit_name IN ITEMS gssapi_krb5 krb5 k5crypto com_err krb5support)
+    set(_erpl_mit_found FALSE)
+    foreach(_erpl_mit_library IN LISTS ERPL_MIT_GSS_LINK_LIBRARIES)
+        if(_erpl_mit_library MATCHES "(^|/)lib${_erpl_mit_name}\\.a$")
+            set(_erpl_mit_found TRUE)
+        endif()
+    endforeach()
+    if(NOT _erpl_mit_found)
+        message(FATAL_ERROR "erpl-adt requires static MIT ${_erpl_mit_name}; use the project vcpkg overlay and check PKG_CONFIG_PATH.")
+    endif()
+endforeach()
+if(NOT "${ERPL_MIT_GSS_LDFLAGS}" MATCHES "Kerberos")
+    message(FATAL_ERROR "MIT Kerberos must link the native macOS credential-cache framework.")
+endif()
+unset(_erpl_mit_name)
+unset(_erpl_mit_library)
+unset(_erpl_mit_found)

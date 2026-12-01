@@ -12,6 +12,9 @@ if sys.platform != 'darwin':
 linked = subprocess.check_output(['otool', '-L', args.binary], text=True)
 imports = subprocess.check_output(['nm', '-m', '-u', args.binary], text=True)
 for line in linked.splitlines()[1:]:
+    dependency = line.strip().split(" (", 1)[0]
+    if not dependency.startswith(("/usr/lib/", "/System/Library/")):
+        raise SystemExit('Non-system dynamic dependency: ' + dependency)
     if re.search(r'GSS\.framework|lib(?:gssapi|krb5|k5crypto|krb5support|com_err)', line):
         raise SystemExit('Unexpected dynamic Kerberos/GSS dependency: ' + line.strip())
 if 'Kerberos.framework/' not in linked:

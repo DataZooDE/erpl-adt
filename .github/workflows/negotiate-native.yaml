@@ -16,6 +16,7 @@ on:
       - 'test/helpers/negotiate_preflight_peer.cpp'
       - 'test/helpers/negotiate_provider_peer.cpp'
       - 'scripts/ci/test_negotiate_apple.py'
+      - 'scripts/ci/test_negotiate_macos_cache.py'
       - 'scripts/ci/test_negotiate_provider.py'
       - 'scripts/ci/negotiate_realm.py'
   push:
@@ -33,6 +34,7 @@ on:
       - 'test/helpers/negotiate_preflight_peer.cpp'
       - 'test/helpers/negotiate_provider_peer.cpp'
       - 'scripts/ci/test_negotiate_apple.py'
+      - 'scripts/ci/test_negotiate_macos_cache.py'
       - 'scripts/ci/test_negotiate_provider.py'
       - 'scripts/ci/negotiate_realm.py'
 
@@ -110,6 +112,8 @@ jobs:
             python scripts/ci/test_negotiate_provider.py --peer "$RUNNER_TEMP/negotiate-peer"
           uv run --no-project --no-binary-package gssapi --with gssapi==1.12.0 \
             python scripts/ci/test_negotiate_apple.py --peer "$RUNNER_TEMP/negotiate-peer"
+          uv run --no-project --no-binary-package gssapi --with gssapi==1.12.0 \
+            python scripts/ci/test_negotiate_macos_cache.py --peer "$RUNNER_TEMP/negotiate-peer"
 
   windows:
     name: Native SSPI (x86_64)
