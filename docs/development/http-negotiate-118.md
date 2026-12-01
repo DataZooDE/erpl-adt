@@ -422,3 +422,46 @@ request headers. If stateful cleanup keeps failing, recovery deliberately retain
 the context rather than inferring a lock release from HTTP 401; an operator must
 restart the client and verify outstanding SAP locks. Do not equate any of these
 controlled-peer results with the pending real-SAP Negotiate DoD.
+
+### Running-process credential renewal acceptance
+
+The controlled HTTPS suite now also drives one interactive MCP process through a
+real twenty-second Kerberos ticket expiry, explicit server-session expiry, a failed
+independent operation with expired credentials, and credential-cache renewal.
+Subsequent discovery calls succeed in the same process. A separate case removes
+the configured expected user, authenticates once, then changes the server mapping
+after session expiry: reauthentication is rejected before discovery, proving the
+first verified SAP identity stays bound across recovery. The replacement session
+is logged off immediately on rejection. An unknown HTTP service principal fails before any authentication
+token is sent to the HTTPS peer.
+
+External Claude review found that a rejected mapped identity retained its SAP
+logon until MCP exit. The new immediate-logoff assertion reproduced this failure
+(red: zero logoffs while the process remained alive). `IdentifiedSession` now ends
+a rejected stateless logon immediately, preserving stateful contexts and retaining
+failed-cleanup state for conservative recovery. The regression passes, rejects a
+second incorrect mapping, and recovers after the mapping is corrected in the same
+process. Both MCP stdout and verbose stderr are checked for authentication tokens
+and session-cookie values. Valid SAP sessions also remain usable after the Kerberos
+ticket expires; credential-cache reacquisition is required only for a new logon.
+This tests fresh `kinit` acquisition, not the separate `kinit -R` renewal operation.
+
+A failed-logoff scenario checks that the live rejected session is retained,
+application requests remain blocked, and cleanup is retried before a fresh logon.
+A second red/green regression reproduced stale Basic/X.509 session cookies and a
+duplicate destructor logout after explicit logoff. Successful logoff now clears
+security state in every mode while preserving Basic/X.509 routing cookies.
+X.509 process tests check cleanup failure guidance survives alongside certificate
+mapping guidance, and successful rejection logs off exactly once.
+
+The A4H smoke checks use the existing authentication route and do not establish
+SAP Negotiate interoperability. Cross-origin redirect acceptance, platform providers,
+real SAP Negotiate discovery/read and the full release gates remain outstanding.
+
+Final slice validation: nine real HTTPS/Kerberos scenarios, 2,021 C++ cases /
+16,389 assertions, 21 X.509 lifecycle process tests, and 17 live health/discovery
+tests pass. External Claude follow-up found no production correctness/security
+blockers. Its last test-harness finding was reproduced: failed destructor cleanup
+adds a warning after the JSON error. Parsing the JSON error separately fixes the
+assertion while preserving the expected cleanup retry. Full issue/release DoD
+remains outstanding as listed above.

@@ -1082,10 +1082,18 @@ struct AdtSession::Impl {
         LogResponse(res.Value().status, res.Value().headers, res.Value().body);
         CaptureContextId(res.Value().headers);
         CaptureCookies(res.Value().headers);
-        if (options.kerberos_principal && path.substr(0, path.find('?')) == "/sap/public/bc/icf/logoff" &&
+        if (path.substr(0, path.find('?')) == "/sap/public/bc/icf/logoff" &&
             res.Value().status >= 200 && res.Value().status < 300) {
             negotiate_binding_.reset();
-            cookies_.clear();
+            for (auto it = cookies_.begin(); it != cookies_.end();) {
+                const auto& name = it->first;
+                if (options.kerberos_principal || name == "sap-contextid" || name == "MYSAPSSO2" ||
+                    name.rfind("SAP_SESSIONID_", 0) == 0) {
+                    it = cookies_.erase(it);
+                } else {
+                    ++it;
+                }
+            }
             csrf_token.reset();
             bw_csrf_token_.reset();
             sap_context_id_.clear();
@@ -1292,18 +1300,7 @@ bool AdtSession::EndServerSession() {
                         "for final cleanup: " + error.message);
         return false;
     }
-    for (auto it = impl_->cookies_.begin(); it != impl_->cookies_.end();) {
-        const auto& name = it->first;
-        if (name == "sap-contextid" || name == "MYSAPSSO2" ||
-            name.rfind("SAP_SESSIONID_", 0) == 0) {
-            it = impl_->cookies_.erase(it);
-        } else {
-            ++it;
-        }
-    }
-    impl_->csrf_token.reset();
-    impl_->bw_csrf_token_.reset();
-    impl_->sap_context_id_.clear();
+    // DoGet cleared the security cookies and tokens after successful logoff.
     return true;
 }
 

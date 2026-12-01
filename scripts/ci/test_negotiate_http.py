@@ -17,6 +17,8 @@ import secrets
 from http.cookies import SimpleCookie
 import subprocess
 import threading
+import queue
+import time
 import unittest
 from unittest.mock import patch
 
@@ -33,7 +35,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 @contextmanager
-def https_peer(realm, wrong_binding=False):
+def https_peer(realm, wrong_binding=False, control=None):
+    control = control if control is not None else {}
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'ERPL118 HTTPS fixture')])
     now = datetime.now(timezone.utc)
@@ -49,9 +52,16 @@ def https_peer(realm, wrong_binding=False):
                                            serialization.NoEncryption()))
     key_path.chmod(0o600)
     binding = bytes(32) if wrong_binding else certificate.fingerprint(hashes.SHA256())
-    evidence = {'identities': [], 'errors': [], 'paths': [], 'tokens': [], 'basic': False, 'issued': [], 'logged_off': []}
-    sessions = set()
+    evidence = {'identities': [], 'errors': [], 'paths': [], 'tokens': [], 'basic': False, 'issued': [], 'logged_off': [], 'expired': []}
+    sessions = {}
     session_lock = threading.Lock()
+
+    def expire_sessions():
+        with session_lock:
+            evidence['expired'].extend(sessions)
+            sessions.clear()
+    control['expire_sessions'] = expire_sessions
+
     credentials = gssapi.Credentials(usage='accept')
     discovery = (ROOT / 'test/testdata/discovery_response.xml').read_bytes()
 
@@ -100,7 +110,7 @@ def https_peer(realm, wrong_binding=False):
                     evidence['identities'].append(str(context.initiator_name))
                     session_id = secrets.token_hex(24)
                     with session_lock:
-                        sessions.add(session_id)
+                        sessions[session_id] = control.get('mapped_user', 'DEVELOPER')
                         evidence['issued'].append(session_id)
                     headers['Set-Cookie'] = 'SAP_SESSIONID_TST_001=' + session_id + '; Secure; HttpOnly; Path=/'
                     self.proof_header = headers.get('WWW-Authenticate')
@@ -114,19 +124,26 @@ def https_peer(realm, wrong_binding=False):
                 with session_lock:
                     authenticated = session_id in sessions
                 if not authenticated:
+                    self.security_context = None
+                    self.proof_header = None
                     self.reply(401, headers={'WWW-Authenticate': 'Negotiate', 'Set-Cookie': 'route=fixture; Secure; Path=/'})
                     return
             if getattr(self, 'proof_header', None):
                 headers['WWW-Authenticate'] = self.proof_header
             if self.path.startswith('/sap/bc/adt/core/http/systeminformation'):
                 headers['Content-Type'] = 'application/vnd.sap.adt.core.http.systeminformation.v1+json'
-                body = json.dumps({'userName': 'DEVELOPER', 'client': '001'}).encode()
+                with session_lock:
+                    mapped_user = sessions[session_id]
+                body = json.dumps({'userName': mapped_user, 'client': '001'}).encode()
             elif self.path.startswith('/sap/bc/adt/discovery'):
                 headers['Content-Type'] = 'application/atomsvc+xml'
                 body = discovery
             elif self.path.startswith('/sap/public/bc/icf/logoff'):
+                if control.get('fail_logoff'):
+                    self.reply(503)
+                    return
                 with session_lock:
-                    sessions.remove(session_id)
+                    sessions.pop(session_id)
                     evidence['logged_off'].append(session_id)
                 headers['Set-Cookie'] = 'SAP_SESSIONID_TST_001=; Max-Age=0; Path=/'
                 body = b''
@@ -165,7 +182,98 @@ def client_settings(realm, port, certificate):
     return args, environment
 
 
+class McpProcess:
+    """One interactive process; reader threads avoid pipe buffering/deadlock traps."""
+    def __init__(self, args, environment, directory):
+        self.process = subprocess.Popen([*args, 'mcp'], env=environment, cwd=directory,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, bufsize=1)
+        self.responses = queue.Queue()
+        self.diagnostics = []
+        self.output = []
+        self.stdout_thread = threading.Thread(target=self._read_stdout, daemon=True)
+        self.stderr_thread = threading.Thread(target=self._read_stderr, daemon=True)
+        self.stdout_thread.start()
+        self.stderr_thread.start()
+
+    def _read_stdout(self):
+        for line in self.process.stdout:
+            self.output.append(line)
+            try:
+                self.responses.put(json.loads(line))
+            except json.JSONDecodeError:
+                self.responses.put(None)
+                continue
+        self.responses.put(None)
+
+    def _read_stderr(self):
+        self.diagnostics.extend(self.process.stderr)
+
+    def send(self, message):
+        self.process.stdin.write(json.dumps(message) + '\n')
+        self.process.stdin.flush()
+
+    def call(self, request_id, method, params):
+        self.send({'jsonrpc': '2.0', 'id': request_id, 'method': method, 'params': params})
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            try:
+                response = self.responses.get(timeout=max(0.01, deadline - time.monotonic()))
+            except queue.Empty:
+                raise RuntimeError('MCP response timed out') from None
+            if response is None:
+                raise RuntimeError('MCP output closed or was not valid JSON')
+            if response.get('id') == request_id:
+                return response
+        raise RuntimeError('MCP response timed out')
+
+    def discover(self, request_id):
+        return self.call(request_id, 'tools/call', {'name': 'adt_discover', 'arguments': {}})
+
+    def __enter__(self):
+        try:
+            response = self.call(1, 'initialize', {'protocolVersion': '2025-06-18', 'capabilities': {},
+                'clientInfo': {'name': 'negotiate-renewal', 'version': '1'}})
+            if 'result' not in response:
+                raise RuntimeError('MCP initialization failed')
+            self.send({'jsonrpc': '2.0', 'method': 'notifications/initialized'})
+            return self
+        except BaseException:
+            self.__exit__()
+            raise
+
+    def __exit__(self, *_):
+        try:
+            self.process.stdin.close()
+        except BrokenPipeError:
+            pass
+        try:
+            self.process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait(timeout=5)
+        self.stdout_thread.join(timeout=5)
+        self.stderr_thread.join(timeout=5)
+        self.process.stdout.close()
+        self.process.stderr.close()
+
+
+def tool_succeeded(response):
+    return 'result' in response and not response['result'].get('isError', False)
+
+
 class NegotiateHttpTests(unittest.TestCase):
+    def assert_tool_error(self, response, reason):
+        self.assertFalse(tool_succeeded(response))
+        self.assertTrue(reason in json.dumps(response), 'MCP error did not describe the expected failure')
+
+    def assert_private_output(self, client, evidence):
+        output = ''.join(client.output + client.diagnostics)
+        self.assertTrue('<redacted>' in output, 'Verbose redaction was not exercised')
+        for secret in evidence['tokens'] + evidence['issued']:
+            self.assertFalse(secret in output, 'Authentication secret appeared in process output')
+
+
     def test_cli_and_mcp_use_real_mutual_kerberos_over_verified_https(self):
         with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
             with https_peer(realm) as (port, certificate, evidence):
@@ -231,6 +339,20 @@ class NegotiateHttpTests(unittest.TestCase):
                 self.assertEqual(evidence['paths'], ['/sap/bc/adt/core/http/systeminformation'])
                 self.assertNotIn('must-not-fall-back', result.stdout + result.stderr)
 
+    def test_wrong_service_principal_fails_without_sending_credentials(self):
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            with https_peer(realm) as (port, certificate, evidence):
+                args, environment = client_settings(realm, port, certificate)
+                result = subprocess.run([*args, '--kerberos-principal',
+                    'HTTP/missing.erpl118.test@ERPL118.TEST', '--json', 'discover', 'services'],
+                    env=environment, cwd=realm.directory, capture_output=True, text=True, timeout=20)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue('service principal' in result.stdout + result.stderr, 'Missing SPN diagnosis absent')
+                self.assertEqual(evidence['paths'], ['/sap/bc/adt/core/http/systeminformation'])
+                self.assertEqual(evidence['identities'], [])
+                self.assertEqual(evidence['tokens'], [])
+                self.assertFalse(evidence['basic'])
+
     def test_real_acceptor_rejects_wrong_channel_binding(self):
         with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
             with https_peer(realm, wrong_binding=True) as (port, certificate, evidence):
@@ -279,6 +401,99 @@ class NegotiateHttpTests(unittest.TestCase):
                 hints = ' '.join(c['next_action'] for c in report['checks'] if c['status'] == 'failed')
                 self.assertIn('Kerberos', hints)
                 self.assertEqual(evidence['paths'], [])
+
+
+
+    def test_running_mcp_recovers_after_real_ticket_expiry_and_renewal(self):
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            control = {}
+            with https_peer(realm, control=control) as (port, certificate, evidence):
+                args, environment = client_settings(realm, port, certificate)
+                realm.acquire_ticket(lifetime='20s')
+                with McpProcess(args, environment, realm.directory) as client:
+                    self.assertTrue(tool_succeeded(client.discover(2)))
+                    deadline = time.monotonic() + 35
+                    while time.monotonic() < deadline:
+                        expired = subprocess.run(['klist', '-s'], env=environment,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5).returncode != 0
+                        if expired:
+                            break
+                        time.sleep(0.2)
+                    self.assertTrue(expired, 'Private ticket did not expire within the test deadline')
+                    time.sleep(1.2)  # Fixture clockskew is one second.
+                    tokens_before = len(evidence['tokens'])
+                    self.assertTrue(tool_succeeded(client.discover(20)), 'Valid SAP session failed after ticket expiry')
+                    self.assertEqual(len(evidence['tokens']), tokens_before)
+                    self.assertEqual(len(evidence['identities']), 1)
+                    control['expire_sessions']()
+                    self.assert_tool_error(client.discover(3), 'SAP rejected the authenticated session')
+                    self.assertEqual(len(evidence['tokens']), tokens_before, 'Expired SAP session was silently replayed')
+                    self.assert_tool_error(client.discover(4), 'expired')
+                    self.assertEqual(len(evidence['tokens']), tokens_before, 'Expired ticket produced an authentication token')
+                    realm.acquire_ticket()
+                    self.assertTrue(tool_succeeded(client.discover(5)), 'Renewed credentials did not recover the existing process')
+                    self.assertTrue(tool_succeeded(client.discover(6)))
+                    self.assertIsNone(client.process.poll())
+                self.assertEqual(client.process.returncode, 0)
+                self.assertEqual(evidence['identities'], [realm.client_principal] * 2)
+                self.assertEqual(len(evidence['expired']), 1)
+                self.assertEqual(len(evidence['logged_off']), 1)
+                self.assertCountEqual(evidence['issued'], evidence['expired'] + evidence['logged_off'])
+                self.assert_private_output(client, evidence)
+
+    def test_rejected_mapping_retains_session_until_failed_logoff_can_be_retried(self):
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            control = {'mapped_user': 'OTHER', 'fail_logoff': True}
+            with https_peer(realm, control=control) as (port, certificate, evidence):
+                args, environment = client_settings(realm, port, certificate)
+                with McpProcess(args, environment, realm.directory) as client:
+                    failure = client.discover(2)
+                    self.assert_tool_error(failure, 'different SAP user')
+                    self.assertTrue('could not be closed' in json.dumps(failure))
+                    self.assertEqual(len(evidence['identities']), 1)
+                    self.assertEqual(evidence['logged_off'], [])
+                    self.assertNotIn('/sap/bc/adt/discovery', evidence['paths'])
+                    control['fail_logoff'] = False
+                    self.assert_tool_error(client.discover(3), 'different SAP user')
+                    self.assertEqual(len(evidence['identities']), 1, 'Failed cleanup abandoned the live session')
+                    self.assertEqual(len(evidence['logged_off']), 1)
+                    self.assertNotIn('/sap/bc/adt/discovery', evidence['paths'])
+                    control['mapped_user'] = 'DEVELOPER'
+                    self.assertTrue(tool_succeeded(client.discover(4)))
+                self.assertEqual(client.process.returncode, 0)
+                self.assertCountEqual(evidence['issued'], evidence['logged_off'])
+                self.assert_private_output(client, evidence)
+
+    def test_running_mcp_rejects_changed_mapping_after_reauthentication(self):
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            control = {}
+            with https_peer(realm, control=control) as (port, certificate, evidence):
+                args, environment = client_settings(realm, port, certificate)
+                config = realm.directory / 'adt.yaml'
+                self.assertIn('  user: DEVELOPER\n', config.read_text())
+                config.write_text(config.read_text().replace('  user: DEVELOPER\n', ''))
+                with McpProcess(args, environment, realm.directory) as client:
+                    self.assertTrue(tool_succeeded(client.discover(2)))
+                    control['expire_sessions']()
+                    self.assert_tool_error(client.discover(3), 'SAP rejected the authenticated session')
+                    discovery_count = evidence['paths'].count('/sap/bc/adt/discovery')
+                    control['mapped_user'] = 'OTHER'
+                    self.assert_tool_error(client.discover(4), 'identity changed from the first verified user')
+                    self.assertEqual(len(evidence['logged_off']), 1,
+                                     'Rejected identity session remained live until process exit')
+                    self.assertEqual(evidence['paths'].count('/sap/bc/adt/discovery'), discovery_count)
+                    self.assert_tool_error(client.discover(5), 'identity changed from the first verified user')
+                    self.assertEqual(evidence['paths'].count('/sap/bc/adt/discovery'), discovery_count)
+                    self.assertEqual(len(evidence['logged_off']), 2)
+                    control['mapped_user'] = 'DEVELOPER'
+                    self.assertTrue(tool_succeeded(client.discover(6)), 'Corrected mapping did not recover')
+                    self.assertIsNone(client.process.poll())
+                self.assertEqual(client.process.returncode, 0)
+                self.assertEqual(evidence['identities'], [realm.client_principal] * 4)
+                self.assertEqual(len(evidence['expired']), 1)
+                self.assertEqual(len(evidence['logged_off']), 3)
+                self.assertCountEqual(evidence['issued'], evidence['expired'] + evidence['logged_off'])
+                self.assert_private_output(client, evidence)
 
 
 

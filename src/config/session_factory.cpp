@@ -62,16 +62,16 @@ public:
             const auto info = nlohmann::json::parse(response.Value().body);
             const auto user = info.at("userName").get<std::string>();
             const auto client = info.at("client").get<std::string>();
-            if (user.empty() || client != client_) return Fail(AuthenticationError("SSO identity is empty or SAP authenticated a different client"));
+            if (user.empty() || client != client_) return RejectIdentity("SSO identity is empty or SAP authenticated a different client");
             auto upper = [](std::string value) {
                 for (auto& c : value) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
                 return value;
             };
             if (!expected_user_.empty() && upper(user) != upper(expected_user_)) {
-                return Fail(AuthenticationError("SSO authenticated a different SAP user than the configured expected user"));
+                return RejectIdentity("SSO authenticated a different SAP user than the configured expected user");
             }
             if (bound_user_ && upper(user) != upper(*bound_user_)) {
-                return Fail(AuthenticationError("SSO authenticated identity changed from the first verified user; create a new session"));
+                return RejectIdentity("SSO authenticated identity changed from the first verified user; create a new session");
             }
             if (!bound_user_) bound_user_ = user;
             user_ = user;
@@ -160,13 +160,29 @@ private:
         error.category = ErrorCategory::Authentication;
         return error;
     }
+    Result<void, Error> RejectIdentity(const std::string& message) const {
+        auto error = AuthenticationError(message);
+        // Identity checks precede application operations. End a rejected logon
+        // immediately, but never discard an active stateful context or infer
+        // that its locks were released. Failed logoff retains the inner state
+        // for its normal conservative recovery path.
+        if (!session_->IsStateful()) {
+            auto cleanup = session_->Get("/sap/public/bc/icf/logoff", {});
+            if (cleanup.IsErr() || cleanup.Value().status_code < 200 || cleanup.Value().status_code >= 300) {
+                error.hint = "The rejected SAP logon could not be closed; verify session cleanup before retrying.";
+            }
+        }
+        return Fail(std::move(error));
+    }
     Result<void, Error> Fail(Error error) const {
         error.operation = "ResolveSsoIdentity";
         if (error.category == ErrorCategory::Authentication && mode_ == AuthenticationMode::X509) {
             if (error.http_status == 401) {
                 error.message = "X.509 authentication failed: SAP rejected the client certificate or its user mapping";
             }
-            error.hint = "Verify the client certificate mapping (CERTRULE/USREXTID), ICM certificate acceptance, "
+            const auto cleanup_hint = error.hint.value_or("");
+            error.hint = (cleanup_hint.empty() ? std::string{} : cleanup_hint + " ") +
+                         "Verify the client certificate mapping (CERTRULE/USREXTID), ICM certificate acceptance, "
                          "the SAP client and the configured expected user.";
         }
         identity_error_ = std::move(error);
