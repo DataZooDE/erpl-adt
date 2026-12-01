@@ -6,6 +6,7 @@ Requires MIT krb5kdc, kdb5_util, kadmin.local and kinit in PATH.
 import os
 from pathlib import Path
 import secrets
+import re
 import shutil
 import socket
 import subprocess
@@ -18,7 +19,20 @@ class KerberosRealm:
     service_principal = 'HTTP/sap.erpl118.test@' + name
     client_principal = 'developer@' + name
 
-    def __init__(self, forwardable=False):
+    def __init__(self, forwardable=False, *, client_password=None,
+                 service_principal=None, clock_skew_seconds=1):
+        if client_password is not None and (not isinstance(client_password, str) or
+                not client_password or any(character in client_password for character in '\r\n\0')):
+            raise ValueError('Test client password must be a nonempty single line')
+        if type(clock_skew_seconds) is not int or not 1 <= clock_skew_seconds <= 300:
+            raise ValueError('Test clock skew must be between 1 and 300 seconds')
+        if service_principal is not None:
+            if not isinstance(service_principal, str) or not re.fullmatch(
+                    r'HTTP/[A-Za-z0-9._-]+@' + re.escape(self.name), service_principal):
+                raise ValueError('Test service must be an HTTP principal in the isolated realm')
+            self.service_principal = service_principal
+        self.client_password = client_password
+        self.clock_skew_seconds = clock_skew_seconds
         self.forwardable = forwardable
         self.process = None
         self._temporary = None
@@ -31,8 +45,11 @@ class KerberosRealm:
                                 input=input_text, text=True, capture_output=True, timeout=15)
         if result.returncode:
             # Never include command arguments, keytab data or credentials in failures.
+            diagnostic = result.stderr
+            if self.client_password is not None:
+                diagnostic = diagnostic.replace(self.client_password, '[redacted]')
             raise RuntimeError(f'{Path(arguments[0]).name} failed with exit {result.returncode}: '
-                               + result.stderr[-500:])
+                               + diagnostic[-500:])
         return result
 
     def __enter__(self):
@@ -63,7 +80,7 @@ class KerberosRealm:
  dns_canonicalize_hostname = false
  rdns = false
  udp_preference_limit = 1
- clockskew = 1
+ clockskew = {self.clock_skew_seconds}
 [logging]
  kdc = FILE:{self.directory}/kdc-details.log
  admin_server = FILE:{self.directory}/kadmin.log
@@ -95,7 +112,11 @@ class KerberosRealm:
                       input_text=master + '\n' + master + '\n')
             for principal, filename in ((self.client_principal, 'client.keytab'),
                                         (self.service_principal, 'service.keytab')):
-                self._run('kadmin.local', '-r', self.name, '-q', f'addprinc -randkey {principal}')
+                if principal == self.client_principal and self.client_password is not None:
+                    self._run('kadmin.local', '-r', self.name, '-q', f'addprinc {principal}',
+                              input_text=self.client_password + '\n' + self.client_password + '\n')
+                else:
+                    self._run('kadmin.local', '-r', self.name, '-q', f'addprinc -randkey {principal}')
                 self._run('kadmin.local', '-r', self.name, '-q',
                           f'ktadd -k "{self.directory / filename}" -norandkey {principal}')
                 (self.directory / filename).chmod(0o600)

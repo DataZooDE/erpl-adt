@@ -3,6 +3,8 @@
 uv run --with gssapi python scripts/ci/test_negotiate_realm.py
 """
 import os
+import secrets
+import subprocess
 import time
 import unittest
 from unittest.mock import patch
@@ -12,6 +14,43 @@ from negotiate_realm import KerberosRealm
 
 
 class RealmTests(unittest.TestCase):
+    def test_password_is_redacted_from_failed_tool_diagnostics(self):
+        password = secrets.token_urlsafe(24)
+        realm = KerberosRealm(client_password=password)
+        failure = subprocess.CompletedProcess(['kinit'], 1, '', 'Rejected secret: ' + password)
+        with patch('negotiate_realm.subprocess.run', return_value=failure):
+            with self.assertRaises(RuntimeError) as error:
+                realm._run('kinit', realm.client_principal, input_text=password + '\n')
+        self.assertFalse(password in str(error.exception), 'Failure diagnostic disclosed the test password')
+        self.assertIn('kinit failed with exit 1', str(error.exception))
+
+    def test_password_client_and_explicit_service_for_native_windows(self):
+        password = secrets.token_urlsafe(24)
+        service = 'HTTP/A4H.wdf.sap.corp@ERPL118.TEST'
+        with patch('negotiate_realm.subprocess.run', wraps=subprocess.run) as commands:
+            with KerberosRealm(client_password=password, service_principal=service,
+                               clock_skew_seconds=60) as realm:
+                self.assertEqual(realm.service_principal, service)
+                self.assertIn('clockskew = 60', (realm.directory / 'krb5.conf').read_text())
+                realm._run('kdestroy')
+                realm._run('kinit', realm.client_principal, input_text=password + '\n')
+                with patch.dict(os.environ, realm.environment):
+                    target = gssapi.Name(service, gssapi.NameType.kerberos_principal)
+                    client = gssapi.SecurityContext(name=target, mech=gssapi.MechType.kerberos,
+                        flags=[gssapi.RequirementFlag.mutual_authentication])
+                    server = gssapi.SecurityContext(usage='accept')
+                    client.step(server.step(client.step()))
+                    self.assertTrue(client.complete and server.complete)
+                    self.assertEqual(str(server.initiator_name), realm.client_principal)
+                    self.assertEqual(str(server.target_name), service)
+                realm._run('kdestroy')
+                with self.assertRaises(RuntimeError):
+                    realm._run('kinit', realm.client_principal, input_text='incorrect-test-password\n')
+                directory = realm.directory
+            for call in commands.call_args_list:
+                self.assertFalse(password in repr(call.args), 'Test password appeared in process arguments')
+            self.assertFalse(directory.exists())
+
     def test_real_mutual_authentication_and_credential_boundaries(self):
         previous = {key: os.environ.get(key) for key in ('KRB5_CONFIG', 'KRB5CCNAME', 'KRB5_KTNAME')}
         with KerberosRealm() as realm:
@@ -74,7 +113,12 @@ class RealmTests(unittest.TestCase):
             config = (realm.directory / 'krb5.conf').read_text()
             self.assertIn('[logging]', config)
             self.assertIn('clockskew = 1', config)
-            self.assertIn('kdc_listen = ""\n', (realm.directory / 'kdc.conf').read_text())
+            listeners = [line.strip().split(' = ', 1)[1]
+                         for line in (realm.directory / 'kdc.conf').read_text().splitlines()
+                         if line.strip().startswith(('kdc_listen = ', 'kdc_tcp_listen = '))]
+            self.assertEqual(len(listeners), 2)
+            self.assertTrue(all(address.startswith('127.0.0.1:') for address in listeners))
+            self.assertEqual(listeners[0], listeners[1])
             target = gssapi.Name('HTTP@sap.erpl118.test', gssapi.NameType.hostbased_service)
             initiator = gssapi.SecurityContext(name=target,
                 mech=gssapi.OID.from_int_seq('1.3.6.1.5.5.2'),
