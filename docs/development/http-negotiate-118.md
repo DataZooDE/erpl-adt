@@ -1,0 +1,98 @@
+# HTTP Negotiate implementation and acceptance plan (#118)
+
+Status: infrastructure in progress. `auth: negotiate` is not implemented yet.
+The baseline CLI rejects a password-free Negotiate profile. This is the first
+product RED; passing the realm tests below is not product or SAP acceptance.
+
+## Isolated Kerberos infrastructure
+
+On Linux with MIT `krb5kdc`, `kdb5_util`, `kadmin.local`, `kinit` and development
+headers installed:
+
+```sh
+uv run --with gssapi python scripts/ci/test_negotiate_realm.py
+```
+
+The fixture creates a private temporary realm and starts a KDC on a loopback high
+port. It sets child-specific configuration/cache paths, generates random service
+and client keys, and acquires a short-lived test ticket. It does not modify the
+host's Kerberos configuration or SAP. The KDC, keytabs, credential cache, replay
+cache and database are removed on exit, including partial setup failure.
+
+Tests exercise actual Kerberos mutual authentication, the expected initiator,
+no delegated credentials, wrong SPN, absent and expired tickets, reacquisition,
+and cleanup. Client keytab fallback is deliberately disabled in GSSAPI: an absent
+ticket must fail rather than be silently replaced. Test clock skew is one second and expiry checks wait beyond that margin; this is not a production configuration example.
+
+## Implementation sequence
+
+1. Add a shared, injected HTTP Negotiate exchange and per-handshake security
+   context; drive it with failing protocol tests before implementing it.
+2. Add Linux/macOS system GSSAPI and Windows SSPI providers. Require Kerberos,
+   mutual authentication and no delegation. Verify the selected mechanism;
+   SPNEGO alone does not exclude NTLM. Load optional Unix providers at runtime
+   so Basic/X.509/SNC users do not acquire a mandatory Kerberos dependency.
+3. Thread explicit authentication policy through the transport factory.
+   Negotiate must never inherit Basic credentials from defaults or saved login.
+   Generalize native WinHTTP beyond client certificates while preserving #117's
+   proxy credential boundaries. Server tokens must never appear on CONNECT/407.
+4. Integrate configuration, profiles, doctor, CLI, MCP, trace redaction and help.
+   Verify missing providers, tickets and unsupported server challenges produce
+   actionable errors. Document the identity of the MCP process and reuse the
+   existing MCP HTTP access controls; do not imply per-client Kerberos identity.
+5. Run actual CLI/MCP against controlled HTTPS Negotiate peers and a real
+   Negotiate-protected A4H route, then required live smoke/full regression and
+   four-platform CI. Obtain external Claude implementation review and resolve
+   confirmed findings with red/green tests before a single PR is merged.
+
+## Decisions and evidence needed before the transport API is final
+
+- Channel binding must come from the verified TLS peer certificate and be an
+  explicit provider input (`tls-server-end-point`). Test binding mismatch and
+  establish SAP's behavior. Never replace certificate validation with Kerberos.
+- Probe the SAP acceptor's final mutual-authentication token. Absence of that
+  evidence is not permission to weaken mutual authentication.
+- Resolve the SPN without untrusted reverse-DNS canonicalization. Specify how
+  configured aliases, realms and an explicit SPN override are validated. IP
+  literals must not silently become guessed principals.
+- Keep redirects disabled. Test a cross-origin response and prove no forwarded
+  credentials. Bound challenge rounds and coordinate authentication/CSRF retry
+  budgets.
+- Authenticate with a safe GET before mutations. Do not retry an uncertain
+  mutation after a network failure. A stateful session's authentication loss
+  must fail explicitly, without silently opening a replacement session or
+  claiming the old lock was released.
+- Reacquire current process credentials for a new handshake after renewal;
+  never reuse AP-REQ tokens or security contexts across origins. Test a
+  long-running MCP process across credential renewal.
+
+## Real SAP acceptance prerequisites
+
+The initial local A4H probe returned `401` with only a Basic challenge; its
+profile contained no `spnego/` settings. No SAP configuration was changed.
+Stage the exact SPNEGO library/profile settings, service key, principal mapping,
+ICF logon configuration and any restart with rollback before requesting any
+needed approval. Verify the hostname against the real TLS certificate and SPN.
+A Basic-authenticated reverse proxy does not satisfy this acceptance criterion.
+
+Windows acceptance also needs a controlled usable Kerberos identity and service
+ticket. A local Windows account or successful certificate authentication is not
+evidence that logged-in-user Kerberos works.
+
+#112 remains separate: the importer is implemented and has controlled SAP GUI
+converter/live A4H evidence, but representative enterprise landscape acceptance
+is still outstanding. Do not close it based on the Negotiate work.
+
+References:
+- [SAP SPNEGO profile setup](https://help.sap.com/docs/SAP_Secure_Login_Client/8ac26ac20064447ba9e65b18e1bb747e/32f5b167230945d5a8f3218b5d4799e6.html)
+- [MIT GSSAPI application development](https://web.mit.edu/kerberos/krb5-current/doc/appdev/gssapi.html)
+- [WinHTTP authentication](https://learn.microsoft.com/en-us/windows/win32/winhttp/authentication-in-winhttp)
+
+Read-only backend inspection also found `CL_SPNEGO_RUNTIME` and
+`CL_SPNEGO_KERNEL` on A4H. The runtime checks that SNC is active and that the
+kernel has loaded both the library and a non-empty keytab before offering the
+challenge; it uses the SNC principal-to-user mapping. The inspected ABAP
+wrapper's authentication result exposes a logon ticket, but does not establish
+whether the HTTP response includes a final GSS token. That must still be
+verified on the real configured route. Backend source is retained locally for
+inspection, not copied into this repository.
