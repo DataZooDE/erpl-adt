@@ -39,8 +39,8 @@ std::string EncodeToken(const std::string& bytes) {
 }
 } // namespace
 
-NegotiateExchange::NegotiateExchange(std::unique_ptr<INegotiateSecurityContext> context)
-    : context_(std::move(context)) {}
+NegotiateExchange::NegotiateExchange(std::unique_ptr<INegotiateSecurityContext> context, KerberosContextMode mode)
+    : context_(std::move(context)), mode_(mode) {}
 
 ExchangeResult NegotiateExchange::Receive(int origin_status, const TransportHeaders& origin_headers) {
     if (terminal_ || !context_) return Failure("HTTP Negotiate exchange is no longer usable", origin_status);
@@ -51,6 +51,9 @@ ExchangeResult NegotiateExchange::Receive(int origin_status, const TransportHead
         context_.reset();
         return Failure(message, origin_status);
     };
+    if (mode_ != KerberosContextMode::MutualSpnego && mode_ != KerberosContextMode::TlsAuthenticatedKerberos) {
+        return fail("Unsupported HTTP Negotiate authentication policy");
+    }
     const bool success = origin_status >= 200 && origin_status < 300;
     if (origin_status != 401 && !success) {
         return fail("HTTP Negotiate requires an origin challenge or a successful authenticated response");
@@ -76,6 +79,7 @@ ExchangeResult NegotiateExchange::Receive(int origin_status, const TransportHead
         context_.reset();
         NegotiateAction action;
         action.authenticated = true;
+        action.mutual_authenticated = mutual_authenticated_;
         return ExchangeResult::Ok(std::move(action));
     }
     if (origin_status == 401 && tokens_sent_ != 0 && (!offered || !offered->token)) {
@@ -105,13 +109,21 @@ ExchangeResult NegotiateExchange::Receive(int origin_status, const TransportHead
     }
     if (security.delegated) return fail("Delegated credentials are not permitted for HTTP Negotiate");
     context_complete_ = security.state == SecurityContextState::Complete;
-    if (context_complete_ && !input) {
-        return fail("Kerberos provider claimed mutual authentication before receiving server proof");
+    if (mode_ == KerberosContextMode::TlsAuthenticatedKerberos) {
+        if (!context_complete_ || security.mechanism != SecurityMechanism::Kerberos ||
+            security.mutual_authenticated || input || tokens_sent_ != 0) {
+            return fail("Explicit TLS authentication requires completed one-token Kerberos without mutual proof");
+        }
+    } else {
+        if (context_complete_ && !input) {
+            return fail("Kerberos provider claimed mutual authentication before receiving server proof");
+        }
+        if (context_complete_ && (security.mechanism != SecurityMechanism::Kerberos ||
+                                  !security.mutual_authenticated)) {
+            return fail("HTTP Negotiate did not establish mutual Kerberos authentication");
+        }
     }
-    if (context_complete_ && (security.mechanism != SecurityMechanism::Kerberos ||
-                              !security.mutual_authenticated)) {
-        return fail("HTTP Negotiate did not establish mutual Kerberos authentication");
-    }
+    mutual_authenticated_ = context_complete_ && security.mutual_authenticated;
     if (success) {
         if (!context_complete_ || !security.output_token.empty()) {
             return fail("Server returned success before the mutual Kerberos exchange completed");
@@ -119,6 +131,7 @@ ExchangeResult NegotiateExchange::Receive(int origin_status, const TransportHead
         context_.reset();
         NegotiateAction action;
         action.authenticated = true;
+        action.mutual_authenticated = mutual_authenticated_;
         return ExchangeResult::Ok(std::move(action));
     }
     constexpr std::size_t max_output_bytes = 49152;

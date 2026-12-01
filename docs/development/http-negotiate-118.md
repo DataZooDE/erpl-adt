@@ -578,3 +578,28 @@ identity validation, policy/reporting integration, real SAP raw-token acceptance
 and native platform support remain required. Sending a binding does not establish
 that SAP enforces it. The provider tests use an acceptor that explicitly enforces
 bindings, and cannot prove that behavior for SAP.
+
+### Explicit exchange policy
+
+The shared exchange now accepts the one-token provider only under an explicit
+internal policy. The initial failing test reproduced rejection of that completed
+context; green tests require Kerberos completion without delegation or a mutual
+claim before sending its token. A subsequent 2xx without a token succeeds with
+`mutual_authenticated=false`; another challenge, a proof token or a redirect
+fails terminally. Both an absent and a bare final Negotiate header are valid.
+The default mutual policy and its server-proof requirement are unchanged.
+
+External review found no correctness blocker. The production change passed the
+full 2,026-case C++ suite / 16,570 assertions and all 13 controlled HTTPS/Kerberos
+process scenarios. Added review follow-ups cover empty initial output and bare
+challenge/header handling. Separate artifacts preserve the binary still in use
+by the full SAP regression.
+
+The session factory still selects the mutual default for both provider and
+exchange. Before exposing this policy, config/profile resolution must require a
+verified HTTPS destination, explicit CA trust and an explicit expected SAP user;
+destination overrides must not inherit the previous policy or identity. The
+session must select both modes together, verify the resulting proof classification,
+and preserve mapped-user checks before application requests. Doctor/JSON/MCP
+must report TLS server authentication without claiming mutual Kerberos or SAP
+channel-binding enforcement. Actual SAP raw-token acceptance remains a gate.

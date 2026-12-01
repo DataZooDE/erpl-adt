@@ -39,8 +39,9 @@ SecurityContextStep Complete(std::string token = {}) {
     step.output_token = std::move(token);
     return step;
 }
-auto Exchange(Observations& observations, std::deque<SecurityContextStep> steps) {
-    return NegotiateExchange(std::make_unique<Context>(observations, std::move(steps)));
+auto Exchange(Observations& observations, std::deque<SecurityContextStep> steps,
+              KerberosContextMode mode = KerberosContextMode::MutualSpnego) {
+    return NegotiateExchange(std::make_unique<Context>(observations, std::move(steps)), mode);
 }
 const TransportHeaders bare{{"WWW-Authenticate", "Negotiate"}};
 const TransportHeaders server{{"WWW-Authenticate", "Negotiate c2VydmVy"}};
@@ -56,6 +57,7 @@ TEST_CASE("Negotiate exchanges binary tokens and verifies a final success token"
     const auto final = exchange.Receive(200, server);
     REQUIRE(final.IsOk());
     CHECK(final.Value().authenticated);
+    CHECK(final.Value().mutual_authenticated);
     CHECK(seen.destructions == 1);
     CHECK_FALSE(final.Value().authorization);
     REQUIRE(seen.inputs.size() == 2);
@@ -63,6 +65,55 @@ TEST_CASE("Negotiate exchanges binary tokens and verifies a final success token"
     CHECK(seen.inputs[1] == "server");
     CHECK(exchange.Receive(200, server).IsErr());
     CHECK(seen.inputs.size() == 2);
+}
+
+TEST_CASE("Explicit TLS-authenticated exchange accepts only completed one-token Kerberos", "[negotiate][exchange]") {
+    TransportHeaders final_headers;
+    SECTION("no final Negotiate header") {}
+    SECTION("bare final Negotiate header") { final_headers = bare; }
+    Observations seen;
+    auto step = Complete("client");
+    step.mutual_authenticated = false;
+    auto exchange = Exchange(seen, {step}, KerberosContextMode::TlsAuthenticatedKerberos);
+    const auto first = exchange.Receive(401, bare);
+    REQUIRE(first.IsOk());
+    CHECK(first.Value().authorization == "Negotiate Y2xpZW50");
+    CHECK_FALSE(first.Value().authenticated);
+    const auto final = exchange.Receive(200, final_headers);
+    REQUIRE(final.IsOk());
+    CHECK(final.Value().authenticated);
+    CHECK_FALSE(final.Value().mutual_authenticated);
+    CHECK_FALSE(final.Value().authorization);
+    CHECK(seen.inputs.size() == 1);
+    CHECK(seen.destructions == 1);
+    CHECK(exchange.Receive(200, {}).IsErr());
+}
+
+TEST_CASE("Explicit TLS authentication never accepts incomplete or non-Kerberos contexts", "[negotiate][exchange]") {
+    auto other = Complete("client"); other.mechanism = SecurityMechanism::Other;
+    auto unknown = Complete("client"); unknown.mechanism = SecurityMechanism::Unknown;
+    auto delegated = Complete("client"); delegated.mutual_authenticated = false; delegated.delegated = true;
+    auto empty = Complete(); empty.mutual_authenticated = false;
+    for (const auto& invalid : {other, unknown, delegated, empty, Continue(), Complete("client")}) {
+        Observations seen;
+        auto exchange = Exchange(seen, {invalid}, KerberosContextMode::TlsAuthenticatedKerberos);
+        CHECK(exchange.Receive(401, bare).IsErr());
+        CHECK(seen.destructions == 1);
+        CHECK(exchange.Receive(200, {}).IsErr());
+    }
+}
+
+TEST_CASE("Explicit TLS authentication rejects subsequent challenges and unexpected proofs", "[negotiate][exchange]") {
+    for (const int status : {401, 302, 407, 500, 200}) {
+        Observations seen;
+        auto step = Complete("client"); step.mutual_authenticated = false;
+        auto exchange = Exchange(seen, {step}, KerberosContextMode::TlsAuthenticatedKerberos);
+        REQUIRE(exchange.Receive(401, bare).IsOk());
+        CHECK(exchange.Receive(status, status == 401 ? bare : server).IsErr());
+        CHECK(seen.inputs.size() == 1);
+        CHECK(seen.destructions == 1);
+        CHECK(exchange.Receive(200, {}).IsErr());
+    }
 }
 
 TEST_CASE("Negotiate supports bounded multi-round exchanges", "[negotiate][exchange]") {

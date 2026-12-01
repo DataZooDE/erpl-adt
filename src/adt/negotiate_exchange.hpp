@@ -9,6 +9,7 @@
 
 namespace erpl_adt::detail {
 
+enum class KerberosContextMode { MutualSpnego, TlsAuthenticatedKerberos };
 enum class SecurityContextState { Continue, Complete };
 enum class SecurityMechanism { Unknown, Kerberos, Other };
 struct SecurityContextStep {
@@ -44,6 +45,7 @@ struct NegotiateAction {
     // Never use this to replay a mutation or a request across origins.
     std::optional<std::string> authorization;
     bool authenticated = false;
+    bool mutual_authenticated = false;
 };
 
 // Pure bounded origin-authentication exchange for a dedicated safe GET probe
@@ -52,15 +54,20 @@ struct NegotiateAction {
 // The caller must enforce verified TLS continuity, redirect/proxy isolation,
 // safe preauthentication GETs and
 // stateful-session failure policy. This does not send or retry HTTP requests.
+// TlsAuthenticatedKerberos additionally requires explicit TLS trust and expected
+// SAP identity checks in the caller. It must never be selected as a fallback.
 class NegotiateExchange final {
 public:
-    explicit NegotiateExchange(std::unique_ptr<INegotiateSecurityContext> context);
+    explicit NegotiateExchange(std::unique_ptr<INegotiateSecurityContext> context,
+                               KerberosContextMode mode = KerberosContextMode::MutualSpnego);
     [[nodiscard]] Result<NegotiateAction, Error> Receive(
         int origin_status, const TransportHeaders& origin_headers);
 private:
     std::unique_ptr<INegotiateSecurityContext> context_;
+    KerberosContextMode mode_;
     unsigned int tokens_sent_ = 0;
     bool context_complete_ = false;
+    bool mutual_authenticated_ = false;
     bool terminal_ = false;
 };
 } // namespace erpl_adt::detail
