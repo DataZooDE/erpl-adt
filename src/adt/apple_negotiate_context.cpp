@@ -4,6 +4,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
+#include <cstdlib>
 #include <mutex>
 #include <vector>
 
@@ -53,11 +54,18 @@ bool Kerberos(gss_const_OID oid) {
 bool IsDefault(const Credential& credential) {
     OM_uint32 minor = 0;
     gss_buffer_set_t data = GSS_C_NO_BUFFER_SET;
+    // Apple's default-credential OID compares names literally, so a plain
+    // KRB5CCNAME path does not equal the same cache's FILE:-prefixed full name.
+    // Query only that existing handle's name; never change the process default
+    // or acquire another credential to make the alias work.
+    const char* configured = std::getenv("KRB5CCNAME");
+    const bool plain_path = configured && *configured && !std::strchr(configured, ':');
+    const std::string expected = plain_path ? "FILE:" + std::string(configured) : "default";
     const auto major = gss_inquire_cred_by_oid(&minor, credential.value,
-                                             GSS_C_CRED_GET_DEFAULT, &data);
+        plain_path ? GSS_KRB5_COPY_CCACHE_X : GSS_C_CRED_GET_DEFAULT, &data);
     const bool match = major == GSS_S_COMPLETE && data && data->count == 1 &&
-        data->elements[0].length == 7 && data->elements[0].value &&
-        std::memcmp(data->elements[0].value, "default", 7) == 0;
+        data->elements[0].length == expected.size() && data->elements[0].value &&
+        std::memcmp(data->elements[0].value, expected.data(), expected.size()) == 0;
     if (data) gss_release_buffer_set(&minor, &data);
     return match;
 }
