@@ -964,3 +964,25 @@ regression, but requested stronger negative cases. Those additions are committed
 at 53e7da7 and await native execution and follow-up review. Local Wine-header
 compilation is supplementary only; Wine execution failed and is not green
 evidence. The public provider API and System32-only loader are unchanged.
+
+### Native contract results and local VM preflight (2026-12-01)
+
+Native run 46670924676 passed all three platform jobs. Windows job 142725604635
+passed the expanded SSPI contract cases, including terminal-state behavior after
+failure. This supersedes the pending-execution note above; it remains contract
+coverage, not a positive Windows SAP login.
+
+The local Windows VM is running. VirtualBox's detached control-service view was
+not a reliable source of its power state. A harmless clipboard-pasted PowerShell
+marker was executed and visually checked before running a read-only preflight
+through the existing shared folder. Direct synthesized text input was unreliable;
+clipboard paste plus physical key events succeeded. No realm configuration,
+registry writes, certificate changes or reboot were performed.
+
+The report at 2026-12-01T15:18:29Z confirms 64-bit Windows, PowerShell
+5.1.19041.6456, ksetup, Python and uv present, no domain membership, and no existing
+`ERPL118.TEST` realm registry entry. The current shell is not elevated. This
+removes manual command entry as a blocker, but does not prove that the guest can
+reach the test KDC or that SSPI can authenticate to it. Stage setup and scoped
+cleanup before adding the temporary realm; positive native Kerberos, real SAP,
+and expiry/renewal acceptance remain required.
