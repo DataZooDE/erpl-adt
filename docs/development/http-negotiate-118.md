@@ -1,6 +1,7 @@
 # HTTP Negotiate implementation and acceptance plan (#118)
 
-Status: infrastructure in progress. `auth: negotiate` is not implemented yet.
+Status: implementation in progress. Configuration accepts `auth: negotiate`, but
+session creation deliberately fails closed until HTTP integration is complete.
 The baseline CLI rejects a password-free Negotiate profile. This is the first
 product RED; passing the realm tests below is not product or SAP acceptance.
 
@@ -262,7 +263,8 @@ suite on Linux for builds and releases; it does not touch SAP or host Kerberos
 configuration. The initial unavailable-provider stub failed all three initial
 real-handshake tests before implementation.
 
-The provider is not yet connected to the HTTP exchange or CLI/MCP configuration.
+The provider is not yet connected to the HTTP exchange. CLI/MCP configuration
+parses the mode and principal, but cannot create an authenticated session yet.
 macOS GSSAPI and Windows SSPI remain outstanding; neither platform is claimed
 as working. Full product real-SAP CLI/MCP acceptance is still required.
 
@@ -303,3 +305,31 @@ live A4H smoke checks pass. Workflow linting passes. This proves the Linux
 provider component, not HTTP Negotiate product or SAP acceptance. A draft PR
 can collect cross-platform build evidence while the remaining platform and
 transport integration is implemented; it must not be merged on these checks alone.
+
+
+### Configuration integration (in progress)
+
+Negotiate uses an explicit, case-preserving `HTTP/hostname@REALM` service principal.
+Set it with `connection.kerberos_principal`, `--kerberos-principal`, or
+`ERPL_ADT_KERBEROS_PRINCIPAL` (`SAP_KERBEROS_PRINCIPAL` is an alias). HTTPS with
+certificate verification is mandatory. Password/password-environment resolution
+is disabled, and certificate/SNC settings cannot be mixed into this mode.
+Login and named profiles retain the principal; `profile effective --json` exposes
+it with its provenance. A host, port or HTTPS override requires a principal at
+that precedence or higher, preventing reuse of another destination's identity.
+The legacy deploy merge clears an inherited principal when the destination is
+overridden without a replacement; subsequent validation rejects that configuration.
+
+These are configuration checks, not SAP acceptance. The temporary transport guard
+must be removed when verified TLS, the exchange and platform providers are wired
+together. Its regression must then evolve to test real authenticated CLI/MCP use.
+
+Configuration review evidence: the initial destination-override regression failed
+four assertions; after the fix all eight configuration cases (57 assertions) pass.
+The real CLI regression first failed because effective configuration omitted the
+principal; a separate doctor regression reproduced the false SAP-authentication
+failure message. Both now pass. The complete profile CLI suite passes 113 tests
+with one platform skip, all 2,004 C++ cases / 15,945 assertions pass, and all 14
+live A4H smoke checks pass. Claude's read-only follow-up found no remaining
+correctness or security failures in this slice. These checks do not replace the
+outstanding Negotiate transport and SAP acceptance requirements.

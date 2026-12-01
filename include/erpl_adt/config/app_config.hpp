@@ -2,6 +2,7 @@
 
 #include <erpl_adt/adt/adt_session.hpp>
 #include <erpl_adt/core/types.hpp>
+#include <erpl_adt/core/kerberos_principal.hpp>
 #include <erpl_adt/core/http_proxy.hpp>
 #include <erpl_adt/config/authentication.hpp>
 #include <erpl_adt/config/message_server_route.hpp>
@@ -23,6 +24,7 @@ struct ConnectionConfig {
     std::string user;
     std::string password;
     std::optional<AuthenticationMode> auth; // unset preserves legacy Basic mode
+    std::optional<KerberosServicePrincipal> kerberos_principal;
     std::optional<std::string> client_certificate;
     std::optional<std::string> client_key;
     std::optional<std::string> ca_certificate;

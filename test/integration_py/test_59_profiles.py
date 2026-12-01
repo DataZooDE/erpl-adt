@@ -955,3 +955,70 @@ def test_broken_legacy_reference_explains_project_local_recovery(profiles_contex
     assert '.adt.creds' in explanation
     assert 'logout' in explanation
     assert json.loads(legacy.read_text()) == reference
+
+
+def test_negotiate_login_and_profile_roundtrip(profiles_context, tmp_path):
+    invoke, _, working = profiles_context
+    principal = 'HTTP/Sap.MixedCase.test@EXAMPLE.TEST'
+    login = invoke('login', '--host', 'sap.example.test', '--port', '443', '--https',
+                   '--auth', 'negotiate', '--kerberos-principal', principal,
+                   '--password', 'PRIVATE118_MUST_NOT_SAVE')
+    assert login.returncode == 0, login.stdout + login.stderr
+    saved = json.loads((working / '.adt.creds').read_text())
+    assert saved['auth'] == 'negotiate'
+    assert saved['kerberos_principal'] == principal
+    assert 'PRIVATE118' not in json.dumps(saved)
+    effective = invoke('profile', 'effective', '--json')
+    assert effective.returncode == 0, effective.stdout + effective.stderr
+    assert json.loads(effective.stdout)['connection']['kerberos_principal'] == principal
+    assert invoke('--host', 'different.test', 'profile', 'effective', '--json').returncode != 0
+    source = tmp_path / 'negotiate.yaml'
+    source.write_text('connection:\n  host: sap.example.test\n  port: 443\n  https: true\n'
+                      '  auth: negotiate\n  kerberos_principal: ' + principal + '\n')
+    imported = invoke('profile', 'import', source, '--name', 'KERBEROS')
+    assert imported.returncode == 0, imported.stdout + imported.stderr
+    effective = invoke('--profile', 'KERBEROS', 'profile', 'effective', '--json')
+    assert effective.returncode == 0, effective.stdout + effective.stderr
+    assert json.loads(effective.stdout)['connection']['kerberos_principal'] == principal
+
+
+@pytest.mark.parametrize('override', [{'SAP_HOST': 'other.test'}, {'ERPL_ADT_PORT': '8443'}])
+def test_negotiate_environment_destination_requires_explicit_principal(profiles_context, tmp_path, override):
+    invoke, _, _ = profiles_context
+    source = tmp_path / 'negotiate.yaml'
+    source.write_text('connection:\n  host: sap.example.test\n  port: 443\n  https: true\n'
+                      '  auth: negotiate\n  kerberos_principal: HTTP/sap.example.test@EXAMPLE.TEST\n')
+    rejected = invoke('--config', source, 'profile', 'effective', '--json', extra_env=override)
+    assert rejected.returncode != 0
+    accepted = invoke('--config', source, 'profile', 'effective', '--json',
+                      extra_env={**override, 'ERPL_ADT_KERBEROS_PRINCIPAL': 'HTTP/other.test@EXAMPLE.TEST'})
+    assert accepted.returncode == 0, accepted.stdout + accepted.stderr
+    # A CLI destination must not inherit even an environment principal.
+    rejected = invoke('--config', source, '--host', 'third.test', 'profile', 'effective', '--json',
+                      extra_env={'ERPL_ADT_KERBEROS_PRINCIPAL': 'HTTP/other.test@EXAMPLE.TEST'})
+    assert rejected.returncode != 0
+
+
+@pytest.mark.parametrize('fields', [
+    '  auth: negotiate\n  https: true\n',
+    '  auth: negotiate\n  kerberos_principal: HTTP/sap.example.test@EXAMPLE.TEST\n',
+    '  auth: basic\n  https: true\n  kerberos_principal: HTTP/sap.example.test@EXAMPLE.TEST\n',
+])
+def test_negotiate_profile_import_rejects_incomplete_or_conflicting_authentication(profiles_context, tmp_path, fields):
+    invoke, _, _ = profiles_context
+    source = tmp_path / 'invalid.yaml'
+    source.write_text('connection:\n  host: sap.example.test\n' + fields)
+    rejected = invoke('profile', 'import', source, '--name', 'INVALID')
+    assert rejected.returncode != 0
+
+
+def test_negotiate_development_transport_block_is_not_reported_as_sap_rejection(profiles_context):
+    invoke, _, _ = profiles_context
+    result = invoke('--auth', 'negotiate', '--https', '--host', 'sap.example.test',
+                    '--kerberos-principal', 'HTTP/sap.example.test@EXAMPLE.TEST', 'doctor', '--json')
+    assert result.returncode != 0
+    checks = json.loads(result.stdout)['checks']
+    assert next(c for c in checks if c['stage'] == 'authentication_mode')['detail'] == 'negotiate'
+    failed = [c for c in checks if c['status'] == 'failed']
+    assert failed and all(c['stage'] != 'authentication' for c in failed)
+    assert any('not available' in c['detail'] for c in failed)

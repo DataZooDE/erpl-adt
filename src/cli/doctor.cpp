@@ -59,7 +59,10 @@ public:
         return ok_ ? 0 : 1;
     }
     void Failure(const Error& error, bool creating) {
-        if (error.transport_failure_phase == TransportFailurePhase::Proxy) {
+        if (error.operation == "NegotiateTransportUnavailable") {
+            Add("session", "failed", "HTTP Negotiate is not available in this development build.",
+                "No SAP authentication was attempted. Use a build with completed HTTP Negotiate support.");
+        } else if (error.transport_failure_phase == TransportFailurePhase::Proxy) {
             // Proxy transport errors contain only locally authored diagnostics,
             // never intermediary response bodies or authentication challenges.
             Add("proxy", "failed", error.message.c_str(),
@@ -161,7 +164,7 @@ int Doctor(const CommandArgs& args) {
         "config", "profile", "capabilities", "json", "host", "port", "user", "password", "password-env",
         "client", "language", "timeout", "https", "insecure", "auth",
         "client-certificate", "client-key", "ca-certificate",
-        "client-certificate-thumbprint", "snc-library", "snc-partner",
+        "client-certificate-thumbprint", "kerberos-principal", "snc-library", "snc-partner",
         "message-server-host", "message-server-service", "message-server-sid", "logon-group",
         "proxy-mode", "proxy-url", "proxy-bypass", "proxy-pac-url", "proxy-user", "proxy-password-env",
         "snc-name", "snc-qop", "sysnr", "color", "no-color", "no-telemetry"};
@@ -198,8 +201,8 @@ int Doctor(const CommandArgs& args) {
     options.connect_timeout = std::min(options.read_timeout, std::chrono::seconds(10));
     report.Add("configuration", "passed", "Connection settings resolved using normal CLI precedence.");
     const auto auth = settings.connection.auth.value_or(AuthenticationMode::Basic);
-    report.Add("authentication_mode", "passed", auth == AuthenticationMode::Basic ? "basic" :
-               auth == AuthenticationMode::X509 ? "x509" : "snc");
+    const auto authentication_name = std::string(AuthenticationModeName(auth));
+    report.Add("authentication_mode", "passed", authentication_name.c_str());
     auto created = CreateAdtSession(settings);
     if (created.IsErr()) {
         report.Failure(created.Error(), true);

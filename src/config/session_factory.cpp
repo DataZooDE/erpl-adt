@@ -353,7 +353,7 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
         if (previous_mode != AuthenticationModeName(mode.Value())) {
             for (const auto* key : {"user", "password", "password_env", "client_certificate",
                     "client_key", "client_certificate_thumbprint", "snc_library",
-                    "snc_partner", "snc_name", "snc_qop", "sysnr"}) saved.erase(key);
+                    "snc_partner", "snc_name", "snc_qop", "sysnr", "kerberos_principal"}) saved.erase(key);
             if (mode.Value() == AuthenticationMode::Snc) {
                 for (const auto* key : {"use_https", "insecure", "ca_certificate"}) saved.erase(key);
             }
@@ -508,6 +508,27 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
             "SNC requires an explicitly trusted library: use --snc-library, ERPL_ADT_SNC_LIBRARY, "
             "SAP_SNC_LIBRARY or snc_library in an explicit --config file; .adt.creds cannot authorize native code"));
     }
+    const auto kerberos_principal = resolve("kerberos-principal", "KERBEROS_PRINCIPAL", "kerberos_principal");
+    if (!kerberos_principal.empty()) {
+        auto principal = KerberosServicePrincipal::Create(kerberos_principal);
+        if (principal.IsErr()) return Result<SessionConfiguration, Error>::Err(Invalid(principal.Error()));
+        connection.kerberos_principal = std::move(principal).Value();
+    }
+    if (mode.Value() == AuthenticationMode::Negotiate && connection.kerberos_principal) {
+        const auto precedence = [](const std::string& source) {
+            if (source.rfind("flag:", 0) == 0) return 3;
+            if (source.rfind("environment:", 0) == 0) return 2;
+            return source == "default" ? 0 : 1;
+        };
+        const auto principal_precedence = precedence(result.sources.at("kerberos_principal"));
+        for (const auto* field : {"host", "port", "use_https"}) {
+            if (precedence(result.sources.at(field)) > principal_precedence) {
+                return Result<SessionConfiguration, Error>::Err(Invalid(
+                    "A Negotiate destination override requires an explicit kerberos-principal at the same or higher precedence; "
+                    "the previous destination's principal cannot be reused."));
+            }
+        }
+    }
     const auto snc_partner = resolve("snc-partner", "SNC_PARTNER", "snc_partner");
     if (!snc_partner.empty()) connection.snc_partner = snc_partner;
     const auto snc_name = resolve("snc-name", "SNC_NAME", "snc_name");
@@ -558,7 +579,7 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
         const auto valid = ValidateAuthentication(connection, result.options.disable_tls_verify);
         if (valid.IsErr()) return Result<SessionConfiguration, Error>::Err(valid.Error());
     }
-    if (connection.proxy) {
+    if (connection.proxy || connection.auth == AuthenticationMode::Negotiate || connection.kerberos_principal) {
         const auto valid = ValidateAuthentication(connection, result.options.disable_tls_verify);
         if (valid.IsErr()) return Result<SessionConfiguration, Error>::Err(valid.Error());
     }
@@ -576,6 +597,11 @@ Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(const SessionConfig
     }
     const auto validated = ValidateAuthentication(connection, configuration.options.disable_tls_verify);
     if (validated.IsErr()) return Result<std::unique_ptr<IAdtSession>, Error>::Err(validated.Error());
+    if (mode == AuthenticationMode::Negotiate) {
+        auto error = Invalid("HTTP Negotiate transport integration is not available in this development build");
+        error.operation = "NegotiateTransportUnavailable";
+        return Result<std::unique_ptr<IAdtSession>, Error>::Err(std::move(error));
+    }
     if (mode == AuthenticationMode::Snc) {
         const auto number = connection.sysnr.value_or("00");
         const auto qop = connection.snc_qop.value_or("9");

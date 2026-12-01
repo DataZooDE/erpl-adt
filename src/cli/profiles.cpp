@@ -46,6 +46,7 @@ int Effective(const CommandArgs& args) {
     const auto put = [&](const char* name, const std::optional<std::string>& value) {
         if (value) values[name] = *value;
     };
+    if (connection.kerberos_principal) values["kerberos_principal"] = connection.kerberos_principal->Value();
     put("password_env", connection.password_env);
     put("client_certificate", connection.client_certificate);
     put("client_key", connection.client_key);

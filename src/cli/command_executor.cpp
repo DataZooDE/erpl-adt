@@ -172,6 +172,7 @@ const std::set<std::string> kNewStyleGroups = {
 constexpr const char* kCredsFile = ".adt.creds";
 
 struct SavedCredentials {
+    std::optional<KerberosServicePrincipal> kerberos_principal;
     std::optional<MessageServerRoute> message_server;
     std::string client_certificate_thumbprint;
     std::string sysnr;
@@ -229,6 +230,7 @@ Result<void, std::string> SaveCredentials(const SavedCredentials& creds) {
     j["user"] = creds.user;
     if (creds.auth == "basic") j["password"] = creds.password;
     j["auth"] = creds.auth;
+    if (creds.kerberos_principal) j["kerberos_principal"] = creds.kerberos_principal->Value();
     if (!creds.client_certificate_thumbprint.empty()) j["client_certificate_thumbprint"] = creds.client_certificate_thumbprint;
     if (!creds.sysnr.empty()) j["sysnr"] = creds.sysnr;
     if (!creds.snc_partner.empty()) j["snc_partner"] = creds.snc_partner;
@@ -263,6 +265,11 @@ std::optional<SavedCredentials> LoadCredentials() {
         auto j = nlohmann::json::parse(ifs);
         SavedCredentials creds;
         creds.auth = j.value("auth", "basic");
+        if (j.contains("kerberos_principal")) {
+            auto principal = KerberosServicePrincipal::Create(j["kerberos_principal"].get<std::string>());
+            if (principal.IsErr()) return std::nullopt;
+            creds.kerberos_principal = std::move(principal).Value();
+        }
         if (j.contains("message_server_host") || j.contains("message_server_service") ||
             j.contains("system_id") || j.contains("logon_group")) {
             auto route = MessageServerRoute::Create(j.value("message_server_host", ""),
@@ -7710,7 +7717,7 @@ void PrintTopLevelHelp(const CommandRouter& router, std::ostream& out, bool colo
         {"--password-env <var>",    "Read password from env var (default: SAP_PASSWORD)"},
         {"--client <num>",          "SAP client (default: 001)"},
         {"--language <iso>",        "SAP logon language (ISO, e.g. EN, DE; default: EN)"},
-        {"--auth <mode>",           "Authentication: basic (default), x509, snc"},
+        {"--auth <mode>",           "Authentication: basic (default), x509, snc, negotiate (in development)"},
         {"--config <file>",         "YAML connection profile"},
         {"--client-certificate <file>", "PEM client certificate chain (X.509)"},
         {"--client-key <file>",     "PEM private key (X.509)"},
@@ -7718,6 +7725,7 @@ void PrintTopLevelHelp(const CommandRouter& router, std::ostream& out, bool colo
         {"--client-certificate-thumbprint <sha1>", "Windows current-user MY certificate (X.509)"},
         {"--sysnr <nn>",            "RFC system number (SNC, default: 00)"},
         {"--snc-library <file>",    "SNC mechanism library (SNC)"},
+        {"--kerberos-principal <spn>", "Exact HTTP/hostname@REALM principal (Negotiate)"},
         {"--snc-partner <name>",    "Expected SAP SNC identity (SNC)"},
         {"--snc-name <name>",       "Own SNC identity (default: mechanism credential)"},
         {"--proxy-mode <mode>",     "HTTP routing: direct, explicit, system or pac"},
@@ -10279,6 +10287,14 @@ int HandleLogin(int argc, const char* const* argv) {
     authentication.sysnr = optional_flag("sysnr");
     authentication.snc_library = optional_flag("snc-library");
     authentication.snc_partner = optional_flag("snc-partner");
+    if (auto value = optional_flag("kerberos-principal")) {
+        auto principal = KerberosServicePrincipal::Create(*value);
+        if (principal.IsErr()) {
+            std::cerr << "Error: " << principal.Error() << '\n';
+            return 99;
+        }
+        authentication.kerberos_principal = std::move(principal).Value();
+    }
     authentication.snc_name = optional_flag("snc-name");
     authentication.snc_qop = optional_flag("snc-qop");
     authentication.host = host;
@@ -10380,6 +10396,7 @@ int HandleLogin(int argc, const char* const* argv) {
     creds.client_certificate_thumbprint = authentication.client_certificate_thumbprint.value_or("");
     creds.sysnr = get("sysnr");
     creds.snc_partner = get("snc-partner");
+    creds.kerberos_principal = authentication.kerberos_principal;
     creds.snc_name = get("snc-name");
     creds.snc_qop = get("snc-qop");
 

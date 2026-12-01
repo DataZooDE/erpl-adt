@@ -7,6 +7,7 @@
 #include <erpl_adt/config/profile_id.hpp>
 #include <erpl_adt/config/profile_credential.hpp>
 #include <erpl_adt/core/text_validation.hpp>
+#include <erpl_adt/core/kerberos_principal.hpp>
 #include <openssl/rand.h>
 #include <array>
 #include <cstdio>
@@ -47,7 +48,7 @@ Result<std::string, std::string> Identifier() {
 bool ValidConnection(const Json& connection) {
     if (!connection.is_object()) return false;
     const std::set<std::string> string_fields = {
-        "host", "auth", "client", "user", "language", "password_env",
+        "host", "auth", "client", "user", "language", "password_env", "kerberos_principal",
         "client_certificate", "client_key", "ca_certificate",
         "client_certificate_thumbprint", "snc_library", "snc_partner",
         "snc_name", "sysnr", "snc_qop", "message_server_host",
@@ -80,6 +81,12 @@ bool ValidConnection(const Json& connection) {
                !connection.contains("port") || !connection.contains("https")) return false;
     const auto auth = ParseAuthenticationMode(connection["auth"].get_ref<const std::string&>());
     if (auth.IsErr()) return false;
+    if (connection.contains("kerberos_principal")) {
+        if (auth.Value() != AuthenticationMode::Negotiate ||
+            KerberosServicePrincipal::Create(connection["kerberos_principal"].get_ref<const std::string&>()).IsErr()) return false;
+    }
+    if (auth.Value() == AuthenticationMode::Negotiate &&
+        (!connection.contains("kerberos_principal") || !connection.value("https", false))) return false;
     if (connection.contains("password_env") && auth.Value() != AuthenticationMode::Basic) return false;
     if (connection.contains("client") && SapClient::Create(connection["client"].get_ref<const std::string&>()).IsErr()) return false;
     if (connection.contains("language") && SapLanguage::Create(connection["language"].get_ref<const std::string&>()).IsErr()) return false;
