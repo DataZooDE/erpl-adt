@@ -121,3 +121,46 @@ been changed. Profile changes/restarts and keytab/user mapping changes await a
 reviewed recovery procedure and explicit approval. Empty secure-store metadata
 may remain after removing all temporary service keys; do not describe that as
 byte-for-byte secure-store restoration.
+
+## TLS channel-binding derivation
+
+`DeriveTlsServerEndPoint` derives the binary certificate digest defined by
+[RFC 5929 section 4.1](https://www.rfc-editor.org/rfc/rfc5929.html#section-4.1).
+It hashes the original leaf certificate DER, selects the signature digest
+(including RSA-PSS parameters), and substitutes SHA-256 for MD5 or SHA-1.
+Undefined signature digests, malformed/truncated certificates, trailing data
+and inputs over 1 MiB fail with a static authentication error. The result does
+not include the `tls-server-end-point:` application-data prefix; the provider
+adapter must add that prefix exactly once when constructing its GSS/SSPI input.
+
+This helper performs no trust or hostname validation. Transport integration
+must supply the peer certificate from a successfully verified HTTPS connection
+and prevent tokens from being sent on a changed or unverified connection. A
+certificate-verifier callback invoked before default TLS checks is not proof
+that those checks succeeded. Deriving or sending a binding does not prove that
+the SAP server enforces it.
+
+Tests create in-memory signed certificates with SHA-256/384/512, MD5, SHA-1,
+RSA-PSS and Ed25519 signatures; no private key is written to disk. The initial
+stub failed the three positive cases. The initial implementation passed all four
+cases (161 assertions); review regressions expand this to eight cases / 248 assertions. This remains an internal helper, not working Negotiate login.
+
+External Claude review identified OpenSSL error-queue leakage on parse failures.
+A regression reproduced it; scoped cleanup now removes this helper's errors
+while preserving a pre-existing caller error. Follow-up coverage adds an
+independently calculated fixed certificate vector, ECDSA, RSA-PSS default and
+unusual parameters, and Ed448. Undefined signature digests (including EdDSA)
+remain explicitly unsupported; diagnostics distinguish them from malformed
+input. No implicit digest fallback is planned without a defined interoperable
+binding specification.
+
+The cross-platform transport contract will use the verified leaf's original
+DER encoding. Windows may obtain native endpoint binding data from its TLS
+stack; this helper is not yet wired to either transport, and native binding
+selection/parity must be covered by Windows acceptance before claiming support.
+
+The external Claude follow-up found no remaining blockers and independently
+checked the fixed certificate's digest. Final local validation passes 1,982
+C++ cases / 15,671 assertions, all six isolated Kerberos infrastructure tests,
+and all 14 live A4H smoke checks. These are regressions for this internal slice;
+real product Negotiate CLI/MCP acceptance remains outstanding.
