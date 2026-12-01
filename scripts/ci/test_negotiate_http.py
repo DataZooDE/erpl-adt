@@ -88,6 +88,9 @@ def https_peer(realm, wrong_binding=False, control=None):
         def do_GET(self):
             evidence['paths'].append(self.path)
             authorization = self.headers.get('Authorization')
+            if control.get('reject_other_clients') and self.headers.get('sap-client') != '001':
+                self.reply(401, headers={'WWW-Authenticate': 'Negotiate'})
+                return
             if self.path == control.get('redirect_path'):
                 evidence['redirects'].append(self.path)
                 self.reply(302, headers={'Location': control['redirect_location']})
@@ -365,6 +368,55 @@ class NegotiateHttpTests(unittest.TestCase):
                     self.assertFalse(token in cli.stdout + cli.stderr + source.stdout + source.stderr + mcp.stdout + mcp.stderr + doctor.stdout + doctor.stderr,
                                      'Authentication token appeared in process output')
 
+
+    def test_reusable_sap_acceptance_runner_against_controlled_peer(self):
+        from negotiate_sap_acceptance import run_acceptance
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            with https_peer(realm, control={'omit_final_proof': True}) as (port, certificate, evidence):
+                _, environment = client_settings(realm, port, certificate)
+                config = realm.directory / 'adt.yaml'
+                config.write_text(config.read_text() + '  negotiate_server_auth: tls\n')
+                report = run_acceptance(BINARY, config, SOURCE_URI, SOURCE, '040', environment)
+                self.assertTrue(report['ok'], report)
+                self.assertEqual(len(report['checks']), 8)
+                self.assertEqual(evidence['issued'], evidence['logged_off'])
+                rejected = run_acceptance(BINARY, config, SOURCE_URI, 'UNEXPECTED SOURCE CONTENT', '040', environment)
+                self.assertFalse(rejected['ok'])
+                self.assertFalse(rejected['checks']['cli_source'])
+                self.assertFalse(rejected['checks']['mcp_source'])
+                self.assertTrue(all(value for name, value in rejected['checks'].items()
+                                    if name not in ('cli_source', 'mcp_source')))
+                self.assertEqual(evidence['issued'], evidence['logged_off'])
+                accepted_client = run_acceptance(BINARY, config, SOURCE_URI, SOURCE, '001', environment)
+                self.assertFalse(accepted_client['checks']['wrong_client'])
+                self.assertEqual(evidence['issued'], evidence['logged_off'])
+
+    def test_acceptance_runner_covers_sap_client_401_rejection(self):
+        from negotiate_sap_acceptance import run_acceptance
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            with https_peer(realm, control={'omit_final_proof': True, 'reject_other_clients': True}) as (port, certificate, evidence):
+                _, environment = client_settings(realm, port, certificate)
+                config = realm.directory / 'adt.yaml'
+                config.write_text(config.read_text() + '  negotiate_server_auth: tls\n')
+                report = run_acceptance(BINARY, config, SOURCE_URI, SOURCE, '040', environment)
+                self.assertTrue(report['ok'], report)
+                self.assertEqual(evidence['issued'], evidence['logged_off'])
+
+    def test_acceptance_runner_refuses_other_authentication_before_network(self):
+        from negotiate_sap_acceptance import run_acceptance
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            with https_peer(realm) as (port, certificate, evidence):
+                _, environment = client_settings(realm, port, certificate)
+                config = realm.directory / 'adt.yaml'
+                mutual_config = config.read_text()
+                basic_config = '\n'.join(line for line in mutual_config.splitlines()
+                    if 'kerberos_principal:' not in line).replace('auth: negotiate', 'auth: basic') + '\n  password: fixture-secret\n'
+                for contents in (mutual_config, basic_config):
+                    config.write_text(contents)
+                    with self.assertRaises(ValueError):
+                        run_acceptance(BINARY, config, SOURCE_URI, SOURCE, '040', environment)
+                    self.assertFalse(evidence['paths'])
+                    self.assertFalse(evidence['basic'])
 
     def test_explicit_tls_policy_reads_with_cli_and_mcp_without_claiming_mutual(self):
         with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):

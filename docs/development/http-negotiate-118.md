@@ -1,10 +1,76 @@
 # HTTP Negotiate implementation and acceptance plan (#118)
 
-Status: implementation in progress. Linux CLI, MCP and doctor now authenticate
-against a controlled verified-HTTPS peer using real Kerberos. Real SAP acceptance
-and macOS/Windows providers remain outstanding.
+Status: implementation in progress. Linux CLI/MCP discovery and source reads,
+doctor reporting, missing-ticket rejection and wrong-user rejection have passed
+against real local A4H using explicit TLS-authenticated Negotiate. Default mutual
+Kerberos rejects this SAP stack's missing final token. Native macOS/Windows
+providers, real SAP credential lifecycle checks and final release gates remain
+outstanding; controlled-peer tests are not a substitute.
 The baseline CLI rejects a password-free Negotiate profile. This is the first
 product RED; passing the realm tests below is not product or SAP acceptance.
+
+## Repeatable read-only SAP acceptance
+
+Configure a test SAP HTTPS endpoint for SPNEGO before running acceptance. The
+runner does not modify SAP, import a service keytab, acquire a ticket or weaken
+TLS verification. Use an existing Linux MIT ticket cache and a connection file
+with `auth: negotiate`, `negotiate_server_auth: tls`, an exact `kerberos_principal`,
+a trusted `ca_certificate`, and the expected `user` and `client`. See
+[the SSO configuration guide](../sso.md#explicit-tls-server-authentication-development).
+Keep configuration and credential caches private.
+
+From the repository root:
+
+```bash
+uv run --no-project python scripts/ci/negotiate_sap_acceptance.py \
+  --binary ./build/erpl-adt --config /private/sap-negotiate.yaml \
+  --source-uri /sap/bc/adt/oo/classes/cl_abap_typedescr/source/main \
+  --expected-source CL_ABAP_TYPEDESCR --wrong-client 040
+```
+
+Choose a real readable source and known nonsecret text from it. Choose a negative
+client where this ticket must not log in: `040` is only an example, not a universal
+negative client. The negative user name is `ERPL118_DOES_NOT_EXIST`; this must
+not be the configured expected user. Before any network request, the script checks `profile effective --json` for
+verified HTTPS with the explicit TLS Negotiate policy. It sends read-only ADT requests and
+logoff, including deliberately unsuccessful authentication attempts. It takes the
+shared live-suite lock and never deletes the lock file. Its JSON report contains
+only check names and booleans. Exit 1 means a check did not pass; exit 2 means
+the runner could not complete (for example a busy lock or invalid configuration).
+Extra stderr diagnostics make negative checks unverified rather than being
+discarded; investigate possible cleanup warnings before retrying.
+
+The eight checks cover doctor policy/identity reporting, CLI discovery and source,
+initialized MCP discovery and source, an absent ticket cache, a wrong expected user,
+and a wrong client. Wrong-client success means either an authenticated identity
+mismatch or SAP's explicit authentication rejection (HTTP 401), not just any
+nonzero exit. HTTP 401 proves SAP rejected that client; the controlled peer tests
+the separate post-login client-mismatch guard. On real SAP, wrong-user rejection
+exercises the post-login identity guard. Source content must match the supplied text; an empty discovery or
+MCP error cannot pass. Configured proxy routing is supported. Connection environment
+overrides are removed so the selected test configuration determines the destination.
+The current runner is for Linux MIT caches; it does not establish native Windows or
+macOS acceptance, ticket expiry/renewal, or server enforcement of channel binding.
+
+The controlled HTTPS/Kerberos suite exercises the same runner, including deliberate
+source-content mismatch. A local fixture passing this check is regression evidence
+only; run the command against the real configured SAP endpoint for acceptance.
+
+### Local A4H evidence (2026-12-01)
+
+The repository runner passed all eight checks against A4H with verified HTTPS and
+an isolated real Kerberos realm. The client-040 rejection was `authentication`,
+HTTP 401; it was not a post-login client mismatch. The same run reconfirmed that
+default mutual mode rejects this SAP stack's missing final token. The bounded
+CONNECT tunnel carried no origin/proxy Authorization headers. Temporary SAP
+profile, mapping, keytab and helper changes were restored, and all 14 post-cleanup
+live smoke checks passed.
+
+External review found no blockers. Follow-up controlled tests cover the HTTP 401
+branch, accepted-client negative control, source-content negative control, session
+cleanup, and preflight refusal of Basic/default-mutual configuration before network
+access. These later harness checks do not replace outstanding real ticket expiry,
+renewal and native-platform acceptance.
 
 ## Isolated Kerberos infrastructure
 
