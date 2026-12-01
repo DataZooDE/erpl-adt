@@ -12,3 +12,13 @@ TEST_CASE("macOS provides native Negotiate support without acquiring credentials
     REQUIRE(supported.IsOk());
 }
 #endif
+
+#if defined(_WIN32)
+TEST_CASE("Windows provides native Negotiate support without acquiring credentials",
+          "[negotiate][native-provider][windows]") {
+    const auto supported = erpl_adt::detail::CheckGssNegotiateSupport();
+    const auto diagnostic = supported.IsErr() ? supported.Error().message : std::string{};
+    INFO(diagnostic);
+    REQUIRE(supported.IsOk());
+}
+#endif

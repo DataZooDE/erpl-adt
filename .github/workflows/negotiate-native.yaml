@@ -109,3 +109,21 @@ jobs:
           # SAP interoperability, and keep the preceding failure visible.
           uv run --no-cache --no-project --no-binary-package gssapi --with gssapi==1.12.0 \
             python scripts/ci/test_negotiate_apple.py --peer "$RUNNER_TEMP/negotiate-peer"
+
+  windows:
+    name: Native SSPI (x86_64)
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build provider preflight with the Windows SDK
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "ERPL_VS_INSTALL=%%i"
+          call "%ERPL_VS_INSTALL%\VC\Auxiliary\Build\vcvarsall.bat" x64
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /W4 /WX /Iinclude src\adt\gss_negotiate_context.cpp test\helpers\negotiate_preflight_peer.cpp /Fe:"%RUNNER_TEMP%\negotiate-preflight.exe"
+          if errorlevel 1 exit /b 1
+      - name: Require native Kerberos provider availability
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP\negotiate-preflight.exe"'
