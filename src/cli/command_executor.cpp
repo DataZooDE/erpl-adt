@@ -10184,9 +10184,15 @@ int HandleLogin(int argc, const char* const* argv) {
         }
     }
 
-    if (flags.count("negotiate-server-auth") || std::getenv("ERPL_ADT_NEGOTIATE_SERVER_AUTH") ||
-        std::getenv("SAP_NEGOTIATE_SERVER_AUTH")) {
-        std::cerr << "Error: Legacy login cannot persist a Negotiate server-authentication policy; use connection YAML and profile import.\n";
+    const bool negotiate_login = flags.count("auth") && flags.at("auth") == "negotiate";
+    const auto has_environment_value = [](const char* name) {
+        const auto* value = std::getenv(name);
+        return value && *value;
+    };
+    if (flags.count("negotiate-server-auth") ||
+        (negotiate_login && (has_environment_value("ERPL_ADT_NEGOTIATE_SERVER_AUTH") ||
+                             has_environment_value("SAP_NEGOTIATE_SERVER_AUTH")))) {
+        std::cerr << "Error: Legacy login cannot persist a Negotiate server-authentication policy; remove --negotiate-server-auth and nonempty SAP_NEGOTIATE_SERVER_AUTH/ERPL_ADT_NEGOTIATE_SERVER_AUTH, then use connection YAML and profile import.\n";
         return 1;
     }
 

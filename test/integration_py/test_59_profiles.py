@@ -1010,3 +1010,46 @@ def test_negotiate_profile_import_rejects_incomplete_or_conflicting_authenticati
     source.write_text('connection:\n  host: sap.example.test\n' + fields)
     rejected = invoke('profile', 'import', source, '--name', 'INVALID')
     assert rejected.returncode != 0
+
+
+@pytest.mark.parametrize('variable', ['ERPL_ADT_NEGOTIATE_SERVER_AUTH', 'SAP_NEGOTIATE_SERVER_AUTH'])
+def test_legacy_basic_login_ignores_unrelated_negotiate_policy(profiles_context, variable):
+    invoke, _, directory = profiles_context
+    result = invoke('login', '--auth', 'basic', '--host', 'sap.example.test',
+                    '--user', 'DEVELOPER', '--password-env', 'PROFILE_TEST_PASSWORD',
+                    extra_env={variable: 'tls'})
+    assert result.returncode == 0, 'Unrelated Negotiate environment blocked Basic login'
+    saved = json.loads((directory / '.adt.creds').read_text())
+    assert saved['auth'] == 'basic'
+    assert saved['host'] == 'sap.example.test'
+    assert 'negotiate_server_auth' not in saved
+
+
+@pytest.mark.parametrize('variable', ['ERPL_ADT_NEGOTIATE_SERVER_AUTH', 'SAP_NEGOTIATE_SERVER_AUTH'])
+def test_legacy_negotiate_login_refuses_environment_policy(profiles_context, variable):
+    invoke, _, directory = profiles_context
+    result = invoke('login', '--auth', 'negotiate', '--host', 'sap.example.test',
+                    extra_env={variable: 'tls'})
+    assert result.returncode != 0
+    assert 'cannot persist a Negotiate server-authentication policy' in result.stderr
+    assert not (directory / '.adt.creds').exists()
+
+
+@pytest.mark.parametrize('auth', ['basic', 'negotiate'])
+def test_legacy_login_refuses_explicit_unpersistable_policy(profiles_context, auth):
+    invoke, _, directory = profiles_context
+    result = invoke('login', '--auth', auth, '--host', 'sap.example.test',
+                    '--negotiate-server-auth', 'tls')
+    assert result.returncode != 0
+    assert 'cannot persist a Negotiate server-authentication policy' in result.stderr
+    assert not (directory / '.adt.creds').exists()
+
+
+@pytest.mark.parametrize('variable', ['ERPL_ADT_NEGOTIATE_SERVER_AUTH', 'SAP_NEGOTIATE_SERVER_AUTH'])
+def test_legacy_negotiate_login_ignores_empty_policy_environment(profiles_context, variable):
+    invoke, _, directory = profiles_context
+    result = invoke('login', '--auth', 'negotiate', '--host', 'sap.example.test', '--https',
+                    '--kerberos-principal', 'HTTP/sap.example.test@EXAMPLE.TEST',
+                    extra_env={variable: ''})
+    assert result.returncode == 0, 'Empty policy environment must match normal resolver behavior'
+    assert json.loads((directory / '.adt.creds').read_text())['auth'] == 'negotiate'

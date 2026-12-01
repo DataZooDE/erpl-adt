@@ -72,6 +72,23 @@ cleanup, and preflight refusal of Basic/default-mutual configuration before netw
 access. These later harness checks do not replace outstanding real ticket expiry,
 renewal and native-platform acceptance.
 
+### Real ticket lifecycle follow-up
+
+With a 20-second ticket in the isolated realm, the original MCP process continued
+reading through its valid SAP session after the ticket expired. A new CLI login
+was rejected with exit 1, authentication category, HTTP 401 and an explicit expiry
+diagnostic. Reacquiring the ticket allowed a new CLI source read; the original
+MCP process also continued reading and exited cleanly. The initial local assertion
+incorrectly required a null HTTP status; the captured metadata establishes the
+expiry rejection, and the assertion now permits the observed 401 challenge status.
+
+This does **not** establish reauthentication in the same MCP process after its SAP
+session itself expires. That behavior has controlled-peer coverage but still needs
+real-SAP evidence. A4H reports `http/security_session_timeout=1800`; no timeout
+setting was changed. Temporary SAP setup was restored, and all 14 post-cleanup
+smoke checks passed. Native credential providers and final regression gates remain
+outstanding.
+
 ## Isolated Kerberos infrastructure
 
 On Linux with MIT `krb5kdc`, `kdb5_util`, `kadmin.local`, `kinit` and development
