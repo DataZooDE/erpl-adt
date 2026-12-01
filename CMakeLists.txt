@@ -196,7 +196,7 @@ if(LIB_SOURCES)
     elseif(MSVC)
         set_property(TARGET erpl_adt_lib PROPERTY
             MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-        target_link_libraries(erpl_adt_lib PUBLIC iphlpapi winhttp crypt32 advapi32)
+        target_link_libraries(erpl_adt_lib PUBLIC iphlpapi winhttp crypt32 advapi32 ws2_32)
     endif()
 else()
     # No source files yet — INTERFACE library so dependents still get includes/deps

@@ -1,3 +1,4 @@
+#include <erpl_adt/config/proxy_config.hpp>
 #include <erpl_adt/config/legacy_profile.hpp>
 #include <erpl_adt/cli/profiles.hpp>
 #include <erpl_adt/cli/command_router.hpp>
@@ -69,6 +70,7 @@ int Effective(const CommandArgs& args) {
         if (!connection.message_server) values["sysnr"] = connection.sysnr.value_or("00");
         values["snc_qop"] = connection.snc_qop.value_or("9");
     }
+    values.update(ExportProxyConfiguration(connection.proxy.value_or(HttpProxyOptions{})));
     const auto& password_source = settings.sources.at("password");
     values["password"] = (!settings.credential_reuse_allowed || password_source == "unset" || password_source == "not_applicable")
         ? Json(nullptr) : Json("[redacted]");

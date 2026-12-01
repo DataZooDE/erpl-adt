@@ -1,10 +1,16 @@
+#include <erpl_adt/config/proxy_config.hpp>
 #include <erpl_adt/config/profile_connection.hpp>
+#include <erpl_adt/config/config_loader.hpp>
 #include <erpl_adt/core/text_validation.hpp>
 #include <filesystem>
 
 namespace erpl_adt {
 Result<nlohmann::ordered_json, std::string> ExportProfileConnection(const ConnectionConfig& connection) {
     using Export = Result<nlohmann::ordered_json, std::string>;
+    if (connection.proxy) {
+        const auto valid = ValidateAuthentication(connection);
+        if (valid.IsErr()) return Export::Err(valid.Error().message);
+    }
     if (!connection.password.empty())
         return Export::Err("A plaintext password requires explicit credential migration before profile storage.");
     if (connection.host.empty() && !connection.message_server) return Export::Err("A profile requires an explicit SAP host or message-server route.");
@@ -47,6 +53,7 @@ Result<nlohmann::ordered_json, std::string> ExportProfileConnection(const Connec
     put("snc_name", connection.snc_name);
     put("sysnr", connection.sysnr);
     put("snc_qop", connection.snc_qop);
+    if (connection.proxy) result.update(ExportProxyConfiguration(*connection.proxy));
     return Export::Ok(std::move(result));
 }
 }

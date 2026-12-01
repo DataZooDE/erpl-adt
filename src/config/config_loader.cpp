@@ -1,3 +1,4 @@
+#include <erpl_adt/config/proxy_config.hpp>
 #include <erpl_adt/config/config_loader.hpp>
 
 #include <erpl_adt/core/version.hpp>
@@ -205,6 +206,12 @@ Result<AppConfig, Error> LoadFromYaml(std::string_view file_path) {
                 if (route.IsErr()) return Result<AppConfig, Error>::Err(MakeConfigError(route.Error()));
                 config.connection.message_server = std::move(route).Value();
             }
+            nlohmann::ordered_json proxy_fields = nlohmann::ordered_json::object();
+            for (const auto* field : {"proxy_mode", "proxy_url", "proxy_bypass", "proxy_pac_url", "proxy_user", "proxy_password_env"})
+                if (conn[field]) proxy_fields[field] = conn[field].as<std::string>();
+            auto proxy = ParseProxyConfiguration(proxy_fields);
+            if (proxy.IsErr()) return Result<AppConfig, Error>::Err(MakeConfigError(proxy.Error()));
+            config.connection.proxy = std::move(proxy).Value();
             if (conn["auth"]) {
                 auto mode = ParseAuthenticationMode(conn["auth"].as<std::string>());
                 if (mode.IsErr()) return Result<AppConfig, Error>::Err(mode.Error());
@@ -289,6 +296,9 @@ Result<AppConfig, Error> LoadFromCli(int argc, const char* const* argv) {
     program.add_argument("--message-server-service").help("SAP message-server TCP port");
     program.add_argument("--message-server-sid").help("Expected three-character SAP system ID");
     program.add_argument("--logon-group").help("SAP logon group");
+    for (const auto* flag : {"--proxy-mode", "--proxy-url", "--proxy-bypass", "--proxy-pac-url", "--proxy-user"})
+        program.add_argument(flag).help("HTTP proxy configuration");
+    program.add_argument("--proxy-password-env").help("Proxy password variable: PROXY_PASSWORD or *_PROXY_PASSWORD");
     program.add_argument("--snc-qop").help("SSO connection setting: snc_qop");
     program.add_argument("--auth").help("Authentication: basic, x509 or snc");
     program.add_argument("--client-certificate").help("PEM client certificate chain for X.509 authentication");
@@ -402,6 +412,18 @@ Result<AppConfig, Error> LoadFromCli(int argc, const char* const* argv) {
         config.connection.message_server = std::move(route).Value();
     }
 
+    nlohmann::ordered_json proxy_fields = nlohmann::ordered_json::object();
+    for (const auto* field : {"mode", "url", "bypass", "pac-url", "user", "password-env"}) {
+        const auto flag = std::string("--proxy-") + field;
+        if (auto value = program.present(flag)) {
+            auto name = std::string("proxy-") + field;
+            std::replace(name.begin(), name.end(), '-', '_');
+            proxy_fields[name] = *value;
+        }
+    }
+    auto proxy = ParseProxyConfiguration(proxy_fields);
+    if (proxy.IsErr()) return Result<AppConfig, Error>::Err(MakeConfigError(proxy.Error()));
+    config.connection.proxy = std::move(proxy).Value();
     if (auto val = program.present("--snc-qop")) config.connection.snc_qop = *val;
 
     // Single-repo mode
@@ -522,6 +544,7 @@ AppConfig MergeConfigs(const AppConfig& yaml_base, const AppConfig& cli_override
     }
     if (cli_overrides.connection.sysnr) merged.connection.sysnr = cli_overrides.connection.sysnr;
 
+    if (cli_overrides.connection.proxy) merged.connection.proxy = cli_overrides.connection.proxy;
     if (cli_overrides.connection.snc_qop) merged.connection.snc_qop = cli_overrides.connection.snc_qop;
 
     // CLI repos override YAML repos if present
@@ -594,6 +617,26 @@ Result<bool, Error> ParseConnectionBoolean(std::string_view name, std::string_vi
 
 Result<void, Error> ValidateAuthentication(const ConnectionConfig& c, bool disable_tls_verify) {
     const auto auth = c.auth.value_or(AuthenticationMode::Basic);
+    if (c.proxy) {
+        const auto valid = ValidateHttpProxyOptions(*c.proxy);
+        if (valid.IsErr()) return Result<void, Error>::Err(MakeConfigError(valid.Error()));
+        if (c.proxy->mode != HttpProxyMode::Direct) {
+            if (disable_tls_verify && !ProxyBypasses(*c.proxy, c.host))
+                return Result<void, Error>::Err(MakeConfigError("Active HTTP proxy routing requires TLS verification; configure the SAP CA certificate or Windows trust store instead of --insecure."));
+            if (auth == AuthenticationMode::Snc)
+                return Result<void, Error>::Err(MakeConfigError("HTTP proxy settings cannot be used with RFC/SNC."));
+            if (!c.use_https && !ProxyBypasses(*c.proxy, c.host))
+                return Result<void, Error>::Err(MakeConfigError("HTTP proxy routing requires HTTPS; use a bypass entry for direct HTTP destinations."));
+            if (c.proxy->mode == HttpProxyMode::System || c.proxy->mode == HttpProxyMode::Pac) {
+#ifndef _WIN32
+                return Result<void, Error>::Err(MakeConfigError("System/PAC proxy selection requires Windows native certificate transport; use an explicit proxy URL on this platform."));
+#else
+                if (auth != AuthenticationMode::X509 || !c.client_certificate_thumbprint)
+                    return Result<void, Error>::Err(MakeConfigError("System/PAC proxy selection requires Windows native certificate transport."));
+#endif
+            }
+        }
+    }
     if (auth != AuthenticationMode::Snc && (c.snc_library || c.snc_partner ||
         c.snc_name || c.snc_qop || c.sysnr || c.message_server)) {
         return Result<void, Error>::Err(MakeConfigError("SNC settings require --auth snc"));

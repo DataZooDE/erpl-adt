@@ -59,7 +59,12 @@ public:
         return ok_ ? 0 : 1;
     }
     void Failure(const Error& error, bool creating) {
-        if (error.transport_failure_phase == TransportFailurePhase::Setup) {
+        if (error.transport_failure_phase == TransportFailurePhase::Proxy) {
+            // Proxy transport errors contain only locally authored diagnostics,
+            // never intermediary response bodies or authentication challenges.
+            Add("proxy", "failed", error.message.c_str(),
+                error.hint ? error.hint->c_str() : "Check proxy routing and proxy credentials; the SAP connection has not been established.");
+        } else if (error.transport_failure_phase == TransportFailurePhase::Setup) {
             Add("configuration", "failed", "The local certificate or trust configuration could not be loaded.",
                 "Check certificate and key files, their validity and permissions, or the selected Windows certificate store entry.");
         } else if (error.transport_failure_phase == TransportFailurePhase::Tls) {
@@ -158,6 +163,7 @@ int Doctor(const CommandArgs& args) {
         "client-certificate", "client-key", "ca-certificate",
         "client-certificate-thumbprint", "snc-library", "snc-partner",
         "message-server-host", "message-server-service", "message-server-sid", "logon-group",
+        "proxy-mode", "proxy-url", "proxy-bypass", "proxy-pac-url", "proxy-user", "proxy-password-env",
         "snc-name", "snc-qop", "sysnr", "color", "no-color", "no-telemetry"};
     if (!args.positional.empty() || std::any_of(args.flags.begin(), args.flags.end(),
             [&](const auto& flag) { return allowed.count(flag.first) == 0; })) {
@@ -274,6 +280,12 @@ void RegisterDoctorCommand(CommandRouter& router) {
         {"message-server-service", "<port>", "Message-server TCP port"},
         {"message-server-sid", "<SID>", "Expected SAP system ID"},
         {"logon-group", "<name>", "Logon group, up to 10 ASCII characters"},
+        {"proxy-mode", "<mode>", "HTTP routing: direct, explicit, system or pac"},
+        {"proxy-url", "<url>", "Explicit HTTP proxy URL (HTTPS CONNECT only)"},
+        {"proxy-bypass", "<hosts>", "Comma-separated exact hosts or .domain suffixes"},
+        {"proxy-pac-url", "<url>", "PAC URL for Windows native certificate transport"},
+        {"proxy-user", "<name>", "Proxy username"},
+        {"proxy-password-env", "<variable>", "Proxy password variable: PROXY_PASSWORD or *_PROXY_PASSWORD"},
         {"client", "<number>", "SAP client"},
         {"auth", "<basic|x509|snc>", "Authentication mode; see docs/sso.md"},
         {"user", "<name>", "Basic user or expected SSO identity"},

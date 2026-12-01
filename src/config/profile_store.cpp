@@ -1,3 +1,4 @@
+#include <erpl_adt/config/proxy_config.hpp>
 #include <erpl_adt/config/legacy_profile.hpp>
 #include <erpl_adt/config/message_server_route.hpp>
 #include <erpl_adt/config/profile_store.hpp>
@@ -50,7 +51,7 @@ bool ValidConnection(const Json& connection) {
         "client_certificate", "client_key", "ca_certificate",
         "client_certificate_thumbprint", "snc_library", "snc_partner",
         "snc_name", "sysnr", "snc_qop", "message_server_host",
-        "message_server_service", "system_id", "logon_group"};
+        "message_server_service", "system_id", "logon_group", "proxy_mode", "proxy_url", "proxy_bypass", "proxy_pac_url", "proxy_user", "proxy_password_env"};
     for (auto field = connection.begin(); field != connection.end(); ++field) {
         if (field.key() == "port") {
             if (!field.value().is_number_integer() || field.value() < 1 || field.value() > 65535) return false;
@@ -62,6 +63,7 @@ bool ValidConnection(const Json& connection) {
             return false;
         }
     }
+    if (ParseProxyConfiguration(connection).IsErr()) return false;
     if (!connection.contains("auth")) return false;
     for (const auto* path : {"client_certificate", "client_key", "ca_certificate", "snc_library"})
         if (connection.contains(path) && !fs::u8path(connection[path].get_ref<const std::string&>()).is_absolute()) return false;
