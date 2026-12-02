@@ -181,6 +181,17 @@ TEST_CASE("Engine output: CRLF line endings and noise lines are tolerated", "[cl
     CHECK(parsed.Value()[0].exists == std::optional<bool>(false));
 }
 
+// #133: only 0 and 1 say whether the object exists. Anything else is "unknown",
+// not "does not exist".
+TEST_CASE("ParseEngineOutput: an EXISTS record other than 0 or 1 is no evidence",
+          "[adt][classic_engine]") {
+    for (const char* value : {"unknown", "", "01", "X"}) {
+        auto parsed = ParseEngineOutput(std::string("@1 EXISTS ") + value + "\n@1 RC 0\n@END\n", 1);
+        REQUIRE(parsed.IsOk());
+        CHECK_FALSE(parsed.Value()[0].exists.has_value());
+    }
+}
+
 TEST_CASE("Engine output: SummarizeFailure prefers SAP messages over return codes",
           "[classic_engine]") {
     EngineOpResult r;

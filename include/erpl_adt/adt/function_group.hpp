@@ -49,6 +49,15 @@ namespace erpl_adt {
     const std::string& processing_type, const LockHandle& lock_handle,
     const std::optional<std::string>& transport, const std::string& update_task_kind = "");
 
+// The short text of an existing function module, the same way: GET the
+// metadata, PUT it back with the new adtcore:description under the lock
+// (measured on A4H: TFTIT has it at once, without an activation). SAP refuses
+// an empty text.
+[[nodiscard]] Result<void, Error> SetFunctionModuleShortText(
+    IAdtSession& session, const std::string& group, const std::string& name,
+    const std::string& short_text, const LockHandle& lock_handle,
+    const std::optional<std::string>& transport);
+
 // The main program of a function group: SAPL<group>, or /NS/SAPL<group> for
 // a namespaced group (upper case). The one place that spells this (crew F8).
 [[nodiscard]] std::string FunctionGroupMainProgramName(const std::string& group);

@@ -232,7 +232,9 @@ Result<std::vector<EngineOpResult>, Error> ParseEngineOutput(const std::string& 
                 r.rc = 99;
             }
         } else if (kind == "EXISTS") {
-            r.exists = rest == "1";
+            if (rest == "0" || rest == "1") {
+                r.exists = rest == "1";  // anything else is no evidence (#133)
+            }
         } else if (kind == "META") {
             auto meta = SplitWords(rest, 2);
             r.changed_by = meta[0];

@@ -469,6 +469,148 @@ TEST_CASE("SetFunctionModuleProcessingType: unknown metadata shape is an error, 
     CHECK(session.PutCallCount() == 0);
 }
 
+// #133: a row the reader did not know was skipped. A skipped module was then
+// "no longer in the files" and deleted in SAP; a skipped parameter vanished
+// from the signature.
+TEST_CASE("FUGR: unknown rows in the function group XML are refused, not skipped",
+          "[workflow][abapgit_fugr]") {
+    const std::string fm = "<FUNCNAME>Z_A</FUNCNAME>";
+    const std::vector<std::pair<std::string, std::string>> broken = {
+        {"<FUNCTIONS><ITEM>" + fm + "</ITEM></FUNCTIONS>", "ITEM"},
+        {"<FUNCTIONS><item>" + fm + "</item><row>" + fm + "</row></FUNCTIONS>", "row"},
+        {"<FUNCTIONS><item>" + fm + "<IMPORT><item><PARAMETER>P</PARAMETER></item></IMPORT></item></FUNCTIONS>", "IMPORT"},
+        {"<FUNCTIONS><item>" + fm + "<EXPORT><RSIMP/></EXPORT></item></FUNCTIONS>", "EXPORT"},
+        {"<FUNCTIONS><item>" + fm + "<CHANGING><item/></CHANGING></item></FUNCTIONS>", "CHANGING"},
+        {"<FUNCTIONS><item>" + fm + "<TABLES><item/></TABLES></item></FUNCTIONS>", "TABLES"},
+        {"<FUNCTIONS><item>" + fm + "<EXCEPTION><item/></EXCEPTION></item></FUNCTIONS>", "EXCEPTION"},
+    };
+    for (const auto& [values, names] : broken) {
+        INFO(values);
+        auto def = ParseFugrValues(values);
+        REQUIRE(def.IsErr());
+        CHECK(def.Error().message.find(names) != std::string::npos);
+    }
+    CHECK(ParseFugrValues("<FUNCTIONS/>").IsOk());
+    CHECK(ParseFugrValues("<FUNCTIONS><item>" + fm + "<IMPORT/><EXCEPTION/></item></FUNCTIONS>").IsOk());
+}
+
+TEST_CASE("FUGR handler: a file with an unknown module row plans no deletion",
+          "[workflow][abapgit_fugr]") {
+    auto handlers = DefaultTypeHandlers();
+    const auto& handler = *handlers.at("FUGR");
+    const AbapGitObjectKey key{"FUGR", "ZERPL_FX_FG"};
+    auto files = [](const std::string& row) {
+        AbapGitXml xml;
+        xml.serializer = "LCL_OBJECT_FUGR";
+        xml.serializer_version = "v1.0.0";
+        xml.values_xml = "<AREAT>demo</AREAT><FUNCTIONS><" + row +
+                         "><FUNCNAME>Z_ERPL_A</FUNCNAME></" + row + "></FUNCTIONS>";
+        return ObjectFileSet{{"zerpl_fx_fg.fugr.xml", RenderAbapGitXml(xml)},
+                             {"zerpl_fx_fg.fugr.z_erpl_a.abap", "FUNCTION z_erpl_a.\nENDFUNCTION.\n"}};
+    };
+    ObjectState current;
+    current.exists = true;
+    current.files = files("item");
+    MockAdtSession session;
+    FakeEngine engine;
+    TypeContext ctx{session, engine, "$TMP", "", "E"};
+    auto plan = handler.Plan(key, files("ROW"), current, ctx);
+    REQUIRE(plan.IsErr());
+    CHECK(plan.Error().message.find("ROW") != std::string::npos);
+    CHECK(session.DeleteCallCount() == 0);
+    CHECK(session.PutCallCount() == 0);
+}
+
+// #133: the short text was used only on create; a changed one was reported as
+// updated and never written. ADT takes it in the module's metadata (A4H).
+namespace {
+ObjectFileSet ModuleWithText(const std::string& short_text) {
+    AbapGitXml xml;
+    xml.serializer = "LCL_OBJECT_FUGR";
+    xml.serializer_version = "v1.0.0";
+    xml.values_xml = "<AREAT>demo</AREAT><FUNCTIONS><item><FUNCNAME>Z_ERPL_A</FUNCNAME>" +
+                     (short_text.empty() ? "" : "<SHORT_TEXT>" + short_text + "</SHORT_TEXT>") +
+                     "</item></FUNCTIONS>";
+    return ObjectFileSet{{"zerpl_fx_fg.fugr.xml", RenderAbapGitXml(xml)},
+                         {"zerpl_fx_fg.fugr.z_erpl_a.abap", "FUNCTION z_erpl_a.\nENDFUNCTION.\n"}};
+}
+const char* kLock =
+    "<asx:abap xmlns:asx=\"http://www.sap.com/abapxml\"><asx:values><DATA>"
+    "<LOCK_HANDLE>LH1</LOCK_HANDLE></DATA></asx:values></asx:abap>";
+}  // namespace
+
+TEST_CASE("FUGR handler: a changed short text of an existing module is written",
+          "[workflow][abapgit_fugr]") {
+    auto handlers = DefaultTypeHandlers();
+    const auto& handler = *handlers.at("FUGR");
+    const AbapGitObjectKey key{"FUGR", "ZERPL_FX_FG"};
+    ObjectState current;
+    current.exists = true;
+    current.files = ModuleWithText("Old text");
+    MockAdtSession session;
+    FakeEngine engine;
+    TypeContext ctx{session, engine, "$TMP", "", "E"};
+    auto plan = handler.Plan(key, ModuleWithText("New &amp; better"), current, ctx);
+    REQUIRE(plan.IsOk());
+    REQUIRE(plan.Value().adt);
+
+    for (int i = 0; i < 2; ++i) {  // lock / unlock: metadata, source
+        session.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, kLock}));
+        session.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, ""}));
+        session.EnqueuePut(Result<HttpResponse, Error>::Ok({200, {}, ""}));
+    }
+    session.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, "<fmodule:abapFunctionModule fmodule:processingType=\"normal\" "
+                  "adtcore:name=\"Z_ERPL_A\" adtcore:description=\"Old text\" "
+                  "adtcore:descriptionTextLimit=\"74\"/>"}));
+    session.EnqueueCsrfToken(Result<std::string, Error>::Ok(std::string("t")));
+    session.EnqueuePost(Result<HttpResponse, Error>::Ok(
+        {200, {}, "<chkl:messages xmlns:chkl=\"http://www.sap.com/abapxml/checklist\">"
+                  "<chkl:properties checkExecuted=\"true\" activationExecuted=\"true\"/></chkl:messages>"}));
+    auto written = plan.Value().adt(ctx);
+    INFO((written.IsErr() ? written.Error().message : std::string()));
+    CHECK(written.IsOk());
+    REQUIRE(session.PutCallCount() == 2);
+    const auto& put = session.PutCalls()[0];
+    CHECK(put.path == "/sap/bc/adt/functions/groups/zerpl_fx_fg/fmodules/z_erpl_a?lockHandle=LH1");
+    CHECK(put.body.find("adtcore:description=\"New &amp; better\"") != std::string::npos);
+    CHECK(put.body.find("Old text") == std::string::npos);
+    CHECK(put.body.find("fmodule:processingType=\"normal\"") != std::string::npos);
+}
+
+TEST_CASE("FUGR handler: removing a module's short text is refused before anything is written",
+          "[workflow][abapgit_fugr]") {
+    // ADT answers HTTP 400 "Description of ... is empty." (A4H).
+    auto handlers = DefaultTypeHandlers();
+    const auto& handler = *handlers.at("FUGR");
+    ObjectState current;
+    current.exists = true;
+    current.files = ModuleWithText("Old text");
+    MockAdtSession session;
+    FakeEngine engine;
+    TypeContext ctx{session, engine, "$TMP", "", "E"};
+    auto plan = handler.Plan({"FUGR", "ZERPL_FX_FG"}, ModuleWithText(""), current, ctx);
+    REQUIRE(plan.IsErr());
+    CHECK(plan.Error().message.find("Z_ERPL_A") != std::string::npos);
+    CHECK(plan.Error().message.find("short text") != std::string::npos);
+    CHECK(session.PutCallCount() == 0);
+}
+
+TEST_CASE("SetFunctionModuleShortText: unknown metadata shape is an error, not a guess",
+          "[workflow][abapgit_fugr]") {
+    for (const char* meta : {"<fmodule:abapFunctionModule/>", "not xml",
+                             "<fmodule:abapFunctionModule adtcore:name=\"Z\"><adtcore:containerRef "
+                             "adtcore:description=\"the group\"/></fmodule:abapFunctionModule>"}) {
+        CAPTURE(meta);
+        MockAdtSession session;
+        session.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, meta}));
+        auto r = SetFunctionModuleShortText(session, "ZERPL_FG", "Z", "text",
+                                            LockHandle::Create("LH1").Value(), std::nullopt);
+        REQUIRE(r.IsErr());
+        CHECK(session.PutCallCount() == 0);
+    }
+}
+
 TEST_CASE("DTEL handler: reads and writes through the DDIF function modules",
           "[workflow][abapgit_fugr]") {
     auto handlers = DefaultTypeHandlers();

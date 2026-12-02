@@ -74,6 +74,56 @@ Result<void, Error> PostCreate(IAdtSession& session, const std::string& operatio
     return Result<void, Error>::Ok();
 }
 
+// The type function modules are known by; another release may serve another version.
+constexpr const char* kModuleMetaFamily = "application/vnd.sap.adt.functions.fmodules";
+
+struct ModuleMetadata {
+    std::string xml;
+    std::string media_type;  // written back in the version it was read in
+};
+
+Result<ModuleMetadata, Error> ReadModuleMetadata(IAdtSession& session, const std::string& operation,
+                                                 const std::string& uri) {
+    using R = Result<ModuleMetadata, Error>;
+    const auto preferred = std::string(kModuleMetaFamily) + ".v3+xml";
+    auto read = session.Get(uri, {{"Accept", preferred + ", application/*;q=0.5"}});
+    if (read.IsErr()) {
+        return R::Err(std::move(read).Error());
+    }
+    const auto& http = read.Value();
+    if (http.status_code != 200) {
+        return R::Err(Error::FromHttpStatus(operation, uri, http.status_code, http.body));
+    }
+    ModuleMetadata meta;
+    meta.xml = http.body;
+    meta.media_type = adt_utils::FindHeaderValueCi(http.headers, "Content-Type").value_or("");
+    meta.media_type = meta.media_type.substr(0, meta.media_type.find(';'));
+    if (meta.media_type.rfind(kModuleMetaFamily, 0) != 0) {
+        meta.media_type = preferred;
+    }
+    return R::Ok(std::move(meta));
+}
+
+Result<void, Error> WriteModuleMetadata(IAdtSession& session, const std::string& operation,
+                                        const std::string& uri, const ModuleMetadata& meta,
+                                        const LockHandle& lock_handle,
+                                        const std::optional<std::string>& transport) {
+    using R = Result<void, Error>;
+    std::string url = uri + "?lockHandle=" + UrlEncode(lock_handle.Value());
+    if (transport && !transport->empty()) {
+        url += "&corrNr=" + UrlEncode(*transport);
+    }
+    auto written = session.Put(url, meta.xml, meta.media_type);
+    if (written.IsErr()) {
+        return R::Err(std::move(written).Error());
+    }
+    const auto& http = written.Value();
+    if (http.status_code != 200 && http.status_code != 204) {
+        return R::Err(adt_utils::WriteError(operation, url, http, meta.media_type));
+    }
+    return R::Ok();
+}
+
 }  // namespace
 
 std::string FunctionGroupUri(const std::string& group) {
@@ -133,26 +183,13 @@ Result<void, Error> SetFunctionModuleProcessingType(IAdtSession& session, const 
                                                     const std::optional<std::string>& transport,
                                                     const std::string& update_task_kind) {
     using R = Result<void, Error>;
-    static const std::string kMetaType = "application/vnd.sap.adt.functions.fmodules.v3+xml";
     const auto uri = FunctionModuleUri(group, name);
-    HttpHeaders headers;
-    headers["Accept"] = kMetaType + ", application/*;q=0.5";
-    auto read = session.Get(uri, headers);
+    auto read = ReadModuleMetadata(session, "SetFunctionModuleProcessingType", uri);
     if (read.IsErr()) {
         return R::Err(std::move(read).Error());
     }
-    if (read.Value().status_code != 200) {
-        return R::Err(Error::FromHttpStatus("SetFunctionModuleProcessingType", uri,
-                                            read.Value().status_code, read.Value().body));
-    }
-    std::string meta = read.Value().body;
-    // Written back in the version it was read in.
-    auto meta_type =
-        adt_utils::FindHeaderValueCi(read.Value().headers, "Content-Type").value_or("");
-    meta_type = meta_type.substr(0, meta_type.find(';'));
-    if (meta_type.rfind("application/vnd.sap.adt.functions.fmodules", 0) != 0) {
-        meta_type = kMetaType;
-    }
+    auto metadata = std::move(read).Value();
+    auto& meta = metadata.xml;
     static const std::string kAttr = "fmodule:processingType=\"";
     const auto at = meta.find(kAttr);
     const auto end = at == std::string::npos ? std::string::npos : meta.find('"', at + kAttr.size());
@@ -179,19 +216,40 @@ Result<void, Error> SetFunctionModuleProcessingType(IAdtSession& session, const 
         const auto type_end = meta.find('"', at + kAttr.size());
         meta.insert(type_end + 1, kKind + update_task_kind + "\"");
     }
-    std::string url = uri + "?lockHandle=" + UrlEncode(lock_handle.Value());
-    if (transport && !transport->empty()) {
-        url += "&corrNr=" + UrlEncode(*transport);
+    return WriteModuleMetadata(session, "SetFunctionModuleProcessingType", uri, metadata, lock_handle,
+                               transport);
+}
+
+Result<void, Error> SetFunctionModuleShortText(IAdtSession& session, const std::string& group,
+                                               const std::string& name,
+                                               const std::string& short_text,
+                                               const LockHandle& lock_handle,
+                                               const std::optional<std::string>& transport) {
+    using R = Result<void, Error>;
+    const auto uri = FunctionModuleUri(group, name);
+    auto read = ReadModuleMetadata(session, "SetFunctionModuleShortText", uri);
+    if (read.IsErr()) {
+        return R::Err(std::move(read).Error());
     }
-    auto written = session.Put(url, meta, meta_type);
-    if (written.IsErr()) {
-        return R::Err(std::move(written).Error());
+    auto metadata = std::move(read).Value();
+    auto& meta = metadata.xml;
+    // The module's own attribute, not one of a child element.
+    static const std::string kAttr = "adtcore:description=\"";
+    const auto root_end = meta.find('>', meta.find("<fmodule:"));
+    const auto at = meta.find(kAttr);
+    const auto end = at == std::string::npos ? std::string::npos : meta.find('"', at + kAttr.size());
+    if (end == std::string::npos || root_end == std::string::npos || at > root_end) {
+        Error e;
+        e.operation = "SetFunctionModuleShortText";
+        e.endpoint = uri;
+        e.message = "Function module " + name +
+                    ": its metadata names no adtcore:description; not guessing where it goes";
+        e.category = ErrorCategory::Internal;
+        return R::Err(std::move(e));
     }
-    if (written.Value().status_code != 200 && written.Value().status_code != 204) {
-        return R::Err(adt_utils::WriteError("SetFunctionModuleProcessingType", url,
-                                            written.Value(), meta_type));
-    }
-    return R::Ok();
+    meta.replace(at + kAttr.size(), end - at - kAttr.size(), adt_utils::XmlEscape(short_text));
+    return WriteModuleMetadata(session, "SetFunctionModuleShortText", uri, metadata, lock_handle,
+                               transport);
 }
 
 Result<void, Error> CreateFunctionGroupInclude(IAdtSession& session, const std::string& group,

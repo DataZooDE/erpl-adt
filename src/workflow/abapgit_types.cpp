@@ -73,6 +73,18 @@ Error EngineFailure(const std::string& what, const EngineOpResult& result) {
     return err;
 }
 
+Result<bool, Error> ReadExists(const std::string& what, const EngineOpResult& result) {
+    if (result.exists) {
+        return Result<bool, Error>::Ok(*result.exists);
+    }
+    Error err;
+    err.operation = "abapGit";
+    err.endpoint = "classrun";
+    err.message = what + ": the SAP helper class did not say whether the object exists";
+    err.category = ErrorCategory::Internal;
+    return Result<bool, Error>::Err(std::move(err));
+}
+
 Result<std::vector<EngineOpResult>, Error> RunChecked(IEngineRunner& engine,
                                                       const std::vector<EngineOp>& ops,
                                                       const std::string& what) {

@@ -261,8 +261,12 @@ public:
             return Result<ObjectState, Error>::Err(
                 EngineFailure("Reading program " + key.name, r));
         }
+        const auto exists = ReadExists("Reading program " + key.name, r);
+        if (exists.IsErr()) {
+            return Result<ObjectState, Error>::Err(exists.Error());
+        }
         ObjectState state;
-        state.exists = r.exists.value_or(false);
+        state.exists = exists.Value();
         state.changed_by = r.changed_by;
         state.changed_on = r.changed_on;
         auto pending = r.data.find("PENDING");

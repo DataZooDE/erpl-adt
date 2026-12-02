@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <optional>
+#include <utility>
 
 namespace erpl_adt {
 
@@ -42,6 +44,22 @@ std::string Print(const tinyxml2::XMLElement* el) {
     tinyxml2::XMLPrinter printer(nullptr, true);
     el->Accept(&printer);
     return printer.CStr();
+}
+
+// The rows of a table must all be `row`. Skipping another one would drop it
+// silently: a module that is not read is deleted in SAP, a parameter that is
+// not read vanishes from the signature (#133).
+std::optional<Error> UnknownRow(const tinyxml2::XMLElement* table, const char* row,
+                                const std::string& where) {
+    for (const auto* child = table == nullptr ? nullptr : table->FirstChildElement();
+         child != nullptr; child = child->NextSiblingElement()) {
+        if (std::string_view(child->Name()) != row) {
+            return FugrError("Function group XML: " + where + table->Name() +
+                             " has an unknown row <" + child->Name() + "> (expected <" + row +
+                             ">). Nothing was changed.");
+        }
+    }
+    return std::nullopt;
 }
 
 std::vector<FmParameter> ReadParameters(const tinyxml2::XMLElement* item, const char* table,
@@ -133,6 +151,9 @@ Result<FugrDefinition, Error> ParseFugrValues(std::string_view values_xml) {
         }
     }
     if (const auto* funcs = root->FirstChildElement("FUNCTIONS")) {
+        if (auto unknown = UnknownRow(funcs, "item", "")) {
+            return Result<FugrDefinition, Error>::Err(std::move(*unknown));
+        }
         for (const auto* item = funcs->FirstChildElement("item"); item != nullptr;
              item = item->NextSiblingElement("item")) {
             FmInterface fm;
@@ -140,6 +161,14 @@ Result<FugrDefinition, Error> ParseFugrValues(std::string_view values_xml) {
             if (fm.name.empty()) {
                 return Result<FugrDefinition, Error>::Err(
                     FugrError("Function group XML: FUNCTIONS item without FUNCNAME"));
+            }
+            for (const auto& [table, row] :
+                 {std::pair<const char*, const char*>{"IMPORT", "RSIMP"}, {"EXPORT", "RSEXP"},
+                  {"CHANGING", "RSCHA"}, {"TABLES", "RSTBL"}, {"EXCEPTION", "RSEXC"}}) {
+                if (auto unknown = UnknownRow(item->FirstChildElement(table), row,
+                                              "function module " + fm.name + ", ")) {
+                    return Result<FugrDefinition, Error>::Err(std::move(*unknown));
+                }
             }
             fm.short_text = Child(item, "SHORT_TEXT");
             fm.remote_call = Child(item, "REMOTE_CALL");

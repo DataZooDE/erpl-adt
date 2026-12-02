@@ -526,6 +526,28 @@ TEST_CASE("DOMA/DTEL/PROG: a failed translation or documentation read fails the 
     CHECK(Handler("PROG")->BuildState(kProg, {prog, boom, Ok0()}, c.ctx).IsErr());
 }
 
+// #133: a read without an EXISTS record says nothing. Taken for "does not
+// exist", a deploy would plan a create without drift protection.
+TEST_CASE("Every type: a read without existence evidence is an error",
+          "[workflow][abapgit_i18n][abapgit_errors]") {
+    MockAdtSession session;
+    FakeEngine engine;
+    TypeContext ctx{session, engine, "$TMP", "", "E"};
+    for (const char* type : {"DOMA", "DTEL", "FUGR", "PROG", "TRAN"}) {
+        INFO(type);
+        const AbapGitObjectKey key{type, "ZERPL_X"};
+        const auto handler = Handler(type);
+        auto results = std::vector<EngineOpResult>(handler->ReadOps(key, "E").size(), Ok0());
+        auto unknown = handler->BuildState(key, results, ctx);
+        REQUIRE(unknown.IsErr());
+        CHECK(unknown.Error().message.find("ZERPL_X") != std::string::npos);
+        results[0].exists = false;
+        auto missing = handler->BuildState(key, results, ctx);
+        REQUIRE(missing.IsOk());
+        CHECK_FALSE(missing.Value().exists);
+    }
+}
+
 TEST_CASE("i18n: export with a failed documentation read writes nothing and fails",
           "[workflow][abapgit_i18n]") {
     MockAdtSession session;
