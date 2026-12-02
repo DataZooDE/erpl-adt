@@ -51,6 +51,28 @@ SourceEditorFn ReplacingEditor(const std::string& new_content) {
     };
 }
 
+// An editor that stores `content`, remembers the file and exits with `code`.
+SourceEditorFn RecordingEditor(const std::string& content, std::string* path, int code = 0) {
+    return [content, path, code](const std::string& file) -> int {
+        *path = file;
+        std::ofstream out(file);
+        out << content;
+        return code;
+    };
+}
+
+// The text of the file, then deletes it. Empty when there is none.
+std::string TakeFile(const std::string& path) {
+    std::ostringstream text;
+    {
+        std::ifstream in(path);
+        if (!in) return "";
+        text << in.rdbuf();
+    }
+    std::remove(path.c_str());
+    return text.str();
+}
+
 } // anonymous namespace
 
 // ===========================================================================
@@ -108,12 +130,14 @@ TEST_CASE("RunSourceEdit: write error returns non-zero exit code", "[source][edi
     mock.EnqueuePost(Result<HttpResponse, Error>::Ok({204, {}, ""}));        // Unlock.
 
     std::ostringstream out, err;
+    std::string path;
     int rc = RunSourceEdit(mock, kSourceUri, std::nullopt, false, false,
-                           ReplacingEditor(kModified), out, err);
+                           RecordingEditor(kModified, &path), out, err);
 
     CHECK(rc != 0);
     CHECK(err.str().find("409") != std::string::npos);
     CHECK(mock.PutCallCount() == 1);
+    TakeFile(path);  // kept for the user
 }
 
 // ===========================================================================
@@ -126,13 +150,15 @@ TEST_CASE("RunSourceEdit: --no-write skips write even when content changed", "[s
     // No lock/write enqueued — if write is attempted the mock will return an error.
 
     std::ostringstream out, err;
+    std::string path;
     int rc = RunSourceEdit(mock, kSourceUri, std::nullopt, false,
                            /*no_write=*/true,
-                           ReplacingEditor(kModified), out, err);
+                           RecordingEditor(kModified, &path), out, err);
 
     CHECK(rc == 0);
     CHECK(mock.PutCallCount() == 0);
     CHECK(mock.PostCallCount() == 0);
+    TakeFile(path);  // kept for the user
 }
 
 // ===========================================================================
@@ -191,32 +217,6 @@ TEST_CASE("RunSourceEdit: --activate reports a failed activation with exit 5",
 // ===========================================================================
 // ReadSource error path
 // ===========================================================================
-
-namespace {
-
-// An editor that stores `content`, remembers the file and exits with `code`.
-SourceEditorFn RecordingEditor(const std::string& content, std::string* path, int code = 0) {
-    return [content, path, code](const std::string& file) -> int {
-        *path = file;
-        std::ofstream out(file);
-        out << content;
-        return code;
-    };
-}
-
-// The text of the file, then deletes it. Empty when there is none.
-std::string TakeFile(const std::string& path) {
-    std::ostringstream text;
-    {
-        std::ifstream in(path);
-        if (!in) return "";
-        text << in.rdbuf();
-    }
-    std::remove(path.c_str());
-    return text.str();
-}
-
-}  // namespace
 
 // #133: the temp file was deleted before the write; a lock conflict, a missing
 // transport or a timeout lost the user's work.

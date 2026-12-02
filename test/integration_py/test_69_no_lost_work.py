@@ -273,7 +273,7 @@ CLASS {TOGGLE.lower()} IMPLEMENTATION.
     DATA source TYPE STANDARD TABLE OF abaptxt255 WITH DEFAULT KEY.
     READ REPORT '{PROGRAM}' INTO source STATE 'I'.
     IF sy-subrc = 0.
-      DELETE REPORT '{PROGRAM}'.
+      DELETE REPORT '{PROGRAM}' STATE 'I'.
       out->write( 'deleted' ).
     ELSE.
       source = VALUE #( ( line = 'REPORT {PROGRAM.lower()}.' ) ).
@@ -307,6 +307,10 @@ def toggle(cli):
 def inactive_program(cli, hana, tmp_path):
     """A program that exists only in its inactive version. ADT itself always
     leaves an active stub, so a small class makes it."""
+    def states():
+        return hana.query(f"SELECT R3STATE FROM {hana.table('REPOSRC')} "
+                          f"WHERE PROGNAME = '{PROGRAM}'")
+
     run(cli, "object", "delete", TOGGLE_URI)
     cli.run_ok("object", "create", "--type", "CLAS/OC", "--name", TOGGLE,
                "--package", "$TMP", "--description", "erpl-adt test #133")
@@ -314,11 +318,10 @@ def inactive_program(cli, hana, tmp_path):
         assert put(cli, tmp_path, TOGGLE_URI, TOGGLE_SOURCE, "--activate").returncode == 0
         if toggle(cli) == "deleted":  # left by an interrupted run
             toggle(cli)
-        states = hana.query(f"SELECT R3STATE FROM {hana.table('REPOSRC')} "
-                            f"WHERE PROGNAME = '{PROGRAM}'")
-        assert [tuple(r) for r in states] == [("I",)]
+        assert states() == [["I"]]
         yield PROGRAM
         assert toggle(cli) == "deleted"
+        assert states() == []
     finally:
         run(cli, "object", "delete", TOGGLE_URI)
 
