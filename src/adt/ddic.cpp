@@ -579,10 +579,12 @@ Result<NodeStructure, Error> ReadPackage(IAdtSession& session, const std::string
         return R::Err(std::move(error));
     }
     if (!existence.Value().exists) {
-        return R::Err(Error{
-            "ListPackageContents", "/sap/bc/adt/packages/" + UrlEncode(package_name), 404,
-            "Package " + package_name + " does not exist",
-            std::nullopt, ErrorCategory::NotFound});
+        // adt-pattern-ok: no 404 to read, ResolvePackageExistence proved it
+        Error error{"ListPackageContents", "/sap/bc/adt/packages/" + UrlEncode(package_name), 404,
+                    "Package " + package_name + " does not exist",
+                    std::nullopt, ErrorCategory::NotFound};
+        error.not_found = NotFoundKind::ObjectMissing;
+        return R::Err(std::move(error));
     }
     return structure;
 }

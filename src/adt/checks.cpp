@@ -126,7 +126,7 @@ Result<std::optional<int>, Error> CreateRun(
     const std::string& object_uri,
     AtcResult& result) {
     using R = Result<std::optional<int>, Error>;
-    auto url = "/sap/bc/adt/atc/runs?worklistId=" + worklist_id;
+    auto url = "/sap/bc/adt/atc/runs?worklistId=" + UrlEncode(worklist_id);
 
     std::string body =
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
@@ -166,7 +166,7 @@ Result<std::vector<AtcFinding>, Error> GetWorklistFindings(
     IAdtSession& session,
     const std::string& worklist_id,
     AtcResult& result) {
-    auto url = "/sap/bc/adt/atc/worklists/" + worklist_id;
+    auto url = "/sap/bc/adt/atc/worklists/" + UrlEncode(worklist_id);
 
     HttpHeaders headers;
     // Another version is read too (406 otherwise); the root element is checked.

@@ -464,7 +464,7 @@ namespace {
 // One release job, its report checked: HTTP 200 either way, the outcome is
 // the report (see ReleaseFailure).
 Result<void, Error> ReleaseOne(IAdtSession& session, const std::string& number) {
-    const auto url = "/sap/bc/adt/cts/transportrequests/" + number + "/newreleasejobs";
+    const auto url = "/sap/bc/adt/cts/transportrequests/" + UrlEncode(number) + "/newreleasejobs";
     auto response = session.Post(url, "", "application/xml");
     if (response.IsErr()) {
         return Result<void, Error>::Err(std::move(response).Error());
@@ -512,7 +512,7 @@ Result<ReleaseOutcome, Error> ReleaseTransport(
         if (task.objects.empty()) continue;
         if (UpperAscii(task.owner) != me) {
             return Result<ReleaseOutcome, Error>::Err(Error{
-                "ReleaseTransport", "/sap/bc/adt/cts/transportrequests/" + tr.number,
+                "ReleaseTransport", "/sap/bc/adt/cts/transportrequests/" + UrlEncode(tr.number),
                 std::nullopt,
                 "Task " + task.number + " of " + task.owner + " is still open; only its "
                 "owner can release it. Nothing was released.",
@@ -556,7 +556,7 @@ Result<TransportDetail, Error> GetTransport(
             "GetTransport", "", std::nullopt, id.Error(), std::nullopt,
             ErrorCategory::Validation});
     }
-    const auto url = "/sap/bc/adt/cts/transportrequests/" + id.Value().Value();
+    const auto url = "/sap/bc/adt/cts/transportrequests/" + UrlEncode(id.Value().Value());
 
     HttpHeaders headers;
     headers["Accept"] = "application/vnd.sap.adt.transportorganizer.v1+xml, application/*;q=0.5";

@@ -1,5 +1,6 @@
 #include <erpl_adt/workflow/classrun_helper.hpp>
 
+#include <erpl_adt/core/url.hpp>
 #include <erpl_adt/adt/activation.hpp>
 #include <erpl_adt/adt/classrun.hpp>
 #include <erpl_adt/adt/object.hpp>
@@ -29,7 +30,7 @@ std::string ToLowerCopy(std::string s) {
 }
 
 std::string HelperClassUri(const std::string& helper_class) {
-    return "/sap/bc/adt/oo/classes/" + ToLowerCopy(helper_class);
+    return "/sap/bc/adt/oo/classes/" + UrlEncode(ToLowerCopy(helper_class));
 }
 
 Error HelperError(const std::string& message, ErrorCategory category) {
