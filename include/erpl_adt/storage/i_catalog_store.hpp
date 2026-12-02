@@ -57,14 +57,16 @@ public:
         const EntityId& entity_id) = 0;
 
     // Edges pointing AT `id` (catalog-wide where-used) and edges pointing
-    // FROM `id` (outgoing lineage/uses), each capped at `max_results`.
+    // FROM `id` (outgoing lineage/uses), ordered by edge id and each capped at
+    // `max_results`. `offset` continues where a former call stopped.
     [[nodiscard]] virtual Result<std::vector<CatalogEdge>, Error> GetEdgesTo(
-        const EntityId& id, int max_results) = 0;
+        const EntityId& id, int max_results, int offset = 0) = 0;
     [[nodiscard]] virtual Result<std::vector<CatalogEdge>, Error> GetEdgesFrom(
         const EntityId& id, int max_results) = 0;
 
+    // Latest first. With `status`, only the runs that ended like that.
     [[nodiscard]] virtual Result<std::vector<CatalogSyncRunSummary>, Error> RecentSyncRuns(
-        int max_results) = 0;
+        int max_results, const std::string& status = "") = 0;
 
     struct CatalogStats {
         int64_t entity_count = 0;

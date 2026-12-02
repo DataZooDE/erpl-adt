@@ -29,11 +29,11 @@ public:
     [[nodiscard]] Result<std::vector<CatalogField>, Error> GetFields(
         const EntityId& entity_id) override;
     [[nodiscard]] Result<std::vector<CatalogEdge>, Error> GetEdgesTo(
-        const EntityId& id, int max_results) override;
+        const EntityId& id, int max_results, int offset = 0) override;
     [[nodiscard]] Result<std::vector<CatalogEdge>, Error> GetEdgesFrom(
         const EntityId& id, int max_results) override;
     [[nodiscard]] Result<std::vector<CatalogSyncRunSummary>, Error> RecentSyncRuns(
-        int max_results) override;
+        int max_results, const std::string& status = "") override;
     [[nodiscard]] Result<CatalogStats, Error> Stats() override;
     [[nodiscard]] Result<std::vector<ObjectTypeCount>, Error> ListObjectTypeCounts(
         const std::string& query = "") override;

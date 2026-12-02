@@ -70,6 +70,13 @@ class TestSyncKeepsWhatItCouldNotRead:
         assert data["incomplete_scopes"] == [f"package:{PACKAGE}"]
         assert any(PACKAGE in warning and "500" in warning for warning in data["warnings"])
 
+        # The cache must not look fresher than the last complete sync.
+        runs = catalog_tool(cli, db, "catalog_sync_status")
+        assert [run["status"] for run in runs["runs"]] == ["partial", "ok"]
+        assert runs["runs"][0]["incomplete_scopes"] == [f"package:{PACKAGE}"]
+        assert runs["cache_last_run"]["status"] == "partial"
+        assert runs["cache_synced_at"] == runs["runs"][1]["finished_at"]
+
         # The next good run repairs the state, without starting over.
         data = cli.run_ok("catalog", "sync", db, "--sid", SID, "--package",
                           f"{PACKAGE},{OTHER}", "--resume")

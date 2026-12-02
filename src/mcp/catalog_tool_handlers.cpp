@@ -6,7 +6,10 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <chrono>
+#include <cstddef>
+#include <limits>
 #include <set>
 #include <sstream>
 
@@ -72,17 +75,32 @@ nlohmann::json MakeSchema(nlohmann::json properties, nlohmann::json required) {
 
 // FR-MCP-3: every catalog_* response carries schema_version and
 // cache_synced_at so a caller can tell how fresh an answer is without a
-// separate round-trip.
+// separate round-trip. Only a run that read its whole scope makes the cache
+// fresh: cache_last_run tells about a later one that failed or is partial.
 void AttachCacheMeta(ICatalogStore& store, nlohmann::json& j) {
+    auto warnings = nlohmann::json::array();
     auto version = store.SchemaVersion();
     j["schema_version"] = version.IsOk() ? version.Value() : 0;
+    if (version.IsErr()) warnings.push_back("schema_version: " + version.Error().ToString());
 
-    auto runs = store.RecentSyncRuns(1);
-    if (runs.IsOk() && !runs.Value().empty()) {
-        j["cache_synced_at"] = runs.Value()[0].finished_at;
-    } else {
-        j["cache_synced_at"] = nullptr;  // no `catalog sync` has run yet (full sink only)
+    // null: no `catalog sync` has completed yet (full sink only)
+    j["cache_synced_at"] = nullptr;
+    auto complete = store.RecentSyncRuns(1, "ok");
+    if (complete.IsErr()) {
+        warnings.push_back("cache_synced_at: " + complete.Error().ToString());
+    } else if (!complete.Value().empty()) {
+        j["cache_synced_at"] = complete.Value()[0].finished_at;
+        j["cache_synced_scope"] = complete.Value()[0].scope;
     }
+    auto last = store.RecentSyncRuns(1);
+    if (last.IsErr()) {
+        warnings.push_back("cache_last_run: " + last.Error().ToString());
+    } else if (!last.Value().empty()) {
+        const auto& run = last.Value()[0];
+        j["cache_last_run"] = {
+            {"finished_at", run.finished_at}, {"scope", run.scope}, {"status", run.status}};
+    }
+    if (!warnings.empty()) j["cache_warnings"] = std::move(warnings);
 }
 
 // NFR-5: every catalog_* call logs (tool, latency_ms, result_count) at -v so
@@ -265,9 +283,12 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
     registry.Register(
         "catalog_where_used",
         "Catalog-wide where-used: every cached entity with an edge pointing at the given ID "
-        "(FR-7) — no ADT/SAP call.",
+        "(FR-7) — no ADT/SAP call. When has_more is true there are more users: pass next_cursor.",
         MakeSchema(
-            {{"id", StringProp("Entity ID")}, {"max_results", IntProp("Maximum results (default: 50)")}},
+            {{"id", StringProp("Entity ID")},
+             {"max_results", IntProp("Maximum results per page (default: 50)")},
+             {"cursor", IntProp("Opaque pagination cursor from a prior response's next_cursor "
+                                "(default: 0, first page)")}},
             {"id"}),
         [store](const nlohmann::json& params) -> ToolResult {
             ToolResult err;
@@ -275,24 +296,35 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             if (!id_str) return err;
             auto id = EntityId::Create(*id_str);
             if (id.IsErr()) return MakeParamError(id.Error());
-            int max_results = OptInt(params, "max_results", 50);
+            const int max_results = std::max(1, OptInt(params, "max_results", 50));
+            const int offset = std::max(0, OptInt(params, "cursor", 0));
 
-            auto edges_result = store->GetEdgesTo(id.Value(), max_results);
+            // One more than asked for tells if there are more.
+            auto edges_result = store->GetEdgesTo(id.Value(), max_results + 1, offset);
             if (edges_result.IsErr()) return MakeErrorResult(edges_result.Error());
+            auto edges = std::move(edges_result).Value();
+            const bool has_more = static_cast<int>(edges.size()) > max_results;
+            if (has_more) edges.pop_back();
 
             nlohmann::json j;
             j["edges"] = nlohmann::json::array();
-            for (const auto& edge : edges_result.Value()) {
+            for (const auto& edge : edges) {
                 j["edges"].push_back(EdgeToJson(edge));
             }
+            j["has_more"] = has_more;
+            j["next_cursor"] =
+                has_more ? nlohmann::json(offset + max_results) : nlohmann::json(nullptr);
             AttachCacheMeta(*store, j);
             return MakeOkResult(j);
         });
 
     registry.Register(
         "catalog_lineage",
-        "End-to-end lineage from the cache: outgoing edges (what this entity feeds into) up to "
-        "max_depth hops, following field_mapping/lineage/uses edges — no ADT/SAP call.",
+        "End-to-end lineage from the cache: every outgoing data flow edge (what this entity feeds "
+        "into, on all branches) up to max_depth hops — no ADT/SAP call. Foreign keys and CDS "
+        "associations are no data flow and are not followed. When truncated is true the flow goes "
+        "on behind max_depth or the limit of 1000 edges (see truncated_by): call again with a "
+        "higher max_depth, or with the id where it stopped.",
         MakeSchema(
             {{"id", StringProp("Entity ID")},
              {"max_depth", IntProp("Max hops to follow (default: 5)")}},
@@ -303,32 +335,44 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             if (!id_str) return err;
             auto start_id = EntityId::Create(*id_str);
             if (start_id.IsErr()) return MakeParamError(start_id.Error());
-            int max_depth = OptInt(params, "max_depth", 5);
+            const int max_depth = OptInt(params, "max_depth", 5);
+
+            static const std::set<std::string> kDataFlow = {"lineage", "field_mapping", "uses",
+                                                            "xref", "elem-provider"};
+            constexpr size_t kMaxEdges = 1000;
 
             nlohmann::json chain = nlohmann::json::array();
+            std::string truncated_by;
             std::set<std::string> visited = {start_id.Value().Value()};
-            EntityId current = start_id.Value();
-
-            for (int depth = 0; depth < max_depth; ++depth) {
-                auto edges_result = store->GetEdgesFrom(current, 50);
-                if (edges_result.IsErr()) return MakeErrorResult(edges_result.Error());
-                if (edges_result.Value().empty()) break;
-
-                // Deterministic: first not-yet-visited outgoing edge, in the
-                // order the store returns them.
-                bool advanced = false;
-                for (const auto& edge : edges_result.Value()) {
-                    if (!visited.insert(edge.to_id.Value()).second) continue;
-                    chain.push_back(EdgeToJson(edge));
-                    current = edge.to_id;
-                    advanced = true;
-                    break;
+            std::vector<EntityId> level = {start_id.Value()};
+            // One level more than asked for, only to see if the flow goes on.
+            for (int depth = 1; !level.empty() && truncated_by.empty(); ++depth) {
+                std::vector<EntityId> next_level;
+                for (const auto& from : level) {
+                    auto edges = store->GetEdgesFrom(from, std::numeric_limits<int>::max());
+                    if (edges.IsErr()) return MakeErrorResult(edges.Error());
+                    for (const auto& edge : edges.Value()) {
+                        if (kDataFlow.count(edge.kind) == 0) continue;
+                        if (depth > max_depth || chain.size() == kMaxEdges) {
+                            truncated_by = depth > max_depth ? "max_depth" : "max_edges";
+                            break;
+                        }
+                        auto ej = EdgeToJson(edge);
+                        ej["depth"] = depth;
+                        chain.push_back(std::move(ej));
+                        if (visited.insert(edge.to_id.Value()).second) {
+                            next_level.push_back(edge.to_id);
+                        }
+                    }
+                    if (!truncated_by.empty()) break;
                 }
-                if (!advanced) break;
+                level = std::move(next_level);
             }
 
             nlohmann::json j;
             j["chain"] = std::move(chain);
+            j["truncated"] = !truncated_by.empty();
+            if (!truncated_by.empty()) j["truncated_by"] = truncated_by;
             AttachCacheMeta(*store, j);
             return MakeOkResult(j);
         });
@@ -362,13 +406,16 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
 
     registry.Register(
         "catalog_sync_status",
-        "Recent `catalog sync` run history (sync_runs) — no ADT/SAP call.",
+        "Recent `catalog sync` run history (sync_runs) — no ADT/SAP call. Status is ok, partial "
+        "(incomplete_scopes could not be read completely and keep their old content there) or "
+        "interrupted. Shows up to 20 warnings per run; warning_count has the number of all.",
         MakeSchema({{"max_results", IntProp("Maximum runs to return (default: 10)")}}, {}),
         [store](const nlohmann::json& params) -> ToolResult {
             int max_results = OptInt(params, "max_results", 10);
             auto runs_result = store->RecentSyncRuns(max_results);
             if (runs_result.IsErr()) return MakeErrorResult(runs_result.Error());
 
+            constexpr size_t kMaxWarnings = 20;  // per run; warning_count has the real number
             nlohmann::json j;
             j["runs"] = nlohmann::json::array();
             for (const auto& run : runs_result.Value()) {
@@ -380,7 +427,14 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                                      {"added", run.added},
                                      {"changed", run.changed},
                                      {"removed", run.removed},
-                                     {"status", run.status}});
+                                     {"status", run.status},
+                                     {"incomplete_scopes", run.incomplete_scopes},
+                                     {"warning_count", run.warnings.size()},
+                                     {"warnings", std::vector<std::string>(
+                                          run.warnings.begin(),
+                                          run.warnings.begin() +
+                                              static_cast<std::ptrdiff_t>(std::min<size_t>(
+                                                  run.warnings.size(), kMaxWarnings)))}});
             }
             AttachCacheMeta(*store, j);
             return MakeOkResult(j);

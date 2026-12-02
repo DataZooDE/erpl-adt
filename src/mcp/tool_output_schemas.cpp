@@ -217,10 +217,13 @@ json CatalogLineageSchema() {
                            {"kind", Str("Relationship kind")},
                            {"resolution", Str("How the edge was resolved")},
                            {"field_mapping", Str("Field-level mapping, when known")},
-                           {"detail", Str("Free-form detail")}},
+                           {"detail", Str("Free-form detail")},
+                           {"depth", Int("Hops from the start entity, 1 is a direct edge")}},
                           {"from_id", "to_id", "kind"});
-    return Obj({{"chain", ArrayOf(edge, "Lineage edges, nearest first")}},
-               {"chain"});
+    return Obj({{"chain", ArrayOf(edge, "Lineage edges of all branches, nearest first")},
+                {"truncated", Bool("True when the flow goes on behind the last edges shown")},
+                {"truncated_by", Str("max_depth or max_edges, when truncated")}},
+               {"chain", "truncated"});
 }
 
 // -- abapgit_* ----------------------------------------------------------------

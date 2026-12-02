@@ -790,14 +790,15 @@ Result<std::vector<CatalogSearchHit>, Error> DuckDbCatalogStore::SearchHybrid(
 namespace {
 
 Result<std::vector<CatalogEdge>, Error> QueryEdges(duckdb::Connection& con, const char* sql,
-                                                     const std::string& id, int max_results) {
+                                                     const std::string& id, int max_results,
+                                                     int offset = 0) {
     try {
         auto stmt = con.Prepare(sql);
         if (stmt->HasError()) {
             return Result<std::vector<CatalogEdge>, Error>::Err(
                 MakeStoreError("GetEdges", stmt->GetError()));
         }
-        auto result = ExecuteMaterialized(*stmt, id, max_results);
+        auto result = ExecuteMaterialized(*stmt, id, max_results, offset);
         if (result->HasError()) {
             return Result<std::vector<CatalogEdge>, Error>::Err(
                 MakeStoreError("GetEdges", result->GetError()));
@@ -825,12 +826,13 @@ Result<std::vector<CatalogEdge>, Error> QueryEdges(duckdb::Connection& con, cons
 } // anonymous namespace
 
 Result<std::vector<CatalogEdge>, Error> DuckDbCatalogStore::GetEdgesTo(const EntityId& id,
-                                                                        int max_results) {
+                                                                        int max_results,
+                                                                        int offset) {
     return QueryEdges(*impl_->con,
                        "SELECT id, from_id, to_id, kind, field_mapping, resolution, extracted_at, "
                        "detail "
-                       "FROM edges WHERE to_id = $1 LIMIT $2",
-                       id.Value(), max_results);
+                       "FROM edges WHERE to_id = $1 ORDER BY id LIMIT $2 OFFSET $3",
+                       id.Value(), max_results, offset);
 }
 
 Result<std::vector<CatalogEdge>, Error> DuckDbCatalogStore::GetEdgesFrom(const EntityId& id,
@@ -838,22 +840,22 @@ Result<std::vector<CatalogEdge>, Error> DuckDbCatalogStore::GetEdgesFrom(const E
     return QueryEdges(*impl_->con,
                        "SELECT id, from_id, to_id, kind, field_mapping, resolution, extracted_at, "
                        "detail "
-                       "FROM edges WHERE from_id = $1 LIMIT $2",
+                       "FROM edges WHERE from_id = $1 ORDER BY id LIMIT $2 OFFSET $3",
                        id.Value(), max_results);
 }
 
 Result<std::vector<CatalogSyncRunSummary>, Error> DuckDbCatalogStore::RecentSyncRuns(
-    int max_results) {
+    int max_results, const std::string& status) {
     try {
         auto stmt = impl_->con->Prepare(
             "SELECT id, started_at, finished_at, mode, scope, added, changed, removed, status, "
             "manifest_json "
-            "FROM sync_runs ORDER BY started_at DESC LIMIT $1");
+            "FROM sync_runs WHERE $2 = '' OR status = $2 ORDER BY started_at DESC, id DESC LIMIT $1");
         if (stmt->HasError()) {
             return Result<std::vector<CatalogSyncRunSummary>, Error>::Err(
                 MakeStoreError("RecentSyncRuns", stmt->GetError()));
         }
-        auto result = ExecuteMaterialized(*stmt, max_results);
+        auto result = ExecuteMaterialized(*stmt, max_results, status);
         if (result->HasError()) {
             return Result<std::vector<CatalogSyncRunSummary>, Error>::Err(
                 MakeStoreError("RecentSyncRuns", result->GetError()));
