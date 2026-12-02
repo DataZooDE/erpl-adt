@@ -38,8 +38,13 @@ that serves another version: HTTP 406 unless the client also accepts others.
 contains one of them is answered with HTTP 500, emulating a temporary failure
 for one object. The list can be changed while the proxy runs.
 
+`answers` maps a path prefix to a fixed (status, content type, body), for an
+answer the trial does not give: a captured ICF error page, or a BW route that
+its release does not serve. Say in the test where the body comes from.
+
 It is deliberately *not* a mock: no SAP response is synthesised except the
-statuses an ICF tree would produce by itself for a route it does not serve.
+statuses an ICF tree would produce by itself for a route it does not serve, and
+what a test passes in `answers`.
 """
 
 import http.client
@@ -99,13 +104,17 @@ class _Handler(BaseHTTPRequestHandler):
     bw_status = None
     hidden_routes = ()
     hidden_body = "sap"
+    answers = {}
     requests = None
     fixed_answers = ()
     other_media_versions = False
     failing = ()
 
     def _answer_404(self, body, content_type):
-        self.send_response(404)
+        self._answer(404, content_type, body)
+
+    def _answer(self, status, content_type, body):
+        self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -146,6 +155,13 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
+
+        for prefix, (status, content_type, body) in self.answers.items():
+            if self.path.startswith(prefix):
+                # Read the request body, or the connection cannot be reused.
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                self._answer(status, content_type, body.encode())
+                return
 
         if self.bw_status is not None and self.path.startswith("/sap/bw/"):
             body = b"Forbidden"
@@ -229,7 +245,8 @@ class Sap740Proxy:
     def __init__(self, upstream_host, upstream_port,
                  strip_packages_collection=False, bw_status=None,
                  hidden_routes=(), hidden_body="sap",
-                 fixed_answers=(), other_media_versions=False, failing=()):
+                 fixed_answers=(), other_media_versions=False, failing=(),
+                 answers=None):
         self.requests = []
         handler = type(
             "BoundHandler", (_Handler,),
@@ -240,6 +257,7 @@ class Sap740Proxy:
                 "bw_status": bw_status,
                 "hidden_routes": tuple(route.lower() for route in hidden_routes),
                 "hidden_body": hidden_body,
+                "answers": answers or {},
                 "requests": self.requests,
                 "fixed_answers": tuple(fixed_answers),
                 "other_media_versions": other_media_versions,
