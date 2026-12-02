@@ -16,6 +16,7 @@ import ssl
 import secrets
 from http.cookies import SimpleCookie
 import subprocess
+import tempfile
 import threading
 import queue
 import time
@@ -482,6 +483,29 @@ class NegotiateHttpTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'logon sessions'):
                 run_acceptance('unused', 'unused', SOURCE_URI, SOURCE, '040', {})
             invoke.assert_not_called()
+
+    def test_missing_credentials_after_origin_challenge_preserves_provider_evidence(self):
+        from negotiate_sap_acceptance import run_acceptance
+        connection = {'auth': 'negotiate', 'negotiate_server_auth': 'tls',
+                      'https': True, 'insecure': False}
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / 'binary'
+            binary.write_bytes(b'acceptance fingerprint fixture')
+            for status in (None, 401, 403, 407, 500):
+                for code in ('8009030d', '8009030e', '80090311', '80090303', '8009030c', '', 'gss'):
+                    with self.subTest(status=status, code=code):
+                        error = {'category': 'authentication', 'http_status': status,
+                                 'message': 'Kerberos credentials are unavailable in the current Windows logon session during InitializeSecurityContext initial token (SSPI status=0x' + code + ')'}
+                        if code == 'gss':
+                            error['message'] = 'Missing credentials (GSS major 458752, process-local minor 1)'
+                        replies = [subprocess.CompletedProcess([], 0, json.dumps({'connection': connection}), ''),
+                                   subprocess.CompletedProcess([], 1, '', json.dumps({'error': error}))]
+                        with patch('negotiate_sap_acceptance.subprocess.run', side_effect=replies):
+                            report = run_acceptance(binary, Path(directory) / 'config.yaml',
+                                SOURCE_URI, SOURCE, '040', {}, phase='missing-ticket', run_id='a' * 32)
+                        expected = ((status in (None, 401) and code in ('8009030d', '8009030e')) or
+                                    (status is None and code == 'gss'))
+                        self.assertEqual(report['checks']['missing_ticket'], expected, report)
 
     def test_acceptance_runner_covers_sap_client_401_rejection(self):
         from negotiate_sap_acceptance import run_acceptance

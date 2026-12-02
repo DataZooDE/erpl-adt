@@ -135,12 +135,16 @@ def run_acceptance(binary, config, source_uri, expected_source, wrong_client, en
             message = error.get('message', '') if isinstance(error, dict) else ''
             # Product-generated diagnostics preserve stable provider status codes;
             # do not confuse KDC/network/SPN/logon failures with absent credentials.
-            no_credentials = isinstance(message, str) and (
-                re.search(r'\(SSPI status=0x8009030[de]\)$', message) is not None or
+            sspi_missing = isinstance(message, str) and re.search(
+                r'\(SSPI status=0x8009030[de]\)$', message) is not None
+            no_credentials = sspi_missing or (isinstance(message, str) and
                 re.search(r'\(GSS major 458752, process-local minor [0-9]+\)$', message) is not None)
+            # Context acquisition can fail before HTTP, while SSPI may report
+            # absent credentials only when stepping the origin's 401 challenge.
             return (missing.returncode == 1 and isinstance(error, dict) and
                     error.get('category') == 'authentication' and
-                    error.get('http_status') is None and no_credentials)
+                    (error.get('http_status') is None or
+                     (error.get('http_status') == 401 and sspi_missing)) and no_credentials)
 
         if phase == 'missing-ticket':
             checks['missing_ticket'] = missing_ticket(env)

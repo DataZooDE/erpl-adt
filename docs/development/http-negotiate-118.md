@@ -1271,3 +1271,40 @@ SAP profile, mapping, helper and temporary keytab restoration completed without
 errors after this run.
 All 14 post-cleanup live smoke tests passed after waiting for the shared SAP test
 lock; no concurrent suite was interrupted.
+
+### Native Windows SAP acceptance and credential lifecycle (2026-12-02)
+
+Native Windows acceptance passed against local A4H using the `550dac7` Windows
+CI binary (SHA-256
+`76a9cb260e44477070c31609c87c9fa04bd200a5e0a6b53d358cbfc4494ff66b`).
+Run `f08726bf302d622752eeac8c5dabf9d9` passed all eight paired checks: doctor,
+CLI discovery/source, MCP discovery/source, wrong user, wrong client, and missing
+credentials in the separate original Windows logon session. Verified HTTPS and
+the explicit TLS server-authentication policy remained enabled.
+
+All seven positive checks passed again after 91.266 seconds in the same isolated
+logon session with a 60-second, nonrenewable test TGT. KDC evidence confirmed fresh
+TGT and HTTP service-ticket issuance; this was not inferred merely from successful
+SAP reads. The parent logon session was unchanged and guest temporary files were
+removed. A preceding native KDC-only rehearsal also verified initial and fresh
+post-expiry ticket acquisition before any SAP configuration changes.
+
+The first SAP runs exposed an acceptance-oracle defect, not a product failure:
+Windows reported `SEC_E_NO_CREDENTIALS` (`0x8009030e`) during the initial
+`InitializeSecurityContext` step, after the origin's HTTP 401 challenge. The
+runner previously accepted that provider error only before an HTTP response.
+A failing regression reproduced it. The corrected oracle accepts HTTP 401 only
+with the existing exact SSPI missing-credential codes, authentication category,
+and exit code 1. Generic 401, KDC, SPN, logon-denied and proxy errors still fail;
+GSS behavior is unchanged. The final native run used acceptance-helper SHA-256
+`a34dd4cae81f445cee3f1a26850e6b547881ae78c12d35f3fd8b2dd8d0bd49e7`.
+
+All 35 error-matrix cases and 27 controlled HTTP tests passed. External Claude
+review and follow-up found no blockers; the follow-up independently ran the
+matrix and 11 acceptance/missing-credential tests. No production code changed.
+
+At this evidence checkpoint, SAP restoration and post-restoration smoke checks,
+and Windows realm/hosts rollback with the second reboot, still require final
+verification. Native Windows read and credential-lifecycle acceptance is green;
+merge remains gated on that cleanup. Natural SAP idle expiry and server-side
+channel-binding enforcement remain unverified, as documented above.
