@@ -4,8 +4,10 @@ Status: implementation in progress. Linux and native macOS CLI/MCP discovery and
 doctor reporting, missing-ticket rejection and wrong-user rejection have passed
 against real local A4H using explicit TLS-authenticated Negotiate. Default mutual
 Kerberos rejects this SAP stack's missing final token. Native Windows
-SAP acceptance, real SAP session reauthentication and final merge gates remain
-outstanding; controlled-peer tests are not a substitute.
+SAP acceptance and final merge gates remain outstanding. Same-process recovery
+passed real A4H after server logoff plus explicitly injected supplemental-cookie
+loss; natural timeout remains unverified. Controlled-peer tests are not a
+substitute for the remaining native Windows gate.
 The baseline CLI rejects a password-free Negotiate profile. This is the first
 product RED; passing the realm tests below is not product or SAP acceptance.
 
@@ -1231,3 +1233,41 @@ this diagnostic. The live probe SHA-256 was
 `9d0db5cfb2601e0173dc88a446048203bec13c0639cac17e93c73ab828ac2f00`.
 SAP profile, mapping, helper and temporary keytab restoration completed without
 errors; all 14 post-cleanup live smoke tests passed.
+
+
+### Real SAP recovery with explicit supplemental-cookie loss (2026-12-02)
+
+The `--drop-sso-after-logoff` test-only variant passed against real local A4H.
+Before logoff, an independent verified TLS discovery request proved that the
+original security cookie alone worked: no Authorization header or supplemental
+SSO cookie was supplied, and SAP returned service XML without issuing a replacement
+security cookie. The probe then logged off that session and removed only
+`MYSAPSSO2` from exactly one subsequent application request, retaining the original
+security cookie byte-for-byte.
+
+All 15 original acceptance assertions and all four fault-injection controls
+passed. Real SAP rejected the stale session with HTTP 401; the failed application
+request was not replayed. A later independent operation through the same
+production `McpServer`/`AdtSession` completed a new Kerberos exchange, obtained a
+new SAP security cookie, and read discovery and real class source. The unrelated
+session remained usable, and both test sessions logged off successfully.
+Verified TLS and the fixed proxy authority checks stayed enabled. Probe SHA-256:
+`6dbcb7f4a674c702b5cef7481becbcc468e520d670f2afc60750f3329fab269c`.
+
+External Claude review identified a possible false pass if a server required
+both cookies even before logoff. A new controlled case reproduced that false
+pass; the independent security-cookie-only baseline closed it. Fourteen
+controlled probe tests, all 26 controlled HTTP tests and eight private scope tests
+passed, and the external follow-up review found no remaining blockers. The
+private runner records `session_variant: injected-sso-cookie-loss` separately
+from the unmodified run.
+
+This proves recovery after real server logoff plus injected supplemental-cookie
+loss. It does **not** prove natural idle-timeout expiry, recovery through the CLI's
+`IdentifiedSession` wrapper, or recovery of stateful locks. The unmodified run
+still passed only 13/15 assertions because SAP continued access without a new
+Kerberos exchange; the injected result does not relabel that run as successful.
+SAP profile, mapping, helper and temporary keytab restoration completed without
+errors after this run.
+All 14 post-cleanup live smoke tests passed after waiting for the shared SAP test
+lock; no concurrent suite was interrupted.

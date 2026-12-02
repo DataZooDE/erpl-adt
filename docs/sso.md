@@ -86,9 +86,12 @@ It carries routing/security cookies across the exchange and pins subsequent
 requests to that verified certificate binding. A failed write is never retried
 as part of authentication. After a stateless authentication failure, the next
 independent MCP operation may obtain fresh process credentials and must recheck
-the original SAP identity. The implemented HTTP 401 behavior is verified against
-controlled test servers; same-process recovery after real SAP session expiry has
-not yet been observed. The first read receiving HTTP 401 fails and is not replayed
+the original SAP identity. HTTP 401 recovery passed controlled tests and a real
+A4H test that logged off the server session and deliberately removed its
+supplemental SSO cookie from one request. The same MCP process then acquired a
+fresh Kerberos context and resumed reads. Natural session-timeout recovery has
+not been observed; this test deliberately injected credential loss. The first
+read receiving HTTP 401 fails and is not replayed
 automatically. For a stateless session, retry that read as a new MCP tool call
 after checking the authentication error. Valid process credentials are still
 required. Stateful authentication loss retains the failed
