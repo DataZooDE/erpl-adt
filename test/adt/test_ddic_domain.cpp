@@ -72,3 +72,14 @@ TEST_CASE("GetDomain: 404 maps to NotFound", "[adt][ddic][domain]") {
     REQUIRE(result.IsErr());
     CHECK(result.Error().category == ErrorCategory::NotFound);
 }
+
+TEST_CASE("GetDomain: an answer that is no domain is an error, not a domain without values",
+          "[adt][ddic][domain]") {
+    for (const auto* body : {"", "<html><body>Logon</body></html>", "not xml",
+                             R"(<doma:domain xmlns:doma="http://www.sap.com/dictionary/domain"/>)"}) {
+        INFO(body);
+        MockAdtSession mock;
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, body}));
+        CHECK(GetDomain(mock, "LANGU").IsErr());
+    }
+}

@@ -1,5 +1,6 @@
 #include <erpl_adt/adt/ddic_domain.hpp>
 
+#include "adt_utils.hpp"
 #include "xml_utils.hpp"
 #include <erpl_adt/core/url.hpp>
 #include <tinyxml2.h>
@@ -27,18 +28,25 @@ std::optional<int> GetIntText(const tinyxml2::XMLElement* el, const char* name) 
 }
 
 // Parses a /sap/bc/adt/ddic/domains/{name} response body.
-DomainInfo ParseDomainXml(const std::string& xml) {
-    DomainInfo info;
+Result<DomainInfo, Error> ParseDomainXml(const std::string& xml, const std::string& url) {
+    using R = Result<DomainInfo, Error>;
     tinyxml2::XMLDocument doc;
-    if (doc.Parse(xml.c_str()) != tinyxml2::XML_SUCCESS) return info;
-    auto* root = doc.RootElement();
-    if (!root) return info;
+    if (auto error = adt_utils::ParseXmlOrError(doc, xml, "GetDomain", url,
+                                                "Failed to parse domain XML")) {
+        return R::Err(std::move(*error));
+    }
+    const auto* root = doc.RootElement();
+    const auto* content =
+        root == nullptr ? nullptr : root->FirstChildElement("doma:content");
+    if (content == nullptr) {
+        return R::Err(Error{"GetDomain", url, std::nullopt,
+                            "The answer is not a domain definition (no doma:content)",
+                            std::nullopt});
+    }
 
+    DomainInfo info;
     info.name = xml_utils::AttrAny(root, "adtcore:name", "name");
     info.description = xml_utils::AttrAny(root, "adtcore:description", "description");
-
-    auto* content = root->FirstChildElement("doma:content");
-    if (!content) return info;
 
     if (auto* type_info = content->FirstChildElement("doma:typeInformation")) {
         info.data_type = GetText(type_info, "doma:datatype");
@@ -67,7 +75,7 @@ DomainInfo ParseDomainXml(const std::string& xml) {
         }
     }
 
-    return info;
+    return R::Ok(std::move(info));
 }
 
 } // anonymous namespace
@@ -96,7 +104,7 @@ Result<DomainInfo, Error> GetDomain(IAdtSession& session, const std::string& dom
             Error::FromHttpStatus("GetDomain", domain_name, http.status_code, http.body));
     }
 
-    return Result<DomainInfo, Error>::Ok(ParseDomainXml(http.body));
+    return ParseDomainXml(http.body, url);
 }
 
 } // namespace erpl_adt

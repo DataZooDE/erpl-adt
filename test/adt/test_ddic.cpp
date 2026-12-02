@@ -1098,3 +1098,16 @@ TEST_CASE("TableInfoToJson: a field carries the fixed values of its domain", "[a
           nlohmann::json::parse(R"([{"low":"O","text":"Open"},{"low":"1","high":"5"}])"));
     CHECK_FALSE(json["fields"][1].contains("fixed_values"));
 }
+
+TEST_CASE("GetTableDefinition: an answer that is no data element leaves the type unresolved",
+          "[adt][ddic]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {}, ""}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, "@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE\n"
+                  "define structure zs { status : zstatus; }"}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<html><body>Logon</body></html>"}));
+    auto result = GetTableDefinition(mock, "ZS");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().unresolved_types == std::vector<std::string>{"ZSTATUS"});
+}
