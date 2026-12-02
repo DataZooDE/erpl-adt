@@ -280,3 +280,233 @@ TEST_CASE("CatalogSync: a checkpoint recorded for a different scope refuses to r
     REQUIRE(result.IsErr());
     CHECK(mock.PostCallCount() == 0);
 }
+
+// ===========================================================================
+// What could not be read is neither removed nor reported as synced (#133)
+// ===========================================================================
+
+namespace {
+
+Result<HttpResponse, Error> Http(int status, std::string body) {
+    return Result<HttpResponse, Error>::Ok({status, {}, std::move(body)});
+}
+
+struct Node {
+    std::string type;
+    std::string name;
+    std::string uri;
+};
+
+std::string Tree(const std::vector<Node>& nodes) {
+    std::string xml = "<asx:abap xmlns:asx=\"http://www.sap.com/abapxml\">"
+                      "<asx:values><DATA><TREE_CONTENT>";
+    for (const auto& node : nodes) {
+        xml += "<SEU_ADT_REPOSITORY_OBJ_NODE><OBJECT_TYPE>" + node.type +
+               "</OBJECT_TYPE><OBJECT_NAME>" + node.name + "</OBJECT_NAME><OBJECT_URI>" +
+               node.uri + "</OBJECT_URI></SEU_ADT_REPOSITORY_OBJ_NODE>";
+    }
+    return xml + "</TREE_CONTENT></DATA></asx:values></asx:abap>";
+}
+
+CatalogEntity StoredEntity(CatalogDomain domain, const std::string& type,
+                           const std::string& name, const std::string& package) {
+    CatalogEntity entity(DeriveEntityId("A4H", domain, type, name));
+    entity.system_sid = "A4H";
+    entity.domain = domain;
+    entity.object_type = type;
+    entity.technical_name = name;
+    entity.display_name = name;
+    entity.package_or_infoarea = package;
+    entity.biz_definition = "curated " + name;
+    entity.extracted_at = "2026-07-19T12:00:00Z";
+    return entity;
+}
+
+CatalogField StoredField(const CatalogEntity& entity, const std::string& name) {
+    CatalogField field(entity.id);
+    field.id = entity.id.Value() + "#" + name;
+    field.name = name;
+    return field;
+}
+
+std::shared_ptr<DuckDbCatalogStore> StoreWith(const CatalogFeed& feed) {
+    std::shared_ptr<DuckDbCatalogStore> store(DuckDbCatalogStore::Open(":memory:").Value());
+    REQUIRE(store->WriteFeed(feed).IsOk());
+    return store;
+}
+
+bool IsStored(DuckDbCatalogStore& store, const CatalogEntity& entity) {
+    auto found = store.GetEntity(entity.id);
+    REQUIRE(found.IsOk());
+    if (!found.Value().has_value()) return false;
+    CHECK(found.Value()->biz_definition == entity.biz_definition);
+    return true;
+}
+
+CatalogBuildOptions Scope(std::vector<std::string> packages) {
+    CatalogBuildOptions options;
+    options.system_sid = "A4H";
+    options.packages = std::move(packages);
+    return options;
+}
+
+} // anonymous namespace
+
+TEST_CASE("CatalogSync: a package that could not be listed keeps its entities",
+          "[adt][catalog][sync][partial]") {
+    const auto kept = StoredEntity(CatalogDomain::Ddic, "TABL/DT", "ZKEPT", "ZA");
+    const auto gone = StoredEntity(CatalogDomain::Ddic, "TABL/DT", "ZGONE", "ZB");
+    CatalogFeed seed;
+    seed.entities = {kept, gone};
+    auto store = StoreWith(seed);
+
+    MockAdtSession mock;
+    SECTION("nodestructure fails") { mock.EnqueuePost(Http(500, "")); }
+    SECTION("empty answer, and the existence check fails too") {
+        mock.EnqueuePost(Http(200, ""));
+        mock.EnqueueGet(Http(500, ""));
+    }
+    SECTION("the answer is not a node structure") { mock.EnqueuePost(Http(200, "<html/>")); }
+    SECTION("SAP could not render one of the nodes") {
+        mock.EnqueuePost(Http(200, Tree({{"", "Error loading node:", ""}})));
+    }
+    SECTION("the function modules of a group could not be listed") {
+        mock.EnqueuePost(Http(200, Tree({{"FUGR/F", "ZGROUP", "/sap/bc/adt/functions/groups/z"}})));
+        mock.EnqueuePost(Http(500, ""));
+    }
+    mock.EnqueuePost(Http(200, Tree({})));  // ZB was read and is empty
+
+    auto result = CatalogSync(mock, *store, Scope({"ZA", "ZB"}), "package:ZA,package:ZB");
+    REQUIRE(result.IsOk());
+    CHECK(IsStored(*store, kept));
+    CHECK_FALSE(IsStored(*store, gone));  // the scope that was read is still cleaned up
+    CHECK(result.Value().removed == 1);
+    CHECK(result.Value().status == "partial");
+
+    auto runs = store->RecentSyncRuns(1);
+    REQUIRE(runs.IsOk());
+    REQUIRE(runs.Value().size() == 1);
+    CHECK(runs.Value()[0].status == "partial");
+    CHECK(runs.Value()[0].incomplete_scopes == std::vector<std::string>{"package:ZA"});
+    CHECK_FALSE(runs.Value()[0].warnings.empty());
+
+    // A resumed run reads ZA again, and only ZA.
+    MockAdtSession again;
+    again.EnqueuePost(Http(200, Tree({{"PROG/P", "ZNEW", "/p/znew"}})));
+    CatalogSyncPipelineOptions pipeline;
+    pipeline.resume = true;
+    auto resumed = CatalogSync(again, *store, Scope({"ZA", "ZB"}), "", pipeline);
+    REQUIRE(resumed.IsOk());
+    CHECK(resumed.Value().status == "ok");
+    CHECK(resumed.Value().added == 1);
+    CHECK(again.PostCallCount() == 1);
+}
+
+TEST_CASE("CatalogSync: an object whose definition could not be read keeps its old fields",
+          "[adt][catalog][sync][partial]") {
+    auto table = StoredEntity(CatalogDomain::Ddic, "TABL/DT", "ZTAB", "ZA");
+    auto view = StoredEntity(CatalogDomain::Cds, "DDLS/DF", "ZVIEW", "ZA");
+    view.source_table = "ZTAB";
+    auto module = StoredEntity(CatalogDomain::Abap, "FUGR/FF", "ZFM", "ZA");
+    CatalogFeed seed;
+    seed.entities = {table, view, module};
+    seed.fields = {StoredField(table, "CARRID"), StoredField(view, "Carrier"),
+                   StoredField(module, "IV_CARRID")};
+    auto store = StoreWith(seed);
+
+    MockAdtSession mock;
+    mock.EnqueuePost(Http(200, Tree({{"TABL/DT", "ZTAB", "/sap/bc/adt/ddic/tables/ztab"},
+                                     {"DDLS/DF", "ZVIEW", "/sap/bc/adt/ddic/ddl/sources/zview"},
+                                     {"FUGR/F", "ZGROUP", "/sap/bc/adt/functions/groups/z"}})));
+    mock.EnqueuePost(Http(200, Tree({{"FUGR/FF", "ZFM", "/sap/bc/adt/functions/groups/z/f"}})));
+    for (int i = 0; i < 3; ++i) mock.EnqueueGet(Http(500, ""));
+
+    auto result = CatalogSync(mock, *store, Scope({"ZA"}), "package:ZA");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().status == "partial");
+    for (const auto* entity : {&table, &view, &module}) {
+        CHECK(IsStored(*store, *entity));
+        auto fields = store->GetFields(entity->id);
+        REQUIRE(fields.IsOk());
+        CHECK(fields.Value().size() == 1);
+    }
+    CHECK(store->GetEntity(view.id).Value()->source_table == "ZTAB");
+}
+
+TEST_CASE("CatalogSync: an infoarea that could not be read keeps its entities",
+          "[adt][catalog][sync][partial]") {
+    const auto query = StoredEntity(CatalogDomain::Bw, "ELEM", "0QUERY", "0AREA");
+    auto adso = StoredEntity(CatalogDomain::Bw, "ADSO", "ZADSO_SALES", "ZBWPACKAGE");
+    CatalogFeed seed;
+    seed.entities = {query, adso};
+    seed.fields = {StoredField(adso, "CALMONTH")};
+    auto store = StoreWith(seed);
+    auto options = Scope({});
+    options.infoareas = {"0AREA"};
+
+    MockAdtSession mock;  // everything that is not enqueued fails
+    SECTION("the infoarea itself") { mock.EnqueueGet(Http(500, "")); }
+    SECTION("the objects in it") {
+        mock.EnqueueGet(Http(200, R"(<atom:feed xmlns:atom="http://www.w3.org/2005/Atom"
+            xmlns:bwModel="http://www.sap.com/bw/modeling"><atom:entry>
+            <atom:content type="application/xml"><bwModel:object objectName="ZADSO_SALES"
+              objectType="ADSO" objectVersion="A" objectStatus="ACT"/></atom:content>
+            <atom:id>/sap/bw/modeling/adso/zadso_sales/a</atom:id>
+            <atom:title>Sales</atom:title></atom:entry></atom:feed>)"));
+    }
+
+    auto result = CatalogSync(mock, *store, options, "infoarea:0AREA");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().status == "partial");
+    CHECK(result.Value().incomplete_scopes == std::vector<std::string>{"infoarea:0AREA"});
+    CHECK_FALSE(result.Value().warnings.empty());
+    CHECK(IsStored(*store, query));
+    CHECK(IsStored(*store, adso));
+    CHECK(store->GetEntity(adso.id).Value()->package_or_infoarea == "ZBWPACKAGE");
+    CHECK(store->GetFields(adso.id).Value().size() == 1);
+}
+
+TEST_CASE("CatalogSync: a failing sub-package does not hide its parent's objects",
+          "[adt][catalog][sync][partial]") {
+    const auto kept = StoredEntity(CatalogDomain::Abap, "PROG/P", "ZKEPT", "ZSUB");
+    const auto gone = StoredEntity(CatalogDomain::Abap, "PROG/P", "ZGONE", "ZA");
+    CatalogFeed seed;
+    seed.entities = {kept, gone};
+    auto store = StoreWith(seed);
+
+    MockAdtSession mock;
+    auto options = Scope({"ZA"});
+    mock.EnqueuePost(Http(200, Tree({{"DEVC/K", "ZSUB", ""}, {"PROG/P", "ZNEW", "/p/znew"}})));
+    SECTION("nodestructure fails for it") { mock.EnqueuePost(Http(500, "")); }
+    SECTION("it lies below max_depth") { options.max_depth = 1; }
+
+    auto result = CatalogSync(mock, *store, options, "package:ZA");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().status == "partial");
+    CHECK(result.Value().added == 1);
+    CHECK(IsStored(*store, kept));
+    CHECK_FALSE(IsStored(*store, gone));  // ZA itself was listed completely
+}
+
+TEST_CASE("CatalogSync: a resumed run refreshes what the interrupted one did not reach",
+          "[adt][catalog][sync][resume]") {
+    const auto stale = StoredEntity(CatalogDomain::Abap, "PROG/P", "ZPROG", "ZB");
+    CatalogFeed seed;
+    seed.entities = {stale};
+    auto store = StoreWith(seed);
+    const auto options = Scope({"ZA", "ZB"});
+    {
+        MockAdtSession mock;
+        mock.EnqueuePost(Http(200, Tree({})));
+        mock.EnqueuePost(Result<HttpResponse, Error>::Err(MakeConnectionError()));
+        REQUIRE(CatalogSync(mock, *store, options, "").IsErr());
+    }
+    MockAdtSession mock;
+    mock.EnqueuePost(Http(200, Tree({{"PROG/P", "ZPROG", "/p/zprog"}})));
+    CatalogSyncPipelineOptions pipeline;
+    pipeline.resume = true;
+    auto result = CatalogSync(mock, *store, options, "", pipeline);
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().changed == 1);
+    CHECK(store->GetEntity(stale.id).Value()->extracted_at != stale.extracted_at);
+}

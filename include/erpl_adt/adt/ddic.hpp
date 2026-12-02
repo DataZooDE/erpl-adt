@@ -34,7 +34,8 @@ struct PackageEntry {
 // does not exist". When `verify_existence` is set, an empty body triggers a
 // separate existence check so the two states can be told apart; pass false for
 // packages already known to exist (e.g. discovered from a parent listing) to
-// skip that round trip.
+// skip that round trip. A check that fails is an error: an empty list claims an
+// empty package.
 // ---------------------------------------------------------------------------
 [[nodiscard]] Result<std::vector<PackageEntry>, Error> ListPackageContents(
     IAdtSession& session,
@@ -53,9 +54,19 @@ struct PackageTreeOptions {
     int max_depth = 50;                       // safety limit
 };
 
+// A package whose objects are missing from the tree, or may be.
+struct PackageTreeGap {
+    std::string package;
+    std::string reason;
+};
+
+// With `gaps`, a sub-package that cannot be read does not fail the whole walk
+// but is recorded there, and so are packages below max_depth and packages with
+// nodes SAP could not render. Without it, a failing sub-package is an error.
 [[nodiscard]] Result<std::vector<PackageEntry>, Error> ListPackageTree(
     IAdtSession& session,
-    const PackageTreeOptions& options);
+    const PackageTreeOptions& options,
+    std::vector<PackageTreeGap>* gaps = nullptr);
 
 // ---------------------------------------------------------------------------
 // TableField — a field in a database table.

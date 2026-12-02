@@ -205,11 +205,14 @@ ECC_MISSING_ROUTES = (
 
 @pytest.fixture(scope="session")
 def cli_without_routes(sap_config, cli):
-    """Factory: a CliRunner on the live system without the given ADT routes."""
+    """Factory: a CliRunner on the live system without the given ADT routes.
+
+    A request that contains a text of `failing` ("METHOD path") gets HTTP 500.
+    """
     @contextlib.contextmanager
-    def make(*routes, body="sap"):
+    def make(*routes, body="sap", failing=()):
         with Sap740Proxy(sap_config["host"], sap_config["port"],
-                         hidden_routes=routes, hidden_body=body) as proxy:
+                         hidden_routes=routes, hidden_body=body, failing=failing) as proxy:
             runner = CliRunner(
                 binary_path=cli.binary,
                 host="127.0.0.1",

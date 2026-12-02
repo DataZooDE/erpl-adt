@@ -66,10 +66,9 @@ CatalogEntity MakeEntity(const std::string& system_sid,
     return entity;
 }
 
-// Best-effort — a failed/missing raw-source fetch is silently skipped
-// (leaves entity.raw_json empty), never a warning or hard failure: this is
-// purely a fallback for whatever isn't structurally modeled yet, not a
-// required part of the build. Only called when
+// Best-effort — a failed/missing raw-source fetch leaves entity.raw_json
+// empty, never a hard failure: this is purely a fallback for whatever isn't
+// structurally modeled yet, not a required part of the build. Only called when
 // options.include_raw_source is set (opt-in — see catalog_build.hpp).
 void MaybeAttachRawSource(IAdtSession& session, CatalogEntity& entity,
                           const std::string& uri, const CatalogBuildOptions& options) {
@@ -122,15 +121,23 @@ Result<void, Error> BuildFunctionModuleEntities(IAdtSession& session,
                                                  const std::string& owning_package,
                                                  const CatalogBuildOptions& options,
                                                  CatalogFeed& feed,
-                                                 std::set<std::string>& seen_ids) {
-    auto modules = ListFunctionModules(session, function_group);
+                                                 std::set<std::string>& seen_ids,
+                                                 CatalogScopeRead& read) {
+    std::vector<std::string> unrendered;
+    auto modules = ListFunctionModules(session, function_group, &unrendered);
     if (modules.IsErr()) {
         if (IsFatalForWholeBuild(modules.Error())) {
             return Result<void, Error>::Err(std::move(modules).Error());
         }
         feed.warnings.push_back("function group " + function_group + ": " +
                                  modules.Error().ToString());
+        read.not_listed.insert(owning_package);
         return Result<void, Error>::Ok();
+    }
+    if (!unrendered.empty()) {
+        feed.warnings.push_back("function group " + function_group +
+                                ": SAP could not render all nodes: " + unrendered.front());
+        read.not_listed.insert(owning_package);
     }
 
     for (const auto& fm : modules.Value()) {
@@ -148,6 +155,7 @@ Result<void, Error> BuildFunctionModuleEntities(IAdtSession& session,
             }
             feed.warnings.push_back("function module " + fm.object_name + ": " +
                                      signature.Error().ToString());
+            read.details_not_read.insert(fm_entity.id.Value());
         } else {
             std::set<std::string> edge_targets_this_fm;  // dedupe repeat-type params
             for (const auto& param : signature.Value().parameters) {
@@ -195,23 +203,48 @@ Result<void, Error> BuildFunctionModuleEntities(IAdtSession& session,
 // overlapping/nested scopes (e.g. a parent package listed alongside one of
 // its own sub-packages) and, for CatalogSync's resumable per-item loop,
 // across separate invocations sharing the same checkpoint lineage.
-Result<void, Error> BuildAbapDdicCdsScope(IAdtSession& session,
-                                           const std::string& package,
-                                           const CatalogBuildOptions& options,
-                                           CatalogFeed& feed,
-                                           std::set<std::string>& seen_ids) {
+Result<CatalogScopeRead, Error> BuildAbapDdicCdsScope(IAdtSession& session,
+                                                       const std::string& package,
+                                                       const CatalogBuildOptions& options,
+                                                       CatalogFeed& feed,
+                                                       std::set<std::string>& seen_ids) {
+    using R = Result<CatalogScopeRead, Error>;
+    CatalogScopeRead read;
     PackageTreeOptions tree_options;
     tree_options.root_package = package;
     tree_options.type_filter = options.type_filter;
     tree_options.max_depth = options.max_depth;
 
-    auto tree = ListPackageTree(session, tree_options);
+    std::vector<PackageTreeGap> gaps;
+    auto tree = ListPackageTree(session, tree_options, &gaps);
     if (tree.IsErr()) {
         if (IsFatalForWholeBuild(tree.Error())) {
-            return Result<void, Error>::Err(std::move(tree).Error());
+            return R::Err(std::move(tree).Error());
         }
         feed.warnings.push_back("package " + package + ": " + tree.Error().ToString());
-        return Result<void, Error>::Ok();
+        read.not_listed.insert(package);
+        return R::Ok(std::move(read));
+    }
+    std::map<std::string, std::string> packages_by_reason;
+    for (const auto& gap : gaps) {
+        // A sub-package that was asked for itself is read as a scope of its own.
+        if (gap.package != package &&
+            std::find(options.packages.begin(), options.packages.end(), gap.package) !=
+                options.packages.end()) {
+            continue;
+        }
+        auto& packages = packages_by_reason[gap.reason];
+        packages += (packages.empty() ? "" : ", ") + gap.package;
+        read.not_listed.insert(gap.package);
+    }
+    for (const auto& [reason, packages] : packages_by_reason) {
+        feed.warnings.push_back("package " + package + ": not all objects of " + packages +
+                                " are in the catalog: " + reason);
+    }
+    if (options.type_filter.has_value()) {
+        feed.warnings.push_back("package " + package + ": only objects of type " +
+                                *options.type_filter + " were read");
+        read.not_listed.insert(package);
     }
 
     std::size_t tables_not_expanded = 0;
@@ -229,12 +262,16 @@ Result<void, Error> BuildAbapDdicCdsScope(IAdtSession& session,
             auto table = GetTableDefinition(session, entry.object_name, options.resolve_ddic_types);
             if (table.IsErr()) {
                 if (IsFatalForWholeBuild(table.Error())) {
-                    return Result<void, Error>::Err(std::move(table).Error());
+                    return R::Err(std::move(table).Error());
                 }
                 feed.warnings.push_back("table " + entry.object_name + ": " +
                                          table.Error().ToString());
+                read.details_not_read.insert(entity.id.Value());
             } else {
                 auto info = std::move(table).Value();
+                if (options.resolve_ddic_types && !info.unresolved_includes.empty()) {
+                    read.details_not_read.insert(entity.id.Value());
+                }
                 if (!options.resolve_ddic_types &&
                     !(info.unresolved_includes.empty() && info.unchecked_appends.empty())) {
                     // A consequence of the option, not of this table: say it once.
@@ -293,10 +330,11 @@ Result<void, Error> BuildAbapDdicCdsScope(IAdtSession& session,
             auto cds = GetCdsStructure(session, entry.object_name);
             if (cds.IsErr()) {
                 if (IsFatalForWholeBuild(cds.Error())) {
-                    return Result<void, Error>::Err(std::move(cds).Error());
+                    return R::Err(std::move(cds).Error());
                 }
                 feed.warnings.push_back("cds " + entry.object_name + ": " +
                                          cds.Error().ToString());
+                read.details_not_read.insert(entity.id.Value());
             } else {
                 if (!cds.Value().source_table.empty()) {
                     entity.source_table = cds.Value().source_table;
@@ -346,9 +384,9 @@ Result<void, Error> BuildAbapDdicCdsScope(IAdtSession& session,
             auto build_result = BuildFunctionModuleEntities(
                 session, entry.object_name,
                 entry.package_name.empty() ? package : entry.package_name, options, feed,
-                seen_ids);
+                seen_ids, read);
             if (build_result.IsErr()) {
-                return Result<void, Error>::Err(std::move(build_result).Error());
+                return R::Err(std::move(build_result).Error());
             }
         }
 
@@ -361,14 +399,16 @@ Result<void, Error> BuildAbapDdicCdsScope(IAdtSession& session,
             " table(s)/structure(s) have includes or may have append structures whose fields "
             "are not in the catalog; build with --resolve-ddic-types to read them");
     }
-    return Result<void, Error>::Ok();
+    return R::Ok(std::move(read));
 }
 
-Result<void, Error> BuildBwScope(IAdtSession& session,
-                                  const std::string& infoarea,
-                                  const CatalogBuildOptions& options,
-                                  CatalogFeed& feed,
-                                  std::set<std::string>& seen_ids) {
+Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
+                                              const std::string& infoarea,
+                                              const CatalogBuildOptions& options,
+                                              CatalogFeed& feed,
+                                              std::set<std::string>& seen_ids) {
+    using R = Result<CatalogScopeRead, Error>;
+    CatalogScopeRead read;
     BwExportOptions bw_options;
     bw_options.infoarea_name = infoarea;
     bw_options.max_depth = options.max_depth;
@@ -377,10 +417,11 @@ Result<void, Error> BuildBwScope(IAdtSession& session,
     auto exported = BwExportInfoarea(session, bw_options);
     if (exported.IsErr()) {
         if (IsFatalForWholeBuild(exported.Error())) {
-            return Result<void, Error>::Err(std::move(exported).Error());
+            return R::Err(std::move(exported).Error());
         }
         feed.warnings.push_back("infoarea " + infoarea + ": " + exported.Error().ToString());
-        return Result<void, Error>::Ok();
+        read.not_listed.insert(infoarea);
+        return R::Ok(std::move(read));
     }
 
     // Name -> object_type index over every object the export walked
@@ -476,11 +517,27 @@ Result<void, Error> BuildBwScope(IAdtSession& session,
         feed.edges.push_back(std::move(edge));
     }
 
+    // BwExportInfoarea says only in text what it could not read: "<type> <name>:
+    // ..." for one object, "DTPA lineage ..." for edges. Any other warning means
+    // that a list of objects (infoarea, search, xref) may be incomplete.
     for (const auto& warning : exported.Value().warnings) {
         feed.warnings.push_back("infoarea " + infoarea + ": " + warning);
+        if (warning.rfind("DTPA lineage ", 0) == 0) continue;
+        const auto& objects = exported.Value().objects;
+        const auto object = std::find_if(objects.begin(), objects.end(), [&](const auto& obj) {
+            const auto prefix = obj.type + " " + obj.name;
+            return warning.rfind(prefix + ":", 0) == 0 ||
+                   warning.rfind(prefix + " components:", 0) == 0;
+        });
+        if (object == objects.end()) {
+            read.not_listed.insert(infoarea);
+        } else {
+            read.details_not_read.insert(DeriveEntityId(options.system_sid, CatalogDomain::Bw,
+                                                        object->type, object->name).Value());
+        }
     }
 
-    return Result<void, Error>::Ok();
+    return R::Ok(std::move(read));
 }
 
 // Rewrites "uses" edges pointing at a stub entity (domain=Ddic,

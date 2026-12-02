@@ -57,12 +57,13 @@ struct RfcSignature {
 //
 // Endpoint: POST /sap/bc/adt/repository/nodestructure
 //           ?parent_type=FUGR/F&parent_name={group}&withShortDescriptions=true
-// Reuses ParseNodeStructure via the same PackageEntry shape ListPackageTree
-// uses — a node-structure listing isn't DEVC-specific, it's generic over
-// `parent_type`.
+// SAP answers with every part of the group (includes, global data, types);
+// only the function modules are returned. `unrendered` receives SAP's messages
+// for nodes it could not render: function modules may be missing then.
 // ---------------------------------------------------------------------------
 [[nodiscard]] Result<std::vector<PackageEntry>, Error> ListFunctionModules(
-    IAdtSession& session, const std::string& function_group);
+    IAdtSession& session, const std::string& function_group,
+    std::vector<std::string>* unrendered = nullptr);
 
 // ---------------------------------------------------------------------------
 // GetFunctionModuleSignature — reads a function module's source

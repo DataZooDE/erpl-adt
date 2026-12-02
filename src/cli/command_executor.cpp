@@ -3455,10 +3455,20 @@ int HandleCatalogSync(const CommandArgs& args) {
         j["changed"] = summary.changed;
         j["removed"] = summary.removed;
         j["status"] = summary.status;
+        j["incomplete_scopes"] = summary.incomplete_scopes;
+        j["warnings"] = summary.warnings;
         fmt.PrintJson(j.dump());
     } else {
         std::cout << "Sync " << summary.status << ": +" << summary.added << " ~" << summary.changed
                   << " -" << summary.removed << " (scope: " << summary.scope << ")\n";
+        for (const auto& scope : summary.incomplete_scopes) {
+            std::cout << "  not completely read: " << scope << "\n";
+        }
+        if (!summary.incomplete_scopes.empty()) {
+            std::cout << "What was not read is unchanged in the catalog. "
+                         "Rerun with --resume to read these scopes again.\n";
+        }
+        fmt.PrintWarnings(summary.warnings);
     }
     return 0;
 }
@@ -9035,8 +9045,12 @@ void RegisterAllCommands(CommandRouter& router) {
             "is skipped on a resumed run (it needs the complete picture from a single "
             "uninterrupted pass); run a plain sync without --resume afterwards if you need "
             "removal detection for a scope that was built up over several resumed runs. "
-            "Records one sync_runs row per invocation (status ok/interrupted), surfaced via the "
-            "catalog_sync_status MCP tool.";
+            "Nothing is removed from a package/infoarea whose objects could not all be listed, "
+            "and an object whose definition could not be read keeps its stored fields: the run "
+            "then ends with status partial and exit code 0, names these scopes and prints a "
+            "warning per gap. "
+            "Records one sync_runs row per invocation (status ok/partial/interrupted), surfaced "
+            "via the catalog_sync_status MCP tool.";
         help.flags = {
             {"sid", "<sid>", "System ID to stamp on entities (e.g. A4H) — required", true},
             {"package", "<pkg>[,<pkg>...]", "ABAP/DDIC/CDS package(s), comma-separated", false},

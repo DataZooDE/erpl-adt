@@ -34,6 +34,10 @@ resource in front of SAP sends, such as an HTML page with HTTP 200.
 in `Accept` to one SAP does not have. SAP itself then answers as a release does
 that serves another version: HTTP 406 unless the client also accepts others.
 
+`failing` (GitHub issue #133) is a list of texts; a request whose decoded "METHOD path"
+contains one of them is answered with HTTP 500, emulating a temporary failure
+for one object. The list can be changed while the proxy runs.
+
 It is deliberately *not* a mock: no SAP response is synthesised except the
 statuses an ICF tree would produce by itself for a route it does not serve.
 """
@@ -42,6 +46,7 @@ import http.client
 import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote
 from xml.sax.saxutils import escape
 
 # Sub-resources that exist on 7.40 as well and must keep working. Everything
@@ -97,6 +102,7 @@ class _Handler(BaseHTTPRequestHandler):
     requests = None
     fixed_answers = ()
     other_media_versions = False
+    failing = ()
 
     def _answer_404(self, body, content_type):
         self.send_response(404)
@@ -132,6 +138,14 @@ class _Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(data)
                 return
+
+        if any(text in f"{self.command} {unquote(self.path)}" for text in self.failing):
+            length = int(self.headers.get("Content-Length") or 0)
+            self.rfile.read(length)
+            self.send_response(500)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
 
         if self.bw_status is not None and self.path.startswith("/sap/bw/"):
             body = b"Forbidden"
@@ -215,7 +229,7 @@ class Sap740Proxy:
     def __init__(self, upstream_host, upstream_port,
                  strip_packages_collection=False, bw_status=None,
                  hidden_routes=(), hidden_body="sap",
-                 fixed_answers=(), other_media_versions=False):
+                 fixed_answers=(), other_media_versions=False, failing=()):
         self.requests = []
         handler = type(
             "BoundHandler", (_Handler,),
@@ -229,6 +243,7 @@ class Sap740Proxy:
                 "requests": self.requests,
                 "fixed_answers": tuple(fixed_answers),
                 "other_media_versions": other_media_versions,
+                "failing": failing,
             },
         )
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), handler)

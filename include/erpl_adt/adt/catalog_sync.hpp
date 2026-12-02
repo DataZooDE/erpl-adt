@@ -79,6 +79,12 @@ struct CatalogSyncPipelineOptions {
 // `pipeline_opts.resume = true` on a later call against the same store,
 // instead of discarding all N items' work.
 //
+// "Not read" is not "gone": a package or infoarea whose objects could not all
+// be listed is excluded from removal, and an object whose definition could not
+// be read keeps the fields it has in the store. Such a run ends with status
+// "partial" and names the scopes; they are not checkpointed as done, so a run
+// with `resume` reads them again.
+//
 // Removal detection (the "removed" count/deletes) only runs when this
 // invocation is NOT a resume — a resumed run only has the items it
 // personally processed in memory, not the full scope's picture, so

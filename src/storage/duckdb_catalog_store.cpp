@@ -846,7 +846,8 @@ Result<std::vector<CatalogSyncRunSummary>, Error> DuckDbCatalogStore::RecentSync
     int max_results) {
     try {
         auto stmt = impl_->con->Prepare(
-            "SELECT id, started_at, finished_at, mode, scope, added, changed, removed, status "
+            "SELECT id, started_at, finished_at, mode, scope, added, changed, removed, status, "
+            "manifest_json "
             "FROM sync_runs ORDER BY started_at DESC LIMIT $1");
         if (stmt->HasError()) {
             return Result<std::vector<CatalogSyncRunSummary>, Error>::Err(
@@ -870,6 +871,13 @@ Result<std::vector<CatalogSyncRunSummary>, Error> DuckDbCatalogStore::RecentSync
             run.changed = ValueToOptInt(result->GetValue(6, row)).value_or(0);
             run.removed = ValueToOptInt(result->GetValue(7, row)).value_or(0);
             run.status = ValueToStringOrEmpty(result->GetValue(8, row));
+            const auto manifest = nlohmann::json::parse(
+                ValueToStringOrEmpty(result->GetValue(9, row)), nullptr, false);
+            if (manifest.is_object()) {
+                run.incomplete_scopes =
+                    manifest.value("incomplete_scopes", std::vector<std::string>{});
+                run.warnings = manifest.value("warnings", std::vector<std::string>{});
+            }
             runs.push_back(std::move(run));
         }
         return Result<std::vector<CatalogSyncRunSummary>, Error>::Ok(std::move(runs));
@@ -1100,7 +1108,8 @@ Result<void, Error> DuckDbCatalogStore::UpsertEntitiesAndFields(
         for (const auto& e : entities) {
             CatalogEntity merged = e;
             auto existing = GetEntity(e.id);
-            if (existing.IsOk() && existing.Value().has_value()) {
+            if (existing.IsErr()) return Result<void, Error>::Err(std::move(existing).Error());
+            if (existing.Value().has_value()) {
                 const auto& prior = *existing.Value();
                 if (!merged.biz_definition.has_value()) merged.biz_definition = prior.biz_definition;
                 if (!merged.biz_owner.has_value()) merged.biz_owner = prior.biz_owner;
@@ -1274,7 +1283,10 @@ Result<void, Error> DuckDbCatalogStore::RecordSyncRun(const CatalogSyncRunSummar
         params.push_back(duckdb::Value::INTEGER(run.changed));
         params.push_back(duckdb::Value::INTEGER(run.removed));
         params.push_back(duckdb::Value(run.status));
-        params.push_back(duckdb::Value(std::string("{}")));  // manifest_json — reserved for later use
+        const nlohmann::json manifest = {{"incomplete_scopes", run.incomplete_scopes},
+                                         {"warnings", run.warnings}};
+        params.push_back(duckdb::Value(
+            manifest.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace)));
 
         auto result = ExecuteMaterializedParams(*stmt, std::move(params));
         if (result->HasError()) {

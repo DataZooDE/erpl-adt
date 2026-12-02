@@ -116,7 +116,11 @@ struct CatalogSyncRunSummary {
     int added = 0;
     int changed = 0;
     int removed = 0;
+    // ok | partial (something in scope could not be read; nothing was removed
+    // there) | interrupted
     std::string status;
+    std::vector<std::string> incomplete_scopes;  // e.g. "package:ZFOO"
+    std::vector<std::string> warnings;           // what exactly was not read
 };
 
 } // namespace erpl_adt

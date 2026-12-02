@@ -1,8 +1,7 @@
 #include <erpl_adt/adt/rfc_function_module.hpp>
 
-#include "adt_utils.hpp"
+#include "node_structure.hpp"
 #include <erpl_adt/adt/source.hpp>
-#include <tinyxml2.h>
 
 #include <algorithm>
 #include <cctype>
@@ -30,12 +29,6 @@ std::string ToUpperCopy(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(),
                    [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
     return s;
-}
-
-std::string GetText(const tinyxml2::XMLElement* el, const char* name) {
-    auto* child = el->FirstChildElement(name);
-    if (child && child->GetText()) return child->GetText();
-    return "";
 }
 
 // Matches: [VALUE(]NAME[)] (LIKE|TYPE) TYPE_REF — the ABAP parameter
@@ -121,53 +114,21 @@ RfcSignature ParseRfcSignature(std::string_view source) {
 }
 
 Result<std::vector<PackageEntry>, Error> ListFunctionModules(
-    IAdtSession& session, const std::string& function_group) {
-    auto url = "/sap/bc/adt/repository/nodestructure"
-               "?parent_type=FUGR%2FF&parent_name=" + function_group +
-               "&withShortDescriptions=true";
-
-    auto response = session.Post(url, "", "application/xml");
-    if (response.IsErr()) {
-        return Result<std::vector<PackageEntry>, Error>::Err(std::move(response).Error());
+    IAdtSession& session, const std::string& function_group,
+    std::vector<std::string>* unrendered) {
+    using R = Result<std::vector<PackageEntry>, Error>;
+    auto structure =
+        ReadNodeStructure(session, "ListFunctionModules", "FUGR/F", function_group);
+    if (structure.IsErr()) return R::Err(std::move(structure).Error());
+    auto answer = std::move(structure).Value();
+    if (unrendered != nullptr) *unrendered = std::move(answer.unrendered);
+    // The answer also holds the includes, global data, types, screens ... of
+    // the group.
+    std::vector<PackageEntry> modules;
+    for (auto& entry : answer.entries) {
+        if (entry.object_type == "FUGR/FF") modules.push_back(std::move(entry));
     }
-
-    const auto& http = response.Value();
-    if (http.status_code != 200) {
-        return Result<std::vector<PackageEntry>, Error>::Err(
-            Error::FromHttpStatus("ListFunctionModules", url, http.status_code, http.body));
-    }
-    if (http.body.empty()) {
-        return Result<std::vector<PackageEntry>, Error>::Ok({});
-    }
-
-    tinyxml2::XMLDocument doc;
-    if (auto parse_error = adt_utils::ParseXmlOrError(
-            doc, http.body, "ListFunctionModules", "", "Failed to parse node structure XML")) {
-        return Result<std::vector<PackageEntry>, Error>::Err(std::move(*parse_error));
-    }
-
-    std::vector<PackageEntry> entries;
-    auto* root = doc.RootElement();
-    if (!root) return Result<std::vector<PackageEntry>, Error>::Ok(std::move(entries));
-    auto* values = root->FirstChildElement();
-    if (!values) return Result<std::vector<PackageEntry>, Error>::Ok(std::move(entries));
-    auto* data = values->FirstChildElement("DATA");
-    if (!data) return Result<std::vector<PackageEntry>, Error>::Ok(std::move(entries));
-    auto* tree = data->FirstChildElement("TREE_CONTENT");
-    if (!tree) return Result<std::vector<PackageEntry>, Error>::Ok(std::move(entries));
-
-    for (auto* node = tree->FirstChildElement("SEU_ADT_REPOSITORY_OBJ_NODE"); node;
-         node = node->NextSiblingElement("SEU_ADT_REPOSITORY_OBJ_NODE")) {
-        PackageEntry entry;
-        entry.object_type = GetText(node, "OBJECT_TYPE");
-        entry.object_name = GetText(node, "OBJECT_NAME");
-        entry.object_uri = GetText(node, "OBJECT_URI");
-        entry.description = GetText(node, "DESCRIPTION");
-        entry.expandable = GetText(node, "EXPANDABLE") == "X";
-        if (!entry.object_name.empty()) entries.push_back(std::move(entry));
-    }
-
-    return Result<std::vector<PackageEntry>, Error>::Ok(std::move(entries));
+    return R::Ok(std::move(modules));
 }
 
 Result<RfcSignature, Error> GetFunctionModuleSignature(

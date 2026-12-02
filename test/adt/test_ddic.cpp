@@ -72,7 +72,7 @@ TEST_CASE("ListPackageContents: sends POST with correct params", "[adt][ddic]") 
 
     REQUIRE(mock.PostCallCount() == 1);
     auto& call = mock.PostCalls()[0];
-    CHECK(call.path.find("parent_type=DEVC/K") != std::string::npos);
+    CHECK(call.path.find("parent_type=DEVC%2FK") != std::string::npos);
     CHECK(call.path.find("parent_name=ZMYPKG") != std::string::npos);
     CHECK(call.path.find("withShortDescriptions=true") != std::string::npos);
 }
@@ -140,18 +140,24 @@ TEST_CASE("ListPackageContents: empty-body + 200 on package probe = empty list",
     CHECK(result.Value().empty());
 }
 
-TEST_CASE("ListPackageContents: empty-body + probe error = best-effort empty list",
+TEST_CASE("ListPackageContents: empty body and a failed existence check is an error",
           "[adt][ddic]") {
-    // If the probe fails (transient network), don't pretend the package is
-    // missing — fall through and return the empty list we already parsed.
+    // Neither "empty" nor "missing" is proven, so neither may be claimed.
     MockAdtSession mock;
     mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, ""}));
-    mock.EnqueueGet(Result<HttpResponse, Error>::Err(
-        Error{"Get", "", std::nullopt, "transient", std::nullopt}));
+    SECTION("the package resource fails") {
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok({500, {}, ""}));
+    }
+    SECTION("no package resource (7.40), and the search fails") {
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {}, ""}));
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok({403, {}, ""}));
+    }
 
     auto result = ListPackageContents(mock, "ZSOME_PKG");
-    REQUIRE(result.IsOk());
-    CHECK(result.Value().empty());
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().category == ErrorCategory::Internal);
+    CHECK(result.Error().message.find("empty or does not exist") != std::string::npos);
+    CHECK(result.Error().message.find("ZSOME_PKG") != std::string::npos);
 }
 
 TEST_CASE("ListPackageContents: HTTP error propagated", "[adt][ddic]") {
@@ -166,6 +172,7 @@ TEST_CASE("ListPackageContents: HTTP error propagated", "[adt][ddic]") {
 TEST_CASE("ListPackageContents: empty body returns empty list", "[adt][ddic]") {
     MockAdtSession mock;
     mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, ""}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<package/>"}));
 
     auto result = ListPackageContents(mock, "ZNONEXISTENT");
     REQUIRE(result.IsOk());

@@ -1,7 +1,9 @@
 #include <erpl_adt/adt/ddic.hpp>
 
 #include "adt_utils.hpp"
+#include "atom_parser.hpp"
 #include "ddic_ddl_parser.hpp"
+#include "node_structure.hpp"
 #include <erpl_adt/core/log.hpp>
 #include "xml_utils.hpp"
 #include <erpl_adt/adt/packages.hpp>
@@ -29,39 +31,31 @@ std::string GetText(const tinyxml2::XMLElement* el, const char* name) {
     return "";
 }
 
-Result<std::vector<PackageEntry>, Error> ParseNodeStructure(
-    std::string_view xml) {
+Result<NodeStructure, Error> ParseNodeStructure(const std::string& operation,
+                                                const std::string& url, std::string_view xml) {
+    using R = Result<NodeStructure, Error>;
+    NodeStructure structure;
     if (xml.empty()) {
-        return Result<std::vector<PackageEntry>, Error>::Ok({});
+        structure.no_answer = true;
+        return R::Ok(std::move(structure));
     }
 
     tinyxml2::XMLDocument doc;
     if (auto parse_error = adt_utils::ParseXmlOrError(
-            doc, xml, "ListPackageContents", "",
-            "Failed to parse node structure XML")) {
-        return Result<std::vector<PackageEntry>, Error>::Err(
-            std::move(*parse_error));
+            doc, xml, operation, url, "Failed to parse node structure XML")) {
+        return R::Err(std::move(*parse_error));
     }
 
-    std::vector<PackageEntry> entries;
-
-    auto* root = doc.RootElement();
-    if (!root) {
-        return Result<std::vector<PackageEntry>, Error>::Ok(std::move(entries));
+    // asx:abap > asx:values > DATA > TREE_CONTENT > SEU_ADT_REPOSITORY_OBJ_NODE
+    const tinyxml2::XMLElement* tree = doc.RootElement();
+    for (const char* name : {"values", "DATA", "TREE_CONTENT"}) {
+        tree = atom_parser::FirstChildByLocalName(tree, name);
     }
-
-    // Navigate: asx:abap > asx:values > DATA > TREE_CONTENT > SEU_ADT_REPOSITORY_OBJ_NODE
-    auto* values = root->FirstChildElement();
-    if (!values) {
-        return Result<std::vector<PackageEntry>, Error>::Ok(std::move(entries));
-    }
-    auto* data = values->FirstChildElement("DATA");
-    if (!data) {
-        return Result<std::vector<PackageEntry>, Error>::Ok(std::move(entries));
-    }
-    auto* tree = data->FirstChildElement("TREE_CONTENT");
-    if (!tree) {
-        return Result<std::vector<PackageEntry>, Error>::Ok(std::move(entries));
+    if (tree == nullptr) {
+        return R::Err(Error{operation, url, std::nullopt,
+                            "The answer is not a node structure (no TREE_CONTENT): the content "
+                            "is unknown, not empty",
+                            std::nullopt});
     }
 
     for (auto* node = tree->FirstChildElement("SEU_ADT_REPOSITORY_OBJ_NODE"); node;
@@ -79,15 +73,16 @@ Result<std::vector<PackageEntry>, Error> ParseNodeStructure(
         // message look like an object in every listing that hit one.
         if (entry.object_type.empty() && entry.object_uri.empty()) {
             LogDebug("packages", "skipping unrenderable node: " + entry.object_name);
+            structure.unrendered.push_back(std::move(entry.object_name));
             continue;
         }
 
         if (!entry.object_name.empty()) {
-            entries.push_back(std::move(entry));
+            structure.entries.push_back(std::move(entry));
         }
     }
 
-    return Result<std::vector<PackageEntry>, Error>::Ok(std::move(entries));
+    return R::Ok(std::move(structure));
 }
 
 std::string ToUpper(std::string s) {
@@ -99,6 +94,13 @@ std::string ToUpper(std::string s) {
 // A follow-up request that fails like this fails for every further one too.
 bool EndsTheRead(const Error& error) {
     return error.IsSessionFailure() || error.category == ErrorCategory::Authentication;
+}
+
+// SAP refused or failed this one request; the next one can still succeed.
+bool ConcernsOneObject(const Error& error) {
+    return !EndsTheRead(error) && (error.category == ErrorCategory::Internal ||
+                                   error.category == ErrorCategory::NotFound ||
+                                   error.category == ErrorCategory::Timeout);
 }
 
 // Both routes answered 404. The structures route serves tables too, so its
@@ -526,30 +528,13 @@ Result<TableInfo, Error> CompleteFromDdl(IAdtSession& session, TableInfo info,
     return R::Ok(std::move(info));
 }
 
-} // anonymous namespace
-
-// ---------------------------------------------------------------------------
-// ListPackageContents
-// ---------------------------------------------------------------------------
-Result<std::vector<PackageEntry>, Error> ListPackageContents(
-    IAdtSession& session,
-    const std::string& package_name,
-    bool verify_existence) {
-    auto url = "/sap/bc/adt/repository/nodestructure"
-               "?parent_type=DEVC/K&parent_name=" + package_name +
-               "&withShortDescriptions=true";
-
-    auto response = session.Post(url, "", "application/xml");
-    if (response.IsErr()) {
-        return Result<std::vector<PackageEntry>, Error>::Err(
-            std::move(response).Error());
-    }
-
-    const auto& http = response.Value();
-    if (http.status_code != 200) {
-        return Result<std::vector<PackageEntry>, Error>::Err(
-            Error::FromHttpStatus("ListPackageContents", url, http.status_code, http.body));
-    }
+// SAP's answer for a package, with the two meanings of "no body" told apart
+// when `verify_existence` is set.
+Result<NodeStructure, Error> ReadPackage(IAdtSession& session, const std::string& package_name,
+                                         bool verify_existence) {
+    using R = Result<NodeStructure, Error>;
+    auto structure = ReadNodeStructure(session, "ListPackageContents", "DEVC/K", package_name);
+    if (structure.IsErr() || !structure.Value().no_answer || !verify_existence) return structure;
 
     // SAP's nodestructure endpoint returns HTTP 200 with an empty body for
     // BOTH "package is empty" and "package does not exist". Disambiguate with
@@ -560,24 +545,62 @@ Result<std::vector<PackageEntry>, Error> ListPackageContents(
     // The check must not be a bare /sap/bc/adt/packages/<n> probe: SAP_BASIS
     // 7.40 has no such resource and 404s for every package, which turned every
     // childless package into "does not exist" (GitHub issue #35).
-    if (http.body.empty() && verify_existence) {
-        auto name = PackageName::Create(package_name);
-        if (name.IsOk()) {
-            auto existence = ResolvePackageExistence(session, name.Value());
-            if (existence.IsOk() && !existence.Value().exists) {
-                return Result<std::vector<PackageEntry>, Error>::Err(Error{
-                    "ListPackageContents", url, 404,
-                    "Package " + package_name + " does not exist",
-                    std::nullopt, ErrorCategory::NotFound});
-            }
-            // Existence confirmed, or could not be determined → the package is
-            // empty as far as we can tell; fall through to the empty vector.
-            // "Empty" and "non-existent" are different states, and only a
-            // proven absence may be reported as one.
+    auto name = PackageName::Create(package_name);
+    if (name.IsErr()) return structure;
+    auto existence = ResolvePackageExistence(session, name.Value());
+    if (existence.IsErr()) {
+        // Neither state is proven. [] would claim "empty", and catalog sync
+        // would remove the content of the package because of it.
+        auto error = std::move(existence).Error();
+        error.message = "Package " + package_name +
+                        " is empty or does not exist, and the check which of the two failed: " +
+                        error.message;
+        // A refused or missing check says nothing about the package. Only a
+        // broken session keeps its own category.
+        if (!EndsTheRead(error) && error.category != ErrorCategory::Connection) {
+            error.category = ErrorCategory::Internal;
         }
+        return R::Err(std::move(error));
     }
+    if (!existence.Value().exists) {
+        return R::Err(Error{
+            "ListPackageContents", "/sap/bc/adt/packages/" + UrlEncode(package_name), 404,
+            "Package " + package_name + " does not exist",
+            std::nullopt, ErrorCategory::NotFound});
+    }
+    return structure;
+}
 
-    return ParseNodeStructure(http.body);
+} // anonymous namespace
+
+Result<NodeStructure, Error> ReadNodeStructure(
+    IAdtSession& session, const std::string& operation, const std::string& parent_type,
+    const std::string& parent_name) {
+    using R = Result<NodeStructure, Error>;
+    const auto url = "/sap/bc/adt/repository/nodestructure?parent_type=" + UrlEncode(parent_type) +
+                     "&parent_name=" + UrlEncode(parent_name) + "&withShortDescriptions=true";
+    auto response = session.Post(url, "", "application/xml");
+    if (response.IsErr()) return R::Err(std::move(response).Error());
+    const auto& http = response.Value();
+    if (http.status_code != 200) {
+        return R::Err(Error::FromHttpStatus(operation, url, http.status_code, http.body));
+    }
+    return ParseNodeStructure(operation, url, http.body);
+}
+
+// ---------------------------------------------------------------------------
+// ListPackageContents
+// ---------------------------------------------------------------------------
+Result<std::vector<PackageEntry>, Error> ListPackageContents(
+    IAdtSession& session,
+    const std::string& package_name,
+    bool verify_existence) {
+    auto structure = ReadPackage(session, package_name, verify_existence);
+    if (structure.IsErr()) {
+        return Result<std::vector<PackageEntry>, Error>::Err(std::move(structure).Error());
+    }
+    return Result<std::vector<PackageEntry>, Error>::Ok(
+        std::move(structure).Value().entries);
 }
 
 // ---------------------------------------------------------------------------
@@ -585,7 +608,8 @@ Result<std::vector<PackageEntry>, Error> ListPackageContents(
 // ---------------------------------------------------------------------------
 Result<std::vector<PackageEntry>, Error> ListPackageTree(
     IAdtSession& session,
-    const PackageTreeOptions& options) {
+    const PackageTreeOptions& options,
+    std::vector<PackageTreeGap>* gaps) {
 
     std::vector<PackageEntry> results;
 
@@ -604,19 +628,32 @@ Result<std::vector<PackageEntry>, Error> ListPackageTree(
         // queue was listed as a child of one we just read, so it provably
         // exists and re-verifying it would cost a round trip per empty leaf.
         const bool verify = (depth == 0);
-        auto contents = ListPackageContents(session, pkg_name, verify);
+        auto contents = ReadPackage(session, pkg_name, verify);
         if (contents.IsErr()) {
-            return Result<std::vector<PackageEntry>, Error>::Err(
-                std::move(contents).Error());
+            auto error = std::move(contents).Error();
+            if (gaps == nullptr || depth == 0 || !ConcernsOneObject(error)) {
+                return Result<std::vector<PackageEntry>, Error>::Err(std::move(error));
+            }
+            gaps->push_back({pkg_name, error.ToString()});
+            continue;
+        }
+        auto structure = std::move(contents).Value();
+        if (gaps != nullptr && !structure.unrendered.empty()) {
+            gaps->push_back({pkg_name, "SAP could not render " +
+                                           std::to_string(structure.unrendered.size()) +
+                                           " node(s): " + structure.unrendered.front()});
         }
 
-        for (auto& entry : std::move(contents).Value()) {
+        for (auto& entry : structure.entries) {
             // Sub-package: queue for recursive traversal.
             if (entry.object_type == "DEVC/K") {
-                if (depth + 1 < options.max_depth &&
-                    visited.find(entry.object_name) == visited.end()) {
+                if (visited.count(entry.object_name) != 0) continue;
+                if (depth + 1 < options.max_depth) {
                     visited.insert(entry.object_name);
                     queue.push({entry.object_name, depth + 1});
+                } else if (gaps != nullptr) {
+                    gaps->push_back({entry.object_name, "below the maximum depth of " +
+                                                            std::to_string(options.max_depth)});
                 }
                 continue;
             }

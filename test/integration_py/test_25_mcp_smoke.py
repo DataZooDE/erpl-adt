@@ -18,7 +18,7 @@ import subprocess
 from cli_runner import release_with_tasks
 
 
-def mcp_call(cli, calls, timeout=600):
+def mcp_call(cli, calls, timeout=600, flags=()):
     """Send tools/call messages to the stdio MCP server, return results by id."""
     messages = [
         {"jsonrpc": "2.0", "id": i, "method": "tools/call",
@@ -27,7 +27,7 @@ def mcp_call(cli, calls, timeout=600):
     ]
     cmd = [cli.binary, "--host", cli.host, "--port", str(cli.port),
            "--user", cli.user, "--password", cli.password,
-           "--client", cli.client, "mcp"]
+           "--client", cli.client, "mcp", *flags]
     proc = subprocess.run(cmd, input="\n".join(json.dumps(m) for m in messages),
                           capture_output=True, text=True, timeout=timeout)
     out = {}

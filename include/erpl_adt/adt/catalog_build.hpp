@@ -51,6 +51,22 @@ struct CatalogBuildOptions {
     const CatalogBuildOptions& options);
 
 // ---------------------------------------------------------------------------
+// CatalogScopeRead — what the walk of one scope really read. A caller that
+// deletes what it did not see must look here first: "not read" is not "gone"
+// (GitHub #133). Everything missing is in feed.warnings too.
+// ---------------------------------------------------------------------------
+struct CatalogScopeRead {
+    // Packages or infoareas whose list of objects is not complete: an object
+    // that is not in the feed can still exist there.
+    std::set<std::string> not_listed;
+    // IDs of entities in the feed whose definition could not be read: their
+    // fields are missing from the feed, not from SAP.
+    std::set<std::string> details_not_read;
+
+    [[nodiscard]] bool Complete() const { return not_listed.empty() && details_not_read.empty(); }
+};
+
+// ---------------------------------------------------------------------------
 // Per-item building blocks, exposed so CatalogSync's resumable loop
 // (adt/catalog_sync.hpp) can process one package/infoarea at a time with a
 // checkpoint written between items, instead of only via CatalogBuild's
@@ -60,11 +76,11 @@ struct CatalogBuildOptions {
 // ---------------------------------------------------------------------------
 [[nodiscard]] bool IsFatalForWholeBuild(const Error& error);
 
-[[nodiscard]] Result<void, Error> BuildAbapDdicCdsScope(
+[[nodiscard]] Result<CatalogScopeRead, Error> BuildAbapDdicCdsScope(
     IAdtSession& session, const std::string& package, const CatalogBuildOptions& options,
     CatalogFeed& feed, std::set<std::string>& seen_ids);
 
-[[nodiscard]] Result<void, Error> BuildBwScope(
+[[nodiscard]] Result<CatalogScopeRead, Error> BuildBwScope(
     IAdtSession& session, const std::string& infoarea, const CatalogBuildOptions& options,
     CatalogFeed& feed, std::set<std::string>& seen_ids);
 
