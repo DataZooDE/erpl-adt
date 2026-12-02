@@ -113,6 +113,7 @@ struct TableInfo {
     TableResolution resolved_via = TableResolution::TableResource;
 
     std::vector<std::string> unresolved_includes;  // their fields are NOT in `fields`
+    std::vector<std::string> unconfirmed_includes; // CI_* includes SAP answers an unclear 404 for
     std::vector<std::string> unchecked_appends;    // objects whose appends were not looked up
     std::vector<std::string> unparsed_statements;  // DDL this client does not understand
     std::vector<std::string> unresolved_types;     // no length/description for these

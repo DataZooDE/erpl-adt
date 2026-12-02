@@ -106,8 +106,13 @@ Result<BwSearchResponse, Error> ParseSearchResponse(
     }
 
     auto* root = doc.RootElement();
-    if (!root) {
-        return Result<BwSearchResponse, Error>::Ok(BwSearchResponse{});
+    if (!atom_parser::HasLocalName(root, "feed")) {
+        // A logon page answers HTTP 200 too; it is not a list without entries.
+        return Result<BwSearchResponse, Error>::Err(Error{
+            "BwSearchObjects", kBwSearchPath, std::nullopt,
+            std::string("The answer is no Atom feed, its root is ") +
+                (root != nullptr ? "<" + std::string(root->Name()) + ">" : "missing"),
+            std::nullopt, ErrorCategory::Internal});
     }
 
     BwSearchResponse response;

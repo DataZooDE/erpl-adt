@@ -163,6 +163,9 @@ json ReadTableSchema() {
                 {"fields", ArrayOf(field, "Fields in table order, includes expanded")},
                 {"unresolved_includes",
                  ArrayOf(Str("Structure name"), "Includes whose fields are NOT listed")},
+                {"unconfirmed_includes",
+                 ArrayOf(Str("Structure name"), "Customer includes (CI_*) that were probably never "
+                                                "created; SAP's answer does not prove it")},
                 {"unchecked_appends",
                  ArrayOf(Str("Object name"), "Objects not checked for append structures, whose "
                                              "fields would be missing")},

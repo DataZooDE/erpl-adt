@@ -1,6 +1,7 @@
 #include <erpl_adt/adt/object_exists.hpp>
 
 #include <erpl_adt/adt/search.hpp>
+#include <erpl_adt/adt/source.hpp>
 #include <erpl_adt/core/url.hpp>
 
 #include "adt_utils.hpp"
@@ -10,7 +11,10 @@ namespace erpl_adt {
 namespace {
 
 // Does the repository search know an object with exactly this URI?
-Result<bool, Error> FoundBySearch(IAdtSession& session, const std::string& uri) {
+// A source URI (".../zfoo/source/main") is looked up by its object.
+Result<bool, Error> FoundBySearch(IAdtSession& session, const std::string& given) {
+    auto uri = given.substr(0, given.find_first_of("?#"));
+    if (auto owner = DeriveObjectUriFromSourceUri(uri)) uri = std::move(*owner);
     const auto wanted = UrlDecode(uri);
     const auto slash = uri.find_last_of('/');
     SearchOptions options;

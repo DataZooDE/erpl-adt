@@ -535,6 +535,60 @@ TEST_CASE("GetTableDefinition: appends that cannot be looked up are named, once 
     CHECK(mock.GetCallCount() == 4);
 }
 
+TEST_CASE("GetTableDefinition: an append answer that is none is not 'no appends'", "[adt][ddic]") {
+    const auto body = GENERATE(
+        std::string("<?xml version=\"1.0\"?>"), std::string("<!-- nothing -->"),
+        std::string("<html xmlns=\"http://www.w3.org/1999/xhtml\"><body/></html>"),
+        std::string("<a:elementInfo xmlns:a=\"x\"><a:elementInfo a:other=\"APP\"/></a:elementInfo>"));
+    MockAdtSession mock;
+    Enqueue(mock, 404, "");
+    Enqueue(mock, 200, "define table t { a : abap.char(1); }");
+    Enqueue(mock, 200, body);
+    auto result = GetTableDefinition(mock, "T");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().unchecked_appends == std::vector<std::string>{"T"});
+}
+
+TEST_CASE("GetTableDefinition: appends are read whatever the XML prefix", "[adt][ddic]") {
+    MockAdtSession mock;
+    Enqueue(mock, 404, "");
+    Enqueue(mock, 200, "define table t { a : abap.char(1); }");
+    Enqueue(mock, 200, "<x:elementInfo xmlns:x=\"s\" xmlns:y=\"c\"><x:elementInfo y:name=\"app\"/>"
+                       "</x:elementInfo>");
+    Enqueue(mock, 200, std::string(kNotExtensible) + "extend type t with app { z : abap.char(1); }");
+    auto result = GetTableDefinition(mock, "T");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().fields.size() == 2);
+}
+
+TEST_CASE("GetTableDefinition: appends of a structure are asked for once", "[adt][ddic]") {
+    MockAdtSession mock;
+    Enqueue(mock, 404, "");
+    Enqueue(mock, 200, std::string(kNotExtensible) +
+                           "define table t { g : include i with suffix _1; h : include i with suffix _2; }");
+    Enqueue(mock, 200, "define structure i { a : abap.char(1); }");
+    Enqueue(mock, 200, Elements());
+    auto result = GetTableDefinition(mock, "T");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().fields.size() == 2);
+    CHECK(mock.GetCallCount() == 4);
+}
+
+// A 404 that proves nothing does not prove that the customer never created the include.
+TEST_CASE("GetTableDefinition: a customer include with an unclear 404 is named", "[adt][ddic]") {
+    const auto body = GENERATE(std::string(), std::string("Not Found"), std::string("<html/>"));
+    MockAdtSession mock;
+    Enqueue(mock, 404, "");
+    Enqueue(mock, 200, std::string(kNotExtensible) + "define table t { a : abap.char(1); include ci_t; }");
+    Enqueue(mock, 404, body);
+    auto result = GetTableDefinition(mock, "T");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().unresolved_includes.empty());  // not a failed read
+    CHECK(result.Value().unconfirmed_includes == std::vector<std::string>{"CI_T"});
+    CHECK(DescribeTableGaps(result.Value()).size() == 1);
+    CHECK(TableInfoToJson(result.Value()).at("unconfirmed_includes").size() == 1);
+}
+
 TEST_CASE("GetTableDefinition: a cyclic include ends", "[adt][ddic]") {
     MockAdtSession mock;
     Enqueue(mock, 404, "");

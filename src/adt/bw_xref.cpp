@@ -1,6 +1,7 @@
 #include <erpl_adt/adt/bw_xref.hpp>
 
 #include "adt_utils.hpp"
+#include "atom_parser.hpp"
 #include "xml_utils.hpp"
 #include <erpl_adt/adt/bw_hints.hpp>
 #include <erpl_adt/core/url.hpp>
@@ -66,9 +67,13 @@ Result<BwXrefResponse, Error> ParseXrefResponse(
     }
 
     auto* root = doc.RootElement();
-    if (!root) {
-        return Result<BwXrefResponse, Error>::Ok(
-            BwXrefResponse{});
+    if (!atom_parser::HasLocalName(root, "feed")) {
+        // A logon page answers HTTP 200 too; it is not a list without entries.
+        return Result<BwXrefResponse, Error>::Err(Error{
+            "BwGetXrefs", kBwXrefPath, std::nullopt,
+            std::string("The answer is no Atom feed, its root is ") +
+                (root != nullptr ? "<" + std::string(root->Name()) + ">" : "missing"),
+            std::nullopt, ErrorCategory::Internal});
     }
 
     BwXrefResponse response;

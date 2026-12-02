@@ -70,6 +70,12 @@ TEST_CASE("EnsureObjectExists: a 404 that proves nothing is settled by the searc
         CHECK(result.Error().not_found != NotFoundKind::ObjectMissing);
         CHECK(result.Error().message.find("too many names match") != std::string::npos);
     }
+    SECTION("the search answers with something else") {
+        Enqueue(mock, 200, "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body>Logon</body></html>");
+        auto result = EnsureObjectExists(mock, kUri, "Op", "Object X");
+        REQUIRE(result.IsErr());
+        CHECK(result.Error().not_found != NotFoundKind::ObjectMissing);
+    }
     SECTION("the search fails: not proven, and never a reason to create") {
         Enqueue(mock, 500, "");
         auto result = EnsureObjectExists(mock, kUri, "Op", "Object X");
@@ -78,4 +84,13 @@ TEST_CASE("EnsureObjectExists: a 404 that proves nothing is settled by the searc
         CHECK(result.Error().message.find("could confirm it failed") != std::string::npos);
     }
     CHECK(mock.GetCalls().back().path.find("%2Faif%2Fmain") != std::string::npos);
+}
+
+TEST_CASE("EnsureObjectExists: a source URI is searched by its object", "[adt][exists]") {
+    MockAdtSession mock;
+    Enqueue(mock, 404, "Not Found");
+    Enqueue(mock, 200, Hits("/sap/bc/adt/programs/programs/zfoo"));
+    CHECK(EnsureObjectExists(mock, "/sap/bc/adt/programs/programs/zfoo/source/main?version=active#start=1",
+                             "Op", "Object X").IsOk());
+    CHECK(mock.GetCalls().back().path.find("query=zfoo&") != std::string::npos);
 }

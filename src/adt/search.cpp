@@ -1,7 +1,7 @@
 #include <erpl_adt/adt/search.hpp>
 
 #include "adt_utils.hpp"
-#include "xml_utils.hpp"
+#include "atom_parser.hpp"
 #include <erpl_adt/core/url.hpp>
 #include <tinyxml2.h>
 
@@ -29,17 +29,25 @@ Result<std::vector<SearchResult>, Error> ParseSearchResponse(
         xml, "SearchObjects", kSearchPath,
         "Failed to parse search response XML",
         [](const tinyxml2::XMLElement* root) {
+            // Anything else with HTTP 200 (a logon page) is not "no hits".
+            if (!atom_parser::HasLocalName(root, "objectReferences")) {
+                return Result<std::vector<SearchResult>, Error>::Err(Error{
+                    "SearchObjects", kSearchPath, std::nullopt,
+                    std::string("The answer is no list of objects, its root is <") +
+                        root->Name() + ">",
+                    std::nullopt, ErrorCategory::Internal});
+            }
             std::vector<SearchResult> results;
 
             // Iterate over all child elements (objectReference with ns prefix).
             for (auto* el = root->FirstChildElement(); el;
                  el = el->NextSiblingElement()) {
                 SearchResult r;
-                r.uri = xml_utils::AttrAny(el, "adtcore:uri", "uri");
-                r.type = xml_utils::AttrAny(el, "adtcore:type", "type");
-                r.name = xml_utils::AttrAny(el, "adtcore:name", "name");
-                r.description = xml_utils::AttrAny(el, "adtcore:description", "description");
-                r.package_name = xml_utils::AttrAny(el, "adtcore:packageName", "packageName");
+                r.uri = atom_parser::AttrByLocalName(el, "uri");
+                r.type = atom_parser::AttrByLocalName(el, "type");
+                r.name = atom_parser::AttrByLocalName(el, "name");
+                r.description = atom_parser::AttrByLocalName(el, "description");
+                r.package_name = atom_parser::AttrByLocalName(el, "packageName");
                 if (!r.name.empty()) {
                     results.push_back(std::move(r));
                 }

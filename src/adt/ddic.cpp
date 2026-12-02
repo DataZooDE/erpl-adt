@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cctype>
 #include <map>
+#include <optional>
 #include <queue>
 #include <regex>
 #include <set>
@@ -406,13 +407,15 @@ private:
             AddOnce(info_.unchecked_appends, name);
             return R::Ok({});
         }
+        if (const auto known = appends_.find(name); known != appends_.end()) {
+            return R::Ok(known->second);
+        }
         const auto url = kStructuresPath + UrlEncode(name) + "/enhancement/elements";
         auto response = session_.Get(url, {{"Accept", "application/vnd.sap.adt.elementinfo+xml"}});
         if (response.IsErr()) return R::Err(std::move(response).Error());
         const auto& http = response.Value();
-        tinyxml2::XMLDocument doc;
-        if (http.status_code != 200 ||
-            doc.Parse(http.body.data(), http.body.size()) != tinyxml2::XML_SUCCESS) {
+        auto names = http.status_code == 200 ? ParseAppendNames(http.body) : std::nullopt;
+        if (!names) {
             auto error = Error::FromHttpStatus("GetTableDefinition", url,
                                                http.status_code, http.body);
             if (EndsTheRead(error)) return R::Err(std::move(error));
@@ -423,13 +426,27 @@ private:
             AddOnce(info_.unchecked_appends, name);
             return R::Ok({});
         }
-        std::vector<std::string> names;
-        for (const auto* el = doc.RootElement()->FirstChildElement("abapsource:elementInfo"); el;
-             el = el->NextSiblingElement("abapsource:elementInfo")) {
-            auto append = xml_utils::AttrAny(el, "adtcore:name", "name");
-            if (!append.empty()) names.push_back(ToUpper(std::move(append)));
+        appends_.emplace(name, *names);
+        return R::Ok(std::move(*names));
+    }
+
+    // nullopt: not the answer this resource gives. An object without appends
+    // answers an <elementInfo> without children.
+    static std::optional<std::vector<std::string>> ParseAppendNames(const std::string& body) {
+        tinyxml2::XMLDocument doc;
+        if (doc.Parse(body.data(), body.size()) != tinyxml2::XML_SUCCESS ||
+            !atom_parser::HasLocalName(doc.RootElement(), "elementInfo")) {
+            return std::nullopt;
         }
-        return R::Ok(std::move(names));
+        std::vector<std::string> names;
+        for (const auto* el = doc.RootElement()->FirstChildElement(); el != nullptr;
+             el = el->NextSiblingElement()) {
+            if (!atom_parser::HasLocalName(el, "elementInfo")) continue;
+            auto append = atom_parser::AttrByLocalName(el, "name");
+            if (append.empty()) return std::nullopt;
+            names.push_back(ToUpper(std::move(append)));
+        }
+        return names;
     }
 
     Result<void, Error> Expand(const ddic_ddl::Include& include,
@@ -445,8 +462,11 @@ private:
         if (loaded.IsErr()) return Result<void, Error>::Err(std::move(loaded).Error());
         const auto& ddl = loaded.Value();
         if (!ddl.is_definition) {
-            if (empty_customer_includes_.count(include.structure) == 0) {
+            const auto state = customer_includes_.find(include.structure);
+            if (state == customer_includes_.end()) {
                 AddOnce(info_.unresolved_includes, include.structure);
+            } else if (state->second != NotFoundKind::ObjectMissing) {
+                AddOnce(info_.unconfirmed_includes, include.structure);
             }
             return Result<void, Error>::Ok();
         }
@@ -490,10 +510,11 @@ private:
                                                http.status_code, http.body);
             if (EndsTheRead(error)) return R::Err(std::move(error));
             // A customizing include (CI_...) is delivered without a definition
-            // until the customer creates it: it has no fields to miss.
+            // until the customer creates it: it has no fields to miss. An
+            // unclear 404 is most likely that, but not proven.
             if (http.status_code == 404 && structure.rfind("CI_", 0) == 0 &&
-                !FindMissingAdtRoute(http.body)) {
-                empty_customer_includes_.insert(structure);
+                error.not_found != NotFoundKind::RouteMissing) {
+                customer_includes_.emplace(structure, error.not_found);
             } else {
                 LogInfo("ddic", "include " + structure + " not read: " + error.ToString());
             }
@@ -510,7 +531,8 @@ private:
     TableInfo& info_;
     bool expand_;
     bool appends_served_ = true;
-    std::set<std::string> empty_customer_includes_;
+    std::map<std::string, NotFoundKind> customer_includes_;  // CI_* that answered 404
+    std::map<std::string, std::vector<std::string>> appends_;
     std::vector<std::string> open_;  // structures being expanded, outermost first
     std::map<std::string, ddic_ddl::DdlDefinition> loaded_;
 };
@@ -793,6 +815,7 @@ nlohmann::json TableInfoToJson(const TableInfo& table) {
     j["fields"] = std::move(fields);
     // Present only when something is missing.
     if (!table.unresolved_includes.empty()) j["unresolved_includes"] = table.unresolved_includes;
+    if (!table.unconfirmed_includes.empty()) j["unconfirmed_includes"] = table.unconfirmed_includes;
     if (!table.unchecked_appends.empty()) j["unchecked_appends"] = table.unchecked_appends;
     if (!table.unparsed_statements.empty()) j["unparsed_statements"] = table.unparsed_statements;
     if (!table.unresolved_types.empty()) j["unresolved_types"] = table.unresolved_types;
@@ -813,6 +836,11 @@ std::vector<std::string> DescribeTableGaps(const TableInfo& table) {
     if (!table.unresolved_includes.empty()) {
         gaps.push_back("fields of these includes are not listed: " +
                        join(table.unresolved_includes, ", "));
+    }
+    if (!table.unconfirmed_includes.empty()) {
+        gaps.push_back("SAP's answer does not prove it, but these customer includes were probably "
+                       "never created and have no fields: " +
+                       join(table.unconfirmed_includes, ", "));
     }
     if (!table.unchecked_appends.empty()) {
         gaps.push_back("not checked for append structures, whose fields would be missing: " +

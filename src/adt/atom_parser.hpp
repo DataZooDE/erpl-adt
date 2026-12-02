@@ -41,6 +41,16 @@ inline const tinyxml2::XMLElement* FirstChildByLocalName(
     return nullptr;
 }
 
+// An attribute by its local name, whatever prefix the release uses.
+inline std::string AttrByLocalName(const tinyxml2::XMLElement* element,
+                                   std::string_view local_name) {
+    if (element == nullptr) return "";
+    for (const auto* attr = element->FirstAttribute(); attr != nullptr; attr = attr->Next()) {
+        if (LocalName(attr->Name()) == local_name) return attr->Value();
+    }
+    return "";
+}
+
 inline std::string ChildTextByLocalName(const tinyxml2::XMLElement* parent,
                                         std::string_view local_name) {
     const auto* child = FirstChildByLocalName(parent, local_name);
