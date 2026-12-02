@@ -32,6 +32,9 @@ erpl-adt --json catalog search catalog.duckdb 'flight booking' --mode fts --max 
 erpl-adt catalog build --sid A4H --package ZTEST --format openmetadata > catalog.json
 ```
 
+A sync with status `partial` could not read everything (`incomplete_scopes`, `warnings`); nothing it missed is removed.
+Run it again with `--resume`.
+
 The catalog is a DuckDB file — query it directly with DuckDB as well.
 
 ## Curate

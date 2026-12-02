@@ -5,6 +5,42 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 ## Unreleased
 
+**"Could not tell" is no longer reported as "absent", "empty", "clean" or "done" (#133).** A reported 404 on old ECC
+systems led to an audit of every read, parser and verdict. Behaviour changes are marked with **!**.
+
+- **[fix]** `ddic table` / `adt_read_table` work on releases without `/sap/bc/adt/ddic/tables` (old ECC), and read
+  structures. `resolved_via` says which route answered.
+- **[fix]** `ddic table` returns every column on every release: fields of includes and append structures, and types,
+  fields and check tables in a `/NAMESPACE/` were dropped with exit 0. What is missing is named (`unresolved_includes`,
+  `unchecked_appends`, `unparsed_statements`, `unresolved_types`, `unresolved_domains`); JSON carries `fixed_values`.
+- **[fix]** A 404 says whether the object or the service is missing, or that SAP's answer does not tell, for ADT and BW.
+- **[fix]** Lost work: `catalog sync` deleted entities it had failed to read (now status `partial`, with
+  `incomplete_scopes` and `warnings`; `--resume` reads them again); `abapgit export` deleted the files of a program that
+  exists only inactive (**!** exit 5); `source write <source URI> --section` wrote to the section of the URI;
+  `source edit` deleted the edited file before a failing write.
+- **[fix] !** A name that exists in several types stops with exit 99 and the list of URIs instead of taking the first
+  hit (`object read MATNR`: data element and domain). Use the URI, or `--type` (new in `source write`).
+- **[fix] !** Verdicts need proof: `test` exits 7 when test code does not compile or `class_setup` fails (new key
+  `alerts`); `source check` exits 8 when SAP did not check the object; `activate` / `bw activate` exit 5 on an unreadable
+  answer; `check` names checks that did not run (`warnings`, `checked_objects`) and uses the exit code of the cause;
+  `transport list` and `package list` fail when their lookup fails.
+- **[fix]** Catalog: all parameters of function modules (types in a namespace, `TABLE OF`, `REF TO`, ...) and all
+  elements and associations of CDS definitions; warnings in every format; `catalog annotate` exits 99 on write errors.
+  An embedding error no longer shows the Gemini API key.
+- **[fix]** MCP catalog tools: `catalog_lineage` follows every branch of the data flow (**!** no longer foreign keys or
+  associations) and reports `truncated`; `catalog_where_used` pages; `cache_synced_at` is the last complete sync.
+- **[fix]** BW: names in a namespace are encoded; media types come from discovery or from SAP's refusal (`bw lock` on
+  InfoObjects, `bw read-query ckf|rkf|variable`); `bw xref --max`, `bw nodes --child-name/--child-type`, `bw search
+  --status` and one-sided date filters work; `--simulate` and `--validate` no longer claim to have done something.
+- **[fix] !** `bw search --infoarea` and `--depends-on-*` stop with exit 99 where SAP ignores them (they returned
+  everything); `bw xref AREA <name>` lists the objects of an infoarea.
+- **[fix]** BW exports and lineage: ADSO and DataSource fields are read; provider types are real instead of `CUBE`;
+  `bw export-area` and `catalog build --infoarea` no longer contain objects of other infoareas; query filters keep
+  operator, exclusion and variables; lineage uses the transformation of the DTP's own source and says when it is not
+  complete; `--out-dir` works for names in a namespace.
+- **[fix]** `abapgit deploy`: unknown rows in a function group file stop the deploy instead of deleting modules, and a
+  changed short text of a function module is written.
+
 - **[fix]** Update the RFC/SNC transport to calculate handshake header lengths from
   the exported partner name. This fixes malformed handshakes for names whose
   length differs from the original test server and validates adjacent frame

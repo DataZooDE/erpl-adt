@@ -232,6 +232,18 @@ Saving (`PUT`) addresses the **version segment**: `/sap/bw/modeling/{tlogo}/{nam
 Without it the backend answers HTTP 400 "Parameter version could not be found", and
 `?version=M` does not satisfy it either — which is why `bw save` had never worked.
 
+A BW 404 has four measured forms: a T100 message (the object is missing), `SADT_RESOURCE/002` with
+the path in `V2`, translated plain text ("No suitable resource found" - the running service has no such
+path; the trial has no `/trfn`, `/dtpa`, `/cto`, `/jobs`), and an ICF HTML page (node inactive). Only the
+first says "not found", only the last is a SICF problem. `FromHttpStatus` and `AddBwHint` tell them apart.
+
+BW paths come from `BwObjectPath`: the slashes of a namespaced name must be `%2F`, raw ones give 404 or
+a dump. `bwsearch` reads neither `infoArea` nor (except for HANA objects) `dependsOn*`: a nonsense value
+returns the same hits, so never send a filter because it "should" work. `repo/is/xref` limits with
+`maxSize`, not `$top`. A 406/415 names the media type the system serves: reads repeat once with it, writes
+only report it. `/infoprov/<missing>` answers 200 with an empty name. SAP_BW 7.5x serves no TRFN or DTPA
+documents, so those two readers follow `docs/bw-protocol-spec.md` and are **not measured**.
+
 Auditing the BW surface is mechanical: list the calls, then probe each against a
 *non-existent* object so nothing can be mutated, and read what comes back. HTTP 405
 "Resource controller does not support method X" means the wrong verb; 415 names the type
@@ -250,6 +262,14 @@ run returns `all_passed: true` with "no test methods", and a transport release a
 job without validating the number. SAP's wording is translated, so matching on it is
 fragile — `EnsureObjectExists` (adt/object_exists.hpp) does a plain GET first, and every
 one of those commands calls it before acting.
+
+Verdicts need proof, not the absence of complaints: a check run report has status `processed` or
+`notProcessed`; an ATC worklist lists every object it checked, so an empty list means nothing was checked;
+ABAP Unit reports test code that does not compile at *program* level and a failed `class_setup` at *class*
+level; "nothing to activate" is `checkExecuted` and `activationExecuted` both false without messages.
+
+The live suite restarts SAP to switch BW on only when the client saw the answer of an inactive ICF node.
+Run it with `SAP_BW_AUTOACTIVATE=never` when others use the system.
 
 Not verifiable on the a4h trial: the **abapGit ADT backend is not installed** —
 `/sap/bc/adt/abapgit` answers 404 and abapgit appears nowhere in the ADT discovery

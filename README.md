@@ -350,7 +350,7 @@ erpl-adt catalog sync catalog.duckdb --sid A4H --package ZMY_PACKAGE
 erpl-adt catalog sync catalog.duckdb --sid A4H --package ZMY_PACKAGE --resume
 ```
 
-Checkpoint/audit state (which items are done, whether the last attempt was interrupted) lives in the same DuckDB file as the catalog data — one artifact, no sidecar file to lose track of or leave behind. Removal detection (deleting entities that disappeared from the scope) only runs on a plain, non-resumed sync — a resumed run only sees the items it personally processed, not the whole scope's picture, so it skips removal rather than risk flagging a still-valid item as gone.
+Checkpoint/audit state (which items are done, whether the last attempt was interrupted) lives in the same DuckDB file as the catalog data — one artifact, no sidecar file to lose track of or leave behind. Removal detection (deleting entities that disappeared from the scope) only runs on a plain, non-resumed sync — a resumed run only sees the items it personally processed, not the whole scope's picture, so it skips removal rather than risk flagging a still-valid item as gone. The same holds for anything SAP failed to list or render: its entities stay, the run ends with status `partial`, and `incomplete_scopes` and `warnings` say what to repeat with `--resume`.
 
 **Maintain:**
 

@@ -532,18 +532,22 @@ The deploy workflow is an idempotent state machine: `discover → create package
 | 2 | Package / NotFound error |
 | 3 | Clone error |
 | 4 | Pull error |
-| 5 | Activation error, or activation failed (`activate`, `source write --activate`, `source edit --activate`), or SAP answered a severity other than OK (`service publish`, `service unpublish`) |
+| 5 | Activation error, activation failed or its answer was unreadable (`activate`, `source write --activate`, `source edit --activate`, `bw activate`), `abapgit export` of an object without an active version, or SAP answered a severity other than OK (`service publish`, `service unpublish`) |
 | 6 | Lock conflict |
-| 7 | Test failure (`test`: a method failed) |
-| 8 | ATC check error, or a priority-1 ATC finding (`check`) / an error from `source check` |
+| 7 | Test failure (`test`: a method failed, the test code does not compile, or a class setup failed) |
+| 8 | ATC check error, or a priority-1 ATC finding (`check`) / an error from `source check`, or an object SAP did not check |
 | 9 | Transport error |
 | 10 | Timeout |
-| 99 | Internal error, or invalid input (a bad flag value, a malformed number, a misspelled flag on a strict command) - the JSON error says which: category `internal` or `validation` |
+| 99 | Internal error, or invalid input (a bad flag value, a malformed number, a misspelled flag on a strict command, a name that exists in several types, a filter the system ignores) - the JSON error says which: category `internal` or `validation` |
 
 5, 7 and 8 also report *outcomes*: the run worked, but what it found should stop a
 script. They are the same in text and `--json` mode, and with `--json` the result
 is still printed on stdout (`failed`/`error_messages`, `all_passed`/`total_failed`,
 `findings`/`error_count`). ATC priority 2 and 3 findings and syntax warnings exit 0.
+
+An exit code 0 can come with warnings: a result that may be incomplete says so on stderr in every output mode, and in
+the JSON where it has room for it (`warnings`, `truncated`, `unresolved_includes`, ...). `catalog sync` exits 0 with
+status `partial` when a scope could not be read completely.
 
 HTTP 403 is classified by what the response carries, not by the status alone: a
 403 with a SAP application error is not a token problem -- "currently
