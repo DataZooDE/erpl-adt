@@ -510,3 +510,22 @@ TEST_CASE("CatalogSync: a resumed run refreshes what the interrupted one did not
     CHECK(result.Value().changed == 1);
     CHECK(store->GetEntity(stale.id).Value()->extracted_at != stale.extracted_at);
 }
+
+TEST_CASE("CatalogSync: raw source that could not be read again is kept",
+          "[adt][catalog][sync][partial]") {
+    auto program = StoredEntity(CatalogDomain::Abap, "PROG/P", "ZPROG", "ZA");
+    program.raw_json = "REPORT zprog.";
+    CatalogFeed seed;
+    seed.entities = {program};
+    auto store = StoreWith(seed);
+
+    MockAdtSession mock;
+    mock.EnqueuePost(Http(200, Tree({{"PROG/P", "ZPROG", "/p/zprog"}})));
+    mock.EnqueueGet(Http(500, ""));
+    auto options = Scope({"ZA"});
+    options.include_raw_source = true;
+    auto result = CatalogSync(mock, *store, options, "package:ZA");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().warnings.size() == 1);
+    CHECK(store->GetEntity(program.id).Value()->raw_json == "REPORT zprog.");
+}

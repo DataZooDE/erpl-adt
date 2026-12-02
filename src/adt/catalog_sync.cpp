@@ -28,18 +28,21 @@ std::string UtcTimestampNow() {
 }
 
 // Puts the stored details of entities that could not be read into `feed`, so
-// that writing the feed does not erase them.
+// that writing the feed does not erase them. The same goes for raw source that
+// was asked for and not returned.
 Result<void, Error> KeepStoredDetails(ICatalogStore& store, const std::set<std::string>& ids,
-                                      CatalogFeed& feed) {
+                                      bool raw_source_wanted, CatalogFeed& feed) {
     using R = Result<void, Error>;
     for (auto& entity : feed.entities) {
-        if (ids.count(entity.id.Value()) == 0) continue;
+        const bool not_read = ids.count(entity.id.Value()) != 0;
+        if (!not_read && !(raw_source_wanted && entity.raw_json.empty())) continue;
         auto stored = store.GetEntity(entity.id);
         if (stored.IsErr()) return R::Err(std::move(stored).Error());
         if (!stored.Value().has_value()) continue;
         const auto& old = *stored.Value();
-        if (!entity.source_table.has_value()) entity.source_table = old.source_table;
         if (entity.raw_json.empty()) entity.raw_json = old.raw_json;
+        if (!not_read) continue;
+        if (!entity.source_table.has_value()) entity.source_table = old.source_table;
         // The package of a BW object is part of its definition.
         if (entity.domain == CatalogDomain::Bw) {
             entity.package_or_infoarea = old.package_or_infoarea;
@@ -183,7 +186,8 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
         removal_scopes.push_back(name);
         not_listed.insert(read.not_listed.begin(), read.not_listed.end());
         if (!read.Complete()) summary.incomplete_scopes.push_back(kind + ":" + name);
-        auto kept = KeepStoredDetails(store, read.details_not_read, item_feed);
+        auto kept = KeepStoredDetails(store, read.details_not_read,
+                                      options.include_raw_source, item_feed);
         if (kept.IsErr()) {
             interrupted = true;
             interrupt_error = std::move(kept).Error();

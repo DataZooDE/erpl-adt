@@ -350,6 +350,38 @@ TEST_CASE("CatalogBuild: include_raw_source stashes each object's raw source int
     }
 }
 
+TEST_CASE("CatalogBuild: raw source that was asked for and is missing is a warning",
+          "[adt][catalog][build]") {
+    const auto node = [](const std::string& type, const std::string& name) {
+        return "<SEU_ADT_REPOSITORY_OBJ_NODE><OBJECT_TYPE>" + type + "</OBJECT_TYPE><OBJECT_NAME>" +
+               name + "</OBJECT_NAME><OBJECT_URI>/sap/bc/adt/" + name +
+               "</OBJECT_URI></SEU_ADT_REPOSITORY_OBJ_NODE>";
+    };
+    MockAdtSession mock;
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok(
+        {200, {}, "<asx:abap xmlns:asx=\"http://www.sap.com/abapxml\"><asx:values><DATA>"
+                  "<TREE_CONTENT>" + node("CLAS/OC", "ZCL_A") + node("DTEL/DE", "ZDTEL_A") +
+                  node("DTEL/DE", "ZDTEL_B") + node("NROB/NRO", "ZNR") +
+                  "</TREE_CONTENT></DATA></asx:values></asx:abap>"}));
+    // A failed read, then what a live system answers for types without source.
+    for (int status : {500, 404, 404, 406}) {
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok({status, {}, ""}));
+    }
+    CatalogBuildOptions options;
+    options.system_sid = "A4H";
+    options.packages = {"ZTEST"};
+    options.include_raw_source = true;
+
+    auto result = CatalogBuild(mock, options);
+    REQUIRE(result.IsOk());
+    const auto& warnings = result.Value().warnings;
+    REQUIRE(warnings.size() == 2);
+    CHECK(warnings[0].find("ZCL_A") != std::string::npos);
+    CHECK(warnings[0].find("500") != std::string::npos);
+    CHECK(warnings[1] ==
+          "package ZTEST: SAP serves no source text for DTEL/DE (2), NROB/NRO (1)");
+}
+
 TEST_CASE("CatalogBuild: include_raw_source off by default leaves raw_json empty",
           "[adt][catalog][build]") {
     MockAdtSession mock;

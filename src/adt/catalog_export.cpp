@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <map>
 #include <sstream>
 
@@ -146,6 +147,9 @@ std::string RenderCatalogFeedOpenMetadataJson(const CatalogFeed& feed,
         tables.push_back(std::move(t));
     }
     root["tables"] = std::move(tables);
+    // Not part of the OpenMetadata profile, and present only when the tables or
+    // their columns are not complete.
+    if (!feed.warnings.empty()) root["warnings"] = feed.warnings;
 
     return root.dump();
 }
@@ -153,6 +157,11 @@ std::string RenderCatalogFeedOpenMetadataJson(const CatalogFeed& feed,
 std::string RenderCatalogFeedMermaid(const CatalogFeed& feed) {
     std::ostringstream out;
     out << "graph LR\n";
+    for (auto warning : feed.warnings) {
+        std::replace_if(warning.begin(), warning.end(),
+                        [](char c) { return c == '\n' || c == '\r'; }, ' ');
+        out << "%% warning: " << warning << "\n";
+    }
 
     std::map<std::string, std::string> node_alias;
     int counter = 0;

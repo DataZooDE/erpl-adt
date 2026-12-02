@@ -3185,6 +3185,7 @@ int HandleCatalogBuild(const CommandArgs& args) {
     } else {
         rendered = RenderCatalogFeedJson(feed);
     }
+    if (format != "json") fmt.PrintWarnings(feed.warnings);
     if (fmt.IsJsonMode() && format != "mermaid") {
         fmt.PrintJson(rendered);
     } else {
@@ -3329,6 +3330,17 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
     }
     auto store = std::move(store_result).Value();
 
+    // Before anything is written: a missing key must not hide what was applied.
+    std::unique_ptr<GeminiEmbeddingProvider> provider;
+    if (HasFlag(args, "embed")) {
+        auto created = GeminiEmbeddingProvider::CreateFromEnv();
+        if (created.IsErr()) {
+            fmt.PrintError(MakeValidationError("--embed requires " + created.Error()));
+            return 99;
+        }
+        provider = std::move(created).Value();
+    }
+
     auto curated_by = GetFlag(args, "curated-by", "cli");
     auto result = ApplyOverlay(*store, entries, curated_by);
 
@@ -3337,30 +3349,33 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
     // just a full sink).
     int reembedded_count = 0;
     std::vector<std::string> embed_warnings;
-    if (HasFlag(args, "embed") && result.applied_count > 0) {
-        auto provider = GeminiEmbeddingProvider::CreateFromEnv();
-        if (provider.IsErr()) {
-            fmt.PrintError(MakeValidationError("--embed requires " + provider.Error()));
-            return 99;
-        }
+    if (provider && result.applied_count > 0) {
         for (const auto& entry : entries) {
             auto id = EntityId::Create(entry.entity_id);
-            if (id.IsErr()) continue;
+            if (id.IsErr()) continue;  // an orphan, already reported
             auto entity = store->GetEntity(id.Value());
-            if (entity.IsErr() || !entity.Value().has_value()) continue;
+            if (entity.IsErr()) {
+                embed_warnings.push_back(entry.entity_id + ": " + entity.Error().ToString());
+                continue;
+            }
+            if (!entity.Value().has_value()) continue;  // an orphan, already reported
 
             std::string text = entity.Value()->display_name;
             if (entity.Value()->biz_definition.has_value()) {
                 text += " " + *entity.Value()->biz_definition;
             }
-            auto embedding = provider.Value()->EmbedText(text);
+            auto embedding = provider->EmbedText(text);
             if (embedding.IsErr()) {
                 embed_warnings.push_back(entry.entity_id + ": " + embedding.Error().ToString());
                 continue;
             }
             auto write_embed =
-                store->WriteEmbedding(id.Value(), embedding.Value(), provider.Value()->ModelName());
-            if (write_embed.IsOk()) ++reembedded_count;
+                store->WriteEmbedding(id.Value(), embedding.Value(), provider->ModelName());
+            if (write_embed.IsErr()) {
+                embed_warnings.push_back(entry.entity_id + ": " + write_embed.Error().ToString());
+                continue;
+            }
+            ++reembedded_count;
         }
     }
 
@@ -3379,8 +3394,15 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
                   << "  Errors: " << result.write_errors.size() << "\n";
         for (const auto& id : result.orphan_ids) std::cout << "  orphan: " << id << "\n";
         for (const auto& err : result.write_errors) std::cout << "  error: " << err << "\n";
+        if (provider) {
+            std::cout << "Embeddings refreshed: " << reembedded_count << "\n";
+            for (auto& warning : embed_warnings) {
+                warning = "embedding not refreshed, semantic search uses the old text: " + warning;
+            }
+            fmt.PrintWarnings(embed_warnings);
+        }
     }
-    return 0;
+    return result.write_errors.empty() ? 0 : 99;
 }
 
 // ---------------------------------------------------------------------------
@@ -8999,8 +9021,10 @@ void RegisterAllCommands(CommandRouter& router) {
             "value' turns a search for \"procurement spend\" into a real hit. Never touches "
             "SAP — it only writes to the DuckDB file's business-overlay columns. An overlay "
             "entry referencing an unknown entity_id is reported as an orphan, not silently "
-            "dropped. --embed re-embeds curated entities so semantic search reflects the "
-            "new definition immediately.";
+            "dropped. An entry that cannot be written is reported and ends the command with exit "
+            "code 99, after the other entries were written. --embed re-embeds curated entities "
+            "so semantic search reflects the new definition immediately; what could not be "
+            "re-embedded is reported as a warning.";
         help.flags = {
             {"file", "<path>", "Bulk overlay YAML, keyed by entity_id", false},
             {"id", "<id>", "Single entity ID to curate", false},

@@ -66,16 +66,30 @@ CatalogEntity MakeEntity(const std::string& system_sid,
     return entity;
 }
 
+// Number of objects per type that SAP serves no source text for.
+using NoSourceByType = std::map<std::string, int>;
+
 // Best-effort — a failed/missing raw-source fetch leaves entity.raw_json
 // empty, never a hard failure: this is purely a fallback for whatever isn't
 // structurally modeled yet, not a required part of the build. Only called when
 // options.include_raw_source is set (opt-in — see catalog_build.hpp).
 void MaybeAttachRawSource(IAdtSession& session, CatalogEntity& entity,
-                          const std::string& uri, const CatalogBuildOptions& options) {
+                          const std::string& uri, const CatalogBuildOptions& options,
+                          CatalogFeed& feed, NoSourceByType& no_source) {
     if (!options.include_raw_source || uri.empty()) return;
     auto raw = ReadSource(session, uri + "/source/main");
-    if (raw.IsOk() && !raw.Value().empty()) {
+    if (raw.IsOk()) {
         entity.raw_json = raw.Value();
+        return;
+    }
+    // Data elements, domains, message classes and many more have no source:
+    // measured, SAP answers 404 or 406 for them. Say that once per type.
+    const auto status = raw.Error().http_status;
+    if (status == 404 || status == 406) {
+        ++no_source[entity.object_type];
+    } else {
+        feed.warnings.push_back("raw source of " + entity.object_type + " " +
+                                entity.technical_name + " not read: " + raw.Error().ToString());
     }
 }
 
@@ -122,7 +136,8 @@ Result<void, Error> BuildFunctionModuleEntities(IAdtSession& session,
                                                  const CatalogBuildOptions& options,
                                                  CatalogFeed& feed,
                                                  std::set<std::string>& seen_ids,
-                                                 CatalogScopeRead& read) {
+                                                 CatalogScopeRead& read,
+                                                 NoSourceByType& no_source) {
     std::vector<std::string> unrendered;
     auto modules = ListFunctionModules(session, function_group, &unrendered);
     if (modules.IsErr()) {
@@ -146,7 +161,7 @@ Result<void, Error> BuildFunctionModuleEntities(IAdtSession& session,
         if (!seen_ids.insert(fm_entity.id.Value()).second) {
             continue;  // already captured via another scope in this build
         }
-        MaybeAttachRawSource(session, fm_entity, fm.object_uri, options);
+        MaybeAttachRawSource(session, fm_entity, fm.object_uri, options, feed, no_source);
 
         auto signature = GetFunctionModuleSignature(session, fm.object_uri);
         if (signature.IsErr()) {
@@ -256,6 +271,7 @@ Result<CatalogScopeRead, Error> BuildAbapDdicCdsScope(IAdtSession& session,
     }
 
     std::size_t tables_not_expanded = 0;
+    NoSourceByType no_source;
     for (const auto& entry : tree.Value()) {
         auto domain = ClassifyAbapObjectType(entry.object_type);
         auto entity = MakeEntity(options.system_sid, domain, entry.object_type,
@@ -264,7 +280,7 @@ Result<CatalogScopeRead, Error> BuildAbapDdicCdsScope(IAdtSession& session,
         if (!seen_ids.insert(entity.id.Value()).second) {
             continue;  // already captured via another scope in this build
         }
-        MaybeAttachRawSource(session, entity, entry.object_uri, options);
+        MaybeAttachRawSource(session, entity, entry.object_uri, options, feed, no_source);
 
         if (domain == CatalogDomain::Ddic) {
             auto table = GetTableDefinition(session, entry.object_name, options.resolve_ddic_types);
@@ -384,7 +400,7 @@ Result<CatalogScopeRead, Error> BuildAbapDdicCdsScope(IAdtSession& session,
             auto build_result = BuildFunctionModuleEntities(
                 session, entry.object_name,
                 entry.package_name.empty() ? package : entry.package_name, options, feed,
-                seen_ids, read);
+                seen_ids, read, no_source);
             if (build_result.IsErr()) {
                 return R::Err(std::move(build_result).Error());
             }
@@ -398,6 +414,13 @@ Result<CatalogScopeRead, Error> BuildAbapDdicCdsScope(IAdtSession& session,
             "package " + package + ": " + std::to_string(tables_not_expanded) +
             " table(s)/structure(s) have includes or may have append structures whose fields "
             "are not in the catalog; build with --resolve-ddic-types to read them");
+    }
+    if (!no_source.empty()) {
+        std::string types;
+        for (const auto& [type, count] : no_source) {
+            types += (types.empty() ? "" : ", ") + type + " (" + std::to_string(count) + ")";
+        }
+        feed.warnings.push_back("package " + package + ": SAP serves no source text for " + types);
     }
     return R::Ok(std::move(read));
 }

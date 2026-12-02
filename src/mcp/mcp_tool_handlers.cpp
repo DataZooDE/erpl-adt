@@ -538,6 +538,7 @@ ToolResult HandleCatalogExportTool(IAdtSession& session, const nlohmann::json& p
     if (format == "mermaid") {
         nlohmann::json j;
         j["mermaid"] = RenderCatalogFeedMermaid(feed);
+        j["warnings"] = feed.warnings;
         return MakeOkResult(j);
     }
     return MakeOkResult(nlohmann::json::parse(RenderCatalogFeedJson(feed)));

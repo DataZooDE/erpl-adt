@@ -1,9 +1,14 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <erpl_adt/adt/catalog_ids.hpp>
 #include <erpl_adt/cli/command_executor.hpp>
 #include <erpl_adt/cli/command_router.hpp>
+#include <erpl_adt/storage/duckdb_catalog_store.hpp>
 #include "../../test/mocks/mock_adt_session.hpp"
 
+#include <nlohmann/json.hpp>
+
+#include <filesystem>
 #include <iostream>
 #include <sstream>
 #include <set>
@@ -1164,4 +1169,49 @@ TEST_CASE("Non-destructive commands only warn on unknown flags", "[cli][executor
         INFO(group << " " << action);
         CHECK_FALSE(router.IsStrictFlags(group, action));
     }
+}
+
+// ===========================================================================
+// catalog annotate (#133)
+// ===========================================================================
+
+TEST_CASE("catalog annotate: a value that was not written fails the command",
+          "[cli][executor][catalog]") {
+    const auto path = (std::filesystem::temp_directory_path() /
+                       "erpl_adt_test_annotate.duckdb").string();
+    std::filesystem::remove(path);
+    const auto id = DeriveEntityId("A4H", CatalogDomain::Ddic, "TABL/DT", "ZTAB");
+    {
+        auto store = DuckDbCatalogStore::Open(path);
+        REQUIRE(store.IsOk());
+        CatalogEntity entity(id);
+        entity.system_sid = "A4H";
+        entity.object_type = "TABL/DT";
+        entity.technical_name = "ZTAB";
+        entity.extracted_at = "2026-07-19T10:00:00Z";
+        CatalogFeed feed;
+        feed.entities.push_back(entity);
+        REQUIRE(store.Value()->WriteFeed(feed).IsOk());
+    }
+    CommandRouter router;
+    RegisterAllCommands(router);
+    const auto annotate = [&](const char* json, const char* definition) {
+        const char* argv[] = {"erpl-adt", json, "catalog", "annotate", path.c_str(), "--id",
+                              id.Value().c_str(), "--definition", definition};
+        return DispatchCaptureBoth(router, 9, argv);
+    };
+
+    // Latin-1 from an old terminal: the store accepts UTF-8 only.
+    const char* not_utf8 = "Gr\xF6\xDF" "e";
+    auto result = annotate("--json=false", not_utf8);
+    CHECK(result.exit_code == 99);
+    CHECK(result.stdout_text.find("Errors: 1") != std::string::npos);
+    result = annotate("--json=true", not_utf8);
+    CHECK(result.exit_code == 99);
+    const auto json = nlohmann::json::parse(result.stdout_text);
+    CHECK(json["applied"] == 0);
+    CHECK(json["write_errors"].size() == 1);
+
+    CHECK(annotate("--json=true", "Size").exit_code == 0);
+    std::filesystem::remove(path);
 }

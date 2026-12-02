@@ -565,6 +565,20 @@ TEST_CASE("catalog_export: mermaid format", "[mcp][handlers][catalog]") {
     CHECK(j["mermaid"].get<std::string>().find("graph") != std::string::npos);
 }
 
+TEST_CASE("catalog_export: every format says what is missing", "[mcp][handlers][catalog]") {
+    for (const auto* format : {"json", "openmetadata", "mermaid"}) {
+        INFO(format);
+        MockAdtSession mock;
+        mock.EnqueuePost(Result<HttpResponse, Error>::Ok({500, {}, ""}));
+        auto registry = MakeRegistry(mock);
+        auto j = ParseContent(CallTool(
+            registry, "catalog_export",
+            {{"sid", "A4H"}, {"package", "ZTEST"}, {"format", format}}));
+        REQUIRE(j["warnings"].size() == 1);
+        CHECK(j["warnings"][0].get<std::string>().find("ZTEST") != std::string::npos);
+    }
+}
+
 TEST_CASE("adt_read_table: missing table_name", "[mcp][handlers][ddic]") {
     MockAdtSession mock;
     auto registry = MakeRegistry(mock);
