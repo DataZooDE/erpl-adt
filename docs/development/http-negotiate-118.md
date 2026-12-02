@@ -1210,3 +1210,24 @@ profile, user mapping and temporary keytab were verified. All 14 post-cleanup
 live smoke tests passed. No machine-wide Mac Kerberos, DNS or trust changes were
 made. This closes native macOS SAP read acceptance, not Windows acceptance,
 server channel-binding enforcement, or the real-SAP reauthentication gate above.
+
+### SAP session diagnostic: supplemental cookie presence
+
+A follow-up real A4H run retained the failed 13/15 result and recorded only
+fixed cookie categories as booleans. A nonempty `MYSAPSSO2` was present before
+logoff and on the first subsequent application request, along with the security
+session cookie. No `sap-contextid` was present. This establishes cookie presence;
+it does not establish that the supplemental ticket was valid or caused SAP to
+accept the request. The HTTP 401/new-Kerberos-exchange gate remains open.
+
+The diagnostic is test-only and does not change outgoing requests or any of the
+15 acceptance assertions. External Claude review caught deletion cookies being
+counted as present and final cleanup contaminating the baseline. A failing
+regression reproduced the deletion case; the fix excludes empty values and
+freezes the baseline before logoff. Nine controlled probe tests now pass,
+including a final-logoff cookie that must not alter the baseline, and all 26
+controlled HTTP tests passed. Follow-up review found no remaining blockers for
+this diagnostic. The live probe SHA-256 was
+`9d0db5cfb2601e0173dc88a446048203bec13c0639cac17e93c73ab828ac2f00`.
+SAP profile, mapping, helper and temporary keytab restoration completed without
+errors; all 14 post-cleanup live smoke tests passed.

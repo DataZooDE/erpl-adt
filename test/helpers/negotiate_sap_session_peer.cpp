@@ -14,8 +14,36 @@ namespace {
 using namespace erpl_adt;
 using namespace erpl_adt::detail;
 
+// Presence of nonempty values, not proof of cookie validity or authentication.
+// Fixed categories avoid emitting backend-controlled names or secret values.
+struct CookieInventory {
+    bool security_session = false;
+    bool sso_ticket = false;
+    bool context = false;
+    bool other = false;
+    void Observe(const std::string& pair) {
+        const auto start = pair.find_first_not_of(" \t");
+        const auto equals = pair.find('=', start);
+        if (start == std::string::npos || equals == std::string::npos || equals == start || equals + 1 == pair.size()) return;
+        const auto name = pair.substr(start, equals - start);
+        if (name.rfind("SAP_SESSIONID_", 0) == 0) security_session = true;
+        else if (name == "MYSAPSSO2") sso_ticket = true;
+        else if (name == "sap-contextid") context = true;
+        else other = true;
+    }
+    nlohmann::json Report() const {
+        return {{"security_session", security_session}, {"sso_ticket", sso_ticket},
+            {"context", context}, {"other", other}};
+    }
+};
+
 struct Evidence {
     std::string cookie;
+    CookieInventory received;
+    CookieInventory received_before_logoff;
+    CookieInventory post_logoff_sent;
+    bool post_logoff_observed = false;
+    bool inventory_next_request = false;
     unsigned int requests = 0;
     unsigned int authorizations = 0;
     unsigned int unauthorized = 0;
@@ -40,6 +68,21 @@ public:
         for (const auto& header : request.headers) {
             if (HeaderIs(header.first, "authorization")) ++evidence_->authorizations;
         }
+        if (evidence_->inventory_next_request) {
+            evidence_->post_logoff_observed = true;
+            for (const auto& header : request.headers) {
+                if (!HeaderIs(header.first, "cookie")) continue;
+                size_t start = 0;
+                while (start < header.second.size()) {
+                    const auto end = header.second.find(';', start);
+                    evidence_->post_logoff_sent.Observe(header.second.substr(start,
+                        end == std::string::npos ? std::string::npos : end - start));
+                    if (end == std::string::npos) break;
+                    start = end + 1;
+                }
+            }
+            evidence_->inventory_next_request = false;
+        }
         auto response = inner_->Send(request);
         if (response.IsOk()) {
             if (logoff && response.Value().status >= 200 && response.Value().status < 300)
@@ -48,6 +91,7 @@ public:
             for (const auto& header : response.Value().headers) {
                 if (!HeaderIs(header.first, "set-cookie")) continue;
                 const auto pair = header.second.substr(0, header.second.find(';'));
+                evidence_->received.Observe(pair);
                 const auto equals = pair.find('=');
                 if (pair.rfind("SAP_SESSIONID_", 0) == 0 && equals != std::string::npos &&
                     equals + 1 < pair.size()) evidence_->cookie = pair;
@@ -122,6 +166,7 @@ nlohmann::json Run(const SessionConfiguration& configuration,
             Succeeded(call(20, "adt_discover", nlohmann::json::object())) &&
             evidence->requests == initial_requests + 1 &&
             evidence->authorizations == initial_auth && evidence->unauthorized == initial_unauthorized;
+        evidence->received_before_logoff = evidence->received;
         const std::string original_cookie = evidence->cookie;
         bool logged_off = false;
         if (checks["initial_discovery"].get<bool>() && !evidence->cookie.empty()) {
@@ -151,6 +196,7 @@ nlohmann::json Run(const SessionConfiguration& configuration,
             const auto requests_before = evidence->requests;
             const auto auth_before = evidence->authorizations;
             const auto unauthorized_before = evidence->unauthorized;
+            evidence->inventory_next_request = true;
             const auto rejected = call(3, "adt_discover", nlohmann::json::object());
             checks["stale_session_rejected"] = rejected && rejected->contains("result") &&
                 rejected->at("result").value("isError", false) &&
@@ -173,6 +219,9 @@ nlohmann::json Run(const SessionConfiguration& configuration,
     const bool verified = checks.size() == 15 && std::all_of(checks.begin(), checks.end(),
         [](const nlohmann::json& value) { return value.is_boolean() && value.get<bool>(); });
     return {{"verified", verified}, {"checks", checks},
+        {"cookie_inventory", {{"received", evidence->received_before_logoff.Report()},
+            {"post_logoff_observed", evidence->post_logoff_observed},
+            {"post_logoff_sent", evidence->post_logoff_sent.Report()}}},
         {"scope", "production McpServer and AdtSession; not the CLI IdentifiedSession wrapper"},
         {"invalidation", "own-session server logoff; not natural idle expiry"}};
 }

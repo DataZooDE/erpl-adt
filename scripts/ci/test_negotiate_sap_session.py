@@ -19,11 +19,12 @@ PEER = None
 
 
 class SessionInvalidation(unittest.TestCase):
-    def run_peer(self, fail_logoff=False, marker=SOURCE, ignore_logoff=False, tls=False):
+    def run_peer(self, fail_logoff=False, marker=SOURCE, ignore_logoff=False, tls=False, auxiliary_cookies=False, deletion_cookie=False, late_cookie=False):
         with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
             with https_peer(realm, control={'fail_logoff': fail_logoff,
                                            'ignore_logoff': ignore_logoff,
-                                           'omit_final_proof': tls}) as (port, certificate, evidence):
+                                           'omit_final_proof': tls, 'inventory_cookies': auxiliary_cookies, 'inventory_deletion': deletion_cookie,
+                                           'inventory_after_logoff': late_cookie}) as (port, certificate, evidence):
                 _, environment = client_settings(realm, port, certificate)
                 profile = realm.directory / 'invalidation.yaml'
                 # JSON is a YAML subset. No client password/keytab in the profile.
@@ -40,6 +41,8 @@ class SessionInvalidation(unittest.TestCase):
                 for secret in evidence['issued'] + evidence['tokens']:
                     self.assertNotIn(secret, result.stdout + result.stderr)
                 self.assertFalse(evidence['basic'])
+                self.assertNotIn('private-inventory-cookie', result.stdout + result.stderr)
+                self.assertNotIn('private-cookie-name', result.stdout + result.stderr)
                 if not fail_logoff and not ignore_logoff:
                     self.assertCountEqual(evidence['issued'], evidence['logged_off'])
                 return result.returncode, report
@@ -53,6 +56,35 @@ class SessionInvalidation(unittest.TestCase):
         self.assertTrue(report['checks']['final_session_logged_off'])
         self.assertTrue(report['checks']['other_session_unchanged'])
         self.assertTrue(report['checks']['healthy_reused_session_before_logoff'])
+
+    def test_cookie_inventory_is_boolean_only_and_observational(self):
+        code, report = self.run_peer(auxiliary_cookies=True)
+        self.assertEqual(code, 0, report)
+        expected = {'security_session': True, 'sso_ticket': True,
+                    'context': False, 'other': True}
+        self.assertTrue(report['cookie_inventory']['post_logoff_observed'])
+        self.assertEqual(report['cookie_inventory']['received'], expected)
+        self.assertEqual(report['cookie_inventory']['post_logoff_sent'], expected)
+        self.assertNotIn('private-inventory-cookie', json.dumps(report))
+        self.assertNotIn('private-cookie-name', json.dumps(report))
+
+    def test_cookie_deletions_are_not_reported_as_credentials(self):
+        code, report = self.run_peer(deletion_cookie=True)
+        self.assertEqual(code, 0, report)
+        self.assertFalse(report['cookie_inventory']['received']['sso_ticket'])
+        self.assertFalse(report['cookie_inventory']['post_logoff_sent']['sso_ticket'])
+
+    def test_final_logoff_cookies_do_not_change_baseline_inventory(self):
+        code, report = self.run_peer(late_cookie=True)
+        self.assertEqual(code, 0, report)
+        self.assertFalse(report['cookie_inventory']['received']['sso_ticket'])
+        self.assertFalse(report['cookie_inventory']['post_logoff_sent']['sso_ticket'])
+
+    def test_absent_sso_cookie_is_not_inferred(self):
+        code, report = self.run_peer()
+        self.assertEqual(code, 0, report)
+        self.assertFalse(report['cookie_inventory']['received']['sso_ticket'])
+        self.assertFalse(report['cookie_inventory']['post_logoff_sent']['sso_ticket'])
 
     def test_explicit_tls_policy_matches_live_sap_configuration(self):
         code, report = self.run_peer(tls=True)

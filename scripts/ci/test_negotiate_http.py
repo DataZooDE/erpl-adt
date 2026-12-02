@@ -83,6 +83,13 @@ def https_peer(realm, wrong_binding=False, control=None):
             self.send_header('Content-Length', str(len(body)))
             for field, value in (headers or {}).items():
                 self.send_header(field, value)
+            if control.get('inventory_cookies') and (headers or {}).get('Set-Cookie', '').startswith('SAP_SESSIONID_') and '=;' not in headers['Set-Cookie']:
+                for name in ('MYSAPSSO2', 'private-cookie-name'):
+                    self.send_header('Set-Cookie', name + '=private-inventory-cookie; Secure; Path=/')
+            if control.get('inventory_after_logoff') and self.path == '/sap/public/bc/icf/logoff':
+                self.send_header('Set-Cookie', 'MYSAPSSO2=private-inventory-cookie; Secure; Path=/')
+            if control.get('inventory_deletion'):
+                self.send_header('Set-Cookie', 'MYSAPSSO2=; Max-Age=0; Path=/')
             self.end_headers()
             self.wfile.write(body)
 
