@@ -749,13 +749,18 @@ TEST_CASE("PrintTestRun: text shows what the JSON has", "[cli][executor][outcome
     TestClassResult skipped;
     skipped.name = "LTC_DANGEROUS";
     skipped.alerts.push_back(alert("Risk level exceeded", ""));
+    skipped.alerts[0].kind = "warning";
+    skipped.alerts[0].severity = "tolerable";
     TestRunResult run;
+    run.alerts.push_back(alert("Syntax error in test code", "Line 3"));
     run.classes = {tests, skipped};
     std::ostringstream out;
     PrintTestRun(run, out);
     CHECK(out.str() ==
           "Test results: 1 methods, 1 failed\n"
-          "  LTC_PRICE\n"
+          "  [FAIL] Syntax error in test code\n"
+          "    Line 3\n"
+          "  [FAIL] LTC_PRICE\n"
           "    critical: Class teardown failed\n"
           "      division by zero\n"
           "  [FAIL] LTC_PRICE->PRICE\n"
@@ -763,7 +768,7 @@ TEST_CASE("PrintTestRun: text shows what the JSON has", "[cli][executor][outcome
           "      Expected [10]\n"
           "      Actual [9]\n"
           "  [SKIP] LTC_DANGEROUS\n"
-          "    critical: Risk level exceeded\n");
+          "    tolerable: Risk level exceeded\n");
 }
 
 TEST_CASE("AtcExitCode: 8 on a priority-1 finding, warnings pass",
