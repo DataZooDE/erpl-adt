@@ -26,6 +26,14 @@ live S/4 system sends for an unknown ADT route (`hidden_body="sap"`), or a bare
 not known: behaviour must not depend on it. The proxy records what was asked in
 `requests`.
 
+`fixed_answers` is a list of `(method, path_prefix, status, body)`: the first
+match is answered without asking SAP. It stands for what a gateway or a failing
+resource in front of SAP sends, such as an HTML page with HTTP 200.
+
+`other_media_versions` rewrites the version of every `application/vnd...vN+xml`
+in `Accept` to one SAP does not have. SAP itself then answers as a release does
+that serves another version: HTTP 406 unless the client also accepts others.
+
 It is deliberately *not* a mock: no SAP response is synthesised except the
 statuses an ICF tree would produce by itself for a route it does not serve.
 """
@@ -87,6 +95,8 @@ class _Handler(BaseHTTPRequestHandler):
     hidden_routes = ()
     hidden_body = "sap"
     requests = None
+    fixed_answers = ()
+    other_media_versions = False
 
     def _answer_404(self, body, content_type):
         self.send_response(404)
@@ -111,6 +121,17 @@ class _Handler(BaseHTTPRequestHandler):
             else:
                 self._answer_404(_missing_route_body(self.path), "application/xml")
             return
+
+        for method, prefix, status, body in self.fixed_answers:
+            if self.command == method and self.path.startswith(prefix):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                data = body.encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
 
         if self.bw_status is not None and self.path.startswith("/sap/bw/"):
             body = b"Forbidden"
@@ -141,6 +162,9 @@ class _Handler(BaseHTTPRequestHandler):
         # inspectable (the discovery rewrite below operates on raw bytes).
         headers["Accept-Encoding"] = "identity"
         headers["Host"] = f"{self.upstream_host}:{self.upstream_port}"
+        if self.other_media_versions:
+            for key in [k for k in headers if k.lower() == "accept"]:
+                headers[key] = re.sub(r"\.v\d+\+xml", ".v99+xml", headers[key])
 
         conn = http.client.HTTPConnection(
             self.upstream_host, self.upstream_port, timeout=300,
@@ -190,7 +214,8 @@ class Sap740Proxy:
 
     def __init__(self, upstream_host, upstream_port,
                  strip_packages_collection=False, bw_status=None,
-                 hidden_routes=(), hidden_body="sap"):
+                 hidden_routes=(), hidden_body="sap",
+                 fixed_answers=(), other_media_versions=False):
         self.requests = []
         handler = type(
             "BoundHandler", (_Handler,),
@@ -202,6 +227,8 @@ class Sap740Proxy:
                 "hidden_routes": tuple(route.lower() for route in hidden_routes),
                 "hidden_body": hidden_body,
                 "requests": self.requests,
+                "fixed_answers": tuple(fixed_answers),
+                "other_media_versions": other_media_versions,
             },
         )
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
