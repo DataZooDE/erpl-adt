@@ -19,21 +19,25 @@ namespace erpl_adt {
 // is declared against (via TYPE or LIKE), uppercased, with any trailing
 // `-FIELD` component of a `LIKE struct-field` reference stripped — that's
 // the structure being *used*, which is what a catalog edge should point at,
-// not the individual field. std::nullopt when the parameter's declaration
-// couldn't be parsed (e.g. an inline anonymous TYPE, or a raising/
-// exceptions line, which this parser deliberately doesn't attempt to
-// resolve to a DDIC object).
+// not the individual field.
+// For REF TO, LINE OF and TABLE OF it is the named type behind them.
+// std::nullopt when no named type is used: an untyped parameter, or a built-in
+// or generic ABAP type (I, STRING, ANY, STANDARD TABLE).
+// `type` is the type as declared, uppercased: "REF TO /NS/CL_X", "SY-SUBRC".
 // ---------------------------------------------------------------------------
 struct RfcParameter {
     std::string name;
     std::string kind;  // "importing" | "exporting" | "tables" | "changing"
     std::optional<std::string> type_name;
+    std::string type;
     bool is_optional = false;
     std::optional<std::string> default_value;  // from a `default '...'` clause
 };
 
 struct RfcSignature {
     std::vector<RfcParameter> parameters;
+    std::vector<std::string> unparsed;  // parts of the interface not understood
+    bool is_function = false;           // the source holds a FUNCTION statement
 };
 
 // ---------------------------------------------------------------------------
@@ -41,6 +45,10 @@ struct RfcSignature {
 // EXPORTING/TABLES/CHANGING parameter declarations from a function module's
 // ABAP source text (the `FUNCTION ... .` interface header, before the
 // executable statement block begins).
+//
+// Works on the statement, not on lines: comments, several parameters on one
+// line and literals with a period are all legal. Whatever it does not
+// understand ends up in RfcSignature::unparsed and is never dropped.
 //
 // Deliberately does not attempt to resolve RAISING/EXCEPTIONS entries (class
 // exceptions and classic exceptions aren't DDIC structure references, so

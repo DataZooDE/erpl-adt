@@ -94,6 +94,131 @@ TEST_CASE("ParseRfcSignature: stops at the interface terminator, ignoring the bo
     CHECK(FindParam(sig, "LS_LOGONDATA") == nullptr);
 }
 
+namespace {
+
+// "kind NAME type_name|type" per parameter; "-" for no dictionary type.
+std::vector<std::string> Describe(const RfcSignature& sig) {
+    std::vector<std::string> out;
+    for (const auto& p : sig.parameters) {
+        out.push_back(p.kind + " " + p.name + " " + p.type_name.value_or("-") + "|" + p.type +
+                      (p.is_optional ? " optional" : "") +
+                      (p.default_value ? " default=" + *p.default_value : ""));
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("ParseRfcSignature: a comment behind the final period does not hide it",
+          "[adt][rfc]") {
+    // /AIF/IDOC_READ_INF_RFC as a live S/4HANA system returns it.
+    auto sig = ParseRfcSignature(R"(FUNCTION /aif/idoc_read_inf_rfc
+  IMPORTING
+    VALUE(is_idoc_str) TYPE /aif/idoc_generate_struc
+    VALUE(iv_batch) TYPE char1
+  CHANGING
+    VALUE(ct_aif_finf) TYPE /aif/tt_finf
+    VALUE(ct_bapiret) TYPE bapiret2_t. "#EC ENHOK
+
+  DATA: ls_inf_det  LIKE LINE OF ct_aif_finf,
+        ls_bapiret2 LIKE bapiret2.
+)");
+    CHECK(Describe(sig) == std::vector<std::string>{
+        "importing IS_IDOC_STR /AIF/IDOC_GENERATE_STRUC|/AIF/IDOC_GENERATE_STRUC",
+        "importing IV_BATCH CHAR1|CHAR1",
+        "changing CT_AIF_FINF /AIF/TT_FINF|/AIF/TT_FINF",
+        "changing CT_BAPIRET BAPIRET2_T|BAPIRET2_T"});
+    CHECK(sig.unparsed.empty());
+}
+
+TEST_CASE("ParseRfcSignature: every form of a declaration", "[adt][rfc]") {
+    auto sig = ParseRfcSignature(R"(* function z_comment importing x type y.
+"! <p>FUNCTION z.</p>
+FUNCTION z_forms
+  IMPORTING iv_a TYPE /ns/t_a VALUE(iv_b) LIKE sy-subrc DEFAULT 0  " two on one line.
+    REFERENCE(iv_c) TYPE REF TO /ns/cl_c DEFAULT cl_x=>null
+    !iv_d TYPE cl_types=>ty_d OPTIONAL
+    type TYPE any DEFAULT 'it''s. "x"' ##ADT_PARAMETER_UNTYPED
+    iv_e TYPE i
+    iv_f
+  EXPORTING
+    er_data TYPE REF TO data
+  CHANGING
+    ct_a TYPE STANDARD TABLE
+    ct_b TYPE SORTED TABLE OF /ns/s_b
+    ct_c LIKE LINE OF tab
+    cs_d STRUCTURE /ns/s_d DEFAULT space
+  TABLES
+    tables TYPE table
+    /ns/tab STRUCTURE bapiret2 OPTIONAL
+  RAISING
+    resumable(cx_a) cx_b
+  EXCEPTIONS
+    not_found = 1
+    OTHERS.
+  DATA lv_x TYPE string.
+)");
+    CHECK(Describe(sig) == std::vector<std::string>{
+        "importing IV_A /NS/T_A|/NS/T_A",
+        "importing IV_B SY|SY-SUBRC",
+        "importing IV_C /NS/CL_C|REF TO /NS/CL_C",
+        "importing IV_D CL_TYPES|CL_TYPES=>TY_D optional",
+        "importing TYPE -|ANY default=it's. \"x\"",
+        "importing IV_E -|I",
+        "importing IV_F -|",
+        "exporting ER_DATA -|REF TO DATA",
+        "changing CT_A -|STANDARD TABLE",
+        "changing CT_B /NS/S_B|SORTED TABLE OF /NS/S_B",
+        "changing CT_C TAB|LINE OF TAB",
+        "changing CS_D /NS/S_D|/NS/S_D",
+        "tables TABLES -|TABLE",
+        "tables /NS/TAB BAPIRET2|BAPIRET2 optional"});
+    CHECK(sig.unparsed.empty());
+}
+
+TEST_CASE("ParseRfcSignature: what it does not understand is reported", "[adt][rfc]") {
+    auto sig = ParseRfcSignature("FUNCTION z IMPORTING iv_a TYPE char1 ( nonsense ) iv_b TYPE char2.");
+    CHECK(sig.unparsed.size() == 1);
+    CHECK(Describe(sig) == std::vector<std::string>{"importing IV_A CHAR1|CHAR1",
+                                                    "importing IV_B CHAR2|CHAR2"});
+
+    // Cut off inside the interface.
+    CHECK(ParseRfcSignature("FUNCTION z IMPORTING iv_a TYPE char1").unparsed.size() == 1);
+
+    // The interface only as a generated comment: there are parameters.
+    sig = ParseRfcSignature("FUNCTION Z_OLD.\n*\"*\"Local Interface:\n*\"  IMPORTING\n"
+                            "*\"     VALUE(X) LIKE  SY-SUBRC\n  x = 1.\nENDFUNCTION.\n");
+    CHECK(sig.parameters.empty());
+    CHECK(sig.unparsed.size() == 1);
+}
+
+TEST_CASE("GetFunctionModuleSignature: a source without a FUNCTION statement is an error",
+          "[adt][rfc]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(HttpResponse{200, {}, "<html>Logon</html>"}));
+    CHECK(GetFunctionModuleSignature(mock, "/sap/bc/adt/functions/groups/z/fmodules/z").IsErr());
+}
+
+TEST_CASE("ListFunctionModules: only the function modules of the group, name encoded",
+          "[adt][rfc]") {
+    // A function group answers with all its parts (live: /AIF/IDOC_UTIL).
+    MockAdtSession mock;
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok(HttpResponse{200, {},
+        R"(<asx:abap xmlns:asx="http://www.sap.com/abapxml"><asx:values><DATA><TREE_CONTENT>
+        <SEU_ADT_REPOSITORY_OBJ_NODE><OBJECT_TYPE>FUGR/FF</OBJECT_TYPE>
+          <OBJECT_NAME>/AIF/IDOC_ACTION</OBJECT_NAME><OBJECT_URI>/f</OBJECT_URI>
+        </SEU_ADT_REPOSITORY_OBJ_NODE>
+        <SEU_ADT_REPOSITORY_OBJ_NODE><OBJECT_TYPE>FUGR/PD</OBJECT_TYPE>
+          <OBJECT_NAME>GR_ALV_TABLE</OBJECT_NAME><OBJECT_URI>/d</OBJECT_URI>
+        </SEU_ADT_REPOSITORY_OBJ_NODE>
+        </TREE_CONTENT></DATA></asx:values></asx:abap>)"}));
+    auto result = ListFunctionModules(mock, "/AIF/IDOC_UTIL");
+    REQUIRE(result.IsOk());
+    REQUIRE(result.Value().size() == 1);
+    CHECK(result.Value()[0].object_name == "/AIF/IDOC_ACTION");
+    CHECK(mock.PostCalls()[0].path.find("parent_name=%2FAIF%2FIDOC_UTIL") != std::string::npos);
+}
+
 TEST_CASE("ParseRfcSignature: empty source yields no parameters", "[adt][rfc]") {
     auto sig = ParseRfcSignature("");
     CHECK(sig.parameters.empty());

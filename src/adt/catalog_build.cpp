@@ -157,13 +157,21 @@ Result<void, Error> BuildFunctionModuleEntities(IAdtSession& session,
                                      signature.Error().ToString());
             read.details_not_read.insert(fm_entity.id.Value());
         } else {
+            for (const auto& part : signature.Value().unparsed) {
+                feed.warnings.push_back("function module " + fm.object_name +
+                                        ": parameters may be missing, not understood: " + part);
+            }
             std::set<std::string> edge_targets_this_fm;  // dedupe repeat-type params
             for (const auto& param : signature.Value().parameters) {
                 CatalogField field(fm_entity.id);
                 field.id = MakeFieldId(fm_entity.id, param.name);
                 field.name = param.name;
                 field.role = param.kind;
-                if (param.type_name.has_value()) field.data_type = *param.type_name;
+                if (param.type_name.has_value()) {
+                    field.data_type = *param.type_name;
+                } else if (!param.type.empty()) {
+                    field.data_type = param.type;  // built-in or generic, no object to link
+                }
                 if (param.default_value.has_value()) {
                     field.description = (param.is_optional ? "optional, " : "") +
                                         std::string("default: '") + *param.default_value + "'";

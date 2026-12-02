@@ -125,3 +125,55 @@ class TestEmptyOrMissingPackage:
 
     def test_verified_empty_is_still_empty(self, cli_740, empty_package):
         assert cli_740.run_ok("package", "list", empty_package) == []
+
+
+class TestFunctionModuleParameters:
+    """Every parameter of every function module, against the dictionary (FUPARAREF)."""
+
+    # package -> why it is here
+    PACKAGES = {
+        "/AIF/IDOC": "namespaced types, a comment behind the final period",
+        "/AIF/RFC": "namespaced types",
+        "SBRF_EXAMPLES": "REF TO",
+        "SEUN": "untyped parameters and tables",
+        "SAI_ESI_BROWSER": "types of classes (cl=>ty)",
+    }
+    KINDS = {"I": "importing", "E": "exporting", "C": "changing", "T": "tables"}
+
+    @staticmethod
+    def used_type(text):
+        """The type a parameter uses. ADT writes an untyped one as ANY or a table."""
+        used = text.replace("REF TO ", "").split("=>")[0].split("-")[0]
+        return "" if used in ("ANY", "TABLE", "STANDARD TABLE") else used
+
+    @pytest.mark.parametrize("package", PACKAGES)
+    def test_match_the_dictionary(self, cli, hana, package):
+        rows = hana.query(
+            "SELECT E.FUNCNAME, F.PARAMETER, F.PARAMTYPE, F.STRUCTURE "
+            f"FROM {hana.table('TADIR')} D JOIN {hana.table('ENLFDIR')} E ON E.AREA = D.OBJ_NAME "
+            f"LEFT JOIN {hana.table('FUPARAREF')} F ON F.FUNCNAME = E.FUNCNAME "
+            "AND F.R3STATE = 'A' AND F.PARAMTYPE <> 'X' WHERE D.PGMID = 'R3TR' "
+            f"AND D.OBJECT = 'FUGR' AND D.DELFLAG = '' AND D.DEVCLASS = '{package}'")
+        assert rows, f"{package} has no function modules here: pick another package"
+        want = {row[0]: set() for row in rows}
+        for name, parameter, kind, structure in rows:
+            if kind in self.KINDS:
+                want[name].add((parameter, self.KINDS[kind], self.used_type(structure)))
+
+        data = cli.run_ok("catalog", "build", "--sid", SID, "--package", package,
+                          "--max-depth", "1")
+        modules = {e["id"]: e["technical_name"] for e in data["entities"]
+                   if e["object_type"] == "FUGR/FF"}
+        got = {name: set() for name in modules.values()}
+        for field in data["fields"]:
+            if field["entity_id"] in modules:
+                got[modules[field["entity_id"]]].add(
+                    (field["name"], field["role"], self.used_type(field.get("data_type", ""))))
+        assert got == want
+        assert not [w for w in data["warnings"] if w.startswith("function ")]
+
+    def test_a_built_in_type_is_no_catalog_entity(self, cli):
+        data = cli.run_ok("catalog", "build", "--sid", SID, "--package", "SEUN",
+                          "--max-depth", "1")
+        names = {e["technical_name"] for e in data["entities"]}
+        assert not names & {"ANY", "STANDARD", "TABLE", "REF", "I", "C", "STRING"}
