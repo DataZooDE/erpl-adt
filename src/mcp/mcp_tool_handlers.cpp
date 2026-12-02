@@ -706,6 +706,21 @@ ToolResult HandleUnlock(IAdtSession& session,
     return MakeOkResult({{"unlocked", true}});
 }
 
+// What an unlock that failed after the change means for the caller. The change
+// itself stays a success: an error would make an agent repeat it.
+std::string LockLeftBehind(const ObjectUri& uri, const Error& error) {
+    return "The lock on " + uri.Value() + " could not be released (" +
+           (error.http_status ? "HTTP " + std::to_string(*error.http_status) + ", " : "") +
+           error.message + "). If the object stays locked, SAP releases the lock when "
+           "the session ends or times out (SM12).";
+}
+
+// The error of a failed change, naming the lock it left behind.
+ToolResult MakeErrorResult(Error error, const std::string& lock_left_behind) {
+    if (!lock_left_behind.empty()) error.message += ". " + lock_left_behind;
+    return MakeErrorResult(error);
+}
+
 // adt_write_source
 ToolResult HandleWriteSource(IAdtSession& session,
                              const nlohmann::json& params) {
@@ -722,6 +737,7 @@ ToolResult HandleWriteSource(IAdtSession& session,
     }
 
     auto handle_str = OptString(params, "lock_handle");
+    std::string lock_left_behind;
 
     if (!handle_str.empty()) {
         // Explicit handle: use it directly.
@@ -753,15 +769,21 @@ ToolResult HandleWriteSource(IAdtSession& session,
         }
         auto write_result = WriteSource(session, *uri, *source,
                                         lock_result.Value().handle, transport);
-        (void)UnlockObject(session, obj_uri.Value(),
-                           lock_result.Value().handle);
+        auto unlocked = UnlockObject(session, obj_uri.Value(),
+                                     lock_result.Value().handle);
         session.SetStateful(false);
-        if (write_result.IsErr()) return MakeErrorResult(write_result.Error());
+        if (unlocked.IsErr()) {
+            lock_left_behind = LockLeftBehind(obj_uri.Value(), unlocked.Error());
+        }
+        if (write_result.IsErr()) {
+            return MakeErrorResult(write_result.Error(), lock_left_behind);
+        }
     }
 
     nlohmann::json j;
     j["written"] = true;
     j["uri"] = *uri;
+    if (!lock_left_behind.empty()) j["warnings"] = {"The change is saved, do not repeat it. " + lock_left_behind};
     return MakeOkResult(j);
 }
 
@@ -815,6 +837,7 @@ ToolResult HandleDeleteObject(IAdtSession& session,
     }
 
     auto handle_str = OptString(params, "lock_handle");
+    std::string lock_left_behind;
 
     if (!handle_str.empty()) {
         auto handle_result = LockHandle::Create(handle_str);
@@ -834,15 +857,21 @@ ToolResult HandleDeleteObject(IAdtSession& session,
         }
         auto del_result = DeleteObject(session, uri_result.Value(),
                                        lock_result.Value().handle, transport);
-        (void)UnlockObject(session, uri_result.Value(),
-                           lock_result.Value().handle);
+        auto unlocked = UnlockObject(session, uri_result.Value(),
+                                     lock_result.Value().handle);
         session.SetStateful(false);
-        if (del_result.IsErr()) return MakeErrorResult(del_result.Error());
+        if (unlocked.IsErr()) {
+            lock_left_behind = LockLeftBehind(uri_result.Value(), unlocked.Error());
+        }
+        if (del_result.IsErr()) {
+            return MakeErrorResult(del_result.Error(), lock_left_behind);
+        }
     }
 
     nlohmann::json j;
     j["deleted"] = true;
     j["uri"] = *uri_str;
+    if (!lock_left_behind.empty()) j["warnings"] = {"The change is saved, do not repeat it. " + lock_left_behind};
     return MakeOkResult(j);
 }
 

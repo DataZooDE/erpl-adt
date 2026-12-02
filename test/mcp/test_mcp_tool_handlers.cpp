@@ -789,6 +789,61 @@ TEST_CASE("adt_write_source: auto-lock mode", "[mcp][handlers][source]") {
     CHECK_FALSE(mock.IsStateful());
 }
 
+// #133: the unlock result was thrown away. The write stays a success - an error
+// would make an agent write again - but the lock left behind is named.
+TEST_CASE("adt_write_source: a failed unlock is a warning beside written:true",
+          "[mcp][handlers][source]") {
+    MockAdtSession mock;
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, LoadFixture("object/lock_response.xml")}));
+    mock.EnqueuePut(Result<HttpResponse, Error>::Ok({200, {}, ""}));
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({500, {}, "enqueue server gone"}));
+    auto registry = MakeRegistry(mock);
+    auto result = CallTool(registry, "adt_write_source",
+                           {{"uri", "/sap/bc/adt/oo/classes/zcl_test/source/main"},
+                            {"source", "CLASS zcl_test DEFINITION.\nENDCLASS."}});
+    CHECK_FALSE(result.is_error);
+    auto j = ParseContent(result);
+    CHECK(j["written"] == true);
+    REQUIRE(j.contains("warnings"));
+    REQUIRE(j["warnings"].size() == 1);
+    const auto warning = j["warnings"][0].get<std::string>();
+    CHECK(warning.find("/sap/bc/adt/oo/classes/zcl_test") != std::string::npos);
+    CHECK(warning.find("500") != std::string::npos);
+    CHECK_FALSE(mock.IsStateful());
+}
+
+TEST_CASE("adt_write_source: a failed write names the lock it left behind",
+          "[mcp][handlers][source]") {
+    MockAdtSession mock;
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, LoadFixture("object/lock_response.xml")}));
+    mock.EnqueuePut(Result<HttpResponse, Error>::Ok({400, {}, "bad source"}));
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({500, {}, "enqueue server gone"}));
+    auto registry = MakeRegistry(mock);
+    auto result = CallTool(registry, "adt_write_source",
+                           {{"uri", "/sap/bc/adt/oo/classes/zcl_test/source/main"},
+                            {"source", "x"}});
+    REQUIRE(result.is_error);
+    const auto text = result.content.at(0).at("text").get<std::string>();
+    CHECK(text.find("\"http_status\":400") != std::string::npos);
+    CHECK(text.find("lock") != std::string::npos);
+}
+
+TEST_CASE("adt_delete_object: a failed unlock is a warning beside deleted:true",
+          "[mcp][handlers][object]") {
+    MockAdtSession mock;
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, LoadFixture("object/lock_response.xml")}));
+    mock.EnqueueDelete(Result<HttpResponse, Error>::Ok({200, {}, ""}));
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({500, {}, "enqueue server gone"}));
+    auto registry = MakeRegistry(mock);
+    auto result = CallTool(registry, "adt_delete_object",
+                           {{"uri", "/sap/bc/adt/oo/classes/zcl_old"}});
+    CHECK_FALSE(result.is_error);
+    auto j = ParseContent(result);
+    CHECK(j["deleted"] == true);
+    REQUIRE(j.contains("warnings"));
+    CHECK(j["warnings"][0].get<std::string>().find("zcl_old") != std::string::npos);
+}
+
 TEST_CASE("adt_write_source: with explicit handle", "[mcp][handlers][source]") {
     MockAdtSession mock;
     // Only the write PUT.
