@@ -449,7 +449,7 @@ Result<SearchResult, Error> ResolveObjectInfo(
 
     SearchOptions opts;
     opts.query = name_or_uri;
-    opts.max_results = 10;
+    opts.max_results = 1000;
     if (!type.empty()) opts.object_type = type;
     auto result = SearchObjects(session, opts);
     if (result.IsErr()) {
@@ -473,6 +473,15 @@ Result<SearchResult, Error> ResolveObjectInfo(
 
     Error err;
     err.operation = "ResolveObject";
+    if (items.size() >= static_cast<size_t>(opts.max_results)) {
+        // SAP cuts before it sorts: an exact match, or a second one, can be missing.
+        err.category = ErrorCategory::Validation;
+        err.message = "Too many objects match '" + name_or_uri +
+                      "' to tell which one is meant";
+        err.hint = "Nothing was done. Give the URI of the object instead of the name "
+                   "(source read, edit and write also take --type).";
+        return R::Err(std::move(err));
+    }
     if (matches.empty()) {
         err.category = ErrorCategory::NotFound;
         if (items.empty()) {
@@ -518,6 +527,7 @@ Result<SearchResult, Error> ResolveObjectInfo(
                       " objects:";
         for (const auto& m : matches) {
             err.message += "\n    " + m.type + " " + m.uri;
+            err.candidates.push_back(m.uri);
         }
         err.hint = "Nothing was done. Give the URI of the object you mean instead of the name "
                    "(source read, edit and write also take --type).";
@@ -2579,8 +2589,12 @@ int HandleCheckRun(const CommandArgs& args) {
         j["warnings"] = atc.warnings;
         fmt.PrintJson(j.dump());
     } else {
-        std::cout << "ATC Check (" << atc.variant << "): " << atc.ErrorCount() << " errors, "
-                  << atc.WarningCount() << " warnings\n";
+        if (atc.checked_objects == 0) {
+            std::cout << "ATC Check (" << atc.variant << "): nothing was checked\n";
+        } else {
+            std::cout << "ATC Check (" << atc.variant << "): " << atc.ErrorCount()
+                      << " errors, " << atc.WarningCount() << " warnings\n";
+        }
         for (const auto& f : atc.findings) {
             auto prio = f.priority == 1 ? "ERR" : (f.priority == 2 ? "WARN" : "INFO");
             std::cout << "  [" << prio << "] " << f.message << "\n";
@@ -3844,19 +3858,30 @@ int HandleBwSearch(const CommandArgs& args) {
     if (opts.search_in_description) query_params["searchInDescription"] = "true";
     if (!opts.search_in_name) query_params["searchInName"] = "false";
 
+    // A system whose search has no infoarea filter ignores the parameter and
+    // returns the objects of all infoareas, so never send it on a guess. Only
+    // a discovery that answered can say so.
+    if (opts.info_area.has_value()) {
+        const auto discovery = BwDiscover(*session);
+        if (discovery.IsErr()) {
+            fmt.PrintError(discovery.Error());
+            return discovery.Error().ExitCode();
+        }
+        const auto search_template = BwResolveEndpoint(
+            discovery.Value(), "http://www.sap.com/bw/modeling/repo", "bwSearch");
+        if (search_template.IsErr() ||
+            search_template.Value().find("infoArea") == std::string::npos) {
+            auto error = MakeValidationError(
+                "The BW search of this system has no infoarea filter");
+            error.hint = "'erpl-adt bw xref AREA " + *opts.info_area +
+                         "' lists the objects assigned to the infoarea.";
+            fmt.PrintError(error);
+            return error.ExitCode();
+        }
+    }
     auto endpoint = ResolveBwEndpoint(
         *session, "http://www.sap.com/bw/modeling/repo", "bwSearch",
         path_params, query_params);
-    // A system whose search has no infoarea filter ignores the parameter and
-    // returns the objects of all infoareas, so never send it on a guess.
-    if (opts.info_area.has_value() && (endpoint.IsErr() || !endpoint.Value().has_value())) {
-        auto error = MakeValidationError(
-            "The BW search of this system has no infoarea filter");
-        error.hint = "'erpl-adt bw xref AREA " + *opts.info_area +
-                     "' lists the objects assigned to the infoarea.";
-        fmt.PrintError(error);
-        return error.ExitCode();
-    }
     if (endpoint.IsErr()) {
         fmt.PrintError(endpoint.Error());
         return endpoint.Error().ExitCode();
@@ -3871,7 +3896,7 @@ int HandleBwSearch(const CommandArgs& args) {
 
     if (result.Value().feed_incomplete) {
         fmt.PrintWarnings({"There are more objects than the " +
-                           std::to_string(opts.max_results) +
+                           std::to_string(result.Value().results.size()) +
                            " shown; raise --max or narrow the search"});
     }
     const auto& items = result.Value().results;
@@ -4445,7 +4470,8 @@ int HandleBwXref(const CommandArgs& args) {
 
     if (result.Value().feed_incomplete) {
         fmt.PrintWarnings({"There are more references than the " +
-                           std::to_string(opts.max_results) + " shown; raise --max"});
+                           std::to_string(result.Value().entries.size()) +
+                           " shown; set a higher --max"});
     }
     const auto& items = result.Value().entries;
     if (fmt.IsJsonMode()) {
@@ -5757,7 +5783,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
                 return lineage_result.Error().ExitCode();
             }
         } else {
-            const auto& gaps = lineage_result.Value().warnings;
+            const auto gaps = UpstreamGaps(lineage_result.Value());
             if (!gaps.empty()) {
                 upstream_resolution["complete"] = false;
                 if (lineage_strict) {
@@ -5789,7 +5815,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
                     lineage_result.Error().message);
                 continue;
             }
-            if (!lineage_result.Value().warnings.empty()) {
+            if (!UpstreamGaps(lineage_result.Value()).empty()) {
                 upstream_resolution["complete"] = false;
             }
             graph = BwMergeQueryAndLineageGraphs(graph, detail, lineage_result.Value());
@@ -8971,7 +8997,8 @@ void RegisterAllCommands(CommandRouter& router) {
             "/sap/bc/adt/ddic/structures where the system has no tables resource (old\n"
             "releases); \"resolved_via\" in the JSON says which one answered. Whatever could\n"
             "not be read is named: \"unresolved_includes\", \"unchecked_appends\",\n"
-            "\"unparsed_statements\", \"unresolved_types\" in the JSON, a note on stderr otherwise.";
+            "\"unconfirmed_includes\", \"unparsed_statements\", \"unresolved_types\",\n"
+            "\"unresolved_domains\" in the JSON, a note on stderr otherwise.";
         help.flags = {
             {"no-resolve-types", "", "Read the table only: no lengths or descriptions; includes are named, not expanded; appends are not looked up (fast)", false},
             {"raw", "", "Print raw SAP XML response", false},

@@ -474,7 +474,12 @@ TEST_CASE("404: a missing ADT route is not a missing object", "[error]") {
         CHECK(e.message.find("/sap/bc/adt/ddic/nosuch/x") != std::string::npos);
         CHECK(e.hint.has_value());
         CHECK(e.not_found == NotFoundKind::RouteMissing);
+        CHECK(e.ToJson().find(R"("not_found":"route_missing")") != std::string::npos);
     }
+    auto ambiguous = Error::FromHttpStatus("Op", "/ep", 500);
+    CHECK(ambiguous.ToJson().find("not_found") == std::string::npos);
+    ambiguous.candidates = {"/a", "/b"};
+    CHECK(ambiguous.ToJson().find(R"("candidates":["/a","/b"])") != std::string::npos);
     CHECK(Error::FromHttpStatus("Op", "/ep", 404,
                                 AdtException("SADT_RESOURCE", "002", "T100KEY-V2", "/AIF/CL_X"))
               .not_found == NotFoundKind::ObjectMissing);

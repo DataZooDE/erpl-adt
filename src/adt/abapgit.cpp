@@ -53,9 +53,9 @@ Result<RepoInfo, Error> FindClonedRepo(IAdtSession& session, const IXmlCodec& co
 bool CannotBePullAnswer(const std::string& body) {
     if (body.find_first_not_of(" \t\r\n") == std::string::npos) return false;
     tinyxml2::XMLDocument doc;
-    return doc.Parse(body.data(), body.size()) != tinyxml2::XML_SUCCESS || !doc.RootElement() ||
-           adt_utils::IEquals(std::string(atom_parser::LocalName(doc.RootElement()->Name())),
-                              "html");
+    if (doc.Parse(body.data(), body.size()) != tinyxml2::XML_SUCCESS) return true;
+    const auto* root = doc.RootElement();
+    return root == nullptr || adt_utils::IEquals(atom_parser::LocalName(root->Name()), "html");
 }
 
 } // namespace

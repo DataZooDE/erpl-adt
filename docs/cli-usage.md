@@ -331,6 +331,8 @@ present only when there is something to report:
 | `unresolved_includes` | Includes that could not be read (or were not, with `--no-resolve-types`). Their fields are missing. |
 | `unchecked_appends` | Objects whose append structures could not be looked up. Their fields would be missing. |
 | `unparsed_statements` | DDL this version does not understand. |
+| `unconfirmed_includes` | Customer includes (`CI_*`) that were probably never created; SAP's answer does not prove it. |
+| `unresolved_domains` | Domains whose fixed values could not be read. |
 | `unresolved_types` | Types without length and description. The column itself is listed. |
 
 Old releases have no `/sap/bc/adt/ddic/tables`. The read then uses `/sap/bc/adt/ddic/structures`, which
@@ -545,8 +547,9 @@ script. They are the same in text and `--json` mode, and with `--json` the resul
 is still printed on stdout (`failed`/`error_messages`, `all_passed`/`total_failed`,
 `findings`/`error_count`). ATC priority 2 and 3 findings and syntax warnings exit 0.
 
-An exit code 0 can come with warnings: a result that may be incomplete says so on stderr in every output mode, and in
-the JSON where it has room for it (`warnings`, `truncated`, `unresolved_includes`, ...). `catalog sync` exits 0 with
+An exit code 0 can come with warnings: a result that may be incomplete says so on stderr, or in the JSON where it has a
+key for it (`warnings`, `truncated`, `unresolved_includes`, ...). JSON errors of an HTTP 404 carry `not_found`
+(`object_missing`, `route_missing` or `unknown`), and a name that means several objects lists them in `candidates`. `catalog sync` exits 0 with
 status `partial` when a scope could not be read completely.
 
 HTTP 403 is classified by what the response carries, not by the status alone: a

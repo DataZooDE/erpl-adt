@@ -24,6 +24,7 @@ class PlantedViolations(unittest.TestCase):
             "Table not found", std::nullopt,
             ErrorCategory::NotFound});'''), ["hand-built-404"])
         self.assertEqual(rules('Error error{operation, uri, 404, what};'), ["hand-built-404"])
+        self.assertEqual(rules('error.http_status = 404;'), ["hand-built-404"])
         self.assertEqual(rules('Error::NotFound("GetTable", name, "Table not found", body)'), [])
         self.assertEqual(rules('if (http.status_code == 404) {'), [])
 
@@ -38,11 +39,20 @@ class PlantedViolations(unittest.TestCase):
     def test_raw_name_in_url(self):
         for code in ('auto url = "/sap/bc/adt/ddic/tables/" + args.positional[0];',
                      'path = "/sap/bw/modeling/adso/" + name + "/a";',
-                     'url = "/sap/bc/adt/x?parent_name=" +\n          package_name;'):
+                     'url = "/sap/bc/adt/x?parent_name=" +\n          package_name;',
+                     'session.Get(kTablesPath + name, headers);'):
             self.assertEqual(rules(code), ["raw-name-in-url"], code)
         for code in ('auto url = "/sap/bc/adt/ddic/tables/" + UrlEncode(name);',
-                     'path = "/sap/bc/adt/oo/classes/" + encoded;'):
+                     'path = "/sap/bc/adt/oo/classes/" + encoded;',
+                     'session.Get(kTablesPath + UrlEncode(name), headers);',
+                     'url = kSearchPath + "?operation=x";'):
             self.assertEqual(rules(code), [], code)
+
+    def test_unchecked_root(self):
+        # Crashed on a body that holds only an XML declaration.
+        self.assertEqual(rules('auto* el = doc.RootElement()->FirstChildElement("x");'),
+                         ["unchecked-root"])
+        self.assertEqual(rules('auto* root = doc.RootElement(); if (!root) return;'), [])
 
     def test_a_reason_is_required(self):
         bad = 'auto url = "/sap/bc/adt/a/" + id;'

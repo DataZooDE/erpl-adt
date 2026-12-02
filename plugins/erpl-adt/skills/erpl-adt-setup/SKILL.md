@@ -66,7 +66,8 @@ erpl-adt logout
 
 5, 7 and 8 are the same with and without `--json`; with `--json` the result is still printed on stdout.
 Errors go to stderr as JSON with `--json`. `source write --activate --json` prints one object (`written`,
-`activation`). A name that exists in several types exits 99 and lists the URIs: pass one, or `--type`. Warnings on
+`activation`). A name that exists in several types exits 99 and lists the URIs (`candidates`): pass one, or
+`--type` for `source read|edit|write`. Warnings on
 stderr mean the result may be incomplete, also with exit 0. `-v`/`-vv` log HTTP traffic at INFO/DEBUG to stderr.
 
 ## MCP server (optional)

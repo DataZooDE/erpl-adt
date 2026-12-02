@@ -149,8 +149,9 @@ class TestNames:
         }.items():
             result = run(cli, *args)
             assert result.returncode == 99, (args, result.stdout[:200])
-            message = json.loads(result.stderr)["error"]["message"]
-            assert all(uri in message for uri in uris), message
+            error = json.loads(result.stderr)["error"]
+            assert all(uri in error["message"] for uri in uris), error
+            assert len(error["candidates"]) >= len(uris), error
 
     def test_what_the_command_can_only_mean_still_works(self, cli):
         # search help and business object of the same name: SAP GUI only

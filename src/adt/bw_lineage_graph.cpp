@@ -380,6 +380,7 @@ Result<BwLineageGraph, Error> BwBuildLineageGraph(
             graph.warnings.push_back(
                 "XREF read failed; graph excludes downstream references: " +
                 xref_result.Error().message);
+            ++graph.downstream_warnings;
             graph.provenance.push_back(
                 {"BwGetXrefs",
                  "/sap/bw/modeling/repo/is/xref",
@@ -392,6 +393,7 @@ Result<BwLineageGraph, Error> BwBuildLineageGraph(
             if (xref_result.Value().feed_incomplete) {
                 graph.warnings.push_back("XREF list cut at " + std::to_string(options.max_xref) +
                                          " entries; there are more downstream references");
+                ++graph.downstream_warnings;
             }
             int xref_idx = 0;
             for (const auto& item : xref_result.Value().entries) {
@@ -417,6 +419,13 @@ Result<BwLineageGraph, Error> BwBuildLineageGraph(
     }
 
     return Result<BwLineageGraph, Error>::Ok(std::move(graph));
+}
+
+std::vector<std::string> UpstreamGaps(const BwLineageGraph& graph) {
+    const auto count = graph.warnings.size() - std::min(graph.downstream_warnings,
+                                                        graph.warnings.size());
+    return {graph.warnings.begin(),
+            graph.warnings.begin() + static_cast<std::ptrdiff_t>(count)};
 }
 
 }  // namespace erpl_adt

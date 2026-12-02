@@ -439,7 +439,8 @@ private:
             return std::nullopt;
         }
         std::vector<std::string> names;
-        for (const auto* el = doc.RootElement()->FirstChildElement(); el != nullptr;
+        const auto* info = doc.RootElement();
+        for (const auto* el = info->FirstChildElement(); el != nullptr;
              el = el->NextSiblingElement()) {
             if (!atom_parser::HasLocalName(el, "elementInfo")) continue;
             auto append = atom_parser::AttrByLocalName(el, "name");
@@ -866,15 +867,15 @@ std::vector<std::string> DescribeTableGaps(const TableInfo& table) {
 // ---------------------------------------------------------------------------
 Result<std::string, Error> GetTableRaw(IAdtSession& session, const std::string& table_name) {
     using R = Result<std::string, Error>;
-    const auto name = UrlEncode(table_name);
-    auto table = session.Get(kTablesPath + name, {{"Accept", kTableAccept}});
+    const auto encoded = UrlEncode(table_name);
+    auto table = session.Get(kTablesPath + encoded, {{"Accept", kTableAccept}});
     if (table.IsErr()) return R::Err(std::move(table).Error());
     if (table.Value().status_code == 200) return R::Ok(table.Value().body);
     if (table.Value().status_code != 404) {
         return R::Err(Error::FromHttpStatus("GetTableRaw", table_name,
                                             table.Value().status_code, table.Value().body));
     }
-    auto structure = session.Get(kStructuresPath + name, {{"Accept", "application/*"}});
+    auto structure = session.Get(kStructuresPath + encoded, {{"Accept", "application/*"}});
     if (structure.IsErr()) return R::Err(std::move(structure).Error());
     const auto& http = structure.Value();
     if (http.status_code == 200) return R::Ok(http.body);

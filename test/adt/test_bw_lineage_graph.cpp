@@ -82,6 +82,16 @@ TEST_CASE("BwBuildLineageGraph: builds canonical graph with field mappings",
     CHECK(found_xref_edge);
 }
 
+// --lineage-strict asks where the data comes from; who uses the target is another question.
+TEST_CASE("UpstreamGaps: leaves out warnings about downstream references", "[adt][bw][lineage]") {
+    BwLineageGraph graph;
+    graph.warnings = {"no transformation", "XREF list cut"};
+    graph.downstream_warnings = 1;
+    CHECK(UpstreamGaps(graph) == std::vector<std::string>{"no transformation"});
+    graph.downstream_warnings = 2;
+    CHECK(UpstreamGaps(graph).empty());
+}
+
 TEST_CASE("BwBuildLineageGraph: xref failure yields partial graph warning",
           "[adt][bw][lineage][graph]") {
     MockAdtSession mock;
@@ -102,6 +112,7 @@ TEST_CASE("BwBuildLineageGraph: xref failure yields partial graph warning",
     auto result = BwBuildLineageGraph(mock, options);
     REQUIRE(result.IsOk());
     CHECK_FALSE(result.Value().warnings.empty());
+    CHECK(result.Value().downstream_warnings == 1);
 }
 
 TEST_CASE("BwBuildLineageGraph: maps multi-source and constant transformation rules",

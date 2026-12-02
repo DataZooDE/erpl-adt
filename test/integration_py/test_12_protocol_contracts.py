@@ -8,6 +8,7 @@ import time
 from http.server import BaseHTTPRequestHandler
 
 from cli_runner import CliRunner
+from test_25_mcp_smoke import mcp_call
 
 
 def _binary_path():
@@ -493,3 +494,48 @@ def test_contract_bw_read_query_auto_upstream_ambiguous_composes_all_candidates(
     assert sorted(resolution.get("composed_candidates", [])) == ["DTP_A", "DTP_B"]
     assert isinstance(payload.get("provenance"), list)
     assert any(p.startswith("bw.lineage.compose") for p in payload["provenance"])
+
+
+def test_contract_infoarea_filter_needs_a_discovery_that_answered():
+    """A failed discovery is no proof that the search has no infoarea filter (#133)."""
+    for status, exit_code in ((401, 1), (503, 1)):
+        callbacks = {("GET", "*"): lambda _req, status=status: (status, {}, "")}
+        with StubAdtServer(callbacks) as server:
+            result = _make_runner(server.port).run("bw", "search", "X", "--infoarea", "0AREA")
+        assert result.returncode == exit_code, result.stderr
+        assert "no infoarea filter" not in result.stderr
+
+
+def test_contract_a_cut_hit_list_does_not_pick_an_object():
+    """The only exact hit of a full list need not be the only one in SAP (#133)."""
+    def search(req):
+        if "/informationsystem/search" not in req.path:
+            return 404, {}, ""
+        limit = int(req.path.split("maxResults=")[1].split("&")[0])
+        hits = ['<a:objectReference a:uri="/sap/bc/adt/oo/classes/zfoo" a:type="CLAS/OC" a:name="ZFOO"/>']
+        hits += [f'<a:objectReference a:uri="/sap/bc/adt/oo/classes/zfoo_{i}" a:type="CLAS/OC" '
+                 f'a:name="ZFOO_{i}"/>' for i in range(limit - 1)]
+        return 200, {}, ('<a:objectReferences xmlns:a="http://www.sap.com/adt/core">'
+                         + "".join(hits) + "</a:objectReferences>")
+
+    with StubAdtServer({("GET", "*"): search}) as server:
+        result = _make_runner(server.port).run("object", "read", "ZFOO")
+    assert result.returncode == 99, result.stderr
+    assert "Too many objects match" in result.stderr
+
+
+def test_contract_mcp_list_warnings_are_structured():
+    """A program reads structuredContent, not the text blocks (#133)."""
+    feed = ('<feed xmlns="http://www.w3.org/2005/Atom" xmlns:bwModel="http://www.sap.com/bw/modeling" '
+            'bwModel:feedIncomplete="{cut}"><entry><title>A</title><content><bwModel:searchResult '
+            'objectName="A" objectType="ADSO" objectVersion="A"/></content></entry></feed>')
+    for cut in ("true", "false"):
+        def search(req, cut=cut):
+            return (200, {}, feed.format(cut=cut)) if "bwsearch" in req.path else (404, {}, "")
+
+        with StubAdtServer({("GET", "*"): search}) as server:
+            runner = _make_runner(server.port)
+            answer = mcp_call(runner, [("bw_search", {"query": "*", "max_results": 1})])[0]["result"]
+        assert len(answer["structuredContent"]["result"]) == 1
+        assert ("warnings" in answer["structuredContent"]) == (cut == "true")
+        assert json.loads(answer["content"][0]["text"])[0]["name"] == "A"

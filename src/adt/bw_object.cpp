@@ -34,7 +34,7 @@ std::string MediaType(const std::optional<std::string>& discovered, const std::s
 
 // The error for a refused write. A write is not repeated with another media
 // type, so name the one that was sent.
-Error WriteError(const std::string& operation, const std::string& path,
+Error BwWriteError(const std::string& operation, const std::string& path,
                  const HttpResponse& http, const std::string& media_type) {
     auto error = Error::FromHttpStatus(operation, path, http.status_code, http.body);
     if (http.status_code == 406 || http.status_code == 415) {
@@ -643,7 +643,7 @@ Result<BwCreateResult, Error> BwCreateObject(
             // else is the reason why the object was not created.
             const auto post = Error::FromHttpStatus("BwCreateObject", create_url, 404,
                                                     response.Value().body);
-            auto error = WriteError("BwCreateObject", create_url, put, ct);
+            auto error = BwWriteError("BwCreateObject", create_url, put, ct);
             error.hint = (error.hint ? *error.hint + " " : std::string()) +
                          "This is the answer to PUT. POST was refused before with HTTP 404" +
                          (post.sap_error ? ": " + *post.sap_error : std::string("."));
@@ -654,7 +654,7 @@ Result<BwCreateResult, Error> BwCreateObject(
     const auto& http = response.Value();
     if (!adt_utils::HasStatus(http.status_code, {200, 201, 202, 204})) {
         return Result<BwCreateResult, Error>::Err(
-            WriteError("BwCreateObject", create_url, http, ct));
+            BwWriteError("BwCreateObject", create_url, http, ct));
     }
 
     if (!options.keep_lock) {
@@ -723,7 +723,7 @@ Result<BwLockResult, Error> BwLockObject(
         return Result<BwLockResult, Error>::Err(std::move(error));
     }
     if (http.status_code != 200) {
-        auto error = WriteError("BwLockObject", path, http, ct);
+        auto error = BwWriteError("BwLockObject", path, http, ct);
         if (http.status_code == 400 && !error.hint.has_value()) {
             error.hint = "BW lock requires a stateful session. "
                          "Use --session-file to persist session state across commands.";
@@ -768,7 +768,7 @@ Result<void, Error> BwUnlockObject(
 
     const auto& http = response.Value();
     if (http.status_code != 200 && http.status_code != 204) {
-        return Result<void, Error>::Err(WriteError("BwUnlockObject", path, http, ct));
+        return Result<void, Error>::Err(BwWriteError("BwUnlockObject", path, http, ct));
     }
 
     return Result<void, Error>::Ok();
@@ -818,7 +818,7 @@ Result<void, Error> BwSaveObject(
 
     const auto& http = response.Value();
     if (http.status_code != 200 && http.status_code != 204) {
-        return Result<void, Error>::Err(WriteError("BwSaveObject", path, http, ct));
+        return Result<void, Error>::Err(BwWriteError("BwSaveObject", path, http, ct));
     }
 
     return Result<void, Error>::Ok();
@@ -854,7 +854,7 @@ Result<void, Error> BwDeleteObject(
 
     const auto& http = response.Value();
     if (http.status_code != 200 && http.status_code != 204) {
-        return Result<void, Error>::Err(WriteError("BwDeleteObject", path, http, ct));
+        return Result<void, Error>::Err(BwWriteError("BwDeleteObject", path, http, ct));
     }
 
     return Result<void, Error>::Ok();

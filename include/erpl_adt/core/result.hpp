@@ -7,6 +7,7 @@
 #include <type_traits>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace erpl_adt {
 
@@ -234,6 +235,7 @@ struct Error {
     bool session_failure = false;
     std::optional<TransportFailurePhase> transport_failure_phase = std::nullopt;
     NotFoundKind not_found = NotFoundKind::Unknown;  // set for HTTP 404 only
+    std::vector<std::string> candidates = {};  // URIs, when a name means several objects
     // The body was an HTML page: sap_error is the text of an ICF error page, not
     // a message of the application. An inactive ICF node answers like this.
     bool html_page = false;
@@ -370,6 +372,20 @@ struct Error {
         if (hint.has_value() && !hint->empty()) {
             oss << R"("hint":")" << escape_json(*hint) << R"(",)";
         }
+        if (http_status == 404) {
+            oss << R"("not_found":")"
+                << (not_found == NotFoundKind::ObjectMissing  ? "object_missing"
+                    : not_found == NotFoundKind::RouteMissing ? "route_missing"
+                                                              : "unknown")
+                << R"(",)";
+        }
+        if (!candidates.empty()) {
+            oss << R"("candidates":[)";
+            for (size_t i = 0; i < candidates.size(); ++i) {
+                oss << (i > 0 ? "," : "") << '"' << escape_json(candidates[i]) << '"';
+            }
+            oss << "],";
+        }
         oss << R"("exit_code":)" << ExitCode();
         oss << R"(}})";
         return oss.str();
@@ -387,6 +403,8 @@ struct Error {
                sap_error == other.sap_error &&
                category == other.category &&
                hint == other.hint &&
+               not_found == other.not_found &&
+               candidates == other.candidates &&
                transport_failure_phase == other.transport_failure_phase;
     }
 

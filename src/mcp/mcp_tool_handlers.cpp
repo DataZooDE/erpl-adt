@@ -68,8 +68,13 @@ ToolResult MakeOkResult(const nlohmann::json& data) {
     return result;
 }
 
-// For tools whose answer is an array: warnings follow in a block of their own.
+// For tools whose answer is an array: the text content keeps the array and gets
+// the warnings as blocks of their own; structuredContent, which the server wraps
+// as {"result": [...]} anyway, gets a "warnings" key.
 void AppendWarnings(ToolResult& result, const std::vector<std::string>& warnings) {
+    if (!warnings.empty() && result.structured.is_array()) {
+        result.structured = {{"result", std::move(result.structured)}, {"warnings", warnings}};
+    }
     for (const auto& warning : warnings) {
         result.content.push_back({{"type", "text"}, {"text", "Warning: " + warning}});
     }
@@ -1435,7 +1440,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             if (result.Value().feed_incomplete) {
                 return WithWarning(MakeOkResult(j),
                                    "there are more objects than the " +
-                                       std::to_string(opts.max_results) +
+                                       std::to_string(j.size()) +
                                        " returned; raise max_results or narrow the search");
             }
             return MakeOkResult(j);
@@ -2138,7 +2143,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             if (result.Value().feed_incomplete) {
                 return WithWarning(MakeOkResult(j),
                                    "there are more references than the " +
-                                       std::to_string(opts.max_results) +
+                                       std::to_string(j.size()) +
                                        " returned; raise max_results");
             }
             return MakeOkResult(j);
