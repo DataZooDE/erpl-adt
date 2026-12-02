@@ -58,8 +58,17 @@ struct ActivateObjectParams {
 // that matches no known pattern yields params with only `uri` set.
 [[nodiscard]] ActivateObjectParams ActivationParamsFromObjectUri(const std::string& object_uri);
 
+// ParseActivationAnswer — the one reader of an activation answer. An empty
+// body is a result without messages; any other body that is no activation
+// document is an ActivationError: the outcome is unknown (#133). Measured on
+// A4H: activated = checkExecuted and activationExecuted "true"; nothing to
+// activate = both "false" and no msg; failed = activationExecuted "false" with
+// msg elements of type E.
+[[nodiscard]] Result<ActivationResult, Error> ParseActivationAnswer(std::string_view xml,
+                                                                    const std::string& endpoint);
+
 // ActivationMessageFrom — one activation message with the place its href
-// names (see ActivationMessage). Both activation parsers use it.
+// names (see ActivationMessage).
 [[nodiscard]] ActivationMessage ActivationMessageFrom(std::string type, std::string text,
                                                       std::string_view href,
                                                       std::string description);

@@ -139,16 +139,15 @@ Result<BwActivationResult, Error> ParseActivationResponse(
     }
 
     tinyxml2::XMLDocument doc;
-    if (auto parse_error = adt_utils::ParseXmlOrError(
-            doc, xml, "BwActivateObjects", url,
-            "Failed to parse BW activation response XML")) {
-        // HTTP said it worked; an unreadable body is not evidence it did not.
-        return Result<BwActivationResult, Error>::Ok(std::move(result));
-    }
-
+    const bool readable = doc.Parse(xml.data(), xml.size()) == tinyxml2::XML_SUCCESS;
     const auto* root = doc.RootElement();
-    if (root == nullptr) {
-        return Result<BwActivationResult, Error>::Ok(std::move(result));
+    if (!readable || !atom_parser::HasLocalName(root, "feed")) {
+        // HTTP 200 says only that the request was answered (#133).
+        return Result<BwActivationResult, Error>::Err(Error{
+            "BwActivateObjects", url, std::nullopt,
+            "SAP's answer for " + object.type + " " + object.name +
+                " could not be read; it is unknown whether it was activated",
+            std::nullopt, ErrorCategory::ActivationError});
     }
 
     for (const auto* entry = root->FirstChildElement(); entry != nullptr;
@@ -175,7 +174,7 @@ Result<BwActivationResult, Error> ParseActivationResponse(
             message.severity = "I";
         }
 
-        if (message.severity == "E") {
+        if (message.severity == "E" || message.severity == "A" || message.severity == "X") {
             result.success = false;
         }
         result.messages.push_back(std::move(message));
@@ -205,14 +204,40 @@ Result<BwActivationResult, Error> BwActivateObjects(
     BwActivationResult combined;
     combined.success = true;
 
+    // Ends the run at a request that failed. Before anything was done that is
+    // the error; afterwards the caller has to learn what was done, so the
+    // failure and the objects not sent become messages (#133).
+    const auto stop = [&](size_t index, Error error) {
+        if (index == 0) {
+            return Result<BwActivationResult, Error>::Err(std::move(error));
+        }
+        combined.success = false;
+        for (size_t i = index; i < options.objects.size(); ++i) {
+            BwActivationMessage message;
+            message.object_name = options.objects[i].name;
+            message.object_type = options.objects[i].type;
+            message.severity = "E";
+            if (i > index) {
+                message.text = "Not activated: the run stopped at " + options.objects[index].name;
+            } else {
+                message.text = options.objects[i].name + ": " + error.message;
+                if (error.sap_error && error.message.find(*error.sap_error) == std::string::npos) {
+                    message.text += ": " + *error.sap_error;
+                }
+            }
+            combined.messages.push_back(std::move(message));
+        }
+        return Result<BwActivationResult, Error>::Ok(std::move(combined));
+    };
+
     // One request per object: the feed must carry exactly one entry.
-    for (const auto& object : options.objects) {
+    for (size_t index = 0; index < options.objects.size(); ++index) {
+        const auto& object = options.objects[index];
         const auto body = BuildActivationFeed(object, options);
 
         auto response = session.Post(url, body, kActivationMediaType, headers);
         if (response.IsErr()) {
-            return Result<BwActivationResult, Error>::Err(
-                std::move(response).Error());
+            return stop(index, std::move(response).Error());
         }
 
         const auto& http = response.Value();
@@ -221,13 +246,13 @@ Result<BwActivationResult, Error> BwActivateObjects(
             auto error = Error::FromHttpStatus("BwActivateObjects", url,
                                                http.status_code, http.body);
             AddBwHint(error);
-            return Result<BwActivationResult, Error>::Err(std::move(error));
+            return stop(index, std::move(error));
         }
 
         auto parsed =
             ParseActivationResponse(http.body, http.headers, object, url);
         if (parsed.IsErr()) {
-            return parsed;
+            return stop(index, std::move(parsed).Error());
         }
 
         const auto& value = parsed.Value();

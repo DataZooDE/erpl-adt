@@ -962,3 +962,77 @@ TEST_CASE("ActivationMessageFrom: a fragment without a line is no position", "[a
     CHECK(only_line.line == 12);
     CHECK(only_line.column == 0);
 }
+
+// ===========================================================================
+// #133: an answer that cannot be read is no proof of an activation
+// ===========================================================================
+
+TEST_CASE("ActivateObject: an unreadable answer is an unknown outcome, not success",
+          "[adt][activation]") {
+    for (const char* body : {"<html><body>Logon</body></html>", "Service unavailable",
+                             "<chkl:messages><msg type=\"E\">"}) {
+        MockAdtSession session;
+        session.EnqueueCsrfToken(Result<std::string, Error>::Ok(std::string("tok")));
+        session.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, body}));
+        auto result = ActivateObject(
+            session, ActivationParamsFromObjectUri("/sap/bc/adt/oo/classes/zcl_x"));
+        INFO(body);
+        REQUIRE(result.IsErr());
+        CHECK(result.Error().category == ErrorCategory::ActivationError);
+        CHECK(result.Error().message.find("unknown") != std::string::npos);
+    }
+}
+
+TEST_CASE("ActivateObject: the namespace prefix of the answer does not matter",
+          "[adt][activation]") {
+    MockAdtSession session;
+    session.EnqueueCsrfToken(Result<std::string, Error>::Ok(std::string("tok")));
+    session.EnqueuePost(Result<HttpResponse, Error>::Ok(
+        {200, {},
+         "<c:messages xmlns:c=\"http://www.sap.com/abapxml/checklist\">"
+         "<c:properties activationExecuted=\"true\"/></c:messages>"}));
+    auto result =
+        ActivateObject(session, ActivationParamsFromObjectUri("/sap/bc/adt/oo/classes/zcl_x"));
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().activation_executed);
+}
+
+TEST_CASE("ActivateObject: message types A and X are failures", "[adt][activation]") {
+    for (const char* type : {"A", "X"}) {
+        MockAdtSession session;
+        session.EnqueueCsrfToken(Result<std::string, Error>::Ok(std::string("tok")));
+        session.EnqueuePost(Result<HttpResponse, Error>::Ok(
+            {200, {},
+             std::string("<chkl:messages xmlns:chkl=\"http://www.sap.com/abapxml/checklist\">"
+                         "<msg type=\"") +
+                 type + "\"><shortText><txt>boom</txt></shortText></msg></chkl:messages>"}));
+        auto result =
+            ActivateObject(session, ActivationParamsFromObjectUri("/sap/bc/adt/oo/classes/zcl_x"));
+        REQUIRE(result.IsOk());
+        CHECK(result.Value().Failed());
+    }
+}
+
+TEST_CASE("ActivateObject: checked but not activated is a failure, nothing to do is not",
+          "[adt][activation]") {
+    const auto answer = [](const char* checked, const char* message) {
+        MockAdtSession session;
+        session.EnqueueCsrfToken(Result<std::string, Error>::Ok(std::string("tok")));
+        session.EnqueuePost(Result<HttpResponse, Error>::Ok(
+            {200, {},
+             std::string("<chkl:messages xmlns:chkl=\"http://www.sap.com/abapxml/checklist\">"
+                         "<chkl:properties activationExecuted=\"false\" "
+                         "generationExecuted=\"true\" checkExecuted=\"") +
+                 checked + "\"/>" + message + "</chkl:messages>"}));
+        return ActivateObject(session,
+                              ActivationParamsFromObjectUri("/sap/bc/adt/oo/classes/zcl_x"))
+            .Value();
+    };
+    // Hand-made: the first message of every captured cancelled activation, alone.
+    CHECK(answer("true", "<msg type=\"W\"><shortText><txt>Activation was cancelled.</txt>"
+                         "</shortText></msg>").Failed());
+    // Captured on A4H for an object that is already active.
+    const auto nothing = answer("false", "");
+    CHECK_FALSE(nothing.Failed());
+    CHECK(nothing.total == 0);
+}
