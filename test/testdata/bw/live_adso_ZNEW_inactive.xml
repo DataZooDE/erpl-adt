@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adso:dataStore xmlns:adso="http://www.sap.com/bw/modeling/adso.ecore" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:BwCore="http://www.sap.com/bw/modeling/BwCore.ecore" xmlns:Type="http://www.sap.com/ndb/DataModelType.ecore" xmlns:adtcore="http://www.sap.com/adt/core" schemaVersion="" name="ZNEW" physicalSchemaName="SAPA4H" readOnly="false" fieldNamePrefix="4ZNEW" activateData="true" writeChangelog="false" uniqueDataRecords="false" ncumtim="" cubeDeltaOnly="false" noAqDeletion="false" checkDeltaConsistency="false" planningMode="false" conversionNecessary="false" extendedAqTable="false" directUpdate="false" uomObject="" snapShotScenario="false" isNcum="false">
+  <endUserTexts label="ZNEW"/>
+  <tlogoProperties adtcore:responsible="DEVELOPER" adtcore:masterLanguage="EN" adtcore:masterSystem="A4H" adtcore:name="ZNEW" adtcore:type="ADSO" adtcore:changedAt="2026-11-28T10:50:11Z" adtcore:version="inactive" adtcore:createdAt="2026-11-28T10:50:11Z" adtcore:changedBy="DEVELOPER" adtcore:createdBy="DEVELOPER">
+    <atom:link xmlns:atom="http://www.w3.org/2005/Atom" href="/sap/bw/modeling/adso/znew/m" rel="self" type="application/vnd.sap-bw-modeling.datastore+xml"/>
+    <adtcore:packageRef adtcore:uri="/sap/bc/adt/packages/%24tmp" adtcore:type="DEVC/K" adtcore:name="$TMP"/>
+    <infoArea>NODESNOTCONNECTED</infoArea>
+    <objectVersion>M</objectVersion>
+    <objectStatus>inactive</objectStatus>
+    <contentState>REV</contentState>
+  </tlogoProperties>
+  <tables tableName="/BIC/AZNEW1" tableType="AQ" ddicStatus=""/>
+  <tables tableName="/BIC/AZNEW2" tableType="AT" ddicStatus=""/>
+  <tables tableName="/BIC/AZNEW7" tableType="VR" ddicStatus=""/>
+  <tables tableName="/BIC/AZNEW6" tableType="VE" ddicStatus=""/>
+</adso:dataStore>

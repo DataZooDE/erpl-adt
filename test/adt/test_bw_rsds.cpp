@@ -45,10 +45,18 @@ TEST_CASE("BwReadRsdsDetail: parses metadata and fields", "[adt][bw][rsds]") {
     CHECK(rsds.package_name == "ZPKG");
     REQUIRE(rsds.fields.size() == 3);
     CHECK(rsds.fields[0].name == "MATNR");
-    CHECK(rsds.fields[0].segment_id == "SEG_MAIN");
+    CHECK(rsds.fields[0].segment_id == "0001");
     CHECK(rsds.fields[0].key);
+    CHECK(rsds.fields[0].description == "Material");
+    CHECK(rsds.fields[0].data_type == "CHAR");
+    CHECK(rsds.fields[0].length == 18);
+    CHECK(rsds.fields[1].name == "/BIC/ZPLANT");
+    CHECK(rsds.fields[1].key);
     CHECK(rsds.fields[2].name == "QUANTITY");
+    CHECK(rsds.fields[2].length == 13);
     CHECK(rsds.fields[2].decimals == 3);
+    CHECK_FALSE(rsds.fields[2].key);
+    CHECK(rsds.warnings.empty());
 }
 
 TEST_CASE("BwReadRsdsDetail: builds RSDS path", "[adt][bw][rsds]") {

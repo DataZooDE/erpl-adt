@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<dtpa:dataTransferProcess xmlns:dtpa="http://www.sap.com/bw/modeling/dtpa"
+<!-- Hand-made from docs/bw-protocol-spec.md 21.5. NetWeaver based BW serves no DTPA document, so there is no capture. -->
+<dtpa:dataTransferProcess xmlns:dtpa="http://www.sap.com/bw/modeling/DataTransferProcess.ecore"
     name="ZDTP_COMPLEX"
     description="Complex DTP"
     type="FLEXIBLE">
-  <source objectName="ZRSDS_ERP" objectType="RSDS" sourceSystem="ERPCLNT100"/>
-  <target objectName="ZADSO_STAGE" objectType="ADSO"/>
+  <source><dataSource name="ZRSDS_ERP" sourceSystem="ERPCLNT100"/></source>
+  <target><dataStoreObject name="ZADSO_STAGE"/></target>
 
   <requestSelection mode="DELTA" onlyLastRequest="false"/>
   <extractionSettings packageSize="50000" parallelExtraction="true"/>

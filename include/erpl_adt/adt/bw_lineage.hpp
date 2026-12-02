@@ -15,7 +15,7 @@ namespace erpl_adt {
 
 struct BwTransformationField {
     std::string name;
-    std::string type;            // intType attribute
+    std::string type;            // intType attribute (ABAP type)
     std::string aggregation;
     bool key = false;
 };
@@ -49,6 +49,7 @@ struct BwTransformationDetail {
     std::vector<BwTransformationField> source_fields;
     std::vector<BwTransformationField> target_fields;
     std::vector<BwTransformationRule> rules;
+    std::vector<std::string> warnings;  // what the answer should have held but did not
 };
 
 [[nodiscard]] Result<BwTransformationDetail, Error> BwReadTransformation(
@@ -76,6 +77,7 @@ struct BwAdsoDetail {
     std::string description;
     std::string package_name;
     std::vector<BwAdsoField> fields;
+    std::vector<std::string> warnings;
 };
 
 [[nodiscard]] Result<BwAdsoDetail, Error> BwReadAdsoDetail(
@@ -100,6 +102,7 @@ struct BwInfoProviderField {
 };
 
 struct BwInfoProviderDetail {
+    std::string type;          // CUBE, MPRO, HCPR, ODSO, ADSO, ...
     std::string description;   // from endUserTexts/@label
     std::vector<BwInfoProviderField> fields;
 };
@@ -151,6 +154,7 @@ struct BwDtpDetail {
     };
     std::vector<FilterField> filter_fields;
     std::vector<ProgramFlowNode> program_flow;
+    std::vector<std::string> warnings;
 };
 
 [[nodiscard]] Result<BwDtpDetail, Error> BwReadDtpDetail(

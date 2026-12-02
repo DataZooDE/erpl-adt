@@ -24,6 +24,7 @@ struct BwRsdsDetail {
     std::string source_system;
     std::string package_name;
     std::vector<BwRsdsField> fields;
+    std::vector<std::string> warnings;  // what the answer should have held but did not
 };
 
 [[nodiscard]] Result<BwRsdsDetail, Error> BwReadRsdsDetail(

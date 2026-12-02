@@ -1,6 +1,8 @@
 #include <erpl_adt/adt/bw_lineage.hpp>
 
 #include "adt_utils.hpp"
+#include "atom_parser.hpp"
+#include "bw_element.hpp"
 #include "xml_utils.hpp"
 #include <erpl_adt/adt/bw_hints.hpp>
 #include <erpl_adt/adt/bw_media_types.hpp>
@@ -68,26 +70,6 @@ Result<std::string, Error> FetchObjectXml(
     return Result<std::string, Error>::Ok(http.body);
 }
 
-// Parse field elements from a parent element.
-std::vector<BwTransformationField> ParseTransformationFields(
-    const tinyxml2::XMLElement* parent) {
-    std::vector<BwTransformationField> fields;
-    if (!parent) return fields;
-
-    for (auto* f = parent->FirstChildElement(); f;
-         f = f->NextSiblingElement()) {
-        BwTransformationField field;
-        field.name = xml_utils::Attr(f, "name");
-        field.type = xml_utils::Attr(f, "intType");
-        field.aggregation = xml_utils::Attr(f, "aggregation");
-        field.key = (xml_utils::Attr(f, "keyFlag") == "X");
-        if (!field.name.empty()) {
-            fields.push_back(std::move(field));
-        }
-    }
-    return fields;
-}
-
 bool IsTruthy(const std::string& value) {
     if (value.empty()) return false;
     std::string lower = ToLower(value);
@@ -114,96 +96,105 @@ std::string AttrAny(const tinyxml2::XMLElement* element,
     return "";
 }
 
-std::string ExtractFieldRef(const tinyxml2::XMLElement* element) {
-    if (!element) return "";
-    auto field = AttrAny(element, "field", "name", "sourceField", "targetField");
-    if (!field.empty()) return field;
-    if (element->GetText() != nullptr) {
-        return element->GetText();
-    }
-    return "";
+// An answer that is not the requested document (a login page, another object
+// type) must not read as an object without fields.
+std::optional<Error> CheckRoot(const tinyxml2::XMLElement* root, const char* expected,
+                               const char* operation, const std::string& name) {
+    if (atom_parser::HasLocalName(root, expected)) return std::nullopt;
+    return Error{operation, "", std::nullopt,
+                 "SAP's answer for " + name + " is not a <" + expected +
+                     "> document but <" + root->Name() + ">",
+                 std::nullopt, ErrorCategory::Internal};
 }
 
-void ParseTrfnRule(const tinyxml2::XMLElement* rule_el,
-                   const std::string& group_id,
-                   const std::string& group_description,
-                   const std::string& group_type,
-                   std::vector<BwTransformationRule>& out) {
+// References between parts of one BW document are fragments such as
+// "#///0CALDAY", with '/' inside the name written as '$'.
+std::string NameFromReference(std::string value) {
+    if (value.empty() || value[0] != '#') return value;
+    value.erase(0, value.rfind('/') + 1);
+    std::replace(value.begin(), value.end(), '$', '/');
+    return value;
+}
+
+std::string ExtractFieldRef(const tinyxml2::XMLElement* element) {
+    auto field = AttrAny(element, "field", "name", "sourceField", "targetField");
+    if (field.empty() && element->GetText() != nullptr) field = element->GetText();
+    return NameFromReference(std::move(field));
+}
+
+// <source|target name=".." type=".."><segment><element name=".." .../>
+std::vector<BwTransformationField> ParseStructureFields(
+    const tinyxml2::XMLElement* structure) {
+    std::vector<BwTransformationField> fields;
+    if (structure == nullptr) return fields;
+    for (auto* segment = structure->FirstChildElement(); segment != nullptr;
+         segment = segment->NextSiblingElement()) {
+        if (!atom_parser::HasLocalName(segment, "segment")) continue;
+        for (auto* el = segment->FirstChildElement(); el != nullptr;
+             el = el->NextSiblingElement()) {
+            if (!atom_parser::HasLocalName(el, "element")) continue;
+            BwTransformationField field;
+            field.name = xml_utils::Attr(el, "name");
+            field.type = xml_utils::Attr(el, "intType");
+            field.aggregation = xml_utils::Attr(el, "aggregationType");
+            field.key = IsTruthy(xml_utils::Attr(el, "key"));
+            if (!field.name.empty()) fields.push_back(std::move(field));
+        }
+    }
+    return fields;
+}
+
+BwTransformationRule ParseTrfnRule(const tinyxml2::XMLElement* rule_el,
+                                   const tinyxml2::XMLElement* group_el) {
     BwTransformationRule rule;
     rule.id = xml_utils::Attr(rule_el, "id");
-    rule.group_id = group_id;
-    rule.group_description = group_description;
-    rule.group_type = group_type;
+    rule.group_id = xml_utils::Attr(group_el, "id");
+    rule.group_description = xml_utils::Attr(group_el, "description");
+    rule.group_type = xml_utils::Attr(group_el, "type");
 
-    // Legacy flat-rule shape.
-    auto source_attr = xml_utils::Attr(rule_el, "sourceField");
-    auto target_attr = xml_utils::Attr(rule_el, "targetField");
-    if (!source_attr.empty()) rule.source_fields.push_back(source_attr);
-    if (!target_attr.empty()) rule.target_fields.push_back(target_attr);
-
-    // Polymorphic rule shape: nested source/target references.
-    for (auto* source_el = rule_el->FirstChildElement("source"); source_el;
-         source_el = source_el->NextSiblingElement("source")) {
-        const auto value = ExtractFieldRef(source_el);
-        if (!value.empty()) {
-            rule.source_fields.push_back(value);
+    for (auto* child = rule_el->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        if (atom_parser::HasLocalName(child, "source")) {
+            auto field = ExtractFieldRef(child);
+            if (!field.empty()) rule.source_fields.push_back(std::move(field));
+        } else if (atom_parser::HasLocalName(child, "target")) {
+            auto field = ExtractFieldRef(child);
+            if (!field.empty()) rule.target_fields.push_back(std::move(field));
+        } else if (atom_parser::HasLocalName(child, "step")) {
+            // The step class is the EMF type: xsi:type="trfn:StepDirect".
+            rule.rule_type = std::string(
+                atom_parser::LocalName(xml_utils::AttrAny(child, "xsi:type", "type")));
+            rule.formula = xml_utils::Attr(child, "formula");
+            rule.constant = xml_utils::Attr(child, "constant");
+            for (auto* attr = child->FirstAttribute(); attr != nullptr; attr = attr->Next()) {
+                rule.step_attributes[attr->Name()] = attr->Value();
+            }
         }
     }
-    for (auto* target_el = rule_el->FirstChildElement("target"); target_el;
-         target_el = target_el->NextSiblingElement("target")) {
-        const auto value = ExtractFieldRef(target_el);
-        if (!value.empty()) {
-            rule.target_fields.push_back(value);
-        }
-    }
 
-    auto* step_el = rule_el->FirstChildElement("step");
-    if (step_el != nullptr) {
-        rule.rule_type = xml_utils::Attr(step_el, "type");
-        rule.formula = xml_utils::Attr(step_el, "formula");
-        rule.constant = xml_utils::Attr(step_el, "constant");
-        for (auto* attr = step_el->FirstAttribute(); attr != nullptr; attr = attr->Next()) {
-            if (attr->Name() == nullptr || attr->Value() == nullptr) continue;
-            rule.step_attributes[attr->Name()] = attr->Value();
-        }
-    } else {
-        rule.rule_type = xml_utils::Attr(rule_el, "ruleType");
-        rule.formula = xml_utils::Attr(rule_el, "formula");
-        rule.constant = xml_utils::Attr(rule_el, "constant");
-    }
-
-    if (!rule.source_fields.empty()) {
-        rule.source_field = rule.source_fields.front();
-    }
-    if (!rule.target_fields.empty()) {
-        rule.target_field = rule.target_fields.front();
-    }
-
-    out.push_back(std::move(rule));
+    if (!rule.source_fields.empty()) rule.source_field = rule.source_fields.front();
+    if (!rule.target_fields.empty()) rule.target_field = rule.target_fields.front();
+    return rule;
 }
 
-void ParseTrfnRuleContainer(const tinyxml2::XMLElement* container,
-                            std::vector<BwTransformationRule>& out,
-                            const std::string& group_id = "",
-                            const std::string& group_description = "",
-                            const std::string& group_type = "") {
-    if (!container) return;
-
-    for (auto* node = container->FirstChildElement(); node != nullptr;
-         node = node->NextSiblingElement()) {
-        const char* name = node->Name();
-        if (!name) continue;
-        std::string node_name(name);
-        if (node_name == "rule") {
-            ParseTrfnRule(node, group_id, group_description, group_type, out);
-        } else if (node_name == "group") {
-            ParseTrfnRuleContainer(
-                node,
-                out,
-                xml_utils::Attr(node, "id"),
-                xml_utils::Attr(node, "description"),
-                xml_utils::Attr(node, "type"));
-        }
+// <source><dataSource name=".." .../></source>: the element names the type.
+// An unknown one keeps its element name, which is at least visible.
+void ReadDtpEndpoint(const tinyxml2::XMLElement* root, const char* tag,
+                     std::string& name, std::string& type, std::string* source_system) {
+    const auto* endpoint = atom_parser::FirstChildByLocalName(root, tag);
+    const auto* object = endpoint != nullptr ? endpoint->FirstChildElement() : nullptr;
+    if (object == nullptr) return;
+    static const std::map<std::string, std::string> kTypes = {
+        {"dataSource", "RSDS"},           {"compositeProvider", "HCPR"},
+        {"dataStoreObject", "ADSO"},      {"hanaAnalysisProcess", "HAAP"},
+        {"infoObjectMasterData", "IOBJ"}, {"infoObjectHierarchies", "IOBJ"},
+        {"openHubDestination", "DEST"}};
+    const std::string element_name(atom_parser::LocalName(object->Name()));
+    const auto it = kTypes.find(element_name);
+    name = xml_utils::Attr(object, "name");
+    type = it != kTypes.end() ? it->second : element_name;
+    if (source_system != nullptr) {
+        *source_system = AttrAny(object, "sourceSystem", "sourceSystemName");
     }
 }
 
@@ -251,39 +242,51 @@ Result<BwTransformationDetail, Error> BwReadTransformation(
             "Empty TRFN response", std::nullopt, ErrorCategory::NotFound});
     }
 
+    if (auto error = CheckRoot(root, "transformation", "BwReadTransformation", name)) {
+        return Result<BwTransformationDetail, Error>::Err(std::move(*error));
+    }
+
+    // Shape: docs/bw-protocol-spec.md 21.4 (from the Eclipse client's model).
+    // Not measured: NetWeaver based BW (SAP_BW 7.5x) has no TRFN resource.
     BwTransformationDetail detail;
     detail.name = name;
     detail.description = xml_utils::Attr(root, "description");
     detail.start_routine = xml_utils::Attr(root, "startRoutine");
     detail.end_routine = xml_utils::Attr(root, "endRoutine");
     detail.expert_routine = xml_utils::Attr(root, "expertRoutine");
-    detail.hana_runtime = IsTruthy(AttrAny(root, "HANARuntime", "hanaRuntime"));
+    detail.hana_runtime = IsTruthy(xml_utils::Attr(root, "HANARuntime"));
 
-    // Source and target
-    auto* source_el = root->FirstChildElement("source");
-    if (source_el) {
-        detail.source_name = xml_utils::Attr(source_el, "objectName");
-        detail.source_type = xml_utils::Attr(source_el, "objectType");
+    const auto* source_el = atom_parser::FirstChildByLocalName(root, "source");
+    detail.source_name = xml_utils::Attr(source_el, "name");
+    detail.source_type = xml_utils::Attr(source_el, "type");
+    detail.source_fields = ParseStructureFields(source_el);
+    const auto* target_el = atom_parser::FirstChildByLocalName(root, "target");
+    detail.target_name = xml_utils::Attr(target_el, "name");
+    detail.target_type = xml_utils::Attr(target_el, "type");
+    detail.target_fields = ParseStructureFields(target_el);
+
+    for (auto* group = root->FirstChildElement(); group != nullptr;
+         group = group->NextSiblingElement()) {
+        if (!atom_parser::HasLocalName(group, "group")) continue;
+        for (auto* rule = group->FirstChildElement(); rule != nullptr;
+             rule = rule->NextSiblingElement()) {
+            if (!atom_parser::HasLocalName(rule, "rule")) continue;
+            detail.rules.push_back(ParseTrfnRule(rule, group));
+        }
     }
-    auto* target_el = root->FirstChildElement("target");
-    if (target_el) {
-        detail.target_name = xml_utils::Attr(target_el, "objectName");
-        detail.target_type = xml_utils::Attr(target_el, "objectType");
+
+    if (bw_element::IsActiveVersion(version)) {
+        if (detail.source_name.empty() || detail.target_name.empty()) {
+            detail.warnings.push_back("TRFN " + name +
+                ": no source or target recognised in SAP's answer");
+        }
+        if (detail.source_fields.empty() || detail.target_fields.empty() ||
+            detail.rules.empty()) {
+            detail.warnings.push_back("TRFN " + name +
+                ": no fields or rules recognised in SAP's answer, although an active "
+                "transformation has some; the field mapping is incomplete");
+        }
     }
-
-    // Source fields
-    detail.source_fields = ParseTransformationFields(
-        root->FirstChildElement("sourceFields"));
-
-    // Target fields
-    detail.target_fields = ParseTransformationFields(
-        root->FirstChildElement("targetFields"));
-
-    // Rules may be:
-    // - under <rules><group>/<rule> (legacy fixture shape)
-    // - direct <group> children of <transformation> (spec shape)
-    ParseTrfnRuleContainer(root->FirstChildElement("rules"), detail.rules);
-    ParseTrfnRuleContainer(root, detail.rules);
 
     return Result<BwTransformationDetail, Error>::Ok(std::move(detail));
 }
@@ -317,30 +320,32 @@ Result<BwAdsoDetail, Error> BwReadAdsoDetail(
             "Empty ADSO response", std::nullopt, ErrorCategory::NotFound});
     }
 
+    if (auto error = CheckRoot(root, "dataStore", "BwReadAdsoDetail", name)) {
+        return Result<BwAdsoDetail, Error>::Err(std::move(*error));
+    }
+
     BwAdsoDetail detail;
     detail.name = name;
-    detail.description = xml_utils::Attr(root, "description");
-    detail.package_name = xml_utils::Attr(root, "packageName");
+    detail.description = bw_element::Label(root, "endUserTexts");
+    detail.package_name = bw_element::PackageName(root);
 
-    // Parse fields
-    auto* fields_el = root->FirstChildElement("fields");
-    if (fields_el) {
-        for (auto* f = fields_el->FirstChildElement(); f;
-             f = f->NextSiblingElement()) {
-            BwAdsoField field;
-            field.name = xml_utils::Attr(f, "name");
-            field.data_type = xml_utils::Attr(f, "type");
-            field.info_object = xml_utils::Attr(f, "infoObject");
-            field.description = xml_utils::Attr(f, "description");
-            field.key = (xml_utils::Attr(f, "keyFlag") == "X");
+    for (auto* el = root->FirstChildElement(); el != nullptr;
+         el = el->NextSiblingElement()) {
+        if (!atom_parser::HasLocalName(el, "element")) continue;
+        BwAdsoField field;
+        field.name = xml_utils::Attr(el, "name");
+        if (field.name.empty()) continue;
+        field.info_object = xml_utils::Attr(el, "infoObjectName");
+        field.description = bw_element::Description(el);
+        bw_element::ReadInlineType(el, field);
+        field.key = bw_element::IsReferenced(root, "keyElement", field.name);
+        detail.fields.push_back(std::move(field));
+    }
 
-            field.length = xml_utils::AttrIntOr(f, "length", 0);
-            field.decimals = xml_utils::AttrIntOr(f, "decimals", 0);
-
-            if (!field.name.empty()) {
-                detail.fields.push_back(std::move(field));
-            }
-        }
+    if (detail.fields.empty() && bw_element::IsActiveVersion(version)) {
+        detail.warnings.push_back("ADSO " + name +
+            ": no fields recognised in SAP's answer, although an active DataStore "
+            "object has some");
     }
 
     return Result<BwAdsoDetail, Error>::Ok(std::move(detail));
@@ -379,7 +384,17 @@ Result<BwInfoProviderDetail, Error> BwReadInfoProviderDetail(
             "Empty InfoProvider response", std::nullopt, ErrorCategory::NotFound});
     }
 
+    // For a name that does not exist SAP answers 200 with an empty definition.
+    if (xml_utils::Attr(root, "name").empty()) {
+        return Result<BwInfoProviderDetail, Error>::Err(Error{
+            "BwReadInfoProviderDetail", "", std::nullopt,
+            "BW object not found: InfoProvider " + name,
+            std::nullopt, ErrorCategory::NotFound});
+    }
+
     BwInfoProviderDetail detail;
+    detail.type = xml_utils::Attr(
+        atom_parser::FirstChildByLocalName(root, "tlogoProperties"), "adtcore:type");
     if (auto* texts = root->FirstChildElement("endUserTexts")) {
         detail.description = xml_utils::Attr(texts, "label");
     }
@@ -436,22 +451,24 @@ Result<BwDtpDetail, Error> BwReadDtpDetail(
             "Empty DTP response", std::nullopt, ErrorCategory::NotFound});
     }
 
+    if (auto error = CheckRoot(root, "dataTransferProcess", "BwReadDtpDetail", name)) {
+        return Result<BwDtpDetail, Error>::Err(std::move(*error));
+    }
+
+    // Shape: docs/bw-protocol-spec.md 21.5 (from the Eclipse client's model).
+    // Not measured: NetWeaver based BW (SAP_BW 7.5x) has no DTPA resource.
     BwDtpDetail detail;
     detail.name = name;
     detail.description = xml_utils::Attr(root, "description");
     detail.type = xml_utils::Attr(root, "type");
 
-    auto* source_el = root->FirstChildElement("source");
-    if (source_el) {
-        detail.source_name = xml_utils::Attr(source_el, "objectName");
-        detail.source_type = xml_utils::Attr(source_el, "objectType");
-        detail.source_system = xml_utils::Attr(source_el, "sourceSystem");
-    }
-
-    auto* target_el = root->FirstChildElement("target");
-    if (target_el) {
-        detail.target_name = xml_utils::Attr(target_el, "objectName");
-        detail.target_type = xml_utils::Attr(target_el, "objectType");
+    ReadDtpEndpoint(root, "source", detail.source_name, detail.source_type,
+                    &detail.source_system);
+    ReadDtpEndpoint(root, "target", detail.target_name, detail.target_type, nullptr);
+    if (bw_element::IsActiveVersion(version) &&
+        (detail.source_name.empty() || detail.target_name.empty())) {
+        detail.warnings.push_back("DTP " + name +
+            ": no source or target recognised in SAP's answer; the lineage is incomplete");
     }
 
     auto* request_selection_el = root->FirstChildElement("requestSelection");
