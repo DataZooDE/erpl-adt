@@ -1366,15 +1366,15 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
              {"object_type", StringProp("Filter by type: ADSO, HCPR, IOBJ, TRFN, DTPA, RSDS")},
              {"object_sub_type", StringProp("Filter by subtype (e.g., REP, SOB, RKF)")},
              {"max_results", IntProp("Maximum results (default: 100)")},
-             {"status", StringProp("Filter by status: ACT, INA, OFF")},
+             {"status", StringProp("Filter by status: active, inactive, off, productive")},
              {"changed_by", StringProp("Filter by last changed user")},
-             {"changed_on_from", StringProp("Changed on or after date")},
-             {"changed_on_to", StringProp("Changed on or before date")},
+             {"changed_on_from", StringProp("Changed on or after date (YYYY-MM-DD)")},
+             {"changed_on_to", StringProp("Changed on or before date (YYYY-MM-DD)")},
              {"created_by", StringProp("Filter by creator")},
-             {"created_on_from", StringProp("Created on or after date")},
-             {"created_on_to", StringProp("Created on or before date")},
-             {"depends_on_name", StringProp("Filter by dependency object name")},
-             {"depends_on_type", StringProp("Filter by dependency object type")},
+             {"created_on_from", StringProp("Created on or after date (YYYY-MM-DD)")},
+             {"created_on_to", StringProp("Created on or before date (YYYY-MM-DD)")},
+             {"depends_on_name", StringProp("Objects that use this HANA object; for BW objects use bw_xref")},
+             {"depends_on_type", StringProp("HAOB (HANA object), the only type the BW search supports")},
              {"search_in_description", {{"type", "boolean"},
                                          {"description", "Also search in descriptions"}}}},
             {"query"}),
@@ -1413,6 +1413,9 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
                 params["search_in_description"].get<bool>()) {
                 opts.search_in_description = true;
             }
+
+            const auto filters = BwPrepareSearchFilters(opts);
+            if (filters.IsErr()) return MakeErrorResult(filters.Error());
 
             auto result = BwSearchObjectsDetailed(session, opts);
             if (result.IsErr()) return MakeErrorResult(result.Error());

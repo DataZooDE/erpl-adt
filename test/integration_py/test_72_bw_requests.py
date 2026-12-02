@@ -115,6 +115,30 @@ class TestFilters:
         assert error["category"] == "validation"
         assert "bw xref AREA 0BWTCT_STA" in error["hint"]
 
+    @pytest.mark.parametrize("depends", [
+        ("--depends-on-name", "0TCTUSERNM"),
+        ("--depends-on-name", "0TCTUSERNM", "--depends-on-type", "IOBJ")])
+    def test_dependency_filter_is_refused(self, cli, bw_has_search, depends):
+        # Was: every object, whatever the name.
+        error = error_of(cli.run("bw", "search", "0TCT*", *depends))
+        assert "bw xref" in error["hint"]
+
+    def test_status(self, cli, bw_has_search):
+        # Was: ACT, the documented value, found nothing. SAP reads "active".
+        found = [cli.run_ok("bw", "search", "0TCT*", "--type", "CUBE", "--status", status)
+                 for status in ("ACT", "active")]
+        assert found[0] and found[0] == found[1]
+        assert {o["status"] for o in found[0]} == {"active"}
+        error_of(cli.run("bw", "search", "0TCT*", "--status", "gone"))
+
+    def test_lower_date_limit(self, cli, bw_has_search):
+        # Was: nothing, SAP compares for equality without an upper limit.
+        search = ("bw", "search", "0TCT*", "--type", "CUBE")
+        everything = cli.run_ok(*search)
+        assert cli.run_ok(*search, "--changed-from", "2000-01-01") == everything != []
+        assert cli.run_ok(*search, "--changed-from", "2100-01-01") == []
+        assert cli.run_ok(*search, "--changed-to", "2000-01-01") == []
+
     def test_the_hint_works(self, cli, bw_has_search):
         names = {o["name"] for o in cli.run_ok("bw", "xref", "AREA", "0BWTCT_STA")}
         assert "0TCTHP24I" in names
@@ -177,7 +201,31 @@ class TestMediaType:
         assert len(reads) == 2
 
 
+class TestQueryComponents:
+    """CKF, RKF and variables were asked for on /query/: HTTP 415."""
+
+    @pytest.mark.parametrize("subtype, component", [
+        ("CKF", "ckf"), ("RKF", "rkf"), ("VAR", "variable"), ("REP", "query")])
+    def test_read(self, cli, bw_has_search, subtype, component):
+        found = cli.run_ok("bw", "search", "0*", "--type", "ELEM", "--subtype", subtype,
+                           "--max", "1")
+        if not found:
+            pytest.skip(f"no {subtype} on this system")
+        data = cli.run_ok("bw", "read-query", component, found[0]["name"])
+        assert data["name"] == found[0]["name"]
+        assert data["component_type"] == component.upper()
+
+
 class TestObject:
+    def test_header(self, cli, adso):
+        # Was: no package and nobody who changed it, for every ADSO.
+        data = cli.run_ok("bw", "read", "ADSO", adso, "--version", "m")
+        assert data["package"] == "$TMP"
+        assert data["last_changed_by"] == cli.user
+        assert data["responsible"] == cli.user
+        assert data["last_changed_at"]
+        assert data["description"] == adso, "the label that bw create gives it"
+
     def test_version_of_a_uri(self, cli, adso):
         # Was: version "a" for the inactive version.
         data = cli.run_ok("bw", "read", "--uri", f"{BW}/adso/{adso.lower()}/m")

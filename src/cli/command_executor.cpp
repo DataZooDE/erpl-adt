@@ -3817,6 +3817,11 @@ int HandleBwSearch(const CommandArgs& args) {
     if (HasFlag(args, "search-name")) {
         opts.search_in_name = true;
     }
+    const auto filters = BwPrepareSearchFilters(opts);
+    if (filters.IsErr()) {
+        fmt.PrintError(filters.Error());
+        return filters.Error().ExitCode();
+    }
 
     BwTemplateParams path_params;
     BwTemplateParams query_params{
@@ -9326,15 +9331,15 @@ void RegisterAllCommands(CommandRouter& router) {
             {"type", "<code>", "Object type (ADSO, HCPR, IOBJ, TRFN, DTPA, RSDS, ...)", false},
             {"subtype", "<code>", "Object subtype (REP, SOB, RKF, ...)", false},
             {"max", "<n>", "Maximum results (default: 100)", false},
-            {"status", "<code>", "Object status: ACT, INA, OFF", false},
+            {"status", "<status>", "Object status: active, inactive, off, productive", false},
             {"changed-by", "<user>", "Last changed by filter", false},
-            {"changed-from", "<date>", "Changed on or after date", false},
-            {"changed-to", "<date>", "Changed on or before date", false},
+            {"changed-from", "<date>", "Changed on or after date (YYYY-MM-DD)", false},
+            {"changed-to", "<date>", "Changed on or before date (YYYY-MM-DD)", false},
             {"created-by", "<user>", "Created by filter", false},
-            {"created-from", "<date>", "Created on or after date", false},
-            {"created-to", "<date>", "Created on or before date", false},
-            {"depends-on-name", "<name>", "Filter by dependency object name", false},
-            {"depends-on-type", "<type>", "Filter by dependency object type", false},
+            {"created-from", "<date>", "Created on or after date (YYYY-MM-DD)", false},
+            {"created-to", "<date>", "Created on or before date (YYYY-MM-DD)", false},
+            {"depends-on-name", "<name>", "Objects that use this HANA object (for BW objects: bw xref)", false},
+            {"depends-on-type", "<type>", "HAOB, the only type the BW search supports here", false},
             {"infoarea", "<name>", "Filter by infoarea, if the BW search of the system offers it; "
                                    "otherwise use 'bw xref AREA <name>'", false},
             {"search-desc", "", "Also search in descriptions", false},

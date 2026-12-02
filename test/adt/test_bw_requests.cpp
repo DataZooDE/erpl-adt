@@ -608,3 +608,49 @@ TEST_CASE("MCP lock, unlock, save and delete send the media type the system list
     CHECK(mock.PutCalls().at(0).content_type == type);
     CHECK(mock.DeleteCalls().at(0).headers.at("Accept") == type);
 }
+
+// ---------------------------------------------------------------------------
+// F39: filters that the backend reads differently than we sent them
+// ---------------------------------------------------------------------------
+
+TEST_CASE("MCP bw_search: filters in the form the backend reads", "[adt][bw][requests][mcp]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Http(200, Feed(0, false)));
+    ToolRegistry registry;
+    RegisterAdtTools(registry, mock);
+
+    SECTION("status") {
+        CHECK_FALSE(registry.Execute("bw_search", {{"query", "*"}, {"status", "ACT"}}).is_error);
+        CHECK(mock.GetCalls().at(0).path.find("&objectStatus=active") != std::string::npos);
+    }
+    SECTION("a lower date limit alone is compared for equality") {
+        CHECK_FALSE(registry.Execute("bw_search", {{"query", "*"}, {"changed_on_from", "20200131"},
+                                                   {"created_on_from", "2020-01-31"}}).is_error);
+        const auto& path = mock.GetCalls().at(0).path;
+        CHECK(path.find("&changedOnFrom=2020-01-31T00%3A00%3A00Z"
+                        "&changedOnTo=9999-12-31T23%3A59%3A59Z") != std::string::npos);
+        CHECK(path.find("&createdOnTo=9999-12-31T23%3A59%3A59Z") != std::string::npos);
+    }
+    SECTION("an upper limit includes the day") {
+        CHECK_FALSE(registry.Execute("bw_search", {{"query", "*"},
+                                                   {"changed_on_to", "2020-01-31"}}).is_error);
+        CHECK(mock.GetCalls().at(0).path.find("&changedOnTo=2020-01-31T23%3A59%3A59Z") !=
+              std::string::npos);
+    }
+    SECTION("dependencies on HANA objects work") {
+        CHECK_FALSE(registry.Execute("bw_search", {{"query", "*"}, {"depends_on_name", "P::V"},
+                                                   {"depends_on_type", "HAOB"}}).is_error);
+    }
+    SECTION("what the backend ignores or cannot read is refused") {
+        for (const nlohmann::json& filter : std::vector<nlohmann::json>{
+                 {{"status", "gone"}}, {{"changed_on_from", "yesterday"}},
+                 {{"depends_on_name", "0D_NW_C01"}},
+                 {{"depends_on_name", "0D_NW_C01"}, {"depends_on_type", "CUBE"}}}) {
+            INFO(filter.dump());
+            nlohmann::json args = filter;
+            args["query"] = "*";
+            CHECK(registry.Execute("bw_search", args).is_error);
+        }
+        CHECK(mock.GetCallCount() == 0);
+    }
+}
