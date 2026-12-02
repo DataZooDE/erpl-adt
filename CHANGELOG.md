@@ -27,6 +27,11 @@ systems led to an audit of every read, parser and verdict. Behaviour changes are
 - **[fix]** Catalog: all parameters of function modules (types in a namespace, `TABLE OF`, `REF TO`, ...) and all
   elements and associations of CDS definitions; warnings in every format; `catalog annotate` exits 99 on write errors.
   An embedding error no longer shows the Gemini API key.
+- **[fix] !** `catalog sync` removes an entity only if this run listed its package (now including sub-packages) or
+  infoarea completely, and keeps details it did not read. BW objects belong to the infoarea they were synced with; their
+  ABAP package is the new `abap_package`. `--resume` refuses other read options and starts a new sync when nothing is
+  open. Two DTPs on one transformation no longer abort the sync, and edges of removed objects go. Catalog files are
+  migrated to schema version 2; an older erpl-adt can no longer write to them.
 - **[fix]** MCP catalog tools: `catalog_lineage` follows every branch of the data flow (**!** no longer foreign keys or
   associations) and reports `truncated`; `catalog_where_used` pages; `cache_synced_at` is the last complete sync.
 - **[fix]** BW: names in a namespace are encoded; media types come from discovery or from SAP's refusal (`bw lock` on
