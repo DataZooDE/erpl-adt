@@ -191,6 +191,7 @@ before attaching it to GitHub; never attach credential files, cookies or keytabs
 The live integration test executes these shell blocks from a fresh home and two
 unrelated directories against SAP. Bash and PowerShell 7 on Linux have passed
 against local A4H over verified HTTPS routed through a local CONNECT tunnel,
-including wrong-hostname rejection. Native
-Windows acceptance remains pending; executing PowerShell on Linux does not verify
-Windows executable loading, filesystem behavior or credential handling.
+including wrong-hostname rejection. Windows PowerShell 5.1 has also passed the
+HTTP/HTTPS CLI and MCP operational blocks against A4H, with spaced/non-ASCII paths
+and changed working directories. Full interactive PowerShell setup and GUI-client
+environment inheritance remain separate, unverified checks.

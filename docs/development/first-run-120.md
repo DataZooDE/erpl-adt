@@ -1,7 +1,8 @@
 # First-run onboarding acceptance (#120)
 
-Status: Linux Bash and PowerShell HTTP/HTTPS walkthroughs and live smoke pass;
-Windows live acceptance and final regression gates remain outstanding.
+Status: Linux Bash/PowerShell and native Windows PowerShell 5.1 HTTP/HTTPS
+walkthroughs pass. Final regression/CI gates and full interactive PowerShell setup
+acceptance remain outstanding.
 This does not close #120 or the native SAP gates in
 #118. Work is isolated on `docs/first-run-120`, based on main `7b55614`.
 
@@ -55,9 +56,9 @@ localhost:50000; the public Basic example requires verified HTTPS.
 
 ## Remaining acceptance
 
-- Execute the marked PowerShell block on actual Windows against SAP, including
-  its generated reports and changed-directory assertions. The test selects that
-  block only on Windows; Linux success does not count for it.
+- Native Windows operational-block acceptance passed on 2026-12-02; see the
+  exact snapshot and artifact binding below. Full interactive PowerShell setup
+  remains separate from the operational-block test.
 - External Claude review and two follow-ups completed; confirmed findings were addressed.
 - Run required final regressions before closure and link the implementation PR.
 - The MCP verifier uses a real subprocess. It does not prove that an independently
@@ -182,3 +183,29 @@ size, handled cursor-position requests, and required a standalone success line,
 not an echoed command. No real SAP password or request was involved. This checks
 that prompt fragment only; it does not establish Windows PowerShell 5.1 behavior,
 full interactive path setup, or native SAP acceptance. Those gates remain open.
+
+
+## Native Windows operational acceptance — 2026-12-02
+
+Run `deab22bbb6ea48058277892ca9ae6853` passed both real A4H cases under
+Windows PowerShell 5.1: HTTP and certificate-verified HTTPS, **2 passed,
+2 deselected in 9.20 seconds**, exit 0. Deselected cases were PowerShell 7;
+no skipped case was counted as accepted. The test executed CLI and MCP discovery
+and object reads from two unrelated working directories with spaced/non-ASCII
+paths, and checked configuration precedence, report contents and negative TLS
+hostname rejection.
+
+The host independently checked the manifest binding, expected test names and
+exported JUnit results. Guest cleanup completed and the host SAP lock was released.
+Documentation/test snapshot: `e59eeb2e86948321ea36f0ec59c2ee71faa6c6e1`.
+Windows executable SHA-256:
+`56f97f6e3fcb86abd9d2081ac5bd7a05fd1f0bf84cd459d0dd04ae2f1885bace`.
+Manifest SHA-256:
+`7c982db39cf0fa4c4a0706cc5aed30eab2aabb3e86ee3fc5361f8968da050545`.
+
+The preceding run failed at doctor and its detailed reports were deleted by
+cleanup; its root cause remains undetermined. Only the diagnostic export changed
+before this successful rerun, not the tested product, guide or test snapshot.
+The report-export correction received a Claude review with no blockers. This
+success establishes the Windows operational walkthrough, not native Negotiate,
+a GUI MCP client's environment, or full interactive PowerShell path setup.
