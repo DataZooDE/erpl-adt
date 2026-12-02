@@ -2,11 +2,12 @@
 
 #include <erpl_adt/adt/bw_lineage.hpp>
 #include <erpl_adt/adt/bw_rsds.hpp>
-#include <erpl_adt/adt/bw_search.hpp>
 #include <erpl_adt/adt/bw_xref.hpp>
 
+#include <optional>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace erpl_adt {
 
@@ -39,44 +40,102 @@ void AddEdge(BwLineageGraph& graph, std::set<std::string>& seen,
     graph.edges.push_back(std::move(edge));
 }
 
-std::string ResolveTransformationName(IAdtSession& session,
-                                      const BwLineageGraphOptions& options,
-                                      const BwDtpDetail& dtp,
-                                      BwLineageGraph& graph) {
-    if (options.trfn_name.has_value() && !options.trfn_name->empty()) {
-        return *options.trfn_name;
-    }
+void AddWarnings(BwLineageGraph& graph, const std::vector<std::string>& warnings) {
+    graph.warnings.insert(graph.warnings.end(), warnings.begin(), warnings.end());
+}
 
-    BwSearchOptions search;
-    search.query = "*";
-    search.max_results = 20;
-    search.object_type = "TRFN";
-    if (!dtp.target_name.empty() && !dtp.target_type.empty()) {
-        search.depends_on_name = dtp.target_name;
-        search.depends_on_type = dtp.target_type;
-    }
+bool ConnectsDtpObjects(const BwTransformationDetail& trfn, const BwDtpDetail& dtp) {
+    // A DataSource may be followed by its source system ("ZSALES   ERPCLNT100").
+    const auto source = trfn.source_name.substr(0, trfn.source_name.find(' '));
+    const auto same = [](const std::string& a, const std::string& b) {
+        return a.empty() || b.empty() || a == b;
+    };
+    return source == dtp.source_name && trfn.target_name == dtp.target_name &&
+           same(trfn.source_type, dtp.source_type) && same(trfn.target_type, dtp.target_type);
+}
 
-    auto result = BwSearchObjects(session, search);
-    if (result.IsErr()) {
-        graph.warnings.push_back(
-            "TRFN lookup via BW search failed; continuing with partial lineage");
-        graph.provenance.push_back(
-            {"BwSearchObjects",
-             "/sap/bw/modeling/repo/is/bwsearch?objectType=TRFN",
-             "partial"});
-        return "";
-    }
-
+std::optional<BwTransformationDetail> ReadTransformation(IAdtSession& session,
+                                                         const std::string& name,
+                                                         const std::string& version,
+                                                         BwLineageGraph& graph) {
+    const auto endpoint = "/sap/bw/modeling/trfn/" + name + "/" + version;
+    auto result = BwReadTransformation(session, name, version);
     graph.provenance.push_back(
-        {"BwSearchObjects",
-         "/sap/bw/modeling/repo/is/bwsearch?objectType=TRFN",
-         "ok"});
-    if (result.Value().empty()) {
-        graph.warnings.push_back(
-            "No TRFN discovered for DTP target; continuing with partial lineage");
-        return "";
+        {"BwReadTransformation", endpoint, result.IsOk() ? "ok" : "partial"});
+    if (result.IsErr()) {
+        graph.warnings.push_back("TRFN " + name +
+            " could not be read, the field lineage is partial: " + result.Error().message);
+        return std::nullopt;
     }
-    return result.Value().front().name;
+    return std::move(result).Value();
+}
+
+// The transformation between the DTP's source and target: the one the caller
+// named, or the single one in the target's where-used list that starts at the
+// DTP's source. A target usually has one transformation per source, so taking
+// any of them would show the lineage of another source.
+//
+// The where-used list, not bwsearch with dependsOnObjectName: the backend
+// evaluates that parameter for HANA objects only (CL_RSO_RES_IS_BWSEARCH) and
+// otherwise returns every transformation of the system.
+std::optional<BwTransformationDetail> ResolveTransformation(
+    IAdtSession& session, const BwLineageGraphOptions& options,
+    const BwDtpDetail& dtp, BwLineageGraph& graph) {
+    if (options.trfn_name.has_value() && !options.trfn_name->empty()) {
+        auto trfn = ReadTransformation(session, *options.trfn_name, options.version, graph);
+        if (trfn.has_value() && !ConnectsDtpObjects(*trfn, dtp)) {
+            graph.warnings.push_back(
+                "TRFN " + trfn->name + " goes from " + trfn->source_type + " " +
+                trfn->source_name + " to " + trfn->target_type + " " + trfn->target_name +
+                ", not from the DTP's source to its target");
+        }
+        return trfn;
+    }
+    if (dtp.target_name.empty() || dtp.target_type.empty()) {
+        return std::nullopt;  // already reported by the DTP reader
+    }
+
+    BwXrefOptions where_used;
+    where_used.object_type = dtp.target_type;
+    where_used.object_name = dtp.target_name;
+    where_used.associated_object_type = "TRFN";
+    const auto endpoint = "/sap/bw/modeling/repo/is/xref?objectType=" + dtp.target_type +
+                          "&objectName=" + dtp.target_name + "&associatedObjectType=TRFN";
+    auto entries = BwGetXrefs(session, where_used);
+    graph.provenance.push_back({"BwGetXrefs", endpoint, entries.IsOk() ? "ok" : "partial"});
+    if (entries.IsErr()) {
+        graph.warnings.push_back(
+            "The transformations of " + dtp.target_type + " " + dtp.target_name +
+            " could not be listed, the field lineage is missing: " + entries.Error().message);
+        return std::nullopt;
+    }
+
+    std::vector<BwTransformationDetail> matches;
+    for (const auto& entry : entries.Value()) {
+        if (entry.type != "TRFN") continue;
+        auto trfn = ReadTransformation(session, entry.name, options.version, graph);
+        if (trfn.has_value() && ConnectsDtpObjects(*trfn, dtp)) {
+            matches.push_back(std::move(*trfn));
+        }
+    }
+    if (matches.empty()) {
+        graph.warnings.push_back(
+            "No transformation connects " + dtp.source_type + " " + dtp.source_name +
+            " with " + dtp.target_type + " " + dtp.target_name +
+            "; the field lineage is missing (the DTP may run through an InfoSource)");
+        return std::nullopt;
+    }
+    if (matches.size() > 1) {
+        std::string names;
+        for (const auto& match : matches) {
+            names += (names.empty() ? "" : ", ") + match.name;
+        }
+        graph.warnings.push_back(
+            "Several transformations connect the DTP's source and target, the field "
+            "lineage is missing. Name one of them: " + names);
+        return std::nullopt;
+    }
+    return std::move(matches.front());
 }
 
 }  // namespace
@@ -109,6 +168,7 @@ Result<BwLineageGraph, Error> BwBuildLineageGraph(
          "/sap/bw/modeling/dtpa/" + options.dtp_name + "/" + options.version,
          "ok"});
     const auto& dtp = dtp_result.Value();
+    AddWarnings(graph, dtp.warnings);
 
     const auto dtp_node_id = ObjectNodeId("DTPA", dtp.name);
     AddNode(graph, node_ids, BwLineageNode{
@@ -160,7 +220,8 @@ Result<BwLineageGraph, Error> BwBuildLineageGraph(
                                             dtp.source_system, options.version);
         if (rsds_result.IsErr()) {
             graph.warnings.push_back(
-                "RSDS read failed; source field-level lineage is partial");
+                "RSDS read failed; source field-level lineage is partial: " +
+                rsds_result.Error().message);
             graph.provenance.push_back(
                 {"BwReadRsdsDetail",
                  "/sap/bw/modeling/rsds/" + dtp.source_name + "/" + dtp.source_system + "/" + options.version,
@@ -170,6 +231,7 @@ Result<BwLineageGraph, Error> BwBuildLineageGraph(
                 {"BwReadRsdsDetail",
                  "/sap/bw/modeling/rsds/" + dtp.source_name + "/" + dtp.source_system + "/" + options.version,
                  "ok"});
+            AddWarnings(graph, rsds_result.Value().warnings);
             for (const auto& f : rsds_result.Value().fields) {
                 const auto id = FieldNodeId("RSDS", dtp.source_name, f.name);
                 AddNode(graph, node_ids, BwLineageNode{
@@ -193,127 +255,113 @@ Result<BwLineageGraph, Error> BwBuildLineageGraph(
         }
     }
 
-    const auto trfn_name = ResolveTransformationName(session, options, dtp, graph);
-    if (!trfn_name.empty()) {
-        auto trfn_result = BwReadTransformation(session, trfn_name, options.version);
-        if (trfn_result.IsErr()) {
-            graph.warnings.push_back(
-                "TRFN read failed; continuing with DTP-only lineage");
-            graph.provenance.push_back(
-                {"BwReadTransformation",
-                 "/sap/bw/modeling/trfn/" + trfn_name + "/" + options.version,
-                 "partial"});
-        } else {
-            graph.provenance.push_back(
-                {"BwReadTransformation",
-                 "/sap/bw/modeling/trfn/" + trfn_name + "/" + options.version,
-                 "ok"});
-            const auto& trfn = trfn_result.Value();
-            const auto trfn_node_id = ObjectNodeId("TRFN", trfn.name);
+    if (const auto resolved = ResolveTransformation(session, options, dtp, graph)) {
+        const auto& trfn = *resolved;
+        AddWarnings(graph, trfn.warnings);
+        const auto trfn_node_id = ObjectNodeId("TRFN", trfn.name);
+        AddNode(graph, node_ids, BwLineageNode{
+                                 trfn_node_id,
+                                 "TRFN",
+                                 trfn.name,
+                                 "transformation",
+                                 "",
+                                 options.version,
+                                 {{"description", trfn.description}}});
+
+        AddEdge(graph, edge_ids, BwLineageEdge{
+                                 "edge:trfn_source",
+                                 src_node_id,
+                                 trfn_node_id,
+                                 "trfn_source",
+                                 {}});
+        AddEdge(graph, edge_ids, BwLineageEdge{
+                                 "edge:trfn_target",
+                                 trfn_node_id,
+                                 tgt_node_id,
+                                 "trfn_target",
+                                 {}});
+
+        for (const auto& field : trfn.source_fields) {
+            const auto id = FieldNodeId(trfn.source_type, trfn.source_name, field.name);
             AddNode(graph, node_ids, BwLineageNode{
-                                     trfn_node_id,
-                                     "TRFN",
-                                     trfn.name,
-                                     "transformation",
+                                     id,
+                                     trfn.source_type + "_FIELD",
+                                     field.name,
+                                     "source_field",
                                      "",
                                      options.version,
-                                     {{"description", trfn.description}}});
-
-            AddEdge(graph, edge_ids, BwLineageEdge{
-                                     "edge:trfn_source",
-                                     src_node_id,
-                                     trfn_node_id,
-                                     "trfn_source",
-                                     {}});
-            AddEdge(graph, edge_ids, BwLineageEdge{
-                                     "edge:trfn_target",
-                                     trfn_node_id,
-                                     tgt_node_id,
-                                     "trfn_target",
-                                     {}});
-
-            for (const auto& field : trfn.source_fields) {
-                const auto id = FieldNodeId(trfn.source_type, trfn.source_name, field.name);
-                AddNode(graph, node_ids, BwLineageNode{
+                                     {{"field_type", field.type},
+                                      {"aggregation", field.aggregation},
+                                      {"key", field.key ? "true" : "false"}}});
+            if (trfn.source_type == "RSDS" &&
+                rsds_field_names.count(field.name) > 0) {
+                const auto rsds_field_id = FieldNodeId("RSDS", trfn.source_name, field.name);
+                AddEdge(graph, edge_ids, BwLineageEdge{
+                                         "edge:rsds_to_trfn_src:" + field.name,
+                                         rsds_field_id,
                                          id,
-                                         trfn.source_type + "_FIELD",
-                                         field.name,
-                                         "source_field",
-                                         "",
-                                         options.version,
-                                         {{"field_type", field.type},
-                                          {"aggregation", field.aggregation},
-                                          {"key", field.key ? "true" : "false"}}});
-                if (trfn.source_type == "RSDS" &&
-                    rsds_field_names.count(field.name) > 0) {
-                    const auto rsds_field_id = FieldNodeId("RSDS", trfn.source_name, field.name);
+                                         "field_origin",
+                                         {}});
+            }
+        }
+        for (const auto& field : trfn.target_fields) {
+            const auto id = FieldNodeId(trfn.target_type, trfn.target_name, field.name);
+            AddNode(graph, node_ids, BwLineageNode{
+                                     id,
+                                     trfn.target_type + "_FIELD",
+                                     field.name,
+                                     "target_field",
+                                     "",
+                                     options.version,
+                                     {{"field_type", field.type},
+                                      {"aggregation", field.aggregation},
+                                      {"key", field.key ? "true" : "false"}}});
+        }
+
+        int mapping_idx = 0;
+        for (const auto& rule : trfn.rules) {
+            std::vector<std::string> source_fields = rule.source_fields;
+            std::vector<std::string> target_fields = rule.target_fields;
+            if (source_fields.empty() && !rule.source_field.empty()) {
+                source_fields.push_back(rule.source_field);
+            }
+            if (target_fields.empty() && !rule.target_field.empty()) {
+                target_fields.push_back(rule.target_field);
+            }
+            if (target_fields.empty()) {
+                continue;
+            }
+            if (source_fields.empty()) {
+                for (const auto& target_field : target_fields) {
+                    ++mapping_idx;
+                    const auto tgt_field_id =
+                        FieldNodeId(trfn.target_type, trfn.target_name, target_field);
                     AddEdge(graph, edge_ids, BwLineageEdge{
-                                             "edge:rsds_to_trfn_src:" + field.name,
-                                             rsds_field_id,
-                                             id,
-                                             "field_origin",
-                                             {}});
+                                             "edge:field_derivation:" + std::to_string(mapping_idx),
+                                             trfn_node_id,
+                                             tgt_field_id,
+                                             "field_derivation",
+                                             {{"rule_type", rule.rule_type},
+                                              {"formula", rule.formula},
+                                              {"constant", rule.constant}}});
                 }
+                continue;
             }
-            for (const auto& field : trfn.target_fields) {
-                const auto id = FieldNodeId(trfn.target_type, trfn.target_name, field.name);
-                AddNode(graph, node_ids, BwLineageNode{
-                                         id,
-                                         trfn.target_type + "_FIELD",
-                                         field.name,
-                                         "target_field",
-                                         "",
-                                         options.version,
-                                         {{"field_type", field.type},
-                                          {"aggregation", field.aggregation},
-                                          {"key", field.key ? "true" : "false"}}});
-            }
-
-            int mapping_idx = 0;
-            for (const auto& rule : trfn.rules) {
-                std::vector<std::string> source_fields = rule.source_fields;
-                std::vector<std::string> target_fields = rule.target_fields;
-                if (source_fields.empty() && !rule.source_field.empty()) {
-                    source_fields.push_back(rule.source_field);
-                }
-                if (target_fields.empty() && !rule.target_field.empty()) {
-                    target_fields.push_back(rule.target_field);
-                }
-                if (target_fields.empty()) {
-                    continue;
-                }
-                if (source_fields.empty()) {
-                    for (const auto& target_field : target_fields) {
-                        ++mapping_idx;
-                        const auto tgt_field_id =
-                            FieldNodeId(trfn.target_type, trfn.target_name, target_field);
-                        AddEdge(graph, edge_ids, BwLineageEdge{
-                                                 "edge:field_derivation:" + std::to_string(mapping_idx),
-                                                 trfn_node_id,
-                                                 tgt_field_id,
-                                                 "field_derivation",
-                                                 {{"rule_type", rule.rule_type},
-                                                  {"formula", rule.formula},
-                                                  {"constant", rule.constant}}});
-                    }
-                    continue;
-                }
-                for (const auto& source_field : source_fields) {
-                    for (const auto& target_field : target_fields) {
-                        ++mapping_idx;
-                        const auto src_field_id =
-                            FieldNodeId(trfn.source_type, trfn.source_name, source_field);
-                        const auto tgt_field_id =
-                            FieldNodeId(trfn.target_type, trfn.target_name, target_field);
-                        AddEdge(graph, edge_ids, BwLineageEdge{
-                                                 "edge:field_mapping:" + std::to_string(mapping_idx),
-                                                 src_field_id,
-                                                 tgt_field_id,
-                                                 "field_mapping",
-                                                 {{"rule_type", rule.rule_type},
-                                                  {"formula", rule.formula},
-                                                  {"constant", rule.constant}}});
-                    }
+            for (const auto& source_field : source_fields) {
+                for (const auto& target_field : target_fields) {
+                    ++mapping_idx;
+                    const auto src_field_id =
+                        FieldNodeId(trfn.source_type, trfn.source_name, source_field);
+                    const auto tgt_field_id =
+                        FieldNodeId(trfn.target_type, trfn.target_name, target_field);
+                    AddEdge(graph, edge_ids, BwLineageEdge{
+                                             "edge:field_mapping:" + std::to_string(mapping_idx),
+                                             src_field_id,
+                                             tgt_field_id,
+                                             "field_mapping",
+                                             {{"rule_type", rule.rule_type},
+                                              {"formula", rule.formula},
+                                              {"constant", rule.constant}}});
                 }
             }
         }
@@ -328,7 +376,8 @@ Result<BwLineageGraph, Error> BwBuildLineageGraph(
         auto xref_result = BwGetXrefs(session, xref);
         if (xref_result.IsErr()) {
             graph.warnings.push_back(
-                "XREF read failed; graph excludes downstream references");
+                "XREF read failed; graph excludes downstream references: " +
+                xref_result.Error().message);
             graph.provenance.push_back(
                 {"BwGetXrefs",
                  "/sap/bw/modeling/repo/is/xref",

@@ -6,6 +6,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 using namespace erpl_adt;
 using namespace erpl_adt::testing;
@@ -143,6 +144,115 @@ TEST_CASE("BwBuildLineageGraph: maps multi-source and constant transformation ru
     CHECK(found_multi_source_edge);
     CHECK(found_constant_derivation);
     CHECK(found_rsds_origin_edge);
+}
+
+namespace {
+
+std::string XrefFeed(const std::vector<std::string>& trfn_names) {
+    std::string entries;
+    for (const auto& name : trfn_names) {
+        entries += "<atom:entry><atom:content type=\"application/xml\"><bwModel:object objectName=\"" +
+                   name + "\" objectType=\"TRFN\" objectStatus=\"active\"/></atom:content></atom:entry>";
+    }
+    return "<atom:feed xmlns:atom=\"http://www.w3.org/2005/Atom\" "
+           "xmlns:bwModel=\"http://www.sap.com/bw/modeling\">" + entries + "</atom:feed>";
+}
+
+std::string Trfn(const std::string& source, const std::string& source_field) {
+    return "<t:transformation xmlns:t=\"x\" xmlns:xsi=\"y\"><source name=\"" + source +
+           "\" type=\"RSDS\"><segment><element name=\"" + source_field + "\"/></segment></source>"
+           "<target name=\"ZSALES_DATA\" type=\"ADSO\"><segment><element name=\"TGT\"/></segment>"
+           "</target><group><rule><source>" + source_field + "</source><target>TGT</target>"
+           "<step xsi:type=\"t:StepDirect\"/></rule></group></t:transformation>";
+}
+
+// Builds the graph of ZDTP_SALES (RSDS ZSRC_SALES -> ADSO ZSALES_DATA) with the
+// given transformations pointing at the target.
+BwLineageGraph GraphWith(const std::vector<std::string>& names,
+                         const std::vector<HttpResponse>& bodies, MockAdtSession& mock) {
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, LoadFixture("bw/bw_object_dtp.xml")}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, LoadFixture("bw/bw_object_rsds.xml")}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, XrefFeed(names)}));
+    for (const auto& body : bodies) mock.EnqueueGet(Result<HttpResponse, Error>::Ok(body));
+    BwLineageGraphOptions options;
+    options.dtp_name = "ZDTP_SALES";
+    options.include_xref = false;
+    auto result = BwBuildLineageGraph(mock, options);
+    REQUIRE(result.IsOk());
+    return result.Value();
+}
+
+bool HasNode(const BwLineageGraph& graph, const std::string& id) {
+    for (const auto& node : graph.nodes) {
+        if (node.id == id) return true;
+    }
+    return false;
+}
+
+std::string JoinWarnings(const BwLineageGraph& graph) {
+    std::string out;
+    for (const auto& warning : graph.warnings) out += warning + "\n";
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("BwBuildLineageGraph: takes the transformation that starts at the DTP's source",
+          "[adt][bw][lineage][graph]") {
+    MockAdtSession mock;
+    const auto graph = GraphWith({"T_OTHER", "T_MINE"},
+                                 {{200, {}, Trfn("ZSRC_OTHER", "WRONG")},
+                                  {200, {}, Trfn("ZSRC_SALES", "RIGHT")}}, mock);
+    CHECK(HasNode(graph, "obj:TRFN:T_MINE"));
+    CHECK_FALSE(HasNode(graph, "obj:TRFN:T_OTHER"));
+    CHECK(HasNode(graph, "field:RSDS:ZSRC_SALES:RIGHT"));
+    CHECK(JoinWarnings(graph) == "");
+    // bwsearch ignores dependsOnObjectName for BW objects; the where-used list
+    // of the target is the one that is filtered.
+    CHECK(mock.GetCalls()[2].path.find("/repo/is/xref?objectType=ADSO&objectName=ZSALES_DATA") !=
+          std::string::npos);
+}
+
+TEST_CASE("BwBuildLineageGraph: several matching transformations are named, not guessed",
+          "[adt][bw][lineage][graph]") {
+    MockAdtSession mock;
+    const auto graph = GraphWith({"T_ONE", "T_TWO"},
+                                 {{200, {}, Trfn("ZSRC_SALES", "A")},
+                                  {200, {}, Trfn("ZSRC_SALES", "B")}}, mock);
+    CHECK_FALSE(HasNode(graph, "obj:TRFN:T_ONE"));
+    CHECK_FALSE(HasNode(graph, "obj:TRFN:T_TWO"));
+    CHECK(JoinWarnings(graph).find("T_ONE, T_TWO") != std::string::npos);
+}
+
+TEST_CASE("BwBuildLineageGraph: no matching transformation, and one that cannot be read",
+          "[adt][bw][lineage][graph]") {
+    MockAdtSession mock;
+    const auto graph = GraphWith({"T_OTHER", "T_BROKEN"},
+                                 {{200, {}, Trfn("ZSRC_OTHER", "A")}, {500, {}, ""}}, mock);
+    CHECK_FALSE(HasNode(graph, "obj:TRFN:T_OTHER"));
+    const auto warnings = JoinWarnings(graph);
+    CHECK(warnings.find("T_BROKEN") != std::string::npos);
+    CHECK(warnings.find("No transformation connects RSDS ZSRC_SALES with ADSO ZSALES_DATA") !=
+          std::string::npos);
+}
+
+TEST_CASE("BwBuildLineageGraph: an explicit transformation of other objects is flagged",
+          "[adt][bw][lineage][graph]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, LoadFixture("bw/bw_object_dtp.xml")}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, LoadFixture("bw/bw_object_rsds.xml")}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, Trfn("ZSRC_OTHER", "A")}));
+    BwLineageGraphOptions options;
+    options.dtp_name = "ZDTP_SALES";
+    options.trfn_name = "T_OTHER";
+    options.include_xref = false;
+    auto result = BwBuildLineageGraph(mock, options);
+    REQUIRE(result.IsOk());
+    CHECK(JoinWarnings(result.Value()).find("T_OTHER") != std::string::npos);
 }
 
 TEST_CASE("BwBuildLineageGraph: empty dtp_name is validation error",
