@@ -7,7 +7,7 @@ import tempfile
 
 import pytest
 
-from conftest import find_active_object
+from test_73_bw_lineage_truth import active_adso  # noqa: F401 — fixture
 
 
 # ===========================================================================
@@ -18,12 +18,9 @@ from conftest import find_active_object
 class TestBwLineage:
 
     @pytest.fixture(scope="class")
-    def known_adso(self, cli, bw_has_search):
-        """Find a known active ADSO for lineage tests."""
-        name = find_active_object(cli, "ADSO")
-        if not name:
-            pytest.skip("No active ADSO found")
-        return name
+    def known_adso(self, active_adso):
+        """An active ADSO with fields, created for the test: the trial has none."""
+        return active_adso
 
     @pytest.fixture(scope="class")
     def known_trfn(self, cli, bw_has_search):

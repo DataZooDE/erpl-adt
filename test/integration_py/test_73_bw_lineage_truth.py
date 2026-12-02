@@ -48,6 +48,14 @@ QUERY = "0TCT_MC01_Q0201"       # delivered; restricted key figures with ranges
 PROVIDER = "0TCT_MC01"          # its MultiProvider
 
 
+def expect_exit(result, expected=0):
+    """Check the exit code without a traceback: it would print the command line
+    with the password."""
+    if result.returncode != expected:
+        pytest.fail(f"exit {result.returncode}, expected {expected}: "
+                    f"{result.stdout[-500:]}{result.stderr[-1500:]}", pytrace=False)
+
+
 @pytest.fixture(scope="module")
 def active_adso(cli, bw_has_adso, tmp_path_factory):
     """A new ADSO with three fields, activated; deleted afterwards."""
@@ -57,18 +65,18 @@ def active_adso(cli, bw_has_adso, tmp_path_factory):
     payload.write_text(ADSO_XML.format(name=name), encoding="utf-8")
     created = cli.run("bw", "create", "ADSO", name, "--package", "$TMP",
                       "--file", payload)
-    assert created.returncode == 0, created.stderr
+    expect_exit(created)
     try:
         activated = cli.run("bw", "activate", "ADSO", name)
-        assert activated.returncode == 0, activated.stdout + activated.stderr
+        expect_exit(activated)
         yield name
     finally:
         session = str(folder / "session.json")
         lock = cli.run("bw", "lock", "ADSO", name, session_file=session)
-        assert lock.returncode == 0, lock.stderr
+        expect_exit(lock)
         deleted = cli.run("bw", "delete", "ADSO", name, "--lock-handle",
                           json.loads(lock.stdout)["lock_handle"], session_file=session)
-        assert deleted.returncode == 0, deleted.stderr
+        expect_exit(deleted)
 
 
 class TestAdsoFields:
@@ -128,7 +136,7 @@ class TestExportTruth:
 
     def test_provider_that_does_not_exist(self, cli, bw_available):
         result = cli.run("bw", "export-cube", "ZNONSENSE9")
-        assert result.returncode == 2, result.stdout
+        expect_exit(result, 2)
 
     def test_infoarea_holds_only_its_own_queries(self, cli, bw_available):
         data = cli.run_ok("bw", "export-area", "0D_NW_DEMO")
@@ -155,28 +163,33 @@ class TestWarningsInEveryFormat:
             text = partial.run_no_json(*args)
             data = partial.run(*args)
         for result in (text, data):
-            assert result.returncode == 0
-            assert f"Warning: xref MPRO {PROVIDER}" in result.stderr
+            expect_exit(result)
+            messages = result.stderr
+            assert f"Warning: xref MPRO {PROVIDER}" in messages
+        diagram = text.stdout
         if "--mermaid" in flags:
-            assert f"\n%% warning: xref MPRO {PROVIDER}" in text.stdout
+            assert f"\n%% warning: xref MPRO {PROVIDER}" in diagram
         else:
-            assert json.loads(data.stdout)["warnings"]
+            answer = json.loads(data.stdout)
+            assert answer["warnings"]
 
     @pytest.mark.parametrize("fmt", ["mermaid", "table"])
     def test_query(self, cli_without_routes, bw_available, fmt):
         with cli_without_routes("/sap/bw/modeling/variable") as partial:
             result = partial.run_no_json("bw", "read-query", "0D_FC_NW_C01_Q0007",
                                          "--format", fmt)
-        assert result.returncode == 0, result.stderr
-        assert "Warning: Failed to resolve VARIABLE" in result.stderr
-        assert ("%% warning: Failed to resolve VARIABLE" in result.stdout) == (fmt == "mermaid")
+        expect_exit(result)
+        output, messages = result.stdout, result.stderr
+        assert "Warning: Failed to resolve VARIABLE" in messages
+        assert ("%% warning: Failed to resolve VARIABLE" in output) == (fmt == "mermaid")
 
     def test_upstream_search_that_fails_is_not_complete(self, cli_without_routes, bw_available):
         with cli_without_routes("/sap/bw/modeling/repo/is/bwsearch") as partial:
             result = partial.run("bw", "read-query", "0D_FC_NW_C01_Q0007",
                                  "--upstream=auto", "--json-shape=truth")
-        assert result.returncode == 0, result.stderr
-        assert json.loads(result.stdout)["resolution"]["complete"] is False
+        expect_exit(result)
+        answer = json.loads(result.stdout)
+        assert answer["resolution"]["complete"] is False
 
 
 class TestOutDir:
@@ -184,7 +197,7 @@ class TestOutDir:
     def test_namespaced_name_and_requested_shape(self, cli, bw_available, tmp_path):
         result = cli.run_no_json("bw", "export-area", "/BIC/ZNOPE", "--shape", "openmetadata",
                                  "--out-dir", tmp_path)
-        assert result.returncode == 0, result.stderr
+        expect_exit(result)
         assert sorted(os.listdir(tmp_path)) == [
             "_BIC_ZNOPE_dataflow.mmd", "_BIC_ZNOPE_openmetadata.json"]
         data = json.loads((tmp_path / "_BIC_ZNOPE_openmetadata.json").read_text())
@@ -194,5 +207,6 @@ class TestOutDir:
     def test_a_full_disk_is_an_error(self, cli, bw_available, tmp_path):
         (tmp_path / "ZNONSENSE9_catalog.json").symlink_to("/dev/full")
         result = cli.run("bw", "export-area", "ZNONSENSE9", "--out-dir", tmp_path)
-        assert result.returncode == 99
-        assert "Cannot write to" in result.stderr
+        expect_exit(result, 99)
+        messages = result.stderr
+        assert "Cannot write to" in messages

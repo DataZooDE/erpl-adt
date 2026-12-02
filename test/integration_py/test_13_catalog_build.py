@@ -90,8 +90,7 @@ class TestCatalogBuildBw:
     """catalog build --infoarea <ia> covers the BW domain.
 
     Gated on bw_has_search like the other BW suites: `catalog build --infoarea`
-    enumerates the area through /sap/bw/modeling/repo/is/bwsearch, so it needs
-    both the BW Modeling API and BW Search. The @pytest.mark.bw marker alone
+    needs the BW Modeling API (the infoarea tree and the where-used list). The @pytest.mark.bw marker alone
     selects tests, it does not skip them — without the fixture these failed
     outright on systems where BW is not activated.
     """
@@ -99,18 +98,20 @@ class TestCatalogBuildBw:
     def test_build_yields_bw_entities(self, cli):
         data = cli.run_ok(
             "catalog", "build",
-            "--infoarea", "0BWBPCWS",
+            "--infoarea", "0D_NW_DEMO",
             "--sid", "A4H",
         )
         entities = data["entities"]
-        assert len(entities) > 0, "catalog build returned no entities for 0BWBPCWS"
+        assert len(entities) > 0, "catalog build returned no entities for 0D_NW_DEMO"
         assert any(e["domain"] == "BW" for e in entities)
 
         assert "edges" in data
         assert isinstance(data["edges"], list)
         for edge in data["edges"]:
             assert edge["from_id"] and edge["to_id"]
-            assert edge["kind"] in ("lineage", "uses", "contains", "where_used")
+            # InfoProvider -> query edges keep the name of their source.
+            assert edge["kind"] in ("lineage", "uses", "contains", "where_used",
+                                    "xref", "elem-provider")
 
     def test_bw_queries_get_iobj_refs_as_fields_and_provider_edges(self, cli):
         # 0BWTCT has real ELEM (Query)/InfoProvider content — BFS-walked
