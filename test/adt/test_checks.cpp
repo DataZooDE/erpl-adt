@@ -276,3 +276,103 @@ TEST_CASE("AtcResult::HasErrors: priority 1 only", "[adt][checks]") {
     atc.findings.push_back(error);
     CHECK(atc.HasErrors());
 }
+
+// ---------------------------------------------------------------------------
+// #133: "no findings" is said only with what SAP says about the run
+// ---------------------------------------------------------------------------
+
+namespace {
+Result<AtcResult, Error> RunAtcWith(MockAdtSession& mock, const std::string& run,
+                                    const std::string& worklist) {
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<obj/>"}));
+    EnqueueVariantExists(mock);
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, "wl"}));
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, run}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, worklist}));
+    return RunAtcCheck(mock, "/sap/bc/adt/oo/classes/zt133_c2", "MY_VARIANT");
+}
+bool Mentions(const std::vector<std::string>& warnings, const std::string& text) {
+    for (const auto& w : warnings) {
+        if (w.find(text) != std::string::npos) return true;
+    }
+    return false;
+}
+}  // namespace
+
+TEST_CASE("RunAtcCheck: another document is an error, not a clean object", "[adt][checks]") {
+    MockAdtSession mock;
+    auto result = RunAtcWith(mock, "", "<html><body>Logon</body></html>");
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().category == ErrorCategory::CheckError);
+}
+
+TEST_CASE("RunAtcCheck: a run that checked no object says so", "[adt][checks]") {
+    // Captured on A4H: a domain, for which the variant has no check. A checked
+    // object is listed, also without findings (atc_worklist_clean.xml).
+    MockAdtSession mock;
+    auto result = RunAtcWith(mock, LoadFixture("checks/atc_run_nothing_checked.xml"),
+                             LoadFixture("checks/atc_worklist_nothing_checked.xml"));
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().checked_objects == 0);
+    CHECK(Mentions(result.Value().warnings, "checked no object"));
+}
+
+TEST_CASE("RunAtcCheck: checks that could not run are reported once", "[adt][checks]") {
+    MockAdtSession mock;
+    auto result = RunAtcWith(mock, LoadFixture("checks/atc_run_tool_failure.xml"),
+                             LoadFixture("checks/atc_worklist_tool_failure.xml"));
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().findings.size() == 5);
+    CHECK(result.Value().checked_objects == 1);
+    REQUIRE(result.Value().warnings.size() == 1);
+    CHECK(Mentions(result.Value().warnings,
+                   "Check not executable, due to missing prerequisites"));
+}
+
+TEST_CASE("RunAtcCheck: fewer findings than SAP counted are reported", "[adt][checks]") {
+    // Hand-made from the captured run: SAP counts 4+0+1 findings.
+    auto run = LoadFixture("checks/atc_run_tool_failure.xml");
+    run.replace(run.find(">4,0,1<"), 7, ">140,0,1<");
+    MockAdtSession mock;
+    auto result = RunAtcWith(mock, run, LoadFixture("checks/atc_worklist_tool_failure.xml"));
+    REQUIRE(result.IsOk());
+    CHECK(Mentions(result.Value().warnings, "5 of 141"));
+}
+
+TEST_CASE("RunAtcCheck: a failed step keeps SAP's reason", "[adt][checks]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<obj/>"}));
+    EnqueueVariantExists(mock);
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok(
+        {403, {}, "<e><message lang=\"EN\">No authorization for ATC</message></e>"}));
+    auto result = RunAtcCheck(mock, "/sap/bc/adt/oo/classes/zcl_x", "MY_VARIANT");
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().category == ErrorCategory::Authorization);
+    CHECK(result.Error().sap_error == "No authorization for ATC");
+}
+
+TEST_CASE("RunAtcCheck: a missing variant route is not a missing variant", "[adt][checks]") {
+    // Captured on A4H for a route it does not have: the same exception type as
+    // for a missing variant, told apart by the T100 key.
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<obj/>"}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {404, {}, LoadFixture("errors/route_missing_atc.xml")}));
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, "wl"}));
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, ""}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, LoadFixture("checks/atc_worklist_clean.xml")}));
+    auto result = RunAtcCheck(mock, "/sap/bc/adt/oo/classes/zcl_x", "MY_VARIANT");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().variant == "MY_VARIANT");
+}
+
+TEST_CASE("RunAtcCheck: the variant is encoded in the query", "[adt][checks]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<obj/>"}));
+    EnqueueVariantExists(mock);
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({500, {}, ""}));
+    REQUIRE(RunAtcCheck(mock, "/sap/bc/adt/oo/classes/zcl_x", "/ACME/A&B").IsErr());
+    CHECK(mock.PostCalls()[0].path ==
+          "/sap/bc/adt/atc/worklists?checkVariant=%2FACME%2FA%26B");
+}

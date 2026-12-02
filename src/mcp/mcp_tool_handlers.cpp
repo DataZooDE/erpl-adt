@@ -402,6 +402,8 @@ ToolResult HandleRunAtc(IAdtSession& session,
                             {"message_title", f.message_title}});
     }
     j["findings"] = findings;
+    j["checked_objects"] = atc.checked_objects;
+    j["warnings"] = atc.warnings;
     return MakeOkResult(j);
 }
 

@@ -2,6 +2,8 @@
 #include <erpl_adt/adt/source.hpp>
 #include <erpl_adt/adt/object_exists.hpp>
 #include "adt_utils.hpp"
+#include "atom_parser.hpp"
+#include "xml_utils.hpp"
 
 #include <tinyxml2.h>
 
@@ -51,13 +53,28 @@ Result<std::vector<SyntaxMessage>, Error> ParseCheckResponse(
     std::vector<SyntaxMessage> messages;
 
     auto* root = doc.RootElement();
-    if (!root) {
-        return Result<std::vector<SyntaxMessage>, Error>::Ok(std::move(messages));
+    const auto not_checked = [](const std::string& reason) {
+        return Result<std::vector<SyntaxMessage>, Error>::Err(Error{
+            "CheckSyntax", "", std::nullopt, "The syntax was not checked: " + reason,
+            std::nullopt, ErrorCategory::CheckError});
+    };
+    if (!atom_parser::HasLocalName(root, "checkRunReports")) {
+        return not_checked("the answer is not a check report");
+    }
+    if (!atom_parser::FirstChildByLocalName(root, "checkReport")) {
+        return not_checked("SAP reported no check for this object");
     }
 
     // Navigate: checkRunReports > checkReport > checkMessageList > checkMessage
     for (auto* report = root->FirstChildElement(); report;
          report = report->NextSiblingElement()) {
+        // No messages means clean only with status "processed". "notProcessed"
+        // is what A4H answers for an include without a main program.
+        const auto status = xml_utils::AttrAny(report, "chkrun:status", "status");
+        if (!status.empty() && status != "processed") {
+            const auto text = xml_utils::AttrAny(report, "chkrun:statusText", "statusText");
+            return not_checked(text.empty() ? "status " + status : text);
+        }
         for (auto* msg_list = report->FirstChildElement(); msg_list;
              msg_list = msg_list->NextSiblingElement()) {
             for (auto* msg = msg_list->FirstChildElement(); msg;

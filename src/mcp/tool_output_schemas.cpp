@@ -78,7 +78,11 @@ json RunAtcSchema() {
                 {"error_count", Int("Findings of error severity")},
                 {"warning_count", Int("Findings of warning severity")},
                 {"passed", Bool("The verdict: false on a priority-1 finding (the CLI exits 8)")},
-                {"findings", ArrayOf(finding, "All findings from the run")}},
+                {"findings", ArrayOf(finding, "All findings from the run")},
+                {"checked_objects", Int("Objects ATC checked; 0 means nothing was checked, which "
+                                        "is not a clean result")},
+                {"warnings", ArrayOf(Str("Warning"), "Why the findings may be incomplete, e.g. "
+                                                     "checks that could not run")}},
                {"error_count", "warning_count", "passed", "findings"});
 }
 

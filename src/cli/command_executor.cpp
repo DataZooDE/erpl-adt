@@ -2659,6 +2659,8 @@ int HandleCheckRun(const CommandArgs& args) {
                                 {"message_title", f.message_title}});
         }
         j["findings"] = findings;
+        j["checked_objects"] = atc.checked_objects;
+        j["warnings"] = atc.warnings;
         fmt.PrintJson(j.dump());
     } else {
         std::cout << "ATC Check (" << atc.variant << "): " << atc.ErrorCount() << " errors, "
@@ -2668,6 +2670,7 @@ int HandleCheckRun(const CommandArgs& args) {
             std::cout << "  [" << prio << "] " << f.message << "\n";
         }
     }
+    fmt.PrintWarnings(atc.warnings);
     return AtcExitCode(atc);
 }
 
@@ -8626,7 +8629,8 @@ void RegisterAllCommands(CommandRouter& router) {
         help.usage = "erpl-adt source check <name-or-uri> [--version active|inactive]";
         help.args_description = "<name-or-uri>    Object name or source URI";
         help.long_description =
-            "Exits 8 when the check reports an error (type E, A or X); "
+            "Exits 8 when the check reports an error (type E, A or X) or SAP did "
+            "not check the object; "
             "warnings and infos exit 0. Source that was written but not "
             "activated yet exists only in the inactive version: check it "
             "with --version inactive before activating.";
@@ -8674,7 +8678,8 @@ void RegisterAllCommands(CommandRouter& router) {
         help.long_description = "Accepts an object name or URI. Names are resolved via search. "
             "Exits 8 when ATC reports a priority-1 finding, with --json too "
             "(the JSON still carries findings and error_count); priority 2 and 3 "
-            "findings exit 0.";
+            "findings exit 0. A warning says when no object was checked "
+            "(checked_objects 0) or a check of the variant could not run.";
         help.flags = {
             {"variant", "<name>", "ATC check variant (default: the system check variant, as in Eclipse); an unknown name exits 2", false},
         };

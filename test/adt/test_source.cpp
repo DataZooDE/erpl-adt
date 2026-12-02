@@ -216,7 +216,7 @@ TEST_CASE("CheckSyntax: sends POST to checkruns endpoint", "[adt][source]") {
     // The call probes that the object exists before acting.
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<obj/>"}));
     mock.EnqueuePost(Result<HttpResponse, Error>::Ok(
-        {200, {}, "<chkrun:checkRunReports xmlns:chkrun=\"http://www.sap.com/adt/checkrun\"/>"}));
+        {200, {}, LoadFixture("source/check_processed_clean.xml")}));
 
     auto result = CheckSyntax(mock, "/sap/bc/adt/oo/classes/zcl_test/source/main");
     REQUIRE(result.IsOk());
@@ -231,7 +231,7 @@ TEST_CASE("CheckSyntax: checks the active version by default", "[adt][source]") 
     MockAdtSession mock;
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<obj/>"}));
     mock.EnqueuePost(Result<HttpResponse, Error>::Ok(
-        {200, {}, "<chkrun:checkRunReports xmlns:chkrun=\"http://www.sap.com/adt/checkrun\"/>"}));
+        {200, {}, LoadFixture("source/check_processed_clean.xml")}));
 
     auto result = CheckSyntax(mock, "/sap/bc/adt/oo/classes/zcl_test/source/main");
     REQUIRE(result.IsOk());
@@ -468,5 +468,31 @@ TEST_CASE("SyntaxHasError: errors, aborts and exceptions", "[adt][source]") {
         e.type = type;
         with.push_back(e);
         CHECK(SyntaxHasError(with));
+    }
+}
+
+// #133: "no messages" means clean only when SAP says it checked the object.
+TEST_CASE("CheckSyntax: an object SAP did not check is not clean", "[adt][source]") {
+    // Captured on A4H: an include of a function group, which has no main
+    // program of its own.
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<obj/>"}));
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok(
+        {200, {}, LoadFixture("source/check_not_processed.xml")}));
+    auto result = CheckSyntax(mock, "/sap/bc/adt/programs/includes/lsusrtop/source/main");
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().category == ErrorCategory::CheckError);
+    CHECK(result.Error().message.find("Select a master program for include LSUSRTOP") !=
+          std::string::npos);
+}
+
+TEST_CASE("CheckSyntax: an answer without a check report is not clean", "[adt][source]") {
+    for (const char* body :
+         {"<chkrun:checkRunReports xmlns:chkrun=\"http://www.sap.com/adt/checkrun\"/>",
+          "<html><body>Logon</body></html>"}) {
+        MockAdtSession mock;
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<obj/>"}));
+        mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, body}));
+        CHECK(CheckSyntax(mock, "/sap/bc/adt/oo/classes/zcl_test/source/main").IsErr());
     }
 }
