@@ -1743,6 +1743,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             const auto& tr = result.Value();
             nlohmann::json j;
             j["writing_enabled"] = tr.writing_enabled;
+            j["writing_enabled_known"] = tr.writing_enabled_known;
 
             nlohmann::json reqs = nlohmann::json::array();
             for (const auto& r : tr.requests) {

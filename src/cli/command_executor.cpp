@@ -6471,6 +6471,8 @@ int HandleBwTransport(const CommandArgs& args) {
         if (fmt.IsJsonMode()) {
             nlohmann::json j;
             j["writing_enabled"] = tr.writing_enabled;
+            j["writing_enabled_known"] = tr.writing_enabled_known;
+            j["messages"] = tr.messages;
 
             nlohmann::json reqs = nlohmann::json::array();
             for (const auto& r : tr.requests) {
@@ -6523,7 +6525,10 @@ int HandleBwTransport(const CommandArgs& args) {
                 fmt.PrintTable(headers, rows);
             } else {
                 std::cout << "Writing enabled: "
-                          << (tr.writing_enabled ? "yes" : "no") << "\n\n";
+                          << (!tr.writing_enabled_known ? "unknown (not reported)"
+                              : tr.writing_enabled      ? "yes"
+                                                        : "no")
+                          << "\n\n";
                 if (!tr.objects.empty()) {
                     std::cout << "Objects:\n";
                     for (const auto& o : tr.objects) {
@@ -6538,11 +6543,11 @@ int HandleBwTransport(const CommandArgs& args) {
                                   << " [" << r.status << "]\n";
                     }
                 }
-                if (!tr.messages.empty()) {
-                    std::cout << "\nMessages:\n";
-                    for (const auto& msg : tr.messages) {
-                        std::cout << "  " << msg << "\n";
-                    }
+            }
+            if (!tr.messages.empty()) {
+                std::cout << "\nMessages:\n";
+                for (const auto& msg : tr.messages) {
+                    std::cout << "  " << msg << "\n";
                 }
             }
         }
@@ -6580,15 +6585,24 @@ int HandleBwTransport(const CommandArgs& args) {
         if (fmt.IsJsonMode()) {
             nlohmann::json j;
             j["success"] = wr.success;
+            j["simulated"] = opts.simulate;
             j["messages"] = wr.messages;
             fmt.PrintJson(j.dump());
         } else {
-            fmt.PrintSuccess("Written to transport: " + opts.transport);
+            if (wr.success) {
+                fmt.PrintSuccess(opts.simulate
+                    ? "Simulation finished, nothing was written to " + opts.transport
+                    : "Written to transport: " + opts.transport);
+            } else {
+                std::cerr << (opts.simulate ? "The simulation reports errors; "
+                                            : "SAP reports an error; ")
+                          << "nothing was confirmed as written to " << opts.transport << "\n";
+            }
             for (const auto& m : wr.messages) {
                 std::cout << "  " << m << "\n";
             }
         }
-        return 0;
+        return wr.success ? 0 : 9;
     }
 
     if (sub_action == "collect") {

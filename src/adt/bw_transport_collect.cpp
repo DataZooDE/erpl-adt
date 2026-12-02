@@ -4,6 +4,7 @@
 #include "xml_utils.hpp"
 #include <erpl_adt/adt/bw_context_headers.hpp>
 #include <erpl_adt/adt/bw_hints.hpp>
+#include <erpl_adt/core/url.hpp>
 #include <tinyxml2.h>
 
 #include <string>
@@ -18,9 +19,9 @@ const char* kCollectAccept = "application/vnd.sap-bw-modeling.trcollect+xml";
 
 std::string BuildCollectUrl(const BwTransportCollectOptions& options) {
     std::string url = std::string(kBwCtoPath) +
-        "?collect=true&mode=" + options.mode;
+        "?collect=true&mode=" + UrlEncode(options.mode);
     if (options.transport.has_value()) {
-        url += "&corrnum=" + *options.transport;
+        url += "&corrnum=" + UrlEncode(*options.transport);
     }
     return url;
 }
