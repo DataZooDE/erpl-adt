@@ -5135,6 +5135,7 @@ int HandleBwReadTrfn(const CommandArgs& args) {
     }
 
     const auto& detail = result.Value();
+    fmt.PrintWarnings(detail.warnings);
     if (fmt.IsJsonMode()) {
         nlohmann::json j;
         j["name"] = detail.name;
@@ -5177,6 +5178,7 @@ int HandleBwReadTrfn(const CommandArgs& args) {
                              {"step_attributes", r.step_attributes}});
         }
         j["rules"] = rules;
+        j["warnings"] = detail.warnings;
         fmt.PrintJson(j.dump());
     } else {
         std::cout << "Transformation: " << detail.name << "\n";
@@ -5230,6 +5232,7 @@ int HandleBwReadAdso(const CommandArgs& args) {
     }
 
     const auto& detail = result.Value();
+    fmt.PrintWarnings(detail.warnings);
     if (fmt.IsJsonMode()) {
         nlohmann::json j;
         j["name"] = detail.name;
@@ -5247,6 +5250,7 @@ int HandleBwReadAdso(const CommandArgs& args) {
                               {"key", f.key}});
         }
         j["fields"] = fields;
+        j["warnings"] = detail.warnings;
         fmt.PrintJson(j.dump());
     } else {
         std::cout << "ADSO: " << detail.name << "\n";
@@ -5305,6 +5309,7 @@ int HandleBwReadDtp(const CommandArgs& args) {
     }
 
     const auto& detail = result.Value();
+    fmt.PrintWarnings(detail.warnings);
     if (fmt.IsJsonMode()) {
         nlohmann::json j;
         j["name"] = detail.name;
@@ -5348,6 +5353,7 @@ int HandleBwReadDtp(const CommandArgs& args) {
                                     {"next", p.next}});
         }
         j["program_flow"] = std::move(program_flow);
+        j["warnings"] = detail.warnings;
         fmt.PrintJson(j.dump());
     } else {
         std::cout << "DTP: " << detail.name << "\n";
@@ -5397,6 +5403,7 @@ int HandleBwReadRsds(const CommandArgs& args) {
     }
 
     const auto& detail = result.Value();
+    fmt.PrintWarnings(detail.warnings);
     if (fmt.IsJsonMode()) {
         nlohmann::json j;
         j["name"] = detail.name;
@@ -5414,6 +5421,7 @@ int HandleBwReadRsds(const CommandArgs& args) {
                               {"key", f.key}});
         }
         j["fields"] = fields;
+        j["warnings"] = detail.warnings;
         fmt.PrintJson(j.dump());
     } else {
         std::cout << "RSDS: " << detail.name << "\n";
@@ -5634,6 +5642,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
                 fmt.PrintError(plan_result.Error());
                 return plan_result.Error().ExitCode();
             }
+            upstream_resolution["complete"] = false;
             graph.warnings.push_back("Auto upstream planning failed: " +
                                      plan_result.Error().message);
             upstream_resolution["warnings"].push_back("planner error: " +
@@ -5680,6 +5689,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
         options.max_xref = upstream_max_xref_value;
         auto lineage_result = BwBuildLineageGraph(*session, options);
         if (lineage_result.IsErr()) {
+            upstream_resolution["complete"] = false;
             graph.warnings.push_back(
                 "Failed to compose upstream lineage for DTP " + resolved_upstream_dtp + ": " +
                 lineage_result.Error().message);
@@ -5690,6 +5700,16 @@ int HandleBwReadQuery(const CommandArgs& args) {
                 return lineage_result.Error().ExitCode();
             }
         } else {
+            const auto& gaps = lineage_result.Value().warnings;
+            if (!gaps.empty()) {
+                upstream_resolution["complete"] = false;
+                if (lineage_strict) {
+                    fmt.PrintError(MakeValidationError(
+                        "Strict upstream resolution failed: the lineage of DTP " +
+                        resolved_upstream_dtp + " is incomplete: " + gaps.front()));
+                    return 99;
+                }
+            }
             graph = BwMergeQueryAndLineageGraphs(graph, detail, lineage_result.Value());
         }
     } else if (component_type_lc == "query" && ToLowerCopy(upstream_mode) == "auto" &&
@@ -5703,6 +5723,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
             options.max_xref = upstream_max_xref_value;
             auto lineage_result = BwBuildLineageGraph(*session, options);
             if (lineage_result.IsErr()) {
+                upstream_resolution["complete"] = false;
                 graph.warnings.push_back(
                     "Failed to compose ambiguous upstream candidate " + candidate_dtp + ": " +
                     lineage_result.Error().message);
@@ -5710,6 +5731,9 @@ int HandleBwReadQuery(const CommandArgs& args) {
                     "compose candidate error (" + candidate_dtp + "): " +
                     lineage_result.Error().message);
                 continue;
+            }
+            if (!lineage_result.Value().warnings.empty()) {
+                upstream_resolution["complete"] = false;
             }
             graph = BwMergeQueryAndLineageGraphs(graph, detail, lineage_result.Value());
             composed.push_back(candidate_dtp);
@@ -5725,6 +5749,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
     graph = std::move(reduced_graph.first);
     const auto& reduction = reduced_graph.second;
     const auto metrics = BwAnalyzeQueryGraph(graph);
+    fmt.PrintWarnings(graph.warnings);
 
     if (fmt.IsJsonMode()) {
         if (ToLowerCopy(json_shape) == "truth") {
@@ -6072,6 +6097,7 @@ int HandleBwLineage(const CommandArgs& args) {
     }
 
     const auto& graph = result.Value();
+    fmt.PrintWarnings(graph.warnings);
     if (fmt.IsJsonMode()) {
         nlohmann::json j;
         j["schema_version"] = graph.schema_version;
@@ -6120,9 +6146,6 @@ int HandleBwLineage(const CommandArgs& args) {
         std::cout << "  Edges: " << graph.edges.size() << "\n";
         if (!graph.warnings.empty()) {
             std::cout << "  Warnings: " << graph.warnings.size() << "\n";
-            for (const auto& w : graph.warnings) {
-                std::cout << "    - " << w << "\n";
-            }
         }
     }
 
@@ -6132,10 +6155,46 @@ int HandleBwLineage(const CommandArgs& args) {
 // ---------------------------------------------------------------------------
 // Shared output rendering for all three bw export-* commands.
 // ---------------------------------------------------------------------------
+// Checked before the export runs: it can take minutes.
+static std::optional<Error> CheckBwExportOutput(const CommandArgs& args) {
+    const auto shape = GetFlag(args, "shape", "catalog");
+    if (shape != "catalog" && shape != "openmetadata") {
+        return MakeValidationError("Invalid --shape: " + shape +
+                                   ". Allowed: catalog, openmetadata");
+    }
+    if (HasFlag(args, "out-dir")) {
+        const auto out_dir = GetFlag(args, "out-dir");
+        std::error_code ec;
+        if (!std::filesystem::is_directory(out_dir, ec)) {
+            return MakeValidationError("--out-dir is not a directory: " + out_dir);
+        }
+    }
+    return std::nullopt;
+}
+
+// "/BIC/ZCUBE" is no file name.
+static std::string BwExportFileStem(std::string object_name) {
+    for (char& c : object_name) {
+        if (std::isalnum(static_cast<unsigned char>(c)) == 0 && c != '_' && c != '-' &&
+            c != '$') {
+            c = '_';
+        }
+    }
+    return object_name;
+}
+
+static bool WriteWholeFile(const std::string& path, const std::string& text) {
+    std::ofstream file(path, std::ios::binary);
+    file << text;
+    file.close();  // reports a full disk only here
+    return !file.fail();
+}
+
 static int RenderBwExport(const CommandArgs& args,
                            const BwInfoareaExport& exp,
                            const std::string& object_name) {
     OutputFormatter fmt(JsonMode(args), ColorMode(args));
+    fmt.PrintWarnings(exp.warnings);
 
     bool mermaid_mode = HasFlag(args, "mermaid");
     std::string shape = GetFlag(args, "shape", "catalog");
@@ -6146,40 +6205,37 @@ static int RenderBwExport(const CommandArgs& args,
     mopts.iobj_edges = HasFlag(args, "iobj-edges");
 
     std::string catalog_json = BwRenderExportCatalogJson(exp);
-    std::string mermaid_str = mermaid_mode ? BwRenderExportMermaid(exp, mopts) : "";
     std::string om_json;
     if (shape == "openmetadata") {
         om_json = BwRenderExportOpenMetadataJson(exp, service_name, system_id);
     }
 
     if (HasFlag(args, "out-dir")) {
-        auto out_dir = GetFlag(args, "out-dir");
-        std::string catalog_path = out_dir + "/" + object_name + "_catalog.json";
-        std::string mmd_path = out_dir + "/" + object_name + "_dataflow.mmd";
-        std::ofstream cf(catalog_path);
-        if (!cf) {
-            fmt.PrintError(MakeValidationError("Cannot write to: " + catalog_path));
-            return 99;
+        const auto stem = GetFlag(args, "out-dir") + "/" + BwExportFileStem(object_name);
+        const bool openmetadata = shape == "openmetadata";
+        const auto& json = openmetadata ? om_json : catalog_json;
+        const auto json_path = stem + (openmetadata ? "_openmetadata.json" : "_catalog.json");
+        const auto mmd_path = stem + "_dataflow.mmd";
+        for (const auto& [path, text] :
+             {std::make_pair(json_path, json),
+              std::make_pair(mmd_path, BwRenderExportMermaid(exp, mopts))}) {
+            if (!WriteWholeFile(path, text)) {
+                fmt.PrintError(MakeValidationError("Cannot write to: " + path));
+                return 99;
+            }
         }
-        cf << catalog_json;
-        cf.close();
-        std::ofstream mf(mmd_path);
-        if (!mf) {
-            fmt.PrintError(MakeValidationError("Cannot write to: " + mmd_path));
-            return 99;
-        }
-        mf << BwRenderExportMermaid(exp, mopts);
-        mf.close();
-        if (!fmt.IsJsonMode()) {
+        if (fmt.IsJsonMode()) {
+            fmt.PrintJson(json);
+        } else {
             std::cout << "Exported " << exp.objects.size() << " objects from "
                       << object_name << "\n";
-            std::cout << "  Catalog JSON:  " << catalog_path << "\n";
+            std::cout << (openmetadata ? "  OpenMetadata:  " : "  Catalog JSON:  ")
+                      << json_path << "\n";
             std::cout << "  Mermaid:       " << mmd_path << "\n";
             if (!exp.warnings.empty()) {
                 std::cout << "  Warnings: " << exp.warnings.size() << "\n";
             }
         }
-        if (fmt.IsJsonMode()) fmt.PrintJson(catalog_json);
         return 0;
     }
 
@@ -6227,7 +6283,6 @@ static int RenderBwExport(const CommandArgs& args,
             std::cout << "Dataflow edges: " << exp.dataflow_edges.size() << "\n";
             if (!exp.warnings.empty()) {
                 std::cout << "Warnings: " << exp.warnings.size() << "\n";
-                for (const auto& w : exp.warnings) std::cout << "  - " << w << "\n";
             }
         }
     }
@@ -6248,6 +6303,11 @@ int HandleBwExport(const CommandArgs& args) {
         return 99;
     }
 
+    if (auto error = CheckBwExportOutput(args)) {
+        fmt.PrintError(*error);
+        return 99;
+    }
+
     auto session_result = RequireSession(args, fmt);
     if (session_result.IsErr()) return session_result.Error().ExitCode();
     auto session = std::move(session_result).Value();
@@ -6257,7 +6317,7 @@ int HandleBwExport(const CommandArgs& args) {
     opts.version = GetFlag(args, "version", "a");
     opts.include_lineage = !HasFlag(args, "no-lineage");
     opts.include_queries = !HasFlag(args, "no-queries");
-    opts.include_search_supplement = !HasFlag(args, "no-search");
+    // --no-search is accepted without effect: see the help text.
     opts.include_xref_edges = !HasFlag(args, "no-xref-edges");
     opts.include_elem_provider_edges = !HasFlag(args, "no-elem-edges");
     opts.include_iobj_refs = HasFlag(args, "iobj-edges");
@@ -6302,6 +6362,11 @@ int HandleBwExportQuery(const CommandArgs& args) {
         return 99;
     }
 
+    if (auto error = CheckBwExportOutput(args)) {
+        fmt.PrintError(*error);
+        return 99;
+    }
+
     auto session_result = RequireSession(args, fmt);
     if (session_result.IsErr()) return session_result.Error().ExitCode();
     auto session = std::move(session_result).Value();
@@ -6334,6 +6399,11 @@ int HandleBwExportCube(const CommandArgs& args) {
             "Usage: erpl-adt bw export-cube <cube-name> [--mermaid] [--shape catalog|openmetadata] "
             "[--no-lineage] [--version a|m] [--no-elem-edges] [--iobj-edges] "
             "[--out-dir <dir>] [--service-name <name>] [--system-id <id>]"));
+        return 99;
+    }
+
+    if (auto error = CheckBwExportOutput(args)) {
+        fmt.PrintError(*error);
         return 99;
     }
 
@@ -9447,7 +9517,10 @@ void RegisterAllCommands(CommandRouter& router) {
             "Enumerate all objects in a BW InfoArea (ADSOs, RSDs, TRFNs, DTPs, Queries) "
             "and export them as structured JSON or a Mermaid dataflow diagram. "
             "Optionally writes catalog JSON + Mermaid to --out-dir. "
-            "DTP lineage is collected per-object and merged into a unified dataflow graph.";
+            "DTP lineage is collected per-object and merged into a unified dataflow graph. "
+            "Exported is what SAP lists below the InfoArea, plus the queries that use it; "
+            "InfoObjects appear only if the system lists them there, because the BW search "
+            "cannot filter by InfoArea.";
         help.flags = {
             {"mermaid", "", "Output Mermaid dataflow diagram instead of JSON", false},
             {"shape", "<catalog|openmetadata>",
@@ -9457,7 +9530,7 @@ void RegisterAllCommands(CommandRouter& router) {
              "Comma-separated TLOGO type filter (e.g. ADSO,DTPA). Default: all", false},
             {"no-lineage", "", "Skip DTP lineage graph collection (faster)", false},
             {"no-queries", "", "Skip query graph collection", false},
-            {"no-search", "", "Skip search supplement, use BFS tree only (faster)", false},
+            {"no-search", "", "Accepted without effect: the BW search is no longer used", false},
             {"no-xref-edges", "",
              "Skip xref-based INFOPROVIDER→QUERY edge collection (faster, fewer API calls)",
              false},
@@ -9469,7 +9542,8 @@ void RegisterAllCommands(CommandRouter& router) {
              false},
             {"version", "<a|m>", "Object version: a (active, default) or m (modified)", false},
             {"out-dir", "<dir>",
-             "Save {name}_catalog.json and {name}_dataflow.mmd to directory", false},
+             "Save {name}_catalog.json (or _openmetadata.json) and {name}_dataflow.mmd "
+             "to an existing directory", false},
             {"service-name", "<name>",
              "Service name for openmetadata FQN (default: erpl_adt)", false},
             {"system-id", "<id>", "System ID for openmetadata FQN prefix", false},
@@ -9516,7 +9590,8 @@ void RegisterAllCommands(CommandRouter& router) {
              false},
             {"version", "<a|m>", "Object version: a (active, default) or m (modified)", false},
             {"out-dir", "<dir>",
-             "Save {name}_catalog.json and {name}_dataflow.mmd to directory", false},
+             "Save {name}_catalog.json (or _openmetadata.json) and {name}_dataflow.mmd "
+             "to an existing directory", false},
             {"service-name", "<name>",
              "Service name for openmetadata FQN (default: erpl_adt)", false},
             {"system-id", "<id>", "System ID for openmetadata FQN prefix", false},
@@ -9560,7 +9635,8 @@ void RegisterAllCommands(CommandRouter& router) {
              false},
             {"version", "<a|m>", "Object version: a (active, default) or m (modified)", false},
             {"out-dir", "<dir>",
-             "Save {name}_catalog.json and {name}_dataflow.mmd to directory", false},
+             "Save {name}_catalog.json (or _openmetadata.json) and {name}_dataflow.mmd "
+             "to an existing directory", false},
             {"service-name", "<name>",
              "Service name for openmetadata FQN (default: erpl_adt)", false},
             {"system-id", "<id>", "System ID for openmetadata FQN prefix", false},

@@ -15,6 +15,7 @@ namespace erpl_adt {
 struct BwXrefEntry {
     std::string name;
     std::string type;
+    std::string subtype;             // ELEM: REP, CKF, RKF, VAR, ...
     std::string version;
     std::string status;
     std::string description;

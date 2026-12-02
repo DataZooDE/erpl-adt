@@ -671,3 +671,12 @@ TEST_CASE("BwAssembleQueryGraph: root not found propagates NotFound error",
     CHECK(result.Error().category == ErrorCategory::NotFound);
     CHECK(result.Error().message.find("not found") != std::string::npos);
 }
+
+TEST_CASE("BwRenderQueryGraphMermaid: a partial diagram says so", "[adt][bw][query]") {
+    BwQueryGraph graph;
+    BwQueryMermaidOptions options;
+    CHECK(BwRenderQueryGraphMermaid(graph, options).find("%% warning:") == std::string::npos);
+    graph.warnings = {"Failed to resolve VARIABLE Z:\r\nHTTP 406"};
+    const auto mmd = BwRenderQueryGraphMermaid(graph, options);
+    CHECK(mmd.rfind("graph TD\n%% warning: Failed to resolve VARIABLE Z:  HTTP 406\n", 0) == 0);
+}

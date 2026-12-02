@@ -115,8 +115,7 @@ class TestBwLineage:
     def test_read_adso_field_has_properties(self, cli, known_adso):
         """Each ADSO field has name, data_type, key."""
         data = cli.run_ok("bw", "read-adso", known_adso)
-        if not data["fields"]:
-            pytest.skip("ADSO has no fields")
+        assert data["fields"], "an active ADSO always has fields"
         f = data["fields"][0]
         assert "name" in f
         assert "data_type" in f
@@ -168,8 +167,7 @@ class TestBwLineage:
     def test_read_trfn_rule_has_properties(self, cli, known_trfn):
         """Transformation rules have expected properties."""
         data = cli.run_ok("bw", "read-trfn", known_trfn)
-        if not data["rules"]:
-            pytest.skip("Transformation has no rules")
+        assert data["rules"], "an active transformation always has rules"
         r = data["rules"][0]
         assert "source_field" in r
         assert "target_field" in r

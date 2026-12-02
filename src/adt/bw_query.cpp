@@ -1,5 +1,6 @@
 #include <erpl_adt/adt/bw_query.hpp>
 
+#include "mermaid_comment.hpp"
 #include "adt_utils.hpp"
 #include "xml_utils.hpp"
 #include <erpl_adt/adt/bw_hints.hpp>
@@ -782,7 +783,7 @@ std::string BwRenderQueryGraphMermaid(const BwQueryGraph& graph,
     std::sort(edges.begin(), edges.end(),
               [](const BwQueryGraphEdge& a, const BwQueryGraphEdge& b) { return a.id < b.id; });
 
-    std::string out = "graph " + direction + "\n";
+    std::string out = "graph " + direction + "\n" + MermaidWarnings(graph.warnings);
     if (layout == "detailed") {
         out += "  classDef query fill:#f6f1d3,stroke:#333,stroke-width:2px;\n";
         out += "  classDef row fill:#e8f4ff,stroke:#4a90e2;\n";

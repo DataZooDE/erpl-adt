@@ -592,3 +592,40 @@ TEST_CASE("BwRenderExportMermaid: contains graph LR, infoarea name, ADSO node",
     CHECK(mmd.find("-->") != std::string::npos);
     CHECK(mmd.find("ZDTP_SALES") != std::string::npos);
 }
+
+TEST_CASE("BwRenderExportMermaid: a partial diagram says so", "[adt][bw][export]") {
+    BwInfoareaExport exp;
+    exp.infoarea = "0D_NW_DEMO";
+    CHECK(BwRenderExportMermaid(exp).find("%% warning:") == std::string::npos);
+
+    exp.warnings = {"xref CUBE X: line one\nline two"};
+    const auto mmd = BwRenderExportMermaid(exp);
+    // One comment line: a line break would end the comment and break the diagram.
+    CHECK(mmd.find("\n%% warning: xref CUBE X: line one line two\n") != std::string::npos);
+    CHECK(mmd.find("graph LR") < mmd.find("%% warning:"));
+}
+
+TEST_CASE("BwExportCube: users of a provider keep their subtype and are all read",
+          "[adt][bw][export]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, LoadFixture("bw/live_adso_ZT133E1.xml")}));
+    // Trimmed capture of the where-used list of 0TCT_MC01
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {},
+        "<atom:feed xmlns:atom=\"http://www.w3.org/2005/Atom\" "
+        "xmlns:bwModel=\"http://www.sap.com/bw/modeling\"><atom:entry>"
+        "<atom:content type=\"application/xml\"><bwModel:object objectName=\"0TCT_MC01_RK213\" "
+        "objectType=\"ELEM\" objectSubtype=\"RKF\" objectStatus=\"active\"/></atom:content>"
+        "<atom:id>/sap/bw/modeling/rkf/0tct_mc01_rk213/a</atom:id></atom:entry></atom:feed>"}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, LoadFixture("bw/bw_object_query_rkf.xml")}));
+
+    auto result = BwExportCube(mock, "ZT133E1", BwExportOptions{});
+    REQUIRE(result.IsOk());
+    REQUIRE(result.Value().objects.size() == 2);
+    CHECK(result.Value().objects[1].subtype == "RKF");
+    REQUIRE(mock.GetCallCount() == 3);
+    // "rkf" media types are refused on the query route (HTTP 415).
+    CHECK(mock.GetCalls()[2].path.find("/query/0tct_mc01_rk213/") != std::string::npos);
+    CHECK(mock.GetCalls()[2].headers.at("Accept").find(".query-") != std::string::npos);
+}

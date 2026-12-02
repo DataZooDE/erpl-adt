@@ -8,6 +8,8 @@
 #include <erpl_adt/adt/bw_rsds.hpp>
 #include <erpl_adt/adt/bw_xref.hpp>
 
+#include "mermaid_comment.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -389,6 +391,7 @@ void CollectInfoproviderXrefEdges(IAdtSession& session, BwInfoareaExport& exp) {
                 BwExportedObject new_obj;
                 new_obj.name = entry.name;
                 new_obj.type = entry.type;
+                new_obj.subtype = entry.subtype;
                 new_obj.status = entry.status;
                 new_obj.description = entry.description;
                 new_obj.uri = entry.uri;
@@ -467,18 +470,6 @@ void CollectOrphanElemEdges(IAdtSession& session,
                              const std::string& version,
                              BwInfoareaExport& exp,
                              bool include_edges) {
-    // Subtype → BwReadQueryComponent component_type mapping
-    auto SubtypeToComponentType = [](const std::string& subtype) -> std::string {
-        if (subtype == "REP")  return "QUERY";
-        if (subtype == "CKF")  return "CKF";
-        if (subtype == "RKF")  return "RKF";
-        if (subtype == "VAR")  return "VARIABLE";
-        if (subtype == "FILT") return "FILTER";
-        if (subtype == "STR")  return "STRUCTURE";
-        // Unknown subtypes: attempt QUERY (most common for ELEM)
-        return "QUERY";
-    };
-
     // Build set of names that already have incoming edges.
     std::set<std::string> has_incoming;
     for (const auto& e : exp.dataflow_edges) {
@@ -510,10 +501,10 @@ void CollectOrphanElemEdges(IAdtSession& session,
     }
 
     for (auto& [obj_idx, elem] : elems) {
-        const auto comp_type = SubtypeToComponentType(elem.subtype);
         const std::string ep = "/sap/bw/modeling/query/" + elem.name + "/" + version;
 
-        auto res = BwReadQueryComponent(session, comp_type, elem.name, version, "");
+        // The query route serves every ELEM subtype (key figures, variables, ...).
+        auto res = BwReadQueryComponent(session, "QUERY", elem.name, version, "");
         if (res.IsErr()) {
             exp.warnings.push_back("elem-provider " + elem.name + ": " + res.Error().message);
             exp.provenance.push_back({"BwReadQueryComponent", ep, "error"});
@@ -1075,7 +1066,7 @@ std::string BwRenderExportMermaid(const BwInfoareaExport& exp,
                                    const BwMermaidOptions& mopts) {
     std::ostringstream out;
     out << "%%{init: {'flowchart': {'curve': 'basis'}}}%%\n";
-    out << "graph LR\n";
+    out << "graph LR\n" << MermaidWarnings(exp.warnings);
     out << "\n";
 
     // Build set of nodes that participate in edges — these must be rendered.

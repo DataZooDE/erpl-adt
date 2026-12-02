@@ -2640,6 +2640,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
                 rules.push_back(std::move(rj));
             }
             j["rules"] = rules;
+            j["warnings"] = detail.warnings;
             return MakeOkResult(j);
         });
 
@@ -2686,6 +2687,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
                                   {"info_object", f.info_object}});
             }
             j["fields"] = fields;
+            j["warnings"] = detail.warnings;
             return MakeOkResult(j);
         });
 
@@ -2758,6 +2760,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
                                         {"next", p.next}});
             }
             j["program_flow"] = std::move(program_flow);
+            j["warnings"] = detail.warnings;
             return MakeOkResult(j);
         });
 
@@ -2798,6 +2801,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
                                   {"key", f.key}});
             }
             j["fields"] = std::move(fields);
+            j["warnings"] = detail.warnings;
             return MakeOkResult(j);
         });
 

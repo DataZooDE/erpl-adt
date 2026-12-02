@@ -6,6 +6,8 @@ import tempfile
 
 import pytest
 
+from conftest import find_active_object
+
 
 @pytest.mark.bw
 class TestBwExport:
@@ -138,18 +140,8 @@ class TestBwExport:
     # Error handling
     # -----------------------------------------------------------------------
 
-    def test_export_includes_iobj(self, cli, known_infoarea):
-        """Export (with default search supplement) should include IOBJ objects."""
-        data = cli.run_ok("bw", "export-area", known_infoarea, "--no-lineage", "--no-queries")
-        types = {obj["type"] for obj in data.get("objects", [])}
-        if "IOBJ" not in types:
-            pytest.xfail(
-                f"No IOBJ found in {known_infoarea} — infoarea may not have IOBJs "
-                f"or infoArea search parameter is not supported by this system"
-            )
-
     def test_export_no_search_flag(self, cli, known_infoarea):
-        """--no-search disables search supplement; provenance has no BwSearchObjects."""
+        """--no-search is still accepted; the BW search is not used either way."""
         data = cli.run_ok("bw", "export-area", known_infoarea,
                           "--no-search", "--no-lineage", "--no-queries")
         assert data.get("contract") == "bw.infoarea.export"
@@ -210,9 +202,10 @@ class TestBwExportCube:
     def known_cube(self, cli, bw_has_search):
         """Find a known ADSO/CUBE/HCPR object to export."""
         for obj_type in ("ADSO", "HCPR", "CUBE"):
-            data = cli.run_ok("bw", "search", "*", "--type", obj_type, "--max", "5")
-            if data:
-                return data[0]["name"]
+            # An object that exists only inactive has no active version to export.
+            name = find_active_object(cli, obj_type)
+            if name:
+                return name
         pytest.skip("No ADSO/CUBE/HCPR objects found on this system")
 
     def test_export_cube_catalog_json(self, cli, known_cube):

@@ -1549,6 +1549,34 @@ TEST_CASE("bw_read_dataflow: returns dmod topology", "[mcp][handlers][bw]") {
     REQUIRE(j["connections"].size() == 3);
 }
 
+TEST_CASE("bw typed read tools: pass on what SAP's answer lacked", "[mcp][handlers][bw]") {
+    const struct {
+        const char* tool;
+        nlohmann::json args;
+        const char* body;
+        bool discovers;
+    } cases[] = {
+        {"bw_read_adso", {{"name", "ZA"}}, "<a:dataStore xmlns:a=\"x\"/>", true},
+        {"bw_read_transformation", {{"name", "ZT"}}, "<a:transformation xmlns:a=\"x\"/>", true},
+        {"bw_read_dtp", {{"name", "ZD"}}, "<a:dataTransferProcess xmlns:a=\"x\"/>", true},
+        {"bw_read_rsds", {{"name", "ZS"}, {"source_system", "L"}},
+         "<a:dataSource xmlns:a=\"x\"/>", false},
+    };
+    for (const auto& c : cases) {
+        MockAdtSession mock;
+        if (c.discovers) {
+            mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+                {200, {}, LoadFixture("bw/bw_discovery.xml")}));
+        }
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, c.body}));
+        auto registry = MakeRegistry(mock);
+        auto j = ParseContent(CallTool(registry, c.tool, c.args));
+        INFO(c.tool);
+        REQUIRE(j["warnings"].is_array());
+        CHECK_FALSE(j["warnings"].empty());
+    }
+}
+
 TEST_CASE("bw_read_rsds: parses fields", "[mcp][handlers][bw]") {
     MockAdtSession mock;
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(

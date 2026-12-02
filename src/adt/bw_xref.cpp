@@ -94,6 +94,7 @@ Result<std::vector<BwXrefEntry>, Error> ParseXrefResponse(
                 if (props) {
                     r.name = xml_utils::AttrAny(props, "bwModel:objectName", "objectName");
                     r.type = xml_utils::AttrAny(props, "bwModel:objectType", "objectType");
+                    r.subtype = xml_utils::AttrAny(props, "bwModel:objectSubtype", "objectSubtype");
                     r.version = xml_utils::AttrAny(props, "bwModel:objectVersion", "objectVersion");
                     r.status = xml_utils::AttrAny(props, "bwModel:objectStatus", "objectStatus");
                     r.association_type = xml_utils::AttrAny(props, "bwModel:associationType", "associationType");
