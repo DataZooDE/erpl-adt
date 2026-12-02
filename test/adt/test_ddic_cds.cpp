@@ -254,6 +254,157 @@ TEST_CASE("ParseCdsSource: a header-level object-valued annotation before "
     CHECK(info.fields[0].is_key);
 }
 
+namespace {
+
+// "[key ]name = expression : type", associations as "name".
+std::vector<std::string> Elements(const CdsViewInfo& info) {
+    std::vector<std::string> out;
+    for (const auto& f : info.fields) {
+        out.push_back((f.is_key ? "key " : "") + f.name +
+                      (f.source_expression.empty() ? "" : " = " + f.source_expression) +
+                      (f.type.empty() ? "" : " : " + f.type));
+    }
+    return out;
+}
+
+// "alias -> target [cardinality]"
+std::vector<std::string> Associations(const CdsViewInfo& info) {
+    std::vector<std::string> out;
+    for (const auto& a : info.associations) {
+        out.push_back(a.alias + " -> " + a.target + " " + a.cardinality +
+                      (a.is_composition ? " composition" : "") + (a.to_parent ? " parent" : ""));
+    }
+    return out;
+}
+
+using Strings = std::vector<std::string>;
+
+} // namespace
+
+// The sources below are shortened forms of what a live S/4HANA 2025 system
+// returns. The parser was compared with the dictionary (DD03ND, DDCDS_ASSOC_DEF)
+// over 592 definitions of all kinds.
+
+TEST_CASE("ParseCdsSource: association targets in a namespace", "[adt][ddic][cds]") {
+    // From /AIF/C_INTERFACESTATISTICS.
+    auto info = ParseCdsSource(R"(define root view entity /AIF/C_InterfaceStatistics
+  as projection on /AIF/I_InterfaceStatistics as Stats
+  association [0..*] to /AIF/I_Namespace_T as _NSDes on $projection.Ns = _NSDes.Ns
+  association of many to one /AIF/I_Interface on $projection.Ns = /AIF/I_Interface.Ns
+{ key Ns, _NSDes })");
+    CHECK(info.source_table == "/AIF/I_InterfaceStatistics");
+    CHECK(Associations(info) == Strings{"_NSDes -> /AIF/I_Namespace_T [0..*]",
+                                        "/AIF/I_Interface -> /AIF/I_Interface of many to one"});
+    CHECK(info.associations[0].on_condition == "$projection.Ns = _NSDes.Ns");
+    CHECK(info.unparsed.empty());
+}
+
+TEST_CASE("ParseCdsSource: comments and literals", "[adt][ddic][cds]") {
+    auto info = ParseCdsSource(R"(/* define view wrong { a, b } */
+@Doc.url: 'https://help.sap.com/{x}' // association to X as _x
+@Doc.text: 'it\'s { -- no comment'
+define view entity ZV -- as select from wrong
+  as select distinct from ( ztab as t inner join zother as o on o.k = t.k )
+  association to parent ZP as _P on _P.k = $projection.k /* association */
+{
+  key t.k,              // a, b
+      -- c,
+      '/* } , */' as lit,
+      case when t.a = :p_a then 'x' else 'y' end as flag,
+      :p_a as param,
+      _P[1: lang = 'E'].name,
+      @<EndUserText.label: 'It\'s behind'
+      _P
+} where t.a = '}')");
+    CHECK(info.entity_name == "ZV");
+    CHECK(info.source_table == "ztab");
+    CHECK(Elements(info) == Strings{
+        "key k = t.k", "lit = '/* } , */'",
+        "flag = case when t.a = :p_a then 'x' else 'y' end", "param = :p_a",
+        "name = _P[1: lang = 'E'].name", "_P"});
+    CHECK(Associations(info) == Strings{"_P -> ZP  parent"});
+    CHECK(info.fields.back().is_association);
+    CHECK(info.fields.back().description == "It's behind");
+    CHECK(info.unparsed.empty());
+}
+
+TEST_CASE("ParseCdsSource: entities that declare their elements", "[adt][ddic][cds]") {
+    const std::string elements = R"({
+  @UI: { hidden: true }
+  key id   : abap.dec( 15, 2 );
+  key : /ns/data_element not null;
+  _child : composition of exact one to many ZCHILD;
+  _user  : association [0..1] to /NS/USER on _user.id = $projection.id;
+})";
+    for (const auto* kind :
+         {"define root abstract entity", "define custom entity", "define table entity",
+          "define external entity", "extend custom entity", "define table function"}) {
+        INFO(kind);
+        auto info = ParseCdsSource(std::string(kind) + " /NS/ENTITY " + elements);
+        CHECK(info.entity_name == "/NS/ENTITY");
+        CHECK(Elements(info) ==
+              Strings{"key id : abap.dec( 15, 2 )", "key : /ns/data_element", "_child", "_user"});
+        CHECK(Associations(info) == Strings{"_child -> ZCHILD of exact one to many composition",
+                                            "_user -> /NS/USER [0..1]"});
+        CHECK(info.unparsed.empty());
+    }
+}
+
+TEST_CASE("ParseCdsSource: redirected associations of a projection", "[adt][ddic][cds]") {
+    auto info = ParseCdsSource(R"(define view entity ZC as projection on ZI
+  redefine association _Text redirected to composition child ZC_TEXT
+{
+  key Id,
+      _Status.Text as StatusText : localized,
+      virtual Url : abap.char( 150 ),
+      _Root  : redirected to parent ZC_ROOT,
+      _Items : redirected to composition child /NS/C_ITEM
+})");
+    CHECK(Elements(info) == Strings{"key Id = Id", "StatusText = _Status.Text",
+                                    "Url : abap.char( 150 )", "_Root", "_Items"});
+    CHECK(Associations(info) == Strings{"_Text -> ZC_TEXT  composition", "_Root -> ZC_ROOT  parent",
+                                        "_Items -> /NS/C_ITEM  composition"});
+    CHECK(info.unparsed.empty());
+}
+
+TEST_CASE("ParseCdsSource: hierarchy, extension, and the form without braces",
+          "[adt][ddic][cds]") {
+    auto info = ParseCdsSource(R"(define hierarchy ZH
+  as parent child hierarchy( source ZSRC( p: $parameters.p ) child to parent association _parent )
+{ key id, $node.hierarchy_level as Level })");
+    CHECK(info.source_table == "ZSRC");
+    CHECK(Elements(info) == Strings{"key id = id", "Level = $node.hierarchy_level"});
+
+    info = ParseCdsSource("extend view entity ZV with { base.ext as Ext }");
+    CHECK(info.entity_name == "ZV");
+    CHECK(Elements(info) == Strings{"Ext = base.ext"});
+
+    info = ParseCdsSource("define view ZOLD as select key a, b as c from /ns/tab "
+                          "association [1] to ZT as tot on tot.a = /ns/tab.a where b = 'x'");
+    CHECK(info.source_table == "/ns/tab");
+    CHECK(Elements(info) == Strings{"key a = a", "c = b"});
+    CHECK(Associations(info) == Strings{"tot -> ZT [1]"});
+    CHECK(info.associations[0].on_condition == "tot.a = /ns/tab.a");
+}
+
+TEST_CASE("ParseCdsSource: what it does not understand is reported", "[adt][ddic][cds]") {
+    CHECK(ParseCdsSource("define view entity ZV as select from t").unparsed.size() == 1);
+    CHECK(ParseCdsSource("define view entity ZV as select from t { a, b").unparsed.size() == 1);
+    CHECK(ParseCdsSource("define view ZV as select from t association over Z as _Z { a }")
+              .unparsed == Strings{"association over Z as _Z"});
+    // The elements of the extension include view are somewhere else.
+    CHECK(ParseCdsSource("define view ZV as select from t { a, $extension.* }").unparsed ==
+          Strings{"elements of $extension.*"});
+}
+
+TEST_CASE("GetCdsStructure: an answer without a definition is an error", "[adt][ddic][cds]") {
+    for (const auto* body : {"", "<html><body>Logon</body></html>"}) {
+        MockAdtSession mock;
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, body}));
+        CHECK(GetCdsStructure(mock, "ZV").IsErr());
+    }
+}
+
 TEST_CASE("GetCdsStructure: fetches source and parses it", "[adt][ddic][cds]") {
     MockAdtSession mock;
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(

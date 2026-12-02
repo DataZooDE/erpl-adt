@@ -352,6 +352,10 @@ Result<CatalogScopeRead, Error> BuildAbapDdicCdsScope(IAdtSession& session,
                                          cds.Error().ToString());
                 read.details_not_read.insert(entity.id.Value());
             } else {
+                for (const auto& part : cds.Value().unparsed) {
+                    feed.warnings.push_back("cds " + entry.object_name +
+                                            ": not in the catalog: " + part);
+                }
                 if (!cds.Value().source_table.empty()) {
                     entity.source_table = cds.Value().source_table;
                 }
@@ -361,6 +365,7 @@ Result<CatalogScopeRead, Error> BuildAbapDdicCdsScope(IAdtSession& session,
                     field.id = MakeFieldId(entity.id, cf.name);
                     field.name = cf.name;
                     field.description = cf.description;
+                    if (!cf.type.empty()) field.data_type = cf.type;
                     if (!cf.source_expression.empty()) {
                         field.source_expression = cf.source_expression;
                     }

@@ -17,6 +17,7 @@ namespace erpl_adt {
 struct CdsField {
     std::string name;              // exposed alias, or the association identifier
     std::string source_expression; // the raw expression before `as`, e.g. "devclass"
+    std::string type;              // as declared (`name : type`), empty in a plain view
     bool is_key = false;
     bool is_association = false;
     std::vector<std::string> annotations;  // raw "@Foo.bar: value" lines attached to this field
@@ -29,12 +30,13 @@ struct CdsField {
 
 // ---------------------------------------------------------------------------
 // CdsAssociation — an `association ... to <Target> as <Alias> on <cond>` or
-// `composition ... of <Target> as <Alias>` clause.
+// `composition ... of <Target> as <Alias>` clause, in the header or as an
+// element, or an association that a projection redirects to another target.
 // ---------------------------------------------------------------------------
 struct CdsAssociation {
     std::string alias;
     std::string target;
-    std::string cardinality;   // e.g. "[0..1]", "[1..1]", "[0..*]" — empty if unspecified
+    std::string cardinality;   // as written: "[0..1]", "of many to one" — empty if unspecified
     std::string on_condition;  // empty for composition (no `on` clause)
     bool is_composition = false;
     bool to_parent = false;
@@ -44,10 +46,14 @@ struct CdsAssociation {
 // CdsViewInfo — structural parse of a CDS view's DDL source.
 // ---------------------------------------------------------------------------
 struct CdsViewInfo {
-    std::string entity_name;   // name after "define view entity"
-    std::string source_table;  // table/view after "as select from"
+    bool is_definition = false;  // false: the text defines or extends nothing
+    std::string entity_name;   // name after "define view entity", or the extended entity
+    std::string source_table;  // table/view after "as select from", the first of a join
     std::vector<CdsField> fields;
     std::vector<CdsAssociation> associations;
+    // What was not understood, and elements that are defined elsewhere
+    // ($extension.*). A caller that shows the fields must show this too.
+    std::vector<std::string> unparsed;
 };
 
 // ---------------------------------------------------------------------------
@@ -57,9 +63,11 @@ struct CdsViewInfo {
 // entity name, source table, association/composition declarations, and the
 // field list (with `key` flag and `@`-annotations), but does not resolve
 // field data types (that requires the CDS compiler, which erpl-adt cannot
-// invoke over the REST API). Malformed/unsupported source returns a
-// best-effort partial CdsViewInfo rather than an error, mirroring
-// ParseFieldsFromDdl's tolerant style for TABL/DT sources.
+// invoke over the REST API). Covers views, view entities, projections,
+// hierarchies, table functions, the entities that declare their elements
+// (abstract, custom, table, external) and extensions of them. Of a union it
+// returns the first branch, which names the elements. Malformed/unsupported
+// source returns a partial CdsViewInfo whose `unparsed` says what is missing.
 // ---------------------------------------------------------------------------
 [[nodiscard]] CdsViewInfo ParseCdsSource(const std::string& ddl_source);
 
