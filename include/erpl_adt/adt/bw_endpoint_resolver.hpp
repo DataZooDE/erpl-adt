@@ -13,7 +13,10 @@ namespace erpl_adt {
 using BwTemplateParams = std::map<std::string, std::string>;
 
 // Expand a BW/ADT URI template (RFC6570 subset: {var}, {?a,b,c}).
-[[nodiscard]] std::string BwExpandUriTemplate(
+// A path variable without a value and a query parameter the template does not
+// list are errors (Validation), not left out: a dropped filter would return
+// more than was asked for.
+[[nodiscard]] Result<std::string, Error> BwExpandUriTemplate(
     std::string_view uri_template,
     const BwTemplateParams& path_params,
     const BwTemplateParams& query_params);

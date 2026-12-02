@@ -43,6 +43,16 @@ struct BwXrefOptions {
     int max_results = 0;                                // 0 = no limit
 };
 
+struct BwXrefResponse {
+    std::vector<BwXrefEntry> entries;
+    bool feed_incomplete = false;  // there are more than max_results
+};
+
+[[nodiscard]] Result<BwXrefResponse, Error> BwGetXrefsDetailed(
+    IAdtSession& session,
+    const BwXrefOptions& options);
+
+// The entries only.
 [[nodiscard]] Result<std::vector<BwXrefEntry>, Error> BwGetXrefs(
     IAdtSession& session,
     const BwXrefOptions& options);

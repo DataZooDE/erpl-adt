@@ -11,9 +11,11 @@
 #include <erpl_adt/adt/bw_object.hpp>
 #include <erpl_adt/adt/bw_query.hpp>
 #include <erpl_adt/adt/bw_rsds.hpp>
+#include <erpl_adt/adt/bw_search.hpp>
 #include <erpl_adt/adt/bw_transport.hpp>
 #include <erpl_adt/adt/bw_transport_collect.hpp>
 #include <erpl_adt/adt/bw_valuehelp.hpp>
+#include <erpl_adt/adt/bw_xref.hpp>
 #include <erpl_adt/mcp/mcp_tool_handlers.hpp>
 #include <erpl_adt/mcp/tool_registry.hpp>
 #include "../../test/mocks/mock_adt_session.hpp"
@@ -114,6 +116,19 @@ const std::vector<Reader>& Readers() {
         {"rsds", [](IAdtSession& s, const std::string& n) { return Outcome(BwReadRsdsDetail(s, n, "LS1")); }},
     };
     return readers;
+}
+
+// An Atom feed with `count` objects, as search and xref answer.
+std::string Feed(int count, bool incomplete) {
+    std::string xml = "<atom:feed xmlns:atom=\"http://www.w3.org/2005/Atom\" "
+                      "xmlns:bwModel=\"http://www.sap.com/bw/modeling\"";
+    if (incomplete) xml += " bwModel:feedIncomplete=\"true\"";
+    xml += ">";
+    for (int i = 0; i < count; ++i) {
+        xml += "<atom:entry><atom:content><bwModel:object objectName=\"Z" + std::to_string(i) +
+               "\" objectType=\"IOBJ\"/></atom:content></atom:entry>";
+    }
+    return xml + "</atom:feed>";
 }
 
 BwCreateOptions CreateIobj() {
@@ -485,6 +500,56 @@ TEST_CASE("BwTransportWrite: reads messages like the check does", "[adt][bw][req
         auto result = BwTransportWrite(mock, options);
         REQUIRE(result.IsOk());
         CHECK_FALSE(result.Value().success);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// F22, F39: limits
+// ---------------------------------------------------------------------------
+
+TEST_CASE("BwGetXrefs: the limit holds even if the backend ignores it", "[adt][bw][requests]") {
+    BwXrefOptions options;
+    options.object_type = "IOBJ";
+    options.object_name = "0TCTUSERNM";
+    options.max_results = 2;
+    MockAdtSession mock;
+    mock.EnqueueGet(Http(200, Feed(3, false)));
+    auto result = BwGetXrefs(mock, options);
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().size() == 2);
+    CHECK(mock.GetCalls().at(0).path.find("&maxSize=2") != std::string::npos);
+}
+
+// Measured: with objectVersion the backend stops at maxSize and does not say so.
+TEST_CASE("BwSearchObjectsDetailed: a full list with a version filter is incomplete",
+          "[adt][bw][requests]") {
+    BwSearchOptions options;
+    options.query = "0*";
+    options.max_results = 2;
+    MockAdtSession mock;
+    for (int i = 0; i < 3; ++i) mock.EnqueueGet(Http(200, Feed(2, false)));
+    CHECK_FALSE(BwSearchObjectsDetailed(mock, options).Value().feed_incomplete);
+    options.object_version = "A";
+    CHECK(BwSearchObjectsDetailed(mock, options).Value().feed_incomplete);
+    options.max_results = 3;
+    CHECK_FALSE(BwSearchObjectsDetailed(mock, options).Value().feed_incomplete);
+}
+
+TEST_CASE("MCP bw_search and bw_xref say that the list was cut", "[adt][bw][requests][mcp]") {
+    const std::string tool = GENERATE(std::string("bw_search"), std::string("bw_xref"));
+    const bool incomplete = GENERATE(true, false);
+    MockAdtSession mock;
+    mock.EnqueueGet(Http(200, Feed(2, incomplete)));
+    ToolRegistry registry;
+    RegisterAdtTools(registry, mock);
+    const auto result = registry.Execute(
+        tool, {{"query", "Z*"}, {"object_type", "IOBJ"}, {"object_name", "X"}, {"max_results", 2}});
+    REQUIRE_FALSE(result.is_error);
+    CHECK(result.structured.size() == 2);
+    REQUIRE(result.content.size() == (incomplete ? 2U : 1U));
+    if (incomplete) {
+        CHECK(result.content[1]["text"].get<std::string>().find("max_results") !=
+              std::string::npos);
     }
 }
 

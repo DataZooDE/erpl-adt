@@ -149,7 +149,16 @@ Result<BwSearchResponse, Error> BwSearchObjectsDetailed(
         return Result<BwSearchResponse, Error>::Err(std::move(error));
     }
 
-    return ParseSearchResponse(http.body);
+    auto parsed = ParseSearchResponse(http.body);
+    if (parsed.IsErr()) return parsed;
+    auto found = std::move(parsed).Value();
+    // With a version filter the backend asks for no more than maxSize objects
+    // and cannot know that there are more: it never sets feedIncomplete then.
+    if (options.object_version.has_value() && options.max_results > 0 &&
+        found.results.size() >= static_cast<size_t>(options.max_results)) {
+        found.feed_incomplete = true;
+    }
+    return Result<BwSearchResponse, Error>::Ok(std::move(found));
 }
 
 Result<std::vector<BwSearchResult>, Error> BwSearchObjects(

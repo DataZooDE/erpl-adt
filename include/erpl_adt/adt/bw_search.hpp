@@ -26,7 +26,7 @@ struct BwSearchResult {
 
 struct BwSearchResponse {
     std::vector<BwSearchResult> results;
-    bool feed_incomplete = false;
+    bool feed_incomplete = false;  // the search stopped at max_results
 };
 
 // ---------------------------------------------------------------------------
@@ -54,7 +54,10 @@ struct BwSearchOptions {
     std::optional<std::string> created_on_to;        // Created on or before date
     std::optional<std::string> depends_on_name;      // Objects depending on name
     std::optional<std::string> depends_on_type;      // Objects depending on type
-    std::optional<std::string> info_area;            // Filter by infoarea assignment (e.g. "0D_NW_DEMO")
+    // Filter by infoarea. Measured on S/4 2025: the backend ignores it. Use it
+    // only if the discovery template lists infoArea; otherwise BwGetXrefs on
+    // the AREA lists what is assigned to it.
+    std::optional<std::string> info_area;
     bool search_in_description = false;              // Also search descriptions
     bool search_in_name = true;                      // Search in names (default)
 };

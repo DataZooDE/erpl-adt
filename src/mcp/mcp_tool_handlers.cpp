@@ -75,6 +75,11 @@ void AppendWarnings(ToolResult& result, const std::vector<std::string>& warnings
     }
 }
 
+ToolResult WithWarning(ToolResult result, const std::string& warning) {
+    AppendWarnings(result, {warning});
+    return result;
+}
+
 ToolResult MakeErrorResult(const Error& error) {
     ToolResult result;
     result.is_error = true;
@@ -1409,11 +1414,11 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
                 opts.search_in_description = true;
             }
 
-            auto result = BwSearchObjects(session, opts);
+            auto result = BwSearchObjectsDetailed(session, opts);
             if (result.IsErr()) return MakeErrorResult(result.Error());
 
             nlohmann::json j = nlohmann::json::array();
-            for (const auto& r : result.Value()) {
+            for (const auto& r : result.Value().results) {
                 nlohmann::json obj = {{"name", r.name},
                                       {"type", r.type},
                                       {"description", r.description},
@@ -1423,6 +1428,12 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
                 if (!r.technical_name.empty()) obj["technical_name"] = r.technical_name;
                 if (!r.last_changed.empty()) obj["last_changed"] = r.last_changed;
                 j.push_back(std::move(obj));
+            }
+            if (result.Value().feed_incomplete) {
+                return WithWarning(MakeOkResult(j),
+                                   "there are more objects than the " +
+                                       std::to_string(opts.max_results) +
+                                       " returned; raise max_results or narrow the search");
             }
             return MakeOkResult(j);
         });
@@ -2107,11 +2118,11 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             if (!assoc_type.empty()) opts.associated_object_type = assoc_type;
             opts.max_results = OptInt(params, "max_results", 0);
 
-            auto result = BwGetXrefs(session, opts);
+            auto result = BwGetXrefsDetailed(session, opts);
             if (result.IsErr()) return MakeErrorResult(result.Error());
 
             nlohmann::json j = nlohmann::json::array();
-            for (const auto& r : result.Value()) {
+            for (const auto& r : result.Value().entries) {
                 j.push_back({{"name", r.name},
                              {"type", r.type},
                              {"association_type", r.association_type},
@@ -2120,6 +2131,12 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
                              {"status", r.status},
                              {"description", r.description},
                              {"uri", r.uri}});
+            }
+            if (result.Value().feed_incomplete) {
+                return WithWarning(MakeOkResult(j),
+                                   "there are more references than the " +
+                                       std::to_string(opts.max_results) +
+                                       " returned; raise max_results");
             }
             return MakeOkResult(j);
         });

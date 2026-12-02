@@ -539,19 +539,26 @@ Result<std::string, Error> ResolveObjectUri(IAdtSession& session,
 // Resolve a BW endpoint from discovery and expand its URI template.
 // `rel` picks which of a type's templates to use ("self", "latest-version");
 // an empty rel keeps the historical behaviour of taking the first match.
-std::optional<std::string> TryResolveBwEndpoint(
+// No value: discovery did not answer or does not list the service, the caller
+// uses the built-in path. An error: the system lists the service but not a
+// parameter that was asked for.
+Result<std::optional<std::string>, Error> ResolveBwEndpoint(
     IAdtSession& session,
     const std::string& scheme,
     const std::string& term,
     const BwTemplateParams& path_params,
     const BwTemplateParams& query_params,
     const std::string& rel = "") {
-    auto resolved = BwDiscoverResolveAndExpandEndpoint(
-        session, scheme, term, path_params, query_params, rel);
-    if (resolved.IsErr() || resolved.Value().empty()) {
-        return std::nullopt;
-    }
-    return resolved.Value();
+    using Endpoint = Result<std::optional<std::string>, Error>;
+    const auto discovery = BwDiscover(session);
+    if (discovery.IsErr()) return Endpoint::Ok(std::nullopt);
+    const auto uri_template = rel.empty()
+        ? BwResolveEndpoint(discovery.Value(), scheme, term)
+        : BwResolveEndpointByRel(discovery.Value(), scheme, term, rel);
+    if (uri_template.IsErr() || uri_template.Value().empty()) return Endpoint::Ok(std::nullopt);
+    auto expanded = BwExpandUriTemplate(uri_template.Value(), path_params, query_params);
+    if (expanded.IsErr()) return Endpoint::Err(std::move(expanded).Error());
+    return Endpoint::Ok(std::move(expanded).Value());
 }
 
 std::string ToLowerCopy(std::string value) {
@@ -3832,20 +3839,37 @@ int HandleBwSearch(const CommandArgs& args) {
     if (opts.search_in_description) query_params["searchInDescription"] = "true";
     if (!opts.search_in_name) query_params["searchInName"] = "false";
 
-    auto endpoint = TryResolveBwEndpoint(
+    auto endpoint = ResolveBwEndpoint(
         *session, "http://www.sap.com/bw/modeling/repo", "bwSearch",
         path_params, query_params);
-    if (endpoint.has_value()) {
-        opts.endpoint_override = *endpoint;
+    // A system whose search has no infoarea filter ignores the parameter and
+    // returns the objects of all infoareas, so never send it on a guess.
+    if (opts.info_area.has_value() && (endpoint.IsErr() || !endpoint.Value().has_value())) {
+        auto error = MakeValidationError(
+            "The BW search of this system has no infoarea filter");
+        error.hint = "'erpl-adt bw xref AREA " + *opts.info_area +
+                     "' lists the objects assigned to the infoarea.";
+        fmt.PrintError(error);
+        return error.ExitCode();
     }
+    if (endpoint.IsErr()) {
+        fmt.PrintError(endpoint.Error());
+        return endpoint.Error().ExitCode();
+    }
+    opts.endpoint_override = endpoint.Value();
 
-    auto result = BwSearchObjects(*session, opts);
+    auto result = BwSearchObjectsDetailed(*session, opts);
     if (result.IsErr()) {
         fmt.PrintError(result.Error());
         return result.Error().ExitCode();
     }
 
-    const auto& items = result.Value();
+    if (result.Value().feed_incomplete) {
+        fmt.PrintWarnings({"There are more objects than the " +
+                           std::to_string(opts.max_results) +
+                           " shown; raise --max or narrow the search"});
+    }
+    const auto& items = result.Value().results;
     if (fmt.IsJsonMode()) {
         nlohmann::json j = nlohmann::json::array();
         for (const auto& r : items) {
@@ -3914,11 +3938,12 @@ int HandleBwRead(const CommandArgs& args) {
         // Prefer the template that carries {version}: the first template a
         // type advertises is rel="self", which has no version segment, and
         // letting it win drops --version on the floor (issue #41).
-        auto endpoint = TryResolveBwEndpoint(
+        auto endpoint = ResolveBwEndpoint(
             *session, scheme, term, path_params, query_params,
             opts.version.empty() ? "self" : "latest-version");
-        if (endpoint.has_value()) {
-            opts.uri = *endpoint;
+        // A template with a variable we do not know leaves the built-in path.
+        if (endpoint.IsOk()) {
+            opts.uri = endpoint.Value();
         }
     }
 
@@ -4297,19 +4322,17 @@ int HandleBwActivate(const CommandArgs& args) {
         // Resolve the endpoint that matches the mode: a check-only run has its
         // own collection, and taking the activation one would activate the
         // object the user asked us only to check.
-        const bool checks_only = opts.mode == BwActivationMode::Validate ||
-                                 opts.mode == BwActivationMode::Simulate;
         BwTemplateParams path_params;
         BwTemplateParams query_params;
-        auto endpoint = TryResolveBwEndpoint(
+        auto endpoint = ResolveBwEndpoint(
             *session,
             checks_only ? "http://www.sap.com/bw/modeling/checkrun"
                         : "http://www.sap.com/bw/modeling/activation",
             checks_only ? "check" : "activate",
             path_params,
             query_params);
-        if (endpoint.has_value()) {
-            opts.endpoint_override = *endpoint;
+        if (endpoint.IsOk()) {
+            opts.endpoint_override = endpoint.Value();
         }
     }
 
@@ -4399,22 +4422,27 @@ int HandleBwXref(const CommandArgs& args) {
     if (opts.object_version.has_value()) query_params["objectVersion"] = *opts.object_version;
     if (opts.association.has_value()) query_params["association"] = *opts.association;
     if (opts.associated_object_type.has_value()) query_params["associatedObjectType"] = *opts.associated_object_type;
-    if (opts.max_results > 0) query_params["$top"] = std::to_string(opts.max_results);
 
-    auto endpoint = TryResolveBwEndpoint(
+    auto endpoint = ResolveBwEndpoint(
         *session, "http://www.sap.com/bw/modeling/repo", "xref",
         path_params, query_params);
-    if (endpoint.has_value()) {
-        opts.endpoint_override = *endpoint;
+    if (endpoint.IsErr()) {
+        fmt.PrintError(endpoint.Error());
+        return endpoint.Error().ExitCode();
     }
+    opts.endpoint_override = endpoint.Value();
 
-    auto result = BwGetXrefs(*session, opts);
+    auto result = BwGetXrefsDetailed(*session, opts);
     if (result.IsErr()) {
         fmt.PrintError(result.Error());
         return result.Error().ExitCode();
     }
 
-    const auto& items = result.Value();
+    if (result.Value().feed_incomplete) {
+        fmt.PrintWarnings({"There are more references than the " +
+                           std::to_string(opts.max_results) + " shown; raise --max"});
+    }
+    const auto& items = result.Value().entries;
     if (fmt.IsJsonMode()) {
         nlohmann::json j = nlohmann::json::array();
         for (const auto& r : items) {
@@ -4474,14 +4502,19 @@ int HandleBwNodes(const CommandArgs& args) {
     if (opts.child_name.has_value()) query_params["childName"] = *opts.child_name;
     if (opts.child_type.has_value()) query_params["childType"] = *opts.child_type;
 
-    auto endpoint = TryResolveBwEndpoint(
+    // The first template lists all children and has no filter; the filters
+    // belong to the one for a single child.
+    auto endpoint = ResolveBwEndpoint(
         *session,
         "http://www.sap.com/bw/modeling/repo",
         opts.datasource ? "datasourcenodes" : "nodes",
-        path_params, query_params);
-    if (endpoint.has_value()) {
-        opts.endpoint_override = *endpoint;
+        path_params, query_params,
+        query_params.empty() ? "" : "http://www.sap.com/bw/modeling/relations:child");
+    if (endpoint.IsErr()) {
+        fmt.PrintError(endpoint.Error());
+        return endpoint.Error().ExitCode();
     }
+    opts.endpoint_override = endpoint.Value();
 
     auto result = BwGetNodes(*session, opts);
     if (result.IsErr()) {
@@ -9302,7 +9335,8 @@ void RegisterAllCommands(CommandRouter& router) {
             {"created-to", "<date>", "Created on or before date", false},
             {"depends-on-name", "<name>", "Filter by dependency object name", false},
             {"depends-on-type", "<type>", "Filter by dependency object type", false},
-            {"infoarea", "<name>", "Filter by infoarea assignment (e.g. 0D_NW_DEMO)", false},
+            {"infoarea", "<name>", "Filter by infoarea, if the BW search of the system offers it; "
+                                   "otherwise use 'bw xref AREA <name>'", false},
             {"search-desc", "", "Also search in descriptions", false},
             {"search-name", "", "Search in names (default: true)", false},
         };
@@ -9310,7 +9344,6 @@ void RegisterAllCommands(CommandRouter& router) {
             "erpl-adt bw search \"Z*\"",
             "erpl-adt bw search \"SALES*\" --type=ADSO --max=50",
             "erpl-adt bw search \"*\" --changed-by=DEVELOPER --changed-from=2026-01-01",
-            "erpl-adt bw search \"*\" --infoarea=0D_NW_DEMO",
             "erpl-adt bw ZADSO*",
         };
         router.Register("bw", "search", "Search BW objects",
@@ -9822,6 +9855,7 @@ void RegisterAllCommands(CommandRouter& router) {
             "erpl-adt bw xref ADSO ZSALES_DATA",
             "erpl-adt bw xref ADSO ZSALES_DATA --association=001",
             "erpl-adt bw xref IOBJ 0MATERIAL --max=10",
+            "erpl-adt bw xref AREA 0D_NW_DEMO",
             "erpl-adt --json bw xref IOBJ 0MATERIAL",
         };
         router.Register("bw", "xref", "Show BW cross-references",
