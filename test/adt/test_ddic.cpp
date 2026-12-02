@@ -1199,3 +1199,23 @@ TEST_CASE("GetTableDefinition: fixed values that could not be read are not absen
         CHECK(GetTableDefinition(mock, "ZS").IsErr());
     }
 }
+
+TEST_CASE("GetTableDefinition: a lookup that failed is told from one that SAP does not serve",
+          "[adt][ddic]") {
+    const std::string source = "@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE\n"
+                               "define structure zs { status : zstatus; include zinc; }";
+    const auto status = GENERATE(404, 500, 200);  // 200: with a body that is no answer
+    CAPTURE(status);
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {}, ""}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, source}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({status, {}, "<html/>"}));  // ZINC
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({status, {}, "<html/>"}));  // zstatus
+    auto result = GetTableDefinition(mock, "ZS");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().unresolved_includes == std::vector<std::string>{"ZINC"});
+    CHECK(result.Value().unresolved_types == std::vector<std::string>{"ZSTATUS"});
+    CHECK(result.Value().failed_lookups ==
+          (status == 404 ? std::vector<std::string>{}
+                         : std::vector<std::string>{"ZINC", "ZSTATUS"}));
+}

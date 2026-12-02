@@ -293,10 +293,14 @@ Result<void, Error> EnrichFieldsFromDataElements(IAdtSession& session, TableInfo
                                                http.status_code, http.body);
             if (EndsTheRead(error)) return Result<void, Error>::Err(std::move(error));
             table.unresolved_types.push_back(ToUpper(type_name));
+            if (http.status_code != 404) table.failed_lookups.push_back(ToUpper(type_name));
             continue;
         }
         auto info = ParseDataElementXml(http.body);
-        if (info.abap_type.empty()) table.unresolved_types.push_back(ToUpper(type_name));
+        if (info.abap_type.empty()) {
+            table.unresolved_types.push_back(ToUpper(type_name));
+            table.failed_lookups.push_back(ToUpper(type_name));
+        }
         if (info.domain_name.has_value()) domains_to_fetch.insert(*info.domain_name);
         cache[type_name] = std::move(info);
     }
@@ -313,6 +317,9 @@ Result<void, Error> EnrichFieldsFromDataElements(IAdtSession& session, TableInfo
             }
             // A field without fixed values would look free to take any value.
             table.unresolved_domains.push_back(ToUpper(domain_name));
+            if (domain.Error().http_status != 404) {
+                table.failed_lookups.push_back(ToUpper(domain_name));
+            }
             continue;
         }
         if (!domain.Value().fix_values.empty()) {
@@ -422,6 +429,7 @@ private:
             // The object exists, its source was just read: this release does
             // not serve the resource. Do not ask again for every include.
             if (http.status_code == 404) appends_served_ = false;
+            if (http.status_code != 404) AddOnce(info_.failed_lookups, name);
             LogInfo("ddic", "appends of " + name + " not read: " + error.ToString());
             AddOnce(info_.unchecked_appends, name);
             return R::Ok({});
@@ -506,10 +514,12 @@ private:
         ddic_ddl::DdlDefinition ddl;
         if (http.status_code == 200) {
             ddl = ddic_ddl::ParseDdl(http.body);
+            if (!ddl.is_definition) AddOnce(info_.failed_lookups, structure);
         } else {
             auto error = Error::FromHttpStatus("GetTableDefinition", url,
                                                http.status_code, http.body);
             if (EndsTheRead(error)) return R::Err(std::move(error));
+            if (http.status_code != 404) AddOnce(info_.failed_lookups, structure);
             // A customizing include (CI_...) is delivered without a definition
             // until the customer creates it: it has no fields to miss. An
             // unclear 404 is most likely that, but not proven.

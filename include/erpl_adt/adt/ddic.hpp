@@ -118,6 +118,9 @@ struct TableInfo {
     std::vector<std::string> unparsed_statements;  // DDL this client does not understand
     std::vector<std::string> unresolved_types;     // no length/description for these
     std::vector<std::string> unresolved_domains;   // their fixed values were not read
+    // Of the objects above, those whose read failed and can work next time, in
+    // contrast to what this release does not serve. Not in the JSON.
+    std::vector<std::string> failed_lookups;
 };
 
 // ---------------------------------------------------------------------------
