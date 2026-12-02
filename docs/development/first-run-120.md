@@ -1,16 +1,20 @@
 # First-run onboarding acceptance (#120)
 
-## Current status
+## Acceptance record
 
 | Gate | Result |
 | --- | --- |
 | Linux Bash and PowerShell 7 CLI/MCP against A4H, HTTP and verified HTTPS | Passed all four walkthrough cases |
 | Native Windows PowerShell 5.1 CLI/MCP against A4H, HTTP and verified HTTPS | Passed both cases; cleanup passed |
 | Interactive Bash paste and silent password entry | Passed in a real terminal |
-| Full PowerShell setup paste, including executable/profile paths | POSIX PowerShell 7 passed with and without PSReadLine; native Windows check pending |
+| Full PowerShell setup paste, including executable/profile paths | POSIX PowerShell 7 passed with and without PSReadLine; native Windows result is recorded in the PR acceptance ledger |
 | Documented development artifact installation | Downloaded main Linux artifact; version and both required command help checks passed |
-| Final full live regression | Running; results will be recorded before closure |
-| Final external Claude review and CI | Pending final result/head |
+| Final full live regression | Command and artifact below; final counts and skip reasons are recorded in the PR acceptance ledger |
+| Final external Claude review and CI | Follow-up review found no blocking defects; final-head CI is linked from the PR |
+
+The [PR #132 acceptance ledger](https://github.com/DataZooDE/erpl-adt/pull/132)
+records final native setup, full-regression and exact-head CI results. This table
+is not a substitute for those closure gates; an unrecorded result is incomplete.
 
 This change documents a **built-binary** first-run route. Published
 `v2026.11.29.1` does not contain the required commands or later TLS correction.
