@@ -67,6 +67,13 @@ ToolResult MakeOkResult(const nlohmann::json& data) {
     return result;
 }
 
+// For tools whose answer is an array: warnings follow in a block of their own.
+void AppendWarnings(ToolResult& result, const std::vector<std::string>& warnings) {
+    for (const auto& warning : warnings) {
+        result.content.push_back({{"type", "text"}, {"text", "Warning: " + warning}});
+    }
+}
+
 ToolResult MakeErrorResult(const Error& error) {
     ToolResult result;
     result.is_error = true;
@@ -551,7 +558,8 @@ ToolResult HandleListPackage(IAdtSession& session,
     auto name = RequireString(params, "package_name", err);
     if (!name) return err;
 
-    auto result = ListPackageContents(session, *name);
+    std::vector<PackageTreeGap> gaps;
+    auto result = ListPackageContents(session, *name, /*verify_existence=*/true, &gaps);
     if (result.IsErr()) return MakeErrorResult(result.Error());
 
     nlohmann::json j = nlohmann::json::array();
@@ -561,7 +569,9 @@ ToolResult HandleListPackage(IAdtSession& session,
                       {"object_uri", e.object_uri},
                       {"description", e.description}});
     }
-    return MakeOkResult(j);
+    auto ok = MakeOkResult(j);
+    AppendWarnings(ok, DescribePackageGaps(gaps));
+    return ok;
 }
 
 // adt_package_tree
@@ -579,7 +589,9 @@ ToolResult HandlePackageTree(IAdtSession& session,
     }
     opts.max_depth = OptInt(params, "max_depth", 50);
 
-    auto result = ListPackageTree(session, opts);
+    opts.fail_on_subpackage_error = true;
+    std::vector<PackageTreeGap> gaps;
+    auto result = ListPackageTree(session, opts, &gaps);
     if (result.IsErr()) return MakeErrorResult(result.Error());
 
     nlohmann::json j = nlohmann::json::array();
@@ -590,7 +602,9 @@ ToolResult HandlePackageTree(IAdtSession& session,
                       {"description", e.description},
                       {"package", e.package_name}});
     }
-    return MakeOkResult(j);
+    auto ok = MakeOkResult(j);
+    AppendWarnings(ok, DescribePackageGaps(gaps));
+    return ok;
 }
 
 // adt_package_exists

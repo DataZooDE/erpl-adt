@@ -91,6 +91,14 @@ std::string ToUpper(std::string s) {
     return s;
 }
 
+void RecordUnrendered(const std::string& package, const NodeStructure& structure,
+                      std::vector<PackageTreeGap>* gaps) {
+    if (gaps == nullptr || structure.unrendered.empty()) return;
+    gaps->push_back({package, "SAP could not render " +
+                                  std::to_string(structure.unrendered.size()) +
+                                  " node(s): " + structure.unrendered.front()});
+}
+
 // A follow-up request that fails like this fails for every further one too.
 bool EndsTheRead(const Error& error) {
     return error.IsSessionFailure() || error.category == ErrorCategory::Authentication;
@@ -602,13 +610,23 @@ Result<NodeStructure, Error> ReadNodeStructure(
 Result<std::vector<PackageEntry>, Error> ListPackageContents(
     IAdtSession& session,
     const std::string& package_name,
-    bool verify_existence) {
+    bool verify_existence,
+    std::vector<PackageTreeGap>* gaps) {
     auto structure = ReadPackage(session, package_name, verify_existence);
     if (structure.IsErr()) {
         return Result<std::vector<PackageEntry>, Error>::Err(std::move(structure).Error());
     }
+    RecordUnrendered(package_name, structure.Value(), gaps);
     return Result<std::vector<PackageEntry>, Error>::Ok(
         std::move(structure).Value().entries);
+}
+
+std::vector<std::string> DescribePackageGaps(const std::vector<PackageTreeGap>& gaps) {
+    std::vector<std::string> texts;
+    for (const auto& gap : gaps) {
+        texts.push_back("the list may be incomplete: package " + gap.package + ": " + gap.reason);
+    }
+    return texts;
 }
 
 // ---------------------------------------------------------------------------
@@ -639,18 +657,15 @@ Result<std::vector<PackageEntry>, Error> ListPackageTree(
         auto contents = ReadPackage(session, pkg_name, verify);
         if (contents.IsErr()) {
             auto error = std::move(contents).Error();
-            if (gaps == nullptr || depth == 0 || !ConcernsOneObject(error)) {
+            if (gaps == nullptr || options.fail_on_subpackage_error || depth == 0 ||
+                !ConcernsOneObject(error)) {
                 return Result<std::vector<PackageEntry>, Error>::Err(std::move(error));
             }
             gaps->push_back({pkg_name, error.ToString()});
             continue;
         }
         auto structure = std::move(contents).Value();
-        if (gaps != nullptr && !structure.unrendered.empty()) {
-            gaps->push_back({pkg_name, "SAP could not render " +
-                                           std::to_string(structure.unrendered.size()) +
-                                           " node(s): " + structure.unrendered.front()});
-        }
+        RecordUnrendered(pkg_name, structure, gaps);
 
         for (auto& entry : structure.entries) {
             // Sub-package: queue for recursive traversal.

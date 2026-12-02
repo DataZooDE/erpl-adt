@@ -892,27 +892,24 @@ Result<std::vector<CatalogSyncRunSummary>, Error> DuckDbCatalogStore::RecentSync
 Result<DuckDbCatalogStore::CatalogStats, Error> DuckDbCatalogStore::Stats() {
     try {
         CatalogStats stats;
-        auto entities = impl_->con->Query("SELECT COUNT(*) FROM entities");
-        if (!entities->HasError() && entities->RowCount() > 0) {
-            stats.entity_count = entities->GetValue<int64_t>(0, 0);
-        }
-        auto fields = impl_->con->Query("SELECT COUNT(*) FROM fields");
-        if (!fields->HasError() && fields->RowCount() > 0) {
-            stats.field_count = fields->GetValue<int64_t>(0, 0);
-        }
-        auto edges = impl_->con->Query("SELECT COUNT(*) FROM edges");
-        if (!edges->HasError() && edges->RowCount() > 0) {
-            stats.edge_count = edges->GetValue<int64_t>(0, 0);
-        }
-        auto unresolved =
-            impl_->con->Query("SELECT COUNT(*) FROM edges WHERE resolution != 'resolved'");
-        if (!unresolved->HasError() && unresolved->RowCount() > 0) {
-            stats.unresolved_edge_count = unresolved->GetValue<int64_t>(0, 0);
-        }
-        auto curated =
-            impl_->con->Query("SELECT COUNT(*) FROM entities WHERE biz_definition IS NOT NULL");
-        if (!curated->HasError() && curated->RowCount() > 0) {
-            stats.curated_entity_count = curated->GetValue<int64_t>(0, 0);
+        std::string failure;  // a count that could not be read is not 0
+        const auto count = [this, &failure](const char* sql) -> int64_t {
+            auto result = impl_->con->Query(sql);
+            if (result->HasError() || result->RowCount() == 0) {
+                if (failure.empty()) failure = result->HasError() ? result->GetError() : sql;
+                return 0;
+            }
+            return result->GetValue<int64_t>(0, 0);
+        };
+        stats.entity_count = count("SELECT COUNT(*) FROM entities");
+        stats.field_count = count("SELECT COUNT(*) FROM fields");
+        stats.edge_count = count("SELECT COUNT(*) FROM edges");
+        stats.unresolved_edge_count =
+            count("SELECT COUNT(*) FROM edges WHERE resolution != 'resolved'");
+        stats.curated_entity_count =
+            count("SELECT COUNT(*) FROM entities WHERE biz_definition IS NOT NULL");
+        if (!failure.empty()) {
+            return Result<CatalogStats, Error>::Err(MakeStoreError("Stats", failure));
         }
         return Result<CatalogStats, Error>::Ok(stats);
     } catch (const std::exception& ex) {

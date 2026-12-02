@@ -3479,11 +3479,14 @@ int HandlePackageList(const CommandArgs& args) {
     auto session_result = RequireSession(args, fmt);
     if (session_result.IsErr()) return session_result.Error().ExitCode();
     auto session = std::move(session_result).Value();
-    auto result = ListPackageContents(*session, args.positional[0]);
+    std::vector<PackageTreeGap> gaps;
+    auto result = ListPackageContents(*session, args.positional[0], /*verify_existence=*/true,
+                                      &gaps);
     if (result.IsErr()) {
         fmt.PrintError(result.Error());
         return result.Error().ExitCode();
     }
+    fmt.PrintWarnings(DescribePackageGaps(gaps));
 
     auto entries = std::move(result).Value();
     std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) {
@@ -3544,11 +3547,15 @@ int HandlePackageTree(const CommandArgs& args) {
     auto session_result = RequireSession(args, fmt);
     if (session_result.IsErr()) return session_result.Error().ExitCode();
     auto session = std::move(session_result).Value();
-    auto result = ListPackageTree(*session, opts);
+    opts.fail_on_subpackage_error = true;
+    std::vector<PackageTreeGap> gaps;
+    auto result = ListPackageTree(*session, opts, &gaps);
     if (result.IsErr()) {
         fmt.PrintError(result.Error());
         return result.Error().ExitCode();
     }
+    // With --max-depth the cut is what the user asked for.
+    if (!HasFlag(args, "max-depth")) fmt.PrintWarnings(DescribePackageGaps(gaps));
 
     auto entries = std::move(result).Value();
     std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) {

@@ -1070,10 +1070,14 @@ TEST_CASE("ListPackageContents: drops nodes SAP could not render",
         </TREE_CONTENT></DATA></asx:values></asx:abap>)";
     mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, xml}));
 
-    auto result = ListPackageContents(mock, "ZTEST_PKG");
+    std::vector<PackageTreeGap> gaps;
+    auto result = ListPackageContents(mock, "ZTEST_PKG", true, &gaps);
     REQUIRE(result.IsOk());
     REQUIRE(result.Value().size() == 1);
     CHECK(result.Value()[0].object_name == "ZCL_REAL");
+    // ... but the caller learns that something is missing.
+    REQUIRE(DescribePackageGaps(gaps).size() == 1);
+    CHECK(DescribePackageGaps(gaps)[0].find("ZTEST_PKG") != std::string::npos);
     for (const auto& entry : result.Value()) {
         CHECK(!entry.object_type.empty());
     }

@@ -218,8 +218,9 @@ json CatalogLineageSchema() {
                            {"to_id", Str("Target entity id")},
                            {"kind", Str("Relationship kind")},
                            {"resolution", Str("How the edge was resolved")},
-                           {"field_mapping", Str("Field-level mapping, when known")},
-                           {"detail", Str("Free-form detail")},
+                           // Stored JSON, passed through: arrays or objects.
+                           {"field_mapping", {{"description", "Field-level mapping, when known"}}},
+                           {"detail", {{"description", "Kind-specific detail"}}},
                            {"depth", Int("Hops from the start entity, 1 is a direct edge")}},
                           {"from_id", "to_id", "kind"});
     return Obj({{"chain", ArrayOf(edge, "Lineage edges of all branches, nearest first")},

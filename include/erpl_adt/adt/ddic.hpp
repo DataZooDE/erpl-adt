@@ -35,12 +35,15 @@ struct PackageEntry {
 // separate existence check so the two states can be told apart; pass false for
 // packages already known to exist (e.g. discovered from a parent listing) to
 // skip that round trip. A check that fails is an error: an empty list claims an
-// empty package.
+// empty package. `gaps` gets the nodes SAP could not render.
 // ---------------------------------------------------------------------------
+struct PackageTreeGap;
+
 [[nodiscard]] Result<std::vector<PackageEntry>, Error> ListPackageContents(
     IAdtSession& session,
     const std::string& package_name,
-    bool verify_existence = true);
+    bool verify_existence = true,
+    std::vector<PackageTreeGap>* gaps = nullptr);
 
 // ---------------------------------------------------------------------------
 // ListPackageTree — recursively list all objects in a package hierarchy.
@@ -52,6 +55,7 @@ struct PackageTreeOptions {
     std::string root_package;
     std::optional<std::string> type_filter;  // e.g. "TABL", "CLAS"
     int max_depth = 50;                       // safety limit
+    bool fail_on_subpackage_error = false;    // even when the caller takes gaps
 };
 
 // A package whose objects are missing from the tree, or may be.
@@ -59,6 +63,10 @@ struct PackageTreeGap {
     std::string package;
     std::string reason;
 };
+
+// "package X: reason" for each gap.
+[[nodiscard]] std::vector<std::string> DescribePackageGaps(
+    const std::vector<PackageTreeGap>& gaps);
 
 // With `gaps`, a sub-package that cannot be read does not fail the whole walk
 // but is recorded there, and so are packages below max_depth and packages with
