@@ -1098,6 +1098,34 @@ TEST_CASE("abapGit export: an object outside the repository's package is refused
     CHECK(std::filesystem::is_empty(repo.root));
 }
 
+// #133: a program that exists only inactive is read as "exists" without any
+// file. Export took that for "the system has no such parts any more" and
+// deleted the local source.
+TEST_CASE("abapGit export: an object without an active version keeps the local files",
+          "[workflow][abapgit_deploy][export]") {
+    Fixture f;
+    TempRepo repo;
+    Touch(repo.root / "src" / "zerpl_d_a.doma.xml", "<mine/>");
+    Touch(repo.root / "src" / "zerpl_d_a.doma.screen_0200.abap", "x");
+    f.system["ZERPL_D_A"] = {};  // exists, no files
+    f.engine.package_chains = {{"ZERPL_D_A", "$TMP"}};
+    auto scan = ScanAbapGitFolder(repo.root, AbapGitLayout{}, "$TMP");
+    REQUIRE(scan.IsOk());
+    for (const bool dry_run : {true, false}) {
+        auto options = f.Options();
+        options.dry_run = dry_run;
+        auto report =
+            f.Workflow().Export(scan.Value().objects, Target(repo.root, "$TMP"), options);
+        REQUIRE(report.objects.size() == 1);
+        CHECK(report.objects[0].action == ObjectAction::Failed);
+        CHECK(report.objects[0].parts.empty());
+        CHECK(report.objects[0].message.find("active version") != std::string::npos);
+        CHECK(report.ExitCode() == 5);
+        CHECK(std::filesystem::exists(repo.root / "src" / "zerpl_d_a.doma.xml"));
+        CHECK(std::filesystem::exists(repo.root / "src" / "zerpl_d_a.doma.screen_0200.abap"));
+    }
+}
+
 TEST_CASE("abapGit export: dry run reports removals but touches nothing",
           "[workflow][abapgit_deploy][export]") {
     Fixture f;

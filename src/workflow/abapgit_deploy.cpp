@@ -1416,6 +1416,18 @@ AbapGitRunReport AbapGitWorkflow::Export(const std::vector<AbapGitObjectFiles>& 
             report.objects.push_back(std::move(o));
             continue;
         }
+        // An object that exists only inactive has no files to export. Going on
+        // would take every local file for a part the system no longer has and
+        // delete it (#133).
+        if (state.files.count(ObjectFileStem(key) + ".xml") == 0) {
+            report.objects.push_back(FailedOutcome(
+                key, package, ObjectAction::Failed,
+                MakeError(key.type + " " + key.name +
+                              " has no active version in the system, so there is nothing to "
+                              "export. Activate it and export again. No local file was changed.",
+                          ErrorCategory::ActivationError)));
+            continue;
+        }
 
         // Where the files go: the scanned folder, or the folder of the
         // object's TADIR package below the repository root.
