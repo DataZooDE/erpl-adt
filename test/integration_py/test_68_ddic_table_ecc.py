@@ -79,6 +79,10 @@ class TestEveryColumn:
         old = cli_ecc.run_ok("ddic", "table", "SFLIGHT")
         for field in new["fields"] + old["fields"]:
             assert field["abap_type"], field
+        # It serves no domains: the allowed values are missing, and that is said.
+        assert old["unresolved_domains"] and "unresolved_domains" not in new
+        for field in new["fields"]:
+            field.pop("fixed_values", None)
         assert old["fields"] == new["fields"]
 
     def test_structure(self, cli, hana):

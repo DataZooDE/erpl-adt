@@ -298,7 +298,15 @@ Result<void, Error> EnrichFieldsFromDataElements(IAdtSession& session, TableInfo
     std::map<std::string, std::vector<DomainFixValue>> domain_fix_values;
     for (const auto& domain_name : domains_to_fetch) {
         auto domain = GetDomain(session, domain_name);
-        if (domain.IsOk() && !domain.Value().fix_values.empty()) {
+        if (domain.IsErr()) {
+            if (EndsTheRead(domain.Error())) {
+                return Result<void, Error>::Err(std::move(domain).Error());
+            }
+            // A field without fixed values would look free to take any value.
+            table.unresolved_domains.push_back(ToUpper(domain_name));
+            continue;
+        }
+        if (!domain.Value().fix_values.empty()) {
             domain_fix_values[domain_name] = domain.Value().fix_values;
         }
     }
@@ -771,6 +779,7 @@ nlohmann::json TableInfoToJson(const TableInfo& table) {
     if (!table.unchecked_appends.empty()) j["unchecked_appends"] = table.unchecked_appends;
     if (!table.unparsed_statements.empty()) j["unparsed_statements"] = table.unparsed_statements;
     if (!table.unresolved_types.empty()) j["unresolved_types"] = table.unresolved_types;
+    if (!table.unresolved_domains.empty()) j["unresolved_domains"] = table.unresolved_domains;
     return j;
 }
 
@@ -799,6 +808,10 @@ std::vector<std::string> DescribeTableGaps(const TableInfo& table) {
     if (!table.unresolved_types.empty()) {
         gaps.push_back("no data element details (length, description) for: " +
                        join(table.unresolved_types, ", "));
+    }
+    if (!table.unresolved_domains.empty()) {
+        gaps.push_back("allowed values (fixed values) not read for the domains: " +
+                       join(table.unresolved_domains, ", "));
     }
     return gaps;
 }

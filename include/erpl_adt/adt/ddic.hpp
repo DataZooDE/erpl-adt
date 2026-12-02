@@ -94,7 +94,7 @@ enum class TableResolution { TableResource, StructureResource };
 // ---------------------------------------------------------------------------
 // TableInfo — metadata about a database table or structure.
 //
-// The four lists at the end say what is missing. A caller that shows `fields`
+// The lists at the end say what is missing. A caller that shows `fields`
 // must show them too: an incomplete column list must not look complete.
 // ---------------------------------------------------------------------------
 struct TableInfo {
@@ -108,6 +108,7 @@ struct TableInfo {
     std::vector<std::string> unchecked_appends;    // objects whose appends were not looked up
     std::vector<std::string> unparsed_statements;  // DDL this client does not understand
     std::vector<std::string> unresolved_types;     // no length/description for these
+    std::vector<std::string> unresolved_domains;   // their fixed values were not read
 };
 
 // ---------------------------------------------------------------------------

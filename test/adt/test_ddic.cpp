@@ -1111,3 +1111,33 @@ TEST_CASE("GetTableDefinition: an answer that is no data element leaves the type
     REQUIRE(result.IsOk());
     CHECK(result.Value().unresolved_types == std::vector<std::string>{"ZSTATUS"});
 }
+
+TEST_CASE("GetTableDefinition: fixed values that could not be read are not absent",
+          "[adt][ddic]") {
+    const std::string source = "@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE\n"
+                               "define structure zs { status : zstatus; }";
+    const std::string data_element =
+        R"(<blue:wbobj xmlns:blue="http://www.sap.com/wbobj/dictionary/dtel"
+             xmlns:dtel="http://www.sap.com/adt/dictionary/dataelements"><dtel:dataElement>
+           <dtel:typeKind>domain</dtel:typeKind><dtel:typeName>ZSTATUS_D</dtel:typeName>
+           <dtel:dataType>CHAR</dtel:dataType><dtel:dataTypeLength>1</dtel:dataTypeLength>
+           </dtel:dataElement></blue:wbobj>)";
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {}, ""}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, source}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, data_element}));
+    SECTION("the release has no domains route, or the read fails") {
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok({GENERATE(404, 500), {}, ""}));
+        auto result = GetTableDefinition(mock, "ZS");
+        REQUIRE(result.IsOk());
+        CHECK(result.Value().unresolved_types.empty());
+        CHECK(TableInfoToJson(result.Value())["unresolved_domains"] ==
+              nlohmann::json::parse(R"(["ZSTATUS_D"])"));
+        REQUIRE(DescribeTableGaps(result.Value()).size() == 1);
+        CHECK(DescribeTableGaps(result.Value())[0].find("ZSTATUS_D") != std::string::npos);
+    }
+    SECTION("the session is gone") {
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok({401, {}, ""}));
+        CHECK(GetTableDefinition(mock, "ZS").IsErr());
+    }
+}

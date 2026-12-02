@@ -169,7 +169,9 @@ json ReadTableSchema() {
                 {"unparsed_statements",
                  ArrayOf(Str("DDL text"), "DDL not understood: fields may be missing")},
                 {"unresolved_types",
-                 ArrayOf(Str("Type name"), "Types without length and description")}},
+                 ArrayOf(Str("Type name"), "Types without length and description")},
+                {"unresolved_domains",
+                 ArrayOf(Str("Domain name"), "Domains whose fixed_values were not read")}},
                {"name", "fields", "resolved_via"});
 }
 
