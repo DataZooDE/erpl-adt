@@ -1,5 +1,7 @@
 #include <erpl_adt/adt/bw_lineage_graph.hpp>
 
+#include <erpl_adt/core/url.hpp>
+#include <erpl_adt/adt/bw_object_path.hpp>
 #include <erpl_adt/adt/bw_lineage.hpp>
 #include <erpl_adt/adt/bw_rsds.hpp>
 #include <erpl_adt/adt/bw_xref.hpp>
@@ -58,7 +60,7 @@ std::optional<BwTransformationDetail> ReadTransformation(IAdtSession& session,
                                                          const std::string& name,
                                                          const std::string& version,
                                                          BwLineageGraph& graph) {
-    const auto endpoint = "/sap/bw/modeling/trfn/" + name + "/" + version;
+    const auto endpoint = BwObjectPath("TRFN", name, version);
     auto result = BwReadTransformation(session, name, version);
     graph.provenance.push_back(
         {"BwReadTransformation", endpoint, result.IsOk() ? "ok" : "partial"});
@@ -99,8 +101,8 @@ std::optional<BwTransformationDetail> ResolveTransformation(
     where_used.object_type = dtp.target_type;
     where_used.object_name = dtp.target_name;
     where_used.associated_object_type = "TRFN";
-    const auto endpoint = "/sap/bw/modeling/repo/is/xref?objectType=" + dtp.target_type +
-                          "&objectName=" + dtp.target_name + "&associatedObjectType=TRFN";
+    const auto endpoint = "/sap/bw/modeling/repo/is/xref?objectType=" +
+                          UrlEncode(dtp.target_type) + "&objectName=" + UrlEncode(dtp.target_name) + "&associatedObjectType=TRFN";
     auto entries = BwGetXrefs(session, where_used);
     graph.provenance.push_back({"BwGetXrefs", endpoint, entries.IsOk() ? "ok" : "partial"});
     if (entries.IsErr()) {
@@ -165,7 +167,7 @@ Result<BwLineageGraph, Error> BwBuildLineageGraph(
     }
     graph.provenance.push_back(
         {"BwReadDtpDetail",
-         "/sap/bw/modeling/dtpa/" + options.dtp_name + "/" + options.version,
+         BwObjectPath("DTPA", options.dtp_name, options.version),
          "ok"});
     const auto& dtp = dtp_result.Value();
     AddWarnings(graph, dtp.warnings);
@@ -224,12 +226,12 @@ Result<BwLineageGraph, Error> BwBuildLineageGraph(
                 rsds_result.Error().message);
             graph.provenance.push_back(
                 {"BwReadRsdsDetail",
-                 "/sap/bw/modeling/rsds/" + dtp.source_name + "/" + dtp.source_system + "/" + options.version,
+                 BwObjectPath("RSDS", dtp.source_name, options.version, dtp.source_system),
                  "partial"});
         } else {
             graph.provenance.push_back(
                 {"BwReadRsdsDetail",
-                 "/sap/bw/modeling/rsds/" + dtp.source_name + "/" + dtp.source_system + "/" + options.version,
+                 BwObjectPath("RSDS", dtp.source_name, options.version, dtp.source_system),
                  "ok"});
             AddWarnings(graph, rsds_result.Value().warnings);
             for (const auto& f : rsds_result.Value().fields) {
@@ -373,7 +375,7 @@ Result<BwLineageGraph, Error> BwBuildLineageGraph(
         xref.object_name = dtp.target_name;
         xref.object_version = "A";
         xref.max_results = options.max_xref;
-        auto xref_result = BwGetXrefs(session, xref);
+        auto xref_result = BwGetXrefsDetailed(session, xref);
         if (xref_result.IsErr()) {
             graph.warnings.push_back(
                 "XREF read failed; graph excludes downstream references: " +
@@ -387,8 +389,12 @@ Result<BwLineageGraph, Error> BwBuildLineageGraph(
                 {"BwGetXrefs",
                  "/sap/bw/modeling/repo/is/xref",
                  "ok"});
+            if (xref_result.Value().feed_incomplete) {
+                graph.warnings.push_back("XREF list cut at " + std::to_string(options.max_xref) +
+                                         " entries; there are more downstream references");
+            }
             int xref_idx = 0;
-            for (const auto& item : xref_result.Value()) {
+            for (const auto& item : xref_result.Value().entries) {
                 const auto id = ObjectNodeId(item.type, item.name);
                 AddNode(graph, node_ids, BwLineageNode{
                                          id,

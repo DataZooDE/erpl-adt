@@ -12,6 +12,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <erpl_adt/adt/bw_object_path.hpp>
+#include <erpl_adt/core/url.hpp>
 #include <algorithm>
 #include <cctype>
 #include <ctime>
@@ -114,7 +116,7 @@ void CollectObjectDetail(IAdtSession& session,
         }
         exp.provenance.push_back(
             {"BwReadAdsoDetail",
-             "/sap/bw/modeling/adso/" + name + "/" + opts.version,
+             BwObjectPath("ADSO", name, opts.version),
              "ok"});
 
     } else if (type == "RSDS") {
@@ -141,7 +143,7 @@ void CollectObjectDetail(IAdtSession& session,
         }
         exp.provenance.push_back(
             {"BwReadRsdsDetail",
-             "/sap/bw/modeling/rsds/" + name + "/" + source_sys + "/" + opts.version,
+             BwObjectPath("RSDS", name, opts.version, source_sys),
              "ok"});
 
     } else if (type == "TRFN") {
@@ -159,7 +161,7 @@ void CollectObjectDetail(IAdtSession& session,
         obj.trfn_target_type = d.target_type;
         exp.provenance.push_back(
             {"BwReadTransformation",
-             "/sap/bw/modeling/trfn/" + name + "/" + opts.version,
+             BwObjectPath("TRFN", name, opts.version),
              "ok"});
 
     } else if (type == "DTPA") {
@@ -180,7 +182,7 @@ void CollectObjectDetail(IAdtSession& session,
         obj.dtp_target_type = d.target_type;
         exp.provenance.push_back(
             {"BwReadDtpDetail",
-             "/sap/bw/modeling/dtpa/" + name + "/" + opts.version,
+             BwObjectPath("DTPA", name, opts.version),
              "ok"});
 
         if (opts.include_lineage) {
@@ -247,7 +249,7 @@ void CollectObjectDetail(IAdtSession& session,
         }
         exp.provenance.push_back(
             {"BwAssembleQueryGraph",
-             "/sap/bw/modeling/query/" + name + "/" + opts.version,
+             BwObjectPath("QUERY", name, opts.version),
              opts.include_queries ? "ok" : "skipped"});
 
     } else if (type == "CUBE" || type == "MPRO" || type == "HCPR" ||
@@ -274,7 +276,7 @@ void CollectObjectDetail(IAdtSession& session,
         }
         exp.provenance.push_back(
             {"BwReadInfoProviderDetail",
-             "/sap/bw/modeling/infoprov/" + name + "/" + opts.version,
+             BwObjectPath("INFOPROV", name, opts.version),
              ires.IsOk() ? "ok" : "error"});
 
     } else {
@@ -307,7 +309,7 @@ void CollectObjectDetail(IAdtSession& session,
         obj.status = m.status;
         exp.provenance.push_back(
             {"BwReadObject",
-             "/sap/bw/modeling/" + type + "/" + name + "/" + opts.version,
+             BwObjectPath(type, name, opts.version),
              "ok"});
     }
 }
@@ -372,7 +374,7 @@ void CollectInfoproviderXrefEdges(IAdtSession& session, BwInfoareaExport& exp) {
         xref.object_version = "A";
 
         const std::string prov_ep = "/sap/bw/modeling/repo/is/xref?objectType=" +
-                                    prov.type + "&objectName=" + prov.name;
+                                    UrlEncode(prov.type) + "&objectName=" + UrlEncode(prov.name);
         auto xres = BwGetXrefs(session, xref);
         if (xres.IsErr()) {
             exp.warnings.push_back("xref " + prov.type + " " + prov.name + ": " +
@@ -501,7 +503,7 @@ void CollectOrphanElemEdges(IAdtSession& session,
     }
 
     for (auto& [obj_idx, elem] : elems) {
-        const std::string ep = "/sap/bw/modeling/query/" + elem.name + "/" + version;
+        const std::string ep = BwObjectPath("QUERY", elem.name, version);
 
         // The query route serves every ELEM subtype (key figures, variables, ...).
         auto res = BwReadQueryComponent(session, "QUERY", elem.name, version, "");
@@ -572,7 +574,7 @@ std::optional<Error> ReadProvider(IAdtSession& session, const std::string& name,
                                   const std::string& version, BwExportedObject& obj,
                                   BwInfoareaExport& exp) {
     obj.name = name;
-    const std::string adso_endpoint = "/sap/bw/modeling/adso/" + name + "/" + version;
+    const std::string adso_endpoint = BwObjectPath("ADSO", name, version);
     auto adso = BwReadAdsoDetail(session, name, version);
     if (adso.IsOk()) {
         const auto& d = adso.Value();
@@ -607,7 +609,7 @@ std::optional<Error> ReadProvider(IAdtSession& session, const std::string& name,
     auto provider = BwReadInfoProviderDetail(session, name, version);
     const bool found = provider.IsOk();
     exp.provenance.push_back({"BwReadInfoProviderDetail",
-                              "/sap/bw/modeling/infoprov/" + name + "/" + version,
+                              BwObjectPath("INFOPROV", name, version),
                               found ? "ok" : "error"});
     if (!found) {
         obj.type = "CUBE";
@@ -681,7 +683,7 @@ Result<BwInfoareaExport, Error> BwExportInfoarea(
         }
 
         std::string prov_endpoint = entry.endpoint_override.value_or(
-            "/sap/bw/modeling/repo/infoproviderstructure/AREA/" + area_name);
+            "/sap/bw/modeling/repo/infoproviderstructure/AREA/" + UrlEncode(area_name));
         auto nodes_res = BwGetNodes(session, no);
         if (nodes_res.IsErr()) {
             // Without the root nothing is known: that is no empty infoarea.
@@ -764,7 +766,7 @@ Result<BwInfoareaExport, Error> BwExportQuery(
     const auto& detail = res.Value();
     exp.provenance.push_back(
         {"BwReadQueryComponent",
-         "/sap/bw/modeling/query/" + name + "/" + options.version,
+         BwObjectPath("QUERY", name, options.version),
          "ok"});
 
     // Build the query object.
@@ -772,7 +774,7 @@ Result<BwInfoareaExport, Error> BwExportQuery(
     query_obj.name = name;
     query_obj.type = "ELEM";
     query_obj.subtype = "REP";
-    query_obj.uri = "/sap/bw/modeling/query/" + name + "/" + options.version;
+    query_obj.uri = BwObjectPath("QUERY", name, options.version);
     query_obj.description = detail.description;
     query_obj.query_info_provider = detail.info_provider;
 

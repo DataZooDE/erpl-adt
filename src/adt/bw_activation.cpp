@@ -3,6 +3,7 @@
 #include "adt_utils.hpp"
 #include "atom_parser.hpp"
 #include "xml_utils.hpp"
+#include <erpl_adt/adt/bw_object_path.hpp>
 #include <erpl_adt/adt/bw_hints.hpp>
 #include <erpl_adt/adt/bw_media_types.hpp>
 #include <tinyxml2.h>
@@ -68,8 +69,7 @@ std::string ObjectUri(const BwActivationObject& object) {
     if (!object.uri.empty()) {
         return NormalizeTypeSegment(object.uri);
     }
-    return std::string("/sap/bw/modeling/") + ToLower(object.type) + "/" +
-           ToLower(object.name);
+    return BwObjectPath(object.type, object.name);
 }
 
 // One Atom feed, one entry — the backend rejects anything else with "not
