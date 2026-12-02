@@ -1,0 +1,89 @@
+"""Controlled-peer validation of the real-server session invalidation probe.
+
+This regression is not itself SAP acceptance. The same probe is also run against
+the approved local SAP endpoint, with only its own session cookie in memory.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+from unittest.mock import patch
+
+from negotiate_realm import KerberosRealm
+from test_negotiate_http import https_peer, SOURCE_URI, SOURCE, client_settings
+
+PEER = None
+
+
+class SessionInvalidation(unittest.TestCase):
+    def run_peer(self, fail_logoff=False, marker=SOURCE, ignore_logoff=False, tls=False):
+        with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
+            with https_peer(realm, control={'fail_logoff': fail_logoff,
+                                           'ignore_logoff': ignore_logoff,
+                                           'omit_final_proof': tls}) as (port, certificate, evidence):
+                _, environment = client_settings(realm, port, certificate)
+                profile = realm.directory / 'invalidation.yaml'
+                # JSON is a YAML subset. No client password/keytab in the profile.
+                profile.write_text(json.dumps({'connection': {
+                    'host': '127.0.0.1', 'port': port, 'https': True,
+                    'auth': 'negotiate', 'client': '001', 'user': 'DEVELOPER',
+                    'negotiate_server_auth': 'tls' if tls else 'kerberos-mutual',
+                    'kerberos_principal': realm.service_principal,
+                    'ca_certificate': str(certificate)}}))
+                result = subprocess.run([str(PEER), str(profile), SOURCE_URI, marker],
+                    env=environment, capture_output=True, text=True, timeout=40)
+                report = json.loads(result.stdout)
+                self.assertNotIn('SAP_SESSIONID_', result.stdout)
+                for secret in evidence['issued'] + evidence['tokens']:
+                    self.assertNotIn(secret, result.stdout + result.stderr)
+                self.assertFalse(evidence['basic'])
+                if not fail_logoff and not ignore_logoff:
+                    self.assertCountEqual(evidence['issued'], evidence['logged_off'])
+                return result.returncode, report
+
+    def test_same_mcp_recovers_after_real_peer_invalidates_its_session(self):
+        code, report = self.run_peer()
+        self.assertEqual(code, 0, report)
+        self.assertTrue(report['verified'], report)
+        self.assertTrue(report['checks']['no_automatic_replay'])
+        self.assertTrue(report['checks']['same_mcp_source_after_reauthentication'])
+        self.assertTrue(report['checks']['final_session_logged_off'])
+        self.assertTrue(report['checks']['other_session_unchanged'])
+        self.assertTrue(report['checks']['healthy_reused_session_before_logoff'])
+
+    def test_explicit_tls_policy_matches_live_sap_configuration(self):
+        code, report = self.run_peer(tls=True)
+        self.assertEqual(code, 0, report)
+        self.assertTrue(report['verified'])
+
+    def test_failed_logoff_does_not_count_as_invalidation(self):
+        code, report = self.run_peer(fail_logoff=True)
+        self.assertEqual(code, 1)
+        self.assertFalse(report['verified'])
+        self.assertFalse(report['checks']['server_logoff'])
+        self.assertTrue(report['checks']['initial_discovery'])
+
+    def test_wrong_source_does_not_count_as_recovered(self):
+        code, report = self.run_peer(marker='NOT_THE_EXPECTED_SOURCE')
+        self.assertEqual(code, 1)
+        self.assertFalse(report['verified'])
+        self.assertEqual([key for key, value in report['checks'].items() if not value],
+                         ['same_mcp_source_after_reauthentication'])
+
+    def test_successful_logoff_response_without_invalidation_is_rejected(self):
+        code, report = self.run_peer(ignore_logoff=True)
+        self.assertEqual(code, 1, report)
+        self.assertTrue(report['checks']['server_logoff'])
+        self.assertFalse(report['checks']['stale_session_rejected'])
+        self.assertFalse(report['verified'])
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--peer', required=True, type=Path)
+    args, rest = parser.parse_known_args()
+    PEER = args.peer.resolve()
+    unittest.main(argv=[sys.argv[0], *rest])

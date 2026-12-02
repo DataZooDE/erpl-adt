@@ -57,6 +57,8 @@ if(MSVC)
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    add_executable(erpl_adt_negotiate_sap_session_peer helpers/negotiate_sap_session_peer.cpp)
+    target_link_libraries(erpl_adt_negotiate_sap_session_peer PRIVATE erpl_adt_lib)
     add_executable(erpl_adt_negotiate_peer helpers/negotiate_provider_peer.cpp)
     target_link_libraries(erpl_adt_negotiate_peer PRIVATE erpl_adt_lib)
 endif()

@@ -168,6 +168,9 @@ def https_peer(realm, wrong_binding=False, control=None):
                 if control.get('fail_logoff'):
                     self.reply(503)
                     return
+                if control.get('ignore_logoff'):
+                    self.reply(200)
+                    return
                 with session_lock:
                     sessions.pop(session_id)
                     evidence['logged_off'].append(session_id)

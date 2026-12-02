@@ -1,0 +1,200 @@
+// Test-only live probe. Cookies remain in memory and never enter its report.
+#include "../../src/adt/http_transport.hpp"
+#include <erpl_adt/config/session_factory.hpp>
+#include <erpl_adt/mcp/mcp_server.hpp>
+#include <erpl_adt/mcp/mcp_tool_handlers.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <iostream>
+#include <memory>
+#include <string>
+
+namespace {
+using namespace erpl_adt;
+using namespace erpl_adt::detail;
+
+struct Evidence {
+    std::string cookie;
+    unsigned int requests = 0;
+    unsigned int authorizations = 0;
+    unsigned int unauthorized = 0;
+    unsigned int logoffs = 0;
+    unsigned int successful_logoffs = 0;
+};
+
+bool HeaderIs(std::string name, const std::string& expected) {
+    std::transform(name.begin(), name.end(), name.begin(),
+        [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    return name == expected;
+}
+
+class ObservedTransport final : public IHttpTransport {
+public:
+    ObservedTransport(std::unique_ptr<IHttpTransport> inner, std::shared_ptr<Evidence> evidence)
+        : inner_(std::move(inner)), evidence_(std::move(evidence)) {}
+    Result<TransportResponse, Error> Send(const TransportRequest& request) override {
+        ++evidence_->requests;
+        const bool logoff = request.path == "/sap/public/bc/icf/logoff";
+        if (logoff) ++evidence_->logoffs;
+        for (const auto& header : request.headers) {
+            if (HeaderIs(header.first, "authorization")) ++evidence_->authorizations;
+        }
+        auto response = inner_->Send(request);
+        if (response.IsOk()) {
+            if (logoff && response.Value().status >= 200 && response.Value().status < 300)
+                ++evidence_->successful_logoffs;
+            if (response.Value().status == 401) ++evidence_->unauthorized;
+            for (const auto& header : response.Value().headers) {
+                if (!HeaderIs(header.first, "set-cookie")) continue;
+                const auto pair = header.second.substr(0, header.second.find(';'));
+                const auto equals = pair.find('=');
+                if (pair.rfind("SAP_SESSIONID_", 0) == 0 && equals != std::string::npos &&
+                    equals + 1 < pair.size()) evidence_->cookie = pair;
+            }
+        }
+        return response;
+    }
+    std::string CertificateIdentity() const override { return inner_->CertificateIdentity(); }
+private:
+    std::unique_ptr<IHttpTransport> inner_;
+    std::shared_ptr<Evidence> evidence_;
+};
+
+class ObservedFactory final : public IHttpTransportFactory {
+public:
+    explicit ObservedFactory(std::shared_ptr<Evidence> evidence) : evidence_(std::move(evidence)) {}
+    Result<std::unique_ptr<IHttpTransport>, Error> Create(const std::string& host,
+        uint16_t port, bool https, const std::string& user, const std::string& password,
+        const AdtSessionOptions& options) const override {
+        auto inner = CreateHttpTransport(host, port, https, user, password, options);
+        if (inner.IsErr()) return Result<std::unique_ptr<IHttpTransport>, Error>::Err(inner.Error());
+        std::unique_ptr<IHttpTransport> transport =
+            std::make_unique<ObservedTransport>(std::move(inner).Value(), evidence_);
+        return Result<std::unique_ptr<IHttpTransport>, Error>::Ok(std::move(transport));
+    }
+private:
+    std::shared_ptr<Evidence> evidence_;
+};
+
+bool Succeeded(const std::optional<nlohmann::json>& reply) {
+    return reply && reply->contains("result") &&
+        !reply->at("result").value("isError", false);
+}
+
+nlohmann::json Run(const SessionConfiguration& configuration,
+                   const std::string& uri, const std::string& marker) {
+    nlohmann::json checks = nlohmann::json::object();
+    const auto& connection = configuration.connection;
+    auto options = configuration.options;
+    options.connect_timeout = std::chrono::seconds(5);
+    options.read_timeout = std::chrono::seconds(10);
+    options.proxy = connection.proxy.value_or(HttpProxyOptions{});
+    options.language = connection.language;
+    options.ca_certificate_path = connection.ca_certificate;
+    options.kerberos_principal = connection.kerberos_principal;
+    options.negotiate_server_auth = connection.negotiate_server_auth.value_or(NegotiateServerAuth::KerberosMutual);
+    options.negotiate_expected_user = connection.user;
+    const auto evidence = std::make_shared<Evidence>();
+    const auto other_evidence = std::make_shared<Evidence>();
+    {
+        AdtSession other_session(connection.host, connection.port, true, "", "", *connection.client,
+            options, std::make_shared<ObservedFactory>(other_evidence));
+        const auto other_initial = other_session.Get("/sap/bc/adt/discovery");
+        checks["other_session_established"] = other_initial.IsOk() && other_initial.Value().status_code == 200;
+        AdtSession session(connection.host, connection.port, true, "", "", *connection.client,
+            options, std::make_shared<ObservedFactory>(evidence));
+        ToolRegistry registry([&session] { (void)session.RecoverForNextOperation(); });
+        RegisterAdtTools(registry, session);
+        McpServer server(std::move(registry));
+        checks["initialize"] = Succeeded(server.HandleMessage({{"jsonrpc", "2.0"}, {"id", 1},
+            {"method", "initialize"}, {"params", {{"protocolVersion", "2025-06-18"}}}}));
+        auto call = [&server](int id, const std::string& name, const nlohmann::json& arguments) {
+            return server.HandleMessage({{"jsonrpc", "2.0"}, {"id", id}, {"method", "tools/call"},
+                {"params", {{"name", name}, {"arguments", arguments}}}});
+        };
+        checks["initial_discovery"] = Succeeded(call(2, "adt_discover", nlohmann::json::object()));
+        checks["server_issued_cookie"] = !evidence->cookie.empty();
+        const auto initial_requests = evidence->requests;
+        const auto initial_auth = evidence->authorizations;
+        const auto initial_unauthorized = evidence->unauthorized;
+        checks["healthy_reused_session_before_logoff"] =
+            Succeeded(call(20, "adt_discover", nlohmann::json::object())) &&
+            evidence->requests == initial_requests + 1 &&
+            evidence->authorizations == initial_auth && evidence->unauthorized == initial_unauthorized;
+        const std::string original_cookie = evidence->cookie;
+        bool logged_off = false;
+        if (checks["initial_discovery"].get<bool>() && !evidence->cookie.empty()) {
+            // Separate real TLS connection. No authorization header, fresh login or
+            // client-side reset: only the already-issued cookie of this probe.
+            auto transport = CreateHttpTransport(connection.host, connection.port, true,
+                "", "", options);
+            if (transport.IsOk()) {
+                TransportRequest request;
+                request.method = "GET";
+                request.path = "/sap/public/bc/icf/logoff";
+                request.headers.emplace_back("Cookie", evidence->cookie);
+                request.headers.emplace_back("sap-client", connection.client->Value());
+                const auto response = transport.Value()->Send(request);
+                logged_off = response.IsOk() && response.Value().status >= 200 && response.Value().status < 300;
+            }
+        }
+        checks["server_logoff"] = logged_off;
+        if (logged_off) {
+            const auto other_requests = other_evidence->requests;
+            const auto other_auth = other_evidence->authorizations;
+            const auto other_unauthorized = other_evidence->unauthorized;
+            const auto other_reused = other_session.Get("/sap/bc/adt/discovery");
+            checks["other_session_unchanged"] = other_reused.IsOk() && other_reused.Value().status_code == 200 &&
+                other_evidence->requests == other_requests + 1 && other_evidence->authorizations == other_auth &&
+                other_evidence->unauthorized == other_unauthorized;
+            const auto requests_before = evidence->requests;
+            const auto auth_before = evidence->authorizations;
+            const auto unauthorized_before = evidence->unauthorized;
+            const auto rejected = call(3, "adt_discover", nlohmann::json::object());
+            checks["stale_session_rejected"] = rejected && rejected->contains("result") &&
+                rejected->at("result").value("isError", false) &&
+                rejected->dump().find("no application request was replayed") != std::string::npos &&
+                evidence->unauthorized == unauthorized_before + 1;
+            checks["no_automatic_replay"] = evidence->requests == requests_before + 1 &&
+                evidence->authorizations == auth_before;
+            checks["same_mcp_discovery_after_reauthentication"] =
+                Succeeded(call(4, "adt_discover", nlohmann::json::object()));
+            checks["new_authentication_exchange"] = evidence->authorizations > auth_before;
+            checks["new_server_session_cookie"] = !evidence->cookie.empty() && evidence->cookie != original_cookie;
+            const auto source = call(5, "adt_read_source", {{"uri", uri}});
+            checks["same_mcp_source_after_reauthentication"] = Succeeded(source) &&
+                source->at("result").value("structuredContent", nlohmann::json::object())
+                    .value("source", "").find(marker) != std::string::npos;
+        }
+    }
+    checks["final_session_logged_off"] = evidence->logoffs == 1 && evidence->successful_logoffs == 1;
+    checks["other_session_logged_off"] = other_evidence->logoffs == 1 && other_evidence->successful_logoffs == 1;
+    const bool verified = checks.size() == 15 && std::all_of(checks.begin(), checks.end(),
+        [](const nlohmann::json& value) { return value.is_boolean() && value.get<bool>(); });
+    return {{"verified", verified}, {"checks", checks},
+        {"scope", "production McpServer and AdtSession; not the CLI IdentifiedSession wrapper"},
+        {"invalidation", "own-session server logoff; not natural idle expiry"}};
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    if (argc != 4 || std::string(argv[3]).empty()) return 2;
+    try {
+        const auto configuration = erpl_adt::ResolveSessionConfiguration({{"config", argv[1]}});
+        if (configuration.IsErr() || !configuration.Value().connection.use_https ||
+            !configuration.Value().connection.client ||
+            configuration.Value().connection.auth != erpl_adt::AuthenticationMode::Negotiate ||
+            !configuration.Value().connection.kerberos_principal ||
+            configuration.Value().options.disable_tls_verify) {
+            std::cout << "{\"verified\":false,\"stage\":\"configuration\"}\n";
+            return 2;
+        }
+        const auto report = Run(configuration.Value(), argv[2], argv[3]);
+        std::cout << report.dump() << '\n';
+        return report.at("verified").get<bool>() ? 0 : 1;
+    } catch (const std::exception&) {
+        std::cout << "{\"verified\":false,\"stage\":\"probe\"}\n";
+        return 2;
+    }
+}

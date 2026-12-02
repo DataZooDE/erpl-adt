@@ -205,6 +205,8 @@ jobs:
             python scripts/ci/test_negotiate_provider.py --peer build/test/erpl_adt_negotiate_peer
           uv run --no-project --no-binary-package gssapi --with gssapi==1.12.0 --with cryptography==50.0.2 \
             python scripts/ci/test_negotiate_http.py --binary build/erpl-adt
+          uv run --no-project --no-binary-package gssapi --with gssapi==1.12.0 --with cryptography==50.0.2 \
+            python scripts/ci/test_negotiate_sap_session.py --peer build/test/erpl_adt_negotiate_sap_session_peer
 
       - name: Real isolated Kerberos provider acceptance
         if: runner.os == 'Linux'
@@ -216,7 +218,9 @@ jobs:
 
       - name: Test real Kerberos CLI and MCP over HTTPS
         if: runner.os == 'Linux'
-        run: uv run --no-project --with gssapi==1.12.0 --with cryptography==50.0.2 python scripts/ci/test_negotiate_http.py --binary build/erpl-adt
+        run: |
+          uv run --no-project --with gssapi==1.12.0 --with cryptography==50.0.2 python scripts/ci/test_negotiate_http.py --binary build/erpl-adt
+          uv run --no-project --with gssapi==1.12.0 --with cryptography==50.0.2 python scripts/ci/test_negotiate_sap_session.py --peer build/test/erpl_adt_negotiate_sap_session_peer
 
       - name: MCP setup process acceptance
         shell: bash
