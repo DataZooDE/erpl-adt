@@ -135,6 +135,9 @@ struct TableInfo {
 // The JSON both `ddic table --json` and the adt_read_table tool return.
 [[nodiscard]] nlohmann::json TableInfoToJson(const TableInfo& table);
 
+// [{"low":..., "high":..., "text":...}]; high (of a range) and text are optional.
+[[nodiscard]] nlohmann::json FixedValuesToJson(const std::vector<DomainFixValue>& values);
+
 // One sentence per kind of missing information, empty when nothing is missing.
 [[nodiscard]] std::vector<std::string> DescribeTableGaps(const TableInfo& table);
 

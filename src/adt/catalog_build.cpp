@@ -305,15 +305,7 @@ Result<CatalogScopeRead, Error> BuildAbapDdicCdsScope(IAdtSession& session,
                     field.decimals = tf.decimals;
                     field.is_key = tf.key_field;
                     if (!tf.fixed_values.empty()) {
-                        nlohmann::json arr = nlohmann::json::array();
-                        for (const auto& fv : tf.fixed_values) {
-                            nlohmann::json fixed_value;
-                            fixed_value["low"] = fv.low;
-                            if (!fv.high.empty()) fixed_value["high"] = fv.high;
-                            if (!fv.text.empty()) fixed_value["text"] = fv.text;
-                            arr.push_back(std::move(fixed_value));
-                        }
-                        field.fixed_values_json = arr.dump();
+                        field.fixed_values_json = FixedValuesToJson(tf.fixed_values).dump();
                     }
                     if (!tf.check_table.empty()) {
                         field.check_table = tf.check_table;

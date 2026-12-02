@@ -1078,3 +1078,23 @@ TEST_CASE("ListPackageContents: drops nodes SAP could not render",
         CHECK(!entry.object_type.empty());
     }
 }
+
+TEST_CASE("TableInfoToJson: a field carries the fixed values of its domain", "[adt][ddic]") {
+    TableInfo table;
+    TableField field;
+    field.name = "STATUS";
+    DomainFixValue open;
+    open.low = "O";
+    open.text = "Open";
+    DomainFixValue range;
+    range.low = "1";
+    range.high = "5";
+    field.fixed_values = {open, range};
+    table.fields.push_back(field);
+    table.fields.push_back(TableField{});
+
+    const auto json = TableInfoToJson(table);
+    CHECK(json["fields"][0]["fixed_values"] ==
+          nlohmann::json::parse(R"([{"low":"O","text":"Open"},{"low":"1","high":"5"}])"));
+    CHECK_FALSE(json["fields"][1].contains("fixed_values"));
+}

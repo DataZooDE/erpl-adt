@@ -140,6 +140,10 @@ json ServicePublishSchema() {
 
 // -- adt_read_table ---------------------------------------------------------
 json ReadTableSchema() {
+    const json fixed_value = Obj({{"low", Str("Value, or the start of a range")},
+                                  {"high", Str("End of the range, only for a range")},
+                                  {"text", Str("Meaning of the value")}},
+                                 {"low"});
     const json field =
         Obj({{"name", Str("Field name")},
              {"type", Str("Data element or built-in type")},
@@ -148,7 +152,8 @@ json ReadTableSchema() {
              {"length", Int("Field length, when the type has one")},
              {"decimals", Int("Decimal places, for numeric types")},
              {"abap_type", Str("ABAP type category")},
-             {"check_table", Str("Foreign-key check table, when one exists")}},
+             {"check_table", Str("Foreign-key check table, when one exists")},
+             {"fixed_values", ArrayOf(fixed_value, "Values the domain allows, when it lists them")}},
             {"name", "type", "key_field"});
     return Obj({{"name", Str("Table or structure name")},
                 {"description", Str("Table description")},

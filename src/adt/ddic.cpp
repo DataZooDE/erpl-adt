@@ -734,6 +734,18 @@ Result<TableInfo, Error> GetTableDefinition(
 // ---------------------------------------------------------------------------
 // TableInfoToJson / DescribeTableGaps
 // ---------------------------------------------------------------------------
+nlohmann::json FixedValuesToJson(const std::vector<DomainFixValue>& values) {
+    auto array = nlohmann::json::array();
+    for (const auto& value : values) {
+        nlohmann::json item;
+        item["low"] = value.low;
+        if (!value.high.empty()) item["high"] = value.high;
+        if (!value.text.empty()) item["text"] = value.text;
+        array.push_back(std::move(item));
+    }
+    return array;
+}
+
 nlohmann::json TableInfoToJson(const TableInfo& table) {
     nlohmann::json j;
     j["name"] = table.name;
@@ -750,6 +762,7 @@ nlohmann::json TableInfoToJson(const TableInfo& table) {
         if (f.decimals.has_value()) fj["decimals"]    = *f.decimals;
         if (!f.abap_type.empty())   fj["abap_type"]   = f.abap_type;
         if (!f.check_table.empty()) fj["check_table"] = f.check_table;
+        if (!f.fixed_values.empty()) fj["fixed_values"] = FixedValuesToJson(f.fixed_values);
         fields.push_back(std::move(fj));
     }
     j["fields"] = std::move(fields);
