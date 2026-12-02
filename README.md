@@ -240,8 +240,8 @@ TRANSPORT — List, show, create, and release transports
   transport release <number>
 
 DATA DICTIONARY — Tables and CDS views
-  ddic table <name>                       Get table definition (fetches lengths + descriptions by default)
-      --no-resolve-types                  Skip data-element lookup; show field names and types only
+  ddic table <name>                       Every column of a table or structure, includes and appends expanded
+      --no-resolve-types                  Read the table only; includes are named, no lengths (fast)
       --raw                               Print raw SAP XML response
   ddic cds <name>                         Get CDS view source
 

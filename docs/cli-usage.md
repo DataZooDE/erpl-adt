@@ -301,11 +301,13 @@ separate existence check before reporting a package as missing.
 ### ddic -- Data Dictionary operations
 
 ```bash
-# Get table definition with field lengths and descriptions (default)
+# Every column of a table or structure, with lengths and descriptions (default)
 erpl-adt ddic table SFLIGHT
 erpl-adt --json ddic table MARA
+erpl-adt --json ddic table /BI0/ATCT_O4100
+erpl-adt --json ddic table BAPIRET2
 
-# Skip data-element lookup (fast, offline — field names and types only)
+# Read the table only: no lengths, includes are named instead of expanded (fast)
 erpl-adt ddic table SFLIGHT --no-resolve-types
 
 # Print raw SAP XML response
@@ -315,13 +317,28 @@ erpl-adt ddic table SFLIGHT --raw
 erpl-adt ddic cds I_BUSINESSPARTNER
 ```
 
-By default, `ddic table` resolves field lengths and descriptions by fetching each referenced
-data element from `/sap/bc/adt/ddic/dataelements/{name}`. Built-in `abap.*` types (e.g.
-`abap.curr(15,2)`) have their length/decimals parsed from the type string without an extra
-request. Use `--no-resolve-types` to skip this enrichment.
+By default, `ddic table` lists every column the database table has: the fields of includes appear in
+place and those of append structures behind them. Both are objects of their own, so the read costs one
+request per structure, plus one per extensible object to ask for its appends. Lengths and descriptions
+come from `/sap/bc/adt/ddic/dataelements/{name}`, one request per data element; built-in `abap.*` types
+(e.g. `abap.curr(15,2)`) need none. `--no-resolve-types` skips all of this.
+
+A column list that may be incomplete says so, as a warning on stderr and in the JSON. Each key is
+present only when there is something to report:
+
+| Key | Meaning |
+|---|---|
+| `unresolved_includes` | Includes that could not be read (or were not, with `--no-resolve-types`). Their fields are missing. |
+| `unchecked_appends` | Objects whose append structures could not be looked up. Their fields would be missing. |
+| `unparsed_statements` | DDL this version does not understand. |
+| `unresolved_types` | Types without length and description. The column itself is listed. |
+
+Old releases have no `/sap/bc/adt/ddic/tables`. The read then uses `/sap/bc/adt/ddic/structures`, which
+serves tables there as well; `resolved_via` says which one answered (`table_resource` or
+`structure_resource`). Such a system has no delivery class in the source, so `delivery_class` is empty.
 
 **API:**
-- `GetTableDefinition(session, name, resolve_types)` -- `GET /sap/bc/adt/ddic/tables/{name}`, then `GET /sap/bc/adt/ddic/dataelements/{type}` per unique field type
+- `GetTableDefinition(session, name, resolve_types)` -- `GET /sap/bc/adt/ddic/tables/{name}`, on 404 `GET /sap/bc/adt/ddic/structures/{name}/source/main`; then, per include, `.../structures/{include}/source/main` and `.../structures/{name}/enhancement/elements`, and per unique field type `GET /sap/bc/adt/ddic/dataelements/{type}`
 - `GetCdsSource(session, name)` -- `GET /sap/bc/adt/ddic/ddl/sources/{name}/source/main`
 
 ### discover -- Service discovery

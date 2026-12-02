@@ -161,6 +161,28 @@ not exist". Related: `nodestructure` answers HTTP 200 with an *empty body* for b
 "package is empty" and "package does not exist", so it cannot serve as the oracle either
 — those two states must be distinguished separately.
 
+"Could not tell" is not "absent" (GitHub #35, #133). A 404 has two meanings, because releases
+differ in the routes they serve. Measured on S/4 2025: an unknown route answers T100
+`SADT_RESOURCE/002` with the *path* in `T100KEY-V2`; a missing class answers the same key with a
+name there, so ID and number alone prove nothing; other missing objects answer `SWB_TOOL/025`,
+`SEDI_ADT/005`, `DDIC_ADT_DDLS/002` and more. Old releases can send anything. Rules:
+- Build a 404 error with `Error::NotFound(...)` or `Error::FromHttpStatus(...)`, never by hand: only they
+  read the body. `Error::not_found` says what is proven (`ObjectMissing`, `RouteMissing`, `Unknown`).
+- Create, delete or overwrite because something is absent only on `ObjectMissing`.
+- If another route serves the same data, try it on *any* 404.
+- A parser must hand back what it did not understand, and the caller must show it. A list that
+  may be incomplete must not look complete, in any output mode.
+- Names can be in a namespace: `ERPL_ABAP_NAME` in a regex, `UrlEncode` in a path.
+`scripts/check_adt_patterns.py` (run by the `test/ci` suite) enforces the mechanical part;
+`test_74_route_sweep.py` hides one route at a time and `test_68` compares columns with DD03L.
+
+DDIC tables: old ECC has no `/ddic/tables`; `/ddic/structures/{name}/source/main` serves tables and
+structures on every release seen. The DDL names includes (`[key] [group :] include x [with suffix s]
+[extend f : remove foreign key]`, annotations even in the middle of it) but *not* append structures:
+those come from `/ddic/structures/{name}/enhancement/elements`, and their source reads
+`extend type t with a { }`. An include `CI_*` that does not exist is normal and has no fields.
+`#NOT_EXTENSIBLE` objects have no appends with fields, so they are not asked.
+
 BW content negotiation (every `/sap/bw/modeling/` route): a request that does not name
 the object type's media type in `Accept` is answered with HTTP 415 ("Requested content
 type */* does not match back-end content type ..."). cpp-httplib sends no `Accept` of its
@@ -250,7 +272,8 @@ Key endpoints:
 - `/sap/bc/adt/atc/worklists` — ATC quality checks
 - `/sap/bc/adt/cts/transportrequests` — transport management
 - `/sap/bc/adt/repository/nodestructure` — package contents
-- `/sap/bc/adt/ddic/tables/{name}` — table definitions
+- `/sap/bc/adt/ddic/tables/{name}` — table definitions (not on old ECC)
+- `/sap/bc/adt/ddic/structures/{name}` — structures, and tables on every release
 - `/sap/bc/adt/abapgit/repos` — abapGit operations
 
 Protocol is undocumented. Ground truth comes from captured Eclipse ADT traffic in `test/testdata/`. Reference implementations: `abapGit/ADT_Backend` and `marcellourbani/abap-adt-api` on GitHub.
