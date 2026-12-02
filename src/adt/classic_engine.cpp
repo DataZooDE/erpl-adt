@@ -150,8 +150,12 @@ EngineOp ActivateObjectsOp(const std::vector<WorkingObject>& objects) {
     return {"activate_objects( ).", lines};
 }
 
-std::string BuildEngineSource(const std::string& class_name, const std::vector<EngineOp>& ops) {
+std::string BuildEngineSource(const std::string& class_name, const std::vector<EngineOp>& ops,
+                              const std::string& batch_id) {
     std::ostringstream body;
+    if (!batch_id.empty()) {
+        body << "out->write( '@BATCH " << batch_id << "' ).\n    ";
+    }
     for (size_t i = 0; i < ops.size(); ++i) {
         body << "op = '" << (i + 1) << "'.\n";
         if (!ops[i].payload.empty()) {
@@ -178,9 +182,11 @@ std::string BuildEngineSource(const std::string& class_name, const std::vector<E
 }
 
 Result<std::vector<EngineOpResult>, Error> ParseEngineOutput(const std::string& output,
-                                                             size_t op_count) {
+                                                             size_t op_count,
+                                                             const std::string& batch_id) {
     std::vector<EngineOpResult> results(op_count);
     bool finished = false;
+    bool this_batch = batch_id.empty();
 
     std::istringstream stream(output);
     std::string line;
@@ -190,6 +196,10 @@ Result<std::vector<EngineOpResult>, Error> ParseEngineOutput(const std::string& 
         }
         if (line == "@END") {
             finished = true;
+            continue;
+        }
+        if (line.rfind("@BATCH ", 0) == 0) {
+            this_batch = line.substr(7) == batch_id;
             continue;
         }
         if (line.size() < 2 || line[0] != '@') {
@@ -246,6 +256,12 @@ Result<std::vector<EngineOpResult>, Error> ParseEngineOutput(const std::string& 
         }
     }
 
+    if (finished && !this_batch) {
+        return Result<std::vector<EngineOpResult>, Error>::Err(EngineError(
+            "SAP ran an earlier version of the helper class, not the one just activated. Its "
+            "output is not a result of this run; what that version did may have been done again.",
+            output));
+    }
     if (!finished) {
         return Result<std::vector<EngineOpResult>, Error>::Err(EngineError(
             "The SAP helper class did not finish (no @END marker) — it was probably "

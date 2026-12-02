@@ -317,9 +317,10 @@ Result<std::vector<EngineOpResult>, Error> ClassrunEngineRunner::Run(
         }
         created_ = true;
     }
+    const auto batch_id = options_.helper_class + "-" + std::to_string(++batch_);
     auto written =
         WriteAndActivate(session_, options_.helper_class,
-                         BuildEngineSource(options_.helper_class, ops));
+                         BuildEngineSource(options_.helper_class, ops, batch_id));
     if (written.IsErr()) {
         if (written.Error().IsSessionFailure()) terminal_error_ = written.Error();
         return R::Err(std::move(written).Error());
@@ -329,7 +330,7 @@ Result<std::vector<EngineOpResult>, Error> ClassrunEngineRunner::Run(
         if (output.Error().IsSessionFailure()) terminal_error_ = output.Error();
         return R::Err(std::move(output).Error());
     }
-    return ParseEngineOutput(output.Value(), ops.size());
+    return ParseEngineOutput(output.Value(), ops.size(), batch_id);
 }
 
 }  // namespace erpl_adt

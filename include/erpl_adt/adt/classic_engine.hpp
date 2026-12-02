@@ -70,7 +70,10 @@ std::string AbapQuote(const std::string& value);
 
 // Full class source for one run: the embedded engine with `class_name`
 // substituted and `ops` inserted into RUN_OPS, numbered 1..n.
-std::string BuildEngineSource(const std::string& class_name, const std::vector<EngineOp>& ops);
+// The source writes "@BATCH <batch_id>" first, so that its output can be told
+// from that of an earlier version of the class (#133).
+std::string BuildEngineSource(const std::string& class_name, const std::vector<EngineOp>& ops,
+                              const std::string& batch_id = "");
 
 struct EngineMessage {
     std::string type;    // E, W, I, S, A
@@ -93,9 +96,10 @@ struct EngineOpResult {
 
 // Parses the engine's line protocol (see the ABAP file's header). Fails if
 // the run did not reach @END, raised an exception, or an operation reported
-// no return code — an incomplete run is never read as success.
+// no return code — an incomplete run is never read as success. With a
+// batch_id, output without that id is an error too.
 [[nodiscard]] Result<std::vector<EngineOpResult>, Error> ParseEngineOutput(
-    const std::string& output, size_t op_count);
+    const std::string& output, size_t op_count, const std::string& batch_id = "");
 
 // Human-readable reason for a failed operation: SAP messages and log lines
 // first, the bare return code only as a last resort.

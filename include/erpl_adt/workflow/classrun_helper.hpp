@@ -101,6 +101,7 @@ private:
     IAdtSession& classrun_session_;
     ClassrunHelperOptions options_;
     bool created_ = false;
+    int batch_ = 0;  // runs so far; with the class name the id of a batch
     std::optional<Error> terminal_error_;
 };
 

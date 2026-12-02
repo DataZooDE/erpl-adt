@@ -23,6 +23,7 @@
 *   @<op> SKIP <owner>                   (not run: an op of <owner> failed)
 *   @<op> INACTIVE <owner><TAB><object> <obj_name> (left inactive by activation)
 *   @<op> EXC <text>                     (unexpected exception)
+*   @BATCH <id>                          (first line: which run this is)
 *   @END
 * 
 * Batched runs: every operation runs in its own TRY block (an exception fails
