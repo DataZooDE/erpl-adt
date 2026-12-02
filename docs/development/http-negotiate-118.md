@@ -4,7 +4,7 @@ Status: implementation in progress. Linux CLI/MCP discovery and source reads,
 doctor reporting, missing-ticket rejection and wrong-user rejection have passed
 against real local A4H using explicit TLS-authenticated Negotiate. Default mutual
 Kerberos rejects this SAP stack's missing final token. Native macOS/Windows
-providers, real SAP credential lifecycle checks and final release gates remain
+SAP acceptance, real SAP credential lifecycle checks and final merge gates remain
 outstanding; controlled-peer tests are not a substitute.
 The baseline CLI rejects a password-free Negotiate profile. This is the first
 product RED; passing the realm tests below is not product or SAP acceptance.
@@ -1133,3 +1133,54 @@ no silent assumption of port syntax or reboot-free activation is acceptable.
 No guest realm/registry changes, reboot or new SAP SPNEGO setup have been performed
 for this Windows run. The old Linux-only setup helper cannot yet be treated as a
 Windows acceptance orchestrator.
+
+### Native Mac staging on the development machine (2026-12-02)
+
+The reviewed `c281e232f7fee2eabcef424de6d459b61f9c493e` Apple Silicon CI artifact
+was exercised on a real macOS development machine. Apple's `kinit` created a
+native `API:` cache in an isolated test realm, and `kgetcred` acquired the HTTP
+service ticket. The actual CLI and MCP then passed all eight paired acceptance
+checks against the controlled HTTPS/Kerberos peer. The peer confirmed session
+cleanup; the bounded CONNECT route carried no origin/proxy Authorization header.
+The artifact SHA-256 was
+`a00b8176fba72d583f4bdb2279f029e2b3d1d95542469caba9465bff87c25c62`.
+This remains controlled-peer evidence, not native macOS-to-SAP acceptance.
+
+The coordinator uses Tailscale SSH with loopback-only reverse forwards, private
+per-run configuration and a disposable client keytab. It does not change machine
+Kerberos configuration, DNS or trust stores, and refuses preexisting native
+caches. Apple Kerberos uses an explicit TCP KDC route; the product's MIT provider
+uses its separately staged MIT configuration. Cleanup targets only the temporary
+principal and removes the private staging directory after cleanup is confirmed.
+
+The interruption tests found that disconnecting this machine's SSH client does
+not terminate the remote process. The remote bounded watchdog still completed
+cleanup. Review then found that Python can swallow `InterruptedError` from a
+signal while capturing subprocess output. The real-Mac regression failed first;
+a dedicated interruption exception made the one-second alarm interrupt the
+captured child and confirmed cache cleanup. Reports bind run ID, platform and
+binary hash; a zero SSH exit status alone is not a pass.
+
+### Targeted server-session invalidation probe
+
+The test-only `erpl_adt_negotiate_sap_session_peer` uses the production
+`McpServer`, tool registry and `AdtSession`. A transport decorator keeps this
+probe's server-issued security cookie in memory. A separate verified TLS
+connection sends that cookie to SAP's logoff endpoint, leaving the original
+client session untouched. The probe requires the next MCP read to receive HTTP
+401 without replay, then verifies a new Kerberos exchange, a new server cookie
+and discovery/source reads through the same MCP server. An independently opened
+session must remain usable, and both sessions must log off at the end.
+
+Five controlled HTTPS/Kerberos tests passed, including a server that ignores
+logoff, incorrect source content and the explicit TLS policy without a final
+mutual-proof token. The existing 26 controlled HTTP tests also passed. External
+Claude review accepted the probe and its private SAP callback after the healthy
+baseline, unrelated-session and final-cleanup assertions were added. There are
+no production implementation changes in this follow-up.
+
+This probe is ready for the approved live A4H window; it has not yet passed that
+window. It measures forced server-side invalidation of the probe's own session,
+not natural idle-timeout expiry, the CLI's `IdentifiedSession` wrapper, or recovery
+of a stateful SAP lock transaction. Those distinctions must remain explicit in
+any reported acceptance result.
