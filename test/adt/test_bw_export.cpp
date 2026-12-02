@@ -42,7 +42,7 @@ TEST_CASE("BwExportInfoarea: ADSO fields collected via nodes + adso_detail",
         {200, {}, LoadFixture("bw/bw_area_nodes.xml")}));
     // ADSO detail
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
-        {200, {}, LoadFixture("bw/bw_object_adso.xml")}));
+        {200, {}, LoadFixture("bw/live_adso_ZT133E1.xml")}));
     // DTP detail
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
         {200, {}, LoadFixture("bw/bw_object_dtp.xml")}));
@@ -86,13 +86,10 @@ TEST_CASE("BwExportInfoarea: types_filter skips detail reads",
     // GetNodes for the BFS pass
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
         {200, {}, LoadFixture("bw/bw_area_nodes.xml")}));
-    // Search supplement pass (search is on by default)
-    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
-        {200, {}, LoadFixture("bw/bw_search.xml")}));
 
     BwExportOptions opts;
     opts.infoarea_name = "0D_NW_DEMO";
-    opts.types_filter = {"QUERY"};  // No QUERY nodes in fixture or search — yields empty objects
+    opts.types_filter = {"QUERY"};  // No QUERY nodes in fixture — yields empty objects
 
     auto result = BwExportInfoarea(mock, opts);
     REQUIRE(result.IsOk());
@@ -101,42 +98,26 @@ TEST_CASE("BwExportInfoarea: types_filter skips detail reads",
     CHECK(exp.objects.empty());
 }
 
-TEST_CASE("BwExportInfoarea: search supplement adds IOBJ not in BFS tree",
+TEST_CASE("BwExportInfoarea: no objects from a search that ignores the infoarea",
           "[adt][bw][export]") {
+    // bwsearch has no infoArea parameter: SAP answers infoArea=<nonsense> with
+    // the first 500 objects of the whole system. They are not exported.
     MockAdtSession mock;
-    // Phase 1: GetNodes for AREA — returns ADSO + DTPA, but only IOBJ passes filter
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
         {200, {}, LoadFixture("bw/bw_area_nodes.xml")}));
-    // Phase 2: Search supplement — returns ADSO (filtered) + IOBJ (added) + ADSO (filtered)
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
         {200, {}, LoadFixture("bw/bw_search.xml")}));
-    // BwReadObject for the IOBJ 0MATERIAL
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
         {200, {}, LoadFixture("bw/bw_object_iobj.xml")}));
 
     BwExportOptions opts;
     opts.infoarea_name = "0D_NW_DEMO";
     opts.types_filter = {"IOBJ"};
-    opts.include_lineage = false;
-    opts.include_queries = false;
 
     auto result = BwExportInfoarea(mock, opts);
     REQUIRE(result.IsOk());
-
-    const auto& exp = result.Value();
-    // IOBJ 0MATERIAL must be present (from search supplement), and now
-    // (IOBJ no longer skipped in CollectObjectDetail — see kNoDetailTypes)
-    // carries the real description BwReadObject fetched for it, not just
-    // whatever the search result already had.
-    bool found_iobj = false;
-    for (const auto& obj : exp.objects) {
-        if (obj.type == "IOBJ" && obj.name == "0MATERIAL") {
-            found_iobj = true;
-            CHECK_FALSE(obj.description.empty());
-        }
-    }
-    CHECK(found_iobj);
-    CHECK(exp.objects.size() == 1);
+    CHECK(result.Value().objects.empty());
+    CHECK(mock.GetCallCount() == 1);
 }
 
 TEST_CASE("BwExportInfoarea: TRFN read 404 yields warning, not error",
@@ -204,7 +185,7 @@ TEST_CASE("BwExportQuery: happy path - provider is ADSO",
         {200, {}, LoadFixture("bw/bw_object_query.xml")}));
     // GET 2: ADSO detail for provider ZCP_SALES
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
-        {200, {}, LoadFixture("bw/bw_object_adso.xml")}));
+        {200, {}, LoadFixture("bw/live_adso_ZT133E1.xml")}));
 
     BwExportOptions opts;
     opts.include_xref_edges = false;
@@ -258,7 +239,7 @@ TEST_CASE("BwExportQuery: iobj_refs harvested from query components",
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
         {200, {}, LoadFixture("bw/bw_object_query.xml")}));
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
-        {200, {}, LoadFixture("bw/bw_object_adso.xml")}));
+        {200, {}, LoadFixture("bw/live_adso_ZT133E1.xml")}));
 
     BwExportOptions opts;
     opts.include_xref_edges = false;
@@ -312,7 +293,7 @@ TEST_CASE("BwExportCube: happy path - provider detail is ADSO",
     MockAdtSession mock;
     // GET 1: ADSO detail
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
-        {200, {}, LoadFixture("bw/bw_object_adso.xml")}));
+        {200, {}, LoadFixture("bw/live_adso_ZT133E1.xml")}));
 
     BwExportOptions opts;
     opts.include_xref_edges = false;
@@ -329,6 +310,68 @@ TEST_CASE("BwExportCube: happy path - provider detail is ADSO",
     CHECK(exp.objects[0].type == "ADSO");
     CHECK(exp.objects[0].name == "ZADSO_SALES");
     CHECK_FALSE(exp.objects[0].fields.empty());
+}
+
+TEST_CASE("BwExportCube: a provider that is no ADSO gets its real type and fields",
+          "[adt][bw][export]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {}, ""}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {},
+        // Trimmed capture of /sap/bw/modeling/infoprov/0tct_mc01/a
+        "<Composite:infoprovider name=\"0TCT_MC01\" "
+        "xmlns:Composite=\"http://www.sap.com/bw/modeling/CompositeModel.ecore\" "
+        "xmlns:adtcore=\"http://www.sap.com/adt/core\">"
+        "<endUserTexts label=\"Front-End and OLAP Statistics (Aggregated)\"/>"
+        "<element name=\"0CALDAY\" infoObjectName=\"0CALDAY\"><inlineType name=\"DATS\" length=\"8\"/></element>"
+        "<tlogoProperties adtcore:name=\"0TCT_MC01\" adtcore:type=\"MPRO\"/>"
+        "</Composite:infoprovider>"}));
+    BwExportOptions opts;
+    opts.include_xref_edges = false;
+    opts.include_elem_provider_edges = false;
+    auto result = BwExportCube(mock, "0TCT_MC01", opts);
+    REQUIRE(result.IsOk());
+    const auto& obj = result.Value().objects.at(0);
+    CHECK(obj.type == "MPRO");
+    CHECK(obj.description == "Front-End and OLAP Statistics (Aggregated)");
+    CHECK(obj.fields.size() == 1);
+    CHECK(result.Value().warnings.empty());
+}
+
+TEST_CASE("BwExportCube: a provider that does not exist is NotFound", "[adt][bw][export]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {}, ""}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, "<Composite:infoprovider name=\"\" xmlns:Composite=\"x\"/>"}));
+    BwExportOptions opts;
+    auto result = BwExportCube(mock, "ZNONSENSE9", opts);
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().category == ErrorCategory::NotFound);
+}
+
+TEST_CASE("BwExportCube and BwExportQuery: an unreadable provider is not called a CUBE",
+          "[adt][bw][export]") {
+    BwExportOptions opts;
+    opts.include_xref_edges = false;
+    opts.include_elem_provider_edges = false;
+    for (const int status : {403, 415, 500}) {
+        MockAdtSession mock;
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok({status, {}, ""}));
+        auto cube = BwExportCube(mock, "ZCP_SALES", opts);
+        REQUIRE(cube.IsOk());
+        CHECK(cube.Value().objects.at(0).type == "unknown");
+        REQUIRE(cube.Value().warnings.size() == 1);
+        CHECK(cube.Value().warnings[0].find("ZCP_SALES") != std::string::npos);
+        CHECK(cube.Value().provenance.at(0).status == "error");
+
+        MockAdtSession query_mock;
+        query_mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+            {200, {}, LoadFixture("bw/bw_object_query.xml")}));
+        query_mock.EnqueueGet(Result<HttpResponse, Error>::Ok({status, {}, ""}));
+        auto query = BwExportQuery(query_mock, "ZQ_SALES", opts);
+        REQUIRE(query.IsOk());
+        CHECK(query.Value().objects.at(1).type == "unknown");
+        CHECK(query.Value().warnings.size() == 1);
+    }
 }
 
 TEST_CASE("BwExportCube: ADSO read fails, type falls back to CUBE stub",
@@ -395,39 +438,51 @@ TEST_CASE("BwRenderExportCatalogJson: contract, objects and dataflow present",
 // Bug regression: BwGetNodes provenance recorded after call (q9n)
 // ---------------------------------------------------------------------------
 
-TEST_CASE("BwExportInfoarea: GetNodes failure records provenance as error",
+TEST_CASE("BwExportInfoarea: an infoarea that cannot be read is an error, not an empty export",
           "[adt][bw][export]") {
     MockAdtSession mock;
-    // GetNodes fails (e.g. network error)
     mock.EnqueueGet(Result<HttpResponse, Error>::Err(
         Error{"Get", "/sap/bw/modeling/repo/infoproviderstructure/AREA/0D_NW_DEMO",
               503, "Service unavailable", std::nullopt, ErrorCategory::Internal}));
 
     BwExportOptions opts;
     opts.infoarea_name = "0D_NW_DEMO";
-    opts.include_lineage = false;
-    opts.include_queries = false;
-
     auto result = BwExportInfoarea(mock, opts);
-    REQUIRE(result.IsOk());  // partial failure — not a hard error
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().message == "Service unavailable");
+}
 
+TEST_CASE("BwExportInfoarea: a subfolder that cannot be read is a warning",
+          "[adt][bw][export]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {},
+        "<feed xmlns=\"http://www.w3.org/2005/Atom\" xmlns:bwModel=\"b\"><entry>"
+        "<id>/sap/bw/modeling/repo/infoproviderstructure/area/0sub</id><content>"
+        "<bwModel:object objectName=\"0SUB\" objectType=\"AREA\"/></content></entry></feed>"}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({503, {}, ""}));
+
+    BwExportOptions opts;
+    opts.infoarea_name = "0D_NW_DEMO";
+    auto result = BwExportInfoarea(mock, opts);
+    REQUIRE(result.IsOk());
     const auto& exp = result.Value();
-    // Warning must be recorded
-    CHECK_FALSE(exp.warnings.empty());
-    // Provenance must record "error", not "ok"
-    bool found_error_prov = false;
-    for (const auto& p : exp.provenance) {
-        if (p.operation == "BwGetNodes" && p.status == "error") {
-            found_error_prov = true;
-        }
-    }
-    CHECK(found_error_prov);
-    // Must NOT have a "ok" provenance entry for BwGetNodes when call failed
-    for (const auto& p : exp.provenance) {
-        if (p.operation == "BwGetNodes") {
-            CHECK(p.status == "error");
-        }
-    }
+    REQUIRE(exp.warnings.size() == 1);
+    CHECK(exp.warnings[0].find("0SUB") != std::string::npos);
+    REQUIRE(exp.provenance.size() == 2);
+    CHECK(exp.provenance[1].status == "error");
+}
+
+TEST_CASE("BwExportInfoarea: nothing listed says what that can mean", "[adt][bw][export]") {
+    // SAP answers an infoarea that does not exist with 200 and an empty feed.
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, "<feed xmlns=\"http://www.w3.org/2005/Atom\"/>"}));
+    BwExportOptions opts;
+    opts.infoarea_name = "ZNONSENSE9";
+    auto result = BwExportInfoarea(mock, opts);
+    REQUIRE(result.IsOk());
+    REQUIRE(result.Value().warnings.size() == 1);
+    CHECK(result.Value().warnings[0].find("does not exist") != std::string::npos);
 }
 
 // ---------------------------------------------------------------------------
@@ -443,7 +498,7 @@ TEST_CASE("BwExportOptions: include_iobj_refs alone triggers CollectOrphanElemEd
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
         {200, {}, LoadFixture("bw/bw_object_query.xml")}));
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
-        {200, {}, LoadFixture("bw/bw_object_adso.xml")}));
+        {200, {}, LoadFixture("bw/live_adso_ZT133E1.xml")}));
 
     BwExportOptions opts;
     opts.include_xref_edges = false;
@@ -479,7 +534,7 @@ TEST_CASE("BwExportQuery: uppercase VARIABLE type maps to variable role",
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
         {200, {}, LoadFixture("bw/bw_object_query.xml")}));
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
-        {200, {}, LoadFixture("bw/bw_object_adso.xml")}));
+        {200, {}, LoadFixture("bw/live_adso_ZT133E1.xml")}));
 
     BwExportOptions opts;
     opts.include_xref_edges = false;

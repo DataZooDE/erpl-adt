@@ -6,7 +6,6 @@
 #include <erpl_adt/adt/bw_object.hpp>
 #include <erpl_adt/adt/bw_query.hpp>
 #include <erpl_adt/adt/bw_rsds.hpp>
-#include <erpl_adt/adt/bw_search.hpp>
 #include <erpl_adt/adt/bw_xref.hpp>
 
 #include <nlohmann/json.hpp>
@@ -97,6 +96,7 @@ void CollectObjectDetail(IAdtSession& session,
             return;
         }
         const auto& d = res.Value();
+        exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
         obj.description = d.description;
         obj.package_name = d.package_name;
         for (const auto& f : d.fields) {
@@ -123,6 +123,7 @@ void CollectObjectDetail(IAdtSession& session,
             return;
         }
         const auto& d = res.Value();
+        exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
         obj.description = d.description;
         obj.package_name = d.package_name;
         for (const auto& f : d.fields) {
@@ -148,6 +149,7 @@ void CollectObjectDetail(IAdtSession& session,
             return;
         }
         const auto& d = res.Value();
+        exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
         obj.description = d.description;
         obj.trfn_source_name = d.source_name;
         obj.trfn_source_type = d.source_type;
@@ -165,6 +167,10 @@ void CollectObjectDetail(IAdtSession& session,
             return;
         }
         const auto& d = dres.Value();
+        // With lineage the graph below repeats the DTP's own warnings.
+        if (!opts.include_lineage) {
+            exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
+        }
         obj.description = d.description;
         obj.dtp_source_name = d.source_name;
         obj.dtp_source_type = d.source_type;
@@ -333,6 +339,7 @@ void BuildDataflowGraph(BwInfoareaExport& exp) {
 void CollectInfoproviderXrefEdges(IAdtSession& session, BwInfoareaExport& exp) {
     static const std::set<std::string> kInfoproviderTypes = {
         "CUBE", "MPRO", "HCPR", "ADSO", "DSO",
+        "ODSO", "HYBR", "ISET", "ALVL", "COPR",
     };
 
     // Build index of objects already known (type:name → ptr)
@@ -564,6 +571,77 @@ void CollectOrphanElemEdges(IAdtSession& session,
     }
 }
 
+// ---------------------------------------------------------------------------
+// ReadProvider — type, texts and fields of an InfoProvider known by name only.
+// An error is returned only if SAP says that there is no such provider; any
+// other failure leaves the type "unknown" (or CUBE, if it is proven to be no
+// ADSO) and adds a warning.
+// ---------------------------------------------------------------------------
+std::optional<Error> ReadProvider(IAdtSession& session, const std::string& name,
+                                  const std::string& version, BwExportedObject& obj,
+                                  BwInfoareaExport& exp) {
+    obj.name = name;
+    const std::string adso_endpoint = "/sap/bw/modeling/adso/" + name + "/" + version;
+    auto adso = BwReadAdsoDetail(session, name, version);
+    if (adso.IsOk()) {
+        const auto& d = adso.Value();
+        exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
+        obj.type = "ADSO";
+        obj.description = d.description;
+        obj.package_name = d.package_name;
+        for (const auto& f : d.fields) {
+            BwExportedField ef;
+            ef.name = f.name;
+            ef.description = f.description;
+            ef.info_object = f.info_object;
+            ef.data_type = f.data_type;
+            ef.length = f.length;
+            ef.decimals = f.decimals;
+            ef.key = f.key;
+            obj.fields.push_back(std::move(ef));
+        }
+        exp.provenance.push_back({"BwReadAdsoDetail", adso_endpoint, "ok"});
+        return std::nullopt;
+    }
+    if (adso.Error().category != ErrorCategory::NotFound) {
+        obj.type = "unknown";
+        exp.warnings.push_back(name + ": type, fields and users of the InfoProvider are "
+                               "unknown, it could not be read: " + adso.Error().message);
+        exp.provenance.push_back({"BwReadAdsoDetail", adso_endpoint, "error"});
+        return std::nullopt;
+    }
+    exp.provenance.push_back({"BwReadAdsoDetail", adso_endpoint, "skipped"});
+
+    // Not an ADSO. The generic route knows every other kind of InfoProvider.
+    auto provider = BwReadInfoProviderDetail(session, name, version);
+    const bool found = provider.IsOk();
+    exp.provenance.push_back({"BwReadInfoProviderDetail",
+                              "/sap/bw/modeling/infoprov/" + name + "/" + version,
+                              found ? "ok" : "error"});
+    if (!found) {
+        obj.type = "CUBE";
+        exp.warnings.push_back(name + ": no ADSO; which other InfoProvider it is and its "
+                               "fields could not be read: " + provider.Error().message);
+        if (provider.Error().category == ErrorCategory::NotFound) {
+            return std::move(provider).Error();
+        }
+        return std::nullopt;
+    }
+    const auto& d = provider.Value();
+    obj.type = d.type.empty() ? "CUBE" : d.type;
+    obj.description = d.description;
+    for (const auto& f : d.fields) {
+        BwExportedField ef;
+        ef.name = f.name;
+        ef.description = f.description;
+        ef.info_object = f.info_object;
+        ef.data_type = f.data_type;
+        ef.length = f.length;
+        obj.fields.push_back(std::move(ef));
+    }
+    return std::nullopt;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -615,10 +693,18 @@ Result<BwInfoareaExport, Error> BwExportInfoarea(
             "/sap/bw/modeling/repo/infoproviderstructure/AREA/" + area_name);
         auto nodes_res = BwGetNodes(session, no);
         if (nodes_res.IsErr()) {
+            // Without the root nothing is known: that is no empty infoarea.
+            if (exp.provenance.empty()) {
+                return Result<BwInfoareaExport, Error>::Err(std::move(nodes_res).Error());
+            }
             exp.provenance.push_back({"BwGetNodes", prov_endpoint, "error"});
             exp.warnings.push_back("GetNodes " + area_name + ": " +
                                    nodes_res.Error().message);
             continue;
+        }
+        if (exp.provenance.empty() && nodes_res.Value().empty()) {
+            exp.warnings.push_back("SAP lists nothing below infoarea " +
+                options.infoarea_name + "; it answers the same if the infoarea does not exist");
         }
         exp.provenance.push_back({"BwGetNodes", prov_endpoint, "ok"});
 
@@ -652,66 +738,6 @@ Result<BwInfoareaExport, Error> BwExportInfoarea(
 
             CollectObjectDetail(session, node, options, obj, exp);
             exp.objects.push_back(std::move(obj));
-        }
-    }
-
-    // Search supplement: use BW search filtered by infoArea to find IOBJ/ELEM
-    // and any other objects not part of the InfoProvider tree.
-    if (options.include_search_supplement) {
-        std::set<std::string> found_keys;
-        for (const auto& obj : exp.objects) {
-            found_keys.insert(obj.type + ":" + obj.name);
-        }
-
-        BwSearchOptions sopts;
-        sopts.query = "*";
-        sopts.info_area = options.infoarea_name;
-        sopts.max_results = 500;
-
-        std::string search_ep = "/sap/bw/modeling/repo/is/bwsearch?infoArea=" +
-                                options.infoarea_name;
-        auto search_res = BwSearchObjects(session, sopts);
-        if (search_res.IsErr()) {
-            exp.warnings.push_back("search supplement: " +
-                                   search_res.Error().message);
-            exp.provenance.push_back({"BwSearchObjects", search_ep, "error"});
-        } else {
-            exp.provenance.push_back({"BwSearchObjects", search_ep, "ok"});
-            // The search supplement is intended to recover ELEM/IOBJ objects
-            // that the BFS tree misses (queries, info objects).  Infoprovider
-            // types (CUBE, MPRO, ADSO, …) returned by the search belong to
-            // other infoareas — admitting them would cascade into hundreds of
-            // extra xref calls and pollute the diagram.
-            static const std::set<std::string> kSearchAllowedTypes = {
-                "ELEM", "IOBJ",
-            };
-            for (const auto& sr : search_res.Value()) {
-                if (sr.type == "AREA" || sr.type == "semanticalFolder") continue;
-                if (!kSearchAllowedTypes.count(sr.type)) continue;
-                if (!TypeMatches(sr.type, options.types_filter)) continue;
-                std::string key = sr.type + ":" + sr.name;
-                if (found_keys.count(key)) continue;
-                found_keys.insert(key);
-
-                BwNodeEntry node;
-                node.name = sr.name;
-                node.type = sr.type;
-                node.subtype = sr.subtype;
-                node.description = sr.description;
-                node.status = sr.status;
-                node.uri = sr.uri;
-
-                BwExportedObject obj;
-                obj.name = node.name;
-                obj.type = node.type;
-                obj.subtype = node.subtype;
-                obj.status = node.status;
-                obj.description = node.description;
-                obj.uri = node.uri;
-
-                CollectObjectDetail(session, node, options, obj, exp);
-                exp.objects.push_back(std::move(obj));
-            }
         }
     }
 
@@ -779,36 +805,8 @@ Result<BwInfoareaExport, Error> BwExportQuery(
     const std::string& provider = detail.info_provider;
     if (!provider.empty()) {
         BwExportedObject prov_obj;
-        prov_obj.name = provider;
-
-        auto ares = BwReadAdsoDetail(session, provider, options.version);
-        if (ares.IsOk()) {
-            prov_obj.type = "ADSO";
-            const auto& d = ares.Value();
-            prov_obj.description = d.description;
-            prov_obj.package_name = d.package_name;
-            for (const auto& f : d.fields) {
-                BwExportedField ef;
-                ef.name = f.name;
-                ef.description = f.description;
-                ef.info_object = f.info_object;
-                ef.data_type = f.data_type;
-                ef.length = f.length;
-                ef.decimals = f.decimals;
-                ef.key = f.key;
-                prov_obj.fields.push_back(std::move(ef));
-            }
-            exp.provenance.push_back(
-                {"BwReadAdsoDetail",
-                 "/sap/bw/modeling/adso/" + provider + "/" + options.version,
-                 "ok"});
-        } else {
-            prov_obj.type = "CUBE";  // classic InfoCube, MPRO, HCPR …
-            exp.provenance.push_back(
-                {"BwReadAdsoDetail",
-                 "/sap/bw/modeling/adso/" + provider + "/" + options.version,
-                 "skipped"});
-        }
+        // A missing provider is in the warnings; the query is still exported.
+        (void)ReadProvider(session, provider, options.version, prov_obj, exp);
         exp.objects.push_back(std::move(prov_obj));
 
         // Edge: provider → query
@@ -844,38 +842,9 @@ Result<BwInfoareaExport, Error> BwExportCube(
     exp.contract = "bw.cube.export";
     exp.exported_at = UtcTimestampNow();
 
-    // Fetch infoprovider detail: try ADSO first; silently fall back to stub.
     BwExportedObject cube_obj;
-    cube_obj.name = name;
-
-    auto ares = BwReadAdsoDetail(session, name, options.version);
-    if (ares.IsOk()) {
-        cube_obj.type = "ADSO";
-        const auto& d = ares.Value();
-        cube_obj.description = d.description;
-        cube_obj.package_name = d.package_name;
-        for (const auto& f : d.fields) {
-            BwExportedField ef;
-            ef.name = f.name;
-            ef.description = f.description;
-            ef.info_object = f.info_object;
-            ef.data_type = f.data_type;
-            ef.length = f.length;
-            ef.decimals = f.decimals;
-            ef.key = f.key;
-            cube_obj.fields.push_back(std::move(ef));
-        }
-        exp.provenance.push_back(
-            {"BwReadAdsoDetail",
-             "/sap/bw/modeling/adso/" + name + "/" + options.version,
-             "ok"});
-    } else {
-        // Not an ADSO (classic CUBE, MPRO, HCPR …) — create a stub.
-        cube_obj.type = "CUBE";
-        exp.provenance.push_back(
-            {"BwReadAdsoDetail",
-             "/sap/bw/modeling/adso/" + name + "/" + options.version,
-             "skipped"});
+    if (auto missing = ReadProvider(session, name, options.version, cube_obj, exp)) {
+        return Result<BwInfoareaExport, Error>::Err(std::move(*missing));
     }
     exp.objects.push_back(std::move(cube_obj));
 
@@ -1137,11 +1106,12 @@ std::string BwRenderExportMermaid(const BwInfoareaExport& exp,
         if (is_infrastructure(obj)) continue;
         if (obj.type == "RSDS") {
             sources.push_back(&obj);
-        } else if (obj.type == "ADSO" || obj.type == "DSO") {
+        } else if (obj.type == "ADSO" || obj.type == "DSO" || obj.type == "ODSO") {
             staging.push_back(&obj);
-        } else if (obj.type == "CUBE" || obj.type == "HCPR") {
+        } else if (obj.type == "CUBE" || obj.type == "HCPR" || obj.type == "HYBR") {
             cubes.push_back(&obj);
-        } else if (obj.type == "MPRO" || obj.type == "VRRC") {
+        } else if (obj.type == "MPRO" || obj.type == "VRRC" || obj.type == "ISET" ||
+                   obj.type == "ALVL" || obj.type == "COPR") {
             mpros.push_back(&obj);
         } else if (obj.type == "QUERY" || obj.type == "ELEM") {
             queries.push_back(&obj);
