@@ -1,5 +1,6 @@
 #include <erpl_adt/adt/testing.hpp>
 #include <erpl_adt/adt/object_exists.hpp>
+#include <erpl_adt/adt/source.hpp>
 #include "adt_utils.hpp"
 #include "atom_parser.hpp"
 
@@ -149,7 +150,9 @@ Result<TestRunResult, Error> ParseTestRunResult(
 // ---------------------------------------------------------------------------
 Result<TestRunResult, Error> RunTests(
     IAdtSession& session,
-    const std::string& uri) {
+    const std::string& given_uri) {
+    // SAP runs on objects; a source URI (".../source/main") is answered with 406.
+    const auto uri = DeriveObjectUriFromSourceUri(given_uri).value_or(given_uri);
     // A test run against a URI that does not exist answers "no test methods
     // found" with all_passed = true. Establish that the object is there, so a
     // mistyped URI is not reported as a green run.

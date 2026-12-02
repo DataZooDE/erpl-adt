@@ -3,6 +3,7 @@
 #include "atom_parser.hpp"
 
 #include <erpl_adt/adt/object_exists.hpp>
+#include <erpl_adt/adt/source.hpp>
 #include <erpl_adt/core/url.hpp>
 #include <tinyxml2.h>
 
@@ -299,8 +300,10 @@ std::optional<Error> EnsureVariantExists(IAdtSession& session,
 // ---------------------------------------------------------------------------
 Result<AtcResult, Error> RunAtcCheck(
     IAdtSession& session,
-    const std::string& uri,
+    const std::string& given_uri,
     const std::string& check_variant) {
+    // SAP runs on objects; a source URI (".../source/main") is answered with 406.
+    const auto uri = DeriveObjectUriFromSourceUri(given_uri).value_or(given_uri);
     // An ATC run against a URI that does not exist answers with an empty
     // finding list, which reads exactly like "the object is clean" — the worst
     // possible answer for an agent checking its own edit. Establish that the

@@ -25,10 +25,13 @@ ADT = "/sap/bc/adt"
 HONEST_FAILURES = (1, 2, 5, 8, 9)
 RANDOM = f"{ADT}/oo/classes/cl_abap_random"
 
-# (route to hide, command, key of the answer that must not shrink; None: all of it)
+# (route to hide, command, key of the answer that must not shrink, or a function of
+# stdout; None: all of it)
 READS = [
     ("/ddic/tables", ("ddic", "table", "SFLIGHT"), "fields"),
-    ("/ddic/tables", ("ddic", "table", "BUT000", "--raw"), None),
+    ("/ddic/tables", ("ddic", "table", "BUT000", "--raw"),
+     # The structures route describes the same table in slightly different XML.
+     lambda xml: ('adtcore:name="BUT000"' in xml, "blueSource" in xml)),
     ("/ddic/structures", ("ddic", "table", "BAPIRET2"), "fields"),
     ("/ddic/ddl/sources", ("ddic", "cds", "I_LANGUAGE"), "source"),
     ("/packages", ("package", "exists", "SABAPDEMOS"), "exists"),
@@ -37,7 +40,7 @@ READS = [
     ("/oo/classes", ("source", "check", f"{RANDOM}/source/main"), None),
     ("/oo/classes", ("test", "run", RANDOM), None),
     ("/oo/classes", ("test", "run", f"{RANDOM}/source/main"), None),
-    ("/oo/classes", ("check", "run", f"{RANDOM}/source/main"), None),
+    ("/oo/classes", ("check", "run", f"{RANDOM}/source/main"), "findings"),  # the worklist id is new each time
     ("/abapunit", ("test", "run", RANDOM), None),
     ("/atc", ("check", "run", RANDOM), None),
     ("/checkruns", ("source", "check", f"{RANDOM}/source/main"), None),
@@ -54,7 +57,9 @@ def verdict(direct, hidden, key):
     """Why the answer without the route is wrong, or None. Both are finished processes."""
     if hidden.returncode == 0:
         want, got = direct.stdout, hidden.stdout
-        if key:
+        if callable(key):
+            want, got = key(want), key(got)
+        elif key:
             want, got = json.loads(want)[key], json.loads(got or "{}").get(key)
         return None if got == want else "exit 0 with another answer than with the route"
     if hidden.returncode not in HONEST_FAILURES:

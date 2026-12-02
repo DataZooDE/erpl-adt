@@ -290,3 +290,16 @@ TEST_CASE("RunTests: an object without tests still passes", "[adt][testing]") {
 TEST_CASE("RunTests: another document is an error, not a run without tests", "[adt][testing]") {
     CHECK(RunWith("<html><body>Logon</body></html>").IsErr());
 }
+
+// SAP answered 406 for a source URI, so `test <source URI>` never worked (#133).
+TEST_CASE("RunTests: a source URI runs the tests of its object", "[adt][testing]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<class/>"}));
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, ""}));
+    const auto result = RunTests(mock, "/sap/bc/adt/oo/classes/zcl_x/includes/testclasses");
+    (void)result;  // only the requests matter
+    REQUIRE(mock.GetCallCount() == 1);
+    CHECK(mock.GetCalls()[0].path == "/sap/bc/adt/oo/classes/zcl_x");
+    REQUIRE(mock.PostCallCount() == 1);
+    CHECK(mock.PostCalls()[0].body.find("zcl_x/includes") == std::string::npos);
+}

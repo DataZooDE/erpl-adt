@@ -114,6 +114,14 @@ class TestUnitTests:
         assert "CLASS_SETUP" in data["classes"][0]["alerts"][0]["detail"]
         assert "class_setup says no" in cli.run_no_json("test", "ZT133_VS").stdout
 
+    def test_a_source_uri_runs_the_tests_of_its_class(self, cli, classes):
+        """It ended with HTTP 406, exit 99."""
+        by_name = cli.run_exit("test", "ZT133_VS", exit_code=7)
+        uri = "/sap/bc/adt/oo/classes/zt133_vs"
+        for source in ("/source/main", "/includes/testclasses"):
+            data = cli.run_exit("test", uri + source, exit_code=7)
+            assert data["classes"][0]["name"] == by_name["classes"][0]["name"]
+
     def test_mcp_has_the_same_verdict(self, cli, classes):
         uri = "/sap/bc/adt/oo/classes/"
         answers = mcp_call(cli, [("adt_run_tests", {"uri": uri + "zt133_vt"}),
