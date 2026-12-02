@@ -1,10 +1,10 @@
 # HTTP Negotiate implementation and acceptance plan (#118)
 
-Status: implementation in progress. Linux CLI/MCP discovery and source reads,
+Status: implementation in progress. Linux and native macOS CLI/MCP discovery and source reads,
 doctor reporting, missing-ticket rejection and wrong-user rejection have passed
 against real local A4H using explicit TLS-authenticated Negotiate. Default mutual
-Kerberos rejects this SAP stack's missing final token. Native macOS/Windows
-SAP acceptance, real SAP credential lifecycle checks and final merge gates remain
+Kerberos rejects this SAP stack's missing final token. Native Windows
+SAP acceptance, real SAP session reauthentication and final merge gates remain
 outstanding; controlled-peer tests are not a substitute.
 The baseline CLI rejects a password-free Negotiate profile. This is the first
 product RED; passing the realm tests below is not product or SAP acceptance.
@@ -1179,8 +1179,34 @@ Claude review accepted the probe and its private SAP callback after the healthy
 baseline, unrelated-session and final-cleanup assertions were added. There are
 no production implementation changes in this follow-up.
 
-This probe is ready for the approved live A4H window; it has not yet passed that
-window. It measures forced server-side invalidation of the probe's own session,
-not natural idle-timeout expiry, the CLI's `IdentifiedSession` wrapper, or recovery
-of a stateful SAP lock transaction. Those distinctions must remain explicit in
-any reported acceptance result.
+The approved live A4H run on 2026-12-02 passed 13 of 15 assertions. Logoff,
+new session issuance, subsequent reads, isolation from a second session and final
+cleanup succeeded. However, the stale session was not rejected with HTTP 401 and
+there was no new Kerberos exchange. The run therefore failed its acceptance gate.
+A retained supplemental SAP SSO credential is a possible explanation; that
+mechanism has not yet been independently established. Successful later reads alone
+do not prove reauthentication. The gate remains open.
+
+This probe targets forced server-side invalidation of its own session, not natural
+idle-timeout expiry, the CLI's `IdentifiedSession` wrapper, or recovery of a
+stateful SAP lock transaction.
+
+
+### Native macOS to real SAP acceptance (2026-12-02)
+
+The Apple Silicon artifact from CI run `46815308243`, source commit
+`0a3dbbea92c85b236e9916566372136b1fd15c98`, passed all eight paired checks
+against real local A4H: doctor, CLI discovery/source, initialized MCP
+discovery/source, wrong-user rejection, wrong-client rejection and missing-ticket
+rejection after destruction of the temporary native cache. Apple `kinit` and
+`kgetcred` supplied the `API:` cache used by the product's static MIT provider.
+Artifact SHA-256:
+`3f5e043fb2974bd80fedf8c94f0ba20d87f32553751859f8f77a728026b25016`.
+
+TLS verification stayed enabled with the explicit TLS server-authentication
+policy. The fixed CONNECT route verified the SAP authority and carried no origin
+or proxy Authorization header. Native cache cleanup and restoration of the SAP
+profile, user mapping and temporary keytab were verified. All 14 post-cleanup
+live smoke tests passed. No machine-wide Mac Kerberos, DNS or trust changes were
+made. This closes native macOS SAP read acceptance, not Windows acceptance,
+server channel-binding enforcement, or the real-SAP reauthentication gate above.

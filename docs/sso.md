@@ -13,10 +13,10 @@ implementation below is under development; browser cookie import is not supporte
 Issue #118 and draft PR #129 contain this implementation. Controlled HTTPS test
 servers backed by an isolated MIT Kerberos realm exercise actual CLI, MCP and
 `doctor` commands; those servers are not SAP. The successful real-SAP evidence is
-Linux CLI/MCP reads and doctor checks against local A4H with the explicit TLS
+Linux and native macOS CLI/MCP reads and doctor checks against local A4H with the explicit TLS
 server-authentication policy below. No successful real-SAP run of the default
 `kerberos-mutual` policy has been recorded: the client rejects A4H's missing final
-Kerberos proof. Native Windows and macOS real-SAP acceptance remains outstanding.
+Kerberos proof. Native Windows real-SAP acceptance remains outstanding.
 This is separate from the released X.509 and RFC/SNC paths below.
 
 Use the Kerberos ticket of the process running erpl-adt. Obtain a ticket through
@@ -26,7 +26,7 @@ The provider depends on the platform:
 | Platform | Credential source and runtime | Acceptance evidence |
 | --- | --- | --- |
 | Linux | Existing MIT credential cache; loads `libgssapi_krb5.so.2` on demand. Other authentication modes do not require that runtime. | Controlled Kerberos/HTTPS tests and real A4H reads with the explicit TLS policy. |
-| macOS | Statically linked MIT Kerberos reads the native `API:` cache through the system Kerberos framework. No separate Homebrew Kerberos runtime is required. | Native cache/provider tests against a controlled MIT acceptor; real SAP reads pending. |
+| macOS | Statically linked MIT Kerberos reads the native `API:` cache through the system Kerberos framework. No separate Homebrew Kerberos runtime is required. | Native cache/provider tests and real A4H CLI/MCP reads using an Apple `API:` cache and the explicit TLS policy. |
 | Windows | The system Kerberos SSPI package uses the current process/thread logon context. A local Windows account alone does not establish a usable enterprise Kerberos identity. | Native build and SSPI contract tests; positive realm authentication and real SAP reads pending. |
 
 On Linux and macOS, `klist` shows the selected tickets. On macOS, `/usr/bin/klist -l`
@@ -110,10 +110,10 @@ The tested local A4H system omits the final Kerberos proof even after accepting 
 user's ticket. The default `negotiate_server_auth: kerberos-mutual` rejects that
 response; successful mutual authentication against a real SAP system remains unproven.
 An experimental, explicit alternative uses TLS to authenticate the server and
-one-token Kerberos to authenticate the client. Linux CLI/MCP discovery and source
-reads have passed against a local A4H system configured with a controlled Kerberos
-realm. This does not establish compatibility with every SAP system or native
-Windows/macOS credential providers.
+one-token Kerberos to authenticate the client. Linux and native macOS CLI/MCP
+discovery and source reads have passed against a local A4H system configured with
+a controlled Kerberos realm. This does not establish compatibility with every SAP
+system or the native Windows credential provider.
 
 To select it, add these fields to the HTTPS Negotiate connection above:
 
