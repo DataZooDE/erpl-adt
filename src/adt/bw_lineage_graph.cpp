@@ -67,6 +67,7 @@ std::optional<BwTransformationDetail> ReadTransformation(IAdtSession& session,
     if (result.IsErr()) {
         graph.warnings.push_back("TRFN " + name +
             " could not be read, the field lineage is partial: " + result.Error().message);
+        graph.transformation_read_failed = true;
         return std::nullopt;
     }
     return std::move(result).Value();
@@ -103,17 +104,23 @@ std::optional<BwTransformationDetail> ResolveTransformation(
     where_used.associated_object_type = "TRFN";
     const auto endpoint = "/sap/bw/modeling/repo/is/xref?objectType=" +
                           UrlEncode(dtp.target_type) + "&objectName=" + UrlEncode(dtp.target_name) + "&associatedObjectType=TRFN";
-    auto entries = BwGetXrefs(session, where_used);
+    auto entries = BwGetXrefsDetailed(session, where_used);
     graph.provenance.push_back({"BwGetXrefs", endpoint, entries.IsOk() ? "ok" : "partial"});
     if (entries.IsErr()) {
         graph.warnings.push_back(
             "The transformations of " + dtp.target_type + " " + dtp.target_name +
             " could not be listed, the field lineage is missing: " + entries.Error().message);
+        graph.transformation_read_failed = true;
         return std::nullopt;
+    }
+    if (entries.Value().feed_incomplete) {
+        graph.warnings.push_back("SAP cut the list of transformations of " + dtp.target_type +
+            " " + dtp.target_name + "; the one of this DTP may be missing or not the only one");
+        graph.transformation_read_failed = true;
     }
 
     std::vector<BwTransformationDetail> matches;
-    for (const auto& entry : entries.Value()) {
+    for (const auto& entry : entries.Value().entries) {
         if (entry.type != "TRFN") continue;
         auto trfn = ReadTransformation(session, entry.name, options.version, graph);
         if (trfn.has_value() && ConnectsDtpObjects(*trfn, dtp)) {

@@ -4,8 +4,11 @@
 #include "../../test/mocks/mock_adt_session.hpp"
 
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <string>
+#include <utility>
+#include <vector>
 
 using namespace erpl_adt;
 using namespace erpl_adt::testing;
@@ -628,4 +631,65 @@ TEST_CASE("BwExportCube: users of a provider keep their subtype and are all read
     // "rkf" media types are refused on the query route (HTTP 415).
     CHECK(mock.GetCalls()[2].path.find("/query/0tct_mc01_rk213/") != std::string::npos);
     CHECK(mock.GetCalls()[2].headers.at("Accept").find(".query-") != std::string::npos);
+}
+
+TEST_CASE("BwExportInfoarea: the dataflow holds the edges of every DTP", "[adt][bw][export]") {
+    const auto feed = [](const std::vector<std::pair<std::string, std::string>>& nodes) {
+        std::string xml = "<feed xmlns=\"http://www.w3.org/2005/Atom\" "
+                          "xmlns:bwModel=\"http://www.sap.com/bw/modeling\">";
+        for (const auto& [type, name] : nodes) {
+            xml += "<entry><title>x</title><id>/x</id><content><bwModel:object objectName=\"" +
+                   name + "\" objectType=\"" + type + "\"/></content></entry>";
+        }
+        return Result<HttpResponse, Error>::Ok({200, {}, xml + "</feed>"});
+    };
+    MockAdtSession mock;
+    mock.EnqueueGet(feed({{"DTPA", "ZDTP_A"}, {"DTPA", "ZDTP_B"}}));
+    for (const std::string target : {"ZTGT_A", "ZTGT_B"}) {
+        for (int read = 0; read < 2; ++read) {  // the detail, then the lineage
+            mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {},
+                "<dtpa:dataTransferProcess xmlns:dtpa=\"x\" name=\"ZDTP\"><source>"
+                "<dataStoreObject name=\"ZSRC\"/></source><target><dataStoreObject name=\"" +
+                target + "\"/></target></dtpa:dataTransferProcess>"}));
+        }
+        mock.EnqueueGet(feed({}));  // no transformation
+    }
+    BwExportOptions options;
+    options.infoarea_name = "0AREA";
+    auto result = BwExportInfoarea(mock, options);
+    REQUIRE(result.IsOk());
+
+    std::set<std::string> ids;
+    std::set<std::string> edges;
+    for (const auto& edge : result.Value().dataflow_edges) {
+        ids.insert(edge.id);
+        edges.insert(edge.from + " " + edge.to);
+    }
+    CHECK(edges == std::set<std::string>{"obj:ADSO:ZSRC obj:DTPA:ZDTP_A",
+                                         "obj:DTPA:ZDTP_A obj:ADSO:ZTGT_A",
+                                         "obj:ADSO:ZSRC obj:DTPA:ZDTP_B",
+                                         "obj:DTPA:ZDTP_B obj:ADSO:ZTGT_B"});
+    CHECK(ids.size() == 4);  // still an id per edge
+}
+
+TEST_CASE("BwExportInfoarea: says which infoareas lie below the depth", "[adt][bw][export]") {
+    MockAdtSession mock;
+    const auto area = [](const std::string& name) {
+        return Result<HttpResponse, Error>::Ok({200, {},
+            "<feed xmlns=\"http://www.w3.org/2005/Atom\" "
+            "xmlns:bwModel=\"http://www.sap.com/bw/modeling\"><entry><title>x</title>"
+            "<id>/area/" + name + "</id><content><bwModel:object objectName=\"" + name +
+            "\" objectType=\"AREA\"/></content></entry></feed>"});
+    };
+    mock.EnqueueGet(area("0SUB"));
+    mock.EnqueueGet(area("0DEEP"));
+    BwExportOptions options;
+    options.infoarea_name = "0AREA";
+    options.max_depth = 1;
+    auto result = BwExportInfoarea(mock, options);
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().cut_areas == std::vector<std::string>{"0DEEP"});
+    CHECK(result.Value().incomplete_lists.empty());
+    REQUIRE(result.Value().warnings.size() == 1);
+    CHECK(result.Value().warnings[0].find("0DEEP") != std::string::npos);
 }

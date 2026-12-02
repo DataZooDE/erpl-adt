@@ -16,11 +16,14 @@
 #include <erpl_adt/core/url.hpp>
 #include <algorithm>
 #include <cctype>
+#include <cstddef>
 #include <ctime>
+#include <map>
 #include <queue>
 #include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
 
 namespace erpl_adt {
 
@@ -81,6 +84,11 @@ bool TypeMatches(const std::string& type,
 std::string IobjRole(const BwQueryComponentRef& ref);
 std::optional<std::string> IobjFormula(const BwQueryComponentRef& ref);
 
+// A definition the reader warns about was not completely understood.
+BwDefinition Outcome(const std::vector<std::string>& reader_warnings) {
+    return reader_warnings.empty() ? BwDefinition::Read : BwDefinition::Failed;
+}
+
 // ---------------------------------------------------------------------------
 // CollectObjectDetail — fetch per-type detail and fill BwExportedObject.
 // Partial failures are recorded in exp.warnings rather than returned as Error.
@@ -90,6 +98,7 @@ void CollectObjectDetail(IAdtSession& session,
                          const BwExportOptions& opts,
                          BwExportedObject& obj,
                          BwInfoareaExport& exp) {
+    obj.definition = BwDefinition::Failed;  // until one of the reads below says otherwise
     const std::string& type = node.type;
     const std::string& name = node.name;
 
@@ -100,6 +109,7 @@ void CollectObjectDetail(IAdtSession& session,
             return;
         }
         const auto& d = res.Value();
+        obj.definition = Outcome(d.warnings);
         exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
         obj.description = d.description;
         obj.package_name = d.package_name;
@@ -127,6 +137,7 @@ void CollectObjectDetail(IAdtSession& session,
             return;
         }
         const auto& d = res.Value();
+        obj.definition = Outcome(d.warnings);
         exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
         obj.description = d.description;
         obj.package_name = d.package_name;
@@ -153,6 +164,7 @@ void CollectObjectDetail(IAdtSession& session,
             return;
         }
         const auto& d = res.Value();
+        obj.definition = Outcome(d.warnings);
         exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
         obj.description = d.description;
         obj.trfn_source_name = d.source_name;
@@ -171,6 +183,7 @@ void CollectObjectDetail(IAdtSession& session,
             return;
         }
         const auto& d = dres.Value();
+        obj.definition = Outcome(d.warnings);
         // With lineage the graph below repeats the DTP's own warnings.
         if (!opts.include_lineage) {
             exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
@@ -196,6 +209,8 @@ void CollectObjectDetail(IAdtSession& session,
                                        lres.Error().message);
             } else {
                 obj.lineage = lres.Value();
+                obj.dataflow_read = obj.definition == BwDefinition::Read &&
+                                    !lres.Value().transformation_read_failed;
                 for (const auto& w : lres.Value().warnings) {
                     exp.warnings.push_back("DTPA lineage " + name + ": " + w);
                 }
@@ -207,6 +222,7 @@ void CollectObjectDetail(IAdtSession& session,
         // branch used to only fire for "QUERY", which real infoarea walks
         // essentially never produce, so ELEM queries (the single largest
         // BW object type in a typical system) got zero fields.
+        if (!opts.include_queries) obj.definition = BwDefinition::Mentioned;
         if (opts.include_queries) {
             auto qres = BwAssembleQueryGraph(session, "query", name, opts.version);
             if (qres.IsErr()) {
@@ -225,6 +241,7 @@ void CollectObjectDetail(IAdtSession& session,
                 exp.warnings.push_back(type + " " + name + " components: " +
                                        cres.Error().message);
             } else {
+                obj.definition = BwDefinition::Read;
                 if (obj.description.empty()) obj.description = cres.Value().description;
                 obj.query_info_provider = cres.Value().info_provider;
                 // Dedup by name alone (not role+name) — MakeFieldId in
@@ -263,6 +280,7 @@ void CollectObjectDetail(IAdtSession& session,
             exp.warnings.push_back(type + " " + name + ": " + ires.Error().message);
         } else {
             const auto& d = ires.Value();
+            obj.definition = BwDefinition::Read;
             if (!d.description.empty()) obj.description = d.description;
             for (const auto& f : d.fields) {
                 BwExportedField ef;
@@ -304,6 +322,7 @@ void CollectObjectDetail(IAdtSession& session,
             return;
         }
         const auto& m = mres.Value();
+        obj.definition = BwDefinition::Read;
         obj.description = m.description;
         obj.package_name = m.package_name;
         obj.status = m.status;
@@ -319,7 +338,11 @@ void CollectObjectDetail(IAdtSession& session,
 // ---------------------------------------------------------------------------
 void BuildDataflowGraph(BwInfoareaExport& exp) {
     std::set<std::string> seen_nodes;
-    std::set<std::string> seen_edges;
+    std::set<std::string> edge_ids;
+    // By content: every lineage graph numbers its edges from the start, and two
+    // DTPs on one transformation repeat its edges.
+    std::set<std::tuple<std::string, std::string, std::string,
+                        std::map<std::string, std::string>>> seen_edges;
 
     for (const auto& obj : exp.objects) {
         if (!obj.lineage.has_value()) continue;
@@ -329,8 +352,13 @@ void BuildDataflowGraph(BwInfoareaExport& exp) {
             }
         }
         for (const auto& e : obj.lineage->edges) {
-            if (!e.id.empty() && seen_edges.insert(e.id).second) {
-                exp.dataflow_edges.push_back(e);
+            if (e.id.empty() ||
+                !seen_edges.insert({e.from, e.to, e.type, e.attributes}).second) {
+                continue;
+            }
+            exp.dataflow_edges.push_back(e);
+            if (!edge_ids.insert(e.id).second) {
+                exp.dataflow_edges.back().id = e.id + "@" + obj.name;
             }
         }
     }
@@ -360,14 +388,13 @@ void CollectInfoproviderXrefEdges(IAdtSession& session, BwInfoareaExport& exp) {
     int edge_idx = static_cast<int>(exp.dataflow_edges.size());
 
     // Snapshot the infoproviders we want to iterate (don't iterate while appending)
-    std::vector<BwExportedObject> providers;
-    for (const auto& obj : exp.objects) {
-        if (kInfoproviderTypes.count(obj.type)) {
-            providers.push_back(obj);
-        }
+    std::vector<std::size_t> providers;
+    for (std::size_t i = 0; i < exp.objects.size(); ++i) {
+        if (kInfoproviderTypes.count(exp.objects[i].type)) providers.push_back(i);
     }
 
-    for (const auto& prov : providers) {
+    for (const auto index : providers) {
+        const auto prov = exp.objects[index];  // a copy: the vector grows below
         BwXrefOptions xref;
         xref.object_type = prov.type;
         xref.object_name = prov.name;
@@ -375,16 +402,23 @@ void CollectInfoproviderXrefEdges(IAdtSession& session, BwInfoareaExport& exp) {
 
         const std::string prov_ep = "/sap/bw/modeling/repo/is/xref?objectType=" +
                                     UrlEncode(prov.type) + "&objectName=" + UrlEncode(prov.name);
-        auto xres = BwGetXrefs(session, xref);
+        auto xres = BwGetXrefsDetailed(session, xref);
         if (xres.IsErr()) {
+            exp.incomplete_lists.push_back("users of " + prov.type + " " + prov.name);
             exp.warnings.push_back("xref " + prov.type + " " + prov.name + ": " +
                                    xres.Error().message);
             exp.provenance.push_back({"BwGetXrefs", prov_ep, "error"});
             continue;
         }
         exp.provenance.push_back({"BwGetXrefs", prov_ep, "ok"});
+        if (xres.Value().feed_incomplete) {
+            exp.incomplete_lists.push_back("users of " + prov.type + " " + prov.name);
+            exp.warnings.push_back("xref " + prov.type + " " + prov.name +
+                                   ": SAP cut the list, there are more users");
+        }
+        exp.objects[index].dataflow_read = !xres.Value().feed_incomplete;
 
-        for (const auto& entry : xres.Value()) {
+        for (const auto& entry : xres.Value().entries) {
             if (entry.name.empty() || entry.type.empty()) continue;
 
             // Add the xref target as an object if not yet in the export.
@@ -508,6 +542,8 @@ void CollectOrphanElemEdges(IAdtSession& session,
         // The query route serves every ELEM subtype (key figures, variables, ...).
         auto res = BwReadQueryComponent(session, "QUERY", elem.name, version, "");
         if (res.IsErr()) {
+            auto& definition = exp.objects[obj_idx].definition;
+            if (definition != BwDefinition::Read) definition = BwDefinition::Failed;
             exp.warnings.push_back("elem-provider " + elem.name + ": " + res.Error().message);
             exp.provenance.push_back({"BwReadQueryComponent", ep, "error"});
             continue;
@@ -515,6 +551,7 @@ void CollectOrphanElemEdges(IAdtSession& session,
         exp.provenance.push_back({"BwReadQueryComponent", ep, "ok"});
 
         const auto& detail = res.Value();
+        exp.objects[obj_idx].definition = BwDefinition::Read;
 
         // --- Harvest iobj_refs from detail.references ---
         // Dedup by name alone — see the matching comment above, in the
@@ -574,10 +611,12 @@ std::optional<Error> ReadProvider(IAdtSession& session, const std::string& name,
                                   const std::string& version, BwExportedObject& obj,
                                   BwInfoareaExport& exp) {
     obj.name = name;
+    obj.definition = BwDefinition::Failed;
     const std::string adso_endpoint = BwObjectPath("ADSO", name, version);
     auto adso = BwReadAdsoDetail(session, name, version);
     if (adso.IsOk()) {
         const auto& d = adso.Value();
+        obj.definition = Outcome(d.warnings);
         exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
         obj.type = "ADSO";
         obj.description = d.description;
@@ -621,6 +660,7 @@ std::optional<Error> ReadProvider(IAdtSession& session, const std::string& name,
         return std::nullopt;
     }
     const auto& d = provider.Value();
+    obj.definition = BwDefinition::Read;
     obj.type = d.type.empty() ? "CUBE" : d.type;
     obj.description = d.description;
     for (const auto& f : d.fields) {
@@ -668,6 +708,7 @@ Result<BwInfoareaExport, Error> BwExportInfoarea(
     q.push({options.infoarea_name, std::nullopt, 0});
     std::set<std::string> visited_endpoints;
     visited_endpoints.insert(options.infoarea_name);
+    std::map<std::string, std::string> below_max_depth;  // key -> name
 
     while (!q.empty()) {
         auto entry = q.front();
@@ -691,11 +732,13 @@ Result<BwInfoareaExport, Error> BwExportInfoarea(
                 return Result<BwInfoareaExport, Error>::Err(std::move(nodes_res).Error());
             }
             exp.provenance.push_back({"BwGetNodes", prov_endpoint, "error"});
+            exp.incomplete_lists.push_back("infoarea " + area_name);
             exp.warnings.push_back("GetNodes " + area_name + ": " +
                                    nodes_res.Error().message);
             continue;
         }
         if (exp.provenance.empty() && nodes_res.Value().empty()) {
+            exp.incomplete_lists.push_back("infoarea " + area_name);
             exp.warnings.push_back("SAP lists nothing below infoarea " +
                 options.infoarea_name + "; it answers the same if the infoarea does not exist");
         }
@@ -706,8 +749,9 @@ Result<BwInfoareaExport, Error> BwExportInfoarea(
             if (node.type == "AREA" || node.type == "semanticalFolder") {
                 // Use URI as dedup key for semanticalFolder (name may collide)
                 std::string key = node.uri.empty() ? node.name : node.uri;
-                if (depth + 1 <= options.max_depth &&
-                    visited_endpoints.find(key) == visited_endpoints.end()) {
+                if (depth + 1 > options.max_depth) {
+                    below_max_depth.emplace(key, node.name);
+                } else if (visited_endpoints.find(key) == visited_endpoints.end()) {
                     visited_endpoints.insert(key);
                     std::optional<std::string> ep_override;
                     if (!node.uri.empty() && node.type == "semanticalFolder") {
@@ -732,6 +776,17 @@ Result<BwInfoareaExport, Error> BwExportInfoarea(
             CollectObjectDetail(session, node, options, obj, exp);
             exp.objects.push_back(std::move(obj));
         }
+    }
+
+    std::string cut;
+    for (const auto& [key, name] : below_max_depth) {
+        if (visited_endpoints.count(key) != 0) continue;  // also reachable on a shorter way
+        exp.cut_areas.push_back(name);
+        cut += (cut.empty() ? "" : ", ") + name;
+    }
+    if (!cut.empty()) {
+        exp.warnings.push_back("not read, below the maximum depth of " +
+                               std::to_string(options.max_depth) + ": " + cut);
     }
 
     if (options.include_xref_edges) {
@@ -777,6 +832,7 @@ Result<BwInfoareaExport, Error> BwExportQuery(
     query_obj.uri = BwObjectPath("QUERY", name, options.version);
     query_obj.description = detail.description;
     query_obj.query_info_provider = detail.info_provider;
+    query_obj.definition = BwDefinition::Read;
 
     // Harvest iobj_refs. Dedup by name alone — see the matching comment in
     // CollectObjectDetail's ELEM/QUERY branch for why role+name collides.

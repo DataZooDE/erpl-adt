@@ -38,6 +38,13 @@ struct BwExportedField {
     bool key = false;
 };
 
+// What an export knows about the definition (fields, components) of an object.
+enum class BwDefinition {
+    Mentioned,  // only named by another object, e.g. in a where-used list
+    Failed,     // asked for, but not or not completely read
+    Read,
+};
+
 // ---------------------------------------------------------------------------
 // BwExportedObject — one BW object (ADSO, RSDS, TRFN, DTPA, QUERY, …) with
 // all collected metadata and optional lineage / query graphs.
@@ -50,6 +57,11 @@ struct BwExportedObject {
     std::string description;
     std::string package_name;
     std::string uri;
+
+    BwDefinition definition = BwDefinition::Mentioned;
+    // All dataflow edges that come from this object's own reads are there: the
+    // users of an InfoProvider, the lineage of a DTP.
+    bool dataflow_read = false;
 
     std::vector<BwExportedField> fields;
 
@@ -89,6 +101,10 @@ struct BwExportOptions {
 
 // ---------------------------------------------------------------------------
 // BwInfoareaExport — result of exporting an entire infoarea.
+//
+// An object that is not in `objects` is proven to be gone only if
+// `incomplete_lists` and `cut_areas` are empty. Never derive that from the
+// texts in `warnings`.
 // ---------------------------------------------------------------------------
 struct BwInfoareaExport {
     std::string schema_version = "1.0";
@@ -98,6 +114,8 @@ struct BwInfoareaExport {
     std::vector<BwExportedObject> objects;
     std::vector<BwLineageNode> dataflow_nodes;   // merged / deduped from all DTP lineages
     std::vector<BwLineageEdge> dataflow_edges;
+    std::vector<std::string> incomplete_lists;  // lists of objects that failed or that SAP cut
+    std::vector<std::string> cut_areas;         // infoareas and folders below max_depth
     std::vector<std::string> warnings;
     std::vector<BwLineageProvenance> provenance;
 };

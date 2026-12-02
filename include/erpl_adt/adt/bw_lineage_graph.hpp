@@ -38,6 +38,9 @@ struct BwLineageGraph {
     std::string schema_version = "1.0";
     std::string root_type = "DTPA";
     std::string root_name;
+    // A read of the transformation failed, or SAP cut the list of candidates:
+    // the edges of it can be missing. Not set if there simply is none.
+    bool transformation_read_failed = false;
     std::vector<BwLineageNode> nodes;
     std::vector<BwLineageEdge> edges;
     std::vector<BwLineageProvenance> provenance;
