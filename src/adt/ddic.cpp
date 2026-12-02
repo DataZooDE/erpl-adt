@@ -101,12 +101,11 @@ bool EndsTheRead(const Error& error) {
     return error.IsSessionFailure() || error.category == ErrorCategory::Authentication;
 }
 
-// Both routes answered 404. A route that looked for the object is the better
-// witness than one that is not served.
-Error TableNotFound(const std::string& name, const std::string& tables_body,
-                    const std::string& structures_body) {
-    const auto& witness = FindMissingAdtRoute(structures_body) ? tables_body : structures_body;
-    return Error::NotFound("GetTableDefinition", name, "Table or structure not found", witness);
+// Both routes answered 404. The structures route serves tables too, so its
+// answer decides; the tables route knows nothing about structures.
+Error TableNotFound(const std::string& name, const std::string& structures_body) {
+    return Error::NotFound("GetTableDefinition", name, "Table or structure not found",
+                           structures_body);
 }
 
 Result<TableInfo, Error> ParseTableDefinition(
@@ -672,7 +671,7 @@ Result<TableInfo, Error> GetTableDefinition(
         auto source = GetDdlSource(session, structure_url);
         if (source.IsErr()) return R::Err(std::move(source).Error());
         if (source.Value().status_code == 404) {
-            return R::Err(TableNotFound(table_name, http.body, source.Value().body));
+            return R::Err(TableNotFound(table_name, source.Value().body));
         }
         TableInfo info;
         info.name = ToUpper(table_name);
@@ -772,7 +771,7 @@ Result<std::string, Error> GetTableRaw(IAdtSession& session, const std::string& 
     const auto& http = structure.Value();
     if (http.status_code == 200) return R::Ok(http.body);
     if (http.status_code == 404) {
-        return R::Err(TableNotFound(table_name, table.Value().body, http.body));
+        return R::Err(TableNotFound(table_name, http.body));
     }
     return R::Err(Error::FromHttpStatus("GetTableRaw", table_name, http.status_code, http.body));
 }

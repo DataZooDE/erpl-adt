@@ -198,7 +198,8 @@ Error Error::NotFound(const std::string& operation,
                       const std::string& message,
                       const std::string& response_body) {
     auto error = FromHttpStatus(operation, endpoint, 404, response_body);
-    if (!FindMissingAdtRoute(response_body)) error.message = message;
+    if (error.not_found == NotFoundKind::RouteMissing) return error;
+    error.message = message;
     return error;
 }
 
@@ -315,6 +316,10 @@ Error Error::FromHttpStatus(const std::string& operation,
         } else if (const auto id = ExtractT100(response_body, "ID")) {
             // A message of the application behind the route: it looked.
             error.not_found = NotFoundKind::ObjectMissing;
+        } else if (endpoint.rfind("/sap/bw/", 0) != 0) {  // AddBwHint knows better there
+            error.hint = "SAP's answer does not say whether the object or the service is missing. "
+                         "If the object exists ('erpl-adt search <name>'), this system probably "
+                         "does not offer the service ('erpl-adt discover services').";
         }
     }
     if (status_code == 400 && category == ErrorCategory::Connection) {

@@ -487,6 +487,9 @@ TEST_CASE("404: a missing ADT route is not a missing object", "[error]") {
         CHECK_FALSE(FindMissingAdtRoute(body).has_value());
         CHECK(Error::NotFound("Op", "/ep", "Thing not found", body).message == "Thing not found");
         CHECK(Error::FromHttpStatus("Op", "/ep", 404, body).message == "Not found");
+        // An answer that proves nothing says so; a proven absence needs no hint.
+        const bool proven = body.find("T100KEY-ID") != std::string::npos;
+        CHECK(Error::NotFound("Op", "/ep", "Thing not found", body).hint.has_value() != proven);
     }
 }
 

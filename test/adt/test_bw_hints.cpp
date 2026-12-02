@@ -50,11 +50,13 @@ TEST_CASE("AddBwHint: 404 on BW search endpoint adds SICF hint", "[bw_hints]") {
 // 404 on non-BW endpoint -> no hint
 // ===========================================================================
 
-TEST_CASE("AddBwHint: 404 on non-BW endpoint adds no hint", "[bw_hints]") {
+TEST_CASE("AddBwHint: 404 on non-BW endpoint adds no BW hint", "[bw_hints]") {
     auto error = Error::FromHttpStatus(
         "Search", "/sap/bc/adt/repository/informationsystem/search", 404);
+    const auto before = error.hint;
     AddBwHint(error);
-    CHECK_FALSE(error.hint.has_value());
+    CHECK(error.hint == before);
+    CHECK((!before || before->find("SICF") == std::string::npos));
 }
 
 // ===========================================================================

@@ -446,15 +446,18 @@ TEST_CASE("GetTableDefinition: no DDIC route at all is not a missing table", "[a
     CHECK(result.Error().message.find("does not offer") != std::string::npos);
 }
 
-TEST_CASE("GetTableDefinition: one route that looked is enough to say not found", "[adt][ddic]") {
-    const bool tables_served = GENERATE(true, false);
+// The structures route serves both kinds; the tables route cannot speak for structures.
+TEST_CASE("GetTableDefinition: only the structures route proves absence", "[adt][ddic]") {
+    const bool structures_served = GENERATE(true, false);
     MockAdtSession mock;
-    Enqueue(mock, 404, tables_served ? kMissingObject : MissingRoute("/sap/bc/adt/ddic/tables/X"));
-    Enqueue(mock, 404, tables_served ? MissingRoute("/sap/bc/adt/ddic/structures/X/source/main")
-                                     : kMissingObject);
+    Enqueue(mock, 404, kMissingObject);
+    Enqueue(mock, 404, structures_served ? kMissingObject
+                                         : MissingRoute("/sap/bc/adt/ddic/structures/X/source/main"));
     auto result = GetTableDefinition(mock, "X");
     REQUIRE(result.IsErr());
-    CHECK(result.Error().message == "Table or structure not found");
+    CHECK((result.Error().message == "Table or structure not found") == structures_served);
+    CHECK(result.Error().not_found == (structures_served ? NotFoundKind::ObjectMissing
+                                                         : NotFoundKind::RouteMissing));
 }
 
 TEST_CASE("GetTableDefinition: a failing fallback keeps its own error", "[adt][ddic]") {
