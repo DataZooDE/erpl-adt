@@ -1,5 +1,9 @@
 #include <erpl_adt/adt/abapgit.hpp>
+#include "adt_utils.hpp"
+#include "atom_parser.hpp"
 #include "protocol_kernel.hpp"
+
+#include <tinyxml2.h>
 
 #include <string>
 
@@ -16,6 +20,42 @@ std::string RepoPath(const RepoKey& key) {
 
 std::string PullPath(const RepoKey& key) {
     return RepoPath(key) + "/pull";
+}
+
+// The cloned repository: from the answer if it lists it, otherwise from a
+// fresh list (abapGit's ADT_Backend answers a clone with the list of objects).
+// Never a repository with another URL.
+Result<RepoInfo, Error> FindClonedRepo(IAdtSession& session, const IXmlCodec& codec,
+                                       const RepoUrl& url, const std::string& answer) {
+    auto listed = codec.ParseRepoListResponse(answer);
+    if (listed.IsOk()) {
+        for (const auto& repo : listed.Value()) {
+            if (repo.url == url.Value()) {
+                return Result<RepoInfo, Error>::Ok(repo);
+            }
+        }
+    }
+    auto found = FindRepo(session, codec, url);
+    if (found.IsErr()) {
+        return Result<RepoInfo, Error>::Err(std::move(found).Error());
+    }
+    if (!found.Value().has_value()) {
+        return Result<RepoInfo, Error>::Err(Error{
+            "CloneRepo", kReposPath, std::nullopt,
+            "SAP accepted the clone, but the repository list does not contain " + url.Value(),
+            std::nullopt, ErrorCategory::CloneError});
+    }
+    return Result<RepoInfo, Error>::Ok(*std::move(found).Value());
+}
+
+// The format of a synchronous pull answer is not known. A body that is no XML,
+// or an HTML page, cannot be one.
+bool CannotBePullAnswer(const std::string& body) {
+    if (body.find_first_not_of(" \t\r\n") == std::string::npos) return false;
+    tinyxml2::XMLDocument doc;
+    return doc.Parse(body.data(), body.size()) != tinyxml2::XML_SUCCESS || !doc.RootElement() ||
+           adt_utils::IEquals(std::string(atom_parser::LocalName(doc.RootElement()->Name())),
+                              "html");
 }
 
 } // namespace
@@ -99,36 +139,12 @@ Result<RepoInfo, Error> CloneRepo(
             return Result<RepoInfo, Error>::Err(std::move(poll).Error());
         }
 
-        return codec.ParseRepoListResponse(poll.Value().body)
-            .AndThen([&url](const std::vector<RepoInfo>& repos) -> Result<RepoInfo, Error> {
-                for (const auto& r : repos) {
-                    if (r.url == url.Value()) {
-                        return Result<RepoInfo, Error>::Ok(r);
-                    }
-                }
-                return Result<RepoInfo, Error>::Err(Error{
-                    "CloneRepo", "", std::nullopt,
-                    "cloned repo not found in response", std::nullopt});
-            });
+        return FindClonedRepo(session, codec, url, poll.Value().body);
     }
 
     // Synchronous: 200/201 with repo info in body.
     if (http.status_code == 200 || http.status_code == 201) {
-        return codec.ParseRepoListResponse(http.body)
-            .AndThen([&url](const std::vector<RepoInfo>& repos) -> Result<RepoInfo, Error> {
-                for (const auto& r : repos) {
-                    if (r.url == url.Value()) {
-                        return Result<RepoInfo, Error>::Ok(r);
-                    }
-                }
-                // If only one repo in the response, return it regardless.
-                if (repos.size() == 1) {
-                    return Result<RepoInfo, Error>::Ok(repos[0]);
-                }
-                return Result<RepoInfo, Error>::Err(Error{
-                    "CloneRepo", "", std::nullopt,
-                    "cloned repo not found in response", std::nullopt});
-            });
+        return FindClonedRepo(session, codec, url, http.body);
     }
 
     return Result<RepoInfo, Error>::Err(
@@ -175,6 +191,13 @@ Result<PollResult, Error> PullRepo(
 
     // Synchronous success (e.g. no changes needed).
     if (http.status_code == 200) {
+        if (CannotBePullAnswer(http.body)) {
+            return Result<PollResult, Error>::Err(Error{
+                "PullRepo", path, http.status_code,
+                "The answer to the pull is no abapGit answer; it is unknown whether anything "
+                "was pulled",
+                std::nullopt, ErrorCategory::PullError});
+        }
         return Result<PollResult, Error>::Ok(
             PollResult{PollStatus::Completed, http.body, std::chrono::milliseconds{0}});
     }

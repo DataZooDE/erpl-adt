@@ -1,6 +1,8 @@
 #include <erpl_adt/adt/xml_codec.hpp>
 #include <erpl_adt/adt/activation.hpp>
 
+#include "atom_parser.hpp"
+
 #include <tinyxml2.h>
 
 #include <sstream>
@@ -65,14 +67,14 @@ RepoStatusEnum ParseRepoStatusCode(std::string_view code) {
 // Parse a single <abapgitrepo:repository> element into RepoInfo.
 RepoInfo ParseSingleRepoElement(const tinyxml2::XMLElement* repo_elem) {
     RepoInfo info;
-    info.key = ChildText(repo_elem, "abapgitrepo:key");
-    info.package = ChildText(repo_elem, "abapgitrepo:package");
-    info.url = ChildText(repo_elem, "abapgitrepo:url");
-    info.branch = ChildText(repo_elem, "abapgitrepo:branchName");
+    info.key = atom_parser::ChildTextByLocalName(repo_elem, "key");
+    info.package = atom_parser::ChildTextByLocalName(repo_elem, "package");
+    info.url = atom_parser::ChildTextByLocalName(repo_elem, "url");
+    info.branch = atom_parser::ChildTextByLocalName(repo_elem, "branchName");
 
-    auto status_code = ChildText(repo_elem, "abapgitrepo:status");
+    auto status_code = atom_parser::ChildTextByLocalName(repo_elem, "status");
     info.status = ParseRepoStatusCode(status_code);
-    info.status_text = ChildText(repo_elem, "abapgitrepo:statusText");
+    info.status_text = atom_parser::ChildTextByLocalName(repo_elem, "statusText");
 
     return info;
 }
@@ -342,11 +344,24 @@ Result<std::vector<RepoInfo>, Error> XmlCodec::ParseRepoListResponse(
             XmlError("ParseRepoListResponse", "Empty document"));
     }
 
+    // Another document (a logon page, an error) is not "no repositories".
+    if (!atom_parser::HasLocalName(root, "repositories")) {
+        return Result<std::vector<RepoInfo>, Error>::Err(
+            XmlError("ParseRepoListResponse", "Not a list of abapGit repositories"));
+    }
+
     std::vector<RepoInfo> repos;
 
-    for (auto* repo_elem = root->FirstChildElement("abapgitrepo:repository"); repo_elem;
-         repo_elem = repo_elem->NextSiblingElement("abapgitrepo:repository")) {
-        repos.push_back(ParseSingleRepoElement(repo_elem));
+    for (auto* repo_elem = root->FirstChildElement(); repo_elem;
+         repo_elem = repo_elem->NextSiblingElement()) {
+        if (!atom_parser::HasLocalName(repo_elem, "repository")) continue;
+        auto repo = ParseSingleRepoElement(repo_elem);
+        if (repo.key.empty()) {
+            return Result<std::vector<RepoInfo>, Error>::Err(XmlError(
+                "ParseRepoListResponse",
+                "A repository has no key" + (repo.url.empty() ? "" : ": " + repo.url)));
+        }
+        repos.push_back(std::move(repo));
     }
 
     return Result<std::vector<RepoInfo>, Error>::Ok(std::move(repos));
@@ -379,60 +394,11 @@ Result<RepoStatus, Error> XmlCodec::ParseRepoStatusResponse(
 Result<ActivationResult, Error> XmlCodec::ParseActivationResponse(
     std::string_view xml) const {
 
-    tinyxml2::XMLDocument doc;
-    if (auto err = ParseXml(doc, xml, "ParseActivationResponse")) {
-        return Result<ActivationResult, Error>::Err(std::move(*err));
-    }
-
-    const auto* root = doc.RootElement();
-    if (!root) {
+    if (xml.empty()) {
         return Result<ActivationResult, Error>::Err(
             XmlError("ParseActivationResponse", "Empty document"));
     }
-
-    ActivationResult result;
-
-    // Parse messages.
-    const auto* messages = root->FirstChildElement("chkl:messages");
-    if (messages) {
-        for (auto* msg = messages->FirstChildElement("msg"); msg;
-             msg = msg->NextSiblingElement("msg")) {
-
-            std::string msg_type = Attr(msg, "type");
-
-            // Extract text from <shortText><txt> child.
-            const auto* short_text = msg->FirstChildElement("shortText");
-            if (short_text) {
-                const auto* txt = short_text->FirstChildElement("txt");
-                if (txt && txt->GetText()) {
-                    result.error_messages.push_back(txt->GetText());
-                    result.messages.push_back(ActivationMessageFrom(
-                        msg_type, txt->GetText(), Attr(msg, "href"), Attr(msg, "objDescr")));
-                }
-            }
-
-            // Count errors vs warnings for totals.
-            ++result.total;
-            if (msg_type == "E" || msg_type == "A") {
-                ++result.failed;
-            } else {
-                ++result.activated;
-            }
-        }
-    }
-
-    // Check if there are remaining inactive objects (indicates partial failure).
-    const auto* inactive = root->FirstChildElement("ioc:inactiveObjects");
-    if (inactive && inactive->FirstChildElement("ioc:entry")) {
-        // Count remaining inactive objects as failures.
-        for (auto* entry = inactive->FirstChildElement("ioc:entry"); entry;
-             entry = entry->NextSiblingElement("ioc:entry")) {
-            ++result.failed;
-            ++result.total;
-        }
-    }
-
-    return Result<ActivationResult, Error>::Ok(std::move(result));
+    return ParseActivationAnswer(xml, "/sap/bc/adt/activation");
 }
 
 Result<std::vector<InactiveObject>, Error> XmlCodec::ParseInactiveObjectsResponse(
@@ -449,15 +415,22 @@ Result<std::vector<InactiveObject>, Error> XmlCodec::ParseInactiveObjectsRespons
             XmlError("ParseInactiveObjectsResponse", "Empty document"));
     }
 
+    // Another document (a logon page, an error) is not "nothing inactive".
+    if (!atom_parser::HasLocalName(root, "inactiveObjects")) {
+        return Result<std::vector<InactiveObject>, Error>::Err(
+            XmlError("ParseInactiveObjectsResponse", "Not a list of inactive objects"));
+    }
+
     std::vector<InactiveObject> objects;
 
-    for (auto* entry = root->FirstChildElement("ioc:entry"); entry;
-         entry = entry->NextSiblingElement("ioc:entry")) {
+    for (auto* entry = root->FirstChildElement(); entry;
+         entry = entry->NextSiblingElement()) {
+        if (!atom_parser::HasLocalName(entry, "entry")) continue;
 
-        const auto* obj = entry->FirstChildElement("ioc:object");
+        const auto* obj = atom_parser::FirstChildByLocalName(entry, "object");
         if (!obj) continue;
 
-        const auto* ref = obj->FirstChildElement("ioc:ref");
+        const auto* ref = atom_parser::FirstChildByLocalName(obj, "ref");
         if (!ref) continue;
 
         InactiveObject inactive;

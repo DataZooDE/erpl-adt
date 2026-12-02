@@ -158,16 +158,15 @@ RepoDeployResult DeployWorkflow::DeployRepo(const RepoConfig& repo) {
         }
     }
 
-    // Step 3: Pull.
-    if (!repo_key.empty()) {
-        auto pull_step = RunPullStep(repo, repo_key);
-        result.steps.push_back(pull_step);
-        if (pull_step.outcome == StepOutcome::Failed) {
-            result.success = false;
-            result.message = "Pull step failed: " + pull_step.message;
-            result.elapsed = Elapsed(repo_start);
-            return result;
-        }
+    // Step 3: Pull. Without a key there is nothing to pull from: RunPullStep
+    // refuses an empty one.
+    auto pull_step = RunPullStep(repo, repo_key);
+    result.steps.push_back(pull_step);
+    if (pull_step.outcome == StepOutcome::Failed) {
+        result.success = false;
+        result.message = "Pull step failed: " + pull_step.message;
+        result.elapsed = Elapsed(repo_start);
+        return result;
     }
 
     // Step 4: Activate.

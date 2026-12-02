@@ -499,3 +499,23 @@ TEST_CASE("Workflow Deploy: empty repo list succeeds immediately", "[workflow]")
     CHECK(result.Value().repo_results.empty());
     CHECK(result.Value().summary == "0 succeeded, 0 failed");
 }
+
+// #133: without a repository key there is no pull - that is a failed deploy.
+TEST_CASE("Workflow Deploy: an empty repository key fails the pull", "[workflow]") {
+    MockAdtSession session;
+    MockXmlCodec codec;
+    auto config = MakeSingleRepoConfig();
+    SetupDiscoverySuccess(session, codec);
+    SetupPackageExistsSuccess(session, codec);
+    session.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<repos/>"}));
+    RepoInfo repo;
+    repo.url = config.repos[0].url.Value();
+    codec.SetParseRepoListResponse(
+        Result<std::vector<RepoInfo>, Error>::Ok(std::vector<RepoInfo>{repo}));
+
+    DeployWorkflow workflow(session, codec, config);
+    auto result = workflow.Execute(Subcommand::Deploy);
+    REQUIRE(result.IsOk());
+    CHECK_FALSE(result.Value().success);
+    CHECK(result.Value().repo_results[0].message.find("Pull step failed") == 0);
+}
