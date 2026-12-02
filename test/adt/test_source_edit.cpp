@@ -192,6 +192,121 @@ TEST_CASE("RunSourceEdit: --activate reports a failed activation with exit 5",
 // ReadSource error path
 // ===========================================================================
 
+namespace {
+
+// An editor that stores `content`, remembers the file and exits with `code`.
+SourceEditorFn RecordingEditor(const std::string& content, std::string* path, int code = 0) {
+    return [content, path, code](const std::string& file) -> int {
+        *path = file;
+        std::ofstream out(file);
+        out << content;
+        return code;
+    };
+}
+
+// The text of the file, then deletes it. Empty when there is none.
+std::string TakeFile(const std::string& path) {
+    std::ostringstream text;
+    {
+        std::ifstream in(path);
+        if (!in) return "";
+        text << in.rdbuf();
+    }
+    std::remove(path.c_str());
+    return text.str();
+}
+
+}  // namespace
+
+// #133: the temp file was deleted before the write; a lock conflict, a missing
+// transport or a timeout lost the user's work.
+TEST_CASE("RunSourceEdit: a failed write keeps the edit and names its file", "[source][edit]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, kOriginal}));
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({403, {}, "User X is currently editing"}));
+    std::ostringstream out, err;
+    std::string path;
+    CHECK(RunSourceEdit(mock, kSourceUri, std::nullopt, false, false,
+                        RecordingEditor(kModified, &path), out, err) != 0);
+    CHECK(err.str().find(path) != std::string::npos);
+    CHECK(TakeFile(path) == kModified);
+}
+
+TEST_CASE("RunSourceEdit: an editor that fails keeps a changed file only", "[source][edit]") {
+    for (const bool changed : {true, false}) {
+        MockAdtSession mock;
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, kOriginal}));
+        std::ostringstream out, err;
+        std::string path;
+        CHECK(RunSourceEdit(mock, kSourceUri, std::nullopt, false, false,
+                            RecordingEditor(changed ? kModified : kOriginal, &path, 1), out,
+                            err) == 99);
+        CHECK((err.str().find(path) != std::string::npos) == changed);
+        CHECK(TakeFile(path) == (changed ? kModified : ""));
+    }
+}
+
+TEST_CASE("RunSourceEdit: --no-write keeps the edit and names its file", "[source][edit]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, kOriginal}));
+    std::ostringstream out, err;
+    std::string path;
+    CHECK(RunSourceEdit(mock, kSourceUri, std::nullopt, false, /*no_write=*/true,
+                        RecordingEditor(kModified, &path), out, err) == 0);
+    CHECK(out.str().find(path) != std::string::npos);
+    CHECK(TakeFile(path) == kModified);
+}
+
+// #133: `source edit --json` printed text. Every way out is one JSON document.
+TEST_CASE("RunSourceEdit: JSON mode prints one document per outcome", "[source][edit]") {
+    struct Case {
+        std::string content;
+        bool no_write;
+        bool activate;
+        bool written;
+    };
+    for (const auto& c : {Case{kOriginal, false, false, false}, Case{kModified, true, false, false},
+                          Case{kModified, false, false, true}, Case{kModified, false, true, true}}) {
+        CAPTURE(c.no_write, c.activate, c.written);
+        MockAdtSession mock;
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, kOriginal}));
+        mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, kLockXml}));
+        mock.EnqueuePut(Result<HttpResponse, Error>::Ok({200, {}, ""}));
+        mock.EnqueuePost(Result<HttpResponse, Error>::Ok({204, {}, ""}));
+        mock.EnqueueCsrfToken(Result<std::string, Error>::Ok(std::string("csrf-tok")));
+        mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, kActivationXml}));
+        std::ostringstream out, err;
+        std::string path;
+        CHECK(RunSourceEdit(mock, kSourceUri, std::nullopt, c.activate, c.no_write,
+                            RecordingEditor(c.content, &path), out, err, /*json_mode=*/true) == 0);
+        const auto j = nlohmann::json::parse(out.str());
+        CHECK(j["success"] == true);
+        CHECK(j.contains("message"));
+        CHECK(j.contains("written") == c.written);
+        CHECK(j.contains("activation") == c.activate);
+        CHECK(j.contains("kept") == c.no_write);
+        if (c.no_write) CHECK(j["kept"] == path);
+        CHECK(err.str().empty());
+        TakeFile(path);
+    }
+}
+
+TEST_CASE("RunSourceEdit: no file is left behind when it is not needed", "[source][edit]") {
+    for (const bool changed : {true, false}) {
+        MockAdtSession mock;
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, kOriginal}));
+        mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, kLockXml}));
+        mock.EnqueuePut(Result<HttpResponse, Error>::Ok({200, {}, ""}));
+        mock.EnqueuePost(Result<HttpResponse, Error>::Ok({204, {}, ""}));
+        std::ostringstream out, err;
+        std::string path;
+        CHECK(RunSourceEdit(mock, kSourceUri, std::nullopt, false, false,
+                            RecordingEditor(changed ? kModified : kOriginal, &path), out,
+                            err) == 0);
+        CHECK_FALSE(std::ifstream(path).good());
+    }
+}
+
 TEST_CASE("RunSourceEdit: read error returns non-zero exit code", "[source][edit]") {
     MockAdtSession mock;
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {}, "not found"}));

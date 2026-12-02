@@ -35,9 +35,13 @@ void RegisterAllCommands(CommandRouter& router);
 //   transport   — Optional transport request number
 //   activate    — If true, activate object after successful write
 //   no_write    — If true, open editor but skip writing back (dry run)
-//   editor_fn   — Callable invoked with temp-file path; return value ignored
+//   editor_fn   — Callable invoked with temp-file path; non-zero = editor failed
 //   out         — Stream for success/status messages (default: stdout)
 //   err         — Stream for error messages (default: stderr)
+//   json_mode   — One JSON document on `out`, as `source write --json` has it
+//
+// An edit that does not reach SAP is kept in the temp file, and its path is
+// part of the message.
 //
 // Returns 0 on success (including no-change), non-zero on failure.
 // ---------------------------------------------------------------------------
@@ -50,7 +54,8 @@ int RunSourceEdit(IAdtSession& session,
                   bool no_write,
                   SourceEditorFn editor_fn,
                   std::ostream& out,
-                  std::ostream& err);
+                  std::ostream& err,
+                  bool json_mode = false);
 
 // Print top-level help (all groups, global flags, quick-start examples).
 // When color=true, uses ANSI escape codes for bold/dim/yellow formatting.
@@ -97,7 +102,7 @@ int HandleLogout();
 // Report the outcome of an activation request.
 // Returns 0 on success (including nothing-to-activate), 5 if activation failed.
 // label is included in the "Activated: …" success message.
-// Error counts and messages are written to err.
+// SAP's messages - errors, and the warnings of a success - are written to err.
 int ReportActivationOutcome(const ActivationResult& act,
                             OutputFormatter& fmt,
                             const std::string& label,
@@ -109,6 +114,25 @@ int ReportActivationOutcome(const ActivationResult& act,
 // is the error; nothing is activated then.
 [[nodiscard]] Result<std::vector<ActivateObjectParams>, Error> ResolveActivationObjects(
     IAdtSession& session, const std::vector<std::string>& names_or_uris);
+
+// What `source read`, `source edit` and `source write` work on.
+struct SourceTarget {
+    std::string object_uri;  // /sap/bc/adt/oo/classes/zcl_x
+    std::string source_uri;  // .../source/main, .../includes/testclasses
+};
+
+// Resolve the argument of a source command: an object name, an object URI or
+// a source URI. `section` (the --section flag) always decides; without it a
+// source URI keeps its own section and everything else means main. `type`
+// limits the search for a name. A name that several objects with a source
+// have is an error that lists their URIs.
+[[nodiscard]] Result<SourceTarget, Error> ResolveSourceTarget(
+    IAdtSession& session, const std::string& name_or_uri,
+    const std::optional<std::string>& section, const std::string& type = "");
+
+// Print a unit test run as text: every class and method with its alerts, and
+// a note when there was nothing to run.
+void PrintTestRun(const TestRunResult& run, std::ostream& out);
 
 // Outcome exit codes. The run itself worked; these say whether its outcome
 // should stop a script or agent gating on $?. The same code applies in text

@@ -424,119 +424,115 @@ void MaybeDeleteSessionFile(const CommandArgs& args) {
 }
 
 // ---------------------------------------------------------------------------
-// ResolveObjectUri — resolve object name to URI via search
+// ResolveObjectInfo — resolve an object name to its search hit.
+//
+// A URI is returned as it is, with only `uri` set. One name can belong to
+// objects of several types; the command must then not pick one (#133). Not
+// counted as another object, as long as one is left (all measured on A4H):
+//   - objects ADT only links to SAP GUI for (/sap/bc/adt/vit/...: a transaction
+//     next to its program, a search help next to its table),
+//   - the CDS entity inside its own DDL source (STOB/DO, "<ddl source>/source/main#name=..."),
+//   - URIs below a prefix in `not_meant`: what the command cannot work on.
+// `type` limits the search (CLAS, TABL/DT, ...).
 // ---------------------------------------------------------------------------
-Result<std::string, Error> ResolveObjectUri(IAdtSession& session,
-                                            const std::string& name_or_uri) {
-    // Already a URI — pass through.
-    if (name_or_uri.find("/sap/bc/adt/") == 0) {
-        return Result<std::string, Error>::Ok(std::string(name_or_uri));
-    }
-
-    // Search for the object by name.
-    SearchOptions opts;
-    opts.query = name_or_uri;
-    opts.max_results = 10;
-    auto result = SearchObjects(session, opts);
-    if (result.IsErr()) {
-        return Result<std::string, Error>::Err(std::move(result).Error());
-    }
-
-    const auto& items = result.Value();
-
-    // Look for an exact name match (case-insensitive).
-    std::string upper_name = name_or_uri;
-    std::transform(upper_name.begin(), upper_name.end(), upper_name.begin(),
-                   [](unsigned char c) { return std::toupper(c); });
-
-    for (const auto& item : items) {
-        std::string upper_item = item.name;
-        std::transform(upper_item.begin(), upper_item.end(), upper_item.begin(),
-                       [](unsigned char c) { return std::toupper(c); });
-        if (upper_item == upper_name) {
-            return Result<std::string, Error>::Ok(std::string(item.uri));
-        }
-    }
-
-    // No exact match.
-    if (items.empty()) {
-        Error err;
-        err.operation = "ResolveObjectUri";
-        err.message = "Object not found: " + name_or_uri;
-        err.category = ErrorCategory::NotFound;
-        return Result<std::string, Error>::Err(std::move(err));
-    }
-
-    // Build suggestion list.
-    std::string suggestions;
-    for (size_t i = 0; i < items.size() && i < 5; ++i) {
-        if (i > 0) suggestions += ", ";
-        suggestions += items[i].name;
-    }
-    Error err;
-    err.operation = "ResolveObjectUri";
-    err.message = "No exact match for '" + name_or_uri + "'. Did you mean: " + suggestions;
-    err.category = ErrorCategory::NotFound;
-    return Result<std::string, Error>::Err(std::move(err));
-}
-
-// ---------------------------------------------------------------------------
-// ResolveObjectInfo — resolve object name to full SearchResult
-// ---------------------------------------------------------------------------
-Result<SearchResult, Error> ResolveObjectInfo(IAdtSession& session,
-                                              const std::string& name_or_uri) {
-    // Already a URI — return with just uri set.
+Result<SearchResult, Error> ResolveObjectInfo(
+    IAdtSession& session, const std::string& name_or_uri,
+    const std::string& type = "",
+    const std::vector<std::string>& not_meant = {}) {
+    using R = Result<SearchResult, Error>;
     if (name_or_uri.find("/sap/bc/adt/") == 0) {
         SearchResult sr;
         sr.uri = name_or_uri;
-        return Result<SearchResult, Error>::Ok(std::move(sr));
+        return R::Ok(std::move(sr));
     }
 
-    // Search for the object by name.
     SearchOptions opts;
     opts.query = name_or_uri;
     opts.max_results = 10;
+    if (!type.empty()) opts.object_type = type;
     auto result = SearchObjects(session, opts);
     if (result.IsErr()) {
-        return Result<SearchResult, Error>::Err(std::move(result).Error());
+        return R::Err(std::move(result).Error());
     }
-
     const auto& items = result.Value();
 
-    // Look for an exact name match (case-insensitive).
-    std::string upper_name = name_or_uri;
-    std::transform(upper_name.begin(), upper_name.end(), upper_name.begin(),
-                   [](unsigned char c) { return std::toupper(c); });
-
+    const auto upper = [](std::string text) {
+        std::transform(text.begin(), text.end(), text.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        return text;
+    };
+    std::vector<SearchResult> matches;
     for (const auto& item : items) {
-        std::string upper_item = item.name;
-        std::transform(upper_item.begin(), upper_item.end(), upper_item.begin(),
-                       [](unsigned char c) { return std::toupper(c); });
-        if (upper_item == upper_name) {
-            return Result<SearchResult, Error>::Ok(SearchResult(item));
+        const bool seen = std::any_of(matches.begin(), matches.end(),
+                                      [&item](const auto& m) { return m.uri == item.uri; });
+        if (upper(item.name) == upper(name_or_uri) && !seen) {
+            matches.push_back(item);
         }
     }
 
-    // No exact match.
-    if (items.empty()) {
-        Error err;
-        err.operation = "ResolveObjectInfo";
-        err.message = "Object not found: " + name_or_uri;
+    Error err;
+    err.operation = "ResolveObject";
+    if (matches.empty()) {
         err.category = ErrorCategory::NotFound;
-        return Result<SearchResult, Error>::Err(std::move(err));
+        if (items.empty()) {
+            err.message = "Object not found: " + name_or_uri;
+            return R::Err(std::move(err));
+        }
+        std::string suggestions;
+        for (size_t i = 0; i < items.size() && i < 5; ++i) {
+            if (i > 0) suggestions += ", ";
+            suggestions += items[i].name;
+        }
+        err.message = "No exact match for '" + name_or_uri + "'. Did you mean: " + suggestions;
+        return R::Err(std::move(err));
     }
 
-    // Build suggestion list.
-    std::string suggestions;
-    for (size_t i = 0; i < items.size() && i < 5; ++i) {
-        if (i > 0) suggestions += ", ";
-        suggestions += items[i].name;
+    const auto drop_below = [&matches](const std::vector<std::string>& prefixes) {
+        std::vector<SearchResult> rest;
+        for (const auto& m : matches) {
+            if (std::none_of(prefixes.begin(), prefixes.end(),
+                             [&m](const auto& prefix) { return m.uri.rfind(prefix, 0) == 0; })) {
+                rest.push_back(m);
+            }
+        }
+        if (!rest.empty()) matches = std::move(rest);
+    };
+    drop_below({"/sap/bc/adt/vit/"});
+    drop_below(not_meant);
+    const auto all = matches;
+    matches.erase(std::remove_if(matches.begin(), matches.end(),
+                                 [&all](const SearchResult& m) {
+                                     if (m.uri.find('#') == std::string::npos) return false;
+                                     const auto owner = DeriveObjectUriFromSourceUri(m.uri);
+                                     return owner && std::any_of(all.begin(), all.end(),
+                                                                 [&owner](const auto& other) {
+                                                                     return other.uri == *owner;
+                                                                 });
+                                 }),
+                  matches.end());
+
+    if (matches.size() > 1) {
+        err.category = ErrorCategory::Validation;
+        err.message = "'" + name_or_uri + "' is the name of " + std::to_string(matches.size()) +
+                      " objects:";
+        for (const auto& m : matches) {
+            err.message += "\n    " + m.type + " " + m.uri;
+        }
+        err.hint = "Nothing was done. Give the URI of the object you mean instead of the name "
+                   "(source read, edit and write also take --type).";
+        return R::Err(std::move(err));
     }
-    Error err;
-    err.operation = "ResolveObjectInfo";
-    err.message = "No exact match for '" + name_or_uri + "'. Did you mean: " + suggestions;
-    err.category = ErrorCategory::NotFound;
-    return Result<SearchResult, Error>::Err(std::move(err));
+    return R::Ok(std::move(matches.front()));
+}
+
+// ResolveObjectUri — the same, only the URI.
+Result<std::string, Error> ResolveObjectUri(IAdtSession& session,
+                                            const std::string& name_or_uri) {
+    auto info = ResolveObjectInfo(session, name_or_uri);
+    if (info.IsErr()) {
+        return Result<std::string, Error>::Err(std::move(info).Error());
+    }
+    return Result<std::string, Error>::Ok(std::move(info).Value().uri);
 }
 
 // Resolve a BW endpoint from discovery and expand its URI template.
@@ -1664,6 +1660,12 @@ int HandleObjectUnlock(const CommandArgs& args) {
     return 0;
 }
 
+// --section, if given. Without it a full source URI keeps its own section.
+std::optional<std::string> SectionFlag(const CommandArgs& args) {
+    if (!HasFlag(args, "section")) return std::nullopt;
+    return GetFlag(args, "section", "main");
+}
+
 // ---------------------------------------------------------------------------
 // source read
 // ---------------------------------------------------------------------------
@@ -1679,7 +1681,6 @@ int HandleSourceRead(const CommandArgs& args) {
 
     auto version     = GetFlag(args, "version", "active");
     auto section     = GetFlag(args, "section",  "main");
-    auto type_filter = GetFlag(args, "type");
 
     static const std::vector<std::string> kValidSections = {
         "main", "localdefinitions", "localimplementations", "testclasses", "all"};
@@ -1694,67 +1695,16 @@ int HandleSourceRead(const CommandArgs& args) {
     if (session_result.IsErr()) return session_result.Error().ExitCode();
     auto session = std::move(session_result).Value();
 
-    const auto& arg = args.positional[0];
-
-    // Determine the base object URI (without /source/...) and whether the
-    // caller already supplied a full source URI.
-    std::string base_uri;
-    bool arg_is_full_source_uri = false;
-
-    if (arg.find("/sap/bc/adt/") == 0) {
-        // A full section URI (.../source/main or .../includes/testclasses)
-        // carries its own section; strip it to recover the base object URI.
-        if (auto obj = DeriveObjectUriFromSourceUri(arg)) {
-            arg_is_full_source_uri = true;
-            base_uri = *obj;
-        } else {
-            base_uri = arg;
-        }
-    } else {
-        // Name resolution via search.
-        if (!type_filter.empty()) {
-            // Caller supplied --type: filter search results.
-            SearchOptions opts;
-            opts.query       = arg;
-            opts.max_results = 10;
-            opts.object_type = type_filter;
-            auto search_result = SearchObjects(*session, opts);
-            if (search_result.IsErr()) {
-                fmt.PrintError(search_result.Error());
-                return search_result.Error().ExitCode();
-            }
-            std::string upper_arg = arg;
-            std::transform(upper_arg.begin(), upper_arg.end(), upper_arg.begin(),
-                           [](unsigned char c) { return std::toupper(c); });
-            for (const auto& item : search_result.Value()) {
-                std::string upper_name = item.name;
-                std::transform(upper_name.begin(), upper_name.end(), upper_name.begin(),
-                               [](unsigned char c) { return std::toupper(c); });
-                if (upper_name == upper_arg) {
-                    base_uri = item.uri;
-                    break;
-                }
-            }
-            if (base_uri.empty()) {
-                Error err;
-                err.operation = "SourceRead";
-                err.message   = "Object not found: " + arg;
-                err.category  = ErrorCategory::NotFound;
-                fmt.PrintError(err);
-                return 2;
-            }
-        } else {
-            // No type filter: delegate to existing resolver.
-            auto resolved = ResolveObjectUri(*session, arg);
-            if (resolved.IsErr()) {
-                fmt.PrintError(resolved.Error());
-                return resolved.Error().ExitCode();
-            }
-            base_uri = resolved.Value();
-        }
+    auto target = ResolveSourceTarget(*session, args.positional[0], SectionFlag(args),
+                                      GetFlag(args, "type"));
+    if (target.IsErr()) {
+        fmt.PrintError(target.Error());
+        return target.Error().ExitCode();
     }
+    const auto& base_uri = target.Value().object_uri;
 
-    // --section all: read every section, skip duplicates with a stderr notice.
+    // --section all: read every section; a section that is not there is named
+    // with the reason, in both output modes.
     static const std::vector<std::string> kAllSections = {
         "main", "localdefinitions", "localimplementations", "testclasses"};
 
@@ -1769,22 +1719,47 @@ int HandleSourceRead(const CommandArgs& args) {
         }
         const auto& main_source = main_result.Value();
 
+        struct Section {
+            std::string name;
+            std::string source;
+            std::string missing;  // why there is no source of its own; empty = there is
+        };
+        std::vector<Section> sections;
+        for (const auto& sec : kAllSections) {
+            if (sec == "main") continue;
+            auto read = ReadSource(*session, base_uri + "/" + SectionUriSegment(sec), version);
+            Section entry;
+            entry.name = sec;
+            if (read.IsErr()) {
+                const auto& error = read.Error();
+                if (error.category != ErrorCategory::NotFound) {
+                    fmt.PrintError(error);
+                    return error.ExitCode();
+                }
+                entry.missing = "SAP answered HTTP 404";
+                if (error.sap_error && !error.sap_error->empty()) {
+                    entry.missing += ": " + *error.sap_error;
+                }
+            } else if (read.Value().empty()) {
+                entry.missing = "SAP returned it empty";
+            } else if (read.Value() == main_source) {
+                entry.missing = "SAP returned the source of main again";
+            } else {
+                entry.source = std::move(read).Value();
+            }
+            sections.push_back(std::move(entry));
+        }
+
         if (fmt.IsJsonMode()) {
             nlohmann::json j;
             j["sections"]["main"] = main_source;
-            for (const auto& sec : kAllSections) {
-                if (sec == "main") continue;
-                auto sec_result = ReadSource(*session, base_uri + "/" + SectionUriSegment(sec), version);
-                if (sec_result.IsErr()) {
-                    if (sec_result.Error().category != ErrorCategory::NotFound) {
-                        fmt.PrintError(sec_result.Error());
-                        return sec_result.Error().ExitCode();
-                    }
-                    j["sections"][sec] = nullptr;
-                } else if (sec_result.Value().empty() || sec_result.Value() == main_source) {
-                    j["sections"][sec] = nullptr;
+            j["unavailable"] = nlohmann::json::object();
+            for (const auto& sec : sections) {
+                if (sec.missing.empty()) {
+                    j["sections"][sec.name] = sec.source;
                 } else {
-                    j["sections"][sec] = sec_result.Value();
+                    j["sections"][sec.name] = nullptr;
+                    j["unavailable"][sec.name] = sec.missing;
                 }
             }
             if (editor_mode) {
@@ -1803,26 +1778,16 @@ int HandleSourceRead(const CommandArgs& args) {
             combined << "*--- source/main ---*\n";
             combined << main_source;
             if (!main_source.empty() && main_source.back() != '\n') combined << '\n';
-            for (const auto& sec : kAllSections) {
-                if (sec == "main") continue;
-                auto sec_result = ReadSource(*session, base_uri + "/" + SectionUriSegment(sec), version);
-                combined << "\n*--- " << SectionUriSegment(sec) << " ---*\n";
-                if (sec_result.IsErr()) {
-                    if (sec_result.Error().category != ErrorCategory::NotFound) {
-                        fmt.PrintError(sec_result.Error());
-                        return sec_result.Error().ExitCode();
-                    }
-                    std::cerr << "Note: source/" << sec << " is not separately available"
-                              << " on this system (returned same content as source/main or empty).\n";
+            for (const auto& sec : sections) {
+                combined << "\n*--- " << SectionUriSegment(sec.name) << " ---*\n";
+                if (!sec.missing.empty()) {
+                    std::cerr << "Note: " << SectionUriSegment(sec.name)
+                              << " is not available: " << sec.missing << "\n";
                     combined << "[not available]\n";
-                } else if (sec_result.Value().empty() || sec_result.Value() == main_source) {
-                    std::cerr << "Note: source/" << sec << " is not separately available"
-                              << " on this system (returned same content as source/main or empty).\n";
-                    combined << "[not available]\n";
-                } else {
-                    combined << sec_result.Value();
-                    if (sec_result.Value().back() != '\n') combined << '\n';
+                    continue;
                 }
+                combined << sec.source;
+                if (sec.source.back() != '\n') combined << '\n';
             }
             if (editor_mode) {
                 auto tmp = MakeTempPath(".abap");
@@ -1838,13 +1803,7 @@ int HandleSourceRead(const CommandArgs& args) {
         return 0;
     }
 
-    // Single section.
-    // Preserve exact URI when caller passed a full source URI and wants main.
-    std::string source_uri = (arg_is_full_source_uri && section == "main")
-                             ? arg
-                             : base_uri + "/" + SectionUriSegment(section);
-
-    auto result = ReadSource(*session, source_uri, version);
+    auto result = ReadSource(*session, target.Value().source_uri, version);
     if (result.IsErr()) {
         fmt.PrintError(result.Error());
         return result.Error().ExitCode();
@@ -1884,6 +1843,52 @@ int HandleSourceRead(const CommandArgs& args) {
 }
 
 // ---------------------------------------------------------------------------
+// ReportSourceWritten — the end of `source write` and `source edit`: report
+// the write and, unless `activate_uri` is empty, activate that object.
+// ---------------------------------------------------------------------------
+int ReportSourceWritten(IAdtSession& session, const std::string& source_uri,
+                        const std::string& activate_uri, OutputFormatter& fmt,
+                        std::ostream& err) {
+    const std::string written_message = "Source written: " + source_uri;
+
+    // JSON mode emits one object for the whole command — the write and, with
+    // --activate, its activation — so a caller parses one document from
+    // stdout and finds activation errors in it rather than as text on stderr.
+    nlohmann::json out;
+    out["success"] = true;
+    out["message"] = written_message;
+    out["written"] = source_uri;
+
+    if (!fmt.IsJsonMode()) {
+        fmt.PrintSuccess(written_message);
+    }
+    if (activate_uri.empty()) {
+        if (fmt.IsJsonMode()) fmt.PrintJson(out.dump());
+        return 0;
+    }
+
+    auto act_result = ActivateObject(session, ActivationParamsFromObjectUri(activate_uri));
+    if (act_result.IsErr()) {
+        if (fmt.IsJsonMode()) {
+            // The write happened; say so on stdout. The activation error
+            // goes to stderr as structured JSON, like every error.
+            out["success"] = false;
+            fmt.PrintJson(out.dump());
+        }
+        fmt.PrintError(act_result.Error());
+        return act_result.Error().ExitCode();
+    }
+    const auto& act = act_result.Value();
+    if (fmt.IsJsonMode()) {
+        out["activation"] = ActivationResultToJson(act);
+        out["success"] = ActivationExitCode(act) == 0;
+        fmt.PrintJson(out.dump());
+        return ActivationExitCode(act);
+    }
+    return ReportActivationOutcome(act, fmt, activate_uri, err);
+}
+
+// ---------------------------------------------------------------------------
 // source edit — CLI handler (name resolution + session creation)
 // ---------------------------------------------------------------------------
 int HandleSourceEdit(const CommandArgs& args) {
@@ -1896,7 +1901,6 @@ int HandleSourceEdit(const CommandArgs& args) {
     }
 
     const auto section     = GetFlag(args, "section", "main");
-    const auto type_filter = GetFlag(args, "type");
     const bool activate    = HasFlag(args, "activate");
     const bool no_write    = HasFlag(args, "no-write");
 
@@ -1919,67 +1923,15 @@ int HandleSourceEdit(const CommandArgs& args) {
     if (session_result.IsErr()) return session_result.Error().ExitCode();
     auto session = std::move(session_result).Value();
 
-    const auto& arg = args.positional[0];
-    std::string base_uri;
-    bool arg_is_full_source_uri = false;
-
-    // URI resolution — identical logic to HandleSourceRead.
-    if (arg.find("/sap/bc/adt/") == 0) {
-        // A full section URI (.../source/main or .../includes/testclasses)
-        // carries its own section; strip it to recover the base object URI.
-        if (auto obj = DeriveObjectUriFromSourceUri(arg)) {
-            arg_is_full_source_uri = true;
-            base_uri = *obj;
-        } else {
-            base_uri = arg;
-        }
-    } else {
-        if (!type_filter.empty()) {
-            SearchOptions opts;
-            opts.query       = arg;
-            opts.max_results = 10;
-            opts.object_type = type_filter;
-            auto search_result = SearchObjects(*session, opts);
-            if (search_result.IsErr()) {
-                fmt.PrintError(search_result.Error());
-                return search_result.Error().ExitCode();
-            }
-            std::string upper_arg = arg;
-            std::transform(upper_arg.begin(), upper_arg.end(), upper_arg.begin(),
-                           [](unsigned char c) { return std::toupper(c); });
-            for (const auto& item : search_result.Value()) {
-                std::string upper_name = item.name;
-                std::transform(upper_name.begin(), upper_name.end(), upper_name.begin(),
-                               [](unsigned char c) { return std::toupper(c); });
-                if (upper_name == upper_arg) {
-                    base_uri = item.uri;
-                    break;
-                }
-            }
-            if (base_uri.empty()) {
-                Error err;
-                err.operation = "SourceEdit";
-                err.message   = "Object not found: " + arg;
-                err.category  = ErrorCategory::NotFound;
-                fmt.PrintError(err);
-                return 2;
-            }
-        } else {
-            auto resolved = ResolveObjectUri(*session, arg);
-            if (resolved.IsErr()) {
-                fmt.PrintError(resolved.Error());
-                return resolved.Error().ExitCode();
-            }
-            base_uri = resolved.Value();
-        }
+    auto target = ResolveSourceTarget(*session, args.positional[0], SectionFlag(args),
+                                      GetFlag(args, "type"));
+    if (target.IsErr()) {
+        fmt.PrintError(target.Error());
+        return target.Error().ExitCode();
     }
 
-    const std::string source_uri = (arg_is_full_source_uri && section == "main")
-                                   ? arg
-                                   : base_uri + "/" + SectionUriSegment(section);
-
-    return RunSourceEdit(*session, source_uri, transport, activate, no_write,
-                         LaunchEditor, std::cout, std::cerr);
+    return RunSourceEdit(*session, target.Value().source_uri, transport, activate, no_write,
+                         LaunchEditor, std::cout, std::cerr, fmt.IsJsonMode());
 }
 
 // ---------------------------------------------------------------------------
@@ -2045,29 +1997,22 @@ int HandleSourceWrite(const CommandArgs& args) {
     if (session_result.IsErr()) return session_result.Error().ExitCode();
     auto session = std::move(session_result).Value();
 
-    // Resolve name or URI to a full source URI.
-    const auto& arg = args.positional[0];
-    std::string source_uri;
-    if (arg.find("/sap/bc/adt/") == 0) {
-        // Detect a pre-built section URI (either `/source/...` or `/includes/...`).
-        const bool has_source_segment =
-            arg.find("/source/") != std::string::npos ||
-            arg.find("/includes/") != std::string::npos;
-        if (has_source_segment) {
-            // Full source URI given — use as-is.
-            source_uri = arg;
-        } else {
-            // Object URI given — append section.
-            source_uri = arg + "/" + SectionUriSegment(section);
-        }
-    } else {
-        // Plain name — resolve via search then append section.
-        auto resolved = ResolveObjectUri(*session, arg);
-        if (resolved.IsErr()) {
-            fmt.PrintError(resolved.Error());
-            return resolved.Error().ExitCode();
-        }
-        source_uri = resolved.Value() + "/" + SectionUriSegment(section);
+    auto target = ResolveSourceTarget(*session, args.positional[0], SectionFlag(args),
+                                      GetFlag(args, "type"));
+    if (target.IsErr()) {
+        fmt.PrintError(target.Error());
+        return target.Error().ExitCode();
+    }
+    const auto& source_uri = target.Value().source_uri;
+
+    // Without the object there is nothing to activate. Said before the write:
+    // --optimistic needs no object URI and would skip the activation silently.
+    if (HasFlag(args, "activate") && !DeriveObjectUriFromSourceUri(source_uri)) {
+        fmt.PrintError(MakeValidationError(
+            "--activate: cannot tell which object " + source_uri +
+            " belongs to. Nothing was written. Pass the URI of the object or of its source "
+            "(.../source/main), or leave out --activate."));
+        return 99;
     }
 
     auto handle_str = GetFlag(args, "handle");
@@ -2133,49 +2078,9 @@ int HandleSourceWrite(const CommandArgs& args) {
         obj_uri_for_activate = std::move(write_result).Value();
     }
 
-    const std::string written_message = "Source written: " + source_uri;
-    const bool activate = HasFlag(args, "activate") && !obj_uri_for_activate.empty();
-
-    // JSON mode emits one object for the whole command — the write and, with
-    // --activate, its activation — so a caller parses one document from
-    // stdout and finds activation errors in it rather than as text on stderr.
-    nlohmann::json out;
-    out["success"] = true;
-    out["message"] = written_message;
-    out["written"] = source_uri;
-
-    if (!fmt.IsJsonMode()) {
-        fmt.PrintSuccess(written_message);
-    }
-
-    // Optional activation after successful write.
-    if (activate) {
-        auto act_params = ActivationParamsFromObjectUri(obj_uri_for_activate);
-        auto act_result = ActivateObject(*session, act_params);
-        if (act_result.IsErr()) {
-            if (fmt.IsJsonMode()) {
-                // The write happened; say so on stdout. The activation error
-                // goes to stderr as structured JSON, like every error.
-                out["success"] = false;
-                fmt.PrintJson(out.dump());
-            }
-            fmt.PrintError(act_result.Error());
-            return act_result.Error().ExitCode();
-        }
-        const auto& act = act_result.Value();
-        if (fmt.IsJsonMode()) {
-            out["activation"] = ActivationResultToJson(act);
-            out["success"] = ActivationExitCode(act) == 0;
-            fmt.PrintJson(out.dump());
-            return ActivationExitCode(act);
-        }
-        return ReportActivationOutcome(act, fmt, obj_uri_for_activate, std::cerr);
-    }
-
-    if (fmt.IsJsonMode()) {
-        fmt.PrintJson(out.dump());
-    }
-    return 0;
+    return ReportSourceWritten(*session, source_uri,
+                               HasFlag(args, "activate") ? obj_uri_for_activate : "", fmt,
+                               std::cerr);
 }
 
 // ---------------------------------------------------------------------------
@@ -2199,12 +2104,12 @@ int HandleSourceCheck(const CommandArgs& args) {
     if (arg.find("/sap/bc/adt/") == 0) {
         source_uri = arg;
     } else {
-        auto resolved = ResolveObjectUri(*session, arg);
+        auto resolved = ResolveSourceTarget(*session, arg, std::nullopt);
         if (resolved.IsErr()) {
             fmt.PrintError(resolved.Error());
             return resolved.Error().ExitCode();
         }
-        source_uri = resolved.Value() + "/source/main";
+        source_uri = resolved.Value().source_uri;
     }
 
     auto result = CheckSyntax(*session, source_uri,
@@ -2249,7 +2154,8 @@ Result<std::vector<ActivateObjectParams>, Error> ResolveActivationObjects(
     // says so with a pre-audit list naming them (#82).
     std::vector<ActivateObjectParams> objects;
     for (const auto& arg : names_or_uris) {
-        auto info_result = ResolveObjectInfo(session, arg);
+        // A package is not activated, so its namesake is meant.
+        auto info_result = ResolveObjectInfo(session, arg, "", {"/sap/bc/adt/packages/"});
         if (info_result.IsErr()) {
             return Result<std::vector<ActivateObjectParams>, Error>::Err(
                 std::move(info_result).Error());
@@ -2269,6 +2175,38 @@ Result<std::vector<ActivateObjectParams>, Error> ResolveActivationObjects(
         objects.push_back(std::move(params));
     }
     return Result<std::vector<ActivateObjectParams>, Error>::Ok(std::move(objects));
+}
+
+Result<SourceTarget, Error> ResolveSourceTarget(
+    IAdtSession& session, const std::string& name_or_uri,
+    const std::optional<std::string>& section, const std::string& type) {
+    using R = Result<SourceTarget, Error>;
+    SourceTarget target;
+    std::string uri = name_or_uri;
+    const bool is_name = name_or_uri.find("/sap/bc/adt/") != 0;
+    if (is_name) {
+        // These have no source in ADT (HTTP 404 on A4H), so their namesake is meant.
+        static const std::vector<std::string> kWithoutSource = {
+            "/sap/bc/adt/packages/",
+            "/sap/bc/adt/ddic/dataelements/",
+            "/sap/bc/adt/ddic/domains/",
+            "/sap/bc/adt/messageclass/",
+            "/sap/bc/adt/businessservices/bindings/",
+            "/sap/bc/adt/enhancements/enhsxs/",
+            "/sap/bc/adt/aps/iam/auth/",
+        };
+        auto info = ResolveObjectInfo(session, name_or_uri, type, kWithoutSource);
+        if (info.IsErr()) {
+            return R::Err(std::move(info).Error());
+        }
+        uri = std::move(info).Value().uri;
+    }
+    const auto owner = DeriveObjectUriFromSourceUri(uri);
+    target.object_uri = owner.value_or(uri);
+    target.source_uri = owner && !is_name && !section
+                            ? uri
+                            : target.object_uri + "/" + SectionUriSegment(section.value_or("main"));
+    return R::Ok(std::move(target));
 }
 
 namespace {
@@ -2401,37 +2339,7 @@ int HandleTestRun(const CommandArgs& args) {
         j["classes"] = classes;
         fmt.PrintJson(j.dump());
     } else {
-        std::cout << "Test results: " << tr.TotalMethods() << " methods, "
-                  << tr.TotalFailed() << " failed\n";
-        // Alerts outside a test method: no method line shows them.
-        const auto print_alerts = [](const std::string& where, const std::vector<TestAlert>& alerts) {
-            for (const auto& a : alerts) {
-                std::cout << "  [" << (a.IsFailure() ? "FAIL" : "WARN") << "] " << where << a.title
-                          << "\n";
-                std::istringstream detail(a.detail);
-                for (std::string line; std::getline(detail, line);) {
-                    std::cout << "    " << line << "\n";
-                }
-            }
-        };
-        print_alerts("", tr.alerts);
-        for (const auto& c : tr.classes) {
-            if (c.Skipped()) {
-                std::cout << "  [SKIP] " << c.name << "\n";
-                for (const auto& a : c.alerts) {
-                    std::cout << "    " << a.severity << ": " << a.title << "\n";
-                }
-                continue;
-            }
-            print_alerts(c.name + ": ", c.alerts);
-            for (const auto& m : c.methods) {
-                auto status = m.Passed() ? "PASS" : "FAIL";
-                std::cout << "  [" << status << "] " << c.name << "->" << m.name << "\n";
-                for (const auto& a : m.alerts) {
-                    std::cout << "    " << a.severity << ": " << a.title << "\n";
-                }
-            }
-        }
+        PrintTestRun(tr, std::cout);
     }
     return TestRunExitCode(tr);
 }
@@ -7319,6 +7227,72 @@ int SyntaxCheckExitCode(const std::vector<SyntaxMessage>& messages) {
     return SyntaxHasError(messages) ? 8 : 0;
 }
 
+void PrintTestRun(const TestRunResult& run, std::ostream& out) {
+    const auto print_detail = [&out](const TestAlert& alert, const char* indent) {
+        std::istringstream detail(alert.detail);
+        for (std::string line; std::getline(detail, line);) {
+            out << indent << line << "\n";
+        }
+    };
+    const auto print_alerts = [&out, &print_detail](const std::vector<TestAlert>& alerts) {
+        for (const auto& a : alerts) {
+            out << "    " << a.severity << ": " << a.title << "\n";
+            print_detail(a, "      ");
+        }
+    };
+    out << "Test results: " << run.TotalMethods() << " methods, " << run.TotalFailed()
+        << " failed\n";
+    if (run.TotalMethods() == 0 && run.TotalSkipped() == 0 && run.AllPassed()) {
+        out << "No test methods found\n";
+    }
+    // Of the whole run, such as test code that does not compile.
+    for (const auto& a : run.alerts) {
+        out << "  [" << (a.IsFailure() ? "FAIL" : "WARN") << "] " << a.title << "\n";
+        print_detail(a, "    ");
+    }
+    for (const auto& c : run.classes) {
+        if (c.Skipped()) {
+            out << "  [SKIP] " << c.name << "\n";
+        } else if (!c.alerts.empty()) {
+            out << "  [" << (HasFailure(c.alerts) ? "FAIL" : "WARN") << "] " << c.name << "\n";
+        }
+        print_alerts(c.alerts);
+        for (const auto& m : c.methods) {
+            out << "  [" << (m.Passed() ? "PASS" : "FAIL") << "] " << c.name << "->" << m.name
+                << "\n";
+            print_alerts(m.alerts);
+        }
+    }
+}
+
+namespace {
+
+void PrintActivationMessages(const ActivationResult& act, std::ostream& err) {
+    if (act.messages.size() != act.error_messages.size()) {
+        for (const auto& m : act.error_messages) {
+            err << "  " << m << "\n";
+        }
+        return;
+    }
+    // Compiler style when SAP names the place (#90):
+    //   ZCL_X testclasses:9:23: Type "ZCL_Y" is unknown.
+    for (const auto& m : act.messages) {
+        err << "  ";
+        if (m.object) {
+            err << *m.object;
+            if (m.include) err << " " << *m.include;
+            if (m.line) {
+                err << ":" << *m.line;
+                if (m.column) err << ":" << *m.column;
+            }
+            err << ": ";
+        }
+        err << m.text << "\n";
+    }
+}
+
+} // namespace
+
 int ReportActivationOutcome(const ActivationResult& act,
                             OutputFormatter& fmt,
                             const std::string& label,
@@ -7333,31 +7307,11 @@ int ReportActivationOutcome(const ActivationResult& act,
     }
     if (act.failed > 0) {
         err << "Activation completed with " << act.failed << " error(s)\n";
-        if (act.messages.size() == act.error_messages.size()) {
-            // Compiler style when SAP names the place (#90):
-            //   ZCL_X testclasses:9:23: Type "ZCL_Y" is unknown.
-            for (const auto& m : act.messages) {
-                err << "  ";
-                if (m.object) {
-                    err << *m.object;
-                    if (m.include) err << " " << *m.include;
-                    if (m.line) {
-                        err << ":" << *m.line;
-                        if (m.column) err << ":" << *m.column;
-                    }
-                    err << ": ";
-                }
-                err << m.text << "\n";
-            }
-        } else {
-            for (const auto& m : act.error_messages) {
-                err << "  " << m << "\n";
-            }
-        }
-        return ActivationExitCode(act);
+    } else {
+        fmt.PrintSuccess("Activated: " + label);
     }
-    fmt.PrintSuccess("Activated: " + label);
-    return 0;
+    PrintActivationMessages(act, err);  // warnings of a success, too (#133)
+    return ActivationExitCode(act);
 }
 
 int ReportClassRunOutcome(const ClassRunResult& cr,
@@ -7433,8 +7387,9 @@ int RunSourceEdit(IAdtSession& session,
                   bool no_write,
                   SourceEditorFn editor_fn,
                   std::ostream& out,
-                  std::ostream& err) {
-    OutputFormatter fmt(false, false, out, err);
+                  std::ostream& err,
+                  bool json_mode) {
+    OutputFormatter fmt(json_mode, false, out, err);
 
     // 1. Read current source from ADT.
     auto read_result = ReadSource(session, source_uri);
@@ -7457,65 +7412,78 @@ int RunSourceEdit(IAdtSession& session,
         tf << original;
     }
 
+    // From here on the file can hold the only copy of the user's work. It is
+    // removed only when SAP has that work or nothing was changed (#133).
+    const auto fail_keeping_edit = [&](Error error) {
+        const std::string kept = "Your edit is kept in " + tmp +
+                                 ". Write it with: erpl-adt source write " + source_uri +
+                                 " --file " + tmp;
+        error.hint = error.hint && !error.hint->empty() ? *error.hint + " " + kept : kept;
+        fmt.PrintError(error);
+        return error.ExitCode();
+    };
+
     // 3. Invoke editor (blocks until editor closes).
-    int editor_rc = editor_fn(tmp);
+    const int editor_rc = editor_fn(tmp);
+
+    // 4. Read back modified content.
+    std::string new_source;
+    bool readable = false;
+    {
+        std::ifstream in(tmp);
+        readable = static_cast<bool>(in);
+        if (readable) {
+            new_source = std::string(std::istreambuf_iterator<char>(in),
+                                     std::istreambuf_iterator<char>());
+        }
+    }
+    const bool changed = readable && new_source != original;
     if (editor_rc != 0) {
+        Error error{"SourceEdit", source_uri, std::nullopt,
+                    "Editor exited with non-zero status: " + std::to_string(editor_rc),
+                    std::nullopt};
+        if (changed) return fail_keeping_edit(std::move(error));
         std::remove(tmp.c_str());
-        fmt.PrintError(Error{"SourceEdit", source_uri, std::nullopt,
-                             "Editor exited with non-zero status: " + std::to_string(editor_rc),
+        fmt.PrintError(error);
+        return 99;
+    }
+    if (!readable) {
+        fmt.PrintError(Error{"SourceEdit", tmp, std::nullopt,
+                             "Cannot read back temp file: " + tmp,
                              std::nullopt});
         return 99;
     }
 
-    // 4. Read back modified content.
-    std::string new_source;
-    {
-        std::ifstream in(tmp);
-        if (!in) {
-            std::remove(tmp.c_str());
-            fmt.PrintError(Error{"SourceEdit", tmp, std::nullopt,
-                                 "Cannot read back temp file: " + tmp,
-                                 std::nullopt});
-            return 99;
-        }
-        new_source = std::string(std::istreambuf_iterator<char>(in),
-                                 std::istreambuf_iterator<char>());
-    }
-    std::remove(tmp.c_str());
-
     // 5. No-change detection — skip write to avoid spurious ADT transport entries.
-    if (new_source == original) {
-        out << "No changes — skipping write.\n";
+    if (!changed) {
+        std::remove(tmp.c_str());
+        fmt.PrintSuccess("No changes — skipping write.");
         return 0;
     }
 
     // 6. --no-write dry run: open editor but do not push back.
     if (no_write) {
-        out << "No changes written (--no-write flag).\n";
+        const std::string message =
+            "No changes written (--no-write flag). Your edit is kept in " + tmp;
+        if (json_mode) {
+            fmt.PrintJson(nlohmann::json{{"success", true}, {"message", message}, {"kept", tmp}}
+                              .dump());
+        } else {
+            fmt.PrintSuccess(message);
+        }
         return 0;
     }
 
     // 7. Write back via auto-lock workflow.
     auto write_result = WriteSourceWithAutoLock(session, source_uri, new_source, transport);
     if (write_result.IsErr()) {
-        fmt.PrintError(write_result.Error());
-        return write_result.Error().ExitCode();
+        return fail_keeping_edit(std::move(write_result).Error());
     }
-    const std::string obj_uri = write_result.Value();
-    fmt.PrintSuccess("Source written: " + source_uri);
+    std::remove(tmp.c_str());  // SAP has it, at least as the inactive version
 
     // 8. Optional activation.
-    if (activate && !obj_uri.empty()) {
-        auto act_params = ActivationParamsFromObjectUri(obj_uri);
-        auto act_result = ActivateObject(session, act_params);
-        if (act_result.IsErr()) {
-            fmt.PrintError(act_result.Error());
-            return act_result.Error().ExitCode();
-        }
-        return ReportActivationOutcome(act_result.Value(), fmt, obj_uri, err);
-    }
-
-    return 0;
+    return ReportSourceWritten(session, source_uri, activate ? write_result.Value() : "", fmt,
+                               err);
 }
 
 // ---------------------------------------------------------------------------
@@ -8569,7 +8537,7 @@ void RegisterAllCommands(CommandRouter& router) {
         help.args_description = "<name-or-uri>    Object technical name (e.g. ZCL_MY_CLASS) or full ADT source URI";
         help.flags = {
             {"version", "<version>",  "active or inactive (default: active)",                                        false},
-            {"section", "<section>",  "Source section: main (default), localdefinitions, localimplementations, testclasses, all", false},
+            {"section", "<section>",  "Source section: main, localdefinitions, localimplementations, testclasses, all (default: the section of a source URI, else main)", false},
             {"type",    "<type>",     "Object type to disambiguate name resolution (e.g. CLAS, PROG, INTF)",          false},
             {"color",   "",           "Force ANSI syntax highlighting even when piped",                               false},
             {"no-color","",           "Disable ANSI syntax highlighting",                                             false},
@@ -8598,10 +8566,12 @@ void RegisterAllCommands(CommandRouter& router) {
         help.args_description = "<name-or-uri>    Object technical name (e.g. ZCL_MY_CLASS) or full ADT source URI";
         help.long_description = "Opens ABAP source in the editor set by $VISUAL or $EDITOR (fallback: vi). "
             "On save + close, the changed source is written back to the SAP system via auto-lock. "
-            "If the file is closed unchanged, no write is performed.";
+            "If the file is closed unchanged, no write is performed. If your edit is not "
+            "written (the write fails, the editor fails, or --no-write), it is kept in a "
+            "temporary file whose path is printed.";
         help.flags = {
             {"type",      "<type>",    "Object type for name resolution (e.g. CLAS, PROG, INTF)", false},
-            {"section",   "<section>", "Source section: main, localdefinitions, localimplementations, testclasses (default: main)", false},
+            {"section",   "<section>", "Source section: main, localdefinitions, localimplementations, testclasses (default: the section of a source URI, else main)", false},
             {"transport", "<id>",      "Transport request number",                                 false},
             {"activate",  "",          "Activate the object after writing",                        false},
             {"no-write",  "",          "Open editor but do not write back (dry run / inspection)", false},
@@ -8635,7 +8605,8 @@ void RegisterAllCommands(CommandRouter& router) {
             "(client filtering is automatic).";
         help.flags = {
             {"file", "<path>", "Path to local source file", true},
-            {"section", "<section>", "Source section: main (default), localdefinitions, localimplementations, testclasses", false},
+            {"section", "<section>", "Source section: main, localdefinitions, localimplementations, testclasses (default: the section of a source URI, else main)", false},
+            {"type", "<type>", "Object type for name resolution (e.g. CLAS, PROG, DDLS)", false},
             {"handle", "<handle>", "Lock handle (skips auto-lock if provided)", false},
             {"transport", "<id>", "Transport request number", false},
             {"session-file", "<path>", "Session file for stateful workflow", false},
