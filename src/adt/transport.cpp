@@ -98,6 +98,11 @@ Result<std::vector<TransportInfo>, Error> ParseTransportList(
         xml, "ListTransports", "",
         "Failed to parse transport list XML",
         [&](const tinyxml2::XMLElement* root) {
+            if (!atom_parser::HasLocalName(root, "root")) {
+                return Result<std::vector<TransportInfo>, Error>::Err(
+                    Error{"ListTransports", "", std::nullopt,
+                          "The answer is not a transport list", std::nullopt});
+            }
             std::vector<TransportInfo> transports;
             std::vector<const tinyxml2::XMLElement*> request_elements;
             CollectRequests(root, request_elements);
@@ -128,33 +133,43 @@ Result<std::vector<TransportInfo>, Error> ParseTransportList(
         });
 }
 
-// Resolve the user's saved search-configuration href.
-// Returns empty string if none exists or on error (caller falls back to
-// the legacy ?user=...&targets=true query).
-std::string ResolveSearchConfigUri(IAdtSession& session) {
+// The user's saved search-configuration href; nullopt when the system has no
+// such resource (older release) or the user has no configuration. Any other
+// failure is an error: the legacy query answers an empty tree on a modern
+// system, which would read as "no transports" (#133).
+Result<std::optional<std::string>, Error> ResolveSearchConfigUri(IAdtSession& session) {
+    using R = Result<std::optional<std::string>, Error>;
     HttpHeaders headers;
-    headers["Accept"] = "application/vnd.sap.adt.configurations.v1+xml";
+    headers["Accept"] = "application/vnd.sap.adt.configurations.v1+xml, application/*;q=0.5";
 
     auto response = session.Get(kSearchConfigUrl, headers);
     if (response.IsErr()) {
-        return {};
+        return R::Err(std::move(response).Error());
     }
     const auto& http = response.Value();
-    if (http.status_code != 200 || http.body.empty()) {
-        return {};
+    if (http.status_code == 404) {
+        return R::Ok(std::nullopt);
+    }
+    if (http.status_code != 200) {
+        return R::Err(Error::FromHttpStatus("ListTransports", kSearchConfigUrl,
+                                            http.status_code, http.body));
     }
 
     tinyxml2::XMLDocument doc;
-    if (adt_utils::ParseXmlOrError(doc, http.body, "ListTransports",
-                                   kSearchConfigUrl,
-                                   "Failed to parse search-configurations")) {
-        return {};
+    if (auto parse_error = adt_utils::ParseXmlOrError(
+            doc, http.body, "ListTransports", kSearchConfigUrl,
+            "Failed to parse search-configurations")) {
+        return R::Err(std::move(*parse_error));
     }
-    const auto* root = doc.RootElement();
-    if (!root) {
-        return {};
+    if (!atom_parser::HasLocalName(doc.RootElement(), "configurations")) {
+        return R::Err(Error{"ListTransports", kSearchConfigUrl, std::nullopt,
+                            "The answer is not a list of search configurations", std::nullopt});
     }
-    return FindAtomLinkHref(root, "configurations");
+    auto href = FindAtomLinkHref(doc.RootElement(), "configurations");
+    if (href.empty()) {
+        return R::Ok(std::nullopt);
+    }
+    return R::Ok(std::move(href));
 }
 
 // Direct children of `parent` with the given local name, in document order.
@@ -341,21 +356,28 @@ std::optional<std::string> ReleaseFailure(std::string_view body,
 //      ABAP backend on first login).
 //   2. If found → GET ?configUri=<href>&targets=true and filter results by
 //      owner == user.
-//   3. If not → fall back to the legacy ?user=USER&targets=true call.
+//   3. If there is none, or the system does not know the resource → the
+//      legacy ?user=USER&targets=true call. A failed lookup is an error.
 // ---------------------------------------------------------------------------
 Result<std::vector<TransportInfo>, Error> ListTransports(
     IAdtSession& session,
     const std::string& user) {
     HttpHeaders headers;
-    headers["Accept"] = "application/vnd.sap.adt.transportorganizertree.v1+xml";
+    // Another version is read too (406 otherwise); the root element is checked.
+    headers["Accept"] =
+        "application/vnd.sap.adt.transportorganizertree.v1+xml, application/*;q=0.5";
 
-    auto config_uri = ResolveSearchConfigUri(session);
+    auto config = ResolveSearchConfigUri(session);
+    if (config.IsErr()) {
+        return Result<std::vector<TransportInfo>, Error>::Err(std::move(config).Error());
+    }
+    const auto& config_uri = config.Value();
 
     std::string url;
     bool filter_by_owner = false;
-    if (!config_uri.empty()) {
+    if (config_uri.has_value()) {
         url = "/sap/bc/adt/cts/transportrequests?configUri=" +
-              UrlEncode(config_uri) + "&targets=true";
+              UrlEncode(*config_uri) + "&targets=true";
         filter_by_owner = true;
     } else {
         url = "/sap/bc/adt/cts/transportrequests?user=" + UrlEncode(user) +
@@ -537,7 +559,7 @@ Result<TransportDetail, Error> GetTransport(
     const auto url = "/sap/bc/adt/cts/transportrequests/" + id.Value().Value();
 
     HttpHeaders headers;
-    headers["Accept"] = "application/vnd.sap.adt.transportorganizer.v1+xml";
+    headers["Accept"] = "application/vnd.sap.adt.transportorganizer.v1+xml, application/*;q=0.5";
     auto response = session.Get(url, headers);
     if (response.IsErr()) {
         return Result<TransportDetail, Error>::Err(std::move(response).Error());

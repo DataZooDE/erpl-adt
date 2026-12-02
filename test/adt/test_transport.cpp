@@ -137,11 +137,33 @@ TEST_CASE("ListTransports: falls back to user=USER when no configuration exists"
     CHECK(result.Value().size() == 3);
 }
 
-TEST_CASE("ListTransports: tolerates failing search-config lookup", "[adt][transport]") {
+// #133: the legacy ?user= query answers an empty tree on a modern system, so
+// falling back after a failed lookup turned an error into "no transports".
+TEST_CASE("ListTransports: a failed search-config lookup is an error, not an empty list",
+          "[adt][transport]") {
+    const std::vector<Result<HttpResponse, Error>> failures = {
+        Result<HttpResponse, Error>::Err(Error{"Get", "", std::nullopt, "timeout", std::nullopt}),
+        Result<HttpResponse, Error>::Ok({403, {}, ""}),
+        Result<HttpResponse, Error>::Ok({406, {}, ""}),
+        Result<HttpResponse, Error>::Ok({500, {}, ""}),
+        Result<HttpResponse, Error>::Ok({200, {}, "<html><body>Logon</body></html>"}),
+        Result<HttpResponse, Error>::Ok({200, {}, "not xml"}),
+    };
+    for (const auto& failure : failures) {
+        MockAdtSession mock;
+        mock.EnqueueGet(failure);
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+            {200, {}, "<tm:root xmlns:tm=\"http://www.sap.com/cts/adt/tm\"/>"}));
+        auto result = ListTransports(mock, "DEVELOPER");
+        CHECK(result.IsErr());
+        CHECK(mock.GetCallCount() == 1);
+    }
+}
+
+TEST_CASE("ListTransports: a release without search configurations uses the legacy query",
+          "[adt][transport]") {
     MockAdtSession mock;
-    // Search-config call fails — fall back to legacy ?user= query.
-    mock.EnqueueGet(Result<HttpResponse, Error>::Err(
-        Error{"Get", "", std::nullopt, "timeout", std::nullopt}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {}, ""}));
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
         {200, {}, LoadFixture("transport/transport_list.xml")}));
 
@@ -471,7 +493,7 @@ TEST_CASE("GetTransport: reads the request and its task", "[adt][transport]") {
     REQUIRE(mock.GetCallCount() == 1);
     CHECK(mock.GetCalls()[0].path == "/sap/bc/adt/cts/transportrequests/A4HK900156");
     CHECK(mock.GetCalls()[0].headers.at("Accept") ==
-          "application/vnd.sap.adt.transportorganizer.v1+xml");
+          "application/vnd.sap.adt.transportorganizer.v1+xml, application/*;q=0.5");
 }
 
 TEST_CASE("GetTransport: lists the object entries of request and task",
