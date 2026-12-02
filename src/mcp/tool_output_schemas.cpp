@@ -57,8 +57,10 @@ json RunTestsSchema() {
                 {"total_failed", Int("Number of methods that failed")},
                 {"total_skipped", Int("Number of methods skipped")},
                 {"all_passed", Bool("True when nothing failed")},
-                {"passed", Bool("The verdict: true when no test method failed (the CLI exits 7 "
-                                "otherwise)")},
+                {"passed", Bool("The verdict: true when no test method, test class (class_setup, "
+                                "class_teardown) or object failed (the CLI exits 7 otherwise)")},
+                {"alerts", ArrayOf(alert, "Alerts of the run or an object, e.g. test code that "
+                                          "does not compile; absent when there are none")},
                 {"classes", ArrayOf(test_class, "Per-class results")}},
                {"total_methods", "total_failed", "all_passed", "passed", "classes"});
 }

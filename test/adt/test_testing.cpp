@@ -209,3 +209,84 @@ TEST_CASE("RunTests: a missing object is not reported as passing",
     CHECK(result.Error().category == ErrorCategory::NotFound);
     CHECK(mock.PostCallCount() == 0);
 }
+
+// ---------------------------------------------------------------------------
+// #133: alerts outside a test method decide the verdict too. Captured on A4H.
+// ---------------------------------------------------------------------------
+
+namespace {
+Result<TestRunResult, Error> RunWith(const std::string& body) {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<obj/>"}));
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, body}));
+    return RunTests(mock, "/sap/bc/adt/oo/classes/zt133_c2");
+}
+}  // namespace
+
+TEST_CASE("RunTests: a class that does not compile has not passed", "[adt][testing]") {
+    auto result = RunWith(LoadFixture("testing/test_syntax_error.xml"));
+    REQUIRE(result.IsOk());
+    const auto& run = result.Value();
+    CHECK(run.TotalMethods() == 0);
+    CHECK_FALSE(run.AllPassed());
+    REQUIRE(run.alerts.size() == 1);
+    CHECK(run.alerts[0].severity == "critical");
+    CHECK(run.alerts[0].title.find("ZT133_C2 has syntax errors") == 0);
+    CHECK(run.alerts[0].detail.find("Method \"ADD\" is unknown") == 0);
+}
+
+TEST_CASE("RunTests: a failed class_setup is a failure, not a skipped class", "[adt][testing]") {
+    auto result = RunWith(LoadFixture("testing/test_class_setup_failed.xml"));
+    REQUIRE(result.IsOk());
+    const auto& run = result.Value();
+    CHECK_FALSE(run.AllPassed());
+    CHECK(run.TotalSkipped() == 0);
+    REQUIRE(run.classes.size() == 1);
+    CHECK_FALSE(run.classes[0].Skipped());
+    REQUIRE(run.classes[0].alerts.size() == 1);
+    // Every detail line: the last one says where the test failed.
+    CHECK(run.classes[0].alerts[0].detail ==
+          "some detail\n"
+          "Test 'LTC_SETUP' in Main Program 'ZT133_C3======================CP'\n"
+          "Test failed in CLASS_SETUP or CLASS_CONSTRUCTOR");
+}
+
+TEST_CASE("RunTests: a failed class_teardown fails a class whose methods passed",
+          "[adt][testing]") {
+    auto xml = LoadFixture("testing/test_class_teardown_failed.xml");
+    // Only the class with the failed teardown: its one method has no alert.
+    const auto first = xml.find("<testClass ");
+    const auto start = xml.find("<testClass ", first + 1);
+    const auto end = xml.find("</testClass>", start) + std::string("</testClass>").size();
+    xml = xml.substr(0, first) + xml.substr(start, end - start) + "</testClasses></program></aunit:runResult>";
+    auto result = RunWith(xml);
+    REQUIRE(result.IsOk());
+    REQUIRE(result.Value().classes.size() == 1);
+    CHECK(result.Value().classes[0].name == "LTC_TEARDOWN");
+    CHECK(result.Value().TotalMethods() == 1);
+    CHECK(result.Value().TotalFailed() == 0);
+    CHECK_FALSE(result.Value().AllPassed());
+}
+
+TEST_CASE("RunTests: an alert of the run itself counts", "[adt][testing]") {  // hand-made
+    auto result = RunWith(
+        "<aunit:runResult xmlns:aunit=\"http://www.sap.com/adt/aunit\"><alerts>"
+        "<alert kind=\"error\" severity=\"fatal\"><title>Run aborted</title></alert>"
+        "</alerts></aunit:runResult>");
+    REQUIRE(result.IsOk());
+    CHECK_FALSE(result.Value().AllPassed());
+    REQUIRE(result.Value().alerts.size() == 1);
+}
+
+TEST_CASE("RunTests: an object without tests still passes", "[adt][testing]") {
+    // What A4H answers for a class without a test class.
+    auto result = RunWith("<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+                          "<aunit:runResult xmlns:aunit=\"http://www.sap.com/adt/aunit\"/>");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().AllPassed());
+    CHECK(result.Value().alerts.empty());
+}
+
+TEST_CASE("RunTests: another document is an error, not a run without tests", "[adt][testing]") {
+    CHECK(RunWith("<html><body>Logon</body></html>").IsErr());
+}

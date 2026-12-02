@@ -2354,8 +2354,17 @@ int HandleTestRun(const CommandArgs& args) {
         j["total_failed"] = tr.TotalFailed();
         j["total_skipped"] = tr.TotalSkipped();
         j["all_passed"] = tr.AllPassed();
-        if (tr.TotalMethods() == 0 && tr.TotalSkipped() == 0) {
+        if (tr.TotalMethods() == 0 && tr.TotalSkipped() == 0 && tr.AllPassed()) {
             j["note"] = "No test methods found";
+        }
+        if (!tr.alerts.empty()) {
+            j["alerts"] = nlohmann::json::array();
+            for (const auto& a : tr.alerts) {
+                j["alerts"].push_back({{"kind", a.kind},
+                                       {"severity", a.severity},
+                                       {"title", a.title},
+                                       {"detail", a.detail}});
+            }
         }
         nlohmann::json classes = nlohmann::json::array();
         for (const auto& c : tr.classes) {
@@ -2394,6 +2403,18 @@ int HandleTestRun(const CommandArgs& args) {
     } else {
         std::cout << "Test results: " << tr.TotalMethods() << " methods, "
                   << tr.TotalFailed() << " failed\n";
+        // Alerts outside a test method: no method line shows them.
+        const auto print_alerts = [](const std::string& where, const std::vector<TestAlert>& alerts) {
+            for (const auto& a : alerts) {
+                std::cout << "  [" << (a.IsFailure() ? "FAIL" : "WARN") << "] " << where << a.title
+                          << "\n";
+                std::istringstream detail(a.detail);
+                for (std::string line; std::getline(detail, line);) {
+                    std::cout << "    " << line << "\n";
+                }
+            }
+        };
+        print_alerts("", tr.alerts);
         for (const auto& c : tr.classes) {
             if (c.Skipped()) {
                 std::cout << "  [SKIP] " << c.name << "\n";
@@ -2402,6 +2423,7 @@ int HandleTestRun(const CommandArgs& args) {
                 }
                 continue;
             }
+            print_alerts(c.name + ": ", c.alerts);
             for (const auto& m : c.methods) {
                 auto status = m.Passed() ? "PASS" : "FAIL";
                 std::cout << "  [" << status << "] " << c.name << "->" << m.name << "\n";
@@ -8629,7 +8651,8 @@ void RegisterAllCommands(CommandRouter& router) {
         help.usage = "erpl-adt test <name-or-uri> [flags]";
         help.args_description = "<name-or-uri>    Object name (e.g. ZCL_TEST) or full ADT URI";
         help.long_description = "Accepts an object name or URI. Names are resolved via search. "
-            "Exits 7 when a test method fails, with --json too (the JSON still "
+            "Exits 7 when a test method, class_setup or class_teardown fails or the "
+            "test code does not compile, with --json too (the JSON still "
             "carries all_passed and total_failed). No test methods at all exits 0.";
         help.examples = {
             "erpl-adt test ZCL_MY_TEST_CLASS",

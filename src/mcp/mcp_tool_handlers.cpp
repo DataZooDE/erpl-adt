@@ -262,6 +262,15 @@ ToolResult HandleRunTests(IAdtSession& session,
     j["total_skipped"] = tr.TotalSkipped();
     j["all_passed"] = tr.AllPassed();
     j["passed"] = tr.AllPassed();  // the rule the CLI's exit 7 uses (#84)
+    if (!tr.alerts.empty()) {
+        j["alerts"] = nlohmann::json::array();
+        for (const auto& a : tr.alerts) {
+            j["alerts"].push_back({{"kind", a.kind},
+                                   {"severity", a.severity},
+                                   {"title", a.title},
+                                   {"detail", a.detail}});
+        }
+    }
     nlohmann::json classes = nlohmann::json::array();
     for (const auto& c : tr.classes) {
         nlohmann::json class_alerts = nlohmann::json::array();
