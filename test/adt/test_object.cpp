@@ -472,3 +472,32 @@ TEST_CASE("CreateObject: 400 Enter a description adds hint for --description fla
     REQUIRE(result.Error().hint.has_value());
     CHECK(result.Error().hint->find("--description") != std::string::npos);
 }
+
+TEST_CASE("CreateObject: the constructed URI encodes a namespaced name", "[adt][object]") {
+    // #133: no URI in the answer, so it is built from the name.
+    MockAdtSession mock;
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({201, {}, ""}));
+    CreateObjectParams params;
+    params.object_type = "CLAS/OC";
+    params.name = "/ACME/CL_X";
+    params.package_name = "$TMP";
+    params.description = "x";
+    auto result = CreateObject(mock, params);
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().Value() == "/sap/bc/adt/oo/classes/%2Facme%2Fcl_x");
+}
+
+TEST_CASE("CreateObject: a refused format is named", "[adt][object]") {
+    // #133: an older release knows another version of the service binding.
+    MockAdtSession mock;
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({415, {}, ""}));
+    CreateObjectParams params;
+    params.object_type = "SRVD/SRV";
+    params.name = "ZSD";
+    params.package_name = "$TMP";
+    params.description = "x";
+    auto result = CreateObject(mock, params);
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().message.find("application/vnd.sap.adt.ddic.srvd.v1+xml") !=
+          std::string::npos);
+}

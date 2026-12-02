@@ -1,6 +1,8 @@
 #include <erpl_adt/core/url.hpp>
 #include <erpl_adt/adt/function_group.hpp>
 
+#include "adt_utils.hpp"
+
 #include <tinyxml2.h>
 
 #include <algorithm>
@@ -67,7 +69,7 @@ Result<void, Error> PostCreate(IAdtSession& session, const std::string& operatio
     const auto& http = response.Value();
     if (http.status_code != 200 && http.status_code != 201) {
         return Result<void, Error>::Err(
-            Error::FromHttpStatus(operation, url, http.status_code, http.body));
+            adt_utils::WriteError(operation, url, http, content_type));
     }
     return Result<void, Error>::Ok();
 }
@@ -134,7 +136,7 @@ Result<void, Error> SetFunctionModuleProcessingType(IAdtSession& session, const 
     static const std::string kMetaType = "application/vnd.sap.adt.functions.fmodules.v3+xml";
     const auto uri = FunctionModuleUri(group, name);
     HttpHeaders headers;
-    headers["Accept"] = kMetaType;
+    headers["Accept"] = kMetaType + ", application/*;q=0.5";
     auto read = session.Get(uri, headers);
     if (read.IsErr()) {
         return R::Err(std::move(read).Error());
@@ -144,6 +146,13 @@ Result<void, Error> SetFunctionModuleProcessingType(IAdtSession& session, const 
                                             read.Value().status_code, read.Value().body));
     }
     std::string meta = read.Value().body;
+    // Written back in the version it was read in.
+    auto meta_type =
+        adt_utils::FindHeaderValueCi(read.Value().headers, "Content-Type").value_or("");
+    meta_type = meta_type.substr(0, meta_type.find(';'));
+    if (meta_type.rfind("application/vnd.sap.adt.functions.fmodules", 0) != 0) {
+        meta_type = kMetaType;
+    }
     static const std::string kAttr = "fmodule:processingType=\"";
     const auto at = meta.find(kAttr);
     const auto end = at == std::string::npos ? std::string::npos : meta.find('"', at + kAttr.size());
@@ -174,13 +183,13 @@ Result<void, Error> SetFunctionModuleProcessingType(IAdtSession& session, const 
     if (transport && !transport->empty()) {
         url += "&corrNr=" + UrlEncode(*transport);
     }
-    auto written = session.Put(url, meta, kMetaType);
+    auto written = session.Put(url, meta, meta_type);
     if (written.IsErr()) {
         return R::Err(std::move(written).Error());
     }
     if (written.Value().status_code != 200 && written.Value().status_code != 204) {
-        return R::Err(Error::FromHttpStatus("SetFunctionModuleProcessingType", url,
-                                            written.Value().status_code, written.Value().body));
+        return R::Err(adt_utils::WriteError("SetFunctionModuleProcessingType", url,
+                                            written.Value(), meta_type));
     }
     return R::Ok();
 }

@@ -312,7 +312,10 @@ Result<DumpDetail, Error> GetDump(IAdtSession& session, std::string_view id, boo
     if (normalized.IsErr()) return R::Err(normalized.Error());
     const std::string path = std::string(kDumpPath) + normalized.Value();
 
-    auto header = GetText(session, path, "application/vnd.sap.adt.runtime.dump.v1+xml", "GetDump");
+    // Another version is read too (406 otherwise); the root element is checked.
+    auto header = GetText(session, path,
+                          "application/vnd.sap.adt.runtime.dump.v1+xml, application/*;q=0.5",
+                          "GetDump");
     if (header.IsErr()) return R::Err(header.Error());
 
     DumpDetail d;
@@ -321,7 +324,7 @@ Result<DumpDetail, Error> GetDump(IAdtSession& session, std::string_view id, boo
     {
         tinyxml2::XMLDocument doc;
         if (doc.Parse(header.Value().data(), header.Value().size()) != tinyxml2::XML_SUCCESS ||
-            !doc.RootElement()) {
+            !atom_parser::HasLocalName(doc.RootElement(), "dump")) {
             return R::Err(Error{"GetDump", path, 200, "Failed to parse the dump header", std::nullopt,
                                 ErrorCategory::Internal});
         }

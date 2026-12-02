@@ -89,6 +89,20 @@ inline Result<std::string, Error> RequireHeaderCi(const HttpHeaders& headers,
     return Result<std::string, Error>::Ok(std::move(*value));
 }
 
+// The error of a write SAP refused. The version of a format is not guessed for
+// a write; on HTTP 415 the message names the one that was sent.
+inline Error WriteError(const std::string& operation, const std::string& url,
+                        const HttpResponse& http, const std::string& content_type) {
+    auto error = Error::FromHttpStatus(operation, url, http.status_code, http.body);
+    if (http.status_code == 415) {
+        error.message = "This system does not accept the format erpl-adt sends here: " +
+                        content_type;
+        error.hint = "Another SAP release may expect another version of it. 'erpl-adt discover "
+                     "services' lists what this system accepts.";
+    }
+    return error;
+}
+
 inline bool HasStatus(int status_code, std::initializer_list<int> expected) {
     return std::find(expected.begin(), expected.end(), status_code) !=
            expected.end();

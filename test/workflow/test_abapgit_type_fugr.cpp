@@ -398,6 +398,28 @@ TEST_CASE("SetFunctionModuleProcessingType: lock-held PUT of the metadata with t
     CHECK(put.body.find("processingType=\"normal\"") == std::string::npos);
 }
 
+TEST_CASE("SetFunctionModuleProcessingType: the metadata goes back in the version it came in",
+          "[workflow][abapgit_fugr]") {
+    // #133: a release that serves v2 answers the fallback of the Accept header
+    // with v2; written back as v3 it would not be what was read.
+    MockAdtSession session;
+    HttpHeaders headers;
+    headers["content-type"] = "application/vnd.sap.adt.functions.fmodules.v2+xml; charset=utf-8";
+    session.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, headers, "<fmodule:abapFunctionModule fmodule:processingType=\"normal\"/>"}));
+    session.EnqueuePut(Result<HttpResponse, Error>::Ok({415, {}, ""}));
+    auto r = SetFunctionModuleProcessingType(session, "ZERPL_FG", "Z_RFC", "rfc",
+                                             LockHandle::Create("LH1").Value(), std::nullopt);
+    CHECK(session.GetCalls()[0].headers.at("Accept").find("application/*;q=0.5") !=
+          std::string::npos);
+    REQUIRE(session.PutCallCount() == 1);
+    CHECK(session.PutCalls()[0].content_type ==
+          "application/vnd.sap.adt.functions.fmodules.v2+xml");
+    REQUIRE(r.IsErr());
+    CHECK(r.Error().message.find("application/vnd.sap.adt.functions.fmodules.v2+xml") !=
+          std::string::npos);
+}
+
 TEST_CASE("SetFunctionModuleProcessingType: an update module gets its update task kind",
           "[workflow][abapgit_fugr]") {
     // SAP's STATUS_UPDATE (V1) on A4H: processingType="update" updateTaskKind="startImmediate"
