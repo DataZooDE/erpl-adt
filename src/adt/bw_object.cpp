@@ -262,6 +262,13 @@ std::string VersionInUri(const std::string& uri, const std::string& requested) {
     return names_version && last != ToLower(requested) ? last : requested;
 }
 
+// <tlogoProperties adtcore:changedBy="..."/>; a child element in old fixtures.
+std::string TlogoValue(const tinyxml2::XMLElement* properties, const std::string& name) {
+    const auto qualified = "adtcore:" + name;
+    auto value = xml_utils::Attr(properties, qualified.c_str());
+    return value.empty() ? GetChildText(properties, qualified.c_str(), name.c_str()) : value;
+}
+
 // Check if an attribute name is namespace noise we should skip.
 bool IsNamespaceAttr(const char* name) {
     if (!name) return true;
@@ -324,21 +331,34 @@ Result<BwObjectMetadata, Error> ParseObjectResponse(
     // tlogoProperties — present on most BW object types
     const auto* tlp = atom_parser::FirstChildByLocalName(root, "tlogoProperties");
     if (tlp) {
-        meta.responsible = GetChildText(tlp, "adtcore:responsible", "responsible");
-        meta.created_at = GetChildText(tlp, "adtcore:createdAt", "createdAt");
-        meta.language = GetChildText(tlp, "adtcore:language", "language");
+        meta.responsible = TlogoValue(tlp, "responsible");
+        meta.created_at = TlogoValue(tlp, "createdAt");
+        meta.language = TlogoValue(tlp, "language");
+        if (meta.language.empty()) meta.language = TlogoValue(tlp, "masterLanguage");
         meta.info_area = GetChildText(tlp, "infoArea");
         meta.status = GetChildText(tlp, "objectStatus");
         meta.content_state = GetChildText(tlp, "contentState");
 
         // Override changed-by/at from tlogoProperties if root attrs were empty
         if (meta.last_changed_by.empty()) {
-            meta.last_changed_by = GetChildText(tlp, "adtcore:changedBy", "changedBy");
+            meta.last_changed_by = TlogoValue(tlp, "changedBy");
         }
         if (meta.last_changed_at.empty()) {
-            meta.last_changed_at = GetChildText(tlp, "adtcore:changedAt", "changedAt");
+            meta.last_changed_at = TlogoValue(tlp, "changedAt");
         }
+        if (meta.package_name.empty()) {
+            meta.package_name = xml_utils::Attr(
+                atom_parser::FirstChildByLocalName(tlp, "packageRef"), "adtcore:name");
+        }
+        // Not known when only a URI was given.
+        if (meta.name.empty()) meta.name = TlogoValue(tlp, "name");
+        if (meta.type.empty()) meta.type = TlogoValue(tlp, "type");
     }
+    if (meta.description.empty()) {
+        meta.description = xml_utils::Attr(
+            atom_parser::FirstChildByLocalName(root, "endUserTexts"), "label");
+    }
+    if (meta.description.empty()) meta.description = meta.long_description;
 
     // Collect interesting root attributes into properties map
     for (auto* attr = root->FirstAttribute(); attr; attr = attr->Next()) {

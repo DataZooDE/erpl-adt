@@ -603,9 +603,9 @@ Result<BwQueryComponentDetail, Error> BwReadQueryComponent(
             ErrorCategory::Validation});
     }
 
-    // Every query-family component (QUERY, VARIABLE, RKF, CKF, FILTER, STRUCTURE)
-    // is read from /query/; only the media type differs (see AcceptCandidates).
-    const auto path = BwObjectPath("query", name, version);
+    // Each component type has its own route (/ckf/, /rkf/, /variable/, ...) and
+    // media type. /query/ refuses the types of the others with HTTP 415.
+    const auto path = BwObjectPath(component_type, name, version);
     auto xml = bw_read::GetXml(session, path, AcceptCandidates(component_type, content_type),
                                "BwReadQueryComponent", "BW query component",
                                component_type + " " + name);

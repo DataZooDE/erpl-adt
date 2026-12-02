@@ -303,7 +303,8 @@ class TestBwLineage:
         assert "subgraph References" in out
         assert "classDef query" in out
         assert query_name in out
-        assert "VARIABLE: 0D_NW_ACTCMON" in out
+        # The variable itself was read: its label has the description.
+        assert "0D_NW_ACTCMON\\nCurrent month" in out
 
     def test_read_query_detailed_mermaid_layout(self, cli):
         """read-query supports detailed Mermaid layout and LR direction."""

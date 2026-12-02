@@ -49,7 +49,7 @@ TEST_CASE("BwReadQueryComponent: parses query-family references", "[adt][bw][que
     CHECK(detail.references[0].type == "VARIABLE");
 }
 
-TEST_CASE("BwReadQueryComponent: uses query endpoint for variable-like types", "[adt][bw][query]") {
+TEST_CASE("BwReadQueryComponent: every component type has its own route", "[adt][bw][query]") {
     MockAdtSession mock;
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
         {200, {}, LoadFixture("bw/bw_object_query.xml")}));
@@ -59,7 +59,7 @@ TEST_CASE("BwReadQueryComponent: uses query endpoint for variable-like types", "
 
     REQUIRE(mock.GetCallCount() == 1);
     const auto& call = mock.GetCalls()[0];
-    CHECK(call.path.find("/sap/bw/modeling/query/zvar_fiscyear/a") != std::string::npos);
+    CHECK(call.path == "/sap/bw/modeling/variable/zvar_fiscyear/a");
     CHECK(call.headers.at("Accept") ==
           "application/vnd.sap.bw.modeling.variable-v1_10_0+xml");
 }
