@@ -429,6 +429,39 @@ TEST_CASE("DeriveObjectUriFromSourceUri: program include prefers /source/ over /
     CHECK(*obj == "/sap/bc/adt/programs/includes/zincl_test");
 }
 
+// #133: below programs and function groups `/includes/<name>` is the object
+// itself, not a section of its parent. Cut there, `source write` locked
+// /sap/bc/adt/programs or the whole function group.
+TEST_CASE("DeriveObjectUriFromSourceUri: program and function group includes are objects",
+          "[adt][source][uri]") {
+    for (const char* uri : {"/sap/bc/adt/programs/includes/zincl_test",
+                            "/sap/bc/adt/functions/groups/zfg/includes/lzfgf01",
+                            "/sap/bc/adt/programs/programs/zfoo/includes/testclasses",
+                            "/sap/bc/adt/oo/classes/includes"}) {
+        CAPTURE(uri);
+        CHECK_FALSE(DeriveObjectUriFromSourceUri(uri).has_value());
+    }
+    CHECK(DeriveObjectUriFromSourceUri(
+              "/sap/bc/adt/functions/groups/zfg/includes/lzfgf01/source/main") ==
+          std::optional<std::string>("/sap/bc/adt/functions/groups/zfg/includes/lzfgf01"));
+    CHECK(DeriveObjectUriFromSourceUri(
+              "/sap/bc/adt/oo/classes/%2fdmo%2fcl_x/includes/testclasses") ==
+          std::optional<std::string>("/sap/bc/adt/oo/classes/%2fdmo%2fcl_x"));
+}
+
+TEST_CASE("WriteSource: a program include is never created as a class include",
+          "[adt][source]") {
+    MockAdtSession mock;
+    mock.EnqueuePut(Result<HttpResponse, Error>::Ok(
+        {500, {}, "ZINCL does not have any inactive version"}));
+    auto handle = LockHandle::Create("lh");
+    REQUIRE(handle.IsOk());
+    auto written = WriteSource(mock, "/sap/bc/adt/programs/includes/zincl/source/main", "* x\n",
+                               handle.Value(), std::nullopt);
+    REQUIRE(written.IsErr());
+    CHECK(mock.PostCallCount() == 0);
+}
+
 TEST_CASE("DeriveObjectUriFromSourceUri: returns nullopt without a section segment",
           "[adt][source][uri]") {
     auto obj = DeriveObjectUriFromSourceUri("/sap/bc/adt/oo/classes/zcl_test");
