@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <ctime>
 #include <functional>
@@ -18,10 +19,6 @@ namespace erpl_adt {
 
 namespace {
 
-// Disambiguates sync_runs.id (primary key) for two syncs completing within
-// the same wall-clock second — UtcTimestampNow() alone isn't unique enough.
-std::atomic<int> g_sync_counter{0};
-
 std::string UtcTimestampNow() {
     std::time_t now = std::time(nullptr);
     struct tm utc {};
@@ -33,6 +30,17 @@ std::string UtcTimestampNow() {
     char buf[32];
     std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &utc);
     return buf;
+}
+
+// sync_runs.id, a primary key. Unique across processes (two short syncs of one
+// script can start in the same second) and, with started_at, in order.
+std::string NewRunId() {
+    static std::atomic<int> counter{0};
+    const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(
+                            std::chrono::system_clock::now().time_since_epoch()).count() % 1000000;
+    auto fraction = std::to_string(micros);
+    fraction.insert(0, 6 - fraction.size(), '0');
+    return "sync-" + UtcTimestampNow() + "-" + fraction + "-" + std::to_string(counter.fetch_add(1));
 }
 
 // Puts stored details that were not read into `feed`, so that writing it does not
@@ -141,7 +149,7 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
                                                    const std::string& scope_label,
                                                    const CatalogSyncPipelineOptions& pipeline_opts) {
     CatalogSyncRunSummary summary;
-    summary.id = "sync-" + UtcTimestampNow() + "-" + std::to_string(g_sync_counter.fetch_add(1));
+    summary.id = NewRunId();
     summary.started_at = UtcTimestampNow();
     summary.mode = "incremental";
     summary.scope = scope_label;
