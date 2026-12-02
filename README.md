@@ -32,6 +32,43 @@ landscape examples. Direct Eclipse project import is not supported.
 Connecting an MCP client? Use `erpl-adt setup mcp` to preview a launch configuration
 for Claude Code or Claude Desktop. See the [MCP setup guide](docs/mcp-setup.md).
 
+## Installation
+
+**Version compatibility:** the first-run walkthrough and the `profile`, `setup`,
+and `doctor --capabilities` examples in this README require a current development build. Published `v2026.11.29.1`
+does not include them. Follow the [walkthrough installation instructions](docs/getting-started.md#install-and-choose-authentication)
+for a tested CI build or build current main from source. The package commands
+below install the published release; they do not opt into unreleased features.
+
+The quickest way to run erpl-adt — without a manual archive download:
+
+```bash
+uvx erpl-adt --help
+```
+
+Or install permanently:
+
+```bash
+uv tool install erpl-adt
+```
+
+Alternatively, download the binary for your platform from the [latest release](https://github.com/datazooDE/erpl-adt/releases/latest), or [build from source](#building-from-source).
+
+| Platform | Architecture |
+|----------|-------------|
+| Linux    | x86_64      |
+| macOS    | arm64, x86_64 |
+| Windows  | x64         |
+
+## First successful connection
+
+Choose your authentication method and create or import an explicit YAML profile,
+then run doctor, discovery and one read before configuring MCP. Follow the
+[first-run walkthrough](docs/getting-started.md) for executable Bash and PowerShell
+steps, safe password input, X.509/SNC choices and paths that work from any directory.
+Saving a login does not verify SAP access; MCP initialization alone does not either.
+The walkthrough checks both CLI and MCP discovery/read before suggesting writes.
+
 ## In action
 
 Find ABAP objects by name pattern:
@@ -64,73 +101,54 @@ Export an InfoProvider's dataflow as Mermaid — pipe it straight into a rendere
 
 ![bw mermaid demo](docs/demos/bw-mermaid.gif)
 
-## Quick examples
+## Command examples after connection verification
+
+Use the explicit profile from the [first-run walkthrough](docs/getting-started.md).
+The commands below include writes: choose real objects and authorized operations.
 
 ```bash
-# Save connection credentials (prompts for password)
-erpl-adt login --host sap.example.com --port 44300 --https --user DEVELOPER
+# Use a stable connection profile for every command in this Bash session
+adt() { "$ADT_BINARY" --config "$ADT_PROFILE" "$@"; }
 
 # Check the connection before using SAP operations
-erpl-adt doctor
+adt doctor
 
 # Search for classes matching a pattern
-erpl-adt search ZCL_MY_* --type CLAS --max 20
+adt search 'ZCL_MY_*' --type CLAS --max 20
 
 # Connect in a specific logon language (descriptions come back translated)
-erpl-adt --language DE search T000 --max 1     # -> description "Mandanten"
+adt --language DE search T000 --max 1     # -> description "Mandanten"
 
 # Read object metadata and source code
-erpl-adt object read /sap/bc/adt/oo/classes/zcl_my_class
-erpl-adt source read /sap/bc/adt/oo/classes/zcl_my_class/source/main
+adt object read /sap/bc/adt/oo/classes/zcl_my_class
+adt source read /sap/bc/adt/oo/classes/zcl_my_class/source/main
 
 # Write source code (auto-locks, writes, unlocks)
-erpl-adt source write /sap/bc/adt/oo/classes/zcl_my_class/source/main --file impl.abap
+adt source write /sap/bc/adt/oo/classes/zcl_my_class/source/main --file impl.abap
 
 # Write and activate in one step
-erpl-adt source write /sap/bc/adt/oo/classes/zcl_my_class/source/main --file impl.abap --activate
+adt source write /sap/bc/adt/oo/classes/zcl_my_class/source/main --file impl.abap --activate
 
 # Activate an object by name
-erpl-adt activate ZCL_MY_CLASS
+adt activate ZCL_MY_CLASS
 
 # Run unit tests and ATC checks (by name or URI)
-erpl-adt test ZCL_MY_CLASS
-erpl-adt check ZCL_MY_CLASS                  # the system check variant, as in Eclipse
+adt test ZCL_MY_CLASS
+adt check ZCL_MY_CLASS                  # the system check variant, as in Eclipse
 
 # Create a transport request, review what it holds, and release it
-erpl-adt transport create --desc "Feature XYZ" --package ZPACKAGE
-erpl-adt transport show NPLK900042
-erpl-adt transport release NPLK900042
+adt transport create --desc "Feature XYZ" --package ZPACKAGE
+adt transport show NPLK900042
+adt transport release NPLK900042
 
 # Browse packages and data dictionary
-erpl-adt package tree ZPACKAGE --type CLAS
-erpl-adt ddic table SFLIGHT
-erpl-adt ddic cds I_AIRLINE
+adt package tree ZPACKAGE --type CLAS
+adt ddic table SFLIGHT
+adt ddic cds I_AIRLINE
 
 # Check syntax
-erpl-adt source check /sap/bc/adt/oo/classes/zcl_my_class/source/main
+adt source check /sap/bc/adt/oo/classes/zcl_my_class/source/main
 ```
-
-## Installation
-
-The quickest way to run erpl-adt — no download needed:
-
-```bash
-uvx erpl-adt --help
-```
-
-Or install permanently:
-
-```bash
-pip install erpl-adt
-```
-
-Alternatively, download the binary for your platform from the [latest release](https://github.com/datazooDE/erpl-adt/releases/latest), or [build from source](#building-from-source).
-
-| Platform | Architecture |
-|----------|-------------|
-| Linux    | x86_64      |
-| macOS    | arm64, x86_64 |
-| Windows  | x64         |
 
 ## Claude Code plugin
 
@@ -264,25 +282,18 @@ EXIT CODES
 
 erpl-adt includes a built-in MCP server (Model Context Protocol) that exposes all ADT operations as tools over JSON-RPC 2.0 on stdin/stdout. This lets AI agents search, read, write, test, and manage ABAP code directly. It negotiates 2025-06-18, 2025-03-26 or 2024-11-05 with the client, returns `structuredContent` as well as text, and annotates every tool as read-only, mutating or destructive.
 
+Use the [first-run walkthrough](docs/getting-started.md) to verify actual SAP
+reads through MCP, then generate a client launch entry from the same profile:
+
 ```bash
-erpl-adt mcp --host sap.example.com --port 44300 --https
+erpl-adt setup mcp --client claude-code \
+  --executable /absolute/path/erpl-adt --profile /absolute/path/sap.yaml
 ```
 
-Configure it in your MCP client (e.g., Claude Desktop, Claude Code):
-
-```json
-{
-  "mcpServers": {
-    "erpl-adt": {
-      "command": "erpl-adt",
-      "args": ["mcp", "--host", "sap.example.com", "--port", "44300", "--https"],
-      "env": {
-        "SAP_PASSWORD": "your_password"
-      }
-    }
-  }
-}
-```
+Preview is the default. The generated JSON uses absolute paths and does not embed
+passwords. For Claude Desktop, select `--client claude-desktop`. Follow the
+[MCP setup guide](docs/mcp-setup.md) to review and write the appropriate client file,
+provide credentials to the launching process, and verify the actual client.
 
 The `abapgit_status` (read-only), `abapgit_deploy`, `abapgit_export` and
 `abapgit_delete` (destructive) tools are the [`abapgit` commands](#classic-gui-objects-from-git-abapgit-files)
@@ -422,7 +433,7 @@ cat > config.yaml <<EOF
 connection:
   host: localhost
   port: 50000
-  use_https: false
+  https: false
   client: "001"
   user: DEVELOPER
   password_env: SAP_PASSWORD
@@ -435,7 +446,12 @@ repos:
     activate: true
 EOF
 
-export SAP_PASSWORD=your_password
+read -r -s -p 'SAP password: ' SAP_PASSWORD; printf '\n'; export SAP_PASSWORD
+```
+
+After the password prompt finishes, run the deployment:
+
+```bash
 erpl-adt deploy -c config.yaml
 ```
 
@@ -446,10 +462,16 @@ The deploy workflow is an idempotent state machine: `discover → create package
 ```bash
 git clone --recurse-submodules https://github.com/datazooDE/erpl-adt.git
 cd erpl-adt
+# Use an existing bootstrapped vcpkg installation:
+export VCPKG_ROOT=/absolute/path/to/vcpkg
 make release
 ```
 
-Requires CMake 3.21+, Ninja, and a C++17 compiler (GCC 13+, Apple Clang 15+, or MSVC 17+). vcpkg is included as a git submodule.
+Requires CMake 3.21+, Ninja, a bootstrapped [vcpkg installation](https://github.com/microsoft/vcpkg) from a full,
+up-to-date clone containing the `builtin-baseline` commit pinned in `vcpkg.json`,
+and a C++17 compiler (GCC 13+, Apple Clang 15+, or MSVC 17+).
+vcpkg is not included in this repository. The shell commands above are for Bash;
+Windows users can use the matching CI artifact from the walkthrough.
 
 To also embed the [catalog web UI](#catalog) into the binary (optional — not required for the CLI/MCP server), build the Flutter client first, then rebuild:
 
@@ -478,18 +500,9 @@ from other machines or OS accounts against the same SAP system separately.
 
 ## Docker
 
-```bash
-docker build -t erpl-adt .
-docker run --rm -v $(pwd)/config.yaml:/config.yaml \
-    -e SAP_PASSWORD=your_password \
-    erpl-adt deploy -c /config.yaml
-```
-
-Or use Docker Compose for end-to-end provisioning with a SAP ABAP Cloud Developer Trial:
-
-```bash
-docker compose up
-```
+The existing Docker packaging is not a supported first-run path: its recipe
+references the obsolete `erpl-deploy` executable and there is no root Dockerfile.
+Use the native binary installation above until the packaging is corrected.
 
 ## Feedback
 
