@@ -26,7 +26,7 @@ import pytest
 
 import test_51_abapgit_fugr_update as fugr
 from adt_proxy import Sap740Proxy
-from cli_runner import CliRunner
+from cli_runner import CliRunner, _mask_password
 from test_25_mcp_smoke import mcp_call, tool_error
 
 pytestmark = pytest.mark.abapgit_deploy
@@ -62,6 +62,20 @@ ENDCLASS.
 """
 
 
+def masked(result):
+    """pytest prints the command line of a failed assert: without the password."""
+    result.args = _mask_password(result.args)
+    return result
+
+
+def run(cli, *args, **kwargs):
+    return masked(cli.run(*args, **kwargs))
+
+
+def run_text(cli, *args):
+    return masked(cli.run_no_json(*args))
+
+
 def lf(text):
     return text.replace("\r\n", "\n").strip()
 
@@ -69,7 +83,7 @@ def lf(text):
 def put(cli, tmp_path, target, text, *flags):
     path = tmp_path / "source.abap"
     path.write_text(text)
-    return cli.run("source", "write", target, "--file", path, *flags)
+    return run(cli, "source", "write", target, "--file", path, *flags)
 
 
 def read(cli, uri, version="inactive"):
@@ -78,12 +92,12 @@ def read(cli, uri, version="inactive"):
 
 @pytest.fixture
 def cls(cli, tmp_path):
-    cli.run("object", "delete", CLASS_URI)
+    run(cli, "object", "delete", CLASS_URI)
     cli.run_ok("object", "create", "--type", "CLAS/OC", "--name", CLASS,
                "--package", "$TMP", "--description", "erpl-adt test #133")
     assert put(cli, tmp_path, CLASS_URI, MAIN, "--activate").returncode == 0
     yield CLASS_URI
-    cli.run("object", "delete", CLASS_URI)
+    run(cli, "object", "delete", CLASS_URI)
 
 
 class TestSourceSections:
@@ -101,12 +115,12 @@ class TestSourceSections:
         assert data["sections"]["testclasses"] is None
         assert "404" in data["unavailable"]["testclasses"]
         assert set(data["unavailable"]) == {"testclasses"}
-        text = cli.run_no_json("source", "read", cls, "--section", "all")
+        text = run_text(cli, "source", "read", cls, "--section", "all")
         assert data["unavailable"]["testclasses"] in text.stderr
         assert "same content as source/main" not in text.stderr
 
     def test_program_include_uri_is_an_object(self, cli, tmp_path):
-        cli.run("object", "delete", INCLUDE_URI)
+        run(cli, "object", "delete", INCLUDE_URI)
         cli.run_ok("object", "create", "--type", "PROG/I", "--name", INCLUDE,
                    "--package", "$TMP", "--description", "erpl-adt test #133")
         try:
@@ -114,7 +128,7 @@ class TestSourceSections:
             assert result.returncode == 0, result.stderr
             assert read(cli, INCLUDE_URI) == "* written by its object URI"
         finally:
-            cli.run("object", "delete", INCLUDE_URI)
+            run(cli, "object", "delete", INCLUDE_URI)
 
     def test_activate_without_a_known_object_writes_nothing(self, cli, tmp_path):
         result = put(cli, tmp_path, "/sap/bc/adt/programs/programs/zt133_a_none", "x",
@@ -133,7 +147,7 @@ class TestNames:
             ("source", "read", "/DMO/I_TRAVEL_U"): ["/bo/behaviordefinitions/", "/ddic/ddl/sources/"],
             ("source", "read", "MATNR"): ["/ddic/dataelements/matnr", "/ddic/domains/matnr"],
         }.items():
-            result = cli.run(*args)
+            result = run(cli, *args)
             assert result.returncode == 99, (args, result.stdout[:200])
             message = json.loads(result.stderr)["error"]["message"]
             assert all(uri in message for uri in uris), message
@@ -156,9 +170,9 @@ def edit(cli, uri, text, *flags, json_mode=True, editor_exit=0):
     editor = Path(os.environ["PYTEST_EDITOR_DIR"]) / "editor.sh"
     editor.write_text(f"#!/bin/sh\ncat > \"$1\" <<'EOT'\n{text}EOT\nexit {editor_exit}\n")
     editor.chmod(0o755)
-    return subprocess.run([cli.binary, *args, "source", "edit", uri, *flags], text=True,
-                          capture_output=True, timeout=300,
-                          env={**os.environ, "EDITOR": str(editor), "VISUAL": ""})
+    return masked(subprocess.run(
+        [cli.binary, *args, "source", "edit", uri, *flags], text=True, capture_output=True,
+        timeout=300, env={**os.environ, "EDITOR": str(editor), "VISUAL": ""}))
 
 
 @pytest.mark.skipif(os.name == "nt", reason="the test editor is a shell script")
@@ -181,7 +195,7 @@ class TestSourceEditKeepsWork:
             assert json.loads(result.stderr)["error"]["category"] == "lock_conflict"
             assert self.kept(result.stderr) == mine
         finally:
-            colleague_cli.run("object", "unlock", cls, "--handle", lock["handle"],
+            run(colleague_cli, "object", "unlock", cls, "--handle", lock["handle"],
                               session_file=session_file)
         assert read(cli, cls + "/source/main") == lf(MAIN)
 
@@ -216,7 +230,7 @@ define view {VIEW} as select from t000 {{ key mandt, cast(mtext as abap.char(25)
 class TestMessagesInEveryMode:
     def test_activation_warning_is_in_the_text_output(self, cli, tmp_path):
         uri = f"/sap/bc/adt/ddic/ddl/sources/{VIEW.lower()}"
-        cli.run("object", "delete", uri)
+        run(cli, "object", "delete", uri)
         cli.run_ok("object", "create", "--type", "DDLS/DF", "--name", VIEW,
                    "--package", "$TMP", "--description", "erpl-adt test #133")
         try:
@@ -224,16 +238,16 @@ class TestMessagesInEveryMode:
             as_json = cli.run_ok("activate", uri)
             assert as_json["failed"] == 0 and as_json["messages"], as_json
             assert put(cli, tmp_path, uri, VIEW_SOURCE).returncode == 0
-            as_text = cli.run_no_json("activate", uri)
+            as_text = run_text(cli, "activate", uri)
             assert as_text.returncode == 0 and "Activated" in as_text.stdout, as_text.stderr
             for message in as_json["messages"]:
                 assert f"{VIEW} main:{message['line']}" in as_text.stderr
                 assert message["text"] in as_text.stderr
         finally:
-            cli.run("object", "delete", uri)
+            run(cli, "object", "delete", uri)
 
     def test_test_run_text_has_the_details(self, cli, cls, tmp_path):
-        none = cli.run_no_json("test", cls)
+        none = run_text(cli, "test", cls)
         assert none.returncode == 0 and "No test methods found" in none.stdout
         assert put(cli, tmp_path, cls, TESTS, "--section", "testclasses",
                    "--activate").returncode == 0
@@ -241,7 +255,7 @@ class TestMessagesInEveryMode:
         details = [line for c in data["classes"] for m in c["methods"] for a in m["alerts"]
                    for line in a["detail"].splitlines() if line.strip()]
         assert details, data
-        text = cli.run_no_json("test", cls)
+        text = run_text(cli, "test", cls)
         assert text.returncode == 7
         for line in details:
             assert line.strip() in text.stdout
@@ -293,7 +307,7 @@ def toggle(cli):
 def inactive_program(cli, hana, tmp_path):
     """A program that exists only in its inactive version. ADT itself always
     leaves an active stub, so a small class makes it."""
-    cli.run("object", "delete", TOGGLE_URI)
+    run(cli, "object", "delete", TOGGLE_URI)
     cli.run_ok("object", "create", "--type", "CLAS/OC", "--name", TOGGLE,
                "--package", "$TMP", "--description", "erpl-adt test #133")
     try:
@@ -306,7 +320,7 @@ def inactive_program(cli, hana, tmp_path):
         yield PROGRAM
         assert toggle(cli) == "deleted"
     finally:
-        cli.run("object", "delete", TOGGLE_URI)
+        run(cli, "object", "delete", TOGGLE_URI)
 
 
 class TestAbapGit:
@@ -321,7 +335,7 @@ class TestAbapGit:
         for name, text in files.items():
             (src / name).write_text(text, encoding="utf-8")
         for flags in (["--dry-run"], []):
-            result = cli.run("abapgit", "export", root, "--package", "$TMP", *flags)
+            result = run(cli, "abapgit", "export", root, "--package", "$TMP", *flags)
             assert result.returncode == 5, result.stdout + result.stderr
             outcome = json.loads(result.stdout)["objects"][0]
             assert outcome["action"] == "failed" and not outcome["parts"], outcome
@@ -330,7 +344,7 @@ class TestAbapGit:
 
     def test_function_module_text_and_unknown_rows(self, cli, hana, tmp_path):
         group_uri = f"/sap/bc/adt/functions/groups/{fugr.FUGR.lower()}"
-        cli.run("object", "delete", group_uri)
+        run(cli, "object", "delete", group_uri)
 
         def texts():
             return [r[0] for r in hana.query(
@@ -338,7 +352,7 @@ class TestAbapGit:
                 f"WHERE FUNCNAME = '{fugr.FM}' AND SPRAS = 'E'")]
 
         def deploy(**kwargs):
-            result = cli.run("abapgit", "deploy", root, "--package", "$TMP")
+            result = run(cli, "abapgit", "deploy", root, "--package", "$TMP")
             return result.returncode, json.loads(result.stdout)["objects"][0]
 
         root = tmp_path / "repo"
@@ -369,7 +383,7 @@ class TestAbapGit:
             assert code != 0 and "<ROW>" in outcome["message"], outcome
             assert texts() == [new], "the module is still there"
         finally:
-            cli.run("object", "delete", group_uri)
+            run(cli, "object", "delete", group_uri)
 
 
 @contextlib.contextmanager
@@ -406,7 +420,7 @@ class TestMcpUnlock:
         assert read(cli, cls + "/source/main") == lf(changed)
         # The server has ended, and with it the lock.
         for _ in range(10):
-            again = cli.run("object", "delete", cls)
+            again = run(cli, "object", "delete", cls)
             if again.returncode == 0:
                 break
             time.sleep(2)
