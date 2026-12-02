@@ -3,10 +3,17 @@
 #include <erpl_adt/adt/catalog_ids.hpp>
 #include <erpl_adt/storage/duckdb_catalog_store.hpp>
 
+#ifndef DUCKDB_STATIC_BUILD
+#define DUCKDB_STATIC_BUILD  // as the library is linked; needed by MSVC
+#endif
+#include <duckdb.hpp>
+
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <utility>
+#include <vector>
 
 using namespace erpl_adt;
 
@@ -1077,4 +1084,89 @@ TEST_CASE("DuckDbCatalogStore: SchemaVersion reports the current schema",
     auto version = store->SchemaVersion();
     REQUIRE(version.IsOk());
     CHECK(version.Value() >= 1);
+}
+
+TEST_CASE("DuckDbCatalogStore: a file of schema version 1 is migrated with its content",
+          "[storage][duckdb]") {
+    const auto path =
+        (std::filesystem::temp_directory_path() / "erpl_adt_test_schema_v1.duckdb").string();
+    std::filesystem::remove(path);
+    const auto table = DeriveEntityId("A4H", CatalogDomain::Ddic, "TABL", "ZTAB");
+    const auto adso = DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", "ZADSO");
+    {
+        CatalogFeed feed;
+        for (const auto& [id, domain] : {std::pair(table, CatalogDomain::Ddic),
+                                         std::pair(adso, CatalogDomain::Bw)}) {
+            CatalogEntity entity(id);
+            entity.domain = domain;
+            entity.package_or_infoarea = "ZPACKAGE";
+            entity.extracted_at = "2026-07-19T10:00:00Z";
+            feed.entities.push_back(entity);
+            CatalogEdge edge(id, table);
+            edge.id = ToString(domain);
+            edge.kind = domain == CatalogDomain::Bw ? "lineage" : "fk";
+            edge.extracted_at = entity.extracted_at;
+            feed.edges.push_back(edge);
+        }
+        auto store = DuckDbCatalogStore::Open(path).Value();
+        REQUIRE(store->WriteFeed(feed).IsOk());
+        REQUIRE(store->ResetSyncCheckpoint("A4H", {"ZPACKAGE"}, {}, "{}").IsOk());
+    }
+    {
+        duckdb::DuckDB db(path);
+        duckdb::Connection con(db);
+        for (const auto* sql : {"ALTER TABLE entities DROP COLUMN abap_package",
+                                "ALTER TABLE edges DROP COLUMN owner_id",
+                                "ALTER TABLE sync_checkpoint DROP COLUMN read_options",
+                                "UPDATE schema_version SET version = 1"}) {
+            const auto result = con.Query(sql);
+            INFO(result->GetError());
+            REQUIRE_FALSE(result->HasError());
+        }
+    }
+    for (int open = 0; open < 2; ++open) {  // the second one finds it migrated
+        auto store = DuckDbCatalogStore::Open(path);
+        REQUIRE(store.IsOk());
+        CHECK(store.Value()->SchemaVersion().Value() == 2);
+        CHECK(store.Value()->GetEntity(table).Value().has_value());
+        CHECK(store.Value()->GetEntity(adso).Value().has_value());
+        CHECK(store.Value()->LoadSyncCheckpoint().Value().exists);
+    }
+    auto store = DuckDbCatalogStore::Open(path).Value();
+    CHECK(store->LoadSyncCheckpoint().Value().read_options.empty());
+    CHECK(store->ListEntityIds({"ZPACKAGE"}, CatalogScopeKind::Package).Value() ==
+          std::vector<std::string>{table.Value()});
+    CHECK(store->ListEntityIds({"ZPACKAGE"}, CatalogScopeKind::Infoarea).Value() ==
+          std::vector<std::string>{adso.Value()});
+    // The origin of an old BW edge is unknown: it may belong to a DTP.
+    REQUIRE(store->UpsertEdges({}, {table.Value(), adso.Value()}).IsOk());
+    CHECK(store->GetEdgesFrom(table, 10).Value().empty());
+    CHECK(store->GetEdgesFrom(adso, 10).Value().size() == 1);
+    store.reset();
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("DuckDbCatalogStore: of two edges with one id the one with a mapping is stored",
+          "[storage][duckdb]") {
+    const auto from = DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", "ZA");
+    const auto to = DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", "ZB");
+    CatalogEdge plain(from, to);
+    plain.id = "e";
+    plain.kind = "lineage";
+    plain.extracted_at = "2026-07-19T10:00:00Z";
+    auto mapped = plain;
+    mapped.field_mapping_json = R"([{"from_field":"A","to_field":"B"}])";
+    auto store = DuckDbCatalogStore::Open(":memory:").Value();
+    for (const auto& edges : {std::vector{plain, mapped}, std::vector{mapped, plain}}) {
+        CatalogFeed feed;
+        feed.edges = edges;
+        REQUIRE(store->WriteFeed(feed).IsOk());
+        REQUIRE(store->GetEdgesFrom(from, 10).Value().size() == 1);
+        CHECK(store->GetEdgesFrom(from, 10).Value()[0].field_mapping_json ==
+              mapped.field_mapping_json);
+        REQUIRE(store->UpsertEdges(edges).IsOk());
+        REQUIRE(store->GetEdgesFrom(from, 10).Value().size() == 1);
+        CHECK(store->GetEdgesFrom(from, 10).Value()[0].field_mapping_json ==
+              mapped.field_mapping_json);
+    }
 }

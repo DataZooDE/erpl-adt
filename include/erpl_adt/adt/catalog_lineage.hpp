@@ -54,4 +54,8 @@ struct LineageHop {
     const std::string& field_name,
     int max_depth = 10);
 
+// The edges without repeated ids, in order. Two DTPs on one transformation
+// repeat its edges; of two edges the one with a field mapping stays.
+[[nodiscard]] std::vector<CatalogEdge> UniqueEdges(std::vector<CatalogEdge> edges);
+
 } // namespace erpl_adt

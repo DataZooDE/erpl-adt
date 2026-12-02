@@ -10,27 +10,6 @@
 namespace erpl_adt {
 
 // ---------------------------------------------------------------------------
-// DiffFeedAgainstStore — pure classification of a freshly built feed against
-// the set of entity IDs already in the store:
-//   - added:   in the feed, id not in `existing_entity_ids`
-//   - changed: in the feed, id already in `existing_entity_ids` — re-upserted
-//     every sync (entity IDs are content-derived, but re-deriving from raw
-//     SAP metadata every time is cheap; skipping unchanged rows would need
-//     a field-by-field diff against the stored row, deferred as a future
-//     optimization)
-//   - removed: in `existing_entity_ids`, not in the feed
-// Pure — no store access, so testable without a database.
-// ---------------------------------------------------------------------------
-struct CatalogDiff {
-    std::vector<CatalogEntity> added;
-    std::vector<CatalogEntity> changed;
-    std::vector<EntityId> removed;
-};
-
-[[nodiscard]] CatalogDiff DiffFeedAgainstStore(
-    const CatalogFeed& new_feed, const std::vector<std::string>& existing_entity_ids);
-
-// ---------------------------------------------------------------------------
 // Progress + checkpoint/resume support for CatalogSync. Reported once per
 // package/infoarea as CatalogSync processes its scope one item at a time —
 // checkpoint state is stored in the same DuckDB file via
@@ -51,15 +30,21 @@ struct CatalogSyncPipelineOptions {
     // checkpoint's recorded scope must match `options` exactly (sid +
     // packages + infoareas, order-insensitive) — a mismatch is a user error
     // (wrong --db, wrong scope) and fails fast rather than silently
-    // resuming the wrong thing. If false, always starts fresh, discarding
-    // any prior checkpoint (whether it finished, was interrupted, or
-    // belonged to a different scope entirely).
+    // resuming the wrong thing. So is a difference in the read options; a
+    // checkpoint written before they were stored is accepted. If nothing is
+    // open, a new sync starts: resuming it would make old data look fresh.
+    // If false, always starts fresh, discarding any prior checkpoint (whether
+    // it finished, was interrupted, or belonged to a different scope entirely).
     bool resume = false;
 
     // Invoked after each package/infoarea finishes (whether freshly
     // processed or skipped because a resumed run already completed it —
     // skipped items are NOT reported, only fresh work is).
     CatalogSyncProgressCallback on_progress;
+
+    // Receives remarks for the user that are no warning, e.g. that there was
+    // nothing to resume.
+    std::function<void(const std::string&)> on_notice;
 };
 
 // ---------------------------------------------------------------------------
@@ -79,18 +64,19 @@ struct CatalogSyncPipelineOptions {
 // `pipeline_opts.resume = true` on a later call against the same store,
 // instead of discarding all N items' work.
 //
-// "Not read" is not "gone": a package or infoarea whose objects could not all
-// be listed is excluded from removal, and an object whose definition could not
-// be read keeps the fields it has in the store. Such a run ends with status
-// "partial" and names the scopes; they are not checkpointed as done, so a run
-// with `resume` reads them again.
-//
-// Removal detection (the "removed" count/deletes) only runs when this
-// invocation is NOT a resume — a resumed run only has the items it
-// personally processed in memory, not the full scope's picture, so
-// removal would incorrectly flag every skipped-but-still-valid item as
-// gone. Run a plain (non-resumed) sync afterwards if removal detection
-// matters for a scope that was built up across multiple resumed calls.
+// "Not read" is not "gone":
+//   - Removed is only what a package or infoarea does not contain any more, when
+//     this run listed that package or infoarea completely. Sub-packages count as
+//     packages of their own; BW objects belong to the infoarea that was synced,
+//     never to an ABAP package. A query must in addition be unknown to SAP.
+//   - Replaced is only what was read. Fields and attributes that were not looked
+//     up keep their stored value, and an object that is only mentioned by another
+//     one never touches a stored entity (see CatalogDetail).
+//   - What the user left out (--max-depth, type filter, no --resolve-ddic-types)
+//     is protected like that and no failure. If something that was asked for could
+//     not be read, the run ends with status "partial" and names the scopes; they
+//     are not checkpointed as done, so a run with `resume` reads them again.
+//   - A resumed run removes nothing: it did not see its completed scopes.
 // ---------------------------------------------------------------------------
 [[nodiscard]] Result<CatalogSyncRunSummary, Error> CatalogSync(
     IAdtSession& session, ICatalogStore& store, const CatalogBuildOptions& options,

@@ -1424,3 +1424,21 @@ TEST_CASE("catalog annotate: a value that was not written fails the command",
     CHECK(annotate("--json=true", "Size").exit_code == 0);
     std::filesystem::remove(path);
 }
+
+TEST_CASE("catalog sync: the hint after an interrupted run repeats no options",
+          "[cli][executor][catalog]") {
+    const auto path = (std::filesystem::temp_directory_path() /
+                       "erpl_adt_test_sync_hint.duckdb").string();
+    std::filesystem::remove(path);
+    CommandRouter router;
+    RegisterAllCommands(router);
+    // Nothing listens on port 1.
+    const char* argv[] = {"erpl-adt", "--host=127.0.0.1", "--port=1", "--user=x", "--password=x",
+                          "--json=true", "catalog", "sync", path.c_str(), "--sid", "A4H",
+                          "--package", "$TMP", "--resolve-ddic-types"};
+    const auto result = DispatchCaptureBoth(router, 14, argv);
+    CHECK(result.exit_code == 1);
+    CHECK(result.stderr_text.find("Repeat the same command with --resume") != std::string::npos);
+    CHECK(result.stderr_text.find("catalog sync /") == std::string::npos);
+    std::filesystem::remove(path);
+}

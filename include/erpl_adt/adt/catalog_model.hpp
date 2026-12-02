@@ -8,6 +8,15 @@
 
 namespace erpl_adt {
 
+// How much of an object a feed knows. Not stored: whoever writes the feed into a
+// store decides with it which stored details stay (see CatalogSync). Best first.
+enum class CatalogDetail {
+    Full,           // everything was read: it replaces what is stored
+    FieldsMissing,  // some fields were not looked up: the stored ones stay
+    None,           // the definition could not be read: all stored details stay
+    Reference,      // only mentioned by another object: never replaces a stored entity
+};
+
 // ---------------------------------------------------------------------------
 // CatalogEntity — one row of the unified cross-domain catalog (Catalog Feed
 // v1 §4.1). `id` is derived via DeriveEntityId (adt/catalog_ids.hpp) and is
@@ -23,7 +32,11 @@ struct CatalogEntity {
     std::optional<std::string> object_subtype;  // BW only today: REP/VAR/CKF/RKF/FILT/STR
     std::string technical_name;
     std::string display_name;      // curated label if present, else technical_name
+    // The scope the object was listed in: its ABAP package, or the infoarea that
+    // was synced. Empty for a reference, which no scope listed. An object is
+    // removed only by a sync that lists this scope completely.
     std::optional<std::string> package_or_infoarea;
+    std::optional<std::string> abap_package;  // BW objects, when known
     std::optional<std::string> created_by;
     std::optional<std::string> changed_by;
     std::optional<std::string> changed_at;
@@ -39,6 +52,8 @@ struct CatalogEntity {
 
     std::string extracted_at;      // provenance
     std::string raw_json;          // full source payload, for drill-down (may be empty)
+
+    CatalogDetail detail = CatalogDetail::Full;
 };
 
 // ---------------------------------------------------------------------------
@@ -64,6 +79,10 @@ struct CatalogField {
     std::optional<std::string> fixed_values_json;   // DDIC: domain's allowed values, [{low,high,text}]
     std::optional<std::string> source_expression;   // CDS: raw pre-`as` field expression
     std::optional<std::string> annotations_json;    // CDS: raw `@...` annotation lines, ["@Foo: ..."]
+
+    // Not stored: these attributes were not looked up, empty does not mean none.
+    bool type_details_unknown = false;  // length, decimals, description
+    bool fixed_values_unknown = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -86,6 +105,9 @@ struct CatalogEdge {
     // Edge-level (not per-field-mapping) structured detail, shape depends
     // on `kind` — e.g. association: {"cardinality":"to-many","on_condition":"..."}.
     std::optional<std::string> detail_json;
+    // The entity whose definition this edge was read from; empty: from_id. A BW
+    // edge can belong to its target (a DTP) or to neither end (a transformation).
+    std::string owner_id;
 };
 
 // ---------------------------------------------------------------------------

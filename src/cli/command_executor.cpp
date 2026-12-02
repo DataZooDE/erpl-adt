@@ -3373,6 +3373,7 @@ int HandleCatalogSync(const CommandArgs& args) {
 
     CatalogSyncPipelineOptions pipeline;
     pipeline.resume = HasFlag(args, "resume");
+    pipeline.on_notice = [](const std::string& text) { std::cerr << text << "\n"; };
     auto sync_start = std::chrono::steady_clock::now();
     pipeline.on_progress = [&](const CatalogSyncProgress& p) {
         auto elapsed = std::chrono::steady_clock::now() - sync_start;
@@ -3388,11 +3389,10 @@ int HandleCatalogSync(const CommandArgs& args) {
     auto result = CatalogSync(*session, *store, *options, scope_label, pipeline);
     if (result.IsErr()) {
         auto error = result.Error();
-        error.hint = "Rerun with --resume to continue from the last completed package/infoarea: "
-                     "erpl-adt catalog sync " + args.positional[0] + " --sid " + options->system_sid +
-                     " --package " + GetFlag(args, "package") +
-                     (HasFlag(args, "infoarea") ? " --infoarea " + GetFlag(args, "infoarea") : "") +
-                     " --resume";
+        if (!error.hint.has_value()) {
+            error.hint = "Repeat the same command with --resume to continue behind the last "
+                         "completed package/infoarea.";
+        }
         fmt.PrintError(error);
         return error.ExitCode();
     }
@@ -3417,8 +3417,9 @@ int HandleCatalogSync(const CommandArgs& args) {
             std::cout << "  not completely read: " << scope << "\n";
         }
         if (!summary.incomplete_scopes.empty()) {
-            std::cout << "What was not read is unchanged in the catalog. "
-                         "Rerun with --resume to read these scopes again.\n";
+            std::cout << "What was not read is unchanged in the catalog. If the cause was "
+                         "temporary, repeat the same command with --resume to read these scopes "
+                         "again; the warnings name the causes.\n";
         }
         fmt.PrintWarnings(summary.warnings);
     }
@@ -9069,11 +9070,11 @@ void RegisterAllCommands(CommandRouter& router) {
             {"sid", "<sid>", "System ID to stamp on entities (e.g. A4H) — required", true},
             {"package", "<pkg>[,<pkg>...]", "ABAP/DDIC/CDS package(s), comma-separated", false},
             {"infoarea", "<ia>[,<ia>...]", "BW infoarea(s), comma-separated", false},
-            {"max-depth", "<n>", "Max package-tree recursion depth (default: 50)", false},
+            {"max-depth", "<n>", "Levels to read (default: 50). 1 is the package alone; an infoarea is read with its n direct levels below. What lies deeper is not read", false},
             {"format", "<table|json|openmetadata|mermaid>", "Output format (default: table)", false},
             {"db", "<path.duckdb>", "Also persist the feed into this DuckDB file (created if missing)", false},
             {"embed", "", "With --db: also embed entities via the Gemini API (needs GEMINI_API_KEY) for VSS search", false},
-            {"resolve-ddic-types", "", "Enrich TABL fields with data-element descriptions/types (slower — one extra lookup per distinct data element)", false},
+            {"resolve-ddic-types", "", "Also read the fields of includes and append structures, and length, description and fixed values of every TABL field (slower — one extra lookup per include, append list, data element and domain)", false},
             {"include-raw-source", "", "Also stash each object's full raw source/XML for later inspection (slower, larger DB — one extra fetch per object)", false},
             {"service-name", "<name>", "--format openmetadata: service name (default: erpl_adt)", false},
             {"system-id", "<id>", "--format openmetadata: system id (default: --sid)", false},
@@ -9175,25 +9176,29 @@ void RegisterAllCommands(CommandRouter& router) {
             "lives in the same DuckDB file as the catalog data itself — no separate sidecar "
             "file to lose track of. Once every item in the scope has completed (whether "
             "freshly this run or resumed from an earlier one), a final "
-            "pass deletes entities that disappeared from the scope entirely — this removal pass "
+            "pass deletes entities that are gone from a package (sub-packages included) or "
+            "infoarea that this run listed completely — this removal pass "
             "is skipped on a resumed run (it needs the complete picture from a single "
             "uninterrupted pass); run a plain sync without --resume afterwards if you need "
             "removal detection for a scope that was built up over several resumed runs. "
-            "Nothing is removed from a package/infoarea whose objects could not all be listed, "
-            "and an object whose definition could not be read keeps its stored fields: the run "
-            "then ends with status partial and exit code 0, names these scopes and prints a "
-            "warning per gap. "
+            "Nothing is removed from a package/infoarea whose objects were not all listed, "
+            "and what was not read of an object keeps its stored value. If something could not "
+            "be read, the run ends with status partial and exit code 0, names these scopes and "
+            "prints a warning per gap. What you left out with --max-depth or without "
+            "--resolve-ddic-types is kept as well, and that is no partial run. "
+            "--resume needs the same scope and read options as the run it continues; when "
+            "nothing is open it starts a new sync. "
             "Records one sync_runs row per invocation (status ok/partial/interrupted), surfaced "
             "via the catalog_sync_status MCP tool.";
         help.flags = {
             {"sid", "<sid>", "System ID to stamp on entities (e.g. A4H) — required", true},
             {"package", "<pkg>[,<pkg>...]", "ABAP/DDIC/CDS package(s), comma-separated", false},
             {"infoarea", "<ia>[,<ia>...]", "BW infoarea(s), comma-separated", false},
-            {"max-depth", "<n>", "Max package-tree recursion depth (default: 50)", false},
-            {"resume", "", "Continue from the checkpoint left by an interrupted sync of the same "
-                           "scope, instead of starting over", false},
-            {"resolve-ddic-types", "", "Enrich TABL fields with data-element descriptions/types (slower)", false},
-            {"include-raw-source", "", "Also stash each object's full raw source/XML (slower, larger DB)", false},
+            {"max-depth", "<n>", "Levels to read (default: 50). 1 is the package alone; an infoarea is read with its n direct levels below. What lies deeper is not read", false},
+            {"resume", "", "Continue from the checkpoint left by an interrupted or partial sync of "
+                           "the same scope and options, instead of starting over", false},
+            {"resolve-ddic-types", "", "Also read the fields of includes and append structures, and length, description and fixed values of every TABL field (slower). Without it, what an earlier sync stored of these stays as it is", false},
+            {"include-raw-source", "", "Also stash each object's full raw source/XML (slower, larger DB). Without it, stored source stays as it is", false},
         };
         help.examples = {
             "erpl-adt catalog sync catalog.duckdb --sid A4H --package ZTEST",

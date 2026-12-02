@@ -51,19 +51,21 @@ struct CatalogBuildOptions {
     const CatalogBuildOptions& options);
 
 // ---------------------------------------------------------------------------
-// CatalogScopeRead — what the walk of one scope really read. A caller that
-// deletes what it did not see must look here first: "not read" is not "gone"
-// (GitHub #133). Everything missing is in feed.warnings too.
+// CatalogScopeRead — what the walk of one scope proves. "Not in the feed" means
+// "gone" only for `listed` (GitHub #133). How much is known of a single object
+// is in CatalogEntity::detail. Everything missing is in feed.warnings too.
 // ---------------------------------------------------------------------------
 struct CatalogScopeRead {
-    // Packages or infoareas whose list of objects is not complete: an object
-    // that is not in the feed can still exist there.
+    // Packages, or the infoarea, whose objects are all in the feed. What the
+    // user left out (max_depth, type_filter) is not in here and no failure.
+    std::set<std::string> listed;
+    // Packages of which some objects are unknown. Another scope of the same run
+    // can have listed them, but then without the part that failed here.
     std::set<std::string> not_listed;
-    // IDs of entities in the feed whose definition could not be read: their
-    // fields are missing from the feed, not from SAP.
-    std::set<std::string> details_not_read;
-
-    [[nodiscard]] bool Complete() const { return not_listed.empty() && details_not_read.empty(); }
+    // Entities whose edges are all in the feed (CatalogEdge::owner_id).
+    std::set<std::string> edges_read;
+    // Something that was asked for could not be read.
+    bool failed = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -71,10 +73,14 @@ struct CatalogScopeRead {
 // (adt/catalog_sync.hpp) can process one package/infoarea at a time with a
 // checkpoint written between items, instead of only via CatalogBuild's
 // single all-or-nothing walk of the whole scope. `seen_ids` must be the same
-// set threaded across every call in a run (cross-item/cross-invocation
-// dedup); on a resumed run, seed it from the store's existing entity IDs.
+// set threaded across every call in a run: the entities that were read, so that
+// overlapping scopes read them once. Run RemoveDuplicates on the feed afterwards.
 // ---------------------------------------------------------------------------
 [[nodiscard]] bool IsFatalForWholeBuild(const Error& error);
+
+// Leaves one entity per id, the one that is known best, and one edge per id. An
+// object can be listed by one scope and only mentioned by another.
+void RemoveDuplicates(CatalogFeed& feed);
 
 [[nodiscard]] Result<CatalogScopeRead, Error> BuildAbapDdicCdsScope(
     IAdtSession& session, const std::string& package, const CatalogBuildOptions& options,

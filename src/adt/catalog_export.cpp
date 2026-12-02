@@ -20,6 +20,7 @@ nlohmann::json EntityToJson(const CatalogEntity& e) {
     ej["technical_name"] = e.technical_name;
     ej["display_name"] = e.display_name;
     if (e.package_or_infoarea.has_value()) ej["package_or_infoarea"] = *e.package_or_infoarea;
+    if (e.abap_package.has_value()) ej["abap_package"] = *e.abap_package;
     if (e.created_by.has_value()) ej["created_by"] = *e.created_by;
     if (e.changed_by.has_value()) ej["changed_by"] = *e.changed_by;
     if (e.changed_at.has_value()) ej["changed_at"] = *e.changed_at;

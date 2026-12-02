@@ -124,6 +124,7 @@ nlohmann::json EntityToJson(const CatalogEntity& e) {
     ej["technical_name"] = e.technical_name;
     ej["display_name"] = e.display_name;
     if (e.package_or_infoarea.has_value()) ej["package_or_infoarea"] = *e.package_or_infoarea;
+    if (e.abap_package.has_value()) ej["abap_package"] = *e.abap_package;
     if (e.biz_definition.has_value()) ej["biz_definition"] = *e.biz_definition;
     if (e.biz_owner.has_value()) ej["biz_owner"] = *e.biz_owner;
     if (e.biz_lob.has_value()) ej["biz_lob"] = *e.biz_lob;
