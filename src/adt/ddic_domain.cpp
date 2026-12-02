@@ -88,10 +88,8 @@ Result<DomainInfo, Error> GetDomain(IAdtSession& session, const std::string& dom
 
     const auto& http = response.Value();
     if (http.status_code == 404) {
-        return Result<DomainInfo, Error>::Err(Error{
-            "GetDomain", domain_name, 404,
-            "Domain not found", std::nullopt,
-            ErrorCategory::NotFound});
+        return Result<DomainInfo, Error>::Err(
+            Error::NotFound("GetDomain", domain_name, "Domain not found", http.body));
     }
     if (http.status_code != 200) {
         return Result<DomainInfo, Error>::Err(

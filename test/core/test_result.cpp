@@ -452,6 +452,38 @@ TEST_CASE("FromHttpStatus: 404 maps to NotFound", "[error]") {
     CHECK(e.message.find("Not found") != std::string::npos);
 }
 
+namespace {
+std::string AdtException(const std::string& id, const std::string& no, const std::string& key,
+                         const std::string& value) {
+    return "<exc:exception><type id=\"ExceptionResourceNotFound\"/>"
+           "<message lang=\"DE\">Ressource nicht vorhanden</message><properties>"
+           "<entry key=\"T100KEY-ID\">" + id + "</entry><entry key=\"T100KEY-NO\">" + no +
+           "</entry><entry key=\"" + key + "\">" + value + "</entry></properties></exc:exception>";
+}
+}  // namespace
+
+// Measured on S/4 2025 (GitHub #133). The same T100 key stands for a missing
+// class, so only the path tells the two apart.
+TEST_CASE("404: a missing ADT route is not a missing object", "[error]") {
+    const auto route = AdtException("SADT_RESOURCE", "002", "T100KEY-V2", "/sap/bc/adt/ddic/nosuch/x");
+    CHECK(FindMissingAdtRoute(route) == "/sap/bc/adt/ddic/nosuch/x");
+    for (const auto& e : {Error::FromHttpStatus("Op", "/ep", 404, route),
+                          Error::NotFound("Op", "/ep", "Thing not found", route)}) {
+        CHECK(e.category == ErrorCategory::NotFound);  // exit code 2 stays
+        CHECK(e.message.find("does not offer") != std::string::npos);
+        CHECK(e.message.find("/sap/bc/adt/ddic/nosuch/x") != std::string::npos);
+        CHECK(e.hint.has_value());
+    }
+
+    for (const auto& body : {AdtException("SADT_RESOURCE", "002", "T100KEY-V1", "CLASS"),
+                             AdtException("SWB_TOOL", "025", "T100KEY-V1", "ZFOO"),
+                             std::string("Not Found"), std::string()}) {
+        CHECK_FALSE(FindMissingAdtRoute(body).has_value());
+        CHECK(Error::NotFound("Op", "/ep", "Thing not found", body).message == "Thing not found");
+        CHECK(Error::FromHttpStatus("Op", "/ep", 404, body).message == "Not found");
+    }
+}
+
 TEST_CASE("FromHttpStatus: 409 maps to LockConflict", "[error]") {
     auto e = Error::FromHttpStatus("Op", "/ep", 409);
     CHECK(e.category == ErrorCategory::LockConflict);

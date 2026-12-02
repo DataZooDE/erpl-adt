@@ -132,13 +132,14 @@ std::optional<std::string> ExtractSapError(const std::string& body) {
     return ExtractHtmlDiagnostic(body);
 }
 
-// The T100 message class of an ADT exception (<entry key="T100KEY-ID">),
-// if the body names one. Language-independent, unlike the message text.
-std::optional<std::string> ExtractT100Id(const std::string& body) {
-    static const std::string kKey = "key=\"T100KEY-ID\">";
-    const auto pos = body.find(kKey);
+// A T100 property of an ADT exception (<entry key="T100KEY-ID">), if the body
+// names it: "ID" is the message class, "NO" the number, "V1".."V4" the
+// variables. Language-independent, unlike the message text.
+std::optional<std::string> ExtractT100(const std::string& body, const char* property) {
+    const std::string key = std::string("key=\"T100KEY-") + property + "\">";
+    const auto pos = body.find(key);
     if (pos == std::string::npos) return std::nullopt;
-    const auto start = pos + kKey.size();
+    const auto start = pos + key.size();
     const auto end = body.find('<', start);
     if (end == std::string::npos || end == start) return std::nullopt;
     return body.substr(start, end - start);
@@ -169,7 +170,37 @@ bool IsLockConflictText(const std::string& text) {
     return false;
 }
 
+constexpr const char* kAdtRoot = "/sap/bc/adt/";
+
+void DescribeMissingRoute(Error& error, const std::string& route) {
+    error.message = "This system does not offer the ADT resource " + route;
+    error.hint = "Older SAP releases do not serve every ADT resource. This says nothing about "
+                 "whether the object exists. 'erpl-adt discover services' lists what this "
+                 "system offers; also check the path if you passed a URI.";
+}
+
 } // anonymous namespace
+
+std::optional<std::string> FindMissingAdtRoute(const std::string& response_body) {
+    if (ExtractT100(response_body, "ID") != "SADT_RESOURCE" ||
+        ExtractT100(response_body, "NO") != "002") {
+        return std::nullopt;
+    }
+    for (const char* variable : {"V1", "V2", "V3", "V4"}) {
+        auto value = ExtractT100(response_body, variable);
+        if (value.has_value() && value->rfind(kAdtRoot, 0) == 0) return value;
+    }
+    return std::nullopt;
+}
+
+Error Error::NotFound(const std::string& operation,
+                      const std::string& endpoint,
+                      const std::string& message,
+                      const std::string& response_body) {
+    auto error = FromHttpStatus(operation, endpoint, 404, response_body);
+    if (!FindMissingAdtRoute(response_body)) error.message = message;
+    return error;
+}
 
 Error Error::FromHttpStatus(const std::string& operation,
                             const std::string& endpoint,
@@ -270,13 +301,18 @@ Error Error::FromHttpStatus(const std::string& operation,
     }
 
     if ((status_code == 400 || status_code == 500) && category == ErrorCategory::Internal) {
-        if (const auto t100 = ExtractT100Id(response_body);
+        if (const auto t100 = ExtractT100(response_body, "ID");
             t100.has_value() && IsCtsMessageClass(*t100)) {
             category = ErrorCategory::TransportError;
         }
     }
 
     Error error{operation, endpoint, status_code, message, sap_error, category};
+    if (status_code == 404) {
+        if (const auto route = FindMissingAdtRoute(response_body)) {
+            DescribeMissingRoute(error, *route);
+        }
+    }
     if (status_code == 400 && category == ErrorCategory::Connection) {
         error.hint = "The SAP service may still be starting. Wait a few minutes "
                      "and retry; if it persists, check service availability.";

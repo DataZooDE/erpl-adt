@@ -20,10 +20,11 @@ Result<void, Error> EnsureObjectExists(IAdtSession& session,
         return Result<void, Error>::Ok();
     }
     if (http.status_code == 404) {
-        Error error{operation, uri, 404, what + " does not exist", std::nullopt,
-                    ErrorCategory::NotFound};
-        error.hint = "Check the name and, for an object URI, that it is the "
-                     "one 'search' returned.";
+        auto error = Error::NotFound(operation, uri, what + " does not exist", http.body);
+        if (!error.hint.has_value()) {
+            error.hint = "Check the name and, for an object URI, that it is the "
+                         "one 'search' returned.";
+        }
         return Result<void, Error>::Err(std::move(error));
     }
 

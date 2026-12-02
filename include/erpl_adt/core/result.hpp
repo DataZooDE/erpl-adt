@@ -197,6 +197,20 @@ enum class ErrorCategory {
 };
 
 // ---------------------------------------------------------------------------
+// FindMissingAdtRoute — the ADT path a 404 body names as not served at all.
+//
+// Releases differ in the routes they serve, so a 404 has two meanings: the
+// object does not exist, or this system has no such route (GitHub #35, #133).
+// Measured: an unknown route answers T100 SADT_RESOURCE/002 with the path in
+// T100KEY-V2. SADT_RESOURCE/002 alone proves nothing - a missing class answers
+// with it too, but names "CLASS". The check does not depend on the language.
+//
+// nullopt means "not proven", never "the route exists": the body of an old
+// release can look different. Where a fallback route exists, try it on any 404.
+// ---------------------------------------------------------------------------
+[[nodiscard]] std::optional<std::string> FindMissingAdtRoute(const std::string& response_body);
+
+// ---------------------------------------------------------------------------
 // Error — structured error type for ADT operations.
 // ---------------------------------------------------------------------------
 enum class TransportFailurePhase { Setup, Connect, Tls, Exchange, Proxy };
@@ -224,6 +238,15 @@ struct Error {
                                 const std::string& endpoint,
                                 int status_code,
                                 const std::string& response_body = "");
+
+    /// The error for a 404 on a named object. `message` says what is missing
+    /// ("Table not found") and is used only when the body does not prove that
+    /// the ADT route itself is missing on this system (see FindMissingAdtRoute).
+    /// Use this instead of building a 404 error by hand.
+    static Error NotFound(const std::string& operation,
+                          const std::string& endpoint,
+                          const std::string& message,
+                          const std::string& response_body);
 
     [[nodiscard]] int ExitCode() const {
         switch (category) {

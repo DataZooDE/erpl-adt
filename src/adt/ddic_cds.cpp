@@ -325,10 +325,8 @@ Result<CdsViewInfo, Error> GetCdsStructure(IAdtSession& session, const std::stri
 
     const auto& http = response.Value();
     if (http.status_code == 404) {
-        return Result<CdsViewInfo, Error>::Err(Error{
-            "GetCdsStructure", cds_name, 404,
-            "CDS view not found", std::nullopt,
-            ErrorCategory::NotFound});
+        return Result<CdsViewInfo, Error>::Err(
+            Error::NotFound("GetCdsStructure", cds_name, "CDS view not found", http.body));
     }
     if (http.status_code != 200) {
         return Result<CdsViewInfo, Error>::Err(
