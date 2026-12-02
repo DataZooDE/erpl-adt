@@ -307,3 +307,109 @@ class TestFixedValues:
         for data in (table, answer["result"]["structuredContent"]):
             field = next(f for f in data["fields"] if f["name"].upper() == "TABCLASS")
             assert {value["low"] for value in field["fixed_values"]} == want
+
+
+class TestSyncRemovesOnlyWhatIsGone:
+    """What one sync does not read must survive what another one stored."""
+
+    INFOAREA = "0BW"  # delivered, small, its InfoProviders lie two levels below
+
+    @staticmethod
+    def fields(cli, db):
+        """(entity id, field name) -> its details, of every entity in the file."""
+        ids = list(entities(cli, db))
+        answers = mcp_call(cli, [("catalog_get", {"id": i}) for i in ids],
+                           flags=("--catalog-db", str(db)))
+        found = {}
+        for answer in answers:
+            assert tool_error(answer) is None
+            entity = answer["result"]["structuredContent"]
+            for field in entity["fields"]:
+                found[entity["id"], field["name"]] = field
+        return found
+
+    @pytest.fixture
+    def packages(self, cli):
+        """An own local package with a sub-package that holds two programs."""
+        parent, child = "$ZT133F", "$ZT133F_SUB"
+        programs = ("ZT133F_KEPT", "ZT133F_GONE")
+        uris = [f"/sap/bc/adt/programs/programs/{p.lower()}" for p in programs]
+        uris += [f"/sap/bc/adt/packages/{p.lower()}" for p in (child, parent)]
+
+        def create(kind, name, package):
+            cli.run_ok("object", "create", "--type", kind, "--name", name, "--package", package,
+                       "--description", "erpl-adt test 133", "--responsible", cli.user)
+        try:
+            create("DEVC/K", parent, "$TMP")
+            create("DEVC/K", child, parent)
+            for program in programs:
+                create("PROG/P", program, child)
+            yield parent, uris[1]
+        finally:
+            for uri in uris:
+                cli.run("object", "delete", uri)
+
+    def test_object_deleted_from_a_sub_package(self, cli, packages, tmp_path):
+        parent, uri = packages
+        db = tmp_path / "catalog.duckdb"
+
+        def sync(*flags):
+            return cli.run_ok("catalog", "sync", db, "--sid", SID, "--package", parent, *flags)
+
+        def names():
+            return {e["technical_name"] for e in entities(cli, db).values()}
+
+        assert sync()["added"] == 2
+        data = sync("--max-depth", "1")
+        assert (data["status"], data["removed"]) == ("ok", 0)
+        assert names() == {"ZT133F_KEPT", "ZT133F_GONE"}
+
+        cli.run_ok("object", "delete", uri)
+        data = sync()
+        assert (data["added"], data["changed"], data["removed"]) == (0, 1, 1)
+        assert names() == {"ZT133F_KEPT"}
+
+    def test_without_resolve_ddic_types_after_with(self, cli, tmp_path):
+        db = tmp_path / "catalog.duckdb"
+        sync = ("catalog", "sync", db, "--sid", SID, "--package", OTHER)
+        assert cli.run_ok(*sync, "--resolve-ddic-types")["status"] == "ok"
+        before = self.fields(cli, db)
+        assert [f for f in before.values() if f.get("length")]
+        data = cli.run_ok(*sync)
+        assert (data["status"], data["removed"], data["added"]) == ("ok", 0, 0)
+        assert self.fields(cli, db) == before
+
+    def test_infoarea(self, cli, tmp_path):
+        db = tmp_path / "catalog.duckdb"
+        sync = ("catalog", "sync", db, "--sid", SID, "--infoarea", self.INFOAREA)
+        first = outcome(cli.run(*sync))
+        if first[0] != 0:
+            pytest.skip("BW is not active on this system: " + first[2][:200])
+        stored = entities(cli, db).keys()
+        before = self.fields(cli, db)
+        assert stored and before
+
+        for flags in ((), ("--max-depth", "1"), ()):
+            data = cli.run_ok(*sync, *flags)
+            assert (data["status"], data["removed"], data["added"]) == ("ok", 0, 0), flags
+            assert entities(cli, db).keys() == stored, flags
+            assert self.fields(cli, db) == before, flags
+
+    def test_resume_after_a_complete_run_reads_again(self, cli, cli_without_routes, tmp_path):
+        db = tmp_path / "catalog.duckdb"
+        sync = ("catalog", "sync", db, "--sid", SID, "--package", PACKAGE)
+        cli.run_ok(*sync)
+        with cli_without_routes() as runner:
+            code, out, err = outcome(runner.run(*sync, "--resume"))
+            requests = list(runner.proxied)
+        assert code == 0, err
+        assert "Nothing to resume" in err
+        assert json.loads(out)["changed"] > 0
+        assert any("nodestructure" in path for _, path in requests)
+
+        # An open scope is only continued with the same options.
+        with cli_without_routes(failing=[listing_of(PACKAGE)]) as runner:
+            assert runner.run_ok(*sync)["status"] == "partial"
+        code, out, err = outcome(cli.run(*sync, "--resume", "--max-depth", "1"))
+        assert code == 99, out
+        assert "--max-depth" in json.loads(err)["error"]["message"]

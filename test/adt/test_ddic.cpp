@@ -1219,3 +1219,31 @@ TEST_CASE("GetTableDefinition: a lookup that failed is told from one that SAP do
           (status == 404 ? std::vector<std::string>{}
                          : std::vector<std::string>{"ZINC", "ZSTATUS"}));
 }
+
+TEST_CASE("ListPackageTree: tells the kinds of gaps, and what was listed completely",
+          "[adt][ddic][tree]") {
+    const auto answer = [](const std::string& xml) {
+        return Result<HttpResponse, Error>::Ok({200, {}, xml});
+    };
+    MockAdtSession mock;
+    mock.EnqueuePost(answer(MakeNodeStructureXml(
+        {{"DEVC/K", "ZA", "/a"}, {"DEVC/K", "ZB", "/b"}, {"DEVC/K", "ZC", "/c"}})));
+    mock.EnqueuePost(answer(MakeNodeStructureXml({{"DEVC/K", "ZDEEP", "/d"}})));
+    mock.EnqueuePost(answer(MakeNodeStructureXml({{"", "Error loading node:", ""}})));
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({500, {}, ""}));
+
+    PackageTreeOptions options;
+    options.root_package = "ZROOT";
+    options.max_depth = 2;
+    std::vector<PackageTreeGap> gaps;
+    std::vector<std::string> listed;
+    REQUIRE(ListPackageTree(mock, options, &gaps, &listed).IsOk());
+    CHECK(listed == std::vector<std::string>{"ZROOT", "ZA"});
+    REQUIRE(gaps.size() == 3);
+    CHECK(gaps[0].package == "ZDEEP");
+    CHECK(gaps[0].kind == PackageTreeGap::Kind::BelowMaxDepth);
+    CHECK(gaps[1].package == "ZB");
+    CHECK(gaps[1].kind == PackageTreeGap::Kind::Unrendered);
+    CHECK(gaps[2].package == "ZC");
+    CHECK(gaps[2].kind == PackageTreeGap::Kind::Unreadable);
+}
