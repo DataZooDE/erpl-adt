@@ -198,6 +198,7 @@ enum class ErrorCategory {
 
 // ---------------------------------------------------------------------------
 // FindMissingAdtRoute — the ADT path a 404 body names as not served at all.
+// The BW Modeling API answers the same way for a path below /sap/bw/modeling/.
 //
 // Releases differ in the routes they serve, so a 404 has two meanings: the
 // object does not exist, or this system has no such route (GitHub #35, #133).
@@ -233,6 +234,9 @@ struct Error {
     bool session_failure = false;
     std::optional<TransportFailurePhase> transport_failure_phase = std::nullopt;
     NotFoundKind not_found = NotFoundKind::Unknown;  // set for HTTP 404 only
+    // The body was an HTML page: sap_error is the text of an ICF error page, not
+    // a message of the application. An inactive ICF node answers like this.
+    bool html_page = false;
 
     [[nodiscard]] bool IsSessionFailure() const {
         return session_failure || http_status == 429;

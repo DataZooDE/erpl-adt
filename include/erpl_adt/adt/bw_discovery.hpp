@@ -75,4 +75,13 @@ struct BwDiscoveryResult {
     const BwDiscoveryResult& discovery,
     const std::string& tlogo);
 
+// ---------------------------------------------------------------------------
+// BwObjectMediaType — the media type this system serves for an object type.
+//
+// Every request for an object, reads and writes, must name it: lock, save and
+// delete answer HTTP 406 for another version, too. Empty if discovery fails or
+// does not list the type; the callers then use BwDefaultMediaType.
+// ---------------------------------------------------------------------------
+[[nodiscard]] std::string BwObjectMediaType(IAdtSession& session, const std::string& tlogo);
+
 } // namespace erpl_adt

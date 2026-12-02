@@ -3,8 +3,9 @@
 #include "adt_utils.hpp"
 #include "atom_parser.hpp"
 #include "bw_element.hpp"
+#include "bw_read.hpp"
 #include "xml_utils.hpp"
-#include <erpl_adt/adt/bw_hints.hpp>
+#include <erpl_adt/adt/bw_media_types.hpp>
 #include <erpl_adt/core/url.hpp>
 #include <tinyxml2.h>
 
@@ -19,37 +20,6 @@ std::string BuildRsdsPath(const std::string& name, const std::string& source_sys
                           const std::string& version) {
     return "/sap/bw/modeling/rsds/" + UrlEncode(name) + "/" + UrlEncode(source_system) +
            "/" + UrlEncode(version);
-}
-
-std::string DefaultContentType() {
-    return "application/vnd.sap.bw.modeling.rsds+xml";
-}
-
-Result<std::string, Error> FetchRsdsXml(
-    IAdtSession& session, const std::string& path,
-    const std::string& content_type) {
-    HttpHeaders headers;
-    headers["Accept"] = content_type.empty() ? DefaultContentType() : content_type;
-
-    auto response = session.Get(path, headers);
-    if (response.IsErr()) {
-        return Result<std::string, Error>::Err(std::move(response).Error());
-    }
-
-    const auto& http = response.Value();
-    if (http.status_code == 404) {
-        return Result<std::string, Error>::Err(Error{
-            "BwReadRsdsDetail", path, 404, "BW DataSource not found",
-            std::nullopt, ErrorCategory::NotFound});
-    }
-    if (http.status_code != 200) {
-        auto error = Error::FromHttpStatus("BwReadRsdsDetail", path,
-                                           http.status_code, http.body);
-        AddBwHint(error);
-        return Result<std::string, Error>::Err(std::move(error));
-    }
-
-    return Result<std::string, Error>::Ok(http.body);
 }
 
 }  // namespace
@@ -71,7 +41,9 @@ Result<BwRsdsDetail, Error> BwReadRsdsDetail(
     }
 
     auto path = BuildRsdsPath(name, source_system, version);
-    auto xml_result = FetchRsdsXml(session, path, content_type);
+    auto xml_result = bw_read::GetXml(
+        session, path, {content_type.empty() ? BwDefaultMediaType("RSDS") : content_type},
+        "BwReadRsdsDetail", "BW DataSource", "RSDS " + name + " (" + source_system + ")");
     if (xml_result.IsErr()) {
         return Result<BwRsdsDetail, Error>::Err(std::move(xml_result).Error());
     }

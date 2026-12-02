@@ -40,11 +40,11 @@ void AddBwHint(Error& error) {
     }
 
     // 403 on any BW endpoint → not activated or not authorized, but only when
-    // the response carries no SAP message.  A 403 that explains itself
+    // the response carries no SAP message (the text of an HTML page is none).  A 403 that explains itself
     // ("InfoProvider ... is locked by user ...") came from a service that is
     // plainly running and authorized.
     if (error.http_status.has_value() && *error.http_status == 403 &&
-        !error.sap_error.has_value()) {
+        (!error.sap_error.has_value() || error.html_page)) {
         error.hint = "Access denied — activate /sap/bw/modeling/ in transaction SICF "
                      "and verify user authorizations for BW Modeling services";
         return;
@@ -56,7 +56,7 @@ void AddBwHint(Error& error) {
     // is plainly running, and blaming SICF sends the caller after the wrong
     // cause.
     if (error.http_status.has_value() && *error.http_status == 404 &&
-        !error.sap_error.has_value()) {
+        (!error.sap_error.has_value() || error.html_page)) {
         error.hint = "Activate the BW Modeling API in transaction SICF "
                      "(path: /sap/bw/modeling/)";
         return;

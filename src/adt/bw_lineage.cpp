@@ -3,9 +3,10 @@
 #include "adt_utils.hpp"
 #include "atom_parser.hpp"
 #include "bw_element.hpp"
+#include "bw_read.hpp"
 #include "xml_utils.hpp"
-#include <erpl_adt/adt/bw_hints.hpp>
 #include <erpl_adt/adt/bw_media_types.hpp>
+#include <erpl_adt/adt/bw_object_path.hpp>
 #include <tinyxml2.h>
 
 #include <algorithm>
@@ -16,22 +17,10 @@ namespace erpl_adt {
 
 namespace {
 
-const char* kBwModelingBase = "/sap/bw/modeling/";
-
 std::string ToLower(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(),
                    [](unsigned char c) { return std::tolower(c); });
     return s;
-}
-
-std::string BuildObjectPath(const std::string& type, const std::string& name,
-                            const std::string& version) {
-    return std::string(kBwModelingBase) + ToLower(type) + "/" + ToLower(name) + "/" + version;
-}
-
-// Shared with bw_object.cpp — one media-type catalog, not two.
-std::string GetDefaultAcceptType(const std::string& tlogo) {
-    return BwDefaultMediaType(tlogo);
 }
 
 // Fetch object XML via GET.
@@ -42,32 +31,10 @@ Result<std::string, Error> FetchObjectXml(
     const std::string& version,
     const char* operation,
     const std::string& content_type_override = "") {
-    auto path = BuildObjectPath(type, name, version);
-    HttpHeaders headers;
-    headers["Accept"] = content_type_override.empty()
-        ? GetDefaultAcceptType(type) : content_type_override;
-
-    auto response = session.Get(path, headers);
-    if (response.IsErr()) {
-        auto error = std::move(response).Error();
-        AddBwHint(error);
-        return Result<std::string, Error>::Err(std::move(error));
-    }
-
-    const auto& http = response.Value();
-    if (http.status_code == 404) {
-        return Result<std::string, Error>::Err(Error{
-            operation, path, 404,
-            std::string("BW object not found: ") + type + " " + name,
-            std::nullopt, ErrorCategory::NotFound});
-    }
-    if (http.status_code != 200) {
-        auto error = Error::FromHttpStatus(operation, path, http.status_code, http.body);
-        AddBwHint(error);
-        return Result<std::string, Error>::Err(std::move(error));
-    }
-
-    return Result<std::string, Error>::Ok(http.body);
+    return bw_read::GetXml(
+        session, BwObjectPath(type, name, version),
+        {content_type_override.empty() ? BwDefaultMediaType(type) : content_type_override},
+        operation, "BW object", type + " " + name);
 }
 
 bool IsTruthy(const std::string& value) {
@@ -358,7 +325,7 @@ Result<BwInfoProviderDetail, Error> BwReadInfoProviderDetail(
     IAdtSession& session,
     const std::string& name,
     const std::string& version) {
-    // Not GetDefaultAcceptType("INFOPROV")'s generic guess — this endpoint's
+    // Not BwDefaultMediaType("INFOPROV")'s generic guess — this endpoint's
     // real vendor content type doesn't follow the "adso"/"trfn"/"dtpa"
     // pattern (confirmed by probing the live system: the server's own 415
     // error names the exact type it wants).

@@ -1087,8 +1087,9 @@ TEST_CASE("BwCreateObject: a PUT that also fails reports the failure",
 
     auto result = BwCreateObject(mock, opts);
     REQUIRE(result.IsErr());
-    // The original refusal is what the caller should see, not the fallback's.
-    CHECK(result.Error().http_status.value_or(0) == 404);
+    // The caller needs the reason of both refusals (see test_bw_requests.cpp).
+    CHECK(result.Error().http_status.value_or(0) == 400);
+    CHECK(result.Error().hint.value_or("").find("POST was refused") != std::string::npos);
 }
 
 // ===========================================================================

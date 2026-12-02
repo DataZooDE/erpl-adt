@@ -22,7 +22,7 @@ const char* kVirtualFoldersPath = "/sap/bw/modeling/repo/is/virtualfolders";
 const char* kDataVolumesPath = "/sap/bw/modeling/repo/is/datavolumes";
 
 std::string BuildValueHelpUrl(const BwValueHelpOptions& options) {
-    std::string url = std::string(kValueHelpBase) + options.domain;
+    std::string url = std::string(kValueHelpBase) + UrlEncode(options.domain);
     bool has_query = false;
     auto add = [&](const char* key, const std::optional<std::string>& value) {
         if (!value.has_value() || value->empty()) {
@@ -73,14 +73,13 @@ bool HasElementChildren(const tinyxml2::XMLElement* element) {
     return element && element->FirstChildElement() != nullptr;
 }
 
-std::vector<BwValueHelpRow> ParseGenericRows(std::string_view xml,
-                                             const char* operation,
-                                             const std::string& endpoint) {
+Result<std::vector<BwValueHelpRow>, Error> ParseGenericRows(
+    std::string_view xml, const char* operation, const std::string& endpoint) {
     tinyxml2::XMLDocument doc;
     if (auto parse_error = adt_utils::ParseXmlOrError(
             doc, xml, operation, endpoint,
             "Failed to parse BW XML response")) {
-        return {};
+        return Result<std::vector<BwValueHelpRow>, Error>::Err(std::move(*parse_error));
     }
 
     std::vector<BwValueHelpRow> out;
@@ -117,7 +116,7 @@ std::vector<BwValueHelpRow> ParseGenericRows(std::string_view xml,
     if (root) {
         visit(root);
     }
-    return out;
+    return Result<std::vector<BwValueHelpRow>, Error>::Ok(std::move(out));
 }
 
 }  // namespace
@@ -137,8 +136,7 @@ BwGetValueHelp(IAdtSession& session, const BwValueHelpOptions& options) {
             std::move(response).Error());
     }
 
-    return Result<std::vector<BwValueHelpRow>, Error>::Ok(
-        ParseGenericRows(response.Value(), "BwGetValueHelp", path));
+    return ParseGenericRows(response.Value(), "BwGetValueHelp", path);
 }
 
 Result<std::vector<BwValueHelpRow>, Error>
@@ -168,8 +166,7 @@ BwGetVirtualFolders(IAdtSession& session,
             std::move(response).Error());
     }
 
-    return Result<std::vector<BwValueHelpRow>, Error>::Ok(
-        ParseGenericRows(response.Value(), "BwGetVirtualFolders", path));
+    return ParseGenericRows(response.Value(), "BwGetVirtualFolders", path);
 }
 
 Result<std::vector<BwValueHelpRow>, Error>
@@ -199,8 +196,7 @@ BwGetDataVolumes(IAdtSession& session,
             std::move(response).Error());
     }
 
-    return Result<std::vector<BwValueHelpRow>, Error>::Ok(
-        ParseGenericRows(response.Value(), "BwGetDataVolumes", path));
+    return ParseGenericRows(response.Value(), "BwGetDataVolumes", path);
 }
 
 }  // namespace erpl_adt

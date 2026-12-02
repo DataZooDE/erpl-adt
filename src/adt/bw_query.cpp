@@ -2,8 +2,9 @@
 
 #include "mermaid_comment.hpp"
 #include "adt_utils.hpp"
+#include "bw_read.hpp"
 #include "xml_utils.hpp"
-#include <erpl_adt/adt/bw_hints.hpp>
+#include <erpl_adt/adt/bw_object_path.hpp>
 #include <tinyxml2.h>
 
 #include <algorithm>
@@ -19,8 +20,6 @@
 namespace erpl_adt {
 
 namespace {
-
-const char* kBwModelingBase = "/sap/bw/modeling/";
 
 std::string ToLower(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(),
@@ -49,15 +48,6 @@ bool IsQueryFamilyType(const std::string& type) {
     static const std::set<std::string> kAllowed = {
         "QUERY", "VARIABLE", "RKF", "CKF", "FILTER", "STRUCTURE"};
     return kAllowed.count(type) > 0;
-}
-
-std::string BuildObjectPath(const std::string& /*component_type*/,
-                            const std::string& name,
-                            const std::string& version) {
-    // Every query-family component (QUERY, VARIABLE, RKF, CKF, FILTER,
-    // STRUCTURE) is hosted on the same /query/ endpoint; only the Accept
-    // media type differs per type (see AcceptCandidates).
-    return std::string(kBwModelingBase) + "query/" + ToLower(name) + "/" + version;
 }
 
 std::string DefaultAccept(const std::string& component_type) {
@@ -613,62 +603,19 @@ Result<BwQueryComponentDetail, Error> BwReadQueryComponent(
             ErrorCategory::Validation});
     }
 
-    const auto path = BuildObjectPath(component_type, name, version);
-    auto accepts = AcceptCandidates(component_type, content_type);
-    std::vector<std::string> attempted_accepts;
-    std::optional<HttpResponse> final_http;
-    std::optional<Error> final_transport_error;
-    for (size_t i = 0; i < accepts.size(); ++i) {
-        HttpHeaders headers;
-        headers["Accept"] = accepts[i];
-        attempted_accepts.push_back(accepts[i]);
-
-        auto response = session.Get(path, headers);
-        if (response.IsErr()) {
-            final_transport_error = std::move(response).Error();
-            break;
-        }
-        const auto& http = response.Value();
-        if (http.status_code == 415 && i + 1 < accepts.size()) {
-            continue;
-        }
-        final_http = http;
-        break;
-    }
-
-    if (final_transport_error.has_value()) {
-        return Result<BwQueryComponentDetail, Error>::Err(std::move(*final_transport_error));
-    }
-    if (!final_http.has_value()) {
-        return Result<BwQueryComponentDetail, Error>::Err(Error{
-            "BwReadQueryComponent", path, std::nullopt,
-            "No HTTP response received for BW query component read",
-            std::nullopt, ErrorCategory::Internal});
-    }
-    const auto& http = *final_http;
-    if (http.status_code == 404) {
-        return Result<BwQueryComponentDetail, Error>::Err(Error{
-            "BwReadQueryComponent", path, 404,
-            "BW query component not found: " + component_type + " " + name,
-            std::nullopt, ErrorCategory::NotFound});
-    }
-    if (http.status_code != 200) {
-        auto error = Error::FromHttpStatus("BwReadQueryComponent", path, http.status_code, http.body);
-        if (http.status_code == 415 && attempted_accepts.size() > 1) {
-            std::string hint = "Tried Accept fallbacks: ";
-            for (size_t i = 0; i < attempted_accepts.size(); ++i) {
-                if (i > 0) hint += ", ";
-                hint += attempted_accepts[i];
-            }
-            error.hint = hint;
-        }
-        AddBwHint(error);
-        return Result<BwQueryComponentDetail, Error>::Err(std::move(error));
+    // Every query-family component (QUERY, VARIABLE, RKF, CKF, FILTER, STRUCTURE)
+    // is read from /query/; only the media type differs (see AcceptCandidates).
+    const auto path = BwObjectPath("query", name, version);
+    auto xml = bw_read::GetXml(session, path, AcceptCandidates(component_type, content_type),
+                               "BwReadQueryComponent", "BW query component",
+                               component_type + " " + name);
+    if (xml.IsErr()) {
+        return Result<BwQueryComponentDetail, Error>::Err(std::move(xml).Error());
     }
 
     tinyxml2::XMLDocument doc;
     if (auto parse_error = adt_utils::ParseXmlOrError(
-            doc, http.body, "BwReadQueryComponent", path,
+            doc, xml.Value(), "BwReadQueryComponent", path,
             "Failed to parse BW query component XML")) {
         return Result<BwQueryComponentDetail, Error>::Err(std::move(*parse_error));
     }

@@ -2,10 +2,12 @@
 
 #include "atom_parser.hpp"
 #include "adt_utils.hpp"
+#include "bw_read.hpp"
 #include "xml_utils.hpp"
 #include <erpl_adt/adt/bw_context_headers.hpp>
 #include <erpl_adt/adt/bw_hints.hpp>
 #include <erpl_adt/adt/bw_media_types.hpp>
+#include <erpl_adt/adt/bw_object_path.hpp>
 #include <erpl_adt/core/url.hpp>
 #include <tinyxml2.h>
 
@@ -17,34 +19,30 @@ namespace erpl_adt {
 
 namespace {
 
-const char* kBwModelingBase = "/sap/bw/modeling/";
-
 std::string ToLower(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(),
                    [](unsigned char c) { return std::tolower(c); });
     return s;
 }
 
-// Default media type for a BW object type — shared with the typed readers.
-std::string GetDefaultAcceptType(const std::string& tlogo) {
-    return BwDefaultMediaType(tlogo);
+// The media type every request for an object carries: the one the caller found
+// in discovery, else the built-in one.
+std::string MediaType(const std::optional<std::string>& discovered, const std::string& type) {
+    return discovered.has_value() && !discovered->empty() ? *discovered
+                                                          : BwDefaultMediaType(type);
 }
 
-std::string BuildObjectPath(const std::string& type, const std::string& name,
-                            const std::string& version = "") {
-    std::string path = std::string(kBwModelingBase) + ToLower(type) + "/" + ToLower(name);
-    if (!version.empty()) {
-        path += "/" + version;
+// The error for a refused write. A write is not repeated with another media
+// type, so name the one that was sent.
+Error WriteError(const std::string& operation, const std::string& path,
+                 const HttpResponse& http, const std::string& media_type) {
+    auto error = Error::FromHttpStatus(operation, path, http.status_code, http.body);
+    if (http.status_code == 406 || http.status_code == 415) {
+        error.hint = "The backend refused the media type " + media_type +
+                     ". 'erpl-adt bw discover' lists the versions it serves.";
     }
-    return path;
-}
-
-std::string BuildObjectPathWithSourceSystem(const std::string& type,
-                                            const std::string& name,
-                                            const std::string& source_system,
-                                            const std::string& version) {
-    return std::string(kBwModelingBase) + ToLower(type) + "/" + ToLower(name) +
-           "/" + source_system + "/" + version;
+    AddBwHint(error);
+    return error;
 }
 
 // Get child element text, trying multiple element names.
@@ -61,7 +59,7 @@ std::string GetChildText(const tinyxml2::XMLElement* parent, const char* name1,
 }
 
 std::string BuildLockUrl(const BwLockOptions& options) {
-    auto url = BuildObjectPath(options.object_type, options.object_name) + "?action=lock";
+    auto url = BwObjectPath(options.object_type, options.object_name) + "?action=lock";
     if (options.parent_name.has_value() && !options.parent_name->empty()) {
         url += "&parent_name=" + UrlEncode(*options.parent_name);
     }
@@ -72,7 +70,7 @@ std::string BuildLockUrl(const BwLockOptions& options) {
 }
 
 std::string BuildCreateUrl(const BwCreateOptions& options) {
-    std::string url = BuildObjectPath(options.object_type, options.object_name);
+    std::string url = BwObjectPath(options.object_type, options.object_name);
     bool has_query = false;
     auto add = [&](const char* key, const std::optional<std::string>& value) {
         if (!value.has_value() || value->empty()) {
@@ -156,33 +154,20 @@ Result<std::string, Error> FetchCopySource(IAdtSession& session,
                                            const std::string& type,
                                            const std::string& name,
                                            const std::string& media_type) {
-    HttpHeaders headers;
-    headers["Accept"] = media_type;
-
     Error last{"BwCreateObject", "", std::nullopt,
                "Copy source not found: " + type + " " + name, std::nullopt,
                ErrorCategory::NotFound};
     for (const char* version : {"a", "m"}) {
-        auto path = BuildObjectPath(type, name, version);
-        auto response = session.Get(path, headers);
-        if (response.IsErr()) {
-            last = std::move(response).Error();
-            continue;
-        }
-        const auto& http = response.Value();
-        if (http.status_code == 200 && !http.body.empty()) {
-            return Result<std::string, Error>::Ok(http.body);
-        }
-        last = Error::FromHttpStatus("BwCreateObject", path, http.status_code,
-                                     http.body);
-        if (http.status_code == 404) {
-            // Naming only the last version tried ("Version 'M' ... does not
-            // exist") reads like a version problem when the object is simply
-            // not there at all.
-            last.message = "Copy source not found: " + type + " " + name;
-        }
+        // "Copy source", not the version: naming only the last one tried
+        // ("Version 'M' ... does not exist") reads like a version problem when
+        // the object is simply not there at all.
+        auto xml = bw_read::GetXml(session, BwObjectPath(type, name, version), {media_type},
+                                   "BwCreateObject", "Copy source", type + " " + name);
+        if (xml.IsOk() && !xml.Value().empty()) return xml;
+        // Only a missing active version is a reason to look for an inactive one.
+        if (xml.IsErr() && xml.Error().http_status != 404) return xml;
+        if (xml.IsErr()) last = std::move(xml).Error();
     }
-    AddBwHint(last);
     return Result<std::string, Error>::Err(std::move(last));
 }
 
@@ -261,7 +246,20 @@ bool UriHasVersionSegment(const std::string& uri, const std::string& object_name
     if (slash == std::string::npos) {
         return true;
     }
-    return ToLower(path.substr(slash + 1)) != ToLower(object_name);
+    return ToLower(UrlDecode(path.substr(slash + 1))) != ToLower(object_name);
+}
+
+// The version that /sap/bw/modeling/{type}/{name}[...]/{version} addresses;
+// `requested` if the URI names none.
+std::string VersionInUri(const std::string& uri, const std::string& requested) {
+    const auto path = ToLower(uri.substr(0, uri.find('?')));
+    const auto slash = path.find_last_of('/');
+    if (slash == std::string::npos || std::count(path.begin(), path.end(), '/') < 6) {
+        return requested;
+    }
+    const auto last = path.substr(slash + 1);
+    const bool names_version = last == "a" || last == "m" || last == "d";
+    return names_version && last != ToLower(requested) ? last : requested;
 }
 
 // Check if an attribute name is namespace noise we should skip.
@@ -480,6 +478,14 @@ Result<BwObjectMetadata, Error> BwReadObject(
                 "BwReadObject", "", std::nullopt,
                 "Object name must not be empty", std::nullopt});
         }
+        if (ToLower(options.object_type) == "rsds" &&
+            options.source_system.value_or("").empty()) {
+            return Result<BwObjectMetadata, Error>::Err(Error{
+                "BwReadObject", "", std::nullopt,
+                "A DataSource (RSDS) is identified by its name and its source system; "
+                "the source system (--source-system) is missing",
+                std::nullopt, ErrorCategory::Validation});
+        }
     }
 
     std::string path;
@@ -493,55 +499,36 @@ Result<BwObjectMetadata, Error> BwReadObject(
             !UriHasVersionSegment(path, options.object_name)) {
             path += "/" + options.version;
         }
-    } else if (options.source_system.has_value()) {
-        path = BuildObjectPathWithSourceSystem(
-            options.object_type, options.object_name,
-            *options.source_system, options.version);
     } else {
-        path = BuildObjectPath(options.object_type, options.object_name,
-                               options.version);
+        path = BwObjectPath(options.object_type, options.object_name, options.version,
+                            options.source_system.value_or(""));
     }
 
-    HttpHeaders headers;
-    if (options.content_type.has_value() && !options.content_type->empty()) {
-        headers["Accept"] = *options.content_type;
-    } else if (options.object_type.empty()) {
-        headers["Accept"] = "application/xml";
-    } else {
-        headers["Accept"] = GetDefaultAcceptType(options.object_type);
+    const auto accept = options.object_type.empty() && !options.content_type.has_value()
+        ? std::string("application/xml")
+        : MediaType(options.content_type, options.object_type);
+    auto xml = bw_read::GetXml(
+        session, path, {accept}, "BwReadObject", "BW object",
+        options.object_name.empty() ? path : options.object_type + " " + options.object_name);
+    if (xml.IsErr()) {
+        return Result<BwObjectMetadata, Error>::Err(std::move(xml).Error());
     }
-
-    auto response = session.Get(path, headers);
-    if (response.IsErr()) {
-        return Result<BwObjectMetadata, Error>::Err(std::move(response).Error());
-    }
-
-    const auto& http = response.Value();
-    if (http.status_code == 404) {
-        auto error = Error::FromHttpStatus("BwReadObject", path, 404, http.body);
-        error.message = "BW object not found: " + options.object_type + " " + options.object_name;
-        return Result<BwObjectMetadata, Error>::Err(std::move(error));
-    }
-    if (http.status_code != 200) {
-        auto error = Error::FromHttpStatus("BwReadObject", path, http.status_code, http.body);
-        AddBwHint(error);
-        return Result<BwObjectMetadata, Error>::Err(std::move(error));
-    }
+    const auto version = VersionInUri(path, options.version);
 
     if (options.raw) {
         BwObjectMetadata meta;
         meta.name = options.object_name;
         meta.type = options.object_type;
-        meta.version = options.version;
-        meta.raw_xml = http.body;
+        meta.version = version;
+        meta.raw_xml = xml.Value();
         return Result<BwObjectMetadata, Error>::Ok(std::move(meta));
     }
 
-    auto result = ParseObjectResponse(http.body, path,
+    auto result = ParseObjectResponse(xml.Value(), path,
                                        options.object_type, options.object_name);
     if (result.IsOk()) {
         auto& meta = const_cast<BwObjectMetadata&>(result.Value());
-        meta.version = options.version;
+        meta.version = version;
     }
     return result;
 }
@@ -563,9 +550,7 @@ Result<BwCreateResult, Error> BwCreateObject(
             "Object name must not be empty", std::nullopt});
     }
 
-    const auto ct = (options.content_type.has_value() && !options.content_type->empty())
-        ? *options.content_type
-        : GetDefaultAcceptType(options.object_type);
+    const auto ct = MediaType(options.content_type, options.object_type);
 
     // The backend always parses a body: creating with an empty one answers
     // HTTP 500 "Object MODEL <name> not found", and the copyFrom* query
@@ -584,7 +569,7 @@ Result<BwCreateResult, Error> BwCreateObject(
         // target's when copying across types.
         const auto source_ct = (ToLower(source_type) == ToLower(options.object_type))
             ? ct
-            : GetDefaultAcceptType(source_type);
+            : BwDefaultMediaType(source_type);
         auto copied = FetchCopySource(session, source_type,
                                       *options.copy_from_name, source_ct);
         if (copied.IsErr()) {
@@ -630,18 +615,26 @@ Result<BwCreateResult, Error> BwCreateObject(
             return Result<BwCreateResult, Error>::Err(
                 std::move(put_response).Error());
         }
-        if (adt_utils::HasStatus(put_response.Value().status_code,
-                                 {200, 201, 202, 204})) {
+        const auto& put = put_response.Value();
+        if (adt_utils::HasStatus(put.status_code, {200, 201, 202, 204})) {
             response = std::move(put_response);
+        } else if (put.status_code != 404 && put.status_code != 405) {
+            // 404 and 405 only say that PUT is not the verb either; anything
+            // else is the reason why the object was not created.
+            const auto post = Error::FromHttpStatus("BwCreateObject", create_url, 404,
+                                                    response.Value().body);
+            auto error = WriteError("BwCreateObject", create_url, put, ct);
+            error.hint = (error.hint ? *error.hint + " " : std::string()) +
+                         "This is the answer to PUT. POST was refused before with HTTP 404" +
+                         (post.sap_error ? ": " + *post.sap_error : std::string("."));
+            return Result<BwCreateResult, Error>::Err(std::move(error));
         }
     }
 
     const auto& http = response.Value();
     if (!adt_utils::HasStatus(http.status_code, {200, 201, 202, 204})) {
-        auto error = Error::FromHttpStatus(
-            "BwCreateObject", create_url, http.status_code, http.body);
-        AddBwHint(error);
-        return Result<BwCreateResult, Error>::Err(std::move(error));
+        return Result<BwCreateResult, Error>::Err(
+            WriteError("BwCreateObject", create_url, http, ct));
     }
 
     if (!options.keep_lock) {
@@ -649,7 +642,7 @@ Result<BwCreateResult, Error> BwCreateObject(
         // and that enqueue outlives the session — a later command, delete
         // included, would fail with "is locked by user ...".  Best-effort: the
         // create itself already succeeded.
-        (void)BwUnlockObject(session, options.object_type, options.object_name);
+        (void)BwUnlockObject(session, options.object_type, options.object_name, ct);
     }
 
     BwCreateResult out;
@@ -661,7 +654,7 @@ Result<BwCreateResult, Error> BwCreateObject(
         // A created object exists only in its inactive (M) version until it is
         // activated, so point at that rather than at the version-less URI,
         // which 404s.
-        out.uri = BuildObjectPath(options.object_type, options.object_name, "m");
+        out.uri = BwObjectPath(options.object_type, options.object_name, "m");
     }
     return Result<BwCreateResult, Error>::Ok(std::move(out));
 }
@@ -683,36 +676,34 @@ Result<BwLockResult, Error> BwLockObject(
             "Object name must not be empty", std::nullopt});
     }
 
-    auto path = BuildObjectPath(options.object_type, options.object_name);
+    auto path = BwObjectPath(options.object_type, options.object_name);
     auto lock_url = BuildLockUrl(options);
 
     // The lock/unlock action routes negotiate on the *object's* media type,
     // not a generic one: "application/xml" is read as version 0.0.0 and
     // rejected with "Your BW client is outdated ... client requested -v0_0_0".
     HttpHeaders headers;
-    headers["Accept"] = GetDefaultAcceptType(options.object_type);
+    const auto ct = MediaType(options.content_type, options.object_type);
+    headers["Accept"] = ct;
     if (options.activity != "CHAN") {
         headers["activity_context"] = options.activity;
     }
     ApplyBwContextHeaders(options.context_headers, headers);
 
-    auto response = session.Post(lock_url, "",
-                                 GetDefaultAcceptType(options.object_type),
-                                 headers);
+    auto response = session.Post(lock_url, "", ct, headers);
     if (response.IsErr()) {
         return Result<BwLockResult, Error>::Err(std::move(response).Error());
     }
 
     const auto& http = response.Value();
     if (http.status_code == 409 || http.status_code == 423) {
-        return Result<BwLockResult, Error>::Err(Error{
-            "BwLockObject", path, http.status_code,
-            "Object is locked by another user", std::nullopt,
-            ErrorCategory::LockConflict});
+        auto error = Error::FromHttpStatus("BwLockObject", path, http.status_code, http.body);
+        error.message = error.sap_error ? "The object could not be locked"
+                                        : "Object is locked by another user";
+        return Result<BwLockResult, Error>::Err(std::move(error));
     }
     if (http.status_code != 200) {
-        auto error = Error::FromHttpStatus("BwLockObject", path, http.status_code, http.body);
-        AddBwHint(error);
+        auto error = WriteError("BwLockObject", path, http, ct);
         if (http.status_code == 400 && !error.hint.has_value()) {
             error.hint = "BW lock requires a stateful session. "
                          "Use --session-file to persist session state across commands.";
@@ -741,24 +732,23 @@ Result<BwLockResult, Error> BwLockObject(
 Result<void, Error> BwUnlockObject(
     IAdtSession& session,
     const std::string& object_type,
-    const std::string& object_name) {
-    auto path = BuildObjectPath(object_type, object_name);
+    const std::string& object_name,
+    const std::string& content_type) {
+    auto path = BwObjectPath(object_type, object_name);
     auto unlock_url = path + "?action=unlock";
 
+    const auto ct = MediaType(content_type, object_type);
     HttpHeaders headers;
-    headers["Accept"] = GetDefaultAcceptType(object_type);
+    headers["Accept"] = ct;
 
-    auto response = session.Post(unlock_url, "",
-                                 GetDefaultAcceptType(object_type), headers);
+    auto response = session.Post(unlock_url, "", ct, headers);
     if (response.IsErr()) {
         return Result<void, Error>::Err(std::move(response).Error());
     }
 
     const auto& http = response.Value();
     if (http.status_code != 200 && http.status_code != 204) {
-        auto error = Error::FromHttpStatus("BwUnlockObject", path, http.status_code, http.body);
-        AddBwHint(error);
-        return Result<void, Error>::Err(std::move(error));
+        return Result<void, Error>::Err(WriteError("BwUnlockObject", path, http, ct));
     }
 
     return Result<void, Error>::Ok();
@@ -780,18 +770,16 @@ Result<void, Error> BwSaveObject(
     // /sap/bw/modeling/{tlogo}/{name} answers HTTP 400 "Parameter version
     // could not be found", and ?version=M does not satisfy it either.
     const auto version = options.version.empty() ? std::string("m") : options.version;
-    auto path = BuildObjectPath(options.object_type, options.object_name, version);
-    auto save_url = path + "?lockHandle=" + options.lock_handle;
+    auto path = BwObjectPath(options.object_type, options.object_name, version);
+    auto save_url = path + "?lockHandle=" + UrlEncode(options.lock_handle);
     if (!options.transport.empty()) {
-        save_url += "&corrNr=" + options.transport;
+        save_url += "&corrNr=" + UrlEncode(options.transport);
     }
     if (!options.timestamp.empty()) {
-        save_url += "&timestamp=" + options.timestamp;
+        save_url += "&timestamp=" + UrlEncode(options.timestamp);
     }
 
-    auto ct = (options.content_type.has_value() && !options.content_type->empty())
-        ? *options.content_type
-        : GetDefaultAcceptType(options.object_type);
+    const auto ct = MediaType(options.content_type, options.object_type);
 
     HttpHeaders headers;
     auto context = options.context_headers;
@@ -810,9 +798,7 @@ Result<void, Error> BwSaveObject(
 
     const auto& http = response.Value();
     if (http.status_code != 200 && http.status_code != 204) {
-        auto error = Error::FromHttpStatus("BwSaveObject", path, http.status_code, http.body);
-        AddBwHint(error);
-        return Result<void, Error>::Err(std::move(error));
+        return Result<void, Error>::Err(WriteError("BwSaveObject", path, http, ct));
     }
 
     return Result<void, Error>::Ok();
@@ -824,14 +810,15 @@ Result<void, Error> BwSaveObject(
 Result<void, Error> BwDeleteObject(
     IAdtSession& session,
     const BwDeleteOptions& options) {
-    auto path = BuildObjectPath(options.object_type, options.object_name);
-    auto delete_url = path + "?lockHandle=" + options.lock_handle;
+    auto path = BwObjectPath(options.object_type, options.object_name);
+    auto delete_url = path + "?lockHandle=" + UrlEncode(options.lock_handle);
     if (!options.transport.empty()) {
-        delete_url += "&corrNr=" + options.transport;
+        delete_url += "&corrNr=" + UrlEncode(options.transport);
     }
 
+    const auto ct = MediaType(options.content_type, options.object_type);
     HttpHeaders headers;
-    headers["Accept"] = GetDefaultAcceptType(options.object_type);
+    headers["Accept"] = ct;
     auto context = options.context_headers;
     if (!options.transport.empty() &&
         (!context.transport_lock_holder.has_value() ||
@@ -847,9 +834,7 @@ Result<void, Error> BwDeleteObject(
 
     const auto& http = response.Value();
     if (http.status_code != 200 && http.status_code != 204) {
-        auto error = Error::FromHttpStatus("BwDeleteObject", path, http.status_code, http.body);
-        AddBwHint(error);
-        return Result<void, Error>::Err(std::move(error));
+        return Result<void, Error>::Err(WriteError("BwDeleteObject", path, http, ct));
     }
 
     return Result<void, Error>::Ok();

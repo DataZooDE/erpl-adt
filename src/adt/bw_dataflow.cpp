@@ -1,30 +1,18 @@
 #include <erpl_adt/adt/bw_dataflow.hpp>
 
 #include "adt_utils.hpp"
+#include "bw_read.hpp"
 #include "xml_utils.hpp"
-#include <erpl_adt/adt/bw_hints.hpp>
+#include <erpl_adt/adt/bw_media_types.hpp>
+#include <erpl_adt/adt/bw_object_path.hpp>
 #include <tinyxml2.h>
 
-#include <algorithm>
-#include <cctype>
 #include <map>
 #include <string>
 
 namespace erpl_adt {
 
 namespace {
-
-const char* kBwModelingBase = "/sap/bw/modeling/";
-
-std::string ToLower(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return s;
-}
-
-std::string BuildObjectPath(const std::string& name, const std::string& version) {
-    return std::string(kBwModelingBase) + "dmod/" + ToLower(name) + "/" + version;
-}
 
 std::string LocalName(const char* name) {
     if (!name) return "";
@@ -101,32 +89,17 @@ Result<BwDataFlowDetail, Error> BwReadDataFlow(
             "DataFlow name must not be empty", std::nullopt, ErrorCategory::Validation});
     }
 
-    const auto path = BuildObjectPath(name, version);
-    HttpHeaders headers;
-    headers["Accept"] = content_type.empty()
-        ? "application/vnd.sap.bw.modeling.dmod-v1_0_0+xml"
-        : content_type;
-
-    auto response = session.Get(path, headers);
-    if (response.IsErr()) {
-        return Result<BwDataFlowDetail, Error>::Err(std::move(response).Error());
-    }
-    const auto& http = response.Value();
-    if (http.status_code == 404) {
-        return Result<BwDataFlowDetail, Error>::Err(Error{
-            "BwReadDataFlow", path, 404,
-            "BW DataFlow not found: DMOD " + name,
-            std::nullopt, ErrorCategory::NotFound});
-    }
-    if (http.status_code != 200) {
-        auto error = Error::FromHttpStatus("BwReadDataFlow", path, http.status_code, http.body);
-        AddBwHint(error);
-        return Result<BwDataFlowDetail, Error>::Err(std::move(error));
+    const auto path = BwObjectPath("DMOD", name, version);
+    auto xml = bw_read::GetXml(
+        session, path, {content_type.empty() ? BwDefaultMediaType("DMOD") : content_type},
+        "BwReadDataFlow", "BW DataFlow", "DMOD " + name);
+    if (xml.IsErr()) {
+        return Result<BwDataFlowDetail, Error>::Err(std::move(xml).Error());
     }
 
     tinyxml2::XMLDocument doc;
     if (auto parse_error = adt_utils::ParseXmlOrError(
-            doc, http.body, "BwReadDataFlow", path,
+            doc, xml.Value(), "BwReadDataFlow", path,
             "Failed to parse BW DataFlow XML")) {
         return Result<BwDataFlowDetail, Error>::Err(std::move(*parse_error));
     }

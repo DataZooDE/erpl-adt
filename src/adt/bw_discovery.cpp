@@ -284,4 +284,9 @@ std::string BwResolveContentType(
     return fallback;
 }
 
+std::string BwObjectMediaType(IAdtSession& session, const std::string& tlogo) {
+    const auto discovery = BwDiscover(session);
+    return discovery.IsOk() ? BwResolveContentType(discovery.Value(), tlogo) : "";
+}
+
 } // namespace erpl_adt

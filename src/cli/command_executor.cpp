@@ -28,6 +28,7 @@
 #include <erpl_adt/adt/bw_lineage_graph.hpp>
 #include <erpl_adt/adt/bw_lineage_planner.hpp>
 #include <erpl_adt/adt/bw_object.hpp>
+#include <erpl_adt/adt/bw_object_path.hpp>
 #include <erpl_adt/adt/bw_locks.hpp>
 #include <erpl_adt/adt/bw_repo_utils.hpp>
 #include <erpl_adt/adt/bw_reporting.hpp>
@@ -4058,6 +4059,7 @@ int HandleBwLock(const CommandArgs& args) {
         lock_options.parent_type = GetFlag(args, "parent-type");
     }
     lock_options.context_headers = ParseBwContextHeaders(args);
+    lock_options.content_type = BwObjectMediaType(*session, lock_options.object_type);
 
     auto result = BwLockObject(*session, lock_options);
     if (result.IsErr()) {
@@ -4114,8 +4116,8 @@ int HandleBwUnlock(const CommandArgs& args) {
     if (session_result.IsErr()) return session_result.Error().ExitCode();
     auto session = std::move(session_result).Value();
 
-    auto result = BwUnlockObject(*session, args.positional[0],
-                                  args.positional[1]);
+    auto result = BwUnlockObject(*session, args.positional[0], args.positional[1],
+                                 BwObjectMediaType(*session, args.positional[0]));
     if (result.IsErr()) {
         fmt.PrintError(result.Error());
         return result.Error().ExitCode();
@@ -4180,6 +4182,7 @@ int HandleBwSave(const CommandArgs& args) {
     opts.transport = GetFlag(args, "transport");
     opts.timestamp = GetFlag(args, "timestamp");
     opts.context_headers = ParseBwContextHeaders(args);
+    opts.content_type = BwObjectMediaType(*session, opts.object_type);
 
     auto result = BwSaveObject(*session, opts);
     if (result.IsErr()) {
@@ -4219,6 +4222,7 @@ int HandleBwDelete(const CommandArgs& args) {
     opts.lock_handle = lock_handle;
     opts.transport = GetFlag(args, "transport");
     opts.context_headers = ParseBwContextHeaders(args);
+    opts.content_type = BwObjectMediaType(*session, opts.object_type);
 
     auto result = BwDeleteObject(*session, opts);
     if (result.IsErr()) {
@@ -4254,17 +4258,22 @@ int HandleBwActivate(const CommandArgs& args) {
         BwActivationObject obj;
         obj.name = args.positional[i];
         obj.type = type;
-        obj.uri = "/sap/bw/modeling/" + type + "/" + args.positional[i] + "/m";
+        obj.uri = BwObjectPath(type, args.positional[i], "m");
         opts.objects.push_back(std::move(obj));
     }
 
+    std::string mode = "activate";
     if (HasFlag(args, "validate")) {
         opts.mode = BwActivationMode::Validate;
+        mode = "validate";
     } else if (HasFlag(args, "simulate")) {
         opts.mode = BwActivationMode::Simulate;
+        mode = "simulate";
     } else if (HasFlag(args, "background")) {
         opts.mode = BwActivationMode::Background;
+        mode = "background";
     }
+    const bool checks_only = mode == "validate" || mode == "simulate";
     opts.force = HasFlag(args, "force");
     opts.exec_checks = HasFlag(args, "exec-check");
     opts.with_cto = HasFlag(args, "with-cto");
@@ -4314,6 +4323,7 @@ int HandleBwActivate(const CommandArgs& args) {
     if (fmt.IsJsonMode()) {
         nlohmann::json j;
         j["success"] = act.success;
+        j["mode"] = mode;
         if (!act.job_guid.empty()) j["job_guid"] = act.job_guid;
         nlohmann::json msgs = nlohmann::json::array();
         for (const auto& m : act.messages) {
@@ -4326,9 +4336,11 @@ int HandleBwActivate(const CommandArgs& args) {
         fmt.PrintJson(j.dump());
     } else {
         if (act.success) {
-            fmt.PrintSuccess("Activation successful");
+            fmt.PrintSuccess(checks_only ? "Check found no errors; nothing was activated"
+                                         : "Activation successful");
         } else {
-            std::cerr << "Activation completed with errors\n";
+            std::cerr << (checks_only ? "Check found errors; nothing was activated\n"
+                                      : "Activation completed with errors\n");
         }
         if (!act.job_guid.empty()) {
             std::cout << "Job GUID: " << act.job_guid << "\n";
@@ -6813,21 +6825,12 @@ int HandleBwDbInfo(const CommandArgs& args) {
     auto session = std::move(session_result).Value();
 
     if (HasFlag(args, "raw")) {
-        HttpHeaders headers;
-        headers["Accept"] = "application/atom+xml";
-        auto resp = session->Get("/sap/bw/modeling/repo/is/dbinfo", headers);
-        if (resp.IsErr()) {
-            fmt.PrintError(resp.Error());
-            return resp.Error().ExitCode();
+        auto feed = BwGetSystemFeed(*session, BwSystemFeed::DbInfo);
+        if (feed.IsErr()) {
+            fmt.PrintError(feed.Error());
+            return feed.Error().ExitCode();
         }
-        if (resp.Value().status_code != 200) {
-            auto error = Error::FromHttpStatus("BwGetDbInfo",
-                "/sap/bw/modeling/repo/is/dbinfo",
-                resp.Value().status_code, resp.Value().body);
-            fmt.PrintError(error);
-            return error.ExitCode();
-        }
-        std::cout << resp.Value().body;
+        std::cout << feed.Value();
         return 0;
     }
 
@@ -6877,21 +6880,12 @@ int HandleBwSysInfo(const CommandArgs& args) {
     auto session = std::move(session_result).Value();
 
     if (HasFlag(args, "raw")) {
-        HttpHeaders headers;
-        headers["Accept"] = "application/atom+xml";
-        auto resp = session->Get("/sap/bw/modeling/repo/is/systeminfo", headers);
-        if (resp.IsErr()) {
-            fmt.PrintError(resp.Error());
-            return resp.Error().ExitCode();
+        auto feed = BwGetSystemFeed(*session, BwSystemFeed::SystemInfo);
+        if (feed.IsErr()) {
+            fmt.PrintError(feed.Error());
+            return feed.Error().ExitCode();
         }
-        if (resp.Value().status_code != 200) {
-            auto error = Error::FromHttpStatus("BwGetSystemInfo",
-                "/sap/bw/modeling/repo/is/systeminfo",
-                resp.Value().status_code, resp.Value().body);
-            fmt.PrintError(error);
-            return error.ExitCode();
-        }
-        std::cout << resp.Value().body;
+        std::cout << feed.Value();
         return 0;
     }
 
@@ -6931,21 +6925,12 @@ int HandleBwChangeability(const CommandArgs& args) {
     auto session = std::move(session_result).Value();
 
     if (HasFlag(args, "raw")) {
-        HttpHeaders headers;
-        headers["Accept"] = "application/atom+xml";
-        auto resp = session->Get("/sap/bw/modeling/repo/is/chginfo", headers);
-        if (resp.IsErr()) {
-            fmt.PrintError(resp.Error());
-            return resp.Error().ExitCode();
+        auto feed = BwGetSystemFeed(*session, BwSystemFeed::Changeability);
+        if (feed.IsErr()) {
+            fmt.PrintError(feed.Error());
+            return feed.Error().ExitCode();
         }
-        if (resp.Value().status_code != 200) {
-            auto error = Error::FromHttpStatus("BwGetChangeability",
-                "/sap/bw/modeling/repo/is/chginfo",
-                resp.Value().status_code, resp.Value().body);
-            fmt.PrintError(error);
-            return error.ExitCode();
-        }
-        std::cout << resp.Value().body;
+        std::cout << feed.Value();
         return 0;
     }
 
@@ -6986,21 +6971,12 @@ int HandleBwAdtUri(const CommandArgs& args) {
     auto session = std::move(session_result).Value();
 
     if (HasFlag(args, "raw")) {
-        HttpHeaders headers;
-        headers["Accept"] = "application/atom+xml";
-        auto resp = session->Get("/sap/bw/modeling/repo/is/adturi", headers);
-        if (resp.IsErr()) {
-            fmt.PrintError(resp.Error());
-            return resp.Error().ExitCode();
+        auto feed = BwGetSystemFeed(*session, BwSystemFeed::AdtUriMappings);
+        if (feed.IsErr()) {
+            fmt.PrintError(feed.Error());
+            return feed.Error().ExitCode();
         }
-        if (resp.Value().status_code != 200) {
-            auto error = Error::FromHttpStatus("BwGetAdtUriMappings",
-                "/sap/bw/modeling/repo/is/adturi",
-                resp.Value().status_code, resp.Value().body);
-            fmt.PrintError(error);
-            return error.ExitCode();
-        }
-        std::cout << resp.Value().body;
+        std::cout << feed.Value();
         return 0;
     }
 

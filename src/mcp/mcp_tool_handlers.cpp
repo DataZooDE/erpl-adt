@@ -5,6 +5,7 @@
 #include <erpl_adt/adt/bw_discovery.hpp>
 #include <erpl_adt/adt/bw_jobs.hpp>
 #include <erpl_adt/adt/bw_object.hpp>
+#include <erpl_adt/adt/bw_object_path.hpp>
 #include <erpl_adt/adt/bw_locks.hpp>
 #include <erpl_adt/adt/bw_repo_utils.hpp>
 #include <erpl_adt/adt/bw_reporting.hpp>
@@ -1436,6 +1437,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             {{"object_type", StringProp("Object type code (ADSO, IOBJ, TRFN, etc.). Used for content negotiation.")},
              {"object_name", StringProp("Object name")},
              {"version", StringProp("Version: a (active, default), m (modified), d (delivery)")},
+             {"source_system", StringProp("Source system; required for a DataSource (RSDS)")},
              {"uri", StringProp("Direct URI from search results (overrides type/name path construction)")}},
             {}),
         [&session](const nlohmann::json& params) -> ToolResult {
@@ -1451,6 +1453,8 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             }
 
             opts.version = OptString(params, "version", "a");
+            const auto source_system = OptString(params, "source_system");
+            if (!source_system.empty()) opts.source_system = source_system;
             if (has_uri) {
                 opts.uri = uri_val;
             }
@@ -1568,7 +1572,12 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             auto activity = OptString(params, "activity", "CHAN");
 
             session.SetStateful(true);
-            auto result = BwLockObject(session, *obj_type, *obj_name, activity);
+            BwLockOptions opts;
+            opts.object_type = *obj_type;
+            opts.object_name = *obj_name;
+            opts.activity = activity;
+            opts.content_type = BwObjectMediaType(session, *obj_type);
+            auto result = BwLockObject(session, opts);
             if (result.IsErr()) return MakeErrorResult(result.Error());
 
             const auto& lock = result.Value();
@@ -1600,7 +1609,8 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             auto obj_name = RequireString(params, "object_name", err);
             if (!obj_name) return err;
 
-            auto result = BwUnlockObject(session, *obj_type, *obj_name);
+            auto result = BwUnlockObject(session, *obj_type, *obj_name,
+                                         BwObjectMediaType(session, *obj_type));
             if (result.IsErr()) return MakeErrorResult(result.Error());
 
             return MakeOkResult({{"status", "unlocked"}});
@@ -1633,6 +1643,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             opts.content = *content;
             opts.lock_handle = *handle;
             opts.transport = OptString(params, "transport");
+            opts.content_type = BwObjectMediaType(session, *obj_type);
 
             auto result = BwSaveObject(session, opts);
             if (result.IsErr()) return MakeErrorResult(result.Error());
@@ -1658,8 +1669,13 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             auto handle = RequireString(params, "lock_handle", err);
             if (!handle) return err;
 
-            auto result = BwDeleteObject(session, *obj_type, *obj_name,
-                                          *handle, OptString(params, "transport"));
+            BwDeleteOptions opts;
+            opts.object_type = *obj_type;
+            opts.object_name = *obj_name;
+            opts.lock_handle = *handle;
+            opts.transport = OptString(params, "transport");
+            opts.content_type = BwObjectMediaType(session, *obj_type);
+            auto result = BwDeleteObject(session, opts);
             if (result.IsErr()) return MakeErrorResult(result.Error());
 
             return MakeOkResult({{"status", "deleted"}});
@@ -1691,7 +1707,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
                 ao.name = obj.value("name", "");
                 ao.type = obj.value("type", "");
                 if (ao.name.empty() || ao.type.empty()) continue;
-                ao.uri = "/sap/bw/modeling/" + ao.type + "/" + ao.name + "/m";
+                ao.uri = BwObjectPath(ao.type, ao.name, "m");
                 opts.objects.push_back(std::move(ao));
             }
 
@@ -1699,6 +1715,11 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             if (mode == "validate") opts.mode = BwActivationMode::Validate;
             else if (mode == "simulate") opts.mode = BwActivationMode::Simulate;
             else if (mode == "background") opts.mode = BwActivationMode::Background;
+            else if (mode != "activate") {
+                return MakeParamError(
+                    "Unknown mode '" + mode +
+                    "': use activate, validate, simulate or background");
+            }
 
             if (params.contains("force") && params["force"].is_boolean()) {
                 opts.force = params["force"].get<bool>();
@@ -1712,6 +1733,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             const auto& act = result.Value();
             nlohmann::json j;
             j["success"] = act.success;
+            j["mode"] = mode;
             if (!act.job_guid.empty()) j["job_guid"] = act.job_guid;
             nlohmann::json msgs = nlohmann::json::array();
             for (const auto& m : act.messages) {

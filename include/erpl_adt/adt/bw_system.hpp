@@ -87,4 +87,13 @@ struct BwAdtUriMapping {
 [[nodiscard]] Result<std::vector<BwAdtUriMapping>, Error> BwGetAdtUriMappings(
     IAdtSession& session);
 
+// ---------------------------------------------------------------------------
+// BwGetSystemFeed — the unparsed Atom feed behind one of the calls above.
+// ---------------------------------------------------------------------------
+enum class BwSystemFeed { DbInfo, SystemInfo, Changeability, AdtUriMappings };
+
+[[nodiscard]] Result<std::string, Error> BwGetSystemFeed(
+    IAdtSession& session,
+    BwSystemFeed feed);
+
 } // namespace erpl_adt

@@ -664,7 +664,8 @@ TEST_CASE("BwAssembleQueryGraph: partial subcomponent failures become warnings",
 TEST_CASE("BwAssembleQueryGraph: root not found propagates NotFound error",
           "[adt][bw][query]") {
     MockAdtSession mock;
-    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {}, "<error/>"}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {404, {}, "<e><message>Object ZQ_DOES_NOT_EXIST not found</message></e>"}));
 
     auto result = BwAssembleQueryGraph(mock, "query", "ZQ_DOES_NOT_EXIST");
     REQUIRE(result.IsErr());
