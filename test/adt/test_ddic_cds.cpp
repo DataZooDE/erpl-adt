@@ -350,6 +350,22 @@ TEST_CASE("ParseCdsSource: entities that declare their elements", "[adt][ddic][c
     }
 }
 
+TEST_CASE("ParseCdsSource: an association exposed under another name is no field",
+          "[adt][ddic][cds]") {
+    auto info = ParseCdsSource(R"(define view entity ZV as select from t
+  association to ZB as toBase on toBase.id = t.id
+{
+  key id, toBase as toBaseForRedirect, t._Text as _MyText, _Text[1: lang = 'E'] as _English,
+  _Text.name as text, _Text[1: lang = 'E'].name as english, _A.x + _B.y as total, count(*) as n,
+  t.__wf_priority as Priority
+})");
+    Strings exposed;
+    Strings fields;
+    for (const auto& f : info.fields) (f.is_association ? exposed : fields).push_back(f.name);
+    CHECK(exposed == Strings{"toBaseForRedirect", "_MyText", "_English"});
+    CHECK(fields == Strings{"id", "text", "english", "total", "n", "Priority"});
+}
+
 TEST_CASE("ParseCdsSource: redirected associations of a projection", "[adt][ddic][cds]") {
     auto info = ParseCdsSource(R"(define view entity ZC as projection on ZI
   redefine association _Text redirected to composition child ZC_TEXT

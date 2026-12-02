@@ -149,11 +149,6 @@ public:
         }
         ParseHeader(header);
         for (const auto& element : elements) ParseElement(element);
-        for (auto& field : info_.fields) {
-            // An association is exposed by its name alone.
-            field.is_association = field.is_association || IsAssociation(field);
-            if (field.is_association) field.source_expression.clear();
-        }
     }
 
 private:
@@ -441,6 +436,14 @@ private:
             info_.unparsed.push_back("elements of " + field.source_expression);
             return;
         }
+        // Exposing an association: `_A`, `t._A as _B`, `_A[1: x = 'y'] as _C`.
+        const auto filter = from + 1;
+        const bool filtered = filter < expression_end && tokens[filter].Is({"["}) &&
+                              BehindBrackets(tokens, filter) == expression_end;
+        const auto step = ImplicitName(tokens, from, filtered ? filter : expression_end);
+        const bool is_path = step.find_first_of(" ('[:") == std::string::npos;
+        field.is_association = is_path && IsAssociation(step, field.name);
+
         if (redirected < tokens.size()) {
             field.is_association = true;
             if (!ParseRedirection(field.name, tokens, redirected)) {
@@ -457,9 +460,11 @@ private:
                 auto end = type + 1;
                 while (end < tokens.size() && !tokens[end].Is({"not", "external", "default"})) ++end;
                 field.type = Text(tokens, type, end);
+                field.is_association = false;
                 if (field.name == field.source_expression) field.source_expression.clear();
             }
         }
+        if (field.is_association) field.source_expression.clear();
         info_.fields.push_back(std::move(field));
     }
 
@@ -493,12 +498,15 @@ private:
         return std::string(dot == std::string_view::npos ? step : step.substr(dot + 1));
     }
 
-    [[nodiscard]] bool IsAssociation(const CdsField& field) const {
-        if (!field.type.empty()) return false;
-        if (field.name.empty() || field.source_expression != field.name) return false;
-        return field.name.front() == '_' ||
-               std::any_of(info_.associations.begin(), info_.associations.end(),
-                           [&](const auto& a) { return IEquals(a.alias, field.name); });
+    // True for a path that ends at an association: one that this definition
+    // declares, or a name with `_` that keeps the `_`. A column can start with
+    // it too (`__wf_priority as Priority`), and an association of another
+    // definition without it cannot be told from a field: both stay fields.
+    [[nodiscard]] bool IsAssociation(const std::string& step, const std::string& name) const {
+        return !step.empty() && !name.empty() &&
+               ((step.front() == '_' && name.front() == '_') ||
+                std::any_of(info_.associations.begin(), info_.associations.end(),
+                            [&](const auto& a) { return IEquals(a.alias, step); }));
     }
 
     std::string_view source_;
