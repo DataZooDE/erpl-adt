@@ -3577,7 +3577,14 @@ int HandlePackageTree(const CommandArgs& args) {
         return result.Error().ExitCode();
     }
     // With --max-depth the cut is what the user asked for.
-    if (!HasFlag(args, "max-depth")) fmt.PrintWarnings(DescribePackageGaps(gaps));
+    if (HasFlag(args, "max-depth")) {
+        gaps.erase(std::remove_if(gaps.begin(), gaps.end(),
+                                  [](const PackageTreeGap& gap) {
+                                      return gap.kind == PackageTreeGap::Kind::BelowMaxDepth;
+                                  }),
+                   gaps.end());
+    }
+    fmt.PrintWarnings(DescribePackageGaps(gaps));
 
     auto entries = std::move(result).Value();
     std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) {

@@ -60,8 +60,14 @@ struct PackageTreeOptions {
 
 // A package whose objects are missing from the tree, or may be.
 struct PackageTreeGap {
+    enum class Kind {
+        BelowMaxDepth,  // not read because the caller limited the depth
+        Unrendered,     // SAP could not render some of its nodes
+        Unreadable,     // its read failed
+    };
     std::string package;
     std::string reason;
+    Kind kind = Kind::Unreadable;
 };
 
 // "package X: reason" for each gap.
@@ -71,10 +77,13 @@ struct PackageTreeGap {
 // With `gaps`, a sub-package that cannot be read does not fail the whole walk
 // but is recorded there, and so are packages below max_depth and packages with
 // nodes SAP could not render. Without it, a failing sub-package is an error.
+// `listed` receives the packages whose objects are all in the result: an object
+// of theirs that is not there does not exist.
 [[nodiscard]] Result<std::vector<PackageEntry>, Error> ListPackageTree(
     IAdtSession& session,
     const PackageTreeOptions& options,
-    std::vector<PackageTreeGap>* gaps = nullptr);
+    std::vector<PackageTreeGap>* gaps = nullptr,
+    std::vector<std::string>* listed = nullptr);
 
 // ---------------------------------------------------------------------------
 // TableField — a field in a database table.

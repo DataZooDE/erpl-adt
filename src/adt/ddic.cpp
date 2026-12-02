@@ -97,7 +97,8 @@ void RecordUnrendered(const std::string& package, const NodeStructure& structure
     if (gaps == nullptr || structure.unrendered.empty()) return;
     gaps->push_back({package, "SAP could not render " +
                                   std::to_string(structure.unrendered.size()) +
-                                  " node(s): " + structure.unrendered.front()});
+                                  " node(s): " + structure.unrendered.front(),
+                     PackageTreeGap::Kind::Unrendered});
 }
 
 // A follow-up request that fails like this fails for every further one too.
@@ -670,7 +671,8 @@ std::vector<std::string> DescribePackageGaps(const std::vector<PackageTreeGap>& 
 Result<std::vector<PackageEntry>, Error> ListPackageTree(
     IAdtSession& session,
     const PackageTreeOptions& options,
-    std::vector<PackageTreeGap>* gaps) {
+    std::vector<PackageTreeGap>* gaps,
+    std::vector<std::string>* listed) {
 
     std::vector<PackageEntry> results;
 
@@ -696,11 +698,14 @@ Result<std::vector<PackageEntry>, Error> ListPackageTree(
                 !ConcernsOneObject(error)) {
                 return Result<std::vector<PackageEntry>, Error>::Err(std::move(error));
             }
-            gaps->push_back({pkg_name, error.ToString()});
+            gaps->push_back({pkg_name, error.ToString(), PackageTreeGap::Kind::Unreadable});
             continue;
         }
         auto structure = std::move(contents).Value();
         RecordUnrendered(pkg_name, structure, gaps);
+        if (listed != nullptr && structure.unrendered.empty() && !options.type_filter.has_value()) {
+            listed->push_back(pkg_name);
+        }
 
         for (auto& entry : structure.entries) {
             // Sub-package: queue for recursive traversal.
@@ -711,7 +716,8 @@ Result<std::vector<PackageEntry>, Error> ListPackageTree(
                     queue.push({entry.object_name, depth + 1});
                 } else if (gaps != nullptr) {
                     gaps->push_back({entry.object_name, "below the maximum depth of " +
-                                                            std::to_string(options.max_depth)});
+                                                            std::to_string(options.max_depth),
+                                     PackageTreeGap::Kind::BelowMaxDepth});
                 }
                 continue;
             }
