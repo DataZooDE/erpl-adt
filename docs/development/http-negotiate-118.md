@@ -1303,8 +1303,11 @@ All 35 error-matrix cases and 27 controlled HTTP tests passed. External Claude
 review and follow-up found no blockers; the follow-up independently ran the
 matrix and 11 acceptance/missing-credential tests. No production code changed.
 
-At this evidence checkpoint, SAP restoration and post-restoration smoke checks,
-and Windows realm/hosts rollback with the second reboot, still require final
-verification. Native Windows read and credential-lifecycle acceptance is green;
-merge remains gated on that cleanup. Natural SAP idle expiry and server-side
-channel-binding enforcement remain unverified, as documented above.
+Final cleanup is verified. SAP profile and mapping were restored, the temporary
+keytab was absent, and all 14 post-restoration smoke tests passed. Windows cleanup
+completed at 14:00:11 UTC; the second reboot occurred at 14:00:45 UTC. Independent
+readback at 14:02:15 UTC confirmed the temporary realm was absent, the cleanup
+journal was complete, no temporary directories remained, and hosts-file bytes
+matched the original SHA-256. Native Windows acceptance and cleanup gates are
+complete. Natural SAP idle expiry and server-side channel-binding enforcement
+remain unverified, as documented above.
