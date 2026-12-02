@@ -32,6 +32,12 @@ def entities(cli, db):
     return {hit["id"]: hit for hit in hits}
 
 
+def outcome(result):
+    """(exit code, stdout, stderr). Assert on these: pytest prints the values of
+    a failed assertion, and the CompletedProcess holds the password."""
+    return result.returncode, result.stdout, result.stderr
+
+
 def catalog_tool(cli, db, tool, **arguments):
     answer, = mcp_call(cli, [(tool, arguments)], flags=("--catalog-db", str(db)))
     assert tool_error(answer) is None, answer
@@ -58,10 +64,10 @@ class TestSyncKeepsWhatItCouldNotRead:
         db, table = synced
         before = entities(cli, db)
         with cli_without_routes(failing=[listing_of(PACKAGE)]) as runner:
-            result = runner.run("catalog", "sync", db, "--sid", SID,
-                                "--package", f"{PACKAGE},{OTHER}")
-        assert result.returncode == 0, result.stderr
-        data = json.loads(result.stdout)
+            code, out, err = outcome(runner.run(
+                "catalog", "sync", db, "--sid", SID, "--package", f"{PACKAGE},{OTHER}"))
+        assert code == 0, err
+        data = json.loads(out)
         assert entities(cli, db).keys() == before.keys()
         curated = catalog_tool(cli, db, "catalog_get", id=table["id"])
         assert curated["biz_definition"] == "curated by a person"
@@ -98,10 +104,11 @@ class TestSyncKeepsWhatItCouldNotRead:
     def test_human_output_says_so(self, cli, cli_without_routes, synced):
         db, _ = synced
         with cli_without_routes(failing=[listing_of(PACKAGE)]) as runner:
-            result = runner.run_no_json("catalog", "sync", db, "--sid", SID, "--package", PACKAGE)
-        assert "Sync partial" in result.stdout
-        assert f"package:{PACKAGE}" in result.stdout
-        assert "Warning:" in result.stderr
+            code, out, err = outcome(runner.run_no_json(
+                "catalog", "sync", db, "--sid", SID, "--package", PACKAGE))
+        assert "Sync partial" in out
+        assert f"package:{PACKAGE}" in out
+        assert "Warning:" in err
 
     def test_sub_package(self, cli, cli_without_routes, tmp_path):
         """The parent's own objects are read although one child fails."""
@@ -125,9 +132,9 @@ class TestEmptyOrMissingPackage:
     def test_list(self, cli_without_routes, empty_package):
         # The proxy serves no package resource (7.40), so the search decides.
         with cli_without_routes(failing=["informationsystem/search"]) as runner:
-            result = runner.run("package", "list", empty_package)
-        assert result.returncode == 99, result.stdout
-        error = json.loads(result.stderr)["error"]
+            code, out, err = outcome(runner.run("package", "list", empty_package))
+        assert code == 99, out
+        error = json.loads(err)["error"]
         assert "empty or does not exist" in error["message"]
 
     def test_verified_empty_is_still_empty(self, cli_740, empty_package):
@@ -184,3 +191,119 @@ class TestFunctionModuleParameters:
                           "--max-depth", "1")
         names = {e["technical_name"] for e in data["entities"]}
         assert not names & {"ANY", "STANDARD", "TABLE", "REF", "I", "C", "STRING"}
+
+
+class TestBuildSaysWhatIsMissing:
+    """The warning must not depend on the output format."""
+
+    @pytest.mark.parametrize("output", ["table", "json", "openmetadata", "mermaid"])
+    def test_every_format(self, cli_without_routes, output):
+        with cli_without_routes(failing=[listing_of(PACKAGE)]) as runner:
+            code, out, err = outcome(runner.run(
+                "catalog", "build", "--sid", SID, "--package", PACKAGE, "--format", output))
+        assert code == 0, err
+        assert "HTTP 500" in out
+        if output in ("openmetadata", "mermaid"):
+            assert "Warning:" in err
+
+    def test_mcp_export(self, cli_without_routes):
+        with cli_without_routes(failing=[listing_of(PACKAGE)]) as runner:
+            answers = mcp_call(runner, [
+                ("catalog_export", {"sid": SID, "package": PACKAGE, "format": output})
+                for output in ("json", "openmetadata", "mermaid")])
+        for answer in answers:
+            assert tool_error(answer) is None, answer
+            assert answer["result"]["structuredContent"]["warnings"]
+
+    def test_raw_source(self, cli, cli_without_routes):
+        build = ("catalog", "build", "--sid", SID, "--package", PACKAGE, "--include-raw-source")
+        data = cli.run_ok(*build)
+        assert not [w for w in data["warnings"] if w.startswith("raw source")]
+        table = next(e for e in data["entities"]
+                     if e["object_type"].startswith("TABL") and e.get("raw_source"))
+        # Only the read of the raw source uses the lower case path from the tree.
+        path = f"GET /sap/bc/adt/ddic/tables/{table['technical_name'].lower()}/source/main"
+        with cli_without_routes(failing=[path]) as runner:
+            data = runner.run_ok(*build)
+        assert [w for w in data["warnings"]
+                if w.startswith("raw source") and table["technical_name"] in w]
+
+
+class TestAnnotate:
+    def test_a_value_that_is_not_written_fails(self, cli, tmp_path):
+        db = tmp_path / "catalog.duckdb"
+        cli.run_ok("catalog", "sync", db, "--sid", SID, "--package", PACKAGE)
+        entity = next(iter(entities(cli, db)))
+        # A Latin-1 argument, as an old terminal passes it.
+        latin1 = b"Gr\xf6\xdfe".decode("utf-8", "surrogateescape")
+        code, out, err = outcome(cli.run(
+            "catalog", "annotate", db, "--id", entity, "--definition", latin1))
+        assert code == 99
+        assert len(json.loads(out)["write_errors"]) == 1
+
+
+class TestCdsStructure:
+    """Elements and associations of CDS definitions, against the dictionary."""
+
+    # package -> why it is here
+    PACKAGES = {
+        "/AIF/MONITORING_CDS": "namespaced targets, table functions",
+        "S_CLG_MODEL": "abstract and custom entities",
+        "S_EAI_MODEL": "projections with redirected associations",
+        "/DMO/FLIGHT_HIERARCHY_RO": "a hierarchy",
+    }
+
+    @pytest.mark.parametrize("package", PACKAGES)
+    def test_matches_the_dictionary(self, cli, hana, package):
+        definitions = dict(hana.query(
+            f"SELECT P.DDLNAME, P.OBJECTNAME FROM {hana.table('TADIR')} D "
+            f"JOIN {hana.table('DDLDEPENDENCY')} P ON P.DDLNAME = D.OBJ_NAME AND P.STATE = 'A' "
+            f"AND P.OBJECTTYPE = 'STOB' JOIN {hana.table('DDDDLSRC')} S ON S.DDLNAME = P.DDLNAME "
+            # E and X extend another definition, which lists their elements too.
+            "AND S.AS4LOCAL = 'A' AND S.SOURCE_TYPE NOT IN ('E', 'X') "
+            f"WHERE D.OBJECT = 'DDLS' AND D.DELFLAG = '' AND D.DEVCLASS = '{package}'"))
+        assert definitions, f"{package} has no CDS here: pick another package"
+        names = ", ".join(f"'{name}'" for name in definitions.values())
+        elements, associations = {}, {}
+        for entity, name in hana.query(
+                f"SELECT STRUCOBJN, FIELDNAME FROM {hana.table('DD03ND')} "
+                f"WHERE AS4LOCAL = 'A' AND STRUCOBJN IN ({names})"):
+            elements.setdefault(entity, set()).add(name)
+        for entity, alias, target in hana.query(
+                "SELECT ENTITY_NAME, ASSOC_NAME, ASSOC_TARGET "
+                f"FROM {hana.table('DDCDS_ASSOC_DEF')} "
+                f"WHERE AS4LOCAL = 'A' AND UNION_NUMBER <= 1 AND ENTITY_NAME IN ({names})"):
+            associations.setdefault(entity, set()).add((alias, target))
+
+        data = cli.run_ok("catalog", "build", "--sid", SID, "--package", package,
+                          "--max-depth", "1")
+        assert not [w for w in data["warnings"] if w.startswith("cds ")]
+        by_id = {e["id"]: e["technical_name"].upper() for e in data["entities"]}
+        ids = {e["technical_name"]: e["id"] for e in data["entities"]
+               if e["object_type"] == "DDLS/DF"}
+        wrong = {}
+        for ddl, entity in definitions.items():
+            fields = {f["name"].upper() for f in data["fields"] if f["entity_id"] == ids[ddl]}
+            targets = {by_id[e["to_id"]] for e in data["edges"]
+                       if e["from_id"] == ids[ddl] and e["kind"] == "association"}
+            # The dictionary hides the client element of a table function.
+            invented = fields - elements.get(entity, set()) - {"CLIENT", "MANDT", "CLNT"}
+            missing = elements.get(entity, set()) - fields
+            lost = {t for _, t in associations.get(entity, set())} - targets
+            if invented or missing or lost:
+                wrong[ddl] = (invented, missing, lost)
+        assert not wrong
+
+
+class TestFixedValues:
+    def test_ddic_table_and_mcp_list_the_allowed_values(self, cli, hana):
+        want = {row[0] for row in hana.query(
+            f"SELECT V.DOMVALUE_L FROM {hana.table('DD04L')} E JOIN {hana.table('DD07L')} V "
+            "ON V.DOMNAME = E.DOMNAME AND V.AS4LOCAL = 'A' "
+            "WHERE E.ROLLNAME = 'TABCLASS' AND E.AS4LOCAL = 'A'")}
+        assert want
+        table = cli.run_ok("ddic", "table", "DD02L")
+        answer, = mcp_call(cli, [("adt_read_table", {"table_name": "DD02L"})])
+        for data in (table, answer["result"]["structuredContent"]):
+            field = next(f for f in data["fields"] if f["name"].upper() == "TABCLASS")
+            assert {value["low"] for value in field["fixed_values"]} == want
