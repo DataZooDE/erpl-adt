@@ -7,13 +7,34 @@ they do not edit ABAP code or release transports.
 
 ## Install and choose authentication
 
-Install with `uv tool install erpl-adt`, or extract the matching archive from the
-[latest release](https://github.com/DataZooDE/erpl-adt/releases/latest) into a
-stable directory. Linux supports x86-64, macOS supports ARM64 and x86-64, and
-Windows supports x64. `uvx erpl-adt --version` is useful for a quick check; use an
-installed executable for a stable MCP launch configuration. For managed or
-offline computers, obtain the approved archive and dependencies through your
-organization's software process. Public code-signing work is tracked in
+This walkthrough targets the current development build. The published
+`v2026.11.29.1` release does **not** contain the `profile` and `setup` commands
+used below, or the later TLS hostname-verification correction. Installing that
+version with `uv tool install` or `uvx` is not sufficient for this walkthrough.
+
+For now, extract the matching `erpl-adt-<platform>` artifact from the
+[successful main build at 7b55614](https://github.com/DataZooDE/erpl-adt/actions/runs/46640210777)
+(GitHub sign-in is required to download Actions artifacts), or
+[build current main from source](../README.md#building-from-source). CI artifacts
+expire; use a newer successful main build if this one is no longer available.
+Keep the executable in a stable directory on PATH, or use its absolute path in
+the setup below. On Linux/macOS, make an extracted binary executable with
+`chmod +x /absolute/path/to/erpl-adt`. These are development artifacts, not signed
+release packages.
+
+Before entering any SAP credentials, run:
+
+```text
+erpl-adt --version
+erpl-adt profile effective --help
+erpl-adt setup verify-mcp --help
+```
+
+All three commands must succeed. After a release containing these features is
+published, installing that release with `uv tool install erpl-adt` or extracting
+its archive will also work. Linux supports x86-64, macOS ARM64/x86-64, and Windows
+x64. For managed/offline computers, obtain an approved build through your
+organization's software process. Signing is tracked in
 [issue #119](https://github.com/DataZooDE/erpl-adt/issues/119).
 
 Choose the method your SAP administrator supports. A browser opening ADT without
@@ -70,16 +91,20 @@ ADT_OBJECT=/sap/bc/adt/oo/classes/cl_abap_random
 read -r -s -p 'SAP password: ' ADT_PASSWORD; printf '\n'; export ADT_PASSWORD
 ```
 
-In **Windows PowerShell 5.1 or PowerShell 7**, use the corresponding paths:
+In **Windows PowerShell 5.1 or PowerShell 7**, use the corresponding paths.
+If PowerShell still shows `>>` after pasting, press Enter once more:
 
+<!-- acceptance:first-run:powershell-setup -->
 ```powershell
 $ADT_BINARY = (Get-Command erpl-adt.exe -ErrorAction Stop).Source
 $ADT_PROFILE = "$HOME\SAP Profiles\sap.yaml"
 $ADT_OBJECT = '/sap/bc/adt/oo/classes/cl_abap_random'
-$secret = Read-Host 'SAP password' -AsSecureString
-$pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
-try { $env:ADT_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) }
-finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer); $secret.Dispose() }
+& {
+    $secret = Read-Host 'SAP password' -AsSecureString
+    $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
+    try { $env:ADT_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer); $secret.Dispose() }
+}
 ```
 
 Skip the password prompt for X.509/SNC. Environment variables are inherited by
@@ -188,10 +213,5 @@ may be unavailable. Follow the [doctor guide](doctor.md) and
 [trace and issue-reporting guide](reporting-issues.md). Review and sanitize a trace
 before attaching it to GitHub; never attach credential files, cookies or keytabs.
 
-The live integration test executes these shell blocks from a fresh home and two
-unrelated directories against SAP. Bash and PowerShell 7 on Linux have passed
-against local A4H over verified HTTPS routed through a local CONNECT tunnel,
-including wrong-hostname rejection. Windows PowerShell 5.1 has also passed the
-HTTP/HTTPS CLI and MCP operational blocks against A4H, with spaced/non-ASCII paths
-and changed working directories. Full interactive PowerShell setup and GUI-client
-environment inheritance remain separate, unverified checks.
+Acceptance evidence and remaining coverage limits are recorded in the
+[development test report](development/first-run-120.md).

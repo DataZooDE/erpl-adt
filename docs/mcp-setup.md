@@ -1,5 +1,8 @@
 # Configure an MCP client
 
+These commands require a current development build; published `v2026.11.29.1`
+does not include them. Follow the [build selection instructions](getting-started.md#install-and-choose-authentication).
+
 `erpl-adt setup mcp` generates a launch configuration for Claude Code or Claude
 Desktop from an installed executable and an existing SAP YAML profile. It does
 not contact SAP or change the profile. Preview is the default; writing requires

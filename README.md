@@ -34,6 +34,12 @@ for Claude Code or Claude Desktop. See the [MCP setup guide](docs/mcp-setup.md).
 
 ## Installation
 
+**Version compatibility:** the first-run walkthrough and the `profile`, `setup`,
+and `doctor --capabilities` examples in this README require a current development build. Published `v2026.11.29.1`
+does not include them. Follow the [walkthrough installation instructions](docs/getting-started.md#install-and-choose-authentication)
+for a tested CI build or build current main from source. The package commands
+below install the published release; they do not opt into unreleased features.
+
 The quickest way to run erpl-adt — without a manual archive download:
 
 ```bash
@@ -456,10 +462,16 @@ The deploy workflow is an idempotent state machine: `discover → create package
 ```bash
 git clone --recurse-submodules https://github.com/datazooDE/erpl-adt.git
 cd erpl-adt
+# Use an existing bootstrapped vcpkg installation:
+export VCPKG_ROOT=/absolute/path/to/vcpkg
 make release
 ```
 
-Requires CMake 3.21+, Ninja, and a C++17 compiler (GCC 13+, Apple Clang 15+, or MSVC 17+). vcpkg is included as a git submodule.
+Requires CMake 3.21+, Ninja, a bootstrapped [vcpkg installation](https://github.com/microsoft/vcpkg) from a full,
+up-to-date clone containing the `builtin-baseline` commit pinned in `vcpkg.json`,
+and a C++17 compiler (GCC 13+, Apple Clang 15+, or MSVC 17+).
+vcpkg is not included in this repository. The shell commands above are for Bash;
+Windows users can use the matching CI artifact from the walkthrough.
 
 To also embed the [catalog web UI](#catalog) into the binary (optional — not required for the CLI/MCP server), build the Flutter client first, then rebuild:
 
@@ -488,24 +500,9 @@ from other machines or OS accounts against the same SAP system separately.
 
 ## Docker
 
-```bash
-docker build -t erpl-adt .
-read -r -s -p 'SAP password: ' SAP_PASSWORD; printf '\n'; export SAP_PASSWORD
-```
-
-After the password prompt finishes, start the container:
-
-```bash
-docker run --rm -v "$(pwd)/config.yaml:/config.yaml" \
-    -e SAP_PASSWORD \
-    erpl-adt deploy -c /config.yaml
-```
-
-Or use Docker Compose for end-to-end provisioning with a SAP ABAP Cloud Developer Trial:
-
-```bash
-docker compose up
-```
+The existing Docker packaging is not a supported first-run path: its recipe
+references the obsolete `erpl-deploy` executable and there is no root Dockerfile.
+Use the native binary installation above until the packaging is corrected.
 
 ## Feedback
 
