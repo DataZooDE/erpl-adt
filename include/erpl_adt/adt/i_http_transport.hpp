@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -19,11 +20,15 @@ struct TransportRequest {
     std::string path;
     TransportHeaders headers;
     std::string body;
+    // Request verified TLS binding; an expected value additionally pins it before headers are sent.
+    bool require_tls_channel_binding = false;
+    std::optional<std::string> expected_tls_server_end_point;
 };
 struct TransportResponse {
     int status = 0;
     TransportHeaders headers;
     std::string body;
+    std::optional<std::string> tls_server_end_point;
 };
 class IHttpTransport {
 public:

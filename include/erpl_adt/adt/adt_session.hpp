@@ -3,6 +3,8 @@
 #include <erpl_adt/adt/i_adt_session.hpp>
 #include <erpl_adt/core/types.hpp>
 #include <erpl_adt/core/http_proxy.hpp>
+#include <erpl_adt/core/kerberos_principal.hpp>
+#include <erpl_adt/core/negotiate_policy.hpp>
 
 #include <chrono>
 #include <memory>
@@ -10,7 +12,7 @@
 #include <string>
 
 namespace erpl_adt {
-namespace detail { class IHttpTransportFactory; }
+namespace detail { class IHttpTransportFactory; class INegotiateContextFactory; }
 
 // The per-request read timeout, in seconds, when --timeout says nothing.
 // One constant, because two of them drifted: the session defaulted to 120s
@@ -26,6 +28,9 @@ inline constexpr int kDefaultReadTimeoutSeconds = 600;
 // ---------------------------------------------------------------------------
 struct AdtSessionOptions {
     HttpProxyOptions proxy;
+    std::optional<KerberosServicePrincipal> kerberos_principal;
+    NegotiateServerAuth negotiate_server_auth = NegotiateServerAuth::KerberosMutual;
+    std::optional<std::string> negotiate_expected_user;
     std::chrono::seconds connect_timeout{30};
     std::chrono::seconds read_timeout{kDefaultReadTimeoutSeconds};
     bool disable_tls_verify = false;
@@ -68,7 +73,8 @@ public:
                const std::string& password,
                const SapClient& sap_client,
                const AdtSessionOptions& options = {},
-               std::shared_ptr<detail::IHttpTransportFactory> transport_factory = {});
+               std::shared_ptr<detail::IHttpTransportFactory> transport_factory = {},
+               std::shared_ptr<detail::INegotiateContextFactory> negotiate_factory = {});
 
     ~AdtSession() override;
 

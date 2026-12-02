@@ -45,8 +45,8 @@ Result<int, Error> Integer(const std::string& value, int maximum, const std::str
 // keeps callers from confusing a configured name with a certificate mapping.
 class IdentifiedSession final : public IAdtSession {
 public:
-    IdentifiedSession(std::unique_ptr<IAdtSession> session, std::string client, std::string expected_user)
-        : session_(std::move(session)), client_(std::move(client)), expected_user_(std::move(expected_user)) {}
+    IdentifiedSession(std::unique_ptr<IAdtSession> session, std::string client, std::string expected_user, AuthenticationMode mode)
+        : session_(std::move(session)), client_(std::move(client)), expected_user_(std::move(expected_user)), mode_(mode) {}
     Result<void, Error> Identify() const {
         RecoverPending();
         if (identity_error_) return Result<void, Error>::Err(*identity_error_);
@@ -62,16 +62,16 @@ public:
             const auto info = nlohmann::json::parse(response.Value().body);
             const auto user = info.at("userName").get<std::string>();
             const auto client = info.at("client").get<std::string>();
-            if (user.empty() || client != client_) return Fail(AuthenticationError("SSO identity is empty or SAP authenticated a different client"));
+            if (user.empty() || client != client_) return RejectIdentity("SSO identity is empty or SAP authenticated a different client");
             auto upper = [](std::string value) {
                 for (auto& c : value) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
                 return value;
             };
             if (!expected_user_.empty() && upper(user) != upper(expected_user_)) {
-                return Fail(AuthenticationError("SSO authenticated a different SAP user than the configured expected user"));
+                return RejectIdentity("SSO authenticated a different SAP user than the configured expected user");
             }
             if (bound_user_ && upper(user) != upper(*bound_user_)) {
-                return Fail(AuthenticationError("SSO authenticated identity changed from the first verified user; create a new session"));
+                return RejectIdentity("SSO authenticated identity changed from the first verified user; create a new session");
             }
             if (!bound_user_) bound_user_ = user;
             user_ = user;
@@ -160,13 +160,29 @@ private:
         error.category = ErrorCategory::Authentication;
         return error;
     }
+    Result<void, Error> RejectIdentity(const std::string& message) const {
+        auto error = AuthenticationError(message);
+        // Identity checks precede application operations. End a rejected logon
+        // immediately, but never discard an active stateful context or infer
+        // that its locks were released. Failed logoff retains the inner state
+        // for its normal conservative recovery path.
+        if (!session_->IsStateful()) {
+            auto cleanup = session_->Get("/sap/public/bc/icf/logoff", {});
+            if (cleanup.IsErr() || cleanup.Value().status_code < 200 || cleanup.Value().status_code >= 300) {
+                error.hint = "The rejected SAP logon could not be closed; verify session cleanup before retrying.";
+            }
+        }
+        return Fail(std::move(error));
+    }
     Result<void, Error> Fail(Error error) const {
         error.operation = "ResolveSsoIdentity";
-        if (error.category == ErrorCategory::Authentication) {
+        if (error.category == ErrorCategory::Authentication && mode_ == AuthenticationMode::X509) {
             if (error.http_status == 401) {
                 error.message = "X.509 authentication failed: SAP rejected the client certificate or its user mapping";
             }
-            error.hint = "Verify the client certificate mapping (CERTRULE/USREXTID), ICM certificate acceptance, "
+            const auto cleanup_hint = error.hint.value_or("");
+            error.hint = (cleanup_hint.empty() ? std::string{} : cleanup_hint + " ") +
+                         "Verify the client certificate mapping (CERTRULE/USREXTID), ICM certificate acceptance, "
                          "the SAP client and the configured expected user.";
         }
         identity_error_ = std::move(error);
@@ -175,6 +191,7 @@ private:
     std::unique_ptr<IAdtSession> session_;
     std::string client_;
     std::string expected_user_;
+    AuthenticationMode mode_;
     mutable std::string user_;
     mutable std::optional<std::string> bound_user_;
     mutable bool identified_ = false;
@@ -353,7 +370,7 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
         if (previous_mode != AuthenticationModeName(mode.Value())) {
             for (const auto* key : {"user", "password", "password_env", "client_certificate",
                     "client_key", "client_certificate_thumbprint", "snc_library",
-                    "snc_partner", "snc_name", "snc_qop", "sysnr"}) saved.erase(key);
+                    "snc_partner", "snc_name", "snc_qop", "sysnr", "kerberos_principal", "negotiate_server_auth"}) saved.erase(key);
             if (mode.Value() == AuthenticationMode::Snc) {
                 for (const auto* key : {"use_https", "insecure", "ca_certificate"}) saved.erase(key);
             }
@@ -362,6 +379,9 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
         // library. Only an explicit flag, environment or selected config is.
         if (!named_profile || profile.Value()->selection.source == ProfileSelectionSource::LegacyReference)
             saved.erase("snc_library");
+    }
+    if (mode.Value() == AuthenticationMode::Negotiate && flags.count("session-file")) {
+        return Result<SessionConfiguration, Error>::Err(Invalid("HTTP Negotiate cannot export a process-bound security context with --session-file; keep operations in one MCP process"));
     }
     if (mode.Value() == AuthenticationMode::Snc && flags.count("session-file")) {
         return Result<SessionConfiguration, Error>::Err(Invalid("RFC/SNC does not support --session-file; keep lock/write/unlock in one MCP process"));
@@ -508,6 +528,52 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
             "SNC requires an explicitly trusted library: use --snc-library, ERPL_ADT_SNC_LIBRARY, "
             "SAP_SNC_LIBRARY or snc_library in an explicit --config file; .adt.creds cannot authorize native code"));
     }
+    if (mode.Value() == AuthenticationMode::Negotiate &&
+        !flags.count("negotiate-server-auth") && EnvironmentSettingName("NEGOTIATE_SERVER_AUTH")) {
+        return Result<SessionConfiguration, Error>::Err(Invalid(
+            "Negotiate server authentication policy requires an explicit flag or selected configuration/profile; environment policy selection is not supported."));
+    }
+    const auto server_auth = resolve("negotiate-server-auth", "", "negotiate_server_auth");
+    if (!server_auth.empty()) {
+        auto policy = ParseNegotiateServerAuth(server_auth);
+        if (policy.IsErr()) return Result<SessionConfiguration, Error>::Err(policy.Error());
+        connection.negotiate_server_auth = policy.Value();
+    }
+    const auto kerberos_principal = resolve("kerberos-principal", "KERBEROS_PRINCIPAL", "kerberos_principal");
+    if (!kerberos_principal.empty()) {
+        auto principal = KerberosServicePrincipal::Create(kerberos_principal);
+        if (principal.IsErr()) return Result<SessionConfiguration, Error>::Err(Invalid(principal.Error()));
+        connection.kerberos_principal = std::move(principal).Value();
+    }
+    if (mode.Value() == AuthenticationMode::Negotiate && connection.kerberos_principal) {
+        const auto precedence = [](const std::string& source) {
+            if (source.rfind("flag:", 0) == 0) return 3;
+            if (source.rfind("environment:", 0) == 0) return 2;
+            return source == "default" ? 0 : 1;
+        };
+        const auto principal_precedence = precedence(result.sources.at("kerberos_principal"));
+        if (connection.negotiate_server_auth == NegotiateServerAuth::Tls) {
+            for (const auto* setting : {"negotiate_server_auth", "ca_certificate", "user", "client", "kerberos_principal"}) {
+                const auto setting_precedence = precedence(result.sources.at(setting));
+                if (setting_precedence == 0 || result.sources.at(setting) == "legacy" ||
+                    result.sources.at(setting).rfind("environment:", 0) == 0)
+                    return Result<SessionConfiguration, Error>::Err(Invalid(
+                        "TLS-authenticated Negotiate requires CA trust, expected SAP user/client and Kerberos principal from explicit flags or selected configuration/profile; environment overrides are not supported."));
+                for (const auto* destination : {"host", "port", "use_https"}) {
+                    if (precedence(result.sources.at(destination)) > setting_precedence)
+                        return Result<SessionConfiguration, Error>::Err(Invalid(
+                            "A TLS-authenticated Negotiate destination override requires policy, CA trust, expected user and client at the same or higher precedence."));
+                }
+            }
+        }
+        for (const auto* field : {"host", "port", "use_https"}) {
+            if (precedence(result.sources.at(field)) > principal_precedence) {
+                return Result<SessionConfiguration, Error>::Err(Invalid(
+                    "A Negotiate destination override requires an explicit kerberos-principal at the same or higher precedence; "
+                    "the previous destination's principal cannot be reused."));
+            }
+        }
+    }
     const auto snc_partner = resolve("snc-partner", "SNC_PARTNER", "snc_partner");
     if (!snc_partner.empty()) connection.snc_partner = snc_partner;
     const auto snc_name = resolve("snc-name", "SNC_NAME", "snc_name");
@@ -558,7 +624,7 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
         const auto valid = ValidateAuthentication(connection, result.options.disable_tls_verify);
         if (valid.IsErr()) return Result<SessionConfiguration, Error>::Err(valid.Error());
     }
-    if (connection.proxy) {
+    if (connection.proxy || connection.auth == AuthenticationMode::Negotiate || connection.kerberos_principal || connection.negotiate_server_auth) {
         const auto valid = ValidateAuthentication(connection, result.options.disable_tls_verify);
         if (valid.IsErr()) return Result<SessionConfiguration, Error>::Err(valid.Error());
     }
@@ -607,6 +673,9 @@ Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(const SessionConfig
     options.proxy = connection.proxy.value_or(HttpProxyOptions{});
     options.language = connection.language;
     options.ca_certificate_path = connection.ca_certificate;
+    options.kerberos_principal = mode == AuthenticationMode::Negotiate ? connection.kerberos_principal : std::nullopt;
+    options.negotiate_server_auth = connection.negotiate_server_auth.value_or(NegotiateServerAuth::KerberosMutual);
+    if (mode == AuthenticationMode::Negotiate && !connection.user.empty()) options.negotiate_expected_user = connection.user;
     if (mode == AuthenticationMode::X509) {
         options.client_certificate_path = connection.client_certificate;
         options.client_key_path = connection.client_key;
@@ -615,8 +684,8 @@ Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(const SessionConfig
     std::unique_ptr<IAdtSession> session = std::make_unique<AdtSession>(connection.host, connection.port,
         connection.use_https, mode == AuthenticationMode::Basic ? connection.user : "",
         mode == AuthenticationMode::Basic ? connection.password : "", *connection.client, options);
-    if (mode == AuthenticationMode::X509) {
-        auto identified = std::make_unique<IdentifiedSession>(std::move(session), connection.client->Value(), connection.user);
+    if (mode == AuthenticationMode::X509 || mode == AuthenticationMode::Negotiate) {
+        auto identified = std::make_unique<IdentifiedSession>(std::move(session), connection.client->Value(), connection.user, mode);
         session = std::move(identified);
     }
     return Result<std::unique_ptr<IAdtSession>, Error>::Ok(std::move(session));

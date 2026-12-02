@@ -188,7 +188,14 @@ if(LIB_SOURCES)
     endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_link_options(erpl_adt_lib PUBLIC -static-libgcc -static-libstdc++)
+        find_path(ERPL_GSSAPI_INCLUDE_DIR gssapi/gssapi_ext.h REQUIRED)
+        target_include_directories(erpl_adt_lib PRIVATE ${ERPL_GSSAPI_INCLUDE_DIR})
+        target_link_libraries(erpl_adt_lib PRIVATE ${CMAKE_DL_LIBS})
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+        include(cmake/StaticKerberos.cmake)
+        target_link_libraries(erpl_adt_lib PRIVATE PkgConfig::ERPL_MIT_GSS)
+        configure_file("${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/krb5/copyright"
+            "${CMAKE_BINARY_DIR}/MIT-KRB5-NOTICE" COPYONLY)
         target_link_libraries(erpl_adt_lib PUBLIC
             "-framework IOKit"
             "-framework CoreFoundation"

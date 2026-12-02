@@ -7,6 +7,7 @@
       "name": "cpp-httplib",
       "features": ["openssl"]
     },
+    {"name": "krb5", "platform": "osx"},
     "tinyxml2",
     "yaml-cpp",
     "argparse",

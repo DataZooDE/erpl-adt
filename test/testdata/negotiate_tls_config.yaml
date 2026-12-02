@@ -1,0 +1,10 @@
+connection:
+  host: sap.example.test
+  port: 443
+  https: true
+  client: '001'
+  user: DEVELOPER
+  auth: negotiate
+  kerberos_principal: HTTP/sap.example.test@EXAMPLE.TEST
+  negotiate_server_auth: tls
+  ca_certificate: test-root.pem
