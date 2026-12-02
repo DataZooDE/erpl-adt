@@ -148,6 +148,21 @@ def https_peer(realm, wrong_binding=False, control=None):
                 session_id = cookie.value if cookie else None
                 with session_lock:
                     authenticated = session_id in sessions
+                if control.get('security_requires_sso') and self.path.startswith('/sap/bc/adt/discovery'):
+                    sso = SimpleCookie(self.headers.get('Cookie', '')).get('MYSAPSSO2')
+                    if not sso or sso.value != 'private-inventory-cookie':
+                        self.reply(401, headers={'WWW-Authenticate': 'Negotiate'})
+                        return
+                if not authenticated and control.get('sso_fallback'):
+                    sso = SimpleCookie(self.headers.get('Cookie', '')).get('MYSAPSSO2')
+                    if sso and sso.value == 'private-inventory-cookie':
+                        session_id = secrets.token_hex(24)
+                        with session_lock:
+                            sessions[session_id] = control.get('mapped_user', 'DEVELOPER')
+                            evidence['issued'].append(session_id)
+                        headers['Set-Cookie'] = 'SAP_SESSIONID_TST_001=' + session_id + '; Secure; HttpOnly; Path=/'
+                        authenticated = True
+                        self.proof_header = None
                 if not authenticated:
                     self.security_context = None
                     self.proof_header = None

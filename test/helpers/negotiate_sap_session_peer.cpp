@@ -44,6 +44,10 @@ struct Evidence {
     CookieInventory post_logoff_sent;
     bool post_logoff_observed = false;
     bool inventory_next_request = false;
+    bool drop_sso = false;
+    unsigned int sso_removed = 0;
+    bool security_cookie_preserved = false;
+    bool security_cookie_alone_accepted = false;
     unsigned int requests = 0;
     unsigned int authorizations = 0;
     unsigned int unauthorized = 0;
@@ -57,6 +61,31 @@ bool HeaderIs(std::string name, const std::string& expected) {
     return name == expected;
 }
 
+void DropSupplementalSsoCookie(TransportRequest& request, Evidence& evidence) {
+    for (auto& header : request.headers) {
+        if (!HeaderIs(header.first, "cookie")) continue;
+        std::string retained;
+        size_t start = 0;
+        while (start < header.second.size()) {
+            const auto end = header.second.find(';', start);
+            auto pair = header.second.substr(start,
+                end == std::string::npos ? std::string::npos : end - start);
+            const auto first = pair.find_first_not_of(" \t");
+            if (first != std::string::npos) pair.erase(0, first);
+            if (pair.rfind("MYSAPSSO2=", 0) == 0) {
+                if (pair.size() > std::string("MYSAPSSO2=").size()) ++evidence.sso_removed;
+            } else {
+                if (pair == evidence.cookie && !evidence.cookie.empty()) evidence.security_cookie_preserved = true;
+                if (!retained.empty()) retained += "; ";
+                retained += pair;
+            }
+            if (end == std::string::npos) break;
+            start = end + 1;
+        }
+        header.second = std::move(retained);
+    }
+}
+
 class ObservedTransport final : public IHttpTransport {
 public:
     ObservedTransport(std::unique_ptr<IHttpTransport> inner, std::shared_ptr<Evidence> evidence)
@@ -68,9 +97,11 @@ public:
         for (const auto& header : request.headers) {
             if (HeaderIs(header.first, "authorization")) ++evidence_->authorizations;
         }
+        auto outgoing = request;
         if (evidence_->inventory_next_request) {
             evidence_->post_logoff_observed = true;
-            for (const auto& header : request.headers) {
+            if (evidence_->drop_sso) DropSupplementalSsoCookie(outgoing, *evidence_);
+            for (const auto& header : outgoing.headers) {
                 if (!HeaderIs(header.first, "cookie")) continue;
                 size_t start = 0;
                 while (start < header.second.size()) {
@@ -83,7 +114,7 @@ public:
             }
             evidence_->inventory_next_request = false;
         }
-        auto response = inner_->Send(request);
+        auto response = inner_->Send(outgoing);
         if (response.IsOk()) {
             if (logoff && response.Value().status >= 200 && response.Value().status < 300)
                 ++evidence_->successful_logoffs;
@@ -127,7 +158,7 @@ bool Succeeded(const std::optional<nlohmann::json>& reply) {
 }
 
 nlohmann::json Run(const SessionConfiguration& configuration,
-                   const std::string& uri, const std::string& marker) {
+                   const std::string& uri, const std::string& marker, bool drop_sso) {
     nlohmann::json checks = nlohmann::json::object();
     const auto& connection = configuration.connection;
     auto options = configuration.options;
@@ -140,6 +171,7 @@ nlohmann::json Run(const SessionConfiguration& configuration,
     options.negotiate_server_auth = connection.negotiate_server_auth.value_or(NegotiateServerAuth::KerberosMutual);
     options.negotiate_expected_user = connection.user;
     const auto evidence = std::make_shared<Evidence>();
+    evidence->drop_sso = drop_sso;
     const auto other_evidence = std::make_shared<Evidence>();
     {
         AdtSession other_session(connection.host, connection.port, true, "", "", *connection.client,
@@ -180,6 +212,24 @@ nlohmann::json Run(const SessionConfiguration& configuration,
                 request.path = "/sap/public/bc/icf/logoff";
                 request.headers.emplace_back("Cookie", evidence->cookie);
                 request.headers.emplace_back("sap-client", connection.client->Value());
+                if (drop_sso) {
+                    auto control = request;
+                    control.path = "/sap/bc/adt/discovery";
+                    control.headers.emplace_back("Accept", "application/atomsvc+xml");
+                    const auto baseline = transport.Value()->Send(control);
+                    evidence->security_cookie_alone_accepted = baseline.IsOk() &&
+                        baseline.Value().status == 200 &&
+                        baseline.Value().body.find("http://www.w3.org/2007/app") != std::string::npos;
+                    if (baseline.IsOk()) {
+                        for (const auto& header : baseline.Value().headers) {
+                            if (!HeaderIs(header.first, "set-cookie")) continue;
+                            const auto pair = header.second.substr(0, header.second.find(';'));
+                            const auto equals = pair.find('=');
+                            if (pair.rfind("SAP_SESSIONID_", 0) == 0 && equals != std::string::npos &&
+                                equals + 1 < pair.size()) evidence->security_cookie_alone_accepted = false;
+                        }
+                    }
+                }
                 const auto response = transport.Value()->Send(request);
                 logged_off = response.IsOk() && response.Value().status >= 200 && response.Value().status < 300;
             }
@@ -216,19 +266,26 @@ nlohmann::json Run(const SessionConfiguration& configuration,
     }
     checks["final_session_logged_off"] = evidence->logoffs == 1 && evidence->successful_logoffs == 1;
     checks["other_session_logged_off"] = other_evidence->logoffs == 1 && other_evidence->successful_logoffs == 1;
-    const bool verified = checks.size() == 15 && std::all_of(checks.begin(), checks.end(),
+    const bool injection_verified = !drop_sso || (evidence->sso_removed == 1 && evidence->security_cookie_preserved &&
+        evidence->security_cookie_alone_accepted);
+    const bool verified = injection_verified && checks.size() == 15 && std::all_of(checks.begin(), checks.end(),
         [](const nlohmann::json& value) { return value.is_boolean() && value.get<bool>(); });
     return {{"verified", verified}, {"checks", checks},
+        {"fault_injection", {{"requested", drop_sso}, {"applied_once", evidence->sso_removed == 1},
+            {"original_security_cookie_preserved", evidence->security_cookie_preserved},
+            {"security_cookie_alone_accepted_before_logoff", evidence->security_cookie_alone_accepted}}},
         {"cookie_inventory", {{"received", evidence->received_before_logoff.Report()},
             {"post_logoff_observed", evidence->post_logoff_observed},
             {"post_logoff_sent", evidence->post_logoff_sent.Report()}}},
         {"scope", "production McpServer and AdtSession; not the CLI IdentifiedSession wrapper"},
-        {"invalidation", "own-session server logoff; not natural idle expiry"}};
+        {"invalidation", drop_sso ? "own-session server logoff plus one-request supplemental SSO-cookie loss; not natural idle expiry" : "own-session server logoff; not natural idle expiry"}};
 }
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 4 || std::string(argv[3]).empty()) return 2;
+    if ((argc != 4 && argc != 5) || std::string(argv[3]).empty()) return 2;
+    const bool drop_sso = argc == 5 && std::string(argv[4]) == "--drop-sso-after-logoff";
+    if (argc == 5 && !drop_sso) return 2;
     try {
         const auto configuration = erpl_adt::ResolveSessionConfiguration({{"config", argv[1]}});
         if (configuration.IsErr() || !configuration.Value().connection.use_https ||
@@ -239,7 +296,7 @@ int main(int argc, char** argv) {
             std::cout << "{\"verified\":false,\"stage\":\"configuration\"}\n";
             return 2;
         }
-        const auto report = Run(configuration.Value(), argv[2], argv[3]);
+        const auto report = Run(configuration.Value(), argv[2], argv[3], drop_sso);
         std::cout << report.dump() << '\n';
         return report.at("verified").get<bool>() ? 0 : 1;
     } catch (const std::exception&) {

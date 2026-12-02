@@ -19,12 +19,13 @@ PEER = None
 
 
 class SessionInvalidation(unittest.TestCase):
-    def run_peer(self, fail_logoff=False, marker=SOURCE, ignore_logoff=False, tls=False, auxiliary_cookies=False, deletion_cookie=False, late_cookie=False):
+    def run_peer(self, fail_logoff=False, marker=SOURCE, ignore_logoff=False, tls=False, auxiliary_cookies=False, deletion_cookie=False, late_cookie=False, sso_fallback=False, drop_sso=False, security_requires_sso=False):
         with KerberosRealm() as realm, patch.dict(os.environ, realm.environment):
             with https_peer(realm, control={'fail_logoff': fail_logoff,
                                            'ignore_logoff': ignore_logoff,
                                            'omit_final_proof': tls, 'inventory_cookies': auxiliary_cookies, 'inventory_deletion': deletion_cookie,
-                                           'inventory_after_logoff': late_cookie}) as (port, certificate, evidence):
+                                           'inventory_after_logoff': late_cookie, 'sso_fallback': sso_fallback,
+                                           'security_requires_sso': security_requires_sso}) as (port, certificate, evidence):
                 _, environment = client_settings(realm, port, certificate)
                 profile = realm.directory / 'invalidation.yaml'
                 # JSON is a YAML subset. No client password/keytab in the profile.
@@ -34,7 +35,9 @@ class SessionInvalidation(unittest.TestCase):
                     'negotiate_server_auth': 'tls' if tls else 'kerberos-mutual',
                     'kerberos_principal': realm.service_principal,
                     'ca_certificate': str(certificate)}}))
-                result = subprocess.run([str(PEER), str(profile), SOURCE_URI, marker],
+                arguments = [str(PEER), str(profile), SOURCE_URI, marker]
+                if drop_sso: arguments.append('--drop-sso-after-logoff')
+                result = subprocess.run(arguments,
                     env=environment, capture_output=True, text=True, timeout=40)
                 report = json.loads(result.stdout)
                 self.assertNotIn('SAP_SESSIONID_', result.stdout)
@@ -85,6 +88,40 @@ class SessionInvalidation(unittest.TestCase):
         self.assertEqual(code, 0, report)
         self.assertFalse(report['cookie_inventory']['received']['sso_ticket'])
         self.assertFalse(report['cookie_inventory']['post_logoff_sent']['sso_ticket'])
+
+    def test_sso_fallback_alone_does_not_prove_kerberos_reauthentication(self):
+        code, report = self.run_peer(auxiliary_cookies=True, sso_fallback=True)
+        self.assertEqual(code, 1, report)
+        self.assertFalse(report['checks']['stale_session_rejected'])
+        self.assertFalse(report['checks']['new_authentication_exchange'])
+
+    def test_explicit_sso_loss_recovers_after_server_logoff(self):
+        code, report = self.run_peer(auxiliary_cookies=True, sso_fallback=True, drop_sso=True)
+        self.assertEqual(code, 0, report)
+        self.assertTrue(report['verified'])
+        self.assertTrue(all(report['fault_injection'].values()))
+        self.assertFalse(report['cookie_inventory']['post_logoff_sent']['sso_ticket'])
+        self.assertTrue(report['cookie_inventory']['post_logoff_sent']['security_session'])
+
+    def test_requested_sso_loss_requires_actual_supplemental_cookie(self):
+        code, report = self.run_peer(drop_sso=True)
+        self.assertEqual(code, 1, report)
+        self.assertFalse(report['verified'])
+        self.assertFalse(report['fault_injection']['applied_once'])
+
+    def test_sso_loss_cannot_hide_ignored_server_logoff(self):
+        code, report = self.run_peer(auxiliary_cookies=True, sso_fallback=True,
+                                     drop_sso=True, ignore_logoff=True)
+        self.assertEqual(code, 1, report)
+        self.assertFalse(report['verified'])
+        self.assertFalse(report['checks']['stale_session_rejected'])
+
+    def test_cookie_loss_alone_cannot_masquerade_as_server_invalidation(self):
+        code, report = self.run_peer(auxiliary_cookies=True, sso_fallback=True,
+                                     drop_sso=True, ignore_logoff=True, security_requires_sso=True)
+        self.assertEqual(code, 1, report)
+        self.assertFalse(report['verified'])
+        self.assertFalse(report['fault_injection']['security_cookie_alone_accepted_before_logoff'])
 
     def test_explicit_tls_policy_matches_live_sap_configuration(self):
         code, report = self.run_peer(tls=True)
