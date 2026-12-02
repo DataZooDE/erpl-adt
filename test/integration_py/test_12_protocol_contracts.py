@@ -290,7 +290,7 @@ def test_contract_bw_read_query_415_retries_accept_fallbacks():
     seen_accepts = []
 
     def get_dispatch(req):
-        if req.path.startswith("/sap/bw/modeling/query/zvar_fiscyear/a"):
+        if req.path.startswith("/sap/bw/modeling/variable/zvar_fiscyear/a"):
             seen_accepts.append(req.headers.get("Accept", ""))
             if len(seen_accepts) < 3:
                 return 415, {}, "unsupported media type"
@@ -345,10 +345,10 @@ def test_contract_bw_read_query_auto_upstream_planning_contract():
         if req.path.startswith("/sap/bw/modeling/dtpa/dtp_zsales/a"):
             body = (
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-                "<dtpa name=\"DTP_ZSALES\">"
-                "  <source objectName=\"ZSRC\" objectType=\"RSDS\" sourceSystem=\"LOCAL\"/>"
-                "  <target objectName=\"ZCP_SALES\" objectType=\"HCPR\"/>"
-                "</dtpa>"
+                "<dataTransferProcess name=\"DTP_ZSALES\">"
+                "  <source><dataSource name=\"ZSRC\" sourceSystem=\"LOCAL\"/></source>"
+                "  <target><compositeProvider name=\"ZCP_SALES\"/></target>"
+                "</dataTransferProcess>"
             )
             return 200, {"Content-Type": "application/xml"}, body
         return 404, {}, "not found"
@@ -402,12 +402,12 @@ def test_contract_bw_read_query_auto_upstream_strict_ambiguous_fails():
         if req.path.startswith("/sap/bw/modeling/dtpa/dtp_a/a"):
             return 200, {"Content-Type": "application/xml"}, (
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-                "<dtpa name=\"DTP_A\"><target objectName=\"ZCP_SALES\" objectType=\"HCPR\"/></dtpa>"
+                "<dataTransferProcess name=\"DTP_A\"><target><compositeProvider name=\"ZCP_SALES\"/></target></dataTransferProcess>"
             )
         if req.path.startswith("/sap/bw/modeling/dtpa/dtp_b/a"):
             return 200, {"Content-Type": "application/xml"}, (
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-                "<dtpa name=\"DTP_B\"><target objectName=\"ZCP_SALES\" objectType=\"HCPR\"/></dtpa>"
+                "<dataTransferProcess name=\"DTP_B\"><target><compositeProvider name=\"ZCP_SALES\"/></target></dataTransferProcess>"
             )
         return 404, {}, "not found"
 
@@ -460,18 +460,18 @@ def test_contract_bw_read_query_auto_upstream_ambiguous_composes_all_candidates(
         if req.path.startswith("/sap/bw/modeling/dtpa/dtp_a/a"):
             return 200, {"Content-Type": "application/xml"}, (
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-                "<dtpa name=\"DTP_A\">"
-                "<source objectName=\"ZSRC\" objectType=\"RSDS\" sourceSystem=\"LOCAL\"/>"
-                "<target objectName=\"ZCP_SALES\" objectType=\"HCPR\"/>"
-                "</dtpa>"
+                "<dataTransferProcess name=\"DTP_A\">"
+                "<source><dataSource name=\"ZSRC\" sourceSystem=\"LOCAL\"/></source>"
+                "<target><compositeProvider name=\"ZCP_SALES\"/></target>"
+                "</dataTransferProcess>"
             )
         if req.path.startswith("/sap/bw/modeling/dtpa/dtp_b/a"):
             return 200, {"Content-Type": "application/xml"}, (
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-                "<dtpa name=\"DTP_B\">"
-                "<source objectName=\"ZSRC\" objectType=\"RSDS\" sourceSystem=\"LOCAL\"/>"
-                "<target objectName=\"ZCP_SALES\" objectType=\"HCPR\"/>"
-                "</dtpa>"
+                "<dataTransferProcess name=\"DTP_B\">"
+                "<source><dataSource name=\"ZSRC\" sourceSystem=\"LOCAL\"/></source>"
+                "<target><compositeProvider name=\"ZCP_SALES\"/></target>"
+                "</dataTransferProcess>"
             )
         return 404, {}, "not found"
 
