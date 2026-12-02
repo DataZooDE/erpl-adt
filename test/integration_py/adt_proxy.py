@@ -18,6 +18,14 @@ and answered with real SAP data.
 emulating a system whose BW ICF nodes were never activated (SAP answers 403
 there, including on the CSRF fetch).
 
+`hidden_routes` (GitHub issue #133) answers 404 for every path below the given
+prefixes, emulating a release whose ADT framework does not serve them. Old ECC
+systems have no ``/sap/bc/adt/ddic/tables``, for example. The body is the one a
+live S/4 system sends for an unknown ADT route (`hidden_body="sap"`), or a bare
+"Not Found" (`hidden_body="plain"`), because the body of a real ECC system is
+not known: behaviour must not depend on it. The proxy records what was asked in
+`requests`.
+
 It is deliberately *not* a mock: no SAP response is synthesised except the
 statuses an ICF tree would produce by itself for a route it does not serve.
 """
@@ -26,6 +34,7 @@ import http.client
 import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from xml.sax.saxutils import escape
 
 # Sub-resources that exist on 7.40 as well and must keep working. Everything
 # else under /sap/bc/adt/packages/ is treated as a per-package object resource.
@@ -38,6 +47,21 @@ _HOP_BY_HOP = {
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
     "te", "trailers", "transfer-encoding", "upgrade",
 }
+
+
+def _missing_route_body(path):
+    """What ADT answers for a route it does not serve (captured from S/4 2025)."""
+    route = escape(path.split("?")[0])
+    return (
+        '<?xml version="1.0" encoding="utf-8"?><exc:exception '
+        'xmlns:exc="http://www.sap.com/abapxml/types/communicationframework">'
+        '<namespace id="com.sap.adt"/><type id="ExceptionResourceNotFound"/>'
+        f'<message lang="EN">Resource  {route} does not exist.</message>'
+        f'<localizedMessage lang="EN">Resource  {route} does not exist.</localizedMessage>'
+        '<properties><entry key="T100KEY-ID">SADT_RESOURCE</entry>'
+        '<entry key="T100KEY-NO">002</entry>'
+        f'<entry key="T100KEY-V2">{route}</entry></properties></exc:exception>'
+    ).encode()
 
 
 def _is_package_object_resource(path):
@@ -60,11 +84,34 @@ class _Handler(BaseHTTPRequestHandler):
     # being forwarded — emulating a system whose BW ICF nodes were never
     # activated. SAP answers 403 there, including on the CSRF fetch.
     bw_status = None
+    hidden_routes = ()
+    hidden_body = "sap"
+    requests = None
+
+    def _answer_404(self, body, content_type):
+        self.send_response(404)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _is_hidden(self):
+        path = self.path.split("?")[0].lower()
+        return any(path == route or path.startswith(route + "/")
+                   for route in self.hidden_routes)
 
     def log_message(self, format, *args):  # noqa: A002 — silence stderr spam
         pass
 
     def _handle(self):
+        self.requests.append((self.command, self.path))
+        if self._is_hidden():
+            if self.hidden_body == "plain":
+                self._answer_404(b"Not Found", "text/plain")
+            else:
+                self._answer_404(_missing_route_body(self.path), "application/xml")
+            return
+
         if self.bw_status is not None and self.path.startswith("/sap/bw/"):
             body = b"Forbidden"
             self.send_response(self.bw_status)
@@ -142,7 +189,9 @@ class Sap740Proxy:
     """Context manager exposing a local port that emulates 7.40 package routing."""
 
     def __init__(self, upstream_host, upstream_port,
-                 strip_packages_collection=False, bw_status=None):
+                 strip_packages_collection=False, bw_status=None,
+                 hidden_routes=(), hidden_body="sap"):
+        self.requests = []
         handler = type(
             "BoundHandler", (_Handler,),
             {
@@ -150,6 +199,9 @@ class Sap740Proxy:
                 "upstream_port": upstream_port,
                 "strip_packages_collection": strip_packages_collection,
                 "bw_status": bw_status,
+                "hidden_routes": tuple(route.lower() for route in hidden_routes),
+                "hidden_body": hidden_body,
+                "requests": self.requests,
             },
         )
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), handler)

@@ -144,11 +144,22 @@ json ReadTableSchema() {
              {"abap_type", Str("ABAP type category")},
              {"check_table", Str("Foreign-key check table, when one exists")}},
             {"name", "type", "key_field"});
-    return Obj({{"name", Str("Table name")},
+    return Obj({{"name", Str("Table or structure name")},
                 {"description", Str("Table description")},
-                {"delivery_class", Str("SAP delivery class, e.g. A")},
-                {"fields", ArrayOf(field, "Fields in table order")}},
-               {"name", "fields"});
+                {"delivery_class", Str("SAP delivery class, e.g. A; empty when not annotated")},
+                {"resolved_via", Str("table_resource, or structure_resource for a structure "
+                                     "and on releases without a tables resource")},
+                {"fields", ArrayOf(field, "Fields in table order, includes expanded")},
+                {"unresolved_includes",
+                 ArrayOf(Str("Structure name"), "Includes whose fields are NOT listed")},
+                {"unchecked_appends",
+                 ArrayOf(Str("Object name"), "Objects not checked for append structures, whose "
+                                             "fields would be missing")},
+                {"unparsed_statements",
+                 ArrayOf(Str("DDL text"), "DDL not understood: fields may be missing")},
+                {"unresolved_types",
+                 ArrayOf(Str("Type name"), "Types without length and description")}},
+               {"name", "fields", "resolved_via"});
 }
 
 // -- catalog_search ---------------------------------------------------------

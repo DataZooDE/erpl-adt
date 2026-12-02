@@ -438,25 +438,7 @@ ToolResult HandleReadTable(IAdtSession& session,
     auto result = GetTableDefinition(session, *name);
     if (result.IsErr()) return MakeErrorResult(result.Error());
 
-    const auto& table = result.Value();
-    nlohmann::json j;
-    j["name"] = table.name;
-    j["description"] = table.description;
-    j["delivery_class"] = table.delivery_class;
-    nlohmann::json fields = nlohmann::json::array();
-    for (const auto& f : table.fields) {
-        nlohmann::json fj = {{"name", f.name},
-                             {"type", f.type},
-                             {"description", f.description},
-                             {"key_field", f.key_field}};
-        if (f.length.has_value())   fj["length"]      = *f.length;
-        if (f.decimals.has_value()) fj["decimals"]    = *f.decimals;
-        if (!f.abap_type.empty())   fj["abap_type"]   = f.abap_type;
-        if (!f.check_table.empty()) fj["check_table"] = f.check_table;
-        fields.push_back(std::move(fj));
-    }
-    j["fields"] = fields;
-    return MakeOkResult(j);
+    return MakeOkResult(TableInfoToJson(result.Value()));
 }
 
 // adt_read_cds
@@ -1077,9 +1059,12 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
 
     registry.Register(
         "adt_read_table",
-        "Get a database table definition including fields, types, and key info.",
+        "Get the definition of a database table or DDIC structure: every field (includes "
+        "and append structures expanded) with type, key flag, length and check table. "
+        "unresolved_includes, unchecked_appends or unparsed_statements in the answer mean the "
+        "field list may be incomplete.",
         MakeSchema(
-            {{"table_name", StringProp("Table name (e.g., SFLIGHT)")}},
+            {{"table_name", StringProp("Table or structure name (e.g., SFLIGHT, BAPIRET2)")}},
             {"table_name"}),
         [&session](const nlohmann::json& params) {
             return HandleReadTable(session, params);

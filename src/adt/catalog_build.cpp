@@ -214,6 +214,7 @@ Result<void, Error> BuildAbapDdicCdsScope(IAdtSession& session,
         return Result<void, Error>::Ok();
     }
 
+    std::size_t tables_not_expanded = 0;
     for (const auto& entry : tree.Value()) {
         auto domain = ClassifyAbapObjectType(entry.object_type);
         auto entity = MakeEntity(options.system_sid, domain, entry.object_type,
@@ -233,11 +234,22 @@ Result<void, Error> BuildAbapDdicCdsScope(IAdtSession& session,
                 feed.warnings.push_back("table " + entry.object_name + ": " +
                                          table.Error().ToString());
             } else {
+                auto info = std::move(table).Value();
+                if (!options.resolve_ddic_types &&
+                    !(info.unresolved_includes.empty() && info.unchecked_appends.empty())) {
+                    // A consequence of the option, not of this table: say it once.
+                    ++tables_not_expanded;
+                    info.unresolved_includes.clear();
+                    info.unchecked_appends.clear();
+                }
+                for (const auto& gap : DescribeTableGaps(info)) {
+                    feed.warnings.push_back("table " + entry.object_name + ": " + gap);
+                }
                 // Dedup FK edges per table — several fields can reference
                 // the same check table (e.g. multiple fields checked
                 // against T000/mandant-style reference tables).
                 std::set<std::string> fk_targets_this_table;
-                for (const auto& tf : table.Value().fields) {
+                for (const auto& tf : info.fields) {
                     CatalogField field(entity.id);
                     field.id = MakeFieldId(entity.id, tf.name);
                     field.name = tf.name;
@@ -343,6 +355,12 @@ Result<void, Error> BuildAbapDdicCdsScope(IAdtSession& session,
         feed.entities.push_back(std::move(entity));
     }
 
+    if (tables_not_expanded > 0) {
+        feed.warnings.push_back(
+            "package " + package + ": " + std::to_string(tables_not_expanded) +
+            " table(s)/structure(s) have includes or may have append structures whose fields "
+            "are not in the catalog; build with --resolve-ddic-types to read them");
+    }
     return Result<void, Error>::Ok();
 }
 

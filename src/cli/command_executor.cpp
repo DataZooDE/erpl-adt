@@ -2862,20 +2862,12 @@ int HandleDdicTable(const CommandArgs& args) {
     auto session = std::move(session_result).Value();
 
     if (HasFlag(args, "raw")) {
-        auto url = "/sap/bc/adt/ddic/tables/" + args.positional[0];
-        HttpHeaders headers;
-        headers["Accept"] = "application/vnd.sap.adt.tables.v2+xml";
-        auto resp = session->Get(url, headers);
-        if (resp.IsErr()) {
-            fmt.PrintError(resp.Error());
-            return resp.Error().ExitCode();
+        auto raw = GetTableRaw(*session, args.positional[0]);
+        if (raw.IsErr()) {
+            fmt.PrintError(raw.Error());
+            return raw.Error().ExitCode();
         }
-        if (resp.Value().status_code != 200) {
-            auto e = Error::FromHttpStatus("GetTableDefinition", args.positional[0], resp.Value().status_code, resp.Value().body);
-            fmt.PrintError(e);
-            return e.ExitCode();
-        }
-        std::cout << resp.Value().body;
+        std::cout << raw.Value();
         return 0;
     }
 
@@ -2888,24 +2880,7 @@ int HandleDdicTable(const CommandArgs& args) {
 
     const auto& table = result.Value();
     if (fmt.IsJsonMode()) {
-        nlohmann::json j;
-        j["name"] = table.name;
-        j["description"] = table.description;
-        j["delivery_class"] = table.delivery_class;
-        nlohmann::json fields = nlohmann::json::array();
-        for (const auto& f : table.fields) {
-            nlohmann::json fj = {{"name", f.name},
-                                 {"type", f.type},
-                                 {"description", f.description},
-                                 {"key_field", f.key_field}};
-            if (f.length.has_value())    fj["length"]      = *f.length;
-            if (f.decimals.has_value())  fj["decimals"]    = *f.decimals;
-            if (!f.abap_type.empty())    fj["abap_type"]   = f.abap_type;
-            if (!f.check_table.empty())  fj["check_table"] = f.check_table;
-            fields.push_back(std::move(fj));
-        }
-        j["fields"] = fields;
-        fmt.PrintJson(j.dump());
+        fmt.PrintJson(TableInfoToJson(table).dump());
     } else {
         if (!table.delivery_class.empty())
             std::cout << table.name << " [" << table.delivery_class << "] - " << table.description << "\n";
@@ -2954,6 +2929,9 @@ int HandleDdicTable(const CommandArgs& args) {
         fmt.PrintTable(eff_headers, eff_rows);
         if (table.fields.empty()) {
             std::cerr << "Note: No field definitions found for " << table.name << ".\n";
+        }
+        for (const auto& gap : DescribeTableGaps(table)) {
+            std::cerr << "Note: " << table.name << ": " << gap << ".\n";
         }
     }
     return 0;
@@ -8853,9 +8831,15 @@ void RegisterAllCommands(CommandRouter& router) {
     {
         CommandHelp help;
         help.usage = "erpl-adt ddic table <name> [flags]";
-        help.args_description = "<name>    Table name";
+        help.args_description = "<name>    Table or structure name";
+        help.long_description =
+            "Lists every column, including those of includes and append structures. Falls back to\n"
+            "/sap/bc/adt/ddic/structures where the system has no tables resource (old\n"
+            "releases); \"resolved_via\" in the JSON says which one answered. Whatever could\n"
+            "not be read is named: \"unresolved_includes\", \"unchecked_appends\",\n"
+            "\"unparsed_statements\", \"unresolved_types\" in the JSON, a note on stderr otherwise.";
         help.flags = {
-            {"no-resolve-types", "", "Skip data-element lookup; show field names and types only (fast, offline)", false},
+            {"no-resolve-types", "", "Read the table only: no lengths or descriptions; includes are named, not expanded; appends are not looked up (fast)", false},
             {"raw", "", "Print raw SAP XML response", false},
         };
         help.examples = {
@@ -8864,7 +8848,7 @@ void RegisterAllCommands(CommandRouter& router) {
             "erpl-adt ddic table SFLIGHT --no-resolve-types",
             "erpl-adt ddic table SFLIGHT --raw",
         };
-        router.Register("ddic", "table", "Get table definition",
+        router.Register("ddic", "table", "Get table or structure definition",
                          HandleDdicTable, std::move(help));
     }
 

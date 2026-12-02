@@ -1,6 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <erpl_adt/adt/ddic.hpp>
+#include <nlohmann/json.hpp>
 #include "../../test/mocks/mock_adt_session.hpp"
 
 #include <fstream>
@@ -369,14 +371,204 @@ TEST_CASE("GetTableDefinition: fields without length have empty optional", "[adt
     CHECK_FALSE(result.Value().fields[0].decimals.has_value());
 }
 
-TEST_CASE("GetTableDefinition: 404 returns NotFound", "[adt][ddic]") {
+TEST_CASE("GetTableDefinition: 404 on both routes returns NotFound", "[adt][ddic]") {
     MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {}, ""}));
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {}, ""}));
 
     auto result = GetTableDefinition(mock, "ZNONEXISTENT");
     REQUIRE(result.IsErr());
     CHECK(result.Error().http_status.value() == 404);
     CHECK(result.Error().category == ErrorCategory::NotFound);
+    CHECK(result.Error().message == "Table or structure not found");
+}
+
+namespace {
+
+// Captured from S/4 2025: 404 for a route it does not serve / for an object.
+std::string MissingRoute(const std::string& path) {
+    return "<exc:exception><type id=\"ExceptionResourceNotFound\"/><message lang=\"EN\">Resource  " +
+           path + " does not exist.</message><properties>"
+           "<entry key=\"T100KEY-ID\">SADT_RESOURCE</entry><entry key=\"T100KEY-NO\">002</entry>"
+           "<entry key=\"T100KEY-V2\">" + path + "</entry></properties></exc:exception>";
+}
+
+const char* const kMissingObject =
+    "<exc:exception><type id=\"ExceptionResourceNotFound\"/><message lang=\"EN\">Error while "
+    "importing object X from the database</message><properties>"
+    "<entry key=\"T100KEY-ID\">SWB_TOOL</entry><entry key=\"T100KEY-NO\">025</entry>"
+    "<entry key=\"T100KEY-V1\">X</entry></properties></exc:exception>";
+
+void Enqueue(MockAdtSession& mock, int status, const std::string& body) {
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({status, {}, body}));
+}
+
+std::string Elements(const std::string& append = "") {
+    return "<abapsource:elementInfo xmlns:abapsource=\"http://www.sap.com/adt/abapsource\" "
+           "xmlns:adtcore=\"http://www.sap.com/adt/core\"><abapsource:properties/>" +
+           (append.empty() ? "" : "<abapsource:elementInfo adtcore:type=\"TABL/DS\" adtcore:name=\"" +
+                                      append + "\"/>") +
+           "</abapsource:elementInfo>";
+}
+
+const char* const kNotExtensible = "@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE\n";
+
+}  // namespace
+
+TEST_CASE("GetTableDefinition: a release without a tables route (#133)", "[adt][ddic]") {
+    const auto body = GENERATE(MissingRoute("/sap/bc/adt/ddic/tables/T001"), std::string("Not Found"),
+                               std::string());
+    MockAdtSession mock;
+    Enqueue(mock, 404, body);
+    Enqueue(mock, 200, "@EndUserText.label : 'Company Codes'\ndefine type t001 {\n"
+                       "  key mandt : mandt not null;\n  xbbsc : /srmerp/xbbsc;\n  include si_t001;\n}");
+
+    auto result = GetTableDefinition(mock, "t001", /*resolve_types=*/false);
+    REQUIRE(result.IsOk());
+    const auto& table = result.Value();
+    CHECK(table.name == "T001");
+    CHECK(table.description == "Company Codes");
+    CHECK(table.resolved_via == TableResolution::StructureResource);
+    REQUIRE(table.fields.size() == 2);
+    CHECK(table.unresolved_includes == std::vector<std::string>{"SI_T001"});
+    CHECK(table.unchecked_appends == std::vector<std::string>{"T001"});
+    REQUIRE(mock.GetCallCount() == 2);
+    CHECK(mock.GetCalls()[1].path == "/sap/bc/adt/ddic/structures/t001/source/main");
+}
+
+TEST_CASE("GetTableDefinition: no DDIC route at all is not a missing table", "[adt][ddic]") {
+    MockAdtSession mock;
+    Enqueue(mock, 404, MissingRoute("/sap/bc/adt/ddic/tables/T001"));
+    Enqueue(mock, 404, MissingRoute("/sap/bc/adt/ddic/structures/T001/source/main"));
+    auto result = GetTableDefinition(mock, "T001");
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().category == ErrorCategory::NotFound);
+    CHECK(result.Error().message.find("does not offer") != std::string::npos);
+}
+
+TEST_CASE("GetTableDefinition: one route that looked is enough to say not found", "[adt][ddic]") {
+    const bool tables_served = GENERATE(true, false);
+    MockAdtSession mock;
+    Enqueue(mock, 404, tables_served ? kMissingObject : MissingRoute("/sap/bc/adt/ddic/tables/X"));
+    Enqueue(mock, 404, tables_served ? MissingRoute("/sap/bc/adt/ddic/structures/X/source/main")
+                                     : kMissingObject);
+    auto result = GetTableDefinition(mock, "X");
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().message == "Table or structure not found");
+}
+
+TEST_CASE("GetTableDefinition: a failing fallback keeps its own error", "[adt][ddic]") {
+    MockAdtSession mock;
+    Enqueue(mock, 404, "");
+    Enqueue(mock, 500, "");
+    auto result = GetTableDefinition(mock, "T001");
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().http_status == 500);
+    CHECK(result.Error().category != ErrorCategory::NotFound);
+}
+
+TEST_CASE("GetTableDefinition: includes and appends are expanded in place", "[adt][ddic]") {
+    MockAdtSession mock;
+    Enqueue(mock, 404, "");
+    Enqueue(mock, 200, "define table t {\n  key include inc_key;\n  a : abap.char(1);\n"
+                       "  g : include inc with suffix _x extend b : remove foreign key;\n"
+                       "  include inc;\n}");
+    Enqueue(mock, 200, std::string(kNotExtensible) + "define structure inc_key { k : abap.char(2); }");
+    Enqueue(mock, 200, std::string(kNotExtensible) +
+                           "define structure inc { b : abap.char(3) with foreign key chk; include deep; }");
+    Enqueue(mock, 200, std::string(kNotExtensible) + "define structure deep { c : abap.char(4); }");
+    Enqueue(mock, 200, Elements("app"));  // of t, after its own components
+    Enqueue(mock, 200, std::string(kNotExtensible) + "extend type t with app { z : abap.char(5); }");
+
+    auto result = GetTableDefinition(mock, "T");
+    REQUIRE(result.IsOk());
+    const auto& table = result.Value();
+    std::string names;
+    for (const auto& f : table.fields) names += f.name + (f.key_field ? "* " : " ");
+    CHECK(names == "k* a b_x c_x b c z ");
+    CHECK(table.fields[2].check_table.empty());
+    CHECK(table.fields[4].check_table == "CHK");
+    CHECK(DescribeTableGaps(table).empty());
+    // `inc` is included twice but read once.
+    CHECK(mock.GetCallCount() == 7);
+}
+
+TEST_CASE("GetTableDefinition: an unreadable include is named", "[adt][ddic]") {
+    MockAdtSession mock;
+    Enqueue(mock, 404, "");
+    Enqueue(mock, 200, std::string(kNotExtensible) +
+                           "define table t { a : abap.char(1); include secret; include ci_t; include ci_old; }");
+    Enqueue(mock, 403, "<html><title>no authorization</title></html>");
+    Enqueue(mock, 404, kMissingObject);  // a customer include nobody created: nothing is missing
+    Enqueue(mock, 404, MissingRoute("/sap/bc/adt/ddic/structures/CI_OLD/source/main"));
+
+    auto result = GetTableDefinition(mock, "T");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().fields.size() == 1);
+    CHECK(result.Value().unresolved_includes == std::vector<std::string>{"SECRET", "CI_OLD"});
+    CHECK(DescribeTableGaps(result.Value()).size() == 1);
+    const auto json = TableInfoToJson(result.Value());
+    CHECK(json.at("unresolved_includes").size() == 2);
+    CHECK_FALSE(json.contains("unparsed_statements"));
+}
+
+TEST_CASE("GetTableDefinition: appends that cannot be looked up are named, once asked",
+          "[adt][ddic]") {
+    MockAdtSession mock;
+    Enqueue(mock, 404, "");
+    Enqueue(mock, 200, "define type t { a : abap.char(1); include i; }");
+    Enqueue(mock, 200, "define type i { b : abap.char(1); }");
+    Enqueue(mock, 404, "Not Found");  // enhancement/elements of i
+    auto result = GetTableDefinition(mock, "T");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().unchecked_appends == std::vector<std::string>{"I", "T"});
+    CHECK(mock.GetCallCount() == 4);
+}
+
+TEST_CASE("GetTableDefinition: a cyclic include ends", "[adt][ddic]") {
+    MockAdtSession mock;
+    Enqueue(mock, 404, "");
+    Enqueue(mock, 200, std::string(kNotExtensible) + "define table t { a : abap.char(1); include t; }");
+    auto result = GetTableDefinition(mock, "t");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().fields.size() == 1);
+    CHECK(result.Value().unresolved_includes == std::vector<std::string>{"T"});
+}
+
+TEST_CASE("GetTableDefinition: a dead session ends the read", "[adt][ddic]") {
+    MockAdtSession mock;
+    Enqueue(mock, 404, "");
+    Enqueue(mock, 200, std::string(kNotExtensible) + "define table t { include i; a : zelem; }");
+    SECTION("on an include") { Enqueue(mock, 401, ""); }
+    SECTION("on a data element") {
+        Enqueue(mock, 200, std::string(kNotExtensible) + "define structure i { b : abap.char(1); }");
+        Enqueue(mock, 401, "");
+    }
+    auto result = GetTableDefinition(mock, "T");
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().category == ErrorCategory::Authentication);
+}
+
+TEST_CASE("GetTableDefinition: data elements without details are named", "[adt][ddic]") {
+    MockAdtSession mock;
+    Enqueue(mock, 404, "");
+    Enqueue(mock, 200, std::string(kNotExtensible) + "define table t { a : zmissing; b : zold; r : reference to data; }");
+    Enqueue(mock, 404, kMissingObject);
+    Enqueue(mock, 200, "<other:layout xmlns:other=\"urn:x\"/>");
+    auto result = GetTableDefinition(mock, "T");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().unresolved_types == std::vector<std::string>{"ZMISSING", "ZOLD"});
+}
+
+TEST_CASE("GetTableRaw: encodes the name and falls back", "[adt][ddic]") {
+    MockAdtSession mock;
+    Enqueue(mock, 404, "");
+    Enqueue(mock, 200, "<blue/>");
+    auto result = GetTableRaw(mock, "/BI0/ATCT");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value() == "<blue/>");
+    CHECK(mock.GetCalls()[0].path == "/sap/bc/adt/ddic/tables/%2FBI0%2FATCT");
+    CHECK(mock.GetCalls()[1].path == "/sap/bc/adt/ddic/structures/%2FBI0%2FATCT");
 }
 
 TEST_CASE("GetTableDefinition: sends correct URI", "[adt][ddic]") {
@@ -384,7 +576,8 @@ TEST_CASE("GetTableDefinition: sends correct URI", "[adt][ddic]") {
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
         {200, {}, "<tabl:table xmlns:tabl=\"http://www.sap.com/adt/ddic/tables\" "
                   "xmlns:adtcore=\"http://www.sap.com/adt/core\" "
-                  "adtcore:name=\"MARA\"/>"}));
+                  "adtcore:name=\"MARA\">"
+                  "<tabl:field adtcore:name=\"MATNR\" tabl:type=\"MATNR\"/></tabl:table>"}));
 
     auto result = GetTableDefinition(mock, "MARA");
     REQUIRE(result.IsOk());
@@ -483,16 +676,23 @@ TEST_CASE("GetTableDefinition: blueSource falls back to DDL source", "[adt][ddic
     CHECK(mock.GetCalls()[1].headers.at("Accept") == "text/plain");
 }
 
-TEST_CASE("GetTableDefinition: blueSource DDL source fetch failure -> empty fields returned", "[adt][ddic]") {
+TEST_CASE("GetTableDefinition: a DDL source that cannot be read is an error", "[adt][ddic]") {
     MockAdtSession mock;
     auto xml = LoadFixture("ddic/table_sflight_bluesource.xml");
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, xml}));
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok({500, {}, ""}));
 
     auto result = GetTableDefinition(mock, "SFLIGHT", /*resolve_types=*/false);
-    REQUIRE(result.IsOk());
-    CHECK(result.Value().name == "SFLIGHT");
-    CHECK(result.Value().fields.empty());
+    REQUIRE(result.IsErr());  // not a table without columns
+    CHECK(result.Error().http_status == 500);
+}
+
+TEST_CASE("GetTableDefinition: an answer without DDL is an error", "[adt][ddic]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, LoadFixture("ddic/table_sflight_bluesource.xml")}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<html>Logon</html>"}));
+    CHECK(GetTableDefinition(mock, "SFLIGHT", /*resolve_types=*/false).IsErr());
 }
 
 // ===========================================================================
@@ -529,6 +729,7 @@ TEST_CASE("GetTableDefinition: resolve_types fetches data elements for DDL field
     MockAdtSession mock;
     auto xml = LoadFixture("ddic/table_sflight_bluesource.xml");
     std::string ddl =
+        "@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE\n"
         "define table ztest {\n"
         "  key mandt  : s_mandt not null;\n"
         "      carrid : s_carr_id not null;\n"
@@ -571,6 +772,7 @@ TEST_CASE("GetTableDefinition: resolve_types resolves description from a real ca
     MockAdtSession mock;
     auto table_xml = LoadFixture("ddic/table_sflight_bluesource.xml");
     std::string ddl =
+        "@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE\n"
         "define table ztest {\n"
         "  key mandt : as4local not null;\n"
         "}\n";
@@ -592,6 +794,7 @@ TEST_CASE("GetTableDefinition: resolve_types=false skips data element fetches",
     MockAdtSession mock;
     auto xml = LoadFixture("ddic/table_sflight_bluesource.xml");
     std::string ddl =
+        "@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE\n"
         "define table ztest {\n"
         "  key mandt  : s_mandt not null;\n"
         "      carrid : s_carr_id not null;\n"
@@ -617,6 +820,7 @@ TEST_CASE("GetTableDefinition: resolve_types extracts length from abap.* built-i
     MockAdtSession mock;
     auto xml = LoadFixture("ddic/table_sflight_bluesource.xml");
     std::string ddl =
+        "@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE\n"
         "define table ztest {\n"
         "  key mandt  : s_mandt not null;\n"
         "      amount : abap.curr(15,2);\n"
@@ -657,6 +861,7 @@ TEST_CASE("GetTableDefinition: resolve_types deduplicates repeated data element 
     MockAdtSession mock;
     auto xml = LoadFixture("ddic/table_sflight_bluesource.xml");
     std::string ddl =
+        "@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE\n"
         "define table ztest {\n"
         "  key mandt  : s_mandt not null;\n"
         "      f1     : s_mandt not null;\n"  // same type as mandt
@@ -688,7 +893,8 @@ TEST_CASE("GetTableDefinition: resolve_types is default (no third arg = resolve)
           "[adt][ddic][resolve]") {
     MockAdtSession mock;
     auto xml = LoadFixture("ddic/table_sflight_bluesource.xml");
-    std::string ddl = "define table ztest {\n  key mandt : s_mandt not null;\n}\n";
+    std::string ddl = "@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE\n"
+                      "define table ztest {\n  key mandt : s_mandt not null;\n}\n";
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, xml}));
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, ddl}));
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
@@ -761,6 +967,7 @@ TEST_CASE("GetTableDefinition: blueSource DDL without deliveryClass leaves it em
     MockAdtSession mock;
     auto xml = LoadFixture("ddic/table_sflight_bluesource.xml");
     std::string ddl =
+        "@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE\n"
         "define table ztest {\n"
         "  key mandt : s_mandt not null;\n"
         "}\n";
@@ -809,6 +1016,7 @@ TEST_CASE("GetTableDefinition: resolve_types extracts abap_type from data elemen
     MockAdtSession mock;
     auto xml = LoadFixture("ddic/table_sflight_bluesource.xml");
     std::string ddl =
+        "@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE\n"
         "define table ztest {\n"
         "  key carrid : s_carr_id not null;\n"
         "}\n";

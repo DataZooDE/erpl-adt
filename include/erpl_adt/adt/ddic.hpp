@@ -4,6 +4,8 @@
 #include <erpl_adt/adt/i_adt_session.hpp>
 #include <erpl_adt/core/result.hpp>
 
+#include <nlohmann/json_fwd.hpp>
+
 #include <optional>
 #include <string>
 #include <vector>
@@ -73,32 +75,62 @@ struct TableField {
     std::vector<DomainFixValue> fixed_values;
 };
 
+// Which ADT route answered. Old releases have no tables route (GitHub #133).
+enum class TableResolution { TableResource, StructureResource };
+
+[[nodiscard]] const char* ToString(TableResolution resolution);
+
 // ---------------------------------------------------------------------------
-// TableInfo — metadata about a database table.
+// TableInfo — metadata about a database table or structure.
+//
+// The four lists at the end say what is missing. A caller that shows `fields`
+// must show them too: an incomplete column list must not look complete.
 // ---------------------------------------------------------------------------
 struct TableInfo {
     std::string name;
     std::string description;
-    std::string delivery_class;
+    std::string delivery_class;  // not annotated on old releases: empty
     std::vector<TableField> fields;
+    TableResolution resolved_via = TableResolution::TableResource;
+
+    std::vector<std::string> unresolved_includes;  // their fields are NOT in `fields`
+    std::vector<std::string> unchecked_appends;    // objects whose appends were not looked up
+    std::vector<std::string> unparsed_statements;  // DDL this client does not understand
+    std::vector<std::string> unresolved_types;     // no length/description for these
 };
 
 // ---------------------------------------------------------------------------
-// GetTableDefinition — fetch table definition metadata.
+// GetTableDefinition — fetch table or structure definition metadata.
 //
-// Endpoint: GET /sap/bc/adt/ddic/tables/{tableName}
+// Endpoint: GET /sap/bc/adt/ddic/tables/{name}, and on any 404
+//           GET /sap/bc/adt/ddic/structures/{name}/source/main
 //
-// When resolve_types is true (default), DDL-format table fields (TABL/DT)
-// are enriched with length and description by fetching each referenced data
-// element from /sap/bc/adt/ddic/dataelements/{name}. Built-in abap.* types
-// (e.g. abap.curr(15,2)) have their length/decimals extracted from the type
-// string without any extra request. Pass resolve_types=false to skip this
-// and get a fast, offline-parseable result (field names and types only).
+// When resolve_types is true (default), includes are expanded in place and
+// append structures are added. Both are objects of their own: one request per
+// structure, and one per extensible object to ask for its appends
+// (/ddic/structures/{name}/enhancement/elements). Fields are enriched with length and
+// description by fetching each referenced data element from
+// /sap/bc/adt/ddic/dataelements/{name}. Built-in abap.* types (e.g.
+// abap.curr(15,2)) have their length/decimals extracted from the type string
+// without any extra request. Pass resolve_types=false to skip all of this: the
+// includes are then named in TableInfo::unresolved_includes, and an extensible
+// object in TableInfo::unchecked_appends.
 // ---------------------------------------------------------------------------
 [[nodiscard]] Result<TableInfo, Error> GetTableDefinition(
     IAdtSession& session,
     const std::string& table_name,
     bool resolve_types = true);
+
+// The JSON both `ddic table --json` and the adt_read_table tool return.
+[[nodiscard]] nlohmann::json TableInfoToJson(const TableInfo& table);
+
+// One sentence per kind of missing information, empty when nothing is missing.
+[[nodiscard]] std::vector<std::string> DescribeTableGaps(const TableInfo& table);
+
+// GetTableRaw — the XML SAP returns for the table or structure, same routes.
+[[nodiscard]] Result<std::string, Error> GetTableRaw(
+    IAdtSession& session,
+    const std::string& table_name);
 
 // ---------------------------------------------------------------------------
 // GetCdsSource — read CDS view source code.
