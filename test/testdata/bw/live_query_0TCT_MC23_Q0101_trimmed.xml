@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Qry:queryResource xmlns:Qry="http://www.sap.com/bw/Query.ecore" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+ <Qry:schemaVersion>1.0</Qry:schemaVersion>
+ <Qry:subComponents xsi:type="Qry:Variable" infoObject="0TCTSYSID" readyForInput="false" dynamic="true" id="17IFRWDHP2LRUV92XSNY0TM6W" technicalName="0P_SYSID" componentVersion="0" timestamp="20170713093853" contentRelease="7.3/00" contentTimestamp="20061103111604" authoringTool="C" reusable="true">
+  <Qry:description default="false" value="Selected BI System" />
+  <Qry:type>CharacteristicValue</Qry:type>
+  <Qry:procType>SAPExit</Qry:procType>
+  <Qry:represents>SingleValue</Qry:represents>
+  <Qry:inputType>Optional</Qry:inputType>
+  <Qry:defaultSelection />
+  <Qry:hierarchyName />
+  <Qry:version />
+  <Qry:dateTo>00000000</Qry:dateTo>
+ </Qry:subComponents>
+ <Qry:subComponents xsi:type="Qry:Variable" infoObject="0TCTTIMSTMP" readyForInput="false" dynamic="false" id="2XELC6TO1K08ZOBMEHT217HJS" technicalName="0I_48CTS" componentVersion="0" timestamp="20170713093853" contentRelease="7.3/00" contentTimestamp="20050706153646" authoringTool="C" reusable="true">
+  <Qry:description default="false" value="Last 48 hours" />
+  <Qry:type>CharacteristicValue</Qry:type>
+  <Qry:procType>SAPExit</Qry:procType>
+  <Qry:represents>Interval</Qry:represents>
+  <Qry:inputType>MandatoryWithInitial</Qry:inputType>
+  <Qry:defaultSelection />
+  <Qry:hierarchyName />
+  <Qry:version />
+  <Qry:dateTo>00000000</Qry:dateTo>
+ </Qry:subComponents>
+ <Qry:subComponents xsi:type="Qry:RestrictedMeasure" id="4O31MZ5ASS3NF9U9CO93MMG7R" technicalName="0TCT_MC23_RK204" componentVersion="11" timestamp="20170713093852" contentRelease="7.3/00" contentTimestamp="20050706175730" authoringTool="C" providerName="0TCT_MC23" reusable="true">
+  <Qry:description default="false" value="Number of Records during the Last 48 Hours" />
+  <Qry:member xsi:type="Qry:MemberSelection" id="4O31MZ5ASS3NF9U9CO93MMG7Rself" flatPosition="0" constSelection="false" drillStateExec="Blank">
+   <Qry:description default="false" value="Number of Records during the Last 48 Hours" />
+   <Qry:mapName>0TCT_MC23_RK204</Qry:mapName>
+   <Qry:groups xsi:type="Qry:SelectionGroup" infoObject="1KYFNM" description="Key Figures" constantSelection="false">
+    <Qry:tokens xsi:type="Qry:SelectionRange" selectionType="keyFigure" operator="Equal" exclude="false" fromValueDesc="Number of Records">
+     <Qry:fromValue>
+      <Qry:value>0TCTRECORDS</Qry:value>
+      <Qry:type>Value</Qry:type>
+     </Qry:fromValue>
+    </Qry:tokens>
+   </Qry:groups>
+   <Qry:groups xsi:type="Qry:SelectionGroup" infoObject="0TCTTIMSTMP" description="UTC Time Stamp" shortDescription="UTC Time Stamp" constantSelection="false">
+    <Qry:tokens xsi:type="Qry:SelectionVariable" variable="2XELC6TO1K08ZOBMEHT217HJS" operator="Equal" exclude="false" selectionType="areaSelection" />
+   </Qry:groups>
+  </Qry:member>
+ </Qry:subComponents>
+ <Qry:mainComponent xsi:type="Qry:Query" id="7MND1L6ZDV56LUYBZLP9QSM8N" modified="false" sheetId="7KU36MOUFNCD2HI0ER6UEK734" technicalName="0TCT_MC23_Q0101" componentVersion="101" timestamp="20170713093848" contentRelease="7.3/00" contentTimestamp="20070330060121" authoringTool="C" providerName="0TCT_MC23" reusable="true" genUniID="7T1JHL2RI0D71DI0MKTU9RJPZ" genTimeStamp="2007-02-18T12:15:00Z" rfcEnabled="false" easyQuery="false" odataSupport="false" hanaView="false" adjustFormatting="true" signPresentation="inFrontOf" drillStateExec="NodeCollapsed" suppressRepeatedKeyValues="true" showScalingFactor="false" firstCustomDimension="DJ10VER5EG7VOIRBNQ9UUSB6F">
+  <Qry:filter id="7KU36MOUFNCD2HI0ER6R7GH3N" reusable="false">
+   <Qry:selections xsi:type="Qry:StandardFilterSelection" dimension="7OS36X5KR8VUR14W79ESL49EF" flatPosition="1" infoObject="0TCTSYSID" usageType="asStartValue">
+    <Qry:tokens xsi:type="Qry:SelectionVariable" variable="17IFRWDHP2LRUV92XSNY0TM6W" operator="Equal" exclude="false" selectionType="areaSelection" usageType="asStartValue" />
+   </Qry:selections>
+  </Qry:filter>
+ </Qry:mainComponent>
+</Qry:queryResource>

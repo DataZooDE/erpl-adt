@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Qry:queryResource xmlns:Qry="http://www.sap.com/bw/Query.ecore" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+ <Qry:schemaVersion>1.0</Qry:schemaVersion>
+ <Qry:mainComponent xsi:type="Qry:Query" id="48K4GJPZ7DZUZ4387AX92AUDZ" modified="false" sheetId="48K4GLFFF2TJ44ETHZFZAQK47" technicalName="0D_FC_AE_TMPHRJN_Q001" componentVersion="101" timestamp="20170713093951" contentRelease="7.0/00" contentTimestamp="20080124175923" authoringTool="C" providerName="0D_FC_C01" reusable="true" genUniID="48K4GMA5IX8D6MKM5BPCEYEZB" genTimeStamp="2008-01-22T12:34:11Z" rfcEnabled="false" easyQuery="false" odataSupport="false" hanaView="false" adjustFormatting="true" signPresentation="inFrontOf" drillStateExec="NodeCollapsed" suppressRepeatedKeyValues="true" showScalingFactor="false" firstCustomDimension="48K4GLN3Y1F8MQY9NTIBKSITZ">
+  <Qry:filter id="48K4GJXNQCLKHQMOD4ZLCCT3R" reusable="false">
+   <Qry:selections xsi:type="Qry:StandardFilterSelection" dimension="48K4GK5C9B7A0D64IZ1XMERTJ" flatPosition="6" infoObject="0D_FC_SEMP" usageType="asStartValueAndFilter">
+    <Qry:tokens xsi:type="Qry:SelectionRange" selectionType="nodes" operator="Equal" exclude="false" fromValueDesc="Sales Organization - Orange" toValueDesc="" hierarchyName="0D_FC_SEMP_HIER002" hierarchyNameFlag="Value" temporalJoinType="0D_FC_LM1" usageType="asFilter">
+     <Qry:fromValue internalValue="SALES REPRESENTATIVE 1">
+      <Qry:value>SALES REPRESENTATIVE 1</Qry:value>
+      <Qry:type>Value</Qry:type>
+     </Qry:fromValue>
+     <Qry:toValue internalValue="0HIER_NODE">
+      <Qry:value>0HIER_NODE</Qry:value>
+      <Qry:type>InfoObject</Qry:type>
+     </Qry:toValue>
+    </Qry:tokens>
+    <Qry:tokens xsi:type="Qry:SelectionRange" selectionType="nodes" operator="Equal" exclude="false" fromValueDesc="Sales Organization - Essar" toValueDesc="" hierarchyName="0D_FC_SEMP_HIER002" hierarchyNameFlag="Value" temporalJoinType="0D_FC_LM1" usageType="asFilter">
+     <Qry:fromValue internalValue="SALES REPRESENTATIVE 2">
+      <Qry:value>SALES REPRESENTATIVE 2</Qry:value>
+      <Qry:type>Value</Qry:type>
+     </Qry:fromValue>
+     <Qry:toValue internalValue="0HIER_NODE">
+      <Qry:value>0HIER_NODE</Qry:value>
+      <Qry:type>InfoObject</Qry:type>
+     </Qry:toValue>
+    </Qry:tokens>
+   </Qry:selections>
+  </Qry:filter>
+ </Qry:mainComponent>
+</Qry:queryResource>

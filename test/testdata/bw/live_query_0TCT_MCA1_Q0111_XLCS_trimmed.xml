@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Qry:queryResource xmlns:Qry="http://www.sap.com/bw/Query.ecore" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+ <Qry:schemaVersion>1.0</Qry:schemaVersion>
+ <Qry:subComponents xsi:type="Qry:Variable" infoObject="0CALDAY" readyForInput="false" dynamic="false" id="4T23JCVG9Z4JPGIFX0WFR1GK9" technicalName="0DAT" componentVersion="11" timestamp="20020606111453" contentRelease="7.3/20" contentTimestamp="20011214145506" authoringTool="C" reusable="true">
+  <Qry:description default="false" value="Current Calendar Day (SAP Exit)" />
+  <Qry:type>CharacteristicValue</Qry:type>
+  <Qry:procType>SAPExit</Qry:procType>
+  <Qry:represents>SingleValue</Qry:represents>
+  <Qry:inputType>Optional</Qry:inputType>
+  <Qry:defaultSelection />
+  <Qry:hierarchyName />
+  <Qry:version />
+  <Qry:dateTo>00000000</Qry:dateTo>
+ </Qry:subComponents>
+ <Qry:subComponents xsi:type="Qry:RestrictedMeasure" id="7MODTUOAGKW6IGOYRTW2Z9XTC" technicalName="0TCT_MCA1_RK323" componentVersion="11" timestamp="20170713093849" contentRelease="7.3/00" contentTimestamp="20100127101438" authoringTool="C" providerName="0TCT_MCA1" reusable="true">
+  <Qry:description default="false" value="Runtime in 48 hours" />
+  <Qry:member xsi:type="Qry:MemberSelection" id="7MODTUOAGKW6IGOYRTW2Z9XTCself" flatPosition="0" constSelection="false" drillStateExec="NodeCollapsed">
+   <Qry:description default="false" value="Runtime in 48 hours" />
+   <Qry:mapName>0TCT_MCA1_RK323</Qry:mapName>
+   <Qry:groups xsi:type="Qry:SelectionGroup" infoObject="0CALDAY" description="Calendar Day" shortDescription="Calendar Day" constantSelection="false">
+    <Qry:tokens xsi:type="Qry:SelectionRange" selectionType="areaSelection" operator="Between" exclude="false" fromShift="-2" fromValueDesc="" toValueDesc="" usageType="asFilter">
+     <Qry:fromValue>
+      <Qry:value>0DAT</Qry:value>
+      <Qry:variable>4T23JCVG9Z4JPGIFX0WFR1GK9</Qry:variable>
+      <Qry:type>VariableCIN</Qry:type>
+     </Qry:fromValue>
+     <Qry:toValue>
+      <Qry:value>0DAT</Qry:value>
+      <Qry:variable>4T23JCVG9Z4JPGIFX0WFR1GK9</Qry:variable>
+      <Qry:type>VariableCIN</Qry:type>
+     </Qry:toValue>
+    </Qry:tokens>
+   </Qry:groups>
+   <Qry:groups xsi:type="Qry:SelectionGroup" infoObject="1KYFNM" description="Key Figures" shortDescription="Calendar Day" constantSelection="false">
+    <Qry:tokens xsi:type="Qry:SelectionTokenForComponent" component="471TSWU02T12GE7H9BPVZ5QTB" usageType="asFilter" />
+   </Qry:groups>
+  </Qry:member>
+ </Qry:subComponents>
+ <Qry:subComponents xsi:type="Qry:CalculatedMeasure" id="471TSWU02T12GE7H9BPVZ5QTB" technicalName="0TCT_MCA1_CK310" componentVersion="11" timestamp="20170713093849" contentRelease="7.3/00" contentTimestamp="20080219053735" authoringTool="C" providerName="0TCT_MCA1" reusable="true">
+  <Qry:description default="false" value="Average Total Time per BI Application Object" />
+  <Qry:member xsi:type="Qry:MemberFormula" id="471TSWU02T12GE7H9BPVZ5QTBself" drillStateExec="NodeCollapsed" flatPosition="0" formulaCollision="none">
+   <Qry:description default="false" value="Average Total Time per BI Application Object" />
+   <Qry:mapName>0TCT_MCA1_CK310</Qry:mapName>
+   <Qry:formulaDefinition>
+    <Qry:formulaToken xsi:type="Qry:FormulaInfixOperator" code="/">
+     <Qry:childToken xsi:type="Qry:FormulaIObjectOperand" infoObject="0TCTTIMEALL" />
+     <Qry:childToken xsi:type="Qry:FormulaIObjectOperand" infoObject="0TCTQUCOUNT" />
+    </Qry:formulaToken>
+   </Qry:formulaDefinition>
+   <Qry:exceptionAggregation type="SUM" exclude="false" />
+  </Qry:member>
+ </Qry:subComponents>
+ <Qry:mainComponent xsi:type="Qry:Query" id="7MODTUOAGKW4P89FGE0E5N1YL" modified="false" sheetId="7MODTUOAGKW6FINNWUZE9ETFY" technicalName="0TCT_MCA1_Q0111_XLCS" componentVersion="101" timestamp="20170713093848" contentRelease="7.3/00" contentTimestamp="20100429073226" authoringTool="C" providerName="0TCT_MCA1" reusable="true" genUniID="7MODTUOAGKW6FINNX666R5EGN" genTimeStamp="2010-04-27T08:45:12Z" rfcEnabled="false" easyQuery="false" odataSupport="false" hanaView="false" adjustFormatting="true" signPresentation="inFrontOf" drillStateExec="NodeCollapsed" suppressRepeatedKeyValues="true" showScalingFactor="false" firstCustomDimension="7MODTUOAGKW4P89FGE0J3UU5M">
+  <Qry:filter id="7MODTUOAGKW6FINNWUZ5CDTBQ" reusable="false" />
+ </Qry:mainComponent>
+</Qry:queryResource>

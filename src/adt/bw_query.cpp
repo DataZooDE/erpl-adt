@@ -293,76 +293,130 @@ std::string RenderFormulaToken(const tinyxml2::XMLElement* token,
     return type.empty() ? "?" : type;
 }
 
-// Renders a Qry:selections element's own Qry:tokens children (the actual
-// filter values/ranges, e.g. "IN (Berlin, London, Paris)" or "BETWEEN
-// 0D_NW_ACTCMON AND 0D_NW_ACTCMON") into a human-readable string. Prefers
-// each token's fromValueDesc/toValueDesc human text over the raw code
-// value when present. keyFigure-selectionType tokens are skipped — those
-// are surfaced separately as their own KEY_FIGURE ref, not a filter value.
-// Shape confirmed against test/testdata/bw/live_query_0D_FC_NW_C01_Q0007.xml.
-std::string RenderFilterValues(const tinyxml2::XMLElement* selections) {
-    if (selections == nullptr) return "";
-    std::vector<std::string> parts;
-    for (auto* tok = selections->FirstChildElement(); tok != nullptr;
-         tok = tok->NextSiblingElement()) {
-        if (LocalName(tok->Name()) != "tokens") continue;
-        if (xml_utils::Attr(tok, "selectionType") == "keyFigure") continue;
-        const bool is_range = xml_utils::Attr(tok, "operator") == "Between";
-        const bool exclude = xml_utils::Attr(tok, "exclude") == "true";
+// "0DAT" with fromShift="-2" means two days before the variable's value.
+std::string WithShift(std::string text, const std::string& shift) {
+    if (shift.empty() || shift == "0") return text;
+    if (shift[0] != '-' && shift[0] != '+') text += "+";
+    return text + shift;
+}
 
-        auto* from_el = FirstChildByLocalName(tok, "fromValue");
-        auto from_desc = xml_utils::Attr(tok, "fromValueDesc");
-        auto from_val = ChildTextByLocalName(from_el, "value");
-        auto from_text = !from_desc.empty() ? from_desc : from_val;
-        if (from_text.empty()) continue;
+// One side (from/to) of a Qry:SelectionRange token. A variable is named by its
+// technical name; some captures carry only its GUID in Qry:value.
+std::string TokenValue(const tinyxml2::XMLElement* token, const std::string& side,
+                       bool prefer_description,
+                       const std::map<std::string, std::string>& id_index) {
+    auto* value_el = FirstChildByLocalName(token, (side + "Value").c_str());
+    auto text = ChildTextByLocalName(value_el, "value");
+    const auto variable = id_index.find(ChildTextByLocalName(value_el, "variable"));
+    if (variable != id_index.end()) text = variable->second;
+    const auto description = xml_utils::Attr(token, (side + "ValueDesc").c_str());
+    if (prefer_description && !description.empty()) text = description;
+    return WithShift(std::move(text), xml_utils::Attr(token, (side + "Shift").c_str()));
+}
 
-        std::string part;
-        if (is_range) {
-            auto* to_el = FirstChildByLocalName(tok, "toValue");
-            auto to_desc = xml_utils::Attr(tok, "toValueDesc");
-            auto to_val = ChildTextByLocalName(to_el, "value");
-            auto to_text = !to_desc.empty() ? to_desc : to_val;
-            part = "BETWEEN " + from_text + " AND " + (to_text.empty() ? from_text : to_text);
-        } else {
-            part = from_text;
-        }
-        if (exclude) part = "NOT " + part;
-        parts.push_back(std::move(part));
+struct RenderedSelection {
+    std::string text;       // value, or comparison such as "> 10"
+    bool is_value = false;  // plain value: needs "=" or "IN" in front
+};
+
+// Operators seen on a live system: Equal, Between, GreaterThan, GreaterEqual,
+// LessThan, LessEqual. Any other one is printed by name — reading it as
+// equality would invert or widen the selection.
+RenderedSelection RenderSelectionToken(
+    const tinyxml2::XMLElement* token, bool prefer_description,
+    const std::map<std::string, std::string>& id_index) {
+    std::string from;
+    const auto variable_id = xml_utils::Attr(token, "variable");
+    if (!variable_id.empty()) {  // Qry:SelectionVariable
+        const auto it = id_index.find(variable_id);
+        from = it != id_index.end() ? it->second : "variable:" + variable_id;
+    } else {
+        from = TokenValue(token, "from", prefer_description, id_index);
     }
-    if (parts.empty()) return "";
-    if (parts.size() == 1) return parts[0];
-    std::string out = "IN (";
-    for (size_t i = 0; i < parts.size(); ++i) {
-        if (i > 0) out += ", ";
-        out += parts[i];
+    if (from.empty()) from = "''";
+    if (xml_utils::Attr(token, "selectionType") == "nodes") from = "node " + from;
+
+    const auto op = xml_utils::Attr(token, "operator");
+    if (op.empty() || op == "Equal") return {from, true};
+    if (op == "Between") {
+        const auto to = TokenValue(token, "to", prefer_description, id_index);
+        return {"BETWEEN " + from + " AND " + (to.empty() ? from : to), false};
     }
-    out += ")";
+    static const std::map<std::string, std::string> kSymbols = {
+        {"GreaterThan", ">"}, {"GreaterEqual", ">="},
+        {"LessThan", "<"},    {"LessEqual", "<="}};
+    const auto symbol = kSymbols.find(op);
+    return {(symbol != kSymbols.end() ? symbol->second : op) + " " + from, false};
+}
+
+std::string JoinSelections(const std::vector<RenderedSelection>& selections) {
+    std::string out;
+    for (const auto& selection : selections) {
+        if (!out.empty()) out += ", ";
+        out += selection.text;
+    }
+    return out;
+}
+
+// Renders all Qry:tokens of one characteristic. `field` is put in front of
+// each condition ("0TCTBWOTYPE = AINX"); with an empty field a single value
+// stands alone ("AINX"). Included tokens are alternatives, excluded ones are
+// taken away from them. keyFigure tokens are no filter values and skipped.
+std::string RenderSelections(const tinyxml2::XMLElement* parent,
+                             const std::string& field, bool prefer_description,
+                             const std::map<std::string, std::string>& id_index) {
+    std::vector<RenderedSelection> included;
+    std::vector<RenderedSelection> excluded;
+    for (auto* token = parent->FirstChildElement(); token != nullptr;
+         token = token->NextSiblingElement()) {
+        if (LocalName(token->Name()) != "tokens") continue;
+        if (xml_utils::Attr(token, "selectionType") == "keyFigure") continue;
+        auto& list = xml_utils::Attr(token, "exclude") == "true" ? excluded : included;
+        list.push_back(RenderSelectionToken(token, prefer_description, id_index));
+    }
+
+    const std::string prefix = field.empty() ? "" : field + " ";
+    std::string out;
+    if (included.size() == 1) {
+        const bool needs_equals = included[0].is_value && !field.empty();
+        out = prefix + (needs_equals ? "= " : "") + included[0].text;
+    } else if (included.size() > 1) {
+        out = prefix + "IN (" + JoinSelections(included) + ")";
+    }
+    if (!excluded.empty()) {
+        if (!out.empty()) out += " AND ";
+        out += prefix + "NOT IN (" + JoinSelections(excluded) + ")";
+    }
     return out;
 }
 
 // Renders a Qry:member[xsi:type=MemberSelection] (a restricted key figure's
 // definition) into a human-readable restriction string, e.g.
-// "0TCTLPROOCC WHERE 0TCTBWOTYPE = AINX". The first Qry:groups whose tokens
-// carry selectionType="keyFigure" names the base key figure being
-// restricted; every other group is a characteristic-value restriction.
-// Shape confirmed against test/testdata/bw/bw_object_query_rkf.xml.
-std::string RenderRestriction(const tinyxml2::XMLElement* member_selection) {
+// "0TCTLPROOCC WHERE 0TCTBWOTYPE = AINX". The base key figure is a token with
+// selectionType="keyFigure", or a SelectionTokenForComponent that points at
+// another restricted/calculated key figure; every other group is a
+// characteristic restriction. Shape confirmed against captured queries.
+std::string RenderRestriction(const tinyxml2::XMLElement* member_selection,
+                              const std::map<std::string, std::string>& id_index) {
     if (member_selection == nullptr) return "";
     std::string base_key_figure;
     std::vector<std::string> restrictions;
     for (auto* group = member_selection->FirstChildElement(); group != nullptr;
          group = group->NextSiblingElement()) {
         if (LocalName(group->Name()) != "groups") continue;
-        const auto info_object = xml_utils::Attr(group, "infoObject");
-        auto* tokens = FirstChildByLocalName(group, "tokens");
-        const auto sel_type = tokens ? xml_utils::Attr(tokens, "selectionType") : "";
-        auto* from_value = tokens ? FirstChildByLocalName(tokens, "fromValue") : nullptr;
-        const auto value = ChildTextByLocalName(from_value, "value");
-        if (value.empty()) continue;
-        if (sel_type == "keyFigure") {
-            base_key_figure = value;
-        } else if (!info_object.empty()) {
-            restrictions.push_back(info_object + " = " + value);
+        auto* first = FirstChildByLocalName(group, "tokens");
+        if (first == nullptr) continue;
+
+        const auto component = xml_utils::Attr(first, "component");
+        if (!component.empty()) {
+            const auto it = id_index.find(component);
+            base_key_figure = it != id_index.end() ? it->second : "component:" + component;
+        } else if (xml_utils::Attr(first, "selectionType") == "keyFigure") {
+            base_key_figure = TokenValue(first, "from", false, id_index);
+        } else {
+            auto restriction = RenderSelections(
+                group, xml_utils::Attr(group, "infoObject"), false, id_index);
+            if (!restriction.empty()) restrictions.push_back(std::move(restriction));
         }
     }
     if (base_key_figure.empty()) return "";
@@ -406,7 +460,7 @@ void CollectQueryResourceReferences(const tinyxml2::XMLElement* root,
                         }
                     }
                 } else if (member_type == "MEMBERSELECTION") {
-                    formula = RenderRestriction(member);
+                    formula = RenderRestriction(member, id_index);
                 }
                 // Exception aggregation: a different aggregation behavior
                 // than the query's own drill-down — silently getting this
@@ -495,7 +549,7 @@ void CollectQueryResourceReferences(const tinyxml2::XMLElement* root,
                 ref.type = "FILTER_FIELD";
                 ref.role = "filter";
                 CollectAttributes(element, ref.attributes);
-                auto values = RenderFilterValues(element);
+                auto values = RenderSelections(element, "", true, id_index);
                 if (!values.empty()) ref.attributes["formula"] = values;
                 AddReferenceDedup(detail.references, seen, std::move(ref));
             } else if (lname == "tokens") {
