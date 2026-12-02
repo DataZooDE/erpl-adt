@@ -15,11 +15,17 @@ Result<bool, Error> FoundBySearch(IAdtSession& session, const std::string& uri) 
     const auto slash = uri.find_last_of('/');
     SearchOptions options;
     options.query = UrlDecode(uri.substr(slash == std::string::npos ? 0 : slash + 1));
-    options.max_results = 50;
+    options.max_results = 1000;
     auto hits = SearchObjects(session, options);
     if (hits.IsErr()) return Result<bool, Error>::Err(std::move(hits).Error());
     for (const auto& hit : hits.Value()) {
         if (adt_utils::IEquals(UrlDecode(hit.uri), wanted)) return Result<bool, Error>::Ok(true);
+    }
+    if (hits.Value().size() >= static_cast<size_t>(options.max_results)) {
+        // The limit cuts before the list is sorted: the object can be missing here.
+        return Result<bool, Error>::Err(Error{"EnsureObjectExists", uri, std::nullopt,
+                                              "too many names match", std::nullopt,
+                                              ErrorCategory::Internal});
     }
     return Result<bool, Error>::Ok(false);
 }

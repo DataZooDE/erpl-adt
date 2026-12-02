@@ -121,6 +121,36 @@ TEST_CASE("PackageExists: search fallback requires an exact name match",
     CHECK(result.Value() == false);
 }
 
+TEST_CASE("PackageExists: a full search list without the name proves nothing",
+          "[adt][packages]") {
+    const auto list = [](int count) {
+        std::string xml =
+            "<adtcore:objectReferences xmlns:adtcore=\"http://www.sap.com/adt/core\">";
+        for (int i = 0; i < count; ++i) {
+            xml += "<adtcore:objectReference adtcore:type=\"DEVC/K\" adtcore:name=\"SMOI_" +
+                   std::to_string(i) + "\"/>";
+        }
+        return xml + "</adtcore:objectReferences>";
+    };
+    MockAdtSession session;
+    MockXmlCodec codec;
+    session.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {}, ""}));
+
+    SECTION("the list ends before the limit") {
+        session.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, list(60)}));
+        auto result = PackageExists(session, codec, MakePackage("SMOI"));
+        REQUIRE(result.IsOk());
+        CHECK_FALSE(result.Value());
+        CHECK(session.GetCalls()[1].path.find("maxResults=1000") != std::string::npos);
+    }
+    SECTION("the list is cut") {
+        session.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, list(1000)}));
+        auto result = PackageExists(session, codec, MakePackage("SMOI"));
+        REQUIRE(result.IsErr());
+        CHECK(result.Error().message.find("Could not verify") != std::string::npos);
+    }
+}
+
 TEST_CASE("PackageExists: a failing search is an error, not 'does not exist'",
           "[adt][packages]") {
     MockAdtSession session;

@@ -58,6 +58,18 @@ TEST_CASE("EnsureObjectExists: a 404 that proves nothing is settled by the searc
         CHECK(result.Error().not_found == NotFoundKind::ObjectMissing);
         CHECK(result.Error().message == "Object X does not exist");
     }
+    SECTION("a full list without the name: the search cuts before it sorts") {
+        std::string list = "<adtcore:objectReferences xmlns:adtcore=\"http://www.sap.com/adt/core\">";
+        for (int i = 0; i < 1000; ++i) {
+            list += "<adtcore:objectReference adtcore:uri=\"/sap/bc/adt/packages/x\" "
+                    "adtcore:type=\"DEVC/K\" adtcore:name=\"X\"/>";
+        }
+        Enqueue(mock, 200, list + "</adtcore:objectReferences>");
+        auto result = EnsureObjectExists(mock, kUri, "Op", "Object X");
+        REQUIRE(result.IsErr());
+        CHECK(result.Error().not_found != NotFoundKind::ObjectMissing);
+        CHECK(result.Error().message.find("too many names match") != std::string::npos);
+    }
     SECTION("the search fails: not proven, and never a reason to create") {
         Enqueue(mock, 500, "");
         auto result = EnsureObjectExists(mock, kUri, "Op", "Object X");
