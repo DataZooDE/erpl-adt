@@ -1,6 +1,30 @@
 #include <erpl_adt/adt/object_exists.hpp>
 
+#include <erpl_adt/adt/search.hpp>
+#include <erpl_adt/core/url.hpp>
+
+#include "adt_utils.hpp"
+
 namespace erpl_adt {
+
+namespace {
+
+// Does the repository search know an object with exactly this URI?
+Result<bool, Error> FoundBySearch(IAdtSession& session, const std::string& uri) {
+    const auto wanted = UrlDecode(uri);
+    const auto slash = uri.find_last_of('/');
+    SearchOptions options;
+    options.query = UrlDecode(uri.substr(slash == std::string::npos ? 0 : slash + 1));
+    options.max_results = 50;
+    auto hits = SearchObjects(session, options);
+    if (hits.IsErr()) return Result<bool, Error>::Err(std::move(hits).Error());
+    for (const auto& hit : hits.Value()) {
+        if (adt_utils::IEquals(UrlDecode(hit.uri), wanted)) return Result<bool, Error>::Ok(true);
+    }
+    return Result<bool, Error>::Ok(false);
+}
+
+}  // namespace
 
 Result<void, Error> EnsureObjectExists(IAdtSession& session,
                                        const std::string& uri,
@@ -21,10 +45,20 @@ Result<void, Error> EnsureObjectExists(IAdtSession& session,
     }
     if (http.status_code == 404) {
         auto error = Error::NotFound(operation, uri, what + " does not exist", http.body);
-        if (!error.hint.has_value()) {
-            error.hint = "Check the name and, for an object URI, that it is the "
-                         "one 'search' returned.";
+        if (error.not_found != NotFoundKind::ObjectMissing) {
+            auto found = FoundBySearch(session, uri);
+            if (found.IsErr()) {
+                error.message = what + " was not found, and the repository search that could "
+                                       "confirm it failed: " + found.Error().message;
+                return Result<void, Error>::Err(std::move(error));
+            }
+            if (found.Value()) return Result<void, Error>::Ok();
+            error.message = what + " does not exist";
+            error.hint = std::nullopt;
+            error.not_found = NotFoundKind::ObjectMissing;
         }
+        error.hint = "Check the name and, for an object URI, that it is the "
+                     "one 'search' returned.";
         return Result<void, Error>::Err(std::move(error));
     }
 

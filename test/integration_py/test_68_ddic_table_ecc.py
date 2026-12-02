@@ -32,17 +32,24 @@ TABLES = {
     "SNWD_PD": "named and unnamed includes, value helps",
     "/BI0/ATCT_O4100": "every type in a namespace",
     "/AIF/CFUNC_RECI": "namespaced include",
+    "SEPA_MANDATE": "two append structures, one of them made of includes",
+    "/IWBEP/I_SBO_PR": "named includes `with suffix`",
 }
+GAPS = ("unresolved_includes", "unchecked_appends", "unparsed_statements")
 STRUCTURE = "BAPIRET2"
 BOGUS = "ZNONEXISTENT_TAB_99"
 
 
 def ddic_columns(hana, name):
-    """(column, is_key) in table order from DD03L, without include markers."""
+    """(column, is_key) in table order from DD03L.
+
+    Without include markers, and without the subfields of a structured component
+    (DEPTH), which are not columns.
+    """
     rows = hana.query(
         f"SELECT FIELDNAME, KEYFLAG FROM {hana.table('DD03L')} "
         f"WHERE TABNAME = '{name}' AND AS4LOCAL = 'A' "
-        "AND FIELDNAME NOT LIKE '.%' ORDER BY POSITION")
+        "AND FIELDNAME NOT LIKE '.%' AND DEPTH = '00' ORDER BY POSITION")
     assert rows, f"{name} is not on this system: pick another table"
     return [(column, key == "X") for column, key in rows]
 
@@ -57,7 +64,7 @@ class TestEveryColumn:
         data = cli.run_ok("ddic", "table", name)
         assert columns(data) == ddic_columns(hana, name), TABLES[name]
         assert data["resolved_via"] == "table_resource"
-        assert "unresolved_includes" not in data
+        assert not [gap for gap in GAPS if gap in data]
 
     @pytest.mark.parametrize("name", TABLES)
     def test_old_ecc(self, cli_ecc, hana, name):
@@ -80,6 +87,37 @@ class TestEveryColumn:
         assert data["resolved_via"] == "structure_resource"
 
 
+class TestCorpus:
+    """Tables picked by what makes them hard, not by name: whatever is installed."""
+
+    KINDS = {
+        "includes": "D.FIELDNAME = '.INCLUDE'",
+        "suffixes": "D.FIELDNAME LIKE '.INCLU-_%' AND D.FIELDNAME NOT LIKE '.INCLU--%'",
+        "appends": "D.FIELDNAME = '.INCLU--AP'",
+        "namespaced fields": "D.FIELDNAME LIKE '/%'",
+        "namespaced types": "D.ROLLNAME LIKE '/%'",
+    }
+
+    @pytest.mark.parametrize("kind", KINDS)
+    @pytest.mark.parametrize("table_class", ["TRANSP", "INTTAB"])
+    def test_columns_match_the_dictionary(self, cli, hana, kind, table_class):
+        fields, header = hana.table("DD03L"), hana.table("DD02L")
+        names = [row[0] for row in hana.query(
+            f"SELECT DISTINCT D.TABNAME FROM {fields} D JOIN {header} H "
+            "ON H.TABNAME = D.TABNAME AND H.AS4LOCAL = 'A' "
+            f"WHERE D.AS4LOCAL = 'A' AND H.TABCLASS = '{table_class}' AND {self.KINDS[kind]} "
+            "ORDER BY D.TABNAME DESC LIMIT 8")]
+        assert names
+        wrong = {}
+        for name in names:
+            data = cli.run_ok("ddic", "table", name)
+            want = ddic_columns(hana, name)
+            gaps = {gap: data[gap] for gap in GAPS if gap in data}
+            if columns(data) != want or gaps:
+                wrong[name] = (sorted(set(want) ^ set(columns(data)))[:6], gaps)
+        assert not wrong
+
+
 class TestWithoutTypeResolution:
     """--no-resolve-types sends no extra requests, and says what is missing."""
 
@@ -87,6 +125,7 @@ class TestWithoutTypeResolution:
         data = cli.run_ok("ddic", "table", "BUT000", "--no-resolve-types")
         assert data["unresolved_includes"] == [
             "BUS000_DAT", "BUS000_INT", "BUS000_DATA_CTRLR", "BUS000_SCR"]
+        assert data["unchecked_appends"] == ["BUT000"]
 
     def test_human_output_says_so(self, cli):
         result = cli.run_no_json("ddic", "table", "BUT000", "--no-resolve-types")

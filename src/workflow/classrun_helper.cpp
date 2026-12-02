@@ -52,8 +52,8 @@ Result<void, Error> CheckLocalPackage(const ClassrunHelperOptions& options) {
     return Result<void, Error>::Ok();
 }
 
-// Creates the helper class in `package` if it does not exist yet. Any error
-// other than "not found" (e.g. a connection problem) is propagated.
+// Creates the helper class in `package` if it provably does not exist. Any
+// other error (a connection problem, a 404 that proves nothing) is propagated.
 Result<void, Error> EnsureHelperClass(IAdtSession& session, const ClassrunHelperOptions& options) {
     const std::string uri = HelperClassUri(options.helper_class);
     auto exists = EnsureObjectExists(session, uri, "ClassrunHelper",
@@ -61,7 +61,7 @@ Result<void, Error> EnsureHelperClass(IAdtSession& session, const ClassrunHelper
     if (exists.IsOk()) {
         return Result<void, Error>::Ok();
     }
-    if (exists.Error().category != ErrorCategory::NotFound) {
+    if (exists.Error().not_found != NotFoundKind::ObjectMissing) {
         return Result<void, Error>::Err(exists.Error());
     }
 

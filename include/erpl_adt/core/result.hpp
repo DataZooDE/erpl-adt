@@ -213,6 +213,11 @@ enum class ErrorCategory {
 // ---------------------------------------------------------------------------
 // Error — structured error type for ADT operations.
 // ---------------------------------------------------------------------------
+// What a 404 proves. Unknown is the honest default: the body of an old release
+// or of an ICF error page says nothing. Never act on absence (create, delete,
+// "not linked") unless it is ObjectMissing.
+enum class NotFoundKind { Unknown, ObjectMissing, RouteMissing };
+
 enum class TransportFailurePhase { Setup, Connect, Tls, Exchange, Proxy };
 
 struct Error {
@@ -227,6 +232,7 @@ struct Error {
     // Set by the shared HTTP classifier, not inferred from translated display text.
     bool session_failure = false;
     std::optional<TransportFailurePhase> transport_failure_phase = std::nullopt;
+    NotFoundKind not_found = NotFoundKind::Unknown;  // set for HTTP 404 only
 
     [[nodiscard]] bool IsSessionFailure() const {
         return session_failure || http_status == 429;

@@ -311,6 +311,10 @@ Error Error::FromHttpStatus(const std::string& operation,
     if (status_code == 404) {
         if (const auto route = FindMissingAdtRoute(response_body)) {
             DescribeMissingRoute(error, *route);
+            error.not_found = NotFoundKind::RouteMissing;
+        } else if (const auto id = ExtractT100(response_body, "ID")) {
+            // A message of the application behind the route: it looked.
+            error.not_found = NotFoundKind::ObjectMissing;
         }
     }
     if (status_code == 400 && category == ErrorCategory::Connection) {

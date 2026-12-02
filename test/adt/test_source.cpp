@@ -441,7 +441,9 @@ TEST_CASE("DeriveObjectUriFromSourceUri: returns nullopt without a section segme
 TEST_CASE("CheckSyntax: a missing object is not reported as clean",
           "[adt][source]") {
     MockAdtSession mock;
-    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {}, "not found"}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {},
+        "<entry key=\"T100KEY-ID\">SADT_RESOURCE</entry><entry key=\"T100KEY-NO\">002</entry>"
+        "<entry key=\"T100KEY-V1\">CLASS</entry>"}));
 
     auto result = CheckSyntax(mock, "/sap/bc/adt/oo/classes/zzz_nope/source/main");
     REQUIRE(result.IsErr());

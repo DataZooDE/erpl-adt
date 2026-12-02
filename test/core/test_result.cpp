@@ -473,7 +473,13 @@ TEST_CASE("404: a missing ADT route is not a missing object", "[error]") {
         CHECK(e.message.find("does not offer") != std::string::npos);
         CHECK(e.message.find("/sap/bc/adt/ddic/nosuch/x") != std::string::npos);
         CHECK(e.hint.has_value());
+        CHECK(e.not_found == NotFoundKind::RouteMissing);
     }
+    CHECK(Error::FromHttpStatus("Op", "/ep", 404,
+                                AdtException("SADT_RESOURCE", "002", "T100KEY-V2", "/AIF/CL_X"))
+              .not_found == NotFoundKind::ObjectMissing);
+    CHECK(Error::FromHttpStatus("Op", "/ep", 404, "<html>404</html>").not_found ==
+          NotFoundKind::Unknown);
 
     for (const auto& body : {AdtException("SADT_RESOURCE", "002", "T100KEY-V1", "CLASS"),
                              AdtException("SWB_TOOL", "025", "T100KEY-V1", "ZFOO"),

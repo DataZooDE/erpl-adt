@@ -2930,9 +2930,7 @@ int HandleDdicTable(const CommandArgs& args) {
         if (table.fields.empty()) {
             std::cerr << "Note: No field definitions found for " << table.name << ".\n";
         }
-        for (const auto& gap : DescribeTableGaps(table)) {
-            std::cerr << "Note: " << table.name << ": " << gap << ".\n";
-        }
+        fmt.PrintWarnings(DescribeTableGaps(table));
     }
     return 0;
 }

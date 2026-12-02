@@ -50,6 +50,11 @@ public:
     // Print an error to stderr.
     void PrintError(const Error& error) const;
 
+    // Print warnings to stderr, in every output mode, so they neither depend on
+    // the format nor mix with the data on stdout. Skip it only where the JSON
+    // on stdout carries them.
+    void PrintWarnings(const std::vector<std::string>& warnings) const;
+
     // Print a success message to stdout (human mode) or JSON (json mode).
     void PrintSuccess(const std::string& message) const;
 
