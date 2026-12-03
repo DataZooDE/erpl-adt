@@ -1,0 +1,12 @@
+connection:
+  host: sap.example.test
+  port: 443
+  https: true
+  client: '001'
+  auth: negotiate
+  kerberos_principal: HTTP/Sap.MixedCase.test@EXAMPLE.TEST
+  password_env: ERPL_TEST_MISSING_PASSWORD
+repos:
+  - name: example
+    url: https://github.com/example/example.git
+    package: ZEXAMPLE

@@ -1,0 +1,156 @@
+name: Native Negotiate provider
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/negotiate-native.yaml'
+      - 'src/adt/gss_negotiate_context.*'
+      - 'vcpkg-overlays/krb5/**'
+      - 'scripts/ci/assert_macos_static_kerberos.py'
+      - 'src/adt/windows_negotiate_context.*'
+      - 'src/adt/windows_sspi.hpp'
+      - 'test/helpers/windows_sspi_contract.cpp'
+      - 'src/adt/negotiate_exchange.*'
+      - 'src/adt/negotiate_challenge.*'
+      - 'include/erpl_adt/core/**'
+      - 'include/erpl_adt/adt/i_http_transport.hpp'
+      - 'test/helpers/negotiate_preflight_peer.cpp'
+      - 'test/helpers/negotiate_provider_peer.cpp'
+      - 'scripts/ci/test_negotiate_apple.py'
+      - 'scripts/ci/test_negotiate_macos_cache.py'
+      - 'scripts/ci/test_negotiate_provider.py'
+      - 'scripts/ci/negotiate_realm.py'
+      - 'scripts/ci/windows_netonly.py'
+      - 'scripts/ci/test_windows_netonly.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/negotiate-native.yaml'
+      - 'src/adt/gss_negotiate_context.*'
+      - 'vcpkg-overlays/krb5/**'
+      - 'scripts/ci/assert_macos_static_kerberos.py'
+      - 'src/adt/windows_negotiate_context.*'
+      - 'src/adt/windows_sspi.hpp'
+      - 'test/helpers/windows_sspi_contract.cpp'
+      - 'src/adt/negotiate_exchange.*'
+      - 'src/adt/negotiate_challenge.*'
+      - 'include/erpl_adt/core/**'
+      - 'include/erpl_adt/adt/i_http_transport.hpp'
+      - 'test/helpers/negotiate_preflight_peer.cpp'
+      - 'test/helpers/negotiate_provider_peer.cpp'
+      - 'scripts/ci/test_negotiate_apple.py'
+      - 'scripts/ci/test_negotiate_macos_cache.py'
+      - 'scripts/ci/test_negotiate_provider.py'
+      - 'scripts/ci/negotiate_realm.py'
+      - 'scripts/ci/windows_netonly.py'
+      - 'scripts/ci/test_windows_netonly.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-negotiate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: Native GSS (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+            triplet: arm64-osx
+          - os: macos-15-intel
+            arch: x86_64
+            triplet: x64-osx
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verify native architecture
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: test "$(uname -m)" = "$EXPECTED_ARCH"
+      - uses: astral-sh/setup-uv@v7
+      - name: Install build and controlled acceptor dependencies
+        run: brew install krb5 nlohmann-json autoconf automake libtool pkgconf
+      - name: Build the pinned static MIT port
+        env:
+          TARGET_TRIPLET: ${{ matrix.triplet }}
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/mit-vcpkg"
+          git -C "$RUNNER_TEMP/mit-vcpkg" checkout 11bbc873e00e9e58d4e9dffb30b7a5493a030e0b
+          "$RUNNER_TEMP/mit-vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          "$RUNNER_TEMP/mit-vcpkg/vcpkg" install --classic "krb5:$TARGET_TRIPLET" \
+            --overlay-ports="$GITHUB_WORKSPACE/vcpkg-overlays" \
+            --x-install-root="$RUNNER_TEMP/native-mit"
+      - name: Build native peers with static MIT and verify linkage
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+          TARGET_TRIPLET: ${{ matrix.triplet }}
+        run: |
+          export PKG_CONFIG_PATH="$RUNNER_TEMP/native-mit/$TARGET_TRIPLET/lib/pkgconfig"
+          read -r -a mit_cflags <<< "$(pkg-config --cflags krb5-gssapi)"
+          read -r -a mit_libs <<< "$(pkg-config --static --libs krb5-gssapi)"
+          c++ -std=c++17 -Wall -Wextra -Werror -arch "$EXPECTED_ARCH" \
+            -Iinclude "${mit_cflags[@]}" src/adt/gss_negotiate_context.cpp \
+            test/helpers/negotiate_preflight_peer.cpp "${mit_libs[@]}" \
+            -o "$RUNNER_TEMP/negotiate-preflight"
+          c++ -std=c++17 -Wall -Wextra -Werror -arch "$EXPECTED_ARCH" \
+            -Iinclude -I"$(brew --prefix nlohmann-json)/include" "${mit_cflags[@]}" \
+            src/adt/gss_negotiate_context.cpp test/helpers/negotiate_provider_peer.cpp \
+            "${mit_libs[@]}" -o "$RUNNER_TEMP/negotiate-peer"
+          uv run --no-project python scripts/ci/assert_macos_static_kerberos.py "$RUNNER_TEMP/negotiate-peer"
+      - name: Require provider availability and missing-ticket rejection
+        run: |
+          "$RUNNER_TEMP/negotiate-preflight"
+          KRB5CCNAME="FILE:$RUNNER_TEMP/nonexistent-erpl118-cache" \
+            "$RUNNER_TEMP/negotiate-preflight" --no-credentials
+      - name: Exchange real Kerberos tokens with MIT acceptor
+        run: |
+          krb_prefix="$(brew --prefix krb5)"
+          export PATH="$krb_prefix/bin:$krb_prefix/sbin:$PATH"
+          export GSSAPI_LINKER_ARGS="-L$krb_prefix/lib -lgssapi_krb5"
+          export GSSAPI_COMPILER_ARGS="-I$krb_prefix/include"
+          export GSSAPI_MAIN_LIB="$krb_prefix/lib/libgssapi_krb5.dylib"
+          uv run --no-project --no-binary-package gssapi --with gssapi==1.12.0 \
+            python scripts/ci/test_negotiate_provider.py --peer "$RUNNER_TEMP/negotiate-peer"
+          uv run --no-project --no-binary-package gssapi --with gssapi==1.12.0 \
+            python scripts/ci/test_negotiate_apple.py --peer "$RUNNER_TEMP/negotiate-peer"
+          uv run --no-project --no-binary-package gssapi --with gssapi==1.12.0 \
+            python scripts/ci/test_negotiate_macos_cache.py --peer "$RUNNER_TEMP/negotiate-peer"
+
+  windows:
+    name: Native SSPI (x86_64)
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build provider preflight with the Windows SDK
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "ERPL_VS_INSTALL=%%i"
+          call "%ERPL_VS_INSTALL%\VC\Auxiliary\Build\vcvarsall.bat" x64
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /W4 /WX /Iinclude src\adt\gss_negotiate_context.cpp src\adt\windows_negotiate_context.cpp test\helpers\negotiate_preflight_peer.cpp /Fe:"%RUNNER_TEMP%\negotiate-preflight.exe"
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /W4 /WX /Iinclude src\adt\windows_negotiate_context.cpp test\helpers\windows_sspi_contract.cpp /Fe:"%RUNNER_TEMP%\sspi-contract.exe"
+          if errorlevel 1 exit /b 1
+      - uses: astral-sh/setup-uv@v7
+      - name: Verify isolated Windows network logon and process cleanup
+        shell: pwsh
+        run: uv run --no-project python scripts/ci/test_windows_netonly.py
+      - name: Verify SSPI call contracts and handle cleanup
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP\sspi-contract.exe"'
+      - name: Require native Kerberos provider availability
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP\negotiate-preflight.exe"'
+      - name: Reject unusable Kerberos logon without producing a token
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        timeout-minutes: 1
+        run: '& "$env:RUNNER_TEMP\negotiate-preflight.exe" --windows-no-ticket'

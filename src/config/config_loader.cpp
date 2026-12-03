@@ -217,6 +217,16 @@ Result<AppConfig, Error> LoadFromYaml(std::string_view file_path) {
                 if (mode.IsErr()) return Result<AppConfig, Error>::Err(mode.Error());
                 config.connection.auth = mode.Value();
             }
+            if (conn["negotiate_server_auth"]) {
+                auto policy = ParseNegotiateServerAuth(conn["negotiate_server_auth"].as<std::string>());
+                if (policy.IsErr()) return Result<AppConfig, Error>::Err(policy.Error());
+                config.connection.negotiate_server_auth = policy.Value();
+            }
+            if (conn["kerberos_principal"]) {
+                auto principal = KerberosServicePrincipal::Create(conn["kerberos_principal"].as<std::string>());
+                if (principal.IsErr()) return Result<AppConfig, Error>::Err(MakeConfigError(principal.Error()));
+                config.connection.kerberos_principal = std::move(principal).Value();
+            }
             if (conn["client_certificate"]) config.connection.client_certificate = conn["client_certificate"].as<std::string>();
             if (conn["client_key"]) config.connection.client_key = conn["client_key"].as<std::string>();
             if (conn["ca_certificate"]) config.connection.ca_certificate = conn["ca_certificate"].as<std::string>();
@@ -300,7 +310,9 @@ Result<AppConfig, Error> LoadFromCli(int argc, const char* const* argv) {
         program.add_argument(flag).help("HTTP proxy configuration");
     program.add_argument("--proxy-password-env").help("Proxy password variable: PROXY_PASSWORD or *_PROXY_PASSWORD");
     program.add_argument("--snc-qop").help("SSO connection setting: snc_qop");
-    program.add_argument("--auth").help("Authentication: basic, x509 or snc");
+    program.add_argument("--auth").help("Authentication: basic, x509, snc or negotiate (in development)");
+    program.add_argument("--negotiate-server-auth").help("Negotiate server authentication: kerberos-mutual (default) or explicit tls");
+    program.add_argument("--kerberos-principal").help("Exact HTTP/hostname@REALM principal for Negotiate (in development)");
     program.add_argument("--client-certificate").help("PEM client certificate chain for X.509 authentication");
     program.add_argument("--client-key").help("PEM client private key");
     program.add_argument("--ca-certificate").help("PEM server trust bundle");
@@ -387,6 +399,16 @@ Result<AppConfig, Error> LoadFromCli(int argc, const char* const* argv) {
         auto mode = ParseAuthenticationMode(*val);
         if (mode.IsErr()) return Result<AppConfig, Error>::Err(mode.Error());
         config.connection.auth = mode.Value();
+    }
+    if (auto val = program.present("--negotiate-server-auth")) {
+        auto policy = ParseNegotiateServerAuth(*val);
+        if (policy.IsErr()) return Result<AppConfig, Error>::Err(policy.Error());
+        config.connection.negotiate_server_auth = policy.Value();
+    }
+    if (auto val = program.present("--kerberos-principal")) {
+        auto principal = KerberosServicePrincipal::Create(*val);
+        if (principal.IsErr()) return Result<AppConfig, Error>::Err(MakeConfigError(principal.Error()));
+        config.connection.kerberos_principal = std::move(principal).Value();
     }
     if (auto val = program.present("--client-certificate")) config.connection.client_certificate = *val;
     if (auto val = program.present("--client-key")) config.connection.client_key = *val;
@@ -544,6 +566,26 @@ AppConfig MergeConfigs(const AppConfig& yaml_base, const AppConfig& cli_override
     }
     if (cli_overrides.connection.sysnr) merged.connection.sysnr = cli_overrides.connection.sysnr;
 
+    // A changed destination must never inherit the old Kerberos identity.
+    if (!cli_overrides.connection.kerberos_principal &&
+        (!cli_overrides.connection.host.empty() || cli_overrides.connection.port != 50000 ||
+         cli_overrides.connection.use_https)) {
+        merged.connection.kerberos_principal.reset();
+    }
+    if (cli_overrides.connection.kerberos_principal) merged.connection.kerberos_principal = cli_overrides.connection.kerberos_principal;
+    if (cli_overrides.connection.negotiate_server_auth)
+        merged.connection.negotiate_server_auth = cli_overrides.connection.negotiate_server_auth;
+    if ((yaml_base.connection.negotiate_server_auth == NegotiateServerAuth::Tls ||
+         merged.connection.negotiate_server_auth == NegotiateServerAuth::Tls) &&
+        (!cli_overrides.connection.host.empty() || cli_overrides.connection.port != 50000 || cli_overrides.connection.use_https)) {
+        if (!cli_overrides.connection.negotiate_server_auth) {
+            merged.connection.negotiate_server_auth.reset();
+            merged.connection.kerberos_principal.reset();
+        }
+        if (cli_overrides.connection.user.empty()) merged.connection.user.clear();
+        if (!cli_overrides.connection.ca_certificate) merged.connection.ca_certificate.reset();
+        if (!cli_overrides.connection.client) merged.connection.client.reset();
+    }
     if (cli_overrides.connection.proxy) merged.connection.proxy = cli_overrides.connection.proxy;
     if (cli_overrides.connection.snc_qop) merged.connection.snc_qop = cli_overrides.connection.snc_qop;
 
@@ -617,6 +659,20 @@ Result<bool, Error> ParseConnectionBoolean(std::string_view name, std::string_vi
 
 Result<void, Error> ValidateAuthentication(const ConnectionConfig& c, bool disable_tls_verify) {
     const auto auth = c.auth.value_or(AuthenticationMode::Basic);
+    if (auth == AuthenticationMode::Negotiate) {
+        if (!c.use_https || disable_tls_verify)
+            return Result<void, Error>::Err(MakeConfigError("HTTP Negotiate requires verified HTTPS; configure CA trust instead of --insecure."));
+        if (!c.kerberos_principal)
+            return Result<void, Error>::Err(MakeConfigError("HTTP Negotiate requires an explicit --kerberos-principal HTTP/hostname@REALM."));
+        if (c.negotiate_server_auth == NegotiateServerAuth::Tls) {
+            if (!c.ca_certificate || c.ca_certificate->empty())
+                return Result<void, Error>::Err(MakeConfigError("TLS-authenticated Negotiate requires an explicit CA certificate bundle."));
+            if (c.user.empty() || !c.client)
+                return Result<void, Error>::Err(MakeConfigError("TLS-authenticated Negotiate requires an explicit expected SAP user and client."));
+        }
+    } else if (c.kerberos_principal || c.negotiate_server_auth) {
+        return Result<void, Error>::Err(MakeConfigError("Kerberos principal settings require --auth negotiate."));
+    }
     if (c.proxy) {
         const auto valid = ValidateHttpProxyOptions(*c.proxy);
         if (valid.IsErr()) return Result<void, Error>::Err(MakeConfigError(valid.Error()));

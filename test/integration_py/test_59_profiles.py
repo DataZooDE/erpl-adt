@@ -955,3 +955,101 @@ def test_broken_legacy_reference_explains_project_local_recovery(profiles_contex
     assert '.adt.creds' in explanation
     assert 'logout' in explanation
     assert json.loads(legacy.read_text()) == reference
+
+
+def test_negotiate_login_and_profile_roundtrip(profiles_context, tmp_path):
+    invoke, _, working = profiles_context
+    principal = 'HTTP/Sap.MixedCase.test@EXAMPLE.TEST'
+    login = invoke('login', '--host', 'sap.example.test', '--port', '443', '--https',
+                   '--auth', 'negotiate', '--kerberos-principal', principal,
+                   '--password', 'PRIVATE118_MUST_NOT_SAVE')
+    assert login.returncode == 0, login.stdout + login.stderr
+    saved = json.loads((working / '.adt.creds').read_text())
+    assert saved['auth'] == 'negotiate'
+    assert saved['kerberos_principal'] == principal
+    assert 'PRIVATE118' not in json.dumps(saved)
+    effective = invoke('profile', 'effective', '--json')
+    assert effective.returncode == 0, effective.stdout + effective.stderr
+    assert json.loads(effective.stdout)['connection']['kerberos_principal'] == principal
+    assert invoke('--host', 'different.test', 'profile', 'effective', '--json').returncode != 0
+    source = tmp_path / 'negotiate.yaml'
+    source.write_text('connection:\n  host: sap.example.test\n  port: 443\n  https: true\n'
+                      '  auth: negotiate\n  kerberos_principal: ' + principal + '\n')
+    imported = invoke('profile', 'import', source, '--name', 'KERBEROS')
+    assert imported.returncode == 0, imported.stdout + imported.stderr
+    effective = invoke('--profile', 'KERBEROS', 'profile', 'effective', '--json')
+    assert effective.returncode == 0, effective.stdout + effective.stderr
+    assert json.loads(effective.stdout)['connection']['kerberos_principal'] == principal
+
+
+@pytest.mark.parametrize('override', [{'SAP_HOST': 'other.test'}, {'ERPL_ADT_PORT': '8443'}])
+def test_negotiate_environment_destination_requires_explicit_principal(profiles_context, tmp_path, override):
+    invoke, _, _ = profiles_context
+    source = tmp_path / 'negotiate.yaml'
+    source.write_text('connection:\n  host: sap.example.test\n  port: 443\n  https: true\n'
+                      '  auth: negotiate\n  kerberos_principal: HTTP/sap.example.test@EXAMPLE.TEST\n')
+    rejected = invoke('--config', source, 'profile', 'effective', '--json', extra_env=override)
+    assert rejected.returncode != 0
+    accepted = invoke('--config', source, 'profile', 'effective', '--json',
+                      extra_env={**override, 'ERPL_ADT_KERBEROS_PRINCIPAL': 'HTTP/other.test@EXAMPLE.TEST'})
+    assert accepted.returncode == 0, accepted.stdout + accepted.stderr
+    # A CLI destination must not inherit even an environment principal.
+    rejected = invoke('--config', source, '--host', 'third.test', 'profile', 'effective', '--json',
+                      extra_env={'ERPL_ADT_KERBEROS_PRINCIPAL': 'HTTP/other.test@EXAMPLE.TEST'})
+    assert rejected.returncode != 0
+
+
+@pytest.mark.parametrize('fields', [
+    '  auth: negotiate\n  https: true\n',
+    '  auth: negotiate\n  kerberos_principal: HTTP/sap.example.test@EXAMPLE.TEST\n',
+    '  auth: basic\n  https: true\n  kerberos_principal: HTTP/sap.example.test@EXAMPLE.TEST\n',
+])
+def test_negotiate_profile_import_rejects_incomplete_or_conflicting_authentication(profiles_context, tmp_path, fields):
+    invoke, _, _ = profiles_context
+    source = tmp_path / 'invalid.yaml'
+    source.write_text('connection:\n  host: sap.example.test\n' + fields)
+    rejected = invoke('profile', 'import', source, '--name', 'INVALID')
+    assert rejected.returncode != 0
+
+
+@pytest.mark.parametrize('variable', ['ERPL_ADT_NEGOTIATE_SERVER_AUTH', 'SAP_NEGOTIATE_SERVER_AUTH'])
+def test_legacy_basic_login_ignores_unrelated_negotiate_policy(profiles_context, variable):
+    invoke, _, directory = profiles_context
+    result = invoke('login', '--auth', 'basic', '--host', 'sap.example.test',
+                    '--user', 'DEVELOPER', '--password-env', 'PROFILE_TEST_PASSWORD',
+                    extra_env={variable: 'tls'})
+    assert result.returncode == 0, 'Unrelated Negotiate environment blocked Basic login'
+    saved = json.loads((directory / '.adt.creds').read_text())
+    assert saved['auth'] == 'basic'
+    assert saved['host'] == 'sap.example.test'
+    assert 'negotiate_server_auth' not in saved
+
+
+@pytest.mark.parametrize('variable', ['ERPL_ADT_NEGOTIATE_SERVER_AUTH', 'SAP_NEGOTIATE_SERVER_AUTH'])
+def test_legacy_negotiate_login_refuses_environment_policy(profiles_context, variable):
+    invoke, _, directory = profiles_context
+    result = invoke('login', '--auth', 'negotiate', '--host', 'sap.example.test',
+                    extra_env={variable: 'tls'})
+    assert result.returncode != 0
+    assert 'cannot persist a Negotiate server-authentication policy' in result.stderr
+    assert not (directory / '.adt.creds').exists()
+
+
+@pytest.mark.parametrize('auth', ['basic', 'negotiate'])
+def test_legacy_login_refuses_explicit_unpersistable_policy(profiles_context, auth):
+    invoke, _, directory = profiles_context
+    result = invoke('login', '--auth', auth, '--host', 'sap.example.test',
+                    '--negotiate-server-auth', 'tls')
+    assert result.returncode != 0
+    assert 'cannot persist a Negotiate server-authentication policy' in result.stderr
+    assert not (directory / '.adt.creds').exists()
+
+
+@pytest.mark.parametrize('variable', ['ERPL_ADT_NEGOTIATE_SERVER_AUTH', 'SAP_NEGOTIATE_SERVER_AUTH'])
+def test_legacy_negotiate_login_ignores_empty_policy_environment(profiles_context, variable):
+    invoke, _, directory = profiles_context
+    result = invoke('login', '--auth', 'negotiate', '--host', 'sap.example.test', '--https',
+                    '--kerberos-principal', 'HTTP/sap.example.test@EXAMPLE.TEST',
+                    extra_env={variable: ''})
+    assert result.returncode == 0, 'Empty policy environment must match normal resolver behavior'
+    assert json.loads((directory / '.adt.creds').read_text())['auth'] == 'negotiate'

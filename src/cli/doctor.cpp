@@ -58,12 +58,15 @@ public:
         }
         return ok_ ? 0 : 1;
     }
-    void Failure(const Error& error, bool creating) {
+    void Failure(const Error& error, bool creating, AuthenticationMode mode) {
         if (error.transport_failure_phase == TransportFailurePhase::Proxy) {
             // Proxy transport errors contain only locally authored diagnostics,
             // never intermediary response bodies or authentication challenges.
             Add("proxy", "failed", error.message.c_str(),
                 error.hint ? error.hint->c_str() : "Check proxy routing and proxy credentials; the SAP connection has not been established.");
+        } else if (error.transport_failure_phase == TransportFailurePhase::Setup && mode == AuthenticationMode::Negotiate) {
+            Add("configuration", "failed", "Local HTTPS or Kerberos provider initialization failed.",
+                "Check CA trust and platform support. On Linux install the MIT Kerberos GSSAPI runtime (libgssapi_krb5.so.2).");
         } else if (error.transport_failure_phase == TransportFailurePhase::Setup) {
             Add("configuration", "failed", "The local certificate or trust configuration could not be loaded.",
                 "Check certificate and key files, their validity and permissions, or the selected Windows certificate store entry.");
@@ -81,6 +84,10 @@ public:
         } else if (error.category == ErrorCategory::Timeout && !error.http_status) {
             Add("timeout", "failed", "The configured request or connection timeout expired.",
                 "Check destination reachability and SAP availability; adjust timeout in the profile or with --timeout if needed.");
+        } else if (mode == AuthenticationMode::Negotiate &&
+                   (error.category == ErrorCategory::Authentication || error.http_status == 401)) {
+            Add("authentication", "failed", "HTTP Negotiate or SAP identity verification did not complete.",
+                "Check the process Kerberos ticket, KDC reachability, clock, explicit HTTP service principal and SAP client/user mapping. Use discover services for provider diagnostics.");
         } else if (error.category == ErrorCategory::Authentication || error.http_status == 401) {
             Add("authentication", "failed", "SAP authentication or identity verification failed.",
                 "Check the SAP client and credentials; for SSO verify the current login and SAP identity mapping.");
@@ -161,7 +168,7 @@ int Doctor(const CommandArgs& args) {
         "config", "profile", "capabilities", "json", "host", "port", "user", "password", "password-env",
         "client", "language", "timeout", "https", "insecure", "auth",
         "client-certificate", "client-key", "ca-certificate",
-        "client-certificate-thumbprint", "snc-library", "snc-partner",
+        "client-certificate-thumbprint", "kerberos-principal", "negotiate-server-auth", "snc-library", "snc-partner",
         "message-server-host", "message-server-service", "message-server-sid", "logon-group",
         "proxy-mode", "proxy-url", "proxy-bypass", "proxy-pac-url", "proxy-user", "proxy-password-env",
         "snc-name", "snc-qop", "sysnr", "color", "no-color", "no-telemetry"};
@@ -198,11 +205,17 @@ int Doctor(const CommandArgs& args) {
     options.connect_timeout = std::min(options.read_timeout, std::chrono::seconds(10));
     report.Add("configuration", "passed", "Connection settings resolved using normal CLI precedence.");
     const auto auth = settings.connection.auth.value_or(AuthenticationMode::Basic);
-    report.Add("authentication_mode", "passed", auth == AuthenticationMode::Basic ? "basic" :
-               auth == AuthenticationMode::X509 ? "x509" : "snc");
+    const auto authentication_name = std::string(AuthenticationModeName(auth));
+    report.Add("authentication_mode", "passed", authentication_name.c_str());
+    if (auth == AuthenticationMode::Negotiate) {
+        const auto policy = std::string(NegotiateServerAuthName(
+            settings.connection.negotiate_server_auth.value_or(NegotiateServerAuth::KerberosMutual)));
+        report.Add("negotiate_server_auth",
+            settings.connection.negotiate_server_auth == NegotiateServerAuth::Tls ? "warning" : "passed", policy.c_str());
+    }
     auto created = CreateAdtSession(settings);
     if (created.IsErr()) {
-        report.Failure(created.Error(), true);
+        report.Failure(created.Error(), true, auth);
         return report.Print(json);
     }
     auto session = std::move(created).Value();
@@ -211,15 +224,21 @@ int Doctor(const CommandArgs& args) {
         if (response.Error().transport_failure_phase != TransportFailurePhase::Setup) {
             report.Add("session", "passed", "Transport initialized; this alone does not prove SAP access.");
         }
-        report.Failure(response.Error(), false);
+        report.Failure(response.Error(), false, auth);
         return report.Print(json);
     }
     report.Add("session", "passed", "Transport initialized; this alone does not prove SAP access.");
     if (response.Value().status_code != 200) {
-        report.Failure(Error::FromHttpStatus("Doctor", "", response.Value().status_code), false);
+        report.Failure(Error::FromHttpStatus("Doctor", "", response.Value().status_code), false, auth);
         return report.Print(json);
     }
     report.Add("connection", "passed", "The configured transport returned an HTTP response.");
+    if (auth == AuthenticationMode::Negotiate) {
+        const bool mutual = settings.connection.negotiate_server_auth != NegotiateServerAuth::Tls;
+        report.Add("kerberos_mutual", mutual ? "passed" : "warning",
+                   mutual ? "true (server proof verified)" : "false (server authentication uses verified TLS)");
+        report.Add("channel_binding", "warning", "Sent; SAP enforcement unverified.");
+    }
     if (settings.connection.use_https && auth != AuthenticationMode::Snc) {
         if (options.disable_tls_verify) {
             report.Add("tls", "warning", "TLS certificate verification is disabled; server identity is unverified.",

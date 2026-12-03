@@ -1317,3 +1317,48 @@ TEST_CASE("AdtSession: failed logoff blocks new work and preserves cleanup cooki
     CHECK(closes == 2);
     CHECK(matching_cookies == 2);
 }
+
+TEST_CASE("AdtSession: explicit successful logoff invalidates Basic session cookies and CSRF",
+          "[adt][session][logoff]") {
+    httplib::Server server;
+    std::atomic<int> fetches{0};
+    std::atomic<int> logoffs{0};
+    std::atomic<bool> stale_cookie{false};
+    std::atomic<bool> retained_route{false};
+    server.Get(".*", [&](const httplib::Request& request, httplib::Response& response) {
+        if (request.path == "/sap/public/bc/icf/logoff") {
+            ++logoffs;
+            response.set_header("Set-Cookie", "SAP_SESSIONID_A4H_001=; Max-Age=0; Path=/");
+        } else if (request.get_header_value("x-csrf-token") == "fetch") {
+            const int count = ++fetches;
+            if (count > 1) {
+                const auto cookie = request.get_header_value("Cookie");
+                stale_cookie = cookie.find("SAP_SESSIONID_") != std::string::npos;
+                retained_route = cookie.find("route=backend1") != std::string::npos;
+            }
+            response.set_header("x-csrf-token", "TOKEN-" + std::to_string(count));
+            if (count == 1) {
+                response.set_header("Set-Cookie", "SAP_SESSIONID_A4H_001=LOGON-1; Path=/");
+                response.set_header("Set-Cookie", "route=backend1; Path=/");
+            }
+        }
+        response.status = 200;
+    });
+    LocalServer running(server);
+    {
+        auto session = MakeTestSession(running.Port());
+        auto first = session->FetchCsrfToken();
+        REQUIRE(first.IsOk());
+        CHECK(first.Value() == "TOKEN-1");
+        auto ended = session->Get("/sap/public/bc/icf/logoff");
+        REQUIRE(ended.IsOk());
+        REQUIRE(ended.Value().status_code == 200);
+        auto second = session->FetchCsrfToken();
+        REQUIRE(second.IsOk());
+        CHECK(second.Value() == "TOKEN-2");
+        CHECK_FALSE(stale_cookie.load());
+        CHECK(retained_route.load());
+    }
+    CHECK(fetches.load() == 2);
+    CHECK(logoffs.load() == 1);
+}

@@ -103,6 +103,8 @@ def lifecycle_peer(tmp_path):
                 self.wfile.write(body)
                 return
             next_status = state.pop("next_status", None)
+            if state.get("fail_logoff") and "/logoff" in self.path:
+                next_status = 503
             if not state["available"] or next_status:
                 self.send_response(next_status or 503)
                 self.send_header("Content-Length", "0")
@@ -234,6 +236,25 @@ def test_snc_mcp_initializes_without_loading_credentials_or_connecting(tmp_path)
         pytest.skip("Binary built without optional RFC support")
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)["id"] == 1
+
+
+@pytest.mark.parametrize("fail_logoff", [False, True])
+def test_x509_rejected_identity_preserves_cleanup_guidance(lifecycle_peer, tmp_path, fail_logoff):
+    binary, flags, env, state = lifecycle_peer
+    state.update(available=True, user="OTHER_USER", fail_logoff=fail_logoff)
+    result = subprocess.run([binary, *flags, "--user", "EXPECTED_USER", "--json",
+                             "discover", "services"],
+                            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=15)
+    assert result.returncode == 1
+    error = json.JSONDecoder().raw_decode(result.stderr.lstrip())[0]["error"]
+    assert error["category"] == "authentication"
+    hint = error["hint"]
+    assert "CERTRULE" in hint
+    assert ("could not be closed" in hint) == fail_logoff
+    assert not any("/discovery" in path for _, path, _ in state["requests"])
+    if not fail_logoff:
+        assert len(state["ended"]) == 1
+        assert state["issued"] == state["ended"]
 
 
 def test_x509_expected_identity_failure_prevents_lock_mutation(lifecycle_peer, tmp_path):
