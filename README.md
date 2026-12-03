@@ -35,10 +35,8 @@ for Claude Code or Claude Desktop. See the [MCP setup guide](docs/mcp-setup.md).
 ## Installation
 
 **Version compatibility:** the first-run walkthrough and the `profile`, `setup`,
-and `doctor --capabilities` examples in this README require a current development build. Published `v2026.11.29.1`
-does not include them. Follow the [walkthrough installation instructions](docs/getting-started.md#install-and-choose-authentication)
-for a tested CI build or build current main from source. The package commands
-below install the published release; they do not opt into unreleased features.
+and `doctor --capabilities` examples in this README require `v2026.12.03` or later.
+Check an existing installation with `erpl-adt --version`.
 
 The quickest way to run erpl-adt — without a manual archive download:
 
@@ -480,11 +478,11 @@ Requires CMake 3.21+, Ninja, a bootstrapped [vcpkg installation](https://github.
 up-to-date clone containing the `builtin-baseline` commit pinned in `vcpkg.json`,
 and a C++17 compiler (GCC 13+, Apple Clang 15+, or MSVC 17+).
 vcpkg is not included in this repository. The shell commands above are for Bash;
-Windows users can use the matching CI artifact from the walkthrough.
+Windows users can use the release archive.
 
-Linux builds also require MIT Kerberos development headers (`libkrb5-dev` on Debian/Ubuntu, `krb5-devel` on Fedora). The GSSAPI runtime is loaded on demand, so this does not add a mandatory runtime dependency for existing authentication modes. HTTP Negotiate integration is still in development; see the [implementation and acceptance plan](docs/development/http-negotiate-118.md).
+Linux builds also require MIT Kerberos development headers (`libkrb5-dev` on Debian/Ubuntu, `krb5-devel` on Fedora). The GSSAPI runtime is loaded on demand, so this does not add a mandatory runtime dependency for existing authentication modes. See the [HTTP Negotiate implementation and acceptance record](docs/development/http-negotiate-118.md).
 
-macOS builds compile the pinned MIT Kerberos vcpkg port statically and use the system Kerberos framework for native credential caches. The build needs Autoconf, Automake, Libtool and pkg-config; the resulting binary does not require Homebrew Kerberos. Windows uses the system Kerberos SSPI package. Real-SAP Negotiate acceptance is still pending on both platforms. See the [development SSO configuration guide](docs/sso.md#http-negotiate--kerberos-development-builds) for credential selection and the remaining acceptance limits.
+macOS builds compile the pinned MIT Kerberos vcpkg port statically and use the system Kerberos framework for native credential caches. The build needs Autoconf, Automake, Libtool and pkg-config; the resulting binary does not require Homebrew Kerberos. Windows uses the system Kerberos SSPI package. See the [SSO configuration guide](docs/sso.md#http-negotiate--kerberos) for credential selection and the remaining acceptance limits.
 
 To also embed the [catalog web UI](#catalog) into the binary (optional — not required for the CLI/MCP server), build the Flutter client first, then rebuild:
 

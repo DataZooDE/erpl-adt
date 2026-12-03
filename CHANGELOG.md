@@ -3,7 +3,21 @@
 All notable changes to `erpl-adt` are documented here. Versions follow `vYYYY.MM.DD` (the date of the
 release); same-day re-cuts append `.N`. Earlier releases are described in their GitHub release notes.
 
-## Unreleased
+## v2026.12.03
+
+- **[feature]** Named SAP profiles: `profile import|list|show|select|deselect|remove|effective`, with passwords in the
+  native credential store (Linux Secret Service, macOS Keychain, Windows Credential Manager). `profile enroll` stores a
+  password, `profile migrate` moves a legacy `.adt.creds` (#114).
+- **[feature]** `setup mcp` previews or writes the launch configuration of Claude Code / Claude Desktop;
+  `setup verify-mcp` starts the server, discovers SAP and reads an object (#113).
+- **[feature]** `doctor --capabilities` checks with three read-only requests what the account can really use (#115).
+- **[feature]** SNC connections through a message server and logon group (#116).
+- **[feature]** HTTPS proxies (CONNECT) with bypass rules and separate credentials; on Windows also system/PAC routing
+  with certificate-store authentication (#117).
+- **[feature]** HTTP Negotiate (Kerberos) single sign-on on Linux, macOS and Windows, opt-in with an explicit service
+  principal. Systems that omit the final Kerberos proof need `connection.negotiate_server_auth: tls` (#118).
+- **[fix] !** HTTPS certificates are matched with OpenSSL's identity check: names are case-insensitive, a DNS name in the
+  certificate takes precedence over the Common Name, and an IP destination needs an IP entry (#130).
 
 **"Could not tell" is no longer reported as "absent", "empty", "clean" or "done" (#133).** A reported 404 on old ECC
 systems led to an audit of every read, parser and verdict. Behaviour changes are marked with **!**.
@@ -45,6 +59,8 @@ systems led to an audit of every read, parser and verdict. Behaviour changes are
   complete; `--out-dir` works for names in a namespace.
 - **[fix]** `abapgit deploy`: unknown rows in a function group file stop the deploy instead of deleting modules, and a
   changed short text of a function module is written.
+
+## v2026.11.29.1
 
 - **[fix]** Update the RFC/SNC transport to calculate handshake header lengths from
   the exported partner name. This fixes malformed handshakes for names whose

@@ -5,19 +5,19 @@ use SAP's mapped user identity; `--user` optionally asserts the expected user.
 They never fall back to a Basic password, including an ambient `SAP_PASSWORD`.
 A browser downloading discovery without a prompt does not identify its
 mechanism: a cached certificate selection, HTTP Negotiate, or an existing
-browser session can all produce that observation. The HTTP Negotiate
-implementation below is under development; browser cookie import is not supported.
+browser session can all produce that observation. Browser cookie import is not
+supported.
 
-## HTTP Negotiate / Kerberos (development builds)
+## HTTP Negotiate / Kerberos
 
-Issue #118 and draft PR #129 contain this implementation. Controlled HTTPS test
+Available from `v2026.12.03`. Controlled HTTPS test
 servers backed by an isolated MIT Kerberos realm exercise actual CLI, MCP and
 `doctor` commands; those servers are not SAP. The successful real-SAP evidence is
-Linux and native macOS CLI/MCP reads and doctor checks against local A4H with the explicit TLS
+Linux, native macOS and native Windows CLI/MCP reads and doctor checks against local A4H with the explicit TLS
 server-authentication policy below. No successful real-SAP run of the default
 `kerberos-mutual` policy has been recorded: the client rejects A4H's missing final
-Kerberos proof. Native Windows real-SAP acceptance remains outstanding.
-This is separate from the released X.509 and RFC/SNC paths below.
+Kerberos proof. Details are in the [acceptance record](development/http-negotiate-118.md).
+This is separate from the X.509 and RFC/SNC paths below.
 
 Use the Kerberos ticket of the process running erpl-adt. Obtain a ticket through
 your organization's normal login tooling before starting the CLI or MCP server.
@@ -27,7 +27,7 @@ The provider depends on the platform:
 | --- | --- | --- |
 | Linux | Existing MIT credential cache; loads `libgssapi_krb5.so.2` on demand. Other authentication modes do not require that runtime. | Controlled Kerberos/HTTPS tests and real A4H reads with the explicit TLS policy. |
 | macOS | Statically linked MIT Kerberos reads the native `API:` cache through the system Kerberos framework. No separate Homebrew Kerberos runtime is required. | Native cache/provider tests and real A4H CLI/MCP reads using an Apple `API:` cache and the explicit TLS policy. |
-| Windows | The system Kerberos SSPI package uses the current process/thread logon context. A local Windows account alone does not establish a usable enterprise Kerberos identity. | Native build and SSPI contract tests; positive realm authentication and real SAP reads pending. |
+| Windows | The system Kerberos SSPI package uses the current process/thread logon context. A local Windows account alone does not establish a usable enterprise Kerberos identity. | SSPI contract tests and real A4H CLI/MCP reads from an isolated Kerberos logon using the explicit TLS policy. |
 
 On Linux and macOS, `klist` shows the selected tickets. On macOS, `/usr/bin/klist -l`
 lists native identities and `/usr/bin/kswitch -p user@REALM` selects one. A new
@@ -221,8 +221,8 @@ requested level. HTTPS certificate options are invalid for this transport.
 
 Each RFC connection owns the ADT stateful context. Keep lock/write/unlock
 operations in one MCP process. HTTP cookie session files are not supported
-for RFC. Destinations currently use a direct application server (`host` plus
-`sysnr`); message-server/logon-group selection is not implemented. A new
+for RFC. Destinations use a direct application server (`host` plus `sysnr`) or a
+[message server and logon group](message-server.md). A new
 independent MCP tool call can recover after a failed operation;
 mutations are never replayed automatically.
 
