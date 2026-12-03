@@ -20,10 +20,9 @@ namespace erpl_adt {
 //   .../includes/testclasses (class includes: definitions, implementations,
 //                             macros, testclasses)
 //
-// `/source/` is preferred over `/includes/` so that program-include source
-// URIs (e.g. /sap/bc/adt/programs/includes/zincl/source/main), where
-// `/includes/` is part of the object path rather than the section, still strip
-// at the correct `/source/` boundary.
+// `/includes/<x>` is a section only below /oo/classes/<name>. A program include
+// (/sap/bc/adt/programs/includes/zincl) and a function group include are
+// objects; their section is `/source/main`.
 //
 // Returns std::nullopt when no recognizable section segment is present.
 // ---------------------------------------------------------------------------

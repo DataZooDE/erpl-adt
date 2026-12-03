@@ -161,6 +161,28 @@ not exist". Related: `nodestructure` answers HTTP 200 with an *empty body* for b
 "package is empty" and "package does not exist", so it cannot serve as the oracle either
 — those two states must be distinguished separately.
 
+"Could not tell" is not "absent" (GitHub #35, #133). A 404 has two meanings, because releases
+differ in the routes they serve. Measured on S/4 2025: an unknown route answers T100
+`SADT_RESOURCE/002` with the *path* in `T100KEY-V2`; a missing class answers the same key with a
+name there, so ID and number alone prove nothing; other missing objects answer `SWB_TOOL/025`,
+`SEDI_ADT/005`, `DDIC_ADT_DDLS/002` and more. Old releases can send anything. Rules:
+- Build a 404 error with `Error::NotFound(...)` or `Error::FromHttpStatus(...)`, never by hand: only they
+  read the body. `Error::not_found` says what is proven (`ObjectMissing`, `RouteMissing`, `Unknown`).
+- Create, delete or overwrite because something is absent only on `ObjectMissing`.
+- If another route serves the same data, try it on *any* 404.
+- A parser must hand back what it did not understand, and the caller must show it. A list that
+  may be incomplete must not look complete, in any output mode.
+- Names can be in a namespace: `ERPL_ABAP_NAME` in a regex, `UrlEncode` in a path.
+`scripts/check_adt_patterns.py` (run by the `test/ci` suite) enforces the mechanical part;
+`test_74_route_sweep.py` hides one route at a time and `test_68` compares columns with DD03L.
+
+DDIC tables: old ECC has no `/ddic/tables`; `/ddic/structures/{name}/source/main` serves tables and
+structures on every release seen. The DDL names includes (`[key] [group :] include x [with suffix s]
+[extend f : remove foreign key]`, annotations even in the middle of it) but *not* append structures:
+those come from `/ddic/structures/{name}/enhancement/elements`, and their source reads
+`extend type t with a { }`. An include `CI_*` that does not exist is normal and has no fields.
+`#NOT_EXTENSIBLE` objects have no appends with fields, so they are not asked.
+
 BW content negotiation (every `/sap/bw/modeling/` route): a request that does not name
 the object type's media type in `Accept` is answered with HTTP 415 ("Requested content
 type */* does not match back-end content type ..."). cpp-httplib sends no `Accept` of its
@@ -210,6 +232,18 @@ Saving (`PUT`) addresses the **version segment**: `/sap/bw/modeling/{tlogo}/{nam
 Without it the backend answers HTTP 400 "Parameter version could not be found", and
 `?version=M` does not satisfy it either — which is why `bw save` had never worked.
 
+A BW 404 has four measured forms: a T100 message (the object is missing), `SADT_RESOURCE/002` with
+the path in `V2`, translated plain text ("No suitable resource found" - the running service has no such
+path; the trial has no `/trfn`, `/dtpa`, `/cto`, `/jobs`), and an ICF HTML page (node inactive). Only the
+first says "not found", only the last is a SICF problem. `FromHttpStatus` and `AddBwHint` tell them apart.
+
+BW paths come from `BwObjectPath`: the slashes of a namespaced name must be `%2F`, raw ones give 404 or
+a dump. `bwsearch` reads neither `infoArea` nor (except for HANA objects) `dependsOn*`: a nonsense value
+returns the same hits, so never send a filter because it "should" work. `repo/is/xref` limits with
+`maxSize`, not `$top`. A 406/415 names the media type the system serves: reads repeat once with it, writes
+only report it. `/infoprov/<missing>` answers 200 with an empty name. SAP_BW 7.5x serves no TRFN or DTPA
+documents, so those two readers follow `docs/bw-protocol-spec.md` and are **not measured**.
+
 Auditing the BW surface is mechanical: list the calls, then probe each against a
 *non-existent* object so nothing can be mutated, and read what comes back. HTTP 405
 "Resource controller does not support method X" means the wrong verb; 415 names the type
@@ -228,6 +262,14 @@ run returns `all_passed: true` with "no test methods", and a transport release a
 job without validating the number. SAP's wording is translated, so matching on it is
 fragile — `EnsureObjectExists` (adt/object_exists.hpp) does a plain GET first, and every
 one of those commands calls it before acting.
+
+Verdicts need proof, not the absence of complaints: a check run report has status `processed` or
+`notProcessed`; an ATC worklist lists every object it checked, so an empty list means nothing was checked;
+ABAP Unit reports test code that does not compile at *program* level and a failed `class_setup` at *class*
+level; "nothing to activate" is `checkExecuted` and `activationExecuted` both false without messages.
+
+The live suite restarts SAP to switch BW on only when the client saw the answer of an inactive ICF node.
+Run it with `SAP_BW_AUTOACTIVATE=never` when others use the system.
 
 Not verifiable on the a4h trial: the **abapGit ADT backend is not installed** —
 `/sap/bc/adt/abapgit` answers 404 and abapgit appears nowhere in the ADT discovery
@@ -250,7 +292,8 @@ Key endpoints:
 - `/sap/bc/adt/atc/worklists` — ATC quality checks
 - `/sap/bc/adt/cts/transportrequests` — transport management
 - `/sap/bc/adt/repository/nodestructure` — package contents
-- `/sap/bc/adt/ddic/tables/{name}` — table definitions
+- `/sap/bc/adt/ddic/tables/{name}` — table definitions (not on old ECC)
+- `/sap/bc/adt/ddic/structures/{name}` — structures, and tables on every release
 - `/sap/bc/adt/abapgit/repos` — abapGit operations
 
 Protocol is undocumented. Ground truth comes from captured Eclipse ADT traffic in `test/testdata/`. Reference implementations: `abapGit/ADT_Backend` and `marcellourbani/abap-adt-api` on GitHub.
@@ -276,7 +319,7 @@ Integration tests require `SAP_PASSWORD` env var. Defaults: localhost:50000, DEV
 
 **Acceptance criteria:** Integration tests are complete when `SAP_PASSWORD=... uv run pytest -v` in `test/integration_py/` passes all tests against a real SAP system.
 
-Exit codes: 0=success, 1=connection/auth/authorization, 2=package/notfound, 3=clone, 4=pull, 5=activation, 6=lock conflict, 7=test failure, 8=ATC check error, 9=transport error, 10=timeout, 99=internal.
+Exit codes: 0=success, 1=connection/auth/authorization, 2=package/notfound, 3=clone, 4=pull, 5=activation, 6=lock conflict, 7=test failure, 8=ATC check error, 9=transport error, 10=timeout, 99=internal or validation. `docs/cli-usage.md` has the full table, with what each verdict covers.
 
 HTTP 403 is classified by evidence, not by status alone: a 403 carrying a SAP
 application error is not a CSRF problem — "currently editing"/"locked by" is a

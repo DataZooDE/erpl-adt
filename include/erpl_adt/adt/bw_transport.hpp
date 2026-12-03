@@ -53,6 +53,7 @@ struct BwChangeability {
 // ---------------------------------------------------------------------------
 struct BwTransportCheckResult {
     bool writing_enabled = false;
+    bool writing_enabled_known = false;  // the answer carried the Writing-Enabled header
     std::vector<BwChangeability> changeability;
     std::vector<BwTransportRequest> requests;
     std::vector<BwTransportObject> objects;

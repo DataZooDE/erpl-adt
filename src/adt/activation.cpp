@@ -91,40 +91,54 @@ std::vector<PreauditCompanion> PreauditCompanions(const tinyxml2::XMLElement* li
     return out;
 }
 
-ActivationResult ParseActivationResultXml(std::string_view xml) {
+// An answer that is no activation document proves nothing in either direction.
+Error UnknownOutcome(const std::string& endpoint) {
+    return Error{"Activate", endpoint, std::nullopt,
+                 "SAP's answer to the activation could not be read; it is unknown whether "
+                 "anything was activated",
+                 std::nullopt, ErrorCategory::ActivationError,
+                 "Run the activation again: it answers 'nothing to activate' if it worked."};
+}
+
+} // namespace
+
+Result<ActivationResult, Error> ParseActivationAnswer(std::string_view xml,
+                                                      const std::string& endpoint) {
+    using R = Result<ActivationResult, Error>;
     ActivationResult result;
 
+    if (xml.find_first_not_of(" \t\r\n") == std::string_view::npos) {
+        return R::Ok(std::move(result));  // no message: nothing to complain about
+    }
+
     tinyxml2::XMLDocument doc;
-    if (doc.Parse(xml.data(), xml.size()) != tinyxml2::XML_SUCCESS) {
-        return result;
+    if (doc.Parse(xml.data(), xml.size()) != tinyxml2::XML_SUCCESS || !doc.RootElement()) {
+        return R::Err(UnknownOutcome(endpoint));
     }
-
     const auto* root = doc.RootElement();
-    if (!root) {
-        return result;
-    }
 
-    // SAP Cloud returns chkl:messages as the root element directly.
-    // Older/test format wraps it: <chkl:activationResultList><chkl:messages>...
-    // Detect which format we have and resolve the messages container.
-    const tinyxml2::XMLElement* messages = nullptr;
-    const char* root_name = root->Name();
-    if (root_name && std::string_view(root_name).find("messages") != std::string_view::npos) {
-        // Root IS the messages container (SAP Cloud format).
-        messages = root;
-    } else {
-        // Wrapped format: look for chkl:messages child.
-        messages = root->FirstChildElement("chkl:messages");
+    // SAP returns chkl:messages as the root element (measured on A4H); other
+    // formats wrap it: <chkl:activationResultList><chkl:messages>...
+    const bool is_messages = atom_parser::HasLocalName(root, "messages");
+    const auto* messages =
+        is_messages ? root : atom_parser::FirstChildByLocalName(root, "messages");
+    if (!messages && !atom_parser::HasLocalName(root, "activationResultList") &&
+        !atom_parser::HasLocalName(root, "activationResponse") &&
+        !atom_parser::HasLocalName(root, "inactiveObjects")) {
+        return R::Err(UnknownOutcome(endpoint));
     }
 
     if (messages) {
         // Parse <chkl:properties activationExecuted="true"> if present.
-        const auto* props = messages->FirstChildElement("chkl:properties");
-        if (props) {
-            const char* activated_attr = props->Attribute("activationExecuted");
-            if (activated_attr && std::string_view(activated_attr) == "true") {
-                result.activation_executed = true;
-            }
+        bool not_executed = false;
+        if (const auto* props = atom_parser::FirstChildByLocalName(messages, "properties")) {
+            const char* activated = props->Attribute("activationExecuted");
+            const char* checked = props->Attribute("checkExecuted");
+            result.activation_executed = activated && std::string_view(activated) == "true";
+            // Nothing to activate says "false" to both; only the first one
+            // false means there was something, and it stayed inactive.
+            not_executed = activated && std::string_view(activated) == "false" && checked &&
+                           std::string_view(checked) == "true";
         }
 
         // Parse <msg> children.
@@ -148,26 +162,33 @@ ActivationResult ParseActivationResultXml(std::string_view xml) {
             }
 
             ++result.total;
-            if (type_str == "E" || type_str == "A") {
+            if (type_str == "E" || type_str == "A" || type_str == "X") {
                 ++result.failed;
             } else {
                 ++result.activated;
             }
         }
-    }
-
-    // Inactive objects reported inside an ordinary result: nothing of them was
-    // activated; SAP's messages above say why (crew F3).
-    if (!atom_parser::HasLocalName(root, "inactiveObjects")) {
-        if (const auto* inactive = atom_parser::FirstChildByLocalName(root, "inactiveObjects")) {
-            const auto entries = PreauditCompanions(inactive);
-            result.failed += static_cast<int>(entries.size());
-            result.total += static_cast<int>(entries.size());
+        if (not_executed && result.total > 0 && result.failed == 0) {
+            result.failed = 1;
+            result.activated = 0;
         }
     }
 
-    return result;
+    // Inactive objects in the answer: nothing of them was activated; SAP's
+    // messages above say why (crew F3).
+    const auto* inactive = atom_parser::HasLocalName(root, "inactiveObjects")
+                               ? root
+                               : atom_parser::FirstChildByLocalName(root, "inactiveObjects");
+    if (inactive) {
+        const auto entries = PreauditCompanions(inactive);
+        result.failed += static_cast<int>(entries.size());
+        result.total += static_cast<int>(entries.size());
+    }
+
+    return R::Ok(std::move(result));
 }
+
+namespace {
 
 // The entries of an ioc:inactiveObjects document (the pre-audit answer of an
 // activation, or GET /activation/inactiveobjects): nullopt when the body is
@@ -387,8 +408,7 @@ Result<ActivationResult, Error> ActivateObjects(
             return Result<ActivationResult, Error>::Ok(
                 ResolvePreaudit(session, objects, *preaudit));
         }
-        return Result<ActivationResult, Error>::Ok(ParseActivationResultXml(
-            poll.Value().body));
+        return ParseActivationAnswer(poll.Value().body, kActivateObjectPath);
     }
 
     // Synchronous: 200 with activation result.
@@ -397,8 +417,7 @@ Result<ActivationResult, Error> ActivateObjects(
             return Result<ActivationResult, Error>::Ok(
                 ResolvePreaudit(session, objects, *preaudit));
         }
-        return Result<ActivationResult, Error>::Ok(
-            ParseActivationResultXml(http.body));
+        return ParseActivationAnswer(http.body, kActivateObjectPath);
     }
 
     return Result<ActivationResult, Error>::Err(

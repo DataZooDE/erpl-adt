@@ -1,18 +1,23 @@
 #include <erpl_adt/adt/catalog_sync.hpp>
 
+#include <erpl_adt/adt/bw_query.hpp>
+
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <cstddef>
 #include <ctime>
 #include <functional>
+#include <map>
 #include <set>
+#include <string>
+#include <vector>
 
 namespace erpl_adt {
 
 namespace {
-
-// Disambiguates sync_runs.id (primary key) for two syncs completing within
-// the same wall-clock second — UtcTimestampNow() alone isn't unique enough.
-std::atomic<int> g_sync_counter{0};
 
 std::string UtcTimestampNow() {
     std::time_t now = std::time(nullptr);
@@ -27,37 +32,124 @@ std::string UtcTimestampNow() {
     return buf;
 }
 
-} // anonymous namespace
-
-CatalogDiff DiffFeedAgainstStore(const CatalogFeed& new_feed,
-                                  const std::vector<std::string>& existing_entity_ids) {
-    CatalogDiff diff;
-    std::set<std::string> existing(existing_entity_ids.begin(), existing_entity_ids.end());
-    std::set<std::string> in_feed;
-
-    for (const auto& entity : new_feed.entities) {
-        in_feed.insert(entity.id.Value());
-        if (existing.count(entity.id.Value())) {
-            diff.changed.push_back(entity);
-        } else {
-            diff.added.push_back(entity);
-        }
-    }
-    for (const auto& id : existing_entity_ids) {
-        if (!in_feed.count(id)) {
-            diff.removed.push_back(EntityId::Create(id).Value());
-        }
-    }
-
-    return diff;
+// sync_runs.id, a primary key. Unique across processes (two short syncs of one
+// script can start in the same second) and, with started_at, in order.
+std::string NewRunId() {
+    static std::atomic<int> counter{0};
+    const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(
+                            std::chrono::system_clock::now().time_since_epoch()).count() % 1000000;
+    auto fraction = std::to_string(micros);
+    fraction.insert(0, 6 - fraction.size(), '0');
+    return "sync-" + UtcTimestampNow() + "-" + fraction + "-" + std::to_string(counter.fetch_add(1));
 }
+
+// Puts stored details that were not read into `feed`, so that writing it does not
+// erase them. One rule for a lookup that failed, that the release does not serve
+// and that was not asked for: no answer is no news.
+Result<void, Error> KeepStoredDetails(ICatalogStore& store, const std::set<std::string>& stored_ids,
+                                      CatalogFeed& feed) {
+    using R = Result<void, Error>;
+    std::map<std::string, std::size_t> read;  // field id -> index
+    std::set<std::string> with_unknown_attributes;
+    for (std::size_t i = 0; i < feed.fields.size(); ++i) {
+        const auto& field = feed.fields[i];
+        read.emplace(field.id, i);
+        if (field.type_details_unknown || field.fixed_values_unknown) {
+            with_unknown_attributes.insert(field.entity_id.Value());
+        }
+    }
+    for (auto& entity : feed.entities) {
+        if (stored_ids.count(entity.id.Value()) == 0) continue;
+        const bool complete = entity.detail == CatalogDetail::Full &&
+                              with_unknown_attributes.count(entity.id.Value()) == 0;
+        if (complete && !entity.raw_json.empty()) continue;
+        auto stored = store.GetEntity(entity.id);
+        if (stored.IsErr()) return R::Err(std::move(stored).Error());
+        if (!stored.Value().has_value()) continue;
+        const auto& old = *stored.Value();
+        if (entity.raw_json.empty()) entity.raw_json = old.raw_json;
+        if (complete) continue;
+        if (entity.detail == CatalogDetail::None) {
+            entity.source_table = old.source_table;
+            entity.abap_package = old.abap_package;
+            if (entity.domain == CatalogDomain::Bw && old.package_or_infoarea.has_value()) {
+                entity.package_or_infoarea = old.package_or_infoarea;
+            }
+        }
+        auto fields = store.GetFields(entity.id);
+        if (fields.IsErr()) return R::Err(std::move(fields).Error());
+        // Fields of includes and appends come only with their details. Without any
+        // in the store, a field that is not read now is one the table lost.
+        const bool looked_up_before = std::any_of(
+            fields.Value().begin(), fields.Value().end(), [](const CatalogField& field) {
+                return field.length.has_value() || field.description.has_value() ||
+                       field.fixed_values_json.has_value();
+            });
+        for (auto& field : std::move(fields).Value()) {
+            const auto known = read.find(field.id);
+            if (known == read.end()) {
+                if (entity.detail == CatalogDetail::None ||
+                    (entity.detail == CatalogDetail::FieldsMissing && looked_up_before)) {
+                    feed.fields.push_back(std::move(field));
+                }
+                continue;
+            }
+            auto& now = feed.fields[known->second];
+            if (now.data_type != field.data_type) continue;
+            if (now.type_details_unknown) {
+                if (!now.length.has_value()) now.length = field.length;
+                if (!now.decimals.has_value()) now.decimals = field.decimals;
+                if (!now.description.has_value()) now.description = field.description;
+            }
+            if (now.fixed_values_unknown && !now.fixed_values_json.has_value()) {
+                now.fixed_values_json = field.fixed_values_json;
+            }
+        }
+    }
+    return R::Ok();
+}
+
+// The options that decide what a scope contains, by the name of their flag.
+std::string ReadOptions(const CatalogBuildOptions& options) {
+    return nlohmann::json{
+        {"--max-depth", std::to_string(options.max_depth)},
+        {"--type", options.type_filter.value_or("")},
+        {"--resolve-ddic-types", options.resolve_ddic_types ? "yes" : "no"},
+        {"--include-raw-source", options.include_raw_source ? "yes" : "no"},
+    }.dump();
+}
+
+// "--max-depth (was 50, is 1)" for each option that differs.
+std::string DescribeDifferences(const std::string& before, const std::string& now) {
+    const auto old_options = nlohmann::json::parse(before, nullptr, false);
+    std::string text;
+    if (!old_options.is_object()) return text;  // a checkpoint without stored options
+    const auto new_options =
+        nlohmann::json::parse(now).get<std::map<std::string, std::string>>();
+    for (const auto& [flag, value] : new_options) {
+        const auto old_value = old_options.value(flag, std::string());
+        if (old_value == value) continue;
+        text += (text.empty() ? "" : ", ") + flag + " (was " + old_value + ", is " + value + ")";
+    }
+    return text;
+}
+
+// True if SAP does not know this query any more. Queries are found in the
+// where-used lists of InfoProviders; one that left all lists of an infoarea can
+// still exist, so this is the only proof.
+bool IsDeletedQuery(IAdtSession& session, const CatalogEntity& entity) {
+    auto query = BwReadQueryComponent(session, "QUERY", entity.technical_name, "a", "");
+    return query.IsErr() && query.Error().category == ErrorCategory::NotFound;
+}
+
+} // anonymous namespace
 
 Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogStore& store,
                                                    const CatalogBuildOptions& options,
                                                    const std::string& scope_label,
                                                    const CatalogSyncPipelineOptions& pipeline_opts) {
     CatalogSyncRunSummary summary;
-    summary.id = "sync-" + UtcTimestampNow() + "-" + std::to_string(g_sync_counter.fetch_add(1));
+    summary.id = NewRunId();
     summary.started_at = UtcTimestampNow();
     summary.mode = "incremental";
     summary.scope = scope_label;
@@ -88,36 +180,61 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
                     "checkpoint) if the scope has changed on purpose.",
                     std::nullopt});
             }
+            const auto is_open = [](const std::vector<std::string>& requested,
+                                    const std::set<std::string>& done) {
+                return std::any_of(requested.begin(), requested.end(),
+                                   [&](const auto& name) { return done.count(name) == 0; });
+            };
+            // Decided on the scopes: a partial run is marked as completed, too.
+            resumed = is_open(options.packages, state.completed_packages) ||
+                      is_open(options.infoareas, state.completed_infoareas);
+            const auto different = DescribeDifferences(state.read_options, ReadOptions(options));
+            if (resumed && !different.empty()) {
+                Error error{"CatalogSync", "", std::nullopt,
+                            "Won't resume: the completed packages and infoareas were read with "
+                            "other options: " + different,
+                            std::nullopt, ErrorCategory::Validation};
+                error.hint = "Use the same options, or leave out --resume to read everything "
+                             "again with the new ones.";
+                return Result<CatalogSyncRunSummary, Error>::Err(std::move(error));
+            }
+        }
+        if (resumed) {
             done_packages = state.completed_packages;
             done_infoareas = state.completed_infoareas;
-            resumed = true;
+        } else if (pipeline_opts.on_notice) {
+            pipeline_opts.on_notice("Nothing to resume, starting a new sync.");
         }
-        // else: --resume was given but there's nothing to resume yet — fall through and
-        // start a fresh checkpoint below, same as a first-ever run.
     }
     if (!resumed) {
-        auto reset = store.ResetSyncCheckpoint(options.system_sid, options.packages, options.infoareas);
+        auto reset = store.ResetSyncCheckpoint(options.system_sid, options.packages,
+                                               options.infoareas, ReadOptions(options));
         if (reset.IsErr()) {
             return Result<CatalogSyncRunSummary, Error>::Err(std::move(reset).Error());
         }
     }
 
-    // Seeded from the store on resume (anything already there is, by
-    // definition, already "seen" from an earlier item in this checkpoint
-    // lineage) — empty on a fresh run, matching CatalogBuild's own seen_ids.
+    // Read in this run. A scope of a resumed run may read an object again that a
+    // completed scope has written; that replaces it with the same.
     std::set<std::string> seen_ids;
-    if (resumed) {
-        auto existing_ids = store.ListEntityIds({});
-        if (existing_ids.IsErr()) {
-            return Result<CatalogSyncRunSummary, Error>::Err(std::move(existing_ids).Error());
+    std::set<std::string> stored_ids;
+    {
+        auto ids = store.ListEntityIds({});
+        if (ids.IsErr()) {
+            return Result<CatalogSyncRunSummary, Error>::Err(std::move(ids).Error());
         }
-        seen_ids.insert(existing_ids.Value().begin(), existing_ids.Value().end());
+        stored_ids.insert(ids.Value().begin(), ids.Value().end());
     }
 
     const int total = static_cast<int>(options.packages.size() + options.infoareas.size());
     int index = 0;
     int added_total = 0;
     int changed_total = 0;
+    // What this run proves: the objects that exist, and where none is missing.
+    std::set<std::string> present_ids;
+    std::set<std::string> listed_packages;
+    std::set<std::string> listed_infoareas;
+    std::set<std::string> not_listed_packages;
     bool interrupted = false;
     Error interrupt_error{"CatalogSync", "", std::nullopt, "", std::nullopt};
 
@@ -126,7 +243,8 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
     // edges, and appends a checkpoint event. Returns false to signal the
     // caller should stop the whole loop (a fatal error occurred).
     auto process_item = [&](const std::string& kind, const std::string& name,
-                             const std::function<Result<void, Error>(CatalogFeed&)>& build_one) {
+                             const std::function<Result<CatalogScopeRead, Error>(CatalogFeed&)>&
+                                 build_one) {
         ++index;
         bool already_done =
             (kind == "infoarea") ? done_infoareas.count(name) > 0 : done_packages.count(name) > 0;
@@ -139,55 +257,48 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
         item_feed.built_at = UtcTimestampNow();
 
         auto build_result = build_one(item_feed);
+        summary.warnings.insert(summary.warnings.end(), item_feed.warnings.begin(),
+                                item_feed.warnings.end());
         if (build_result.IsErr()) {
             interrupted = true;
             interrupt_error = std::move(build_result).Error();
             return false;
         }
+        const auto read = std::move(build_result).Value();
+        auto& listed = kind == "infoarea" ? listed_infoareas : listed_packages;
+        listed.insert(read.listed.begin(), read.listed.end());
+        not_listed_packages.insert(read.not_listed.begin(), read.not_listed.end());
+        if (read.failed) summary.incomplete_scopes.push_back(kind + ":" + name);
 
-        auto existing_result = store.ListEntityIds({name});
-        if (existing_result.IsErr()) {
+        auto stop_on = [&](auto written) {
+            if (written.IsOk()) return false;
             interrupted = true;
-            interrupt_error = std::move(existing_result).Error();
+            interrupt_error = std::move(written).Error();
+            return true;
+        };
+        RemoveDuplicates(item_feed);
+        for (const auto& entity : item_feed.entities) present_ids.insert(entity.id.Value());
+        auto& entities = item_feed.entities;
+        entities.erase(std::remove_if(entities.begin(), entities.end(),
+                                      [&](const CatalogEntity& entity) {
+                                          return entity.detail == CatalogDetail::Reference &&
+                                                 stored_ids.count(entity.id.Value()) != 0;
+                                      }),
+                       entities.end());
+        if (stop_on(KeepStoredDetails(store, stored_ids, item_feed))) return false;
+        if (!entities.empty() &&
+            stop_on(store.UpsertEntitiesAndFields(entities, item_feed.fields))) {
             return false;
         }
-        auto diff = DiffFeedAgainstStore(item_feed, existing_result.Value());
+        const std::vector<std::string> owners(read.edges_read.begin(), read.edges_read.end());
+        if (stop_on(store.UpsertEdges(item_feed.edges, owners))) return false;
 
-        std::vector<CatalogEntity> to_upsert = diff.added;
-        to_upsert.insert(to_upsert.end(), diff.changed.begin(), diff.changed.end());
-        std::set<std::string> upsert_ids;
-        for (const auto& e : to_upsert) upsert_ids.insert(e.id.Value());
-        std::vector<CatalogField> fields_for_upsert;
-        for (const auto& f : item_feed.fields) {
-            if (upsert_ids.count(f.entity_id.Value())) fields_for_upsert.push_back(f);
+        for (const auto& entity : entities) {
+            ++(stored_ids.insert(entity.id.Value()).second ? added_total : changed_total);
         }
-
-        if (!to_upsert.empty() || !fields_for_upsert.empty()) {
-            auto upsert_result = store.UpsertEntitiesAndFields(to_upsert, fields_for_upsert);
-            if (upsert_result.IsErr()) {
-                interrupted = true;
-                interrupt_error = std::move(upsert_result).Error();
-                return false;
-            }
-        }
-        if (!item_feed.edges.empty()) {
-            auto edge_result = store.UpsertEdges(item_feed.edges);
-            if (edge_result.IsErr()) {
-                interrupted = true;
-                interrupt_error = std::move(edge_result).Error();
-                return false;
-            }
-        }
-
-        added_total += static_cast<int>(diff.added.size());
-        changed_total += static_cast<int>(diff.changed.size());
-
-        auto recorded = store.RecordSyncCheckpointItem(kind, name,
-                                                        static_cast<int>(item_feed.entities.size()),
-                                                        static_cast<int>(item_feed.fields.size()));
-        if (recorded.IsErr()) {
-            interrupted = true;
-            interrupt_error = std::move(recorded).Error();
+        if (!read.failed &&
+            stop_on(store.RecordSyncCheckpointItem(kind, name, static_cast<int>(entities.size()),
+                                                   static_cast<int>(item_feed.fields.size())))) {
             return false;
         }
 
@@ -230,40 +341,47 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
         return Result<CatalogSyncRunSummary, Error>::Err(std::move(completed).Error());
     }
 
-    // Removal detection requires the complete picture of "everything this
-    // scope actually contains right now" — a resumed run only has the items
-    // it personally (re)built in `seen_ids` (plus whatever pre-existed in
-    // the store at resume time, which is not the same thing as "confirmed
-    // present as of right now"), so skip it rather than risk flagging a
-    // still-valid entity as gone.
-    int removed_total = 0;
-    if (!resumed) {
-        std::vector<std::string> scope_filter = options.packages;
-        scope_filter.insert(scope_filter.end(), options.infoareas.begin(), options.infoareas.end());
-        auto existing_ids_result = store.ListEntityIds(scope_filter);
-        if (existing_ids_result.IsErr()) {
-            return Result<CatalogSyncRunSummary, Error>::Err(std::move(existing_ids_result).Error());
-        }
-        std::vector<EntityId> to_remove;
-        for (const auto& id_str : existing_ids_result.Value()) {
-            if (!seen_ids.count(id_str)) {
-                auto id = EntityId::Create(id_str);
-                if (id.IsOk()) to_remove.push_back(std::move(id).Value());
+    // An entity is removed only if this run listed its scope completely and did not
+    // meet it. A resumed run did not see what its completed scopes contain.
+    std::vector<EntityId> to_remove;
+    const auto collect = [&](const std::set<std::string>& scopes, CatalogScopeKind kind) {
+        if (resumed || scopes.empty()) return Result<void, Error>::Ok();  // empty: no filter
+        auto ids = store.ListEntityIds({scopes.begin(), scopes.end()}, kind);
+        if (ids.IsErr()) return Result<void, Error>::Err(std::move(ids).Error());
+        for (const auto& id_text : ids.Value()) {
+            if (present_ids.count(id_text) != 0) continue;
+            auto id = EntityId::Create(id_text);
+            if (id.IsErr()) continue;
+            auto entity = store.GetEntity(id.Value());
+            if (entity.IsErr()) return Result<void, Error>::Err(std::move(entity).Error());
+            if (!entity.Value().has_value()) continue;
+            if (kind == CatalogScopeKind::Infoarea && entity.Value()->object_type == "ELEM" &&
+                !IsDeletedQuery(session, *entity.Value())) {
+                continue;
             }
+            to_remove.push_back(std::move(id).Value());
         }
-        if (!to_remove.empty()) {
-            auto delete_result = store.DeleteEntities(to_remove);
-            if (delete_result.IsErr()) {
-                return Result<CatalogSyncRunSummary, Error>::Err(std::move(delete_result).Error());
-            }
+        return Result<void, Error>::Ok();
+    };
+    for (const auto& name : not_listed_packages) listed_packages.erase(name);
+    for (auto collected : {collect(listed_packages, CatalogScopeKind::Package),
+                           collect(listed_infoareas, CatalogScopeKind::Infoarea)}) {
+        if (collected.IsErr()) {
+            return Result<CatalogSyncRunSummary, Error>::Err(std::move(collected).Error());
         }
-        removed_total = static_cast<int>(to_remove.size());
     }
+    if (!to_remove.empty()) {
+        auto deleted = store.DeleteEntities(to_remove);
+        if (deleted.IsErr()) {
+            return Result<CatalogSyncRunSummary, Error>::Err(std::move(deleted).Error());
+        }
+    }
+    const int removed_total = static_cast<int>(to_remove.size());
 
     summary.added = added_total;
     summary.changed = changed_total;
     summary.removed = removed_total;
-    summary.status = "ok";
+    summary.status = summary.incomplete_scopes.empty() ? "ok" : "partial";
     summary.finished_at = UtcTimestampNow();
 
     auto record_result = store.RecordSyncRun(summary);

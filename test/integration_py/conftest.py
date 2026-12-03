@@ -1,5 +1,6 @@
 """Shared fixtures for ADT integration tests (CLI-based)."""
 
+import contextlib
 import os
 from pathlib import Path
 import random
@@ -189,6 +190,51 @@ def cli_740_no_collection(sap_config, cli):
             password=sap_config["password"],
             client=sap_config["client"],
         )
+
+
+# ---------------------------------------------------------------------------
+# Old ECC emulation (GitHub issue #133)
+# ---------------------------------------------------------------------------
+
+# What the discovery document of the reporter's ECC system does not list.
+ECC_MISSING_ROUTES = (
+    "/sap/bc/adt/ddic/tables",
+    "/sap/bc/adt/ddic/domains",
+)
+
+
+@pytest.fixture(scope="session")
+def cli_without_routes(sap_config, cli):
+    """Factory: a CliRunner on the live system without the given ADT routes.
+
+    A request that contains a text of `failing` ("METHOD path") gets HTTP 500.
+    """
+    @contextlib.contextmanager
+    def make(*routes, body="sap", failing=(), answers=None):
+        with Sap740Proxy(sap_config["host"], sap_config["port"],
+                         hidden_routes=routes, hidden_body=body, failing=failing,
+                         answers=answers) as proxy:
+            runner = CliRunner(
+                binary_path=cli.binary,
+                host="127.0.0.1",
+                port=proxy.port,
+                user=sap_config["user"],
+                password=sap_config["password"],
+                client=sap_config["client"],
+            )
+            runner.proxied = proxy.requests
+            yield runner
+    return make
+
+
+@pytest.fixture(scope="session", params=["sap", "plain"])
+def cli_ecc(request, cli_without_routes):
+    """The live system as an old ECC serves it: no `/ddic/tables`, no domains.
+
+    Runs twice, because the 404 body of a real ECC system is not known.
+    """
+    with cli_without_routes(*ECC_MISSING_ROUTES, body=request.param) as runner:
+        yield runner
 
 
 @pytest.fixture(scope="session")

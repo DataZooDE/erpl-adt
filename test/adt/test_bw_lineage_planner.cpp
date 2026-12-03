@@ -31,11 +31,11 @@ std::string Entry(const std::string& name, const std::string& version = "A",
 
 std::string Dtp(const std::string& name, const std::string& target_name,
                 const std::string& target_type) {
-    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-           "<dtpa name=\"" + name + "\" description=\"d\">"
-           "  <source objectName=\"ZSRC\" objectType=\"RSDS\" sourceSystem=\"LOCAL\"/>"
-           "  <target objectName=\"" + target_name + "\" objectType=\"" + target_type + "\"/>"
-           "</dtpa>";
+    const std::string target = target_type == "HCPR" ? "compositeProvider" : "dataStoreObject";
+    return "<dtpa:dataTransferProcess xmlns:dtpa=\"x\" name=\"" + name + "\" description=\"d\">"
+           "  <source><dataSource name=\"ZSRC\" sourceSystem=\"LOCAL\"/></source>"
+           "  <target><" + target + " name=\"" + target_name + "\"/></target>"
+           "</dtpa:dataTransferProcess>";
 }
 
 }  // namespace
@@ -141,7 +141,7 @@ TEST_CASE("BwPlanQueryUpstreamLineage: retries with larger maxSize on feedIncomp
     auto result = BwPlanQueryUpstreamLineage(mock, detail, options);
     REQUIRE(result.IsOk());
     const auto& plan = result.Value();
-    CHECK(plan.complete == false);
+    CHECK(plan.complete);  // the second, larger search was complete
     CHECK(plan.steps == 2);
     REQUIRE(mock.GetCallCount() >= 2);
     CHECK(mock.GetCalls()[0].path.find("maxSize=10") != std::string::npos);
@@ -187,4 +187,47 @@ TEST_CASE("BwPlanQueryUpstreamLineage: non-ADT version labels still read active 
     const auto& plan = result.Value();
     REQUIRE(plan.selected_dtp.has_value());
     CHECK(*plan.selected_dtp == "DTP_LIVE");
+}
+
+TEST_CASE("BwPlanQueryUpstreamLineage: an unreadable candidate makes the plan incomplete",
+          "[adt][bw][lineage][planner]") {
+    // Two candidates, one cannot be read: the other one is not proven to be
+    // the only upstream DTP.
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, SearchFeed(Entry("DTP_A") + Entry("DTP_B"))}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, Dtp("DTP_A", "ZCP_SALES", "HCPR")}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({500, {}, "dump"}));
+
+    BwQueryComponentDetail detail;
+    detail.name = "ZQ_SALES";
+    detail.info_provider = "ZCP_SALES";
+    detail.info_provider_type = "HCPR";
+
+    auto result = BwPlanQueryUpstreamLineage(mock, detail);
+    REQUIRE(result.IsOk());
+    CHECK_FALSE(result.Value().complete);
+    CHECK_FALSE(result.Value().warnings.empty());
+}
+
+TEST_CASE("BwPlanQueryUpstreamLineage: a feed that stays incomplete is reported",
+          "[adt][bw][lineage][planner]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, "<feed xmlns=\"http://www.w3.org/2005/Atom\" "
+                  "xmlns:bwModel=\"http://www.sap.com/bw/modeling\" "
+                  "bwModel:feedIncomplete=\"true\">" + Entry("DTP_A") + "</feed>"}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, Dtp("DTP_A", "ZCP_SALES", "HCPR")}));
+
+    BwQueryComponentDetail detail;
+    detail.name = "ZQ_SALES";
+    detail.info_provider = "ZCP_SALES";
+    BwUpstreamLineagePlannerOptions options;
+    options.max_steps = 1;
+
+    auto result = BwPlanQueryUpstreamLineage(mock, detail, options);
+    REQUIRE(result.IsOk());
+    CHECK_FALSE(result.Value().complete);
 }

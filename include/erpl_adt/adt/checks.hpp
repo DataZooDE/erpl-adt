@@ -26,6 +26,12 @@ struct AtcResult {
     std::string worklist_id;
     std::string variant;  // the check variant that ran
     std::vector<AtcFinding> findings;
+    // Objects the run lists. A checked object is listed also without findings,
+    // so 0 means that nothing was checked (measured on A4H).
+    int checked_objects = 0;
+    // Why "no findings" is not the whole truth: nothing checked, checks that
+    // could not run, findings missing from the worklist.
+    std::vector<std::string> warnings;
 
     [[nodiscard]] int ErrorCount() const {
         int count = 0;

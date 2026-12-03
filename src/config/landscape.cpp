@@ -91,13 +91,13 @@ Result<std::vector<LandscapeDestination>, std::string> ParseLandscape(std::strin
     if (document.Parse(xml.data(), xml.size()) != tinyxml2::XML_SUCCESS) {
         return Parsed::Err("Malformed SAP UI landscape XML.");
     }
-    const auto* root = document.RootElement();
+    auto* root = document.RootElement();
     if (!root || std::string_view(root->Name()) != "Landscape") {
         return Parsed::Err("Expected a SAP UI Landscape document.");
     }
     std::vector<LandscapeDestination> destinations;
     std::set<std::string> ids;
-    auto* services = document.RootElement()->FirstChildElement("Services");
+    auto* services = root->FirstChildElement("Services");
     if (!services) return Parsed::Ok(std::move(destinations));
     if (const auto error = ResolveReferences(*services)) return Parsed::Err(*error);
     for (const auto* service = services->FirstChildElement("Service"); service;
@@ -261,23 +261,24 @@ Result<std::vector<LandscapeDestination>, std::string> LoadLandscape(
         if (const auto invalid = ValidateUtf8Text(xml, true)) return invalid;
         tinyxml2::XMLDocument document;
         if (document.Parse(xml.data(), xml.size()) != tinyxml2::XML_SUCCESS) return "Malformed landscape XML.";
-        if (!document.RootElement() || std::string_view(document.RootElement()->Name()) != "Landscape") {
+        const auto* landscape = document.RootElement();
+        if (!landscape || std::string_view(landscape->Name()) != "Landscape") {
             return "Expected a SAP UI Landscape document.";
         }
         active.insert(canonical);
-        if (const auto* servers = document.RootElement()->FirstChildElement("Messageservers")) {
+        if (const auto* servers = landscape->FirstChildElement("Messageservers")) {
             for (const auto* server = servers->FirstChildElement("Messageserver"); server;
                  server = server->NextSiblingElement("Messageserver")) {
                 combined_servers->InsertEndChild(server->DeepClone(&combined));
             }
         }
-        if (const auto* services = document.RootElement()->FirstChildElement("Services")) {
+        if (const auto* services = landscape->FirstChildElement("Services")) {
             for (const auto* service = services->FirstChildElement("Service"); service;
                  service = service->NextSiblingElement("Service")) {
                 combined_services->InsertEndChild(service->DeepClone(&combined));
             }
         }
-        const auto* includes = document.RootElement()->FirstChildElement("Includes");
+        const auto* includes = landscape->FirstChildElement("Includes");
         std::vector<std::pair<int, std::string>> ordered;
         if (includes) {
             for (const auto* include = includes->FirstChildElement("Include"); include;

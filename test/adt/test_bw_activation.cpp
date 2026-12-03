@@ -396,3 +396,68 @@ TEST_CASE("BwActivateObjects: an HTTP failure is reported", "[adt][bw][activatio
     REQUIRE(result.IsErr());
     CHECK(result.Error().http_status.value_or(0) == 500);
 }
+
+// ===========================================================================
+// #133: an answer that cannot be read is no proof of an activation
+// ===========================================================================
+
+TEST_CASE("BwActivateObjects: an unreadable answer is an unknown outcome",
+          "[adt][bw][activation]") {
+    for (const char* body : {"Service unavailable", "<html><body>Logon</body></html>"}) {
+        MockAdtSession mock;
+        mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, body}));
+        auto result = BwActivateObjects(mock, MakeActivateOptions("ADSO", "ZSALES"));
+        INFO(body);
+        REQUIRE(result.IsErr());
+        CHECK(result.Error().category == ErrorCategory::ActivationError);
+        CHECK(result.Error().message.find("unknown") != std::string::npos);
+    }
+}
+
+TEST_CASE("BwActivateObjects: an empty body stays a success", "[adt][bw][activation]") {
+    MockAdtSession mock;
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, ""}));
+    auto result = BwActivateObjects(mock, MakeActivateOptions("ADSO", "ZSALES"));
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().success);
+}
+
+TEST_CASE("BwActivateObjects: an abort message is a failure", "[adt][bw][activation]") {
+    auto xml = LoadFixture("bw/bw_activation_clean.xml");
+    const std::string from = "messageType=\"Success\"";
+    xml.replace(xml.find(from), from.size(), "messageType=\"Abort\"");  // hand-made
+    MockAdtSession mock;
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, xml}));
+    auto result = BwActivateObjects(mock, MakeActivateOptions("ADSO", "ZSALES"));
+    REQUIRE(result.IsOk());
+    CHECK_FALSE(result.Value().success);
+}
+
+TEST_CASE("BwActivateObjects: a failure in the middle keeps what was done before",
+          "[adt][bw][activation]") {
+    BwActivateOptions opts;
+    for (const auto* name : {"ZONE", "ZTWO", "ZTHREE"}) {
+        BwActivationObject obj;
+        obj.name = name;
+        obj.type = "ADSO";
+        opts.objects.push_back(std::move(obj));
+    }
+    MockAdtSession mock;
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok(
+        {200, {}, LoadFixture("bw/bw_activation_clean.xml")}));
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({500, {}, "boom"}));
+
+    auto result = BwActivateObjects(mock, opts);
+    REQUIRE(result.IsOk());
+    const auto& value = result.Value();
+    CHECK_FALSE(value.success);
+    REQUIRE(value.messages.size() == 3);
+    CHECK(value.messages[0].object_name == "ZONE");
+    CHECK(value.messages[0].severity == "S");
+    CHECK(value.messages[1].object_name == "ZTWO");
+    CHECK(value.messages[1].severity == "E");
+    CHECK(value.messages[2].object_name == "ZTHREE");
+    CHECK(value.messages[2].severity == "E");
+    CHECK(value.messages[2].text.find("Not activated") == 0);
+    CHECK(mock.PostCallCount() == 2);
+}

@@ -55,6 +55,23 @@ Result<std::string, Error> FetchAtom(IAdtSession& session,
 } // anonymous namespace
 
 // ---------------------------------------------------------------------------
+// BwGetSystemFeed
+// ---------------------------------------------------------------------------
+Result<std::string, Error> BwGetSystemFeed(IAdtSession& session, BwSystemFeed feed) {
+    switch (feed) {
+        case BwSystemFeed::DbInfo:
+            return FetchAtom(session, kDbInfoPath, "BwGetDbInfo");
+        case BwSystemFeed::SystemInfo:
+            return FetchAtom(session, kSystemInfoPath, "BwGetSystemInfo");
+        case BwSystemFeed::Changeability:
+            return FetchAtom(session, kChgInfoPath, "BwGetChangeability");
+        case BwSystemFeed::AdtUriMappings:
+            break;
+    }
+    return FetchAtom(session, kAdtUriPath, "BwGetAdtUriMappings");
+}
+
+// ---------------------------------------------------------------------------
 // BwGetDbInfo
 // ---------------------------------------------------------------------------
 Result<BwDbInfo, Error> BwGetDbInfo(IAdtSession& session) {

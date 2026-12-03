@@ -1,9 +1,14 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <erpl_adt/adt/catalog_ids.hpp>
 #include <erpl_adt/cli/command_executor.hpp>
 #include <erpl_adt/cli/command_router.hpp>
+#include <erpl_adt/storage/duckdb_catalog_store.hpp>
 #include "../../test/mocks/mock_adt_session.hpp"
 
+#include <nlohmann/json.hpp>
+
+#include <filesystem>
 #include <iostream>
 #include <sstream>
 #include <set>
@@ -657,6 +662,23 @@ TEST_CASE("ReportActivationOutcome: success prints Activated label and returns 0
     CHECK(err.str().empty());
 }
 
+// #133: warnings of a successful activation were in the JSON only.
+TEST_CASE("ReportActivationOutcome: success shows SAP's warnings with their place",
+          "[cli][executor][outcome]") {
+    std::ostringstream out;
+    std::ostringstream err;
+    OutputFormatter fmt(/*json=*/false, /*color=*/false, out, err);
+    ActivationResult act;
+    act.total = 1;
+    act.activated = 1;
+    act.messages = {ActivationMessageFrom(
+        "W", "Message W1", "/sap/bc/adt/oo/classes/zcl_prc/source/main#start=7,16", "")};
+    act.error_messages = {"Message W1"};
+    CHECK(ReportActivationOutcome(act, fmt, "ZCL_PRC", err) == 0);
+    CHECK(out.str() == "Activated: ZCL_PRC\n");
+    CHECK(err.str().find("ZCL_PRC main:7:16: Message W1") != std::string::npos);
+}
+
 // ---------------------------------------------------------------------------
 // Outcome exit codes (#75): the same code in text and JSON mode, so an agent
 // gating on $? sees a failed activation, test or check without parsing JSON.
@@ -700,6 +722,53 @@ TEST_CASE("TestRunExitCode: 7 when a method failed, else 0",
     // No test methods is not a failure — the JSON carries a note instead.
     const TestRunResult empty;
     CHECK(TestRunExitCode(empty) == 0);
+}
+
+// #133: the text output had only the alert titles, class alerts only without
+// methods, and nothing at all when there was no test.
+TEST_CASE("PrintTestRun: text shows what the JSON has", "[cli][executor][outcome]") {
+    std::ostringstream empty;
+    PrintTestRun(TestRunResult{}, empty);
+    CHECK(empty.str().find("No test methods found") != std::string::npos);
+
+    const auto alert = [](const std::string& title, const std::string& detail) {
+        TestAlert a;
+        a.kind = "failedAssertion";
+        a.severity = "critical";
+        a.title = title;
+        a.detail = detail;
+        return a;
+    };
+    TestMethodResult method;
+    method.name = "PRICE";
+    method.alerts.push_back(alert("Wrong price", "Expected [10]\nActual [9]"));
+    TestClassResult tests;
+    tests.name = "LTC_PRICE";
+    tests.methods.push_back(method);
+    tests.alerts.push_back(alert("Class teardown failed", "division by zero"));
+    TestClassResult skipped;
+    skipped.name = "LTC_DANGEROUS";
+    skipped.alerts.push_back(alert("Risk level exceeded", ""));
+    skipped.alerts[0].kind = "warning";
+    skipped.alerts[0].severity = "tolerable";
+    TestRunResult run;
+    run.alerts.push_back(alert("Syntax error in test code", "Line 3"));
+    run.classes = {tests, skipped};
+    std::ostringstream out;
+    PrintTestRun(run, out);
+    CHECK(out.str() ==
+          "Test results: 1 methods, 1 failed\n"
+          "  [FAIL] Syntax error in test code\n"
+          "    Line 3\n"
+          "  [FAIL] LTC_PRICE\n"
+          "    critical: Class teardown failed\n"
+          "      division by zero\n"
+          "  [FAIL] LTC_PRICE->PRICE\n"
+          "    critical: Wrong price\n"
+          "      Expected [10]\n"
+          "      Actual [9]\n"
+          "  [SKIP] LTC_DANGEROUS\n"
+          "    tolerable: Risk level exceeded\n");
 }
 
 TEST_CASE("AtcExitCode: 8 on a priority-1 finding, warnings pass",
@@ -755,6 +824,151 @@ TEST_CASE("ResolveActivationObjects: URIs are typed, in order", "[cli][executor]
     CHECK(objects[1].type == "FUGR/F");
     CHECK(objects[1].name == "ZERPL_FX_FG");
     CHECK(mock.GetCallCount() == 0);  // URIs need no search
+}
+
+namespace {
+
+// Search answers in the shape A4H sends them: type, uri.
+std::string SearchXml(const std::string& name,
+                      const std::vector<std::pair<std::string, std::string>>& hits) {
+    std::string xml = "<adtcore:objectReferences xmlns:adtcore=\"http://www.sap.com/adt/core\">";
+    for (const auto& [type, uri] : hits) {
+        xml += "<adtcore:objectReference adtcore:uri=\"" + uri + "\" adtcore:type=\"" + type +
+               "\" adtcore:name=\"" + name + "\"/>";
+    }
+    return xml + "</adtcore:objectReferences>";
+}
+
+}  // namespace
+
+// #133: the first hit won, so a command could work on the wrong object.
+TEST_CASE("ResolveActivationObjects: a name with several objects stops with their URIs",
+          "[cli][executor][activate]") {
+    erpl_adt::testing::MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, SearchXml("ZI_TRAVEL", {{"BDEF/BDO", "/sap/bc/adt/bo/behaviordefinitions/zi_travel"},
+                                          {"DDLS/DF", "/sap/bc/adt/ddic/ddl/sources/zi_travel"}})}));
+    auto result = ResolveActivationObjects(mock, {"ZI_TRAVEL"});
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().category == ErrorCategory::Validation);
+    const auto& message = result.Error().message;
+    CHECK(message.find("BDEF/BDO /sap/bc/adt/bo/behaviordefinitions/zi_travel") != std::string::npos);
+    CHECK(message.find("DDLS/DF /sap/bc/adt/ddic/ddl/sources/zi_travel") != std::string::npos);
+}
+
+// What is not ambiguous (all captured from A4H): objects ADT only links to SAP
+// GUI for, the CDS entity inside its own DDL source, and what the command
+// cannot mean.
+TEST_CASE("ResolveActivationObjects: namesakes that cannot be meant are no ambiguity",
+          "[cli][executor][activate]") {
+    struct Case {
+        std::vector<std::pair<std::string, std::string>> hits;
+        std::string type;
+    };
+    const std::vector<Case> cases = {
+        {{{"SHLP/DH", "/sap/bc/adt/vit/wb/object_type/shlpdh/object_name/ZX"},
+          {"TABL/DT", "/sap/bc/adt/ddic/tables/zx"}}, "TABL/DT"},
+        {{{"STOB/DO", "/sap/bc/adt/ddic/ddl/sources/zx/source/main#name=zx"},
+          {"DDLS/DF", "/sap/bc/adt/ddic/ddl/sources/zx"}}, "DDLS/DF"},
+        {{{"DEVC/K", "/sap/bc/adt/packages/zx"},
+          {"FUGR/F", "/sap/bc/adt/functions/groups/zx"}}, "FUGR/F"},
+        {{{"TRAN/T", "/sap/bc/adt/vit/wb/object_type/trant/object_name/ZX"}}, "TRAN/T"},
+    };
+    for (const auto& c : cases) {
+        CAPTURE(c.type);
+        erpl_adt::testing::MockAdtSession mock;
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, SearchXml("ZX", c.hits)}));
+        auto result = ResolveActivationObjects(mock, {"ZX"});
+        REQUIRE(result.IsOk());
+        CHECK(result.Value()[0].type == c.type);
+    }
+}
+
+// #133: `source write <uri>/source/main --section testclasses` ignored the flag
+// and overwrote the main source with the test code.
+TEST_CASE("ResolveSourceTarget: --section decides, else the URI's own section",
+          "[cli][executor][source]") {
+    const std::string cls = "/sap/bc/adt/oo/classes/zcl_x";
+    const std::string incl = "/sap/bc/adt/programs/includes/zincl";
+    const std::string fincl = "/sap/bc/adt/functions/groups/zfg/includes/lzfgf01";
+    struct Case {
+        std::string arg;
+        std::optional<std::string> section;
+        std::string object_uri;
+        std::string source_uri;
+    };
+    const std::vector<Case> cases = {
+        {cls, std::nullopt, cls, cls + "/source/main"},
+        {cls, "testclasses", cls, cls + "/includes/testclasses"},
+        {cls + "/source/main", std::nullopt, cls, cls + "/source/main"},
+        {cls + "/source/main", "testclasses", cls, cls + "/includes/testclasses"},
+        {cls + "/includes/testclasses", std::nullopt, cls, cls + "/includes/testclasses"},
+        {cls + "/includes/testclasses", "main", cls, cls + "/source/main"},
+        {cls + "/includes/testclasses", "localdefinitions", cls, cls + "/includes/definitions"},
+        {cls + "/includes/macros", std::nullopt, cls, cls + "/includes/macros"},
+        {incl, std::nullopt, incl, incl + "/source/main"},
+        {incl + "/source/main", std::nullopt, incl, incl + "/source/main"},
+        {fincl, std::nullopt, fincl, fincl + "/source/main"},
+    };
+    for (const auto& c : cases) {
+        CAPTURE(c.arg, c.section.value_or("-"));
+        erpl_adt::testing::MockAdtSession mock;
+        auto target = ResolveSourceTarget(mock, c.arg, c.section);
+        REQUIRE(target.IsOk());
+        CHECK(target.Value().object_uri == c.object_uri);
+        CHECK(target.Value().source_uri == c.source_uri);
+        CHECK(mock.GetCallCount() == 0);
+    }
+}
+
+TEST_CASE("ResolveSourceTarget: a name means the object that has a source",
+          "[cli][executor][source]") {
+    struct Case {
+        std::vector<std::pair<std::string, std::string>> hits;
+        std::string source_uri;  // empty: ambiguous
+    };
+    // Hits as A4H sends them for /DMO/FLIGHT, SUSR, STATUS_UPDATE, SAPLSUSR,
+    // I_CURRENCY and /DMO/I_TRAVEL_U, names shortened.
+    const std::vector<Case> cases = {
+        {{{"TABL/DT", "/sap/bc/adt/ddic/tables/zx"}, {"DEVC/K", "/sap/bc/adt/packages/zx"}},
+         "/sap/bc/adt/ddic/tables/zx/source/main"},
+        {{{"DEVC/K", "/sap/bc/adt/packages/zx"}, {"FUGR/F", "/sap/bc/adt/functions/groups/zx"}},
+         "/sap/bc/adt/functions/groups/zx/source/main"},
+        {{{"ENHS/XS", "/sap/bc/adt/enhancements/enhsxs/zx"},
+          {"FUGR/FF", "/sap/bc/adt/functions/groups/zg/fmodules/zx"}},
+         "/sap/bc/adt/functions/groups/zg/fmodules/zx/source/main"},
+        {{{"FUGR/I", "/sap/bc/adt/functions/groups/zg/source/main"}},
+         "/sap/bc/adt/functions/groups/zg/source/main"},
+        {{{"DDLS/DF", "/sap/bc/adt/ddic/ddl/sources/zx"},
+          {"STOB/DO", "/sap/bc/adt/ddic/ddl/sources/zx/source/main#name=zx"}},
+         "/sap/bc/adt/ddic/ddl/sources/zx/source/main"},
+        {{{"STOB/DO", "/sap/bc/adt/ddic/ddl/sources/zother/source/main#name=zx"}},
+         "/sap/bc/adt/ddic/ddl/sources/zother/source/main"},
+        {{{"BDEF/BDO", "/sap/bc/adt/bo/behaviordefinitions/zx"},
+          {"DDLS/DF", "/sap/bc/adt/ddic/ddl/sources/zx"},
+          {"STOB/DO", "/sap/bc/adt/ddic/ddl/sources/zx/source/main#name=zx"}},
+         ""},
+        // Neither has a source: say so, do not let one of them win.
+        {{{"DTEL/DE", "/sap/bc/adt/ddic/dataelements/zx"}, {"DOMA/DD", "/sap/bc/adt/ddic/domains/zx"}},
+         ""},
+    };
+    for (const auto& c : cases) {
+        CAPTURE(c.source_uri);
+        erpl_adt::testing::MockAdtSession mock;
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, SearchXml("ZX", c.hits)}));
+        auto target = ResolveSourceTarget(mock, "zx", std::nullopt, "");
+        REQUIRE(target.IsOk() == !c.source_uri.empty());
+        if (target.IsOk()) {
+            CHECK(target.Value().source_uri == c.source_uri);
+        } else {
+            CHECK(target.Error().message.find("is the name of 2 objects") != std::string::npos);
+        }
+    }
+    erpl_adt::testing::MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, SearchXml("ZX", {{"DDLS/DF", "/sap/bc/adt/ddic/ddl/sources/zx"}})}));
+    REQUIRE(ResolveSourceTarget(mock, "ZX", std::nullopt, "DDLS").IsOk());
+    CHECK(mock.GetCalls()[0].path.find("objectType=DDLS") != std::string::npos);
 }
 
 TEST_CASE("ResolveActivationObjects: an unknown name is the error, nothing resolved after it",
@@ -1164,4 +1378,67 @@ TEST_CASE("Non-destructive commands only warn on unknown flags", "[cli][executor
         INFO(group << " " << action);
         CHECK_FALSE(router.IsStrictFlags(group, action));
     }
+}
+
+// ===========================================================================
+// catalog annotate (#133)
+// ===========================================================================
+
+TEST_CASE("catalog annotate: a value that was not written fails the command",
+          "[cli][executor][catalog]") {
+    const auto path = (std::filesystem::temp_directory_path() /
+                       "erpl_adt_test_annotate.duckdb").string();
+    std::filesystem::remove(path);
+    const auto id = DeriveEntityId("A4H", CatalogDomain::Ddic, "TABL/DT", "ZTAB");
+    {
+        auto store = DuckDbCatalogStore::Open(path);
+        REQUIRE(store.IsOk());
+        CatalogEntity entity(id);
+        entity.system_sid = "A4H";
+        entity.object_type = "TABL/DT";
+        entity.technical_name = "ZTAB";
+        entity.extracted_at = "2026-07-19T10:00:00Z";
+        CatalogFeed feed;
+        feed.entities.push_back(entity);
+        REQUIRE(store.Value()->WriteFeed(feed).IsOk());
+    }
+    CommandRouter router;
+    RegisterAllCommands(router);
+    const auto annotate = [&](const char* json, const char* definition) {
+        const char* argv[] = {"erpl-adt", json, "catalog", "annotate", path.c_str(), "--id",
+                              id.Value().c_str(), "--definition", definition};
+        return DispatchCaptureBoth(router, 9, argv);
+    };
+
+    // Latin-1 from an old terminal: the store accepts UTF-8 only.
+    const char* not_utf8 = "Gr\xF6\xDF" "e";
+    auto result = annotate("--json=false", not_utf8);
+    CHECK(result.exit_code == 99);
+    CHECK(result.stdout_text.find("Errors: 1") != std::string::npos);
+    result = annotate("--json=true", not_utf8);
+    CHECK(result.exit_code == 99);
+    const auto json = nlohmann::json::parse(result.stdout_text);
+    CHECK(json["applied"] == 0);
+    CHECK(json["write_errors"].size() == 1);
+
+    CHECK(annotate("--json=true", "Size").exit_code == 0);
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("catalog sync: the hint after an interrupted run repeats no options",
+          "[cli][executor][catalog]") {
+    const auto path = (std::filesystem::temp_directory_path() /
+                       "erpl_adt_test_sync_hint.duckdb").string();
+    std::filesystem::remove(path);
+    CommandRouter router;
+    RegisterAllCommands(router);
+    // Nothing listens on port 1.
+    const char* argv[] = {"erpl-adt", "--host=127.0.0.1", "--port=1", "--user=x", "--password=x",
+                          "--json=true", "catalog", "sync", path.c_str(), "--sid", "A4H",
+                          "--package", "$TMP", "--resolve-ddic-types"};
+    const auto result = DispatchCaptureBoth(router, 14, argv);
+    CHECK(result.exit_code == 1);
+    CHECK(result.stderr_text.find("Repeat the same command with --resume") != std::string::npos);
+    CHECK(result.stderr_text.find("catalog sync /") == std::string::npos);
+    std::filesystem::remove(path);
 }

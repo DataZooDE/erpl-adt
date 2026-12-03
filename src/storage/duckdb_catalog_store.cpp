@@ -1,6 +1,7 @@
 #include <erpl_adt/storage/duckdb_catalog_store.hpp>
 
 #include <erpl_adt/adt/catalog_ids.hpp>
+#include <erpl_adt/adt/catalog_lineage.hpp>
 
 #include <duckdb.hpp>
 #include <nlohmann/json.hpp>
@@ -15,7 +16,17 @@ namespace erpl_adt {
 
 namespace {
 
-constexpr int kSchemaVersion = 1;
+// 2: entities.abap_package, edges.owner_id, sync_checkpoint.read_options. The
+// scope of a BW object, the origin of an edge and the options of a checkpoint
+// decide what a sync may delete or skip; they cannot be derived from the rest.
+constexpr int kSchemaVersion = 2;
+
+// For files of version 1. New files have the columns from the start.
+const char* kMigrationDdl = R"sql(
+ALTER TABLE entities ADD COLUMN IF NOT EXISTS abap_package VARCHAR;
+ALTER TABLE edges ADD COLUMN IF NOT EXISTS owner_id VARCHAR;
+ALTER TABLE sync_checkpoint ADD COLUMN IF NOT EXISTS read_options VARCHAR;
+)sql";
 
 const char* kSchemaDdl = R"sql(
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -43,7 +54,8 @@ CREATE TABLE IF NOT EXISTS entities (
     biz_curated_at      TIMESTAMP,
     extracted_at        TIMESTAMP NOT NULL,
     raw_json            VARCHAR,
-    source_table        VARCHAR
+    source_table        VARCHAR,
+    abap_package        VARCHAR
 );
 
 CREATE TABLE IF NOT EXISTS fields (
@@ -73,7 +85,8 @@ CREATE TABLE IF NOT EXISTS edges (
     field_mapping VARCHAR,
     resolution    VARCHAR NOT NULL DEFAULT 'resolved',
     extracted_at  TIMESTAMP NOT NULL,
-    detail        VARCHAR
+    detail        VARCHAR,
+    owner_id      VARCHAR
 );
 
 CREATE TABLE IF NOT EXISTS sync_runs (
@@ -99,7 +112,8 @@ CREATE TABLE IF NOT EXISTS sync_checkpoint (
     status     VARCHAR NOT NULL,
     reason     VARCHAR,
     started_at TIMESTAMP NOT NULL,
-    updated_at TIMESTAMP NOT NULL
+    updated_at TIMESTAMP NOT NULL,
+    read_options VARCHAR
 );
 
 CREATE TABLE IF NOT EXISTS sync_checkpoint_items (
@@ -288,7 +302,15 @@ Result<std::unique_ptr<DuckDbCatalogStore>, Error> DuckDbCatalogStore::Open(
                     MakeStoreError("DuckDbCatalogStore::Open", result->GetError()));
             }
 
-            auto version_check = store->impl_->con->Query("SELECT COUNT(*) FROM schema_version");
+            auto migrated = store->impl_->con->Query(kMigrationDdl);
+            if (migrated->HasError()) {
+                return Result<std::unique_ptr<DuckDbCatalogStore>, Error>::Err(
+                    MakeStoreError("DuckDbCatalogStore::Open", migrated->GetError()));
+            }
+
+            auto version_check = store->impl_->con->Query(
+                "SELECT COUNT(*) FROM schema_version WHERE version = " +
+                std::to_string(kSchemaVersion));
             if (!version_check->HasError() && version_check->RowCount() > 0 &&
                 version_check->GetValue<int64_t>(0, 0) == 0) {
                 std::ostringstream insert;
@@ -376,6 +398,7 @@ Result<void, Error> DuckDbCatalogStore::WriteFeed(const CatalogFeed& feed) {
                     app.Append<const char*>(e.raw_json.c_str());
                 }
                 AppendOptString(app, e.source_table);
+                AppendOptString(app, e.abap_package);
                 app.EndRow();
             }
             app.Close();
@@ -415,7 +438,7 @@ Result<void, Error> DuckDbCatalogStore::WriteFeed(const CatalogFeed& feed) {
 
         {
             duckdb::Appender app(con, "edges");
-            for (const auto& e : feed.edges) {
+            for (const auto& e : UniqueEdges(feed.edges)) {
                 app.BeginRow();
                 app.Append<const char*>(e.id.c_str());
                 app.Append<const char*>(e.from_id.Value().c_str());
@@ -429,6 +452,8 @@ Result<void, Error> DuckDbCatalogStore::WriteFeed(const CatalogFeed& feed) {
                 app.Append<const char*>(e.resolution.c_str());
                 app.Append<const char*>(e.extracted_at.c_str());
                 AppendOptString(app, e.detail_json);
+                app.Append<const char*>(
+                    (e.owner_id.empty() ? e.from_id.Value() : e.owner_id).c_str());
                 app.EndRow();
             }
             app.Close();
@@ -454,7 +479,8 @@ Result<std::optional<CatalogEntity>, Error> DuckDbCatalogStore::GetEntity(const 
             "SELECT id, system_sid, domain, object_type, object_subtype, technical_name, "
             "display_name, package_or_infoarea, created_by, changed_by, changed_at, "
             "biz_definition, biz_owner, biz_lob, biz_confidentiality, biz_curated_by, "
-            "biz_curated_at, extracted_at, raw_json, source_table FROM entities WHERE id = $1");
+            "biz_curated_at, extracted_at, raw_json, source_table, abap_package "
+            "FROM entities WHERE id = $1");
         if (stmt->HasError()) {
             return Result<std::optional<CatalogEntity>, Error>::Err(
                 MakeStoreError("GetEntity", stmt->GetError()));
@@ -495,6 +521,7 @@ Result<std::optional<CatalogEntity>, Error> DuckDbCatalogStore::GetEntity(const 
         entity.extracted_at = ValueToStringOrEmpty(result->GetValue(17, 0));
         entity.raw_json = ValueToStringOrEmpty(result->GetValue(18, 0));
         entity.source_table = ValueToOptString(result->GetValue(19, 0));
+        entity.abap_package = ValueToOptString(result->GetValue(20, 0));
 
         return Result<std::optional<CatalogEntity>, Error>::Ok(std::move(entity));
     } catch (const std::exception& ex) {
@@ -790,14 +817,15 @@ Result<std::vector<CatalogSearchHit>, Error> DuckDbCatalogStore::SearchHybrid(
 namespace {
 
 Result<std::vector<CatalogEdge>, Error> QueryEdges(duckdb::Connection& con, const char* sql,
-                                                     const std::string& id, int max_results) {
+                                                     const std::string& id, int max_results,
+                                                     int offset = 0) {
     try {
         auto stmt = con.Prepare(sql);
         if (stmt->HasError()) {
             return Result<std::vector<CatalogEdge>, Error>::Err(
                 MakeStoreError("GetEdges", stmt->GetError()));
         }
-        auto result = ExecuteMaterialized(*stmt, id, max_results);
+        auto result = ExecuteMaterialized(*stmt, id, max_results, offset);
         if (result->HasError()) {
             return Result<std::vector<CatalogEdge>, Error>::Err(
                 MakeStoreError("GetEdges", result->GetError()));
@@ -825,12 +853,13 @@ Result<std::vector<CatalogEdge>, Error> QueryEdges(duckdb::Connection& con, cons
 } // anonymous namespace
 
 Result<std::vector<CatalogEdge>, Error> DuckDbCatalogStore::GetEdgesTo(const EntityId& id,
-                                                                        int max_results) {
+                                                                        int max_results,
+                                                                        int offset) {
     return QueryEdges(*impl_->con,
                        "SELECT id, from_id, to_id, kind, field_mapping, resolution, extracted_at, "
                        "detail "
-                       "FROM edges WHERE to_id = $1 LIMIT $2",
-                       id.Value(), max_results);
+                       "FROM edges WHERE to_id = $1 ORDER BY id LIMIT $2 OFFSET $3",
+                       id.Value(), max_results, offset);
 }
 
 Result<std::vector<CatalogEdge>, Error> DuckDbCatalogStore::GetEdgesFrom(const EntityId& id,
@@ -838,21 +867,22 @@ Result<std::vector<CatalogEdge>, Error> DuckDbCatalogStore::GetEdgesFrom(const E
     return QueryEdges(*impl_->con,
                        "SELECT id, from_id, to_id, kind, field_mapping, resolution, extracted_at, "
                        "detail "
-                       "FROM edges WHERE from_id = $1 LIMIT $2",
+                       "FROM edges WHERE from_id = $1 ORDER BY id LIMIT $2 OFFSET $3",
                        id.Value(), max_results);
 }
 
 Result<std::vector<CatalogSyncRunSummary>, Error> DuckDbCatalogStore::RecentSyncRuns(
-    int max_results) {
+    int max_results, const std::string& status) {
     try {
         auto stmt = impl_->con->Prepare(
-            "SELECT id, started_at, finished_at, mode, scope, added, changed, removed, status "
-            "FROM sync_runs ORDER BY started_at DESC LIMIT $1");
+            "SELECT id, started_at, finished_at, mode, scope, added, changed, removed, status, "
+            "manifest_json "
+            "FROM sync_runs WHERE $2 = '' OR status = $2 ORDER BY started_at DESC, id DESC LIMIT $1");
         if (stmt->HasError()) {
             return Result<std::vector<CatalogSyncRunSummary>, Error>::Err(
                 MakeStoreError("RecentSyncRuns", stmt->GetError()));
         }
-        auto result = ExecuteMaterialized(*stmt, max_results);
+        auto result = ExecuteMaterialized(*stmt, max_results, status);
         if (result->HasError()) {
             return Result<std::vector<CatalogSyncRunSummary>, Error>::Err(
                 MakeStoreError("RecentSyncRuns", result->GetError()));
@@ -870,6 +900,13 @@ Result<std::vector<CatalogSyncRunSummary>, Error> DuckDbCatalogStore::RecentSync
             run.changed = ValueToOptInt(result->GetValue(6, row)).value_or(0);
             run.removed = ValueToOptInt(result->GetValue(7, row)).value_or(0);
             run.status = ValueToStringOrEmpty(result->GetValue(8, row));
+            const auto manifest = nlohmann::json::parse(
+                ValueToStringOrEmpty(result->GetValue(9, row)), nullptr, false);
+            if (manifest.is_object()) {
+                run.incomplete_scopes =
+                    manifest.value("incomplete_scopes", std::vector<std::string>{});
+                run.warnings = manifest.value("warnings", std::vector<std::string>{});
+            }
             runs.push_back(std::move(run));
         }
         return Result<std::vector<CatalogSyncRunSummary>, Error>::Ok(std::move(runs));
@@ -882,27 +919,24 @@ Result<std::vector<CatalogSyncRunSummary>, Error> DuckDbCatalogStore::RecentSync
 Result<DuckDbCatalogStore::CatalogStats, Error> DuckDbCatalogStore::Stats() {
     try {
         CatalogStats stats;
-        auto entities = impl_->con->Query("SELECT COUNT(*) FROM entities");
-        if (!entities->HasError() && entities->RowCount() > 0) {
-            stats.entity_count = entities->GetValue<int64_t>(0, 0);
-        }
-        auto fields = impl_->con->Query("SELECT COUNT(*) FROM fields");
-        if (!fields->HasError() && fields->RowCount() > 0) {
-            stats.field_count = fields->GetValue<int64_t>(0, 0);
-        }
-        auto edges = impl_->con->Query("SELECT COUNT(*) FROM edges");
-        if (!edges->HasError() && edges->RowCount() > 0) {
-            stats.edge_count = edges->GetValue<int64_t>(0, 0);
-        }
-        auto unresolved =
-            impl_->con->Query("SELECT COUNT(*) FROM edges WHERE resolution != 'resolved'");
-        if (!unresolved->HasError() && unresolved->RowCount() > 0) {
-            stats.unresolved_edge_count = unresolved->GetValue<int64_t>(0, 0);
-        }
-        auto curated =
-            impl_->con->Query("SELECT COUNT(*) FROM entities WHERE biz_definition IS NOT NULL");
-        if (!curated->HasError() && curated->RowCount() > 0) {
-            stats.curated_entity_count = curated->GetValue<int64_t>(0, 0);
+        std::string failure;  // a count that could not be read is not 0
+        const auto count = [this, &failure](const char* sql) -> int64_t {
+            auto result = impl_->con->Query(sql);
+            if (result->HasError() || result->RowCount() == 0) {
+                if (failure.empty()) failure = result->HasError() ? result->GetError() : sql;
+                return 0;
+            }
+            return result->GetValue<int64_t>(0, 0);
+        };
+        stats.entity_count = count("SELECT COUNT(*) FROM entities");
+        stats.field_count = count("SELECT COUNT(*) FROM fields");
+        stats.edge_count = count("SELECT COUNT(*) FROM edges");
+        stats.unresolved_edge_count =
+            count("SELECT COUNT(*) FROM edges WHERE resolution != 'resolved'");
+        stats.curated_entity_count =
+            count("SELECT COUNT(*) FROM entities WHERE biz_definition IS NOT NULL");
+        if (!failure.empty()) {
+            return Result<CatalogStats, Error>::Err(MakeStoreError("Stats", failure));
         }
         return Result<CatalogStats, Error>::Ok(stats);
     } catch (const std::exception& ex) {
@@ -1049,7 +1083,7 @@ Result<void, Error> DuckDbCatalogStore::ApplyOverlay(const EntityId& id,
 }
 
 Result<std::vector<std::string>, Error> DuckDbCatalogStore::ListEntityIds(
-    const std::vector<std::string>& package_or_infoarea_filter) {
+    const std::vector<std::string>& package_or_infoarea_filter, CatalogScopeKind kind) {
     try {
         std::unique_ptr<duckdb::MaterializedQueryResult> result;
         if (package_or_infoarea_filter.empty()) {
@@ -1064,6 +1098,8 @@ Result<std::vector<std::string>, Error> DuckDbCatalogStore::ListEntityIds(
                 params.push_back(duckdb::Value(package_or_infoarea_filter[i]));
             }
             sql << ")";
+            if (kind == CatalogScopeKind::Package) sql << " AND domain <> 'BW'";
+            if (kind == CatalogScopeKind::Infoarea) sql << " AND domain = 'BW'";
             auto stmt = impl_->con->Prepare(sql.str());
             if (stmt->HasError()) {
                 return Result<std::vector<std::string>, Error>::Err(
@@ -1100,7 +1136,8 @@ Result<void, Error> DuckDbCatalogStore::UpsertEntitiesAndFields(
         for (const auto& e : entities) {
             CatalogEntity merged = e;
             auto existing = GetEntity(e.id);
-            if (existing.IsOk() && existing.Value().has_value()) {
+            if (existing.IsErr()) return Result<void, Error>::Err(std::move(existing).Error());
+            if (existing.Value().has_value()) {
                 const auto& prior = *existing.Value();
                 if (!merged.biz_definition.has_value()) merged.biz_definition = prior.biz_definition;
                 if (!merged.biz_owner.has_value()) merged.biz_owner = prior.biz_owner;
@@ -1154,6 +1191,7 @@ Result<void, Error> DuckDbCatalogStore::UpsertEntitiesAndFields(
                     app.Append<const char*>(e.raw_json.c_str());
                 }
                 AppendOptString(app, e.source_table);
+                AppendOptString(app, e.abap_package);
                 app.EndRow();
             }
             app.Close();
@@ -1203,9 +1241,12 @@ Result<void, Error> DuckDbCatalogStore::DeleteEntities(const std::vector<EntityI
         con.BeginTransaction();
         auto delete_entity_stmt = con.Prepare("DELETE FROM entities WHERE id = $1");
         auto delete_fields_stmt = con.Prepare("DELETE FROM fields WHERE entity_id = $1");
+        auto delete_edges_stmt =
+            con.Prepare("DELETE FROM edges WHERE owner_id = $1 OR from_id = $1");
         for (const auto& id : ids) {
             ExecuteMaterialized(*delete_entity_stmt, id.Value());
             ExecuteMaterialized(*delete_fields_stmt, id.Value());
+            ExecuteMaterialized(*delete_edges_stmt, id.Value());
         }
         con.Commit();
 
@@ -1218,11 +1259,20 @@ Result<void, Error> DuckDbCatalogStore::DeleteEntities(const std::vector<EntityI
     return Result<void, Error>::Ok();
 }
 
-Result<void, Error> DuckDbCatalogStore::UpsertEdges(const std::vector<CatalogEdge>& edges) {
+Result<void, Error> DuckDbCatalogStore::UpsertEdges(
+    const std::vector<CatalogEdge>& all_edges, const std::vector<std::string>& complete_owners) {
     auto& con = *impl_->con;
+    const auto edges = UniqueEdges(all_edges);
     try {
         con.BeginTransaction();
 
+        // An edge of version 1 has no owner. Outside BW that is always its start.
+        auto delete_owned_stmt = con.Prepare(
+            "DELETE FROM edges WHERE owner_id = $1 OR (owner_id IS NULL AND from_id = $1 "
+            "AND kind IN ('uses', 'fk', 'association'))");
+        for (const auto& owner : complete_owners) {
+            ExecuteMaterialized(*delete_owned_stmt, owner);
+        }
         auto delete_edge_stmt = con.Prepare("DELETE FROM edges WHERE id = $1");
         for (const auto& e : edges) {
             ExecuteMaterialized(*delete_edge_stmt, e.id);
@@ -1244,6 +1294,8 @@ Result<void, Error> DuckDbCatalogStore::UpsertEdges(const std::vector<CatalogEdg
                 app.Append<const char*>(e.resolution.c_str());
                 app.Append<const char*>(e.extracted_at.c_str());
                 AppendOptString(app, e.detail_json);
+                app.Append<const char*>(
+                    (e.owner_id.empty() ? e.from_id.Value() : e.owner_id).c_str());
                 app.EndRow();
             }
             app.Close();
@@ -1274,7 +1326,10 @@ Result<void, Error> DuckDbCatalogStore::RecordSyncRun(const CatalogSyncRunSummar
         params.push_back(duckdb::Value::INTEGER(run.changed));
         params.push_back(duckdb::Value::INTEGER(run.removed));
         params.push_back(duckdb::Value(run.status));
-        params.push_back(duckdb::Value(std::string("{}")));  // manifest_json — reserved for later use
+        const nlohmann::json manifest = {{"incomplete_scopes", run.incomplete_scopes},
+                                         {"warnings", run.warnings}};
+        params.push_back(duckdb::Value(
+            manifest.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace)));
 
         auto result = ExecuteMaterializedParams(*stmt, std::move(params));
         if (result->HasError()) {
@@ -1288,7 +1343,7 @@ Result<void, Error> DuckDbCatalogStore::RecordSyncRun(const CatalogSyncRunSummar
 
 Result<void, Error> DuckDbCatalogStore::ResetSyncCheckpoint(
     const std::string& sid, const std::vector<std::string>& packages,
-    const std::vector<std::string>& infoareas) {
+    const std::vector<std::string>& infoareas, const std::string& read_options) {
     auto& con = *impl_->con;
     try {
         con.BeginTransaction();
@@ -1297,14 +1352,14 @@ Result<void, Error> DuckDbCatalogStore::ResetSyncCheckpoint(
 
         auto stmt = con.Prepare(
             "INSERT INTO sync_checkpoint (sid, packages, infoareas, status, reason, started_at, "
-            "updated_at) VALUES ($1, $2, $3, 'in_progress', NULL, current_timestamp, "
-            "current_timestamp)");
+            "updated_at, read_options) VALUES ($1, $2, $3, 'in_progress', NULL, current_timestamp, "
+            "current_timestamp, $4)");
         if (stmt->HasError()) {
             con.Rollback();
             return Result<void, Error>::Err(MakeStoreError("ResetSyncCheckpoint", stmt->GetError()));
         }
         ExecuteMaterialized(*stmt, sid, nlohmann::json(packages).dump(),
-                            nlohmann::json(infoareas).dump());
+                            nlohmann::json(infoareas).dump(), read_options);
 
         con.Commit();
     } catch (const std::exception& ex) {
@@ -1375,7 +1430,8 @@ Result<SyncCheckpointState, Error> DuckDbCatalogStore::LoadSyncCheckpoint() {
     try {
         SyncCheckpointState state;
         auto row =
-            impl_->con->Query("SELECT sid, packages, infoareas, status FROM sync_checkpoint LIMIT 1");
+            impl_->con->Query(
+            "SELECT sid, packages, infoareas, status, read_options FROM sync_checkpoint LIMIT 1");
         if (row->HasError()) {
             return Result<SyncCheckpointState, Error>::Err(
                 MakeStoreError("LoadSyncCheckpoint", row->GetError()));
@@ -1397,6 +1453,7 @@ Result<SyncCheckpointState, Error> DuckDbCatalogStore::LoadSyncCheckpoint() {
             // We write this JSON ourselves — a parse failure here would mean
             // file corruption, not a real input to validate against.
         }
+        state.read_options = ValueToStringOrEmpty(row->GetValue(4, 0));
         state.interrupted = (ValueToStringOrEmpty(row->GetValue(3, 0)) == "interrupted");
 
         auto items = impl_->con->Query("SELECT kind, name FROM sync_checkpoint_items");

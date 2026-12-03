@@ -59,7 +59,8 @@ Result<void, Error> CollectCandidates(IAdtSession& session, BwUpstreamLineagePla
     int max_results = std::max(1, options.initial_max_results);
     const int cap = std::max(max_results, options.max_results_cap);
     const int max_steps = std::max(1, options.max_steps);
-    bool feed_incomplete = false;
+    // Only the last step counts: a larger search replaces the cut-off one.
+    bool& complete = plan.complete;
 
     for (int step = 0; step < max_steps; ++step) {
         BwSearchOptions search = base_search;
@@ -71,7 +72,7 @@ Result<void, Error> CollectCandidates(IAdtSession& session, BwUpstreamLineagePla
 
         ++plan.steps;
         const auto& response = result.Value();
-        feed_incomplete = response.feed_incomplete;
+        complete = !response.feed_incomplete;
         for (const auto& item : response.results) {
             if (item.name.empty()) continue;
             if (seen.count(item.name) > 0) continue;
@@ -80,11 +81,10 @@ Result<void, Error> CollectCandidates(IAdtSession& session, BwUpstreamLineagePla
                 item.name, item.type, item.version, item.status, item.uri, evidence});
         }
 
-        if (!feed_incomplete) {
+        if (complete) {
             return Result<void, Error>::Ok();
         }
 
-        plan.complete = false;
         if (max_results >= cap) {
             plan.warnings.push_back(
                 "Search feed remains incomplete at maxSize=" + std::to_string(max_results));
@@ -93,11 +93,8 @@ Result<void, Error> CollectCandidates(IAdtSession& session, BwUpstreamLineagePla
         max_results = std::min(cap, max_results * 2);
     }
 
-    if (feed_incomplete) {
-        plan.complete = false;
-        plan.warnings.push_back(
-            "Search feed remained incomplete after max planner steps");
-    }
+    plan.warnings.push_back(
+        "Search feed remained incomplete after max planner steps");
     return Result<void, Error>::Ok();
 }
 
@@ -122,6 +119,8 @@ void ValidateCandidateTargets(IAdtSession& session, BwUpstreamLineagePlan& plan,
         auto dtp_result = BwReadDtpDetail(session, candidate.object_name,
                                           NormalizeDtpReadVersion(candidate.object_version));
         if (dtp_result.IsErr()) {
+            // It may be the real upstream DTP, or a second one.
+            plan.complete = false;
             plan.warnings.push_back(
                 "Could not validate DTP candidate " + candidate.object_name + ": " +
                 dtp_result.Error().message);
@@ -129,6 +128,11 @@ void ValidateCandidateTargets(IAdtSession& session, BwUpstreamLineagePlan& plan,
         }
 
         const auto& dtp = dtp_result.Value();
+        if (!dtp.warnings.empty()) {
+            plan.complete = false;
+            plan.warnings.insert(plan.warnings.end(), dtp.warnings.begin(), dtp.warnings.end());
+            continue;
+        }
         if (dtp.target_name != query_detail.info_provider) {
             plan.warnings.push_back(
                 "Discarded DTP candidate " + candidate.object_name +

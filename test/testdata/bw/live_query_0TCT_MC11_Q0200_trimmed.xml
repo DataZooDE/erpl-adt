@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Qry:queryResource xmlns:Qry="http://www.sap.com/bw/Query.ecore" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+ <Qry:schemaVersion>1.0</Qry:schemaVersion>
+ <Qry:subComponents xsi:type="Qry:RestrictedMeasure" id="A5VBIRCK5ZA8HCWVACGNT4OEW" technicalName="0TCT_MC11_RK104" componentVersion="11" timestamp="20170713093852" contentRelease="7.3/00" contentTimestamp="20060721042920" authoringTool="C" providerName="0TCT_MC11" reusable="true">
+  <Qry:description default="false" value="No. of Reqs. Not OK in IC having Aggregates" />
+  <Qry:member xsi:type="Qry:MemberSelection" id="A5VBIRCK5ZA8HCWVACGNT4OEWself" flatPosition="0" constSelection="false" drillStateExec="Blank">
+   <Qry:description default="false" value="No. of Reqs. Not OK in IC having Aggregates" />
+   <Qry:mapName>0TCT_MC11_RK104</Qry:mapName>
+   <Qry:groups xsi:type="Qry:SelectionGroup" infoObject="0TCTBWOTYPE" description="BI Object Type" shortDescription="BI Object Type" constantSelection="false">
+    <Qry:tokens xsi:type="Qry:SelectionRange" selectionType="areaSelection" operator="Equal" exclude="false" fromValueDesc="CUBE">
+     <Qry:fromValue internalValue="CUBE">
+      <Qry:value>CUBE</Qry:value>
+      <Qry:type>Value</Qry:type>
+     </Qry:fromValue>
+    </Qry:tokens>
+   </Qry:groups>
+   <Qry:groups xsi:type="Qry:SelectionGroup" infoObject="0TCTLSTAGRQ" description="Last Aggregated Request" shortDescription="Last Aggregated Req" constantSelection="false">
+    <Qry:tokens xsi:type="Qry:SelectionRange" selectionType="areaSelection" operator="Equal" exclude="true" fromValueDesc="Not Assigned">
+     <Qry:fromValue internalValue="#">
+      <Qry:value>#</Qry:value>
+      <Qry:type>Value</Qry:type>
+     </Qry:fromValue>
+    </Qry:tokens>
+   </Qry:groups>
+   <Qry:groups xsi:type="Qry:SelectionGroup" infoObject="1KYFNM" description="Key Figures" shortDescription="Last Aggregated Req" constantSelection="false">
+    <Qry:tokens xsi:type="Qry:SelectionRange" selectionType="keyFigure" operator="Equal" exclude="false" fromValueDesc="Number of Erroneous Requests">
+     <Qry:fromValue>
+      <Qry:value>0TCTREQERR</Qry:value>
+      <Qry:type>Value</Qry:type>
+     </Qry:fromValue>
+    </Qry:tokens>
+   </Qry:groups>
+  </Qry:member>
+ </Qry:subComponents>
+ <Qry:mainComponent xsi:type="Qry:Query" id="C2HCEQFZB8QBQHUYNPZ0YWZH3" modified="false" sheetId="7KU36MOUFNCD2OTKEQ3TKSNX5" technicalName="0TCT_MC11_Q0200" componentVersion="101" timestamp="20170713093852" contentRelease="7.3/00" contentTimestamp="20071123112609" authoringTool="C" providerName="0TCT_MC11" reusable="true" genUniID="6IGTK3IBSMXODGQSA4125DSBB" genTimeStamp="2007-02-18T12:12:45Z" rfcEnabled="false" easyQuery="false" odataSupport="false" hanaView="false" adjustFormatting="true" signPresentation="inFrontOf" drillStateExec="NodeCollapsed" suppressRepeatedKeyValues="true" showScalingFactor="false" firstCustomDimension="CB0902ACSRP0B6L7ICT4C7K47">
+  <Qry:filter id="7KU36MOUFNCESZ7SV72GM1XQW" reusable="false">
+   <Qry:selections xsi:type="Qry:StandardFilterSelection" dimension="C8VIUQBRFDYC60ENAP3LHVWYF" flatPosition="1" infoObject="0TCTSYSID" usageType="asStartValueAndFilter">
+    <Qry:tokens xsi:type="Qry:SelectionRange" selectionType="areaSelection" operator="Equal" exclude="true" fromValueDesc="Not assigned" usageType="asFilter">
+     <Qry:fromValue internalValue="#">
+      <Qry:value>#</Qry:value>
+      <Qry:type>Value</Qry:type>
+     </Qry:fromValue>
+    </Qry:tokens>
+   </Qry:selections>
+  </Qry:filter>
+ </Qry:mainComponent>
+</Qry:queryResource>

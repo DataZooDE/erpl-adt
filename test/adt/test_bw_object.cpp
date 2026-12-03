@@ -56,6 +56,44 @@ TEST_CASE("BwReadObject: parses ADSO metadata", "[adt][bw][object]") {
     CHECK(meta.version == "a");
 }
 
+// The fixture above is made by hand. This one is captured (S/4HANA 2025): the
+// texts, the package and the names are not attributes of the root.
+TEST_CASE("BwReadObject: reads the header of a real ADSO", "[adt][bw][object]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, LoadFixture("bw/live_adso_ZT133E1.xml")}));
+    BwReadOptions opts;
+    opts.uri = "/sap/bw/modeling/adso/zt133e1/a";
+    auto result = BwReadObject(mock, opts);
+    REQUIRE(result.IsOk());
+    const auto& meta = result.Value();
+    CHECK(meta.name == "ZT133E1");
+    CHECK(meta.type == "ADSO");
+    CHECK(meta.description == "erpl-adt field reader test");
+    CHECK(meta.package_name == "$TMP");
+    CHECK(meta.responsible == "DEVELOPER");
+    CHECK(meta.last_changed_by == "DEVELOPER");
+    CHECK(meta.last_changed_at == "2026-12-02T08:34:24Z");
+    CHECK(meta.created_at == "2026-12-02T08:33:18Z");
+    CHECK(meta.language == "EN");
+    CHECK(meta.info_area == "NODESNOTCONNECTED");
+    CHECK(meta.status == "active");
+}
+
+// Captured, shortened: InfoObject and infoarea carry the text elsewhere.
+TEST_CASE("BwReadObject: a description from the other places", "[adt][bw][object]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, "<i:infoObject xmlns:i=\"i\" name=\"0CALMONTH\"><longDescription>Calendar "
+                  "Year/Month</longDescription></i:infoObject>"}));
+    BwReadOptions opts;
+    opts.object_type = "IOBJ";
+    opts.object_name = "0CALMONTH";
+    auto result = BwReadObject(mock, opts);
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().description == "Calendar Year/Month");
+}
+
 TEST_CASE("BwReadObject: sends correct path and Accept header", "[adt][bw][object]") {
     MockAdtSession mock;
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<root/>"}));
@@ -1087,8 +1125,9 @@ TEST_CASE("BwCreateObject: a PUT that also fails reports the failure",
 
     auto result = BwCreateObject(mock, opts);
     REQUIRE(result.IsErr());
-    // The original refusal is what the caller should see, not the fallback's.
-    CHECK(result.Error().http_status.value_or(0) == 404);
+    // The caller needs the reason of both refusals (see test_bw_requests.cpp).
+    CHECK(result.Error().http_status.value_or(0) == 400);
+    CHECK(result.Error().hint.value_or("").find("POST was refused") != std::string::npos);
 }
 
 // ===========================================================================

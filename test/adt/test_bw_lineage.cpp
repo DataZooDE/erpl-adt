@@ -62,7 +62,7 @@ TEST_CASE("BwReadTransformation: parses source fields", "[adt][bw][lineage][trfn
     const auto& fields = result.Value().source_fields;
     REQUIRE(fields.size() == 4);
     CHECK(fields[0].name == "MATNR");
-    CHECK(fields[0].type == "CHAR");
+    CHECK(fields[0].type == "C");
     CHECK(fields[0].key == true);
     CHECK(fields[2].name == "QUANTITY");
     CHECK(fields[2].aggregation == "SUM");
@@ -139,6 +139,22 @@ TEST_CASE("BwReadTransformation: parses grouped step semantics", "[adt][bw][line
     CHECK(detail.rules[5].step_attributes.at("objectType") == "IOBJ");
 }
 
+TEST_CASE("BwReadTransformation and BwReadDtpDetail: an unrecognised active object warns",
+          "[adt][bw][lineage]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, "<t:transformation xmlns:t=\"x\"><other/></t:transformation>"}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, "<d:dataTransferProcess xmlns:d=\"x\"><other/></d:dataTransferProcess>"}));
+
+    auto trfn = BwReadTransformation(mock, "ZT");
+    REQUIRE(trfn.IsOk());
+    CHECK(trfn.Value().warnings.size() == 2);
+    auto dtp = BwReadDtpDetail(mock, "ZD");
+    REQUIRE(dtp.IsOk());
+    CHECK(dtp.Value().warnings.size() == 1);
+}
+
 TEST_CASE("BwReadTransformation: sends correct URL", "[adt][bw][lineage][trfn]") {
     MockAdtSession mock;
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<trfn:transformation xmlns:trfn=\"x\"/>"}));
@@ -172,44 +188,71 @@ TEST_CASE("BwReadTransformation: connection error propagated", "[adt][bw][lineag
 // BwReadAdsoDetail
 // ===========================================================================
 
-TEST_CASE("BwReadAdsoDetail: parses metadata", "[adt][bw][lineage][adso]") {
+TEST_CASE("BwReadAdsoDetail: reads an active ADSO as SAP sends it", "[adt][bw][lineage][adso]") {
     MockAdtSession mock;
-    auto xml = LoadFixture("bw/bw_object_adso.xml");
-    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, xml}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, LoadFixture("bw/live_adso_ZT133E1.xml")}));
 
-    auto result = BwReadAdsoDetail(mock, "ZSALES_DATA");
+    auto result = BwReadAdsoDetail(mock, "ZT133E1");
     REQUIRE(result.IsOk());
 
     const auto& detail = result.Value();
-    CHECK(detail.name == "ZSALES_DATA");
-    CHECK(detail.description == "Sales DataStore Object");
-    CHECK(detail.package_name == "ZTEST");
-}
+    CHECK(detail.name == "ZT133E1");
+    CHECK(detail.description == "erpl-adt field reader test");
+    CHECK(detail.package_name == "$TMP");
+    CHECK(detail.warnings.empty());
 
-TEST_CASE("BwReadAdsoDetail: parses fields", "[adt][bw][lineage][adso]") {
-    MockAdtSession mock;
-    auto xml = LoadFixture("bw/bw_object_adso.xml");
-    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, xml}));
-
-    auto result = BwReadAdsoDetail(mock, "ZSALES_DATA");
-    REQUIRE(result.IsOk());
-
-    const auto& fields = result.Value().fields;
-    REQUIRE(fields.size() == 4);
-    CHECK(fields[0].name == "MATERIAL");
-    CHECK(fields[0].data_type == "CHAR");
-    CHECK(fields[0].length == 18);
-    CHECK(fields[0].key == true);
-    CHECK(fields[1].name == "PLANT");
-    CHECK(fields[1].key == true);
-    CHECK(fields[2].name == "QUANTITY");
+    const auto& fields = detail.fields;
+    REQUIRE(fields.size() == 3);
+    CHECK(fields[0].name == "0CALDAY");
+    CHECK(fields[0].info_object == "0CALDAY");
+    CHECK(fields[0].description == "Calendar Day");
+    CHECK(fields[0].data_type == "DATS");
+    CHECK(fields[0].length == 8);
+    CHECK(fields[0].key);
+    CHECK(fields[1].name == "DOCNO");
+    CHECK(fields[1].info_object.empty());
+    CHECK(fields[1].description == "Document number");
+    CHECK(fields[1].data_type == "CHAR");
+    CHECK(fields[1].length == 10);
+    CHECK(fields[1].key);
+    CHECK(fields[2].name == "QTY");
     CHECK(fields[2].data_type == "DEC");
     CHECK(fields[2].length == 13);
     CHECK(fields[2].decimals == 3);
-    CHECK(fields[2].key == false);
-    CHECK(fields[3].name == "AMOUNT");
-    CHECK(fields[3].data_type == "CURR");
-    CHECK(fields[3].decimals == 2);
+    CHECK_FALSE(fields[2].key);
+}
+
+TEST_CASE("BwReadAdsoDetail: no fields is normal while inactive, suspicious when active",
+          "[adt][bw][lineage][adso]") {
+    const auto xml = LoadFixture("bw/live_adso_ZNEW_inactive.xml");
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, xml}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, xml}));
+
+    auto inactive = BwReadAdsoDetail(mock, "ZNEW", "m");
+    REQUIRE(inactive.IsOk());
+    CHECK(inactive.Value().description == "ZNEW");
+    CHECK(inactive.Value().fields.empty());
+    CHECK(inactive.Value().warnings.empty());
+
+    auto active = BwReadAdsoDetail(mock, "ZNEW", "a");
+    REQUIRE(active.IsOk());
+    REQUIRE(active.Value().warnings.size() == 1);
+    CHECK(active.Value().warnings[0].find("no fields recognised") != std::string::npos);
+}
+
+TEST_CASE("BW typed readers: an answer of another kind is an error, not an empty object",
+          "[adt][bw][lineage]") {
+    const std::string page = "<html><body>Logon</body></html>";
+    MockAdtSession mock;
+    for (int i = 0; i < 4; ++i) {
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, page}));
+    }
+    CHECK(BwReadAdsoDetail(mock, "Z").IsErr());
+    CHECK(BwReadTransformation(mock, "Z").IsErr());
+    CHECK(BwReadDtpDetail(mock, "Z").IsErr());
+    CHECK(BwReadInfoProviderDetail(mock, "Z").IsErr());
 }
 
 // ===========================================================================
@@ -248,7 +291,7 @@ TEST_CASE("BwReadInfoProviderDetail: sends correct URL and Accept header",
           "[adt][bw][lineage][infoprov]") {
     MockAdtSession mock;
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
-        {200, {}, "<Composite:infoprovider xmlns:Composite=\"x\"/>"}));
+        {200, {}, "<Composite:infoprovider name=\"0D_FC_C01\" xmlns:Composite=\"x\"/>"}));
 
     auto result = BwReadInfoProviderDetail(mock, "0D_FC_C01", "a");
     REQUIRE(result.IsOk());
@@ -258,6 +301,22 @@ TEST_CASE("BwReadInfoProviderDetail: sends correct URL and Accept header",
           std::string::npos);
     CHECK(mock.GetCalls()[0].headers.at("Accept") ==
           "application/vnd.sap.bw.modeling.iprov-v1_13_0+xml");
+}
+
+TEST_CASE("BwReadInfoProviderDetail: a name that does not exist is NotFound",
+          "[adt][bw][lineage][infoprov]") {
+    // Captured: SAP answers 200 with an empty definition.
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {},
+        "<Composite:infoprovider schemaVersion=\"1.13\" name=\"\" physicalSchemaName=\"\" "
+        "xmlns:Composite=\"http://www.sap.com/bw/modeling/CompositeModel.ecore\" "
+        "xmlns:adtcore=\"http://www.sap.com/adt/core\"><endUserTexts label=\"\"/>"
+        "<tlogoProperties adtcore:name=\"\"><infoArea/><objectVersion/></tlogoProperties>"
+        "</Composite:infoprovider>"}));
+
+    auto result = BwReadInfoProviderDetail(mock, "ZNONSENSE9");
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().category == ErrorCategory::NotFound);
 }
 
 TEST_CASE("BwReadInfoProviderDetail: empty response is NotFound, not a crash",
@@ -271,7 +330,7 @@ TEST_CASE("BwReadInfoProviderDetail: empty response is NotFound, not a crash",
 
 TEST_CASE("BwReadAdsoDetail: sends correct URL", "[adt][bw][lineage][adso]") {
     MockAdtSession mock;
-    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<adso:adso xmlns:adso=\"x\"/>"}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<adso:dataStore xmlns:adso=\"x\"/>"}));
 
     auto result = BwReadAdsoDetail(mock, "ZSALES_DATA", "a");
     REQUIRE(result.IsOk());
@@ -360,7 +419,7 @@ TEST_CASE("BwReadDtpDetail: parses filter and execution sections", "[adt][bw][li
 
 TEST_CASE("BwReadDtpDetail: sends correct URL", "[adt][bw][lineage][dtp]") {
     MockAdtSession mock;
-    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<dtpa:dtp xmlns:dtpa=\"x\"/>"}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<dtpa:dataTransferProcess xmlns:dtpa=\"x\"/>"}));
 
     auto result = BwReadDtpDetail(mock, "ZDTP_SALES", "a");
     REQUIRE(result.IsOk());

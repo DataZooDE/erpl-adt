@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <erpl_adt/adt/abapgit.hpp>
+#include <erpl_adt/adt/xml_codec.hpp>
 #include "../../test/mocks/mock_adt_session.hpp"
 #include "../../test/mocks/mock_xml_codec.hpp"
 
@@ -409,4 +410,63 @@ TEST_CASE("UnlinkRepo: propagates CSRF error", "[adt][abapgit]") {
 
     REQUIRE(result.IsErr());
     CHECK(result.Error().message == "csrf failed");
+}
+
+// ===========================================================================
+// #133: after a clone the repository is looked up by its URL
+// ===========================================================================
+
+TEST_CASE("CloneRepo: another repository in the answer is not the cloned one", "[adt][abapgit]") {
+    MockAdtSession session;
+    XmlCodec codec;
+    const std::string other =
+        "<abapgitrepo:repositories "
+        "xmlns:abapgitrepo=\"http://www.sap.com/adt/abapgit/repositories\">"
+        "<abapgitrepo:repository><abapgitrepo:key>OTHER</abapgitrepo:key>"
+        "<abapgitrepo:url>https://example.org/other.git</abapgitrepo:url>"
+        "</abapgitrepo:repository></abapgitrepo:repositories>";
+    session.EnqueueCsrfToken(Result<std::string, Error>::Ok(std::string("tok")));
+    session.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, other}));
+    session.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, other}));
+
+    auto result = CloneRepo(session, codec, RepoUrl::Create("https://example.org/mine.git").Value(),
+                            BranchRef::Create("refs/heads/main").Value(),
+                            PackageName::Create("ZTEST").Value());
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().category == ErrorCategory::CloneError);
+}
+
+TEST_CASE("CloneRepo: an answer without the repository is followed by a fresh list",
+          "[adt][abapgit]") {
+    // The answer of abapGit's ADT_Backend lists the objects, not the repository.
+    MockAdtSession session;
+    XmlCodec codec;
+    session.EnqueueCsrfToken(Result<std::string, Error>::Ok(std::string("tok")));
+    session.EnqueuePost(Result<HttpResponse, Error>::Ok(
+        {200, {}, "<o:abapObjects xmlns:o=\"http://www.sap.com/adt/abapgit/abapObjects\"/>"}));
+    session.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {},
+         "<abapgitrepo:repositories "
+         "xmlns:abapgitrepo=\"http://www.sap.com/adt/abapgit/repositories\">"
+         "<abapgitrepo:repository><abapgitrepo:key>MINE</abapgitrepo:key>"
+         "<abapgitrepo:url>https://example.org/mine.git</abapgitrepo:url>"
+         "</abapgitrepo:repository></abapgitrepo:repositories>"}));
+
+    auto result = CloneRepo(session, codec, RepoUrl::Create("https://example.org/mine.git").Value(),
+                            BranchRef::Create("refs/heads/main").Value(),
+                            PackageName::Create("ZTEST").Value());
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().key == "MINE");
+}
+
+TEST_CASE("PullRepo: an HTML page is not a finished pull", "[adt][abapgit]") {
+    for (const char* body : {"<html><body>Logon</body></html>", "Service unavailable"}) {
+        MockAdtSession session;
+        MockXmlCodec codec;
+        session.EnqueueCsrfToken(Result<std::string, Error>::Ok(std::string("tok")));
+        session.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, body}));
+        auto result = PullRepo(session, codec, RepoKey::Create("KEY1").Value());
+        REQUIRE(result.IsErr());
+        CHECK(result.Error().category == ErrorCategory::PullError);
+    }
 }

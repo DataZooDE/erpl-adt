@@ -216,7 +216,7 @@ TEST_CASE("CheckSyntax: sends POST to checkruns endpoint", "[adt][source]") {
     // The call probes that the object exists before acting.
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<obj/>"}));
     mock.EnqueuePost(Result<HttpResponse, Error>::Ok(
-        {200, {}, "<chkrun:checkRunReports xmlns:chkrun=\"http://www.sap.com/adt/checkrun\"/>"}));
+        {200, {}, LoadFixture("source/check_processed_clean.xml")}));
 
     auto result = CheckSyntax(mock, "/sap/bc/adt/oo/classes/zcl_test/source/main");
     REQUIRE(result.IsOk());
@@ -231,7 +231,7 @@ TEST_CASE("CheckSyntax: checks the active version by default", "[adt][source]") 
     MockAdtSession mock;
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<obj/>"}));
     mock.EnqueuePost(Result<HttpResponse, Error>::Ok(
-        {200, {}, "<chkrun:checkRunReports xmlns:chkrun=\"http://www.sap.com/adt/checkrun\"/>"}));
+        {200, {}, LoadFixture("source/check_processed_clean.xml")}));
 
     auto result = CheckSyntax(mock, "/sap/bc/adt/oo/classes/zcl_test/source/main");
     REQUIRE(result.IsOk());
@@ -429,6 +429,39 @@ TEST_CASE("DeriveObjectUriFromSourceUri: program include prefers /source/ over /
     CHECK(*obj == "/sap/bc/adt/programs/includes/zincl_test");
 }
 
+// #133: below programs and function groups `/includes/<name>` is the object
+// itself, not a section of its parent. Cut there, `source write` locked
+// /sap/bc/adt/programs or the whole function group.
+TEST_CASE("DeriveObjectUriFromSourceUri: program and function group includes are objects",
+          "[adt][source][uri]") {
+    for (const char* uri : {"/sap/bc/adt/programs/includes/zincl_test",
+                            "/sap/bc/adt/functions/groups/zfg/includes/lzfgf01",
+                            "/sap/bc/adt/programs/programs/zfoo/includes/testclasses",
+                            "/sap/bc/adt/oo/classes/includes"}) {
+        CAPTURE(uri);
+        CHECK_FALSE(DeriveObjectUriFromSourceUri(uri).has_value());
+    }
+    CHECK(DeriveObjectUriFromSourceUri(
+              "/sap/bc/adt/functions/groups/zfg/includes/lzfgf01/source/main") ==
+          std::optional<std::string>("/sap/bc/adt/functions/groups/zfg/includes/lzfgf01"));
+    CHECK(DeriveObjectUriFromSourceUri(
+              "/sap/bc/adt/oo/classes/%2fdmo%2fcl_x/includes/testclasses") ==
+          std::optional<std::string>("/sap/bc/adt/oo/classes/%2fdmo%2fcl_x"));
+}
+
+TEST_CASE("WriteSource: a program include is never created as a class include",
+          "[adt][source]") {
+    MockAdtSession mock;
+    mock.EnqueuePut(Result<HttpResponse, Error>::Ok(
+        {500, {}, "ZINCL does not have any inactive version"}));
+    auto handle = LockHandle::Create("lh");
+    REQUIRE(handle.IsOk());
+    auto written = WriteSource(mock, "/sap/bc/adt/programs/includes/zincl/source/main", "* x\n",
+                               handle.Value(), std::nullopt);
+    REQUIRE(written.IsErr());
+    CHECK(mock.PostCallCount() == 0);
+}
+
 TEST_CASE("DeriveObjectUriFromSourceUri: returns nullopt without a section segment",
           "[adt][source][uri]") {
     auto obj = DeriveObjectUriFromSourceUri("/sap/bc/adt/oo/classes/zcl_test");
@@ -441,7 +474,9 @@ TEST_CASE("DeriveObjectUriFromSourceUri: returns nullopt without a section segme
 TEST_CASE("CheckSyntax: a missing object is not reported as clean",
           "[adt][source]") {
     MockAdtSession mock;
-    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {}, "not found"}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {},
+        "<entry key=\"T100KEY-ID\">SADT_RESOURCE</entry><entry key=\"T100KEY-NO\">002</entry>"
+        "<entry key=\"T100KEY-V1\">CLASS</entry>"}));
 
     auto result = CheckSyntax(mock, "/sap/bc/adt/oo/classes/zzz_nope/source/main");
     REQUIRE(result.IsErr());
@@ -466,5 +501,31 @@ TEST_CASE("SyntaxHasError: errors, aborts and exceptions", "[adt][source]") {
         e.type = type;
         with.push_back(e);
         CHECK(SyntaxHasError(with));
+    }
+}
+
+// #133: "no messages" means clean only when SAP says it checked the object.
+TEST_CASE("CheckSyntax: an object SAP did not check is not clean", "[adt][source]") {
+    // Captured on A4H: an include of a function group, which has no main
+    // program of its own.
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<obj/>"}));
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok(
+        {200, {}, LoadFixture("source/check_not_processed.xml")}));
+    auto result = CheckSyntax(mock, "/sap/bc/adt/programs/includes/lsusrtop/source/main");
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().category == ErrorCategory::CheckError);
+    CHECK(result.Error().message.find("Select a master program for include LSUSRTOP") !=
+          std::string::npos);
+}
+
+TEST_CASE("CheckSyntax: an answer without a check report is not clean", "[adt][source]") {
+    for (const char* body :
+         {"<chkrun:checkRunReports xmlns:chkrun=\"http://www.sap.com/adt/checkrun\"/>",
+          "<html><body>Logon</body></html>"}) {
+        MockAdtSession mock;
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<obj/>"}));
+        mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, body}));
+        CHECK(CheckSyntax(mock, "/sap/bc/adt/oo/classes/zcl_test/source/main").IsErr());
     }
 }

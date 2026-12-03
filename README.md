@@ -240,8 +240,8 @@ TRANSPORT — List, show, create, and release transports
   transport release <number>
 
 DATA DICTIONARY — Tables and CDS views
-  ddic table <name>                       Get table definition (fetches lengths + descriptions by default)
-      --no-resolve-types                  Skip data-element lookup; show field names and types only
+  ddic table <name>                       Every column of a table or structure, includes and appends expanded
+      --no-resolve-types                  Read the table only; includes are named, no lengths (fast)
       --raw                               Print raw SAP XML response
   ddic cds <name>                         Get CDS view source
 
@@ -350,7 +350,16 @@ erpl-adt catalog sync catalog.duckdb --sid A4H --package ZMY_PACKAGE
 erpl-adt catalog sync catalog.duckdb --sid A4H --package ZMY_PACKAGE --resume
 ```
 
-Checkpoint/audit state (which items are done, whether the last attempt was interrupted) lives in the same DuckDB file as the catalog data — one artifact, no sidecar file to lose track of or leave behind. Removal detection (deleting entities that disappeared from the scope) only runs on a plain, non-resumed sync — a resumed run only sees the items it personally processed, not the whole scope's picture, so it skips removal rather than risk flagging a still-valid item as gone.
+Checkpoint/audit state (which items are done, whether the last attempt was interrupted) lives in the same DuckDB file as the catalog data — one artifact, no sidecar file to lose track of or leave behind.
+
+What a sync removes and keeps:
+
+- An entity is removed only if this run listed its package or infoarea completely and did not find it. That covers sub-packages. It never happens on a resumed run.
+- Whatever SAP failed to list, render or read keeps its stored data. The run ends with status `partial` (exit 0), and `incomplete_scopes` and `warnings` say what to repeat with `--resume`.
+- What you leave out (`--max-depth`, no `--resolve-ddic-types`) is kept too, but does not make the run partial. Without `--resolve-ddic-types`, the fields of includes and append structures, lengths and fixed values are not read; those an earlier sync stored stay.
+- `--resume` needs the same options as the interrupted run. With nothing left to resume it starts a new sync.
+
+Opening a catalog file migrates it to the current schema; an older erpl-adt can no longer write to it.
 
 **Maintain:**
 

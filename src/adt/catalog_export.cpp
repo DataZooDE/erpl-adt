@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <map>
 #include <sstream>
 
@@ -19,6 +20,7 @@ nlohmann::json EntityToJson(const CatalogEntity& e) {
     ej["technical_name"] = e.technical_name;
     ej["display_name"] = e.display_name;
     if (e.package_or_infoarea.has_value()) ej["package_or_infoarea"] = *e.package_or_infoarea;
+    if (e.abap_package.has_value()) ej["abap_package"] = *e.abap_package;
     if (e.created_by.has_value()) ej["created_by"] = *e.created_by;
     if (e.changed_by.has_value()) ej["changed_by"] = *e.changed_by;
     if (e.changed_at.has_value()) ej["changed_at"] = *e.changed_at;
@@ -146,6 +148,9 @@ std::string RenderCatalogFeedOpenMetadataJson(const CatalogFeed& feed,
         tables.push_back(std::move(t));
     }
     root["tables"] = std::move(tables);
+    // Not part of the OpenMetadata profile, and present only when the tables or
+    // their columns are not complete.
+    if (!feed.warnings.empty()) root["warnings"] = feed.warnings;
 
     return root.dump();
 }
@@ -153,6 +158,11 @@ std::string RenderCatalogFeedOpenMetadataJson(const CatalogFeed& feed,
 std::string RenderCatalogFeedMermaid(const CatalogFeed& feed) {
     std::ostringstream out;
     out << "graph LR\n";
+    for (auto warning : feed.warnings) {
+        std::replace_if(warning.begin(), warning.end(),
+                        [](char c) { return c == '\n' || c == '\r'; }, ' ');
+        out << "%% warning: " << warning << "\n";
+    }
 
     std::map<std::string, std::string> node_alias;
     int counter = 0;

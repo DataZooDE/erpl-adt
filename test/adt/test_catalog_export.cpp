@@ -86,6 +86,10 @@ TEST_CASE("RenderCatalogFeedOpenMetadataJson: DDIC entities become tables with c
     CHECK(json.find("A4H.STEST.SFLIGHT") != std::string::npos);  // FQN
     CHECK(json.find("ZCL_EXAMPLE") == std::string::npos);
     CHECK(json.find("Airline code") != std::string::npos);
+    CHECK(json.find("\"warnings\":[\"table ZFOO: not found\"]") != std::string::npos);
+
+    feed.warnings.clear();
+    CHECK(RenderCatalogFeedOpenMetadataJson(feed).find("warnings") == std::string::npos);
 }
 
 TEST_CASE("RenderCatalogFeedMermaid: renders entity nodes and an edge",
@@ -96,4 +100,8 @@ TEST_CASE("RenderCatalogFeedMermaid: renders entity nodes and an edge",
     CHECK(mermaid.find("SFLIGHT") != std::string::npos);
     CHECK(mermaid.find("ZCL_EXAMPLE") != std::string::npos);
     CHECK(mermaid.find("-->") != std::string::npos);
+    // A comment ends with its line.
+    feed.warnings = {"table ZFOO: not\nfound"};
+    CHECK(RenderCatalogFeedMermaid(feed).find("\n%% warning: table ZFOO: not found\n") !=
+          std::string::npos);
 }

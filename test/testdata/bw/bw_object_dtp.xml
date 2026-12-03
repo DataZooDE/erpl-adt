@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<dtpa:dtp xmlns:dtpa="http://www.sap.com/bw/modeling/dtpa"
-    description="Sales Data Transfer"
-    packageName="ZTEST"
-    changedBy="DEVELOPER"
-    changedAt="20260214120000">
-  <source objectName="ZSRC_SALES" objectType="RSDS" sourceSystem="ECLCLNT100"/>
-  <target objectName="ZSALES_DATA" objectType="ADSO"/>
-</dtpa:dtp>
+<!-- Hand-made from docs/bw-protocol-spec.md 21.5. NetWeaver based BW serves no DTPA document, so there is no capture. -->
+<dtpa:dataTransferProcess xmlns:dtpa="http://www.sap.com/bw/modeling/DataTransferProcess.ecore"
+    name="ZDTP_SALES" description="Sales Data Transfer" type="STANDARD">
+  <source>
+    <dataSource name="ZSRC_SALES" sourceSystem="ECLCLNT100"/>
+  </source>
+  <target>
+    <dataStoreObject name="ZSALES_DATA"/>
+  </target>
+</dtpa:dataTransferProcess>

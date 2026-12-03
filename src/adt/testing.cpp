@@ -1,6 +1,8 @@
 #include <erpl_adt/adt/testing.hpp>
 #include <erpl_adt/adt/object_exists.hpp>
+#include <erpl_adt/adt/source.hpp>
 #include "adt_utils.hpp"
+#include "atom_parser.hpp"
 
 #include <tinyxml2.h>
 
@@ -62,10 +64,12 @@ std::vector<TestAlert> ParseAlerts(const tinyxml2::XMLElement* parent) {
 
         auto* details = alert->FirstChildElement("details");
         if (details) {
-            auto* detail = details->FirstChildElement("detail");
-            if (detail) {
+            for (auto* detail = details->FirstChildElement("detail"); detail;
+                 detail = detail->NextSiblingElement("detail")) {
                 const char* text = detail->Attribute("text");
-                if (text) ta.detail = text;
+                if (!text) continue;
+                if (!ta.detail.empty()) ta.detail += "\n";
+                ta.detail += text;
             }
         }
 
@@ -86,13 +90,21 @@ Result<TestRunResult, Error> ParseTestRunResult(
 
     TestRunResult result;
     auto* root = doc.RootElement();
-    if (!root) {
-        return Result<TestRunResult, Error>::Ok(std::move(result));
+    if (!atom_parser::HasLocalName(root, "runResult")) {
+        return Result<TestRunResult, Error>::Err(Error{
+            "RunTests", "", std::nullopt,
+            "The answer is not an ABAP Unit result; it is unknown whether the tests passed",
+            std::nullopt, ErrorCategory::TestFailure});
     }
+
+    result.alerts = ParseAlerts(root);
 
     // Navigate: runResult > program > testClasses > testClass
     for (auto* program = root->FirstChildElement(); program;
          program = program->NextSiblingElement()) {
+        for (auto& alert : ParseAlerts(program)) {
+            result.alerts.push_back(std::move(alert));
+        }
         auto* test_classes = program->FirstChildElement("testClasses");
         if (!test_classes) continue;
 
@@ -138,7 +150,9 @@ Result<TestRunResult, Error> ParseTestRunResult(
 // ---------------------------------------------------------------------------
 Result<TestRunResult, Error> RunTests(
     IAdtSession& session,
-    const std::string& uri) {
+    const std::string& given_uri) {
+    // SAP runs on objects; a source URI (".../source/main") is answered with 406.
+    const auto uri = DeriveObjectUriFromSourceUri(given_uri).value_or(given_uri);
     // A test run against a URI that does not exist answers "no test methods
     // found" with all_passed = true. Establish that the object is there, so a
     // mistyped URI is not reported as a green run.

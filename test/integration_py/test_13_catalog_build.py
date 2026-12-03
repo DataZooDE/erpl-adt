@@ -90,8 +90,7 @@ class TestCatalogBuildBw:
     """catalog build --infoarea <ia> covers the BW domain.
 
     Gated on bw_has_search like the other BW suites: `catalog build --infoarea`
-    enumerates the area through /sap/bw/modeling/repo/is/bwsearch, so it needs
-    both the BW Modeling API and BW Search. The @pytest.mark.bw marker alone
+    needs the BW Modeling API (the infoarea tree and the where-used list). The @pytest.mark.bw marker alone
     selects tests, it does not skip them — without the fixture these failed
     outright on systems where BW is not activated.
     """
@@ -99,18 +98,20 @@ class TestCatalogBuildBw:
     def test_build_yields_bw_entities(self, cli):
         data = cli.run_ok(
             "catalog", "build",
-            "--infoarea", "0BWBPCWS",
+            "--infoarea", "0D_NW_DEMO",
             "--sid", "A4H",
         )
         entities = data["entities"]
-        assert len(entities) > 0, "catalog build returned no entities for 0BWBPCWS"
+        assert len(entities) > 0, "catalog build returned no entities for 0D_NW_DEMO"
         assert any(e["domain"] == "BW" for e in entities)
 
         assert "edges" in data
         assert isinstance(data["edges"], list)
         for edge in data["edges"]:
             assert edge["from_id"] and edge["to_id"]
-            assert edge["kind"] in ("lineage", "uses", "contains", "where_used")
+            # InfoProvider -> query edges keep the name of their source.
+            assert edge["kind"] in ("lineage", "uses", "contains", "where_used",
+                                    "xref", "elem-provider")
 
     def test_bw_queries_get_iobj_refs_as_fields_and_provider_edges(self, cli):
         # 0BWTCT has real ELEM (Query)/InfoProvider content — BFS-walked
@@ -140,14 +141,13 @@ class TestCatalogBuildBw:
             "expected InfoProvider<->Query edges even with no DTP objects in scope")
 
     def test_bw_calculated_key_figures_carry_a_formula(self, cli):
-        # 0BCT_CB has real queries with embedded calculated/restricted key
-        # figures (0D_FC_AE_FIXOPER_Q001, 0TCTHP24_CK_100, 0TCT_CKF_Q0107_02)
-        # — their formula/restriction was previously discarded entirely
+        # 0BWTCT has real queries with embedded calculated/restricted key
+        # figures — their formula/restriction was previously discarded entirely
         # (CollectQueryResourceReferences captured only the subcomponent's
         # own flat XML attributes, never the nested formula/selection tree).
         data = cli.run_ok(
             "catalog", "build",
-            "--infoarea", "0BCT_CB",
+            "--infoarea", "0BWTCT",
             "--sid", "A4H",
             "--max-depth", "1",
         )
@@ -158,18 +158,18 @@ class TestCatalogBuildBw:
             "expected at least one calculated/restricted key figure to carry a formula")
 
     def test_bw_elem_entities_carry_object_subtype(self, cli):
-        # 0BCT_CB has both a real query (0BPC_BPF_ACTIVITY_REP, subtype REP)
-        # and a variable (0CMONTH, subtype VAR) — both share object_type
-        # ELEM and were previously indistinguishable in the catalog, since
-        # BwExportedObject.subtype was discarded when building CatalogEntity.
+        # 0BWTCT has real queries (subtype REP) as well as reusable key
+        # figures (CKF, RKF) — all share object_type ELEM and were previously
+        # indistinguishable in the catalog, since BwExportedObject.subtype was
+        # discarded when building CatalogEntity.
         data = cli.run_ok(
             "catalog", "build",
-            "--infoarea", "0BCT_CB",
+            "--infoarea", "0BWTCT",
             "--sid", "A4H",
             "--max-depth", "1",
         )
         elem_entities = [e for e in data["entities"] if e["object_type"] == "ELEM"]
-        assert elem_entities, "expected at least one ELEM entity in 0BCT_CB"
+        assert elem_entities, "expected at least one ELEM entity in 0BWTCT"
         subtypes = {e.get("object_subtype") for e in elem_entities}
         assert "REP" in subtypes, "expected at least one real query (subtype REP)"
         assert subtypes - {"REP"}, (

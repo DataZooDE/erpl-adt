@@ -2,7 +2,9 @@
 
 #include <erpl_adt/core/url.hpp>
 
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace erpl_adt {
@@ -28,6 +30,11 @@ std::vector<std::string> SplitByComma(std::string_view in) {
     return out;
 }
 
+Error TemplateError(std::string_view uri_template, const std::string& message) {
+    return Error{"BwExpandUriTemplate", std::string(uri_template), std::nullopt, message,
+                 std::nullopt, ErrorCategory::Validation};
+}
+
 void AppendQueryParam(std::string& out, bool& first, const std::string& key,
                       const std::string& value) {
     out += (first ? '?' : '&');
@@ -39,9 +46,13 @@ void AppendQueryParam(std::string& out, bool& first, const std::string& key,
 
 } // namespace
 
-std::string BwExpandUriTemplate(std::string_view uri_template,
-                                const BwTemplateParams& path_params,
-                                const BwTemplateParams& query_params) {
+Result<std::string, Error> BwExpandUriTemplate(std::string_view uri_template,
+                                               const BwTemplateParams& path_params,
+                                               const BwTemplateParams& query_params) {
+    std::set<std::string> unused;
+    for (const auto& [key, value] : query_params) {
+        if (!value.empty()) unused.insert(key);
+    }
     std::string out;
     out.reserve(uri_template.size() + 32);
 
@@ -76,17 +87,26 @@ std::string BwExpandUriTemplate(std::string_view uri_template,
                     continue;
                 }
                 AppendQueryParam(out, first, key, it->second);
+                unused.erase(key);
             }
             continue;
         }
 
         const auto it = path_params.find(expr);
-        if (it != path_params.end()) {
-            out += UrlEncode(it->second);
+        if (it == path_params.end() || it->second.empty()) {
+            return Result<std::string, Error>::Err(TemplateError(
+                uri_template, "The BW service needs a value for '" + expr + "'"));
         }
+        out += UrlEncode(it->second);
     }
 
-    return out;
+    if (!unused.empty()) {
+        std::string names;
+        for (const auto& name : unused) names += (names.empty() ? "" : ", ") + name;
+        return Result<std::string, Error>::Err(TemplateError(
+            uri_template, "The BW service of this system does not offer the parameter " + names));
+    }
+    return Result<std::string, Error>::Ok(std::move(out));
 }
 
 Result<std::string, Error> BwResolveAndExpandEndpoint(
@@ -100,8 +120,7 @@ Result<std::string, Error> BwResolveAndExpandEndpoint(
         return Result<std::string, Error>::Err(std::move(endpoint).Error());
     }
 
-    return Result<std::string, Error>::Ok(BwExpandUriTemplate(
-        endpoint.Value(), path_params, query_params));
+    return BwExpandUriTemplate(endpoint.Value(), path_params, query_params);
 }
 
 Result<std::string, Error> BwDiscoverResolveAndExpandEndpoint(

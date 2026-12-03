@@ -83,6 +83,8 @@ class SessionLedger:
             return 200, headers, LOCK
         if req.command == 'PUT':
             self.op_count = len(re.findall(r"op = '\d+'", body))
+            # The helper prints the id written into its source (#133).
+            self.batch = re.search(r"'(@BATCH [^']+)'", body).group(1)
             return 204, headers, ''
         if req.command == 'DELETE':
             self.helper = False
@@ -92,7 +94,7 @@ class SessionLedger:
         if '/activation' in path:
             return 200, headers, ACTIVATED
         if '/classrun/' in path:
-            output = '@1 META TEST 20261128 120000\n'
+            output = self.batch + '\n@1 META TEST 20261128 120000\n'
             output += ''.join(f'@{i} EXISTS 0\n@{i} RC 0\n'
                               for i in range(1, self.op_count + 1))
             return 200, headers, output + '@END\n'

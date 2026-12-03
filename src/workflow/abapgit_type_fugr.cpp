@@ -109,6 +109,15 @@ Result<FugrDefinition, Error> ParseMain(const ObjectFileSet& files, const std::s
     return ParseFugrValues(parsed.Value().values_xml);
 }
 
+std::string ShortText(const FugrDefinition& def, const std::string& module) {
+    for (const auto& fm : def.functions) {
+        if (fm.name == module) {
+            return fm.short_text;
+        }
+    }
+    return "";
+}
+
 class FugrHandler final : public IClassicTypeHandler {
 public:
     std::string Type() const override { return "FUGR"; }
@@ -126,8 +135,12 @@ public:
         if (r.rc != 0) {
             return R::Err(EngineFailure("Reading function group " + key.name, r));
         }
+        const auto exists = ReadExists("Reading function group " + key.name, r);
+        if (exists.IsErr()) {
+            return R::Err(exists.Error());
+        }
         ObjectState state;
-        state.exists = r.exists.value_or(false);
+        state.exists = exists.Value();
         if (!state.exists) {
             return R::Ok(state);
         }
@@ -226,6 +239,17 @@ public:
                         have.Value().areat + "' -> '" + def.areat +
                         "') is not supported by the deploy yet. Nothing was changed.",
                     ErrorCategory::CheckError));
+            }
+            // ADT refuses an empty description (HTTP 400, measured on A4H).
+            for (const auto& fm : def.functions) {
+                if (fm.short_text.empty() && have.IsOk() &&
+                    !ShortText(have.Value(), fm.name).empty()) {
+                    return R::Err(FugrError("Function module " + fm.name +
+                                                ": removing the short text ('" +
+                                                ShortText(have.Value(), fm.name) +
+                                                "') is not supported by ADT. Nothing was changed.",
+                                            ErrorCategory::CheckError));
+                }
             }
         }
         return R::Ok();
@@ -454,6 +478,11 @@ private:
                 if (created.IsErr()) {
                     return R::Err(created.Error());
                 }
+            } else if (it->second->short_text != fm.short_text) {
+                auto set = SetShortText(ctx, key.name, fm.name, fm.short_text);
+                if (set.IsErr()) {
+                    return R::Err(set.Error());
+                }
             }
             // The RFC and update flags are metadata (ADT ignores them on create): set
             // them before the source, whose pass-by-value parameters such a module needs.
@@ -540,6 +569,20 @@ private:
         return SetFunctionModuleProcessingType(ctx.session, group, fm, processing_type,
                                                guard.Value().Handle(), Transport(ctx),
                                                update_task_kind);
+    }
+
+    static Result<void, Error> SetShortText(TypeContext& ctx, const std::string& group,
+                                            const std::string& fm, const std::string& short_text) {
+        auto uri = MakeUri(FunctionModuleUri(group, fm));
+        if (uri.IsErr()) {
+            return Result<void, Error>::Err(uri.Error());
+        }
+        auto guard = LockGuard::Acquire(ctx.session, uri.Value());
+        if (guard.IsErr()) {
+            return Result<void, Error>::Err(guard.Error());
+        }
+        return SetFunctionModuleShortText(ctx.session, group, fm, short_text,
+                                          guard.Value().Handle(), Transport(ctx));
     }
 
     static std::string MainProgram(const FugrDefinition& def, const std::string& group) {

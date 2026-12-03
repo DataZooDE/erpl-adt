@@ -90,6 +90,23 @@ def _cli(args, host, port, user, password, client, timeout):
     )
 
 
+def bw_is_switched_off(host, port, user, password, client, attempts=3, wait=20):
+    """True only if SAP's answer proves it.
+
+    A busy system times out or answers HTTP 500, which is no reason to restart
+    it. The client names SICF only when it saw the answer of an inactive node.
+    """
+    for attempt in range(attempts):
+        ok, output = _cli(["bw", "discover"], host, port, user, password, client, 60)
+        if ok:
+            return False
+        if "SICF" in output:
+            return True
+        if attempt + 1 < attempts:
+            time.sleep(wait)
+    return False
+
+
 def bw_is_reachable(host, port, user, password, client, timeout=60):
     """True if the BW Modeling API answers.
 
@@ -178,6 +195,13 @@ def ensure_bw_activated(host, port, user, password, client, log=print):
     """
     if bw_is_reachable(host, port, user, password, client):
         return True
+
+    if not bw_is_switched_off(host, port, user, password, client):
+        reachable = bw_is_reachable(host, port, user, password, client)
+        if not reachable:
+            log("BW Modeling API does not answer, but nothing shows that it is switched "
+                "off: SAP is not restarted")
+        return reachable
 
     allowed, reason = _may_activate(host)
     if not allowed:

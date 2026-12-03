@@ -29,11 +29,11 @@ public:
     [[nodiscard]] Result<std::vector<CatalogField>, Error> GetFields(
         const EntityId& entity_id) override;
     [[nodiscard]] Result<std::vector<CatalogEdge>, Error> GetEdgesTo(
-        const EntityId& id, int max_results) override;
+        const EntityId& id, int max_results, int offset = 0) override;
     [[nodiscard]] Result<std::vector<CatalogEdge>, Error> GetEdgesFrom(
         const EntityId& id, int max_results) override;
     [[nodiscard]] Result<std::vector<CatalogSyncRunSummary>, Error> RecentSyncRuns(
-        int max_results) override;
+        int max_results, const std::string& status = "") override;
     [[nodiscard]] Result<CatalogStats, Error> Stats() override;
     [[nodiscard]] Result<std::vector<ObjectTypeCount>, Error> ListObjectTypeCounts(
         const std::string& query = "") override;
@@ -42,15 +42,17 @@ public:
     [[nodiscard]] Result<void, Error> ApplyOverlay(
         const EntityId& id, const OverlayFields& fields, const std::string& curated_by) override;
     [[nodiscard]] Result<std::vector<std::string>, Error> ListEntityIds(
-        const std::vector<std::string>& package_or_infoarea_filter = {}) override;
+        const std::vector<std::string>& package_or_infoarea_filter = {},
+        CatalogScopeKind kind = CatalogScopeKind::Any) override;
     [[nodiscard]] Result<void, Error> UpsertEntitiesAndFields(
         const std::vector<CatalogEntity>& entities, const std::vector<CatalogField>& fields) override;
     [[nodiscard]] Result<void, Error> DeleteEntities(const std::vector<EntityId>& ids) override;
-    [[nodiscard]] Result<void, Error> UpsertEdges(const std::vector<CatalogEdge>& edges) override;
+    [[nodiscard]] Result<void, Error> UpsertEdges(const std::vector<CatalogEdge>& edges,
+        const std::vector<std::string>& complete_owners = {}) override;
     [[nodiscard]] Result<void, Error> RecordSyncRun(const CatalogSyncRunSummary& run) override;
     [[nodiscard]] Result<void, Error> ResetSyncCheckpoint(
         const std::string& sid, const std::vector<std::string>& packages,
-        const std::vector<std::string>& infoareas) override;
+        const std::vector<std::string>& infoareas, const std::string& read_options = "") override;
     [[nodiscard]] Result<void, Error> RecordSyncCheckpointItem(
         const std::string& kind, const std::string& name, int entities, int fields) override;
     [[nodiscard]] Result<void, Error> MarkSyncCheckpointInterrupted(const std::string& reason) override;

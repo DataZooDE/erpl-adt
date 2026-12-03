@@ -3,11 +3,14 @@
 #include "atom_parser.hpp"
 
 #include <erpl_adt/adt/object_exists.hpp>
+#include <erpl_adt/adt/source.hpp>
 #include <erpl_adt/core/url.hpp>
 #include <tinyxml2.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 
@@ -34,10 +37,60 @@ std::string Trim(const std::string& s) {
     return s.substr(first, last - first + 1);
 }
 
+// A failed step with SAP's reason. What is no connection, authorization or
+// not-found problem stays a check error (exit 8).
+Error AtcHttpError(const std::string& url, const std::string& what, const HttpResponse& http) {
+    auto error = Error::FromHttpStatus("RunAtcCheck", url, http.status_code, http.body);
+    error.message = what + ": " + error.message;
+    if (error.category == ErrorCategory::Internal) error.category = ErrorCategory::CheckError;
+    return error;
+}
+
+// One atcinfo:info of an ATC answer, e.g. TOOL_FAILURE "Check not executable,
+// due to missing prerequisites" or FINDING_STATS "4,0,1" (priority 1, 2, 3).
+struct AtcInfo {
+    std::string type;
+    std::string description;
+};
+
+std::vector<AtcInfo> ParseInfos(const tinyxml2::XMLElement* root) {
+    std::vector<AtcInfo> out;
+    const auto* infos = atom_parser::FirstChildByLocalName(root, "infos");
+    for (auto* info = infos ? infos->FirstChildElement() : nullptr; info;
+         info = info->NextSiblingElement()) {
+        out.push_back({atom_parser::ChildTextByLocalName(info, "type"),
+                       atom_parser::ChildTextByLocalName(info, "description")});
+    }
+    return out;
+}
+
+// Sum of FINDING_STATS, or nullopt when the description is no list of numbers.
+std::optional<int> CountedFindings(const std::string& stats) {
+    if (stats.empty() || stats.find_first_not_of("0123456789,") != std::string::npos) {
+        return std::nullopt;
+    }
+    int sum = 0;
+    std::istringstream in(stats);
+    for (std::string part; std::getline(in, part, ',');) sum += std::atoi(part.c_str());
+    return sum;
+}
+
+void AddOnce(std::vector<std::string>& list, std::string text) {
+    if (std::find(list.begin(), list.end(), text) == list.end()) list.push_back(std::move(text));
+}
+
+void AddFailures(const std::vector<AtcInfo>& infos, std::vector<std::string>& warnings) {
+    for (const auto& info : infos) {
+        if (info.type == "TOOL_FAILURE") {
+            AddOnce(warnings, "Not every check of the variant ran: " + info.description);
+        }
+    }
+}
+
 Result<std::string, Error> CreateWorklist(
     IAdtSession& session,
     const std::string& check_variant) {
-    auto url = "/sap/bc/adt/atc/worklists?checkVariant=" + check_variant;
+    auto url = "/sap/bc/adt/atc/worklists?checkVariant=" + UrlEncode(check_variant);
 
     auto response = session.Post(url, "", "application/xml");
     if (response.IsErr()) {
@@ -46,10 +99,8 @@ Result<std::string, Error> CreateWorklist(
 
     const auto& http = response.Value();
     if (http.status_code != 200 && http.status_code != 201) {
-        return Result<std::string, Error>::Err(Error{
-            "RunAtcCheck", url, http.status_code,
-            "Failed to create ATC worklist", std::nullopt,
-            ErrorCategory::CheckError});
+        return Result<std::string, Error>::Err(
+            AtcHttpError(url, "Failed to create ATC worklist", http));
     }
 
     // Response body is the worklist ID.
@@ -58,21 +109,25 @@ Result<std::string, Error> CreateWorklist(
     while (!id.empty() && (id.back() == '\n' || id.back() == '\r' || id.back() == ' ')) {
         id.pop_back();
     }
-    if (id.empty()) {
+    if (id.empty() || id.find('<') != std::string::npos) {
         return Result<std::string, Error>::Err(Error{
             "RunAtcCheck", url, std::nullopt,
-            "Empty worklist ID in response", std::nullopt,
+            "No worklist ID in the response", std::nullopt,
             ErrorCategory::CheckError});
     }
 
     return Result<std::string, Error>::Ok(std::move(id));
 }
 
-Result<void, Error> CreateRun(
+// Starts the run and adds what its answer says about it to `result`; returns
+// the number of findings SAP counted, if it says so.
+Result<std::optional<int>, Error> CreateRun(
     IAdtSession& session,
     const std::string& worklist_id,
-    const std::string& object_uri) {
-    auto url = "/sap/bc/adt/atc/runs?worklistId=" + worklist_id;
+    const std::string& object_uri,
+    AtcResult& result) {
+    using R = Result<std::optional<int>, Error>;
+    auto url = "/sap/bc/adt/atc/runs?worklistId=" + UrlEncode(worklist_id);
 
     std::string body =
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
@@ -88,27 +143,35 @@ Result<void, Error> CreateRun(
 
     auto response = session.Post(url, body, "application/xml");
     if (response.IsErr()) {
-        return Result<void, Error>::Err(std::move(response).Error());
+        return R::Err(std::move(response).Error());
     }
 
     const auto& http = response.Value();
     if (http.status_code != 200 && http.status_code != 201) {
-        return Result<void, Error>::Err(Error{
-            "RunAtcCheck", url, http.status_code,
-            "Failed to create ATC run", std::nullopt,
-            ErrorCategory::CheckError});
+        return R::Err(AtcHttpError(url, "Failed to create ATC run", http));
     }
 
-    return Result<void, Error>::Ok();
+    std::optional<int> counted;
+    tinyxml2::XMLDocument doc;
+    if (doc.Parse(http.body.data(), http.body.size()) == tinyxml2::XML_SUCCESS) {
+        const auto infos = ParseInfos(doc.RootElement());
+        AddFailures(infos, result.warnings);
+        for (const auto& info : infos) {
+            if (info.type == "FINDING_STATS") counted = CountedFindings(info.description);
+        }
+    }
+    return R::Ok(counted);
 }
 
 Result<std::vector<AtcFinding>, Error> GetWorklistFindings(
     IAdtSession& session,
-    const std::string& worklist_id) {
-    auto url = "/sap/bc/adt/atc/worklists/" + worklist_id;
+    const std::string& worklist_id,
+    AtcResult& result) {
+    auto url = "/sap/bc/adt/atc/worklists/" + UrlEncode(worklist_id);
 
     HttpHeaders headers;
-    headers["Accept"] = "application/atc.worklist.v1+xml";
+    // Another version is read too (406 otherwise); the root element is checked.
+    headers["Accept"] = "application/atc.worklist.v1+xml, application/*;q=0.5";
 
     auto response = session.Get(url, headers);
     if (response.IsErr()) {
@@ -118,10 +181,8 @@ Result<std::vector<AtcFinding>, Error> GetWorklistFindings(
 
     const auto& http = response.Value();
     if (http.status_code != 200) {
-        return Result<std::vector<AtcFinding>, Error>::Err(Error{
-            "RunAtcCheck", url, http.status_code,
-            "Failed to get ATC worklist results", std::nullopt,
-            ErrorCategory::CheckError});
+        return Result<std::vector<AtcFinding>, Error>::Err(
+            AtcHttpError(url, "Failed to get ATC worklist results", http));
     }
 
     // Parse findings from worklist XML.
@@ -137,8 +198,15 @@ Result<std::vector<AtcFinding>, Error> GetWorklistFindings(
     std::vector<AtcFinding> findings;
 
     auto* root = doc.RootElement();
-    if (!root) {
-        return Result<std::vector<AtcFinding>, Error>::Ok(std::move(findings));
+    if (!atom_parser::HasLocalName(root, "worklist")) {
+        return Result<std::vector<AtcFinding>, Error>::Err(Error{
+            "RunAtcCheck", url, http.status_code,
+            "The answer is not an ATC worklist; it is unknown whether there are findings",
+            std::nullopt, ErrorCategory::CheckError});
+    }
+    AddFailures(ParseInfos(root), result.warnings);
+    if (AttrByLocalName(root, "objectSetIsComplete") == "false") {
+        AddOnce(result.warnings, "SAP reports an incomplete result.");
     }
 
     // Navigate to objects > object > findings > finding. SAP prefixes every
@@ -150,6 +218,7 @@ Result<std::vector<AtcFinding>, Error> GetWorklistFindings(
     for (auto* obj = objects->FirstChildElement(); obj;
          obj = obj->NextSiblingElement()) {
         if (!atom_parser::HasLocalName(obj, "object")) continue;
+        ++result.checked_objects;
         auto* findings_el = atom_parser::FirstChildByLocalName(obj, "findings");
         if (!findings_el) continue;
 
@@ -202,10 +271,10 @@ std::string ResolveSystemVariant(IAdtSession& session) {
     return "DEFAULT";
 }
 
-// A variant SAP does not know answers 404 with ExceptionResourceNotFound
-// ("Error while importing object X from the database"). A 404 without that
-// payload is a release without the resource: then the run goes ahead
-// unchecked, as it always did.
+// A variant SAP does not know answers 404 with T100 SWB_TOOL/025 ("Error while
+// importing object X from the database"). A missing route answers 404 with the
+// same exception type; that, and any 404 that proves nothing, is a release
+// without the resource: the run goes ahead unchecked, as it always did.
 std::optional<Error> EnsureVariantExists(IAdtSession& session,
                                          const std::string& variant) {
     const auto path = "/sap/bc/adt/atc/checkvariants/" + UrlEncode(variant);
@@ -214,12 +283,12 @@ std::optional<Error> EnsureVariantExists(IAdtSession& session,
         return std::move(response).Error();
     }
     const auto& http = response.Value();
-    if (http.status_code == 404 &&
-        http.body.find("ExceptionResourceNotFound") != std::string::npos) {
-        return Error{"RunAtcCheck", path, 404,
-                     "ATC check variant " + variant + " does not exist. "
-                     "Omit --variant to run the system check variant.",
-                     std::nullopt, ErrorCategory::NotFound};
+    if (http.status_code == 404) {
+        auto error = Error::NotFound("RunAtcCheck", path,
+                                     "ATC check variant " + variant + " does not exist. "
+                                     "Omit --variant to run the system check variant.",
+                                     http.body);
+        if (error.not_found == NotFoundKind::ObjectMissing) return error;
     }
     return std::nullopt;
 }
@@ -231,8 +300,10 @@ std::optional<Error> EnsureVariantExists(IAdtSession& session,
 // ---------------------------------------------------------------------------
 Result<AtcResult, Error> RunAtcCheck(
     IAdtSession& session,
-    const std::string& uri,
+    const std::string& given_uri,
     const std::string& check_variant) {
+    // SAP runs on objects; a source URI (".../source/main") is answered with 406.
+    const auto uri = DeriveObjectUriFromSourceUri(given_uri).value_or(given_uri);
     // An ATC run against a URI that does not exist answers with an empty
     // finding list, which reads exactly like "the object is clean" — the worst
     // possible answer for an agent checking its own edit. Establish that the
@@ -255,22 +326,33 @@ Result<AtcResult, Error> RunAtcCheck(
     }
     auto worklist_id = std::move(worklist_result).Value();
 
+    AtcResult result;
+    result.worklist_id = worklist_id;
+    result.variant = variant;
+
     // Step 2: Create run.
-    auto run_result = CreateRun(session, worklist_id, uri);
+    auto run_result = CreateRun(session, worklist_id, uri, result);
     if (run_result.IsErr()) {
         return Result<AtcResult, Error>::Err(std::move(run_result).Error());
     }
 
     // Step 3: Get findings.
-    auto findings_result = GetWorklistFindings(session, worklist_id);
+    auto findings_result = GetWorklistFindings(session, worklist_id, result);
     if (findings_result.IsErr()) {
         return Result<AtcResult, Error>::Err(std::move(findings_result).Error());
     }
 
-    AtcResult result;
-    result.worklist_id = worklist_id;
-    result.variant = variant;
     result.findings = std::move(findings_result).Value();
+    const auto found = static_cast<int>(result.findings.size());
+    if (const auto counted = run_result.Value(); counted && *counted > found) {
+        result.warnings.push_back("The worklist holds only " + std::to_string(found) + " of " +
+                                  std::to_string(*counted) + " findings SAP counted.");
+    }
+    if (result.checked_objects == 0) {
+        result.warnings.push_back(
+            "ATC checked no object: the variant " + variant +
+            " has no check for it, or SAP excludes it from checks. This is not a clean result.");
+    }
     return Result<AtcResult, Error>::Ok(std::move(result));
 }
 

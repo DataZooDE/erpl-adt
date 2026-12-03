@@ -132,13 +132,14 @@ std::optional<std::string> ExtractSapError(const std::string& body) {
     return ExtractHtmlDiagnostic(body);
 }
 
-// The T100 message class of an ADT exception (<entry key="T100KEY-ID">),
-// if the body names one. Language-independent, unlike the message text.
-std::optional<std::string> ExtractT100Id(const std::string& body) {
-    static const std::string kKey = "key=\"T100KEY-ID\">";
-    const auto pos = body.find(kKey);
+// A T100 property of an ADT exception (<entry key="T100KEY-ID">), if the body
+// names it: "ID" is the message class, "NO" the number, "V1".."V4" the
+// variables. Language-independent, unlike the message text.
+std::optional<std::string> ExtractT100(const std::string& body, const char* property) {
+    const std::string key = std::string("key=\"T100KEY-") + property + "\">";
+    const auto pos = body.find(key);
     if (pos == std::string::npos) return std::nullopt;
-    const auto start = pos + kKey.size();
+    const auto start = pos + key.size();
     const auto end = body.find('<', start);
     if (end == std::string::npos || end == start) return std::nullopt;
     return body.substr(start, end - start);
@@ -169,7 +170,52 @@ bool IsLockConflictText(const std::string& text) {
     return false;
 }
 
+constexpr const char* kAdtRoot = "/sap/bc/adt/";
+constexpr const char* kBwRoot = "/sap/bw/modeling/";
+
+void DescribeMissingRoute(Error& error, const std::string& route) {
+    if (route.rfind(kBwRoot, 0) == 0) {
+        // SAP cuts the route off at 50 characters; our own path is complete.
+        error.message = "This system does not offer the BW resource " +
+                        (error.endpoint.empty()
+                             ? route
+                             : error.endpoint.substr(0, error.endpoint.find('?')));
+        error.hint = "This release does not serve this BW object type or function. This says "
+                     "nothing about whether the object exists. 'erpl-adt bw discover' lists what "
+                     "this system offers.";
+        return;
+    }
+    error.message = "This system does not offer the ADT resource " + route;
+    error.hint = "Older SAP releases do not serve every ADT resource. This says nothing about "
+                 "whether the object exists. 'erpl-adt discover services' lists what this "
+                 "system offers; also check the path if you passed a URI.";
+}
+
 } // anonymous namespace
+
+std::optional<std::string> FindMissingAdtRoute(const std::string& response_body) {
+    if (ExtractT100(response_body, "ID") != "SADT_RESOURCE" ||
+        ExtractT100(response_body, "NO") != "002") {
+        return std::nullopt;
+    }
+    for (const char* variable : {"V1", "V2", "V3", "V4"}) {
+        auto value = ExtractT100(response_body, variable);
+        if (value.has_value() &&
+            (value->rfind(kAdtRoot, 0) == 0 || value->rfind(kBwRoot, 0) == 0)) {
+            return value;
+        }
+    }
+    return std::nullopt;
+}
+
+Error Error::NotFound(const std::string& operation,
+                      const std::string& endpoint,
+                      const std::string& message,
+                      const std::string& response_body) {
+    auto error = FromHttpStatus(operation, endpoint, 404, response_body);
+    if (error.not_found != NotFoundKind::RouteMissing) error.message = message;
+    return error;
+}
 
 Error Error::FromHttpStatus(const std::string& operation,
                             const std::string& endpoint,
@@ -270,13 +316,35 @@ Error Error::FromHttpStatus(const std::string& operation,
     }
 
     if ((status_code == 400 || status_code == 500) && category == ErrorCategory::Internal) {
-        if (const auto t100 = ExtractT100Id(response_body);
+        if (const auto t100 = ExtractT100(response_body, "ID");
             t100.has_value() && IsCtsMessageClass(*t100)) {
             category = ErrorCategory::TransportError;
         }
     }
 
     Error error{operation, endpoint, status_code, message, sap_error, category};
+    error.html_page = Lowercase(response_body.substr(0, 512)).find("<html") != std::string::npos;
+    if (status_code == 404) {
+        if (const auto route = FindMissingAdtRoute(response_body)) {
+            DescribeMissingRoute(error, *route);
+            error.not_found = NotFoundKind::RouteMissing;
+        } else if (const auto id = ExtractT100(response_body, "ID")) {
+            // A message of the application behind the route: it looked.
+            error.not_found = NotFoundKind::ObjectMissing;
+        } else if (endpoint.rfind(kBwRoot, 0) == 0 && !response_body.empty() &&
+                   response_body.find('<') == std::string::npos) {
+            // Measured: the running BW service answers a path it does not serve
+            // with plain text ("No suitable resource found", translated). An
+            // inactive service answers with an HTML page instead.
+            error.sap_error = response_body.substr(0, 200);
+            DescribeMissingRoute(error, endpoint);
+            error.not_found = NotFoundKind::RouteMissing;
+        } else if (endpoint.rfind(kBwRoot, 0) != 0) {  // AddBwHint knows better there
+            error.hint = "SAP's answer does not say whether the object or the service is missing. "
+                         "If the object exists ('erpl-adt search <name>'), this system probably "
+                         "does not offer the service ('erpl-adt discover services').";
+        }
+    }
     if (status_code == 400 && category == ErrorCategory::Connection) {
         error.hint = "The SAP service may still be starting. Wait a few minutes "
                      "and retry; if it persists, check service availability.";

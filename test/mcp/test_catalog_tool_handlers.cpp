@@ -7,6 +7,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <array>
+
 using namespace erpl_adt;
 
 namespace {
@@ -530,4 +532,132 @@ TEST_CASE("catalog_search declares an outputSchema and returns structured conten
     CHECK(result.content[0]["type"] == "text");
     CHECK(nlohmann::json::parse(result.content[0]["text"].get<std::string>()) ==
           result.structured);
+}
+
+// ===========================================================================
+// An answer that is cut short or stale says so (#133)
+// ===========================================================================
+
+namespace {
+
+EntityId Id(const std::string& name) {
+    return DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", name);
+}
+
+// `edges`: {from, to, kind}
+std::shared_ptr<ICatalogStore> MakeGraphStore(
+    const std::vector<std::array<std::string, 3>>& edges) {
+    std::shared_ptr<DuckDbCatalogStore> store(DuckDbCatalogStore::Open(":memory:").Value());
+    CatalogFeed feed;
+    for (const auto& [from, to, kind] : edges) {
+        CatalogEdge edge(Id(from), Id(to));
+        edge.id = from + "->" + to;
+        edge.kind = kind;
+        edge.extracted_at = "2026-07-19T10:00:00Z";
+        feed.edges.push_back(edge);
+    }
+    REQUIRE(store->WriteFeed(feed).IsOk());
+    return store;
+}
+
+std::vector<std::string> EdgeIds(const nlohmann::json& edges) {
+    std::vector<std::string> ids;
+    for (const auto& edge : edges) ids.push_back(edge["id"]);
+    return ids;
+}
+
+CatalogSyncRunSummary Run(const std::string& id, const std::string& day,
+                          const std::string& status) {
+    CatalogSyncRunSummary run;
+    run.id = id;
+    run.started_at = day + "T10:00:00Z";
+    run.finished_at = day + "T11:00:00Z";
+    run.scope = "package:" + id;
+    run.status = status;
+    return run;
+}
+
+} // namespace
+
+TEST_CASE("catalog_lineage: follows every branch of the data flow", "[mcp][catalog][handlers]") {
+    auto store = MakeGraphStore({{"A", "B", "lineage"}, {"A", "C", "uses"}, {"B", "D", "xref"},
+                                 {"C", "D", "elem-provider"}, {"D", "A", "lineage"},
+                                 {"A", "T", "fk"}, {"C", "U", "association"}});
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+
+    auto j = ParseContent(CallTool(registry, "catalog_lineage", {{"id", Id("A").Value()}}));
+    CHECK(EdgeIds(j["chain"]) ==
+          std::vector<std::string>{"A->B", "A->C", "B->D", "C->D", "D->A"});
+    CHECK(j["chain"][0]["depth"] == 1);
+    CHECK(j["chain"][2]["depth"] == 2);
+    CHECK(j["truncated"] == false);
+
+    j = ParseContent(CallTool(registry, "catalog_lineage",
+                              {{"id", Id("A").Value()}, {"max_depth", 1}}));
+    CHECK(EdgeIds(j["chain"]) == std::vector<std::string>{"A->B", "A->C"});
+    CHECK(j["truncated"] == true);
+    CHECK(j["truncated_by"] == "max_depth");
+
+    // The end of the flow is not a cut.
+    j = ParseContent(CallTool(registry, "catalog_lineage",
+                              {{"id", Id("A").Value()}, {"max_depth", 3}}));
+    CHECK(j["truncated"] == false);
+}
+
+TEST_CASE("catalog_lineage: a very wide flow is cut with a sign", "[mcp][catalog][handlers]") {
+    std::vector<std::array<std::string, 3>> edges;
+    for (int i = 0; i < 1200; ++i) edges.push_back({"A", "B" + std::to_string(i), "lineage"});
+    ToolRegistry registry;
+    auto store = MakeGraphStore(edges);
+    RegisterCatalogStoreTools(registry, store);
+
+    auto j = ParseContent(CallTool(registry, "catalog_lineage", {{"id", Id("A").Value()}}));
+    CHECK(j["chain"].size() == 1000);
+    CHECK(j["truncated"] == true);
+    CHECK(j["truncated_by"] == "max_edges");
+}
+
+TEST_CASE("catalog_where_used: pages through all users", "[mcp][catalog][handlers]") {
+    auto store = MakeGraphStore({{"A", "Z", "uses"}, {"B", "Z", "uses"}, {"C", "Z", "fk"}});
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+
+    nlohmann::json arguments = {{"id", Id("Z").Value()}, {"max_results", 2}};
+    auto j = ParseContent(CallTool(registry, "catalog_where_used", arguments));
+    CHECK(EdgeIds(j["edges"]) == std::vector<std::string>{"A->Z", "B->Z"});
+    CHECK(j["has_more"] == true);
+    arguments["cursor"] = j["next_cursor"];
+    j = ParseContent(CallTool(registry, "catalog_where_used", arguments));
+    CHECK(EdgeIds(j["edges"]) == std::vector<std::string>{"C->Z"});
+    CHECK(j["has_more"] == false);
+    CHECK(j["next_cursor"].is_null());
+}
+
+TEST_CASE("catalog tools: only a complete sync makes the cache look synced",
+          "[mcp][catalog][handlers]") {
+    auto store = MakeSeededStore();
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+
+    auto partial = Run("ZNEW", "2026-07-21", "partial");
+    partial.incomplete_scopes = {"package:ZNEW"};
+    partial.warnings = std::vector<std::string>(60, "table ZTAB: HTTP 500");
+    REQUIRE(store->RecordSyncRun(partial).IsOk());
+    auto j = ParseContent(CallTool(registry, "catalog_stats", nlohmann::json::object()));
+    CHECK(j["cache_synced_at"].is_null());
+    CHECK(j["cache_last_run"]["status"] == "partial");
+
+    REQUIRE(store->RecordSyncRun(Run("ZOLD", "2026-07-20", "ok")).IsOk());
+    j = ParseContent(CallTool(registry, "catalog_stats", nlohmann::json::object()));
+    CHECK(j["cache_synced_at"] == "2026-07-20 11:00:00");
+    CHECK(j["cache_synced_scope"] == "package:ZOLD");
+    CHECK(j["cache_last_run"]["status"] == "partial");
+    CHECK(j["cache_last_run"]["scope"] == "package:ZNEW");
+
+    j = ParseContent(CallTool(registry, "catalog_sync_status", nlohmann::json::object()));
+    REQUIRE(j["runs"].size() == 2);
+    CHECK(j["runs"][0]["incomplete_scopes"] == nlohmann::json{"package:ZNEW"});
+    CHECK(j["runs"][0]["warning_count"] == 60);
+    CHECK(j["runs"][0]["warnings"].size() == 20);
 }

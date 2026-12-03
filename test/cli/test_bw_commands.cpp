@@ -546,6 +546,24 @@ TEST_CASE("bw search: --search-desc is a boolean flag (does not consume next arg
     CHECK(result.stderr_text.find("Missing search pattern") == std::string::npos);
 }
 
+TEST_CASE("bw export-*: output options are checked before anything is exported",
+          "[cli][executor][bw][export]") {
+    CommandRouter router;
+    RegisterAllCommands(router);
+    for (const char* command : {"export-area", "export-query", "export-cube"}) {
+        const char* bad_dir[] = {"erpl-adt", "bw", command, "/BIC/ZCUBE",
+                                 "--out-dir=/no/such/directory"};
+        auto result = DispatchCapture(router, 5, bad_dir);
+        CHECK(result.exit_code == 99);
+        CHECK(result.stderr_text.find("/no/such/directory") != std::string::npos);
+
+        const char* bad_shape[] = {"erpl-adt", "bw", command, "ZCUBE", "--shape=opnmetadata"};
+        result = DispatchCapture(router, 5, bad_shape);
+        CHECK(result.exit_code == 99);
+        CHECK(result.stderr_text.find("opnmetadata") != std::string::npos);
+    }
+}
+
 TEST_CASE("bw lineage: --no-xref is a boolean flag (does not consume next arg)",
           "[cli][executor][bw][flags]") {
     CommandRouter router;

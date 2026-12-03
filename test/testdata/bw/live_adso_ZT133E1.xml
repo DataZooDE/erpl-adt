@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adso:dataStore xmlns:adso="http://www.sap.com/bw/modeling/adso.ecore" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:BwCore="http://www.sap.com/bw/modeling/BwCore.ecore" xmlns:Type="http://www.sap.com/ndb/DataModelType.ecore" xmlns:adtcore="http://www.sap.com/adt/core" schemaVersion="" name="ZT133E1" physicalSchemaName="SAPA4H" readOnly="true" fieldNamePrefix="4ZT133E1" activateData="true" writeChangelog="true" uniqueDataRecords="false" ncumtim="" cubeDeltaOnly="false" noAqDeletion="false" checkDeltaConsistency="false" planningMode="false" conversionNecessary="false" extendedAqTable="false" directUpdate="false" uomObject="" snapShotScenario="false" isNcum="false">
+  <endUserTexts label="erpl-adt field reader test"/>
+  <tlogoProperties adtcore:responsible="DEVELOPER" adtcore:masterLanguage="EN" adtcore:masterSystem="A4H" adtcore:name="ZT133E1" adtcore:type="ADSO" adtcore:changedAt="2026-12-02T08:34:24Z" adtcore:version="active" adtcore:createdAt="2026-12-02T08:33:18Z" adtcore:changedBy="DEVELOPER" adtcore:createdBy="DEVELOPER">
+    <atom:link xmlns:atom="http://www.w3.org/2005/Atom" href="/sap/bw/modeling/adso/zt133e1/m" rel="self" type="application/vnd.sap-bw-modeling.datastore+xml"/>
+    <adtcore:packageRef adtcore:uri="/sap/bc/adt/packages/%24tmp" adtcore:type="DEVC/K" adtcore:name="$TMP"/>
+    <infoArea>NODESNOTCONNECTED</infoArea>
+    <objectVersion>A</objectVersion>
+    <objectStatus>active</objectStatus>
+    <contentState>ACT</contentState>
+  </tlogoProperties>
+  <element xsi:type="adso:AdsoElement" name="0CALDAY" infoObjectName="0CALDAY" dimension="#///GROUP1" baseInfoObjectName="0DATE" sidDeterminationMode="S" associationLastChanged="2017-07-13T09:27:00Z">
+    <endUserTexts label="Calendar Day"/>
+    <inlineType name="DATS" globalElementName="/BI0/OICALDAY" length="8" semanticType="date"/>
+    <localProperties xsi:type="BwCore:LocalCharacteristicProperties"/>
+    <atom:link xmlns:atom="http://www.w3.org/2005/Atom" href="/sap/bw/modeling/iobj/0calday/a" rel="self"/>
+    <associationType>1</associationType>
+    <associationValid>true</associationValid>
+    <consumptionViewProperties objectType="TIM" metaObject="false" odsOnly="false" nonCumulative="true" highCardinality="false" fieldName="CALDAY" sidConversionType="W"/>
+  </element>
+  <element xsi:type="adso:AdsoElement" name="DOCNO" aggregationBehavior="NONE" dimension="#///GROUP1">
+    <inlineType name="CHAR" length="10"/>
+    <localProperties xsi:type="BwCore:LocalCharacteristicProperties">
+      <descriptions label="Document number"/>
+    </localProperties>
+  </element>
+  <element xsi:type="adso:AdsoElement" name="QTY" aggregationBehavior="SUM" dimension="#///GROUP1">
+    <inlineType name="DEC" precision="13" scale="3"/>
+    <localProperties xsi:type="BwCore:LocalKeyfigureProperties">
+      <descriptions label="Quantity pieces"/>
+    </localProperties>
+  </element>
+  <keyElement>#///0CALDAY</keyElement>
+  <keyElement>#///DOCNO</keyElement>
+  <dimension name="GROUP1">
+    <descriptions label="Group 1"/>
+  </dimension>
+  <tables tableName="/BIC/AZT133E11" tableType="AQ" ddicStatus="A"/>
+  <tables tableName="/BIC/AZT133E12" tableType="AT" ddicStatus="A"/>
+  <tables tableName="/BIC/AZT133E13" tableType="CL" ddicStatus="A"/>
+  <tables tableName="/BIC/AZT133E17" tableType="VR" ddicStatus="A"/>
+  <tables tableName="/BIC/AZT133E16" tableType="VE" ddicStatus="A"/>
+</adso:dataStore>

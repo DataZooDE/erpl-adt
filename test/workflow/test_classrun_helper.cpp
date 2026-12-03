@@ -135,13 +135,13 @@ TEST_CASE("ClassrunEngineRunner: parses results and deletes its helper exactly o
     MockAdtSession classrun_mock;
     EnqueueExistsWrite(mock);
     EnqueueActivation(mock, kActivationSuccessXml);
-    EnqueueRun(classrun_mock, "@1 EXISTS 0\n@1 RC 0\n@END\n");
+    EnqueueRun(classrun_mock, "@BATCH ZCL_ERPLHLP_00000001-1\n@1 EXISTS 0\n@1 RC 0\n@END\n");
     // second run reuses the class: write + activate only (no existence check)
     mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, kLockResponseXml}));
     mock.EnqueuePut(Result<HttpResponse, Error>::Ok({200, {}, ""}));
     mock.EnqueuePost(Result<HttpResponse, Error>::Ok({204, {}, ""}));
     EnqueueActivation(mock, kActivationSuccessXml);
-    EnqueueRun(classrun_mock, "@1 RC 0\n@2 RC 4\n@END\n");
+    EnqueueRun(classrun_mock, "@BATCH ZCL_ERPLHLP_00000001-2\n@1 RC 0\n@2 RC 4\n@END\n");
     EnqueueDelete(mock);
 
     {
@@ -164,7 +164,7 @@ TEST_CASE("ClassrunEngineRunner: keep_helper leaves the class in place",
     MockAdtSession classrun_mock;
     EnqueueExistsWrite(mock);
     EnqueueActivation(mock, kActivationSuccessXml);
-    EnqueueRun(classrun_mock, "@1 RC 0\n@END\n");
+    EnqueueRun(classrun_mock, "@BATCH ZCL_ERPLHLP_00000001-1\n@1 RC 0\n@END\n");
     auto options = Options();
     options.keep_helper = true;
     {
@@ -245,4 +245,52 @@ TEST_CASE("ClassrunEngineRunner: session refusal stops retries and helper deleti
         CHECK(mock.DeleteCallCount() == 0);
         CHECK(classrun.GetCallCount() == 0);
     }
+}
+
+// #133: an earlier version of the helper (a stale generated program, an
+// activation that did not happen) answers in the same format. Each run names
+// its batch, and only output of that batch is a result.
+TEST_CASE("ClassrunEngineRunner: output of an earlier batch is not a result",
+          "[workflow][classrun_helper]") {
+    for (const char* output : {"@1 RC 0\n@END\n",
+                               "@BATCH ZCL_ERPLHLP_00000001-0\n@1 RC 0\n@END\n"}) {
+        MockAdtSession mock;
+        MockAdtSession classrun_mock;
+        EnqueueExistsWrite(mock);
+        EnqueueActivation(mock, kActivationSuccessXml);
+        EnqueueRun(classrun_mock, output);
+        EnqueueDelete(mock);
+        ClassrunEngineRunner runner(mock, classrun_mock, Options());
+        auto result = runner.Run({DomaGetOp("ZA", "E")});
+        REQUIRE(result.IsErr());
+        CHECK(result.Error().message.find("earlier version") != std::string::npos);
+        REQUIRE(mock.PutCallCount() == 1);
+        CHECK(mock.PutCalls()[0].body.find("out->write( '@BATCH ZCL_ERPLHLP_00000001-1' ).") !=
+              std::string::npos);
+    }
+}
+
+TEST_CASE("RunClassrunHelper: an unreadable activation answer stops before the run",
+          "[workflow][classrun_helper]") {
+    MockAdtSession mock;
+    MockAdtSession classrun_mock;
+    EnqueueExistsWrite(mock);
+    EnqueueActivation(mock, "<html><body>Logon</body></html>");
+    EnqueueDelete(mock);
+    auto result = RunClassrunHelper(mock, classrun_mock, Options(), "CLASS ...");
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().category == ErrorCategory::ActivationError);
+    CHECK(classrun_mock.PostCallCount() == 0);
+}
+
+TEST_CASE("RunClassrunHelper: a missing class route creates nothing",
+          "[workflow][classrun_helper]") {
+    // A 404 that proves nothing, and a search that fails: not "does not exist".
+    MockAdtSession mock;
+    MockAdtSession classrun_mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {}, "<html>Not Found</html>"}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({500, {}, ""}));
+    auto result = RunClassrunHelper(mock, classrun_mock, Options(), "CLASS ...");
+    REQUIRE(result.IsErr());
+    CHECK(mock.PostCallCount() == 0);
 }

@@ -80,8 +80,9 @@ Result<std::vector<float>, Error> GeminiEmbeddingProvider::EmbedText(const std::
     body["content"]["parts"] = nlohmann::json::array({{{"text", text}}});
     body["outputDimensionality"] = Dimensions();
 
-    auto path = "/v1beta/models/" + model + ":embedContent?key=" + api_key_;
-    auto response = client.Post(path, body.dump(), "application/json");
+    // Errors name the path, and warnings print them: the key must not be in it.
+    const auto path = "/v1beta/models/" + model + ":embedContent";
+    auto response = client.Post(path + "?key=" + api_key_, body.dump(), "application/json");
 
     if (!response) {
         return Result<std::vector<float>, Error>::Err(Error{

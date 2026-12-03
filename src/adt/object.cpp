@@ -2,6 +2,7 @@
 
 #include "adt_utils.hpp"
 #include "xml_utils.hpp"
+#include <erpl_adt/core/url.hpp>
 #include <tinyxml2.h>
 
 namespace erpl_adt {
@@ -239,9 +240,10 @@ Result<ObjectUri, Error> CreateObject(
             "Binding metadata is only supported for SRVB/SVB", std::nullopt});
     }
 
+    // adt-pattern-ok: a constant path of the object type table
     std::string url = "/sap/bc/adt/" + std::string(type_info->creation_path);
     if (params.transport_number) {
-        url += "?corrNr=" + *params.transport_number;
+        url += "?corrNr=" + UrlEncode(*params.transport_number);
     }
 
     auto body = BuildCreateXml(params, *type_info);
@@ -265,7 +267,7 @@ Result<ObjectUri, Error> CreateObject(
             return Result<ObjectUri, Error>::Err(std::move(err));
         }
         return Result<ObjectUri, Error>::Err(
-            Error::FromHttpStatus("CreateObject", url, http.status_code, http.body));
+            adt_utils::WriteError("CreateObject", url, http, type_info->content_type));
     }
 
     // Parse response to extract the created object's URI.
@@ -286,7 +288,8 @@ Result<ObjectUri, Error> CreateObject(
     // Fallback: construct URI from type creation path + lowercase name.
     std::string name_lower = params.name;
     for (auto& c : name_lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    auto fallback_uri = "/sap/bc/adt/" + std::string(type_info->creation_path) + "/" + name_lower;
+    // adt-pattern-ok: the constant path of the type table; the name is encoded
+    auto fallback_uri = "/sap/bc/adt/" + std::string(type_info->creation_path) + "/" + UrlEncode(name_lower);
     auto uri = ObjectUri::Create(fallback_uri);
     if (uri.IsErr()) {
         return Result<ObjectUri, Error>::Err(Error{

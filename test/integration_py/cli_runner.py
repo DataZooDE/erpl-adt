@@ -57,6 +57,7 @@ class CliRunner:
         result = subprocess.run(
             cmd, capture_output=True, text=True, timeout=timeout,
         )
+        result.args = masked  # pytest prints it when an assertion on the result fails
         if result.returncode != 0:
             print(f"  -> exit {result.returncode}", file=sys.stderr)
         return result
@@ -73,6 +74,7 @@ class CliRunner:
         result = subprocess.run(
             cmd, capture_output=True, text=True, timeout=timeout, env=env,
         )
+        result.args = masked  # pytest prints it when an assertion on the result fails
         if result.returncode != 0:
             print(f"  -> exit {result.returncode}", file=sys.stderr)
         return result
@@ -94,6 +96,7 @@ class CliRunner:
         result = subprocess.run(
             cmd, capture_output=True, text=True, timeout=timeout,
         )
+        result.args = masked  # pytest prints it when an assertion on the result fails
         if result.returncode != 0:
             print(f"  -> exit {result.returncode}", file=sys.stderr)
         return result

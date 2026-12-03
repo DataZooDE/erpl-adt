@@ -28,6 +28,7 @@
 #include <erpl_adt/adt/bw_lineage_graph.hpp>
 #include <erpl_adt/adt/bw_lineage_planner.hpp>
 #include <erpl_adt/adt/bw_object.hpp>
+#include <erpl_adt/adt/bw_object_path.hpp>
 #include <erpl_adt/adt/bw_locks.hpp>
 #include <erpl_adt/adt/bw_repo_utils.hpp>
 #include <erpl_adt/adt/bw_reporting.hpp>
@@ -431,137 +432,150 @@ void MaybeDeleteSessionFile(const CommandArgs& args) {
 }
 
 // ---------------------------------------------------------------------------
-// ResolveObjectUri — resolve object name to URI via search
+// ResolveObjectInfo — resolve an object name to its search hit.
+//
+// A URI is returned as it is, with only `uri` set. One name can belong to
+// objects of several types; the command must then not pick one (#133). Not
+// counted as another object, as long as one is left (all measured on A4H):
+//   - objects ADT only links to SAP GUI for (/sap/bc/adt/vit/...: a transaction
+//     next to its program, a search help next to its table),
+//   - the CDS entity inside its own DDL source (STOB/DO, "<ddl source>/source/main#name=..."),
+//   - URIs below a prefix in `not_meant`: what the command cannot work on.
+// `type` limits the search (CLAS, TABL/DT, ...).
 // ---------------------------------------------------------------------------
-Result<std::string, Error> ResolveObjectUri(IAdtSession& session,
-                                            const std::string& name_or_uri) {
-    // Already a URI — pass through.
-    if (name_or_uri.find("/sap/bc/adt/") == 0) {
-        return Result<std::string, Error>::Ok(std::string(name_or_uri));
-    }
-
-    // Search for the object by name.
-    SearchOptions opts;
-    opts.query = name_or_uri;
-    opts.max_results = 10;
-    auto result = SearchObjects(session, opts);
-    if (result.IsErr()) {
-        return Result<std::string, Error>::Err(std::move(result).Error());
-    }
-
-    const auto& items = result.Value();
-
-    // Look for an exact name match (case-insensitive).
-    std::string upper_name = name_or_uri;
-    std::transform(upper_name.begin(), upper_name.end(), upper_name.begin(),
-                   [](unsigned char c) { return std::toupper(c); });
-
-    for (const auto& item : items) {
-        std::string upper_item = item.name;
-        std::transform(upper_item.begin(), upper_item.end(), upper_item.begin(),
-                       [](unsigned char c) { return std::toupper(c); });
-        if (upper_item == upper_name) {
-            return Result<std::string, Error>::Ok(std::string(item.uri));
-        }
-    }
-
-    // No exact match.
-    if (items.empty()) {
-        Error err;
-        err.operation = "ResolveObjectUri";
-        err.message = "Object not found: " + name_or_uri;
-        err.category = ErrorCategory::NotFound;
-        return Result<std::string, Error>::Err(std::move(err));
-    }
-
-    // Build suggestion list.
-    std::string suggestions;
-    for (size_t i = 0; i < items.size() && i < 5; ++i) {
-        if (i > 0) suggestions += ", ";
-        suggestions += items[i].name;
-    }
-    Error err;
-    err.operation = "ResolveObjectUri";
-    err.message = "No exact match for '" + name_or_uri + "'. Did you mean: " + suggestions;
-    err.category = ErrorCategory::NotFound;
-    return Result<std::string, Error>::Err(std::move(err));
-}
-
-// ---------------------------------------------------------------------------
-// ResolveObjectInfo — resolve object name to full SearchResult
-// ---------------------------------------------------------------------------
-Result<SearchResult, Error> ResolveObjectInfo(IAdtSession& session,
-                                              const std::string& name_or_uri) {
-    // Already a URI — return with just uri set.
+Result<SearchResult, Error> ResolveObjectInfo(
+    IAdtSession& session, const std::string& name_or_uri,
+    const std::string& type = "",
+    const std::vector<std::string>& not_meant = {}) {
+    using R = Result<SearchResult, Error>;
     if (name_or_uri.find("/sap/bc/adt/") == 0) {
         SearchResult sr;
         sr.uri = name_or_uri;
-        return Result<SearchResult, Error>::Ok(std::move(sr));
+        return R::Ok(std::move(sr));
     }
 
-    // Search for the object by name.
     SearchOptions opts;
     opts.query = name_or_uri;
-    opts.max_results = 10;
+    opts.max_results = 1000;
+    if (!type.empty()) opts.object_type = type;
     auto result = SearchObjects(session, opts);
     if (result.IsErr()) {
-        return Result<SearchResult, Error>::Err(std::move(result).Error());
+        return R::Err(std::move(result).Error());
     }
-
     const auto& items = result.Value();
 
-    // Look for an exact name match (case-insensitive).
-    std::string upper_name = name_or_uri;
-    std::transform(upper_name.begin(), upper_name.end(), upper_name.begin(),
-                   [](unsigned char c) { return std::toupper(c); });
-
+    const auto upper = [](std::string text) {
+        std::transform(text.begin(), text.end(), text.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        return text;
+    };
+    std::vector<SearchResult> matches;
     for (const auto& item : items) {
-        std::string upper_item = item.name;
-        std::transform(upper_item.begin(), upper_item.end(), upper_item.begin(),
-                       [](unsigned char c) { return std::toupper(c); });
-        if (upper_item == upper_name) {
-            return Result<SearchResult, Error>::Ok(SearchResult(item));
+        const bool seen = std::any_of(matches.begin(), matches.end(),
+                                      [&item](const auto& m) { return m.uri == item.uri; });
+        if (upper(item.name) == upper(name_or_uri) && !seen) {
+            matches.push_back(item);
         }
     }
 
-    // No exact match.
-    if (items.empty()) {
-        Error err;
-        err.operation = "ResolveObjectInfo";
-        err.message = "Object not found: " + name_or_uri;
+    Error err;
+    err.operation = "ResolveObject";
+    if (items.size() >= static_cast<size_t>(opts.max_results)) {
+        // SAP cuts before it sorts: an exact match, or a second one, can be missing.
+        err.category = ErrorCategory::Validation;
+        err.message = "Too many objects match '" + name_or_uri +
+                      "' to tell which one is meant";
+        err.hint = "Nothing was done. Give the URI of the object instead of the name "
+                   "(source read, edit and write also take --type).";
+        return R::Err(std::move(err));
+    }
+    if (matches.empty()) {
         err.category = ErrorCategory::NotFound;
-        return Result<SearchResult, Error>::Err(std::move(err));
+        if (items.empty()) {
+            err.message = "Object not found: " + name_or_uri;
+            return R::Err(std::move(err));
+        }
+        std::string suggestions;
+        for (size_t i = 0; i < items.size() && i < 5; ++i) {
+            if (i > 0) suggestions += ", ";
+            suggestions += items[i].name;
+        }
+        err.message = "No exact match for '" + name_or_uri + "'. Did you mean: " + suggestions;
+        return R::Err(std::move(err));
     }
 
-    // Build suggestion list.
-    std::string suggestions;
-    for (size_t i = 0; i < items.size() && i < 5; ++i) {
-        if (i > 0) suggestions += ", ";
-        suggestions += items[i].name;
+    const auto drop_below = [&matches](const std::vector<std::string>& prefixes) {
+        std::vector<SearchResult> rest;
+        for (const auto& m : matches) {
+            if (std::none_of(prefixes.begin(), prefixes.end(),
+                             [&m](const auto& prefix) { return m.uri.rfind(prefix, 0) == 0; })) {
+                rest.push_back(m);
+            }
+        }
+        if (!rest.empty()) matches = std::move(rest);
+    };
+    drop_below({"/sap/bc/adt/vit/"});
+    drop_below(not_meant);
+    const auto all = matches;
+    matches.erase(std::remove_if(matches.begin(), matches.end(),
+                                 [&all](const SearchResult& m) {
+                                     if (m.uri.find('#') == std::string::npos) return false;
+                                     const auto owner = DeriveObjectUriFromSourceUri(m.uri);
+                                     return owner && std::any_of(all.begin(), all.end(),
+                                                                 [&owner](const auto& other) {
+                                                                     return other.uri == *owner;
+                                                                 });
+                                 }),
+                  matches.end());
+
+    if (matches.size() > 1) {
+        err.category = ErrorCategory::Validation;
+        err.message = "'" + name_or_uri + "' is the name of " + std::to_string(matches.size()) +
+                      " objects:";
+        for (const auto& m : matches) {
+            err.message += "\n    " + m.type + " " + m.uri;
+            err.candidates.push_back(m.uri);
+        }
+        err.hint = "Nothing was done. Give the URI of the object you mean instead of the name "
+                   "(source read, edit and write also take --type).";
+        return R::Err(std::move(err));
     }
-    Error err;
-    err.operation = "ResolveObjectInfo";
-    err.message = "No exact match for '" + name_or_uri + "'. Did you mean: " + suggestions;
-    err.category = ErrorCategory::NotFound;
-    return Result<SearchResult, Error>::Err(std::move(err));
+    return R::Ok(std::move(matches.front()));
+}
+
+// ResolveObjectUri — the same, only the URI.
+Result<std::string, Error> ResolveObjectUri(IAdtSession& session,
+                                            const std::string& name_or_uri) {
+    auto info = ResolveObjectInfo(session, name_or_uri);
+    if (info.IsErr()) {
+        return Result<std::string, Error>::Err(std::move(info).Error());
+    }
+    return Result<std::string, Error>::Ok(std::move(info).Value().uri);
 }
 
 // Resolve a BW endpoint from discovery and expand its URI template.
 // `rel` picks which of a type's templates to use ("self", "latest-version");
 // an empty rel keeps the historical behaviour of taking the first match.
-std::optional<std::string> TryResolveBwEndpoint(
+// No value: discovery did not answer or does not list the service, the caller
+// uses the built-in path. An error: the system lists the service but not a
+// parameter that was asked for.
+Result<std::optional<std::string>, Error> ResolveBwEndpoint(
     IAdtSession& session,
     const std::string& scheme,
     const std::string& term,
     const BwTemplateParams& path_params,
     const BwTemplateParams& query_params,
     const std::string& rel = "") {
-    auto resolved = BwDiscoverResolveAndExpandEndpoint(
-        session, scheme, term, path_params, query_params, rel);
-    if (resolved.IsErr() || resolved.Value().empty()) {
-        return std::nullopt;
-    }
-    return resolved.Value();
+    using Endpoint = Result<std::optional<std::string>, Error>;
+    const auto discovery = BwDiscover(session);
+    if (discovery.IsErr()) return Endpoint::Ok(std::nullopt);
+    const auto uri_template = rel.empty()
+        ? BwResolveEndpoint(discovery.Value(), scheme, term)
+        : BwResolveEndpointByRel(discovery.Value(), scheme, term, rel);
+    if (uri_template.IsErr() || uri_template.Value().empty()) return Endpoint::Ok(std::nullopt);
+    auto expanded = BwExpandUriTemplate(uri_template.Value(), path_params, query_params);
+    if (expanded.IsErr()) return Endpoint::Err(std::move(expanded).Error());
+    return Endpoint::Ok(std::move(expanded).Value());
 }
 
 std::string ToLowerCopy(std::string value) {
@@ -1671,6 +1685,12 @@ int HandleObjectUnlock(const CommandArgs& args) {
     return 0;
 }
 
+// --section, if given. Without it a full source URI keeps its own section.
+std::optional<std::string> SectionFlag(const CommandArgs& args) {
+    if (!HasFlag(args, "section")) return std::nullopt;
+    return GetFlag(args, "section", "main");
+}
+
 // ---------------------------------------------------------------------------
 // source read
 // ---------------------------------------------------------------------------
@@ -1686,7 +1706,6 @@ int HandleSourceRead(const CommandArgs& args) {
 
     auto version     = GetFlag(args, "version", "active");
     auto section     = GetFlag(args, "section",  "main");
-    auto type_filter = GetFlag(args, "type");
 
     static const std::vector<std::string> kValidSections = {
         "main", "localdefinitions", "localimplementations", "testclasses", "all"};
@@ -1701,67 +1720,16 @@ int HandleSourceRead(const CommandArgs& args) {
     if (session_result.IsErr()) return session_result.Error().ExitCode();
     auto session = std::move(session_result).Value();
 
-    const auto& arg = args.positional[0];
-
-    // Determine the base object URI (without /source/...) and whether the
-    // caller already supplied a full source URI.
-    std::string base_uri;
-    bool arg_is_full_source_uri = false;
-
-    if (arg.find("/sap/bc/adt/") == 0) {
-        // A full section URI (.../source/main or .../includes/testclasses)
-        // carries its own section; strip it to recover the base object URI.
-        if (auto obj = DeriveObjectUriFromSourceUri(arg)) {
-            arg_is_full_source_uri = true;
-            base_uri = *obj;
-        } else {
-            base_uri = arg;
-        }
-    } else {
-        // Name resolution via search.
-        if (!type_filter.empty()) {
-            // Caller supplied --type: filter search results.
-            SearchOptions opts;
-            opts.query       = arg;
-            opts.max_results = 10;
-            opts.object_type = type_filter;
-            auto search_result = SearchObjects(*session, opts);
-            if (search_result.IsErr()) {
-                fmt.PrintError(search_result.Error());
-                return search_result.Error().ExitCode();
-            }
-            std::string upper_arg = arg;
-            std::transform(upper_arg.begin(), upper_arg.end(), upper_arg.begin(),
-                           [](unsigned char c) { return std::toupper(c); });
-            for (const auto& item : search_result.Value()) {
-                std::string upper_name = item.name;
-                std::transform(upper_name.begin(), upper_name.end(), upper_name.begin(),
-                               [](unsigned char c) { return std::toupper(c); });
-                if (upper_name == upper_arg) {
-                    base_uri = item.uri;
-                    break;
-                }
-            }
-            if (base_uri.empty()) {
-                Error err;
-                err.operation = "SourceRead";
-                err.message   = "Object not found: " + arg;
-                err.category  = ErrorCategory::NotFound;
-                fmt.PrintError(err);
-                return 2;
-            }
-        } else {
-            // No type filter: delegate to existing resolver.
-            auto resolved = ResolveObjectUri(*session, arg);
-            if (resolved.IsErr()) {
-                fmt.PrintError(resolved.Error());
-                return resolved.Error().ExitCode();
-            }
-            base_uri = resolved.Value();
-        }
+    auto target = ResolveSourceTarget(*session, args.positional[0], SectionFlag(args),
+                                      GetFlag(args, "type"));
+    if (target.IsErr()) {
+        fmt.PrintError(target.Error());
+        return target.Error().ExitCode();
     }
+    const auto& base_uri = target.Value().object_uri;
 
-    // --section all: read every section, skip duplicates with a stderr notice.
+    // --section all: read every section; a section that is not there is named
+    // with the reason, in both output modes.
     static const std::vector<std::string> kAllSections = {
         "main", "localdefinitions", "localimplementations", "testclasses"};
 
@@ -1776,22 +1744,47 @@ int HandleSourceRead(const CommandArgs& args) {
         }
         const auto& main_source = main_result.Value();
 
+        struct Section {
+            std::string name;
+            std::string source;
+            std::string missing;  // why there is no source of its own; empty = there is
+        };
+        std::vector<Section> sections;
+        for (const auto& sec : kAllSections) {
+            if (sec == "main") continue;
+            auto read = ReadSource(*session, base_uri + "/" + SectionUriSegment(sec), version);
+            Section entry;
+            entry.name = sec;
+            if (read.IsErr()) {
+                const auto& error = read.Error();
+                if (error.category != ErrorCategory::NotFound) {
+                    fmt.PrintError(error);
+                    return error.ExitCode();
+                }
+                entry.missing = "SAP answered HTTP 404";
+                if (error.sap_error && !error.sap_error->empty()) {
+                    entry.missing += ": " + *error.sap_error;
+                }
+            } else if (read.Value().empty()) {
+                entry.missing = "SAP returned it empty";
+            } else if (read.Value() == main_source) {
+                entry.missing = "SAP returned the source of main again";
+            } else {
+                entry.source = std::move(read).Value();
+            }
+            sections.push_back(std::move(entry));
+        }
+
         if (fmt.IsJsonMode()) {
             nlohmann::json j;
             j["sections"]["main"] = main_source;
-            for (const auto& sec : kAllSections) {
-                if (sec == "main") continue;
-                auto sec_result = ReadSource(*session, base_uri + "/" + SectionUriSegment(sec), version);
-                if (sec_result.IsErr()) {
-                    if (sec_result.Error().category != ErrorCategory::NotFound) {
-                        fmt.PrintError(sec_result.Error());
-                        return sec_result.Error().ExitCode();
-                    }
-                    j["sections"][sec] = nullptr;
-                } else if (sec_result.Value().empty() || sec_result.Value() == main_source) {
-                    j["sections"][sec] = nullptr;
+            j["unavailable"] = nlohmann::json::object();
+            for (const auto& sec : sections) {
+                if (sec.missing.empty()) {
+                    j["sections"][sec.name] = sec.source;
                 } else {
-                    j["sections"][sec] = sec_result.Value();
+                    j["sections"][sec.name] = nullptr;
+                    j["unavailable"][sec.name] = sec.missing;
                 }
             }
             if (editor_mode) {
@@ -1810,26 +1803,16 @@ int HandleSourceRead(const CommandArgs& args) {
             combined << "*--- source/main ---*\n";
             combined << main_source;
             if (!main_source.empty() && main_source.back() != '\n') combined << '\n';
-            for (const auto& sec : kAllSections) {
-                if (sec == "main") continue;
-                auto sec_result = ReadSource(*session, base_uri + "/" + SectionUriSegment(sec), version);
-                combined << "\n*--- " << SectionUriSegment(sec) << " ---*\n";
-                if (sec_result.IsErr()) {
-                    if (sec_result.Error().category != ErrorCategory::NotFound) {
-                        fmt.PrintError(sec_result.Error());
-                        return sec_result.Error().ExitCode();
-                    }
-                    std::cerr << "Note: source/" << sec << " is not separately available"
-                              << " on this system (returned same content as source/main or empty).\n";
+            for (const auto& sec : sections) {
+                combined << "\n*--- " << SectionUriSegment(sec.name) << " ---*\n";
+                if (!sec.missing.empty()) {
+                    std::cerr << "Note: " << SectionUriSegment(sec.name)
+                              << " is not available: " << sec.missing << "\n";
                     combined << "[not available]\n";
-                } else if (sec_result.Value().empty() || sec_result.Value() == main_source) {
-                    std::cerr << "Note: source/" << sec << " is not separately available"
-                              << " on this system (returned same content as source/main or empty).\n";
-                    combined << "[not available]\n";
-                } else {
-                    combined << sec_result.Value();
-                    if (sec_result.Value().back() != '\n') combined << '\n';
+                    continue;
                 }
+                combined << sec.source;
+                if (sec.source.back() != '\n') combined << '\n';
             }
             if (editor_mode) {
                 auto tmp = MakeTempPath(".abap");
@@ -1845,13 +1828,7 @@ int HandleSourceRead(const CommandArgs& args) {
         return 0;
     }
 
-    // Single section.
-    // Preserve exact URI when caller passed a full source URI and wants main.
-    std::string source_uri = (arg_is_full_source_uri && section == "main")
-                             ? arg
-                             : base_uri + "/" + SectionUriSegment(section);
-
-    auto result = ReadSource(*session, source_uri, version);
+    auto result = ReadSource(*session, target.Value().source_uri, version);
     if (result.IsErr()) {
         fmt.PrintError(result.Error());
         return result.Error().ExitCode();
@@ -1891,6 +1868,52 @@ int HandleSourceRead(const CommandArgs& args) {
 }
 
 // ---------------------------------------------------------------------------
+// ReportSourceWritten — the end of `source write` and `source edit`: report
+// the write and, unless `activate_uri` is empty, activate that object.
+// ---------------------------------------------------------------------------
+int ReportSourceWritten(IAdtSession& session, const std::string& source_uri,
+                        const std::string& activate_uri, OutputFormatter& fmt,
+                        std::ostream& err) {
+    const std::string written_message = "Source written: " + source_uri;
+
+    // JSON mode emits one object for the whole command — the write and, with
+    // --activate, its activation — so a caller parses one document from
+    // stdout and finds activation errors in it rather than as text on stderr.
+    nlohmann::json out;
+    out["success"] = true;
+    out["message"] = written_message;
+    out["written"] = source_uri;
+
+    if (!fmt.IsJsonMode()) {
+        fmt.PrintSuccess(written_message);
+    }
+    if (activate_uri.empty()) {
+        if (fmt.IsJsonMode()) fmt.PrintJson(out.dump());
+        return 0;
+    }
+
+    auto act_result = ActivateObject(session, ActivationParamsFromObjectUri(activate_uri));
+    if (act_result.IsErr()) {
+        if (fmt.IsJsonMode()) {
+            // The write happened; say so on stdout. The activation error
+            // goes to stderr as structured JSON, like every error.
+            out["success"] = false;
+            fmt.PrintJson(out.dump());
+        }
+        fmt.PrintError(act_result.Error());
+        return act_result.Error().ExitCode();
+    }
+    const auto& act = act_result.Value();
+    if (fmt.IsJsonMode()) {
+        out["activation"] = ActivationResultToJson(act);
+        out["success"] = ActivationExitCode(act) == 0;
+        fmt.PrintJson(out.dump());
+        return ActivationExitCode(act);
+    }
+    return ReportActivationOutcome(act, fmt, activate_uri, err);
+}
+
+// ---------------------------------------------------------------------------
 // source edit — CLI handler (name resolution + session creation)
 // ---------------------------------------------------------------------------
 int HandleSourceEdit(const CommandArgs& args) {
@@ -1903,7 +1926,6 @@ int HandleSourceEdit(const CommandArgs& args) {
     }
 
     const auto section     = GetFlag(args, "section", "main");
-    const auto type_filter = GetFlag(args, "type");
     const bool activate    = HasFlag(args, "activate");
     const bool no_write    = HasFlag(args, "no-write");
 
@@ -1926,67 +1948,15 @@ int HandleSourceEdit(const CommandArgs& args) {
     if (session_result.IsErr()) return session_result.Error().ExitCode();
     auto session = std::move(session_result).Value();
 
-    const auto& arg = args.positional[0];
-    std::string base_uri;
-    bool arg_is_full_source_uri = false;
-
-    // URI resolution — identical logic to HandleSourceRead.
-    if (arg.find("/sap/bc/adt/") == 0) {
-        // A full section URI (.../source/main or .../includes/testclasses)
-        // carries its own section; strip it to recover the base object URI.
-        if (auto obj = DeriveObjectUriFromSourceUri(arg)) {
-            arg_is_full_source_uri = true;
-            base_uri = *obj;
-        } else {
-            base_uri = arg;
-        }
-    } else {
-        if (!type_filter.empty()) {
-            SearchOptions opts;
-            opts.query       = arg;
-            opts.max_results = 10;
-            opts.object_type = type_filter;
-            auto search_result = SearchObjects(*session, opts);
-            if (search_result.IsErr()) {
-                fmt.PrintError(search_result.Error());
-                return search_result.Error().ExitCode();
-            }
-            std::string upper_arg = arg;
-            std::transform(upper_arg.begin(), upper_arg.end(), upper_arg.begin(),
-                           [](unsigned char c) { return std::toupper(c); });
-            for (const auto& item : search_result.Value()) {
-                std::string upper_name = item.name;
-                std::transform(upper_name.begin(), upper_name.end(), upper_name.begin(),
-                               [](unsigned char c) { return std::toupper(c); });
-                if (upper_name == upper_arg) {
-                    base_uri = item.uri;
-                    break;
-                }
-            }
-            if (base_uri.empty()) {
-                Error err;
-                err.operation = "SourceEdit";
-                err.message   = "Object not found: " + arg;
-                err.category  = ErrorCategory::NotFound;
-                fmt.PrintError(err);
-                return 2;
-            }
-        } else {
-            auto resolved = ResolveObjectUri(*session, arg);
-            if (resolved.IsErr()) {
-                fmt.PrintError(resolved.Error());
-                return resolved.Error().ExitCode();
-            }
-            base_uri = resolved.Value();
-        }
+    auto target = ResolveSourceTarget(*session, args.positional[0], SectionFlag(args),
+                                      GetFlag(args, "type"));
+    if (target.IsErr()) {
+        fmt.PrintError(target.Error());
+        return target.Error().ExitCode();
     }
 
-    const std::string source_uri = (arg_is_full_source_uri && section == "main")
-                                   ? arg
-                                   : base_uri + "/" + SectionUriSegment(section);
-
-    return RunSourceEdit(*session, source_uri, transport, activate, no_write,
-                         LaunchEditor, std::cout, std::cerr);
+    return RunSourceEdit(*session, target.Value().source_uri, transport, activate, no_write,
+                         LaunchEditor, std::cout, std::cerr, fmt.IsJsonMode());
 }
 
 // ---------------------------------------------------------------------------
@@ -2052,29 +2022,22 @@ int HandleSourceWrite(const CommandArgs& args) {
     if (session_result.IsErr()) return session_result.Error().ExitCode();
     auto session = std::move(session_result).Value();
 
-    // Resolve name or URI to a full source URI.
-    const auto& arg = args.positional[0];
-    std::string source_uri;
-    if (arg.find("/sap/bc/adt/") == 0) {
-        // Detect a pre-built section URI (either `/source/...` or `/includes/...`).
-        const bool has_source_segment =
-            arg.find("/source/") != std::string::npos ||
-            arg.find("/includes/") != std::string::npos;
-        if (has_source_segment) {
-            // Full source URI given — use as-is.
-            source_uri = arg;
-        } else {
-            // Object URI given — append section.
-            source_uri = arg + "/" + SectionUriSegment(section);
-        }
-    } else {
-        // Plain name — resolve via search then append section.
-        auto resolved = ResolveObjectUri(*session, arg);
-        if (resolved.IsErr()) {
-            fmt.PrintError(resolved.Error());
-            return resolved.Error().ExitCode();
-        }
-        source_uri = resolved.Value() + "/" + SectionUriSegment(section);
+    auto target = ResolveSourceTarget(*session, args.positional[0], SectionFlag(args),
+                                      GetFlag(args, "type"));
+    if (target.IsErr()) {
+        fmt.PrintError(target.Error());
+        return target.Error().ExitCode();
+    }
+    const auto& source_uri = target.Value().source_uri;
+
+    // Without the object there is nothing to activate. Said before the write:
+    // --optimistic needs no object URI and would skip the activation silently.
+    if (HasFlag(args, "activate") && !DeriveObjectUriFromSourceUri(source_uri)) {
+        fmt.PrintError(MakeValidationError(
+            "--activate: cannot tell which object " + source_uri +
+            " belongs to. Nothing was written. Pass the URI of the object or of its source "
+            "(.../source/main), or leave out --activate."));
+        return 99;
     }
 
     auto handle_str = GetFlag(args, "handle");
@@ -2140,49 +2103,9 @@ int HandleSourceWrite(const CommandArgs& args) {
         obj_uri_for_activate = std::move(write_result).Value();
     }
 
-    const std::string written_message = "Source written: " + source_uri;
-    const bool activate = HasFlag(args, "activate") && !obj_uri_for_activate.empty();
-
-    // JSON mode emits one object for the whole command — the write and, with
-    // --activate, its activation — so a caller parses one document from
-    // stdout and finds activation errors in it rather than as text on stderr.
-    nlohmann::json out;
-    out["success"] = true;
-    out["message"] = written_message;
-    out["written"] = source_uri;
-
-    if (!fmt.IsJsonMode()) {
-        fmt.PrintSuccess(written_message);
-    }
-
-    // Optional activation after successful write.
-    if (activate) {
-        auto act_params = ActivationParamsFromObjectUri(obj_uri_for_activate);
-        auto act_result = ActivateObject(*session, act_params);
-        if (act_result.IsErr()) {
-            if (fmt.IsJsonMode()) {
-                // The write happened; say so on stdout. The activation error
-                // goes to stderr as structured JSON, like every error.
-                out["success"] = false;
-                fmt.PrintJson(out.dump());
-            }
-            fmt.PrintError(act_result.Error());
-            return act_result.Error().ExitCode();
-        }
-        const auto& act = act_result.Value();
-        if (fmt.IsJsonMode()) {
-            out["activation"] = ActivationResultToJson(act);
-            out["success"] = ActivationExitCode(act) == 0;
-            fmt.PrintJson(out.dump());
-            return ActivationExitCode(act);
-        }
-        return ReportActivationOutcome(act, fmt, obj_uri_for_activate, std::cerr);
-    }
-
-    if (fmt.IsJsonMode()) {
-        fmt.PrintJson(out.dump());
-    }
-    return 0;
+    return ReportSourceWritten(*session, source_uri,
+                               HasFlag(args, "activate") ? obj_uri_for_activate : "", fmt,
+                               std::cerr);
 }
 
 // ---------------------------------------------------------------------------
@@ -2206,12 +2129,12 @@ int HandleSourceCheck(const CommandArgs& args) {
     if (arg.find("/sap/bc/adt/") == 0) {
         source_uri = arg;
     } else {
-        auto resolved = ResolveObjectUri(*session, arg);
+        auto resolved = ResolveSourceTarget(*session, arg, std::nullopt);
         if (resolved.IsErr()) {
             fmt.PrintError(resolved.Error());
             return resolved.Error().ExitCode();
         }
-        source_uri = resolved.Value() + "/source/main";
+        source_uri = resolved.Value().source_uri;
     }
 
     auto result = CheckSyntax(*session, source_uri,
@@ -2256,7 +2179,8 @@ Result<std::vector<ActivateObjectParams>, Error> ResolveActivationObjects(
     // says so with a pre-audit list naming them (#82).
     std::vector<ActivateObjectParams> objects;
     for (const auto& arg : names_or_uris) {
-        auto info_result = ResolveObjectInfo(session, arg);
+        // A package is not activated, so its namesake is meant.
+        auto info_result = ResolveObjectInfo(session, arg, "", {"/sap/bc/adt/packages/"});
         if (info_result.IsErr()) {
             return Result<std::vector<ActivateObjectParams>, Error>::Err(
                 std::move(info_result).Error());
@@ -2276,6 +2200,38 @@ Result<std::vector<ActivateObjectParams>, Error> ResolveActivationObjects(
         objects.push_back(std::move(params));
     }
     return Result<std::vector<ActivateObjectParams>, Error>::Ok(std::move(objects));
+}
+
+Result<SourceTarget, Error> ResolveSourceTarget(
+    IAdtSession& session, const std::string& name_or_uri,
+    const std::optional<std::string>& section, const std::string& type) {
+    using R = Result<SourceTarget, Error>;
+    SourceTarget target;
+    std::string uri = name_or_uri;
+    const bool is_name = name_or_uri.find("/sap/bc/adt/") != 0;
+    if (is_name) {
+        // These have no source in ADT (HTTP 404 on A4H), so their namesake is meant.
+        static const std::vector<std::string> kWithoutSource = {
+            "/sap/bc/adt/packages/",
+            "/sap/bc/adt/ddic/dataelements/",
+            "/sap/bc/adt/ddic/domains/",
+            "/sap/bc/adt/messageclass/",
+            "/sap/bc/adt/businessservices/bindings/",
+            "/sap/bc/adt/enhancements/enhsxs/",
+            "/sap/bc/adt/aps/iam/auth/",
+        };
+        auto info = ResolveObjectInfo(session, name_or_uri, type, kWithoutSource);
+        if (info.IsErr()) {
+            return R::Err(std::move(info).Error());
+        }
+        uri = std::move(info).Value().uri;
+    }
+    const auto owner = DeriveObjectUriFromSourceUri(uri);
+    target.object_uri = owner.value_or(uri);
+    target.source_uri = owner && !is_name && !section
+                            ? uri
+                            : target.object_uri + "/" + SectionUriSegment(section.value_or("main"));
+    return R::Ok(std::move(target));
 }
 
 namespace {
@@ -2361,8 +2317,17 @@ int HandleTestRun(const CommandArgs& args) {
         j["total_failed"] = tr.TotalFailed();
         j["total_skipped"] = tr.TotalSkipped();
         j["all_passed"] = tr.AllPassed();
-        if (tr.TotalMethods() == 0 && tr.TotalSkipped() == 0) {
+        if (tr.TotalMethods() == 0 && tr.TotalSkipped() == 0 && tr.AllPassed()) {
             j["note"] = "No test methods found";
+        }
+        if (!tr.alerts.empty()) {
+            j["alerts"] = nlohmann::json::array();
+            for (const auto& a : tr.alerts) {
+                j["alerts"].push_back({{"kind", a.kind},
+                                       {"severity", a.severity},
+                                       {"title", a.title},
+                                       {"detail", a.detail}});
+            }
         }
         nlohmann::json classes = nlohmann::json::array();
         for (const auto& c : tr.classes) {
@@ -2399,24 +2364,7 @@ int HandleTestRun(const CommandArgs& args) {
         j["classes"] = classes;
         fmt.PrintJson(j.dump());
     } else {
-        std::cout << "Test results: " << tr.TotalMethods() << " methods, "
-                  << tr.TotalFailed() << " failed\n";
-        for (const auto& c : tr.classes) {
-            if (c.Skipped()) {
-                std::cout << "  [SKIP] " << c.name << "\n";
-                for (const auto& a : c.alerts) {
-                    std::cout << "    " << a.severity << ": " << a.title << "\n";
-                }
-                continue;
-            }
-            for (const auto& m : c.methods) {
-                auto status = m.Passed() ? "PASS" : "FAIL";
-                std::cout << "  [" << status << "] " << c.name << "->" << m.name << "\n";
-                for (const auto& a : m.alerts) {
-                    std::cout << "    " << a.severity << ": " << a.title << "\n";
-                }
-            }
-        }
+        PrintTestRun(tr, std::cout);
     }
     return TestRunExitCode(tr);
 }
@@ -2644,15 +2592,22 @@ int HandleCheckRun(const CommandArgs& args) {
                                 {"message_title", f.message_title}});
         }
         j["findings"] = findings;
+        j["checked_objects"] = atc.checked_objects;
+        j["warnings"] = atc.warnings;
         fmt.PrintJson(j.dump());
     } else {
-        std::cout << "ATC Check (" << atc.variant << "): " << atc.ErrorCount() << " errors, "
-                  << atc.WarningCount() << " warnings\n";
+        if (atc.checked_objects == 0) {
+            std::cout << "ATC Check (" << atc.variant << "): nothing was checked\n";
+        } else {
+            std::cout << "ATC Check (" << atc.variant << "): " << atc.ErrorCount()
+                      << " errors, " << atc.WarningCount() << " warnings\n";
+        }
         for (const auto& f : atc.findings) {
             auto prio = f.priority == 1 ? "ERR" : (f.priority == 2 ? "WARN" : "INFO");
             std::cout << "  [" << prio << "] " << f.message << "\n";
         }
     }
+    fmt.PrintWarnings(atc.warnings);
     return AtcExitCode(atc);
 }
 
@@ -2869,20 +2824,12 @@ int HandleDdicTable(const CommandArgs& args) {
     auto session = std::move(session_result).Value();
 
     if (HasFlag(args, "raw")) {
-        auto url = "/sap/bc/adt/ddic/tables/" + args.positional[0];
-        HttpHeaders headers;
-        headers["Accept"] = "application/vnd.sap.adt.tables.v2+xml";
-        auto resp = session->Get(url, headers);
-        if (resp.IsErr()) {
-            fmt.PrintError(resp.Error());
-            return resp.Error().ExitCode();
+        auto raw = GetTableRaw(*session, args.positional[0]);
+        if (raw.IsErr()) {
+            fmt.PrintError(raw.Error());
+            return raw.Error().ExitCode();
         }
-        if (resp.Value().status_code != 200) {
-            auto e = Error::FromHttpStatus("GetTableDefinition", args.positional[0], resp.Value().status_code, resp.Value().body);
-            fmt.PrintError(e);
-            return e.ExitCode();
-        }
-        std::cout << resp.Value().body;
+        std::cout << raw.Value();
         return 0;
     }
 
@@ -2895,24 +2842,7 @@ int HandleDdicTable(const CommandArgs& args) {
 
     const auto& table = result.Value();
     if (fmt.IsJsonMode()) {
-        nlohmann::json j;
-        j["name"] = table.name;
-        j["description"] = table.description;
-        j["delivery_class"] = table.delivery_class;
-        nlohmann::json fields = nlohmann::json::array();
-        for (const auto& f : table.fields) {
-            nlohmann::json fj = {{"name", f.name},
-                                 {"type", f.type},
-                                 {"description", f.description},
-                                 {"key_field", f.key_field}};
-            if (f.length.has_value())    fj["length"]      = *f.length;
-            if (f.decimals.has_value())  fj["decimals"]    = *f.decimals;
-            if (!f.abap_type.empty())    fj["abap_type"]   = f.abap_type;
-            if (!f.check_table.empty())  fj["check_table"] = f.check_table;
-            fields.push_back(std::move(fj));
-        }
-        j["fields"] = fields;
-        fmt.PrintJson(j.dump());
+        fmt.PrintJson(TableInfoToJson(table).dump());
     } else {
         if (!table.delivery_class.empty())
             std::cout << table.name << " [" << table.delivery_class << "] - " << table.description << "\n";
@@ -2962,6 +2892,7 @@ int HandleDdicTable(const CommandArgs& args) {
         if (table.fields.empty()) {
             std::cerr << "Note: No field definitions found for " << table.name << ".\n";
         }
+        fmt.PrintWarnings(DescribeTableGaps(table));
     }
     return 0;
 }
@@ -3191,6 +3122,7 @@ int HandleCatalogBuild(const CommandArgs& args) {
     } else {
         rendered = RenderCatalogFeedJson(feed);
     }
+    if (format != "json") fmt.PrintWarnings(feed.warnings);
     if (fmt.IsJsonMode() && format != "mermaid") {
         fmt.PrintJson(rendered);
     } else {
@@ -3335,6 +3267,17 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
     }
     auto store = std::move(store_result).Value();
 
+    // Before anything is written: a missing key must not hide what was applied.
+    std::unique_ptr<GeminiEmbeddingProvider> provider;
+    if (HasFlag(args, "embed")) {
+        auto created = GeminiEmbeddingProvider::CreateFromEnv();
+        if (created.IsErr()) {
+            fmt.PrintError(MakeValidationError("--embed requires " + created.Error()));
+            return 99;
+        }
+        provider = std::move(created).Value();
+    }
+
     auto curated_by = GetFlag(args, "curated-by", "cli");
     auto result = ApplyOverlay(*store, entries, curated_by);
 
@@ -3343,30 +3286,33 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
     // just a full sink).
     int reembedded_count = 0;
     std::vector<std::string> embed_warnings;
-    if (HasFlag(args, "embed") && result.applied_count > 0) {
-        auto provider = GeminiEmbeddingProvider::CreateFromEnv();
-        if (provider.IsErr()) {
-            fmt.PrintError(MakeValidationError("--embed requires " + provider.Error()));
-            return 99;
-        }
+    if (provider && result.applied_count > 0) {
         for (const auto& entry : entries) {
             auto id = EntityId::Create(entry.entity_id);
-            if (id.IsErr()) continue;
+            if (id.IsErr()) continue;  // an orphan, already reported
             auto entity = store->GetEntity(id.Value());
-            if (entity.IsErr() || !entity.Value().has_value()) continue;
+            if (entity.IsErr()) {
+                embed_warnings.push_back(entry.entity_id + ": " + entity.Error().ToString());
+                continue;
+            }
+            if (!entity.Value().has_value()) continue;  // an orphan, already reported
 
             std::string text = entity.Value()->display_name;
             if (entity.Value()->biz_definition.has_value()) {
                 text += " " + *entity.Value()->biz_definition;
             }
-            auto embedding = provider.Value()->EmbedText(text);
+            auto embedding = provider->EmbedText(text);
             if (embedding.IsErr()) {
                 embed_warnings.push_back(entry.entity_id + ": " + embedding.Error().ToString());
                 continue;
             }
             auto write_embed =
-                store->WriteEmbedding(id.Value(), embedding.Value(), provider.Value()->ModelName());
-            if (write_embed.IsOk()) ++reembedded_count;
+                store->WriteEmbedding(id.Value(), embedding.Value(), provider->ModelName());
+            if (write_embed.IsErr()) {
+                embed_warnings.push_back(entry.entity_id + ": " + write_embed.Error().ToString());
+                continue;
+            }
+            ++reembedded_count;
         }
     }
 
@@ -3385,8 +3331,15 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
                   << "  Errors: " << result.write_errors.size() << "\n";
         for (const auto& id : result.orphan_ids) std::cout << "  orphan: " << id << "\n";
         for (const auto& err : result.write_errors) std::cout << "  error: " << err << "\n";
+        if (provider) {
+            std::cout << "Embeddings refreshed: " << reembedded_count << "\n";
+            for (auto& warning : embed_warnings) {
+                warning = "embedding not refreshed, semantic search uses the old text: " + warning;
+            }
+            fmt.PrintWarnings(embed_warnings);
+        }
     }
-    return 0;
+    return result.write_errors.empty() ? 0 : 99;
 }
 
 // ---------------------------------------------------------------------------
@@ -3427,6 +3380,7 @@ int HandleCatalogSync(const CommandArgs& args) {
 
     CatalogSyncPipelineOptions pipeline;
     pipeline.resume = HasFlag(args, "resume");
+    pipeline.on_notice = [](const std::string& text) { std::cerr << text << "\n"; };
     auto sync_start = std::chrono::steady_clock::now();
     pipeline.on_progress = [&](const CatalogSyncProgress& p) {
         auto elapsed = std::chrono::steady_clock::now() - sync_start;
@@ -3442,11 +3396,10 @@ int HandleCatalogSync(const CommandArgs& args) {
     auto result = CatalogSync(*session, *store, *options, scope_label, pipeline);
     if (result.IsErr()) {
         auto error = result.Error();
-        error.hint = "Rerun with --resume to continue from the last completed package/infoarea: "
-                     "erpl-adt catalog sync " + args.positional[0] + " --sid " + options->system_sid +
-                     " --package " + GetFlag(args, "package") +
-                     (HasFlag(args, "infoarea") ? " --infoarea " + GetFlag(args, "infoarea") : "") +
-                     " --resume";
+        if (!error.hint.has_value()) {
+            error.hint = "Repeat the same command with --resume to continue behind the last "
+                         "completed package/infoarea.";
+        }
         fmt.PrintError(error);
         return error.ExitCode();
     }
@@ -3461,10 +3414,21 @@ int HandleCatalogSync(const CommandArgs& args) {
         j["changed"] = summary.changed;
         j["removed"] = summary.removed;
         j["status"] = summary.status;
+        j["incomplete_scopes"] = summary.incomplete_scopes;
+        j["warnings"] = summary.warnings;
         fmt.PrintJson(j.dump());
     } else {
         std::cout << "Sync " << summary.status << ": +" << summary.added << " ~" << summary.changed
                   << " -" << summary.removed << " (scope: " << summary.scope << ")\n";
+        for (const auto& scope : summary.incomplete_scopes) {
+            std::cout << "  not completely read: " << scope << "\n";
+        }
+        if (!summary.incomplete_scopes.empty()) {
+            std::cout << "What was not read is unchanged in the catalog. If the cause was "
+                         "temporary, repeat the same command with --resume to read these scopes "
+                         "again; the warnings name the causes.\n";
+        }
+        fmt.PrintWarnings(summary.warnings);
     }
     return 0;
 }
@@ -3545,11 +3509,14 @@ int HandlePackageList(const CommandArgs& args) {
     auto session_result = RequireSession(args, fmt);
     if (session_result.IsErr()) return session_result.Error().ExitCode();
     auto session = std::move(session_result).Value();
-    auto result = ListPackageContents(*session, args.positional[0]);
+    std::vector<PackageTreeGap> gaps;
+    auto result = ListPackageContents(*session, args.positional[0], /*verify_existence=*/true,
+                                      &gaps);
     if (result.IsErr()) {
         fmt.PrintError(result.Error());
         return result.Error().ExitCode();
     }
+    fmt.PrintWarnings(DescribePackageGaps(gaps));
 
     auto entries = std::move(result).Value();
     std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) {
@@ -3610,11 +3577,22 @@ int HandlePackageTree(const CommandArgs& args) {
     auto session_result = RequireSession(args, fmt);
     if (session_result.IsErr()) return session_result.Error().ExitCode();
     auto session = std::move(session_result).Value();
-    auto result = ListPackageTree(*session, opts);
+    opts.fail_on_subpackage_error = true;
+    std::vector<PackageTreeGap> gaps;
+    auto result = ListPackageTree(*session, opts, &gaps);
     if (result.IsErr()) {
         fmt.PrintError(result.Error());
         return result.Error().ExitCode();
     }
+    // With --max-depth the cut is what the user asked for.
+    if (HasFlag(args, "max-depth")) {
+        gaps.erase(std::remove_if(gaps.begin(), gaps.end(),
+                                  [](const PackageTreeGap& gap) {
+                                      return gap.kind == PackageTreeGap::Kind::BelowMaxDepth;
+                                  }),
+                   gaps.end());
+    }
+    fmt.PrintWarnings(DescribePackageGaps(gaps));
 
     auto entries = std::move(result).Value();
     std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) {
@@ -3868,6 +3846,11 @@ int HandleBwSearch(const CommandArgs& args) {
     if (HasFlag(args, "search-name")) {
         opts.search_in_name = true;
     }
+    const auto filters = BwPrepareSearchFilters(opts);
+    if (filters.IsErr()) {
+        fmt.PrintError(filters.Error());
+        return filters.Error().ExitCode();
+    }
 
     BwTemplateParams path_params;
     BwTemplateParams query_params{
@@ -3890,20 +3873,48 @@ int HandleBwSearch(const CommandArgs& args) {
     if (opts.search_in_description) query_params["searchInDescription"] = "true";
     if (!opts.search_in_name) query_params["searchInName"] = "false";
 
-    auto endpoint = TryResolveBwEndpoint(
+    // A system whose search has no infoarea filter ignores the parameter and
+    // returns the objects of all infoareas, so never send it on a guess. Only
+    // a discovery that answered can say so.
+    if (opts.info_area.has_value()) {
+        const auto discovery = BwDiscover(*session);
+        if (discovery.IsErr()) {
+            fmt.PrintError(discovery.Error());
+            return discovery.Error().ExitCode();
+        }
+        const auto search_template = BwResolveEndpoint(
+            discovery.Value(), "http://www.sap.com/bw/modeling/repo", "bwSearch");
+        if (search_template.IsErr() ||
+            search_template.Value().find("infoArea") == std::string::npos) {
+            auto error = MakeValidationError(
+                "The BW search of this system has no infoarea filter");
+            error.hint = "'erpl-adt bw xref AREA " + *opts.info_area +
+                         "' lists the objects assigned to the infoarea.";
+            fmt.PrintError(error);
+            return error.ExitCode();
+        }
+    }
+    auto endpoint = ResolveBwEndpoint(
         *session, "http://www.sap.com/bw/modeling/repo", "bwSearch",
         path_params, query_params);
-    if (endpoint.has_value()) {
-        opts.endpoint_override = *endpoint;
+    if (endpoint.IsErr()) {
+        fmt.PrintError(endpoint.Error());
+        return endpoint.Error().ExitCode();
     }
+    opts.endpoint_override = endpoint.Value();
 
-    auto result = BwSearchObjects(*session, opts);
+    auto result = BwSearchObjectsDetailed(*session, opts);
     if (result.IsErr()) {
         fmt.PrintError(result.Error());
         return result.Error().ExitCode();
     }
 
-    const auto& items = result.Value();
+    if (result.Value().feed_incomplete) {
+        fmt.PrintWarnings({"There are more objects than the " +
+                           std::to_string(result.Value().results.size()) +
+                           " shown; raise --max or narrow the search"});
+    }
+    const auto& items = result.Value().results;
     if (fmt.IsJsonMode()) {
         nlohmann::json j = nlohmann::json::array();
         for (const auto& r : items) {
@@ -3972,11 +3983,12 @@ int HandleBwRead(const CommandArgs& args) {
         // Prefer the template that carries {version}: the first template a
         // type advertises is rel="self", which has no version segment, and
         // letting it win drops --version on the floor (issue #41).
-        auto endpoint = TryResolveBwEndpoint(
+        auto endpoint = ResolveBwEndpoint(
             *session, scheme, term, path_params, query_params,
             opts.version.empty() ? "self" : "latest-version");
-        if (endpoint.has_value()) {
-            opts.uri = *endpoint;
+        // A template with a variable we do not know leaves the built-in path.
+        if (endpoint.IsOk()) {
+            opts.uri = endpoint.Value();
         }
     }
 
@@ -4117,6 +4129,7 @@ int HandleBwLock(const CommandArgs& args) {
         lock_options.parent_type = GetFlag(args, "parent-type");
     }
     lock_options.context_headers = ParseBwContextHeaders(args);
+    lock_options.content_type = BwObjectMediaType(*session, lock_options.object_type);
 
     auto result = BwLockObject(*session, lock_options);
     if (result.IsErr()) {
@@ -4173,8 +4186,8 @@ int HandleBwUnlock(const CommandArgs& args) {
     if (session_result.IsErr()) return session_result.Error().ExitCode();
     auto session = std::move(session_result).Value();
 
-    auto result = BwUnlockObject(*session, args.positional[0],
-                                  args.positional[1]);
+    auto result = BwUnlockObject(*session, args.positional[0], args.positional[1],
+                                 BwObjectMediaType(*session, args.positional[0]));
     if (result.IsErr()) {
         fmt.PrintError(result.Error());
         return result.Error().ExitCode();
@@ -4239,6 +4252,7 @@ int HandleBwSave(const CommandArgs& args) {
     opts.transport = GetFlag(args, "transport");
     opts.timestamp = GetFlag(args, "timestamp");
     opts.context_headers = ParseBwContextHeaders(args);
+    opts.content_type = BwObjectMediaType(*session, opts.object_type);
 
     auto result = BwSaveObject(*session, opts);
     if (result.IsErr()) {
@@ -4278,6 +4292,7 @@ int HandleBwDelete(const CommandArgs& args) {
     opts.lock_handle = lock_handle;
     opts.transport = GetFlag(args, "transport");
     opts.context_headers = ParseBwContextHeaders(args);
+    opts.content_type = BwObjectMediaType(*session, opts.object_type);
 
     auto result = BwDeleteObject(*session, opts);
     if (result.IsErr()) {
@@ -4313,17 +4328,22 @@ int HandleBwActivate(const CommandArgs& args) {
         BwActivationObject obj;
         obj.name = args.positional[i];
         obj.type = type;
-        obj.uri = "/sap/bw/modeling/" + type + "/" + args.positional[i] + "/m";
+        obj.uri = BwObjectPath(type, args.positional[i], "m");
         opts.objects.push_back(std::move(obj));
     }
 
+    std::string mode = "activate";
     if (HasFlag(args, "validate")) {
         opts.mode = BwActivationMode::Validate;
+        mode = "validate";
     } else if (HasFlag(args, "simulate")) {
         opts.mode = BwActivationMode::Simulate;
+        mode = "simulate";
     } else if (HasFlag(args, "background")) {
         opts.mode = BwActivationMode::Background;
+        mode = "background";
     }
+    const bool checks_only = mode == "validate" || mode == "simulate";
     opts.force = HasFlag(args, "force");
     opts.exec_checks = HasFlag(args, "exec-check");
     opts.with_cto = HasFlag(args, "with-cto");
@@ -4347,19 +4367,17 @@ int HandleBwActivate(const CommandArgs& args) {
         // Resolve the endpoint that matches the mode: a check-only run has its
         // own collection, and taking the activation one would activate the
         // object the user asked us only to check.
-        const bool checks_only = opts.mode == BwActivationMode::Validate ||
-                                 opts.mode == BwActivationMode::Simulate;
         BwTemplateParams path_params;
         BwTemplateParams query_params;
-        auto endpoint = TryResolveBwEndpoint(
+        auto endpoint = ResolveBwEndpoint(
             *session,
             checks_only ? "http://www.sap.com/bw/modeling/checkrun"
                         : "http://www.sap.com/bw/modeling/activation",
             checks_only ? "check" : "activate",
             path_params,
             query_params);
-        if (endpoint.has_value()) {
-            opts.endpoint_override = *endpoint;
+        if (endpoint.IsOk()) {
+            opts.endpoint_override = endpoint.Value();
         }
     }
 
@@ -4373,6 +4391,7 @@ int HandleBwActivate(const CommandArgs& args) {
     if (fmt.IsJsonMode()) {
         nlohmann::json j;
         j["success"] = act.success;
+        j["mode"] = mode;
         if (!act.job_guid.empty()) j["job_guid"] = act.job_guid;
         nlohmann::json msgs = nlohmann::json::array();
         for (const auto& m : act.messages) {
@@ -4385,9 +4404,11 @@ int HandleBwActivate(const CommandArgs& args) {
         fmt.PrintJson(j.dump());
     } else {
         if (act.success) {
-            fmt.PrintSuccess("Activation successful");
+            fmt.PrintSuccess(checks_only ? "Check found no errors; nothing was activated"
+                                         : "Activation successful");
         } else {
-            std::cerr << "Activation completed with errors\n";
+            std::cerr << (checks_only ? "Check found errors; nothing was activated\n"
+                                      : "Activation completed with errors\n");
         }
         if (!act.job_guid.empty()) {
             std::cout << "Job GUID: " << act.job_guid << "\n";
@@ -4446,22 +4467,28 @@ int HandleBwXref(const CommandArgs& args) {
     if (opts.object_version.has_value()) query_params["objectVersion"] = *opts.object_version;
     if (opts.association.has_value()) query_params["association"] = *opts.association;
     if (opts.associated_object_type.has_value()) query_params["associatedObjectType"] = *opts.associated_object_type;
-    if (opts.max_results > 0) query_params["$top"] = std::to_string(opts.max_results);
 
-    auto endpoint = TryResolveBwEndpoint(
+    auto endpoint = ResolveBwEndpoint(
         *session, "http://www.sap.com/bw/modeling/repo", "xref",
         path_params, query_params);
-    if (endpoint.has_value()) {
-        opts.endpoint_override = *endpoint;
+    if (endpoint.IsErr()) {
+        fmt.PrintError(endpoint.Error());
+        return endpoint.Error().ExitCode();
     }
+    opts.endpoint_override = endpoint.Value();
 
-    auto result = BwGetXrefs(*session, opts);
+    auto result = BwGetXrefsDetailed(*session, opts);
     if (result.IsErr()) {
         fmt.PrintError(result.Error());
         return result.Error().ExitCode();
     }
 
-    const auto& items = result.Value();
+    if (result.Value().feed_incomplete) {
+        fmt.PrintWarnings({"There are more references than the " +
+                           std::to_string(result.Value().entries.size()) +
+                           " shown; set a higher --max"});
+    }
+    const auto& items = result.Value().entries;
     if (fmt.IsJsonMode()) {
         nlohmann::json j = nlohmann::json::array();
         for (const auto& r : items) {
@@ -4521,14 +4548,19 @@ int HandleBwNodes(const CommandArgs& args) {
     if (opts.child_name.has_value()) query_params["childName"] = *opts.child_name;
     if (opts.child_type.has_value()) query_params["childType"] = *opts.child_type;
 
-    auto endpoint = TryResolveBwEndpoint(
+    // The first template lists all children and has no filter; the filters
+    // belong to the one for a single child.
+    auto endpoint = ResolveBwEndpoint(
         *session,
         "http://www.sap.com/bw/modeling/repo",
         opts.datasource ? "datasourcenodes" : "nodes",
-        path_params, query_params);
-    if (endpoint.has_value()) {
-        opts.endpoint_override = *endpoint;
+        path_params, query_params,
+        query_params.empty() ? "" : "http://www.sap.com/bw/modeling/relations:child");
+    if (endpoint.IsErr()) {
+        fmt.PrintError(endpoint.Error());
+        return endpoint.Error().ExitCode();
     }
+    opts.endpoint_override = endpoint.Value();
 
     auto result = BwGetNodes(*session, opts);
     if (result.IsErr()) {
@@ -5201,6 +5233,7 @@ int HandleBwReadTrfn(const CommandArgs& args) {
     }
 
     const auto& detail = result.Value();
+    fmt.PrintWarnings(detail.warnings);
     if (fmt.IsJsonMode()) {
         nlohmann::json j;
         j["name"] = detail.name;
@@ -5243,6 +5276,7 @@ int HandleBwReadTrfn(const CommandArgs& args) {
                              {"step_attributes", r.step_attributes}});
         }
         j["rules"] = rules;
+        j["warnings"] = detail.warnings;
         fmt.PrintJson(j.dump());
     } else {
         std::cout << "Transformation: " << detail.name << "\n";
@@ -5296,6 +5330,7 @@ int HandleBwReadAdso(const CommandArgs& args) {
     }
 
     const auto& detail = result.Value();
+    fmt.PrintWarnings(detail.warnings);
     if (fmt.IsJsonMode()) {
         nlohmann::json j;
         j["name"] = detail.name;
@@ -5313,6 +5348,7 @@ int HandleBwReadAdso(const CommandArgs& args) {
                               {"key", f.key}});
         }
         j["fields"] = fields;
+        j["warnings"] = detail.warnings;
         fmt.PrintJson(j.dump());
     } else {
         std::cout << "ADSO: " << detail.name << "\n";
@@ -5371,6 +5407,7 @@ int HandleBwReadDtp(const CommandArgs& args) {
     }
 
     const auto& detail = result.Value();
+    fmt.PrintWarnings(detail.warnings);
     if (fmt.IsJsonMode()) {
         nlohmann::json j;
         j["name"] = detail.name;
@@ -5414,6 +5451,7 @@ int HandleBwReadDtp(const CommandArgs& args) {
                                     {"next", p.next}});
         }
         j["program_flow"] = std::move(program_flow);
+        j["warnings"] = detail.warnings;
         fmt.PrintJson(j.dump());
     } else {
         std::cout << "DTP: " << detail.name << "\n";
@@ -5463,6 +5501,7 @@ int HandleBwReadRsds(const CommandArgs& args) {
     }
 
     const auto& detail = result.Value();
+    fmt.PrintWarnings(detail.warnings);
     if (fmt.IsJsonMode()) {
         nlohmann::json j;
         j["name"] = detail.name;
@@ -5480,6 +5519,7 @@ int HandleBwReadRsds(const CommandArgs& args) {
                               {"key", f.key}});
         }
         j["fields"] = fields;
+        j["warnings"] = detail.warnings;
         fmt.PrintJson(j.dump());
     } else {
         std::cout << "RSDS: " << detail.name << "\n";
@@ -5700,6 +5740,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
                 fmt.PrintError(plan_result.Error());
                 return plan_result.Error().ExitCode();
             }
+            upstream_resolution["complete"] = false;
             graph.warnings.push_back("Auto upstream planning failed: " +
                                      plan_result.Error().message);
             upstream_resolution["warnings"].push_back("planner error: " +
@@ -5746,6 +5787,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
         options.max_xref = upstream_max_xref_value;
         auto lineage_result = BwBuildLineageGraph(*session, options);
         if (lineage_result.IsErr()) {
+            upstream_resolution["complete"] = false;
             graph.warnings.push_back(
                 "Failed to compose upstream lineage for DTP " + resolved_upstream_dtp + ": " +
                 lineage_result.Error().message);
@@ -5756,6 +5798,16 @@ int HandleBwReadQuery(const CommandArgs& args) {
                 return lineage_result.Error().ExitCode();
             }
         } else {
+            const auto gaps = UpstreamGaps(lineage_result.Value());
+            if (!gaps.empty()) {
+                upstream_resolution["complete"] = false;
+                if (lineage_strict) {
+                    fmt.PrintError(MakeValidationError(
+                        "Strict upstream resolution failed: the lineage of DTP " +
+                        resolved_upstream_dtp + " is incomplete: " + gaps.front()));
+                    return 99;
+                }
+            }
             graph = BwMergeQueryAndLineageGraphs(graph, detail, lineage_result.Value());
         }
     } else if (component_type_lc == "query" && ToLowerCopy(upstream_mode) == "auto" &&
@@ -5769,6 +5821,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
             options.max_xref = upstream_max_xref_value;
             auto lineage_result = BwBuildLineageGraph(*session, options);
             if (lineage_result.IsErr()) {
+                upstream_resolution["complete"] = false;
                 graph.warnings.push_back(
                     "Failed to compose ambiguous upstream candidate " + candidate_dtp + ": " +
                     lineage_result.Error().message);
@@ -5776,6 +5829,9 @@ int HandleBwReadQuery(const CommandArgs& args) {
                     "compose candidate error (" + candidate_dtp + "): " +
                     lineage_result.Error().message);
                 continue;
+            }
+            if (!UpstreamGaps(lineage_result.Value()).empty()) {
+                upstream_resolution["complete"] = false;
             }
             graph = BwMergeQueryAndLineageGraphs(graph, detail, lineage_result.Value());
             composed.push_back(candidate_dtp);
@@ -5791,6 +5847,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
     graph = std::move(reduced_graph.first);
     const auto& reduction = reduced_graph.second;
     const auto metrics = BwAnalyzeQueryGraph(graph);
+    fmt.PrintWarnings(graph.warnings);
 
     if (fmt.IsJsonMode()) {
         if (ToLowerCopy(json_shape) == "truth") {
@@ -6138,6 +6195,7 @@ int HandleBwLineage(const CommandArgs& args) {
     }
 
     const auto& graph = result.Value();
+    fmt.PrintWarnings(graph.warnings);
     if (fmt.IsJsonMode()) {
         nlohmann::json j;
         j["schema_version"] = graph.schema_version;
@@ -6186,9 +6244,6 @@ int HandleBwLineage(const CommandArgs& args) {
         std::cout << "  Edges: " << graph.edges.size() << "\n";
         if (!graph.warnings.empty()) {
             std::cout << "  Warnings: " << graph.warnings.size() << "\n";
-            for (const auto& w : graph.warnings) {
-                std::cout << "    - " << w << "\n";
-            }
         }
     }
 
@@ -6198,10 +6253,46 @@ int HandleBwLineage(const CommandArgs& args) {
 // ---------------------------------------------------------------------------
 // Shared output rendering for all three bw export-* commands.
 // ---------------------------------------------------------------------------
+// Checked before the export runs: it can take minutes.
+static std::optional<Error> CheckBwExportOutput(const CommandArgs& args) {
+    const auto shape = GetFlag(args, "shape", "catalog");
+    if (shape != "catalog" && shape != "openmetadata") {
+        return MakeValidationError("Invalid --shape: " + shape +
+                                   ". Allowed: catalog, openmetadata");
+    }
+    if (HasFlag(args, "out-dir")) {
+        const auto out_dir = GetFlag(args, "out-dir");
+        std::error_code ec;
+        if (!std::filesystem::is_directory(out_dir, ec)) {
+            return MakeValidationError("--out-dir is not a directory: " + out_dir);
+        }
+    }
+    return std::nullopt;
+}
+
+// "/BIC/ZCUBE" is no file name.
+static std::string BwExportFileStem(std::string object_name) {
+    for (char& c : object_name) {
+        if (std::isalnum(static_cast<unsigned char>(c)) == 0 && c != '_' && c != '-' &&
+            c != '$') {
+            c = '_';
+        }
+    }
+    return object_name;
+}
+
+static bool WriteWholeFile(const std::string& path, const std::string& text) {
+    std::ofstream file(path, std::ios::binary);
+    file << text;
+    file.close();  // reports a full disk only here
+    return !file.fail();
+}
+
 static int RenderBwExport(const CommandArgs& args,
                            const BwInfoareaExport& exp,
                            const std::string& object_name) {
     OutputFormatter fmt(JsonMode(args), ColorMode(args));
+    fmt.PrintWarnings(exp.warnings);
 
     bool mermaid_mode = HasFlag(args, "mermaid");
     std::string shape = GetFlag(args, "shape", "catalog");
@@ -6212,40 +6303,37 @@ static int RenderBwExport(const CommandArgs& args,
     mopts.iobj_edges = HasFlag(args, "iobj-edges");
 
     std::string catalog_json = BwRenderExportCatalogJson(exp);
-    std::string mermaid_str = mermaid_mode ? BwRenderExportMermaid(exp, mopts) : "";
     std::string om_json;
     if (shape == "openmetadata") {
         om_json = BwRenderExportOpenMetadataJson(exp, service_name, system_id);
     }
 
     if (HasFlag(args, "out-dir")) {
-        auto out_dir = GetFlag(args, "out-dir");
-        std::string catalog_path = out_dir + "/" + object_name + "_catalog.json";
-        std::string mmd_path = out_dir + "/" + object_name + "_dataflow.mmd";
-        std::ofstream cf(catalog_path);
-        if (!cf) {
-            fmt.PrintError(MakeValidationError("Cannot write to: " + catalog_path));
-            return 99;
+        const auto stem = GetFlag(args, "out-dir") + "/" + BwExportFileStem(object_name);
+        const bool openmetadata = shape == "openmetadata";
+        const auto& json = openmetadata ? om_json : catalog_json;
+        const auto json_path = stem + (openmetadata ? "_openmetadata.json" : "_catalog.json");
+        const auto mmd_path = stem + "_dataflow.mmd";
+        for (const auto& [path, text] :
+             {std::make_pair(json_path, json),
+              std::make_pair(mmd_path, BwRenderExportMermaid(exp, mopts))}) {
+            if (!WriteWholeFile(path, text)) {
+                fmt.PrintError(MakeValidationError("Cannot write to: " + path));
+                return 99;
+            }
         }
-        cf << catalog_json;
-        cf.close();
-        std::ofstream mf(mmd_path);
-        if (!mf) {
-            fmt.PrintError(MakeValidationError("Cannot write to: " + mmd_path));
-            return 99;
-        }
-        mf << BwRenderExportMermaid(exp, mopts);
-        mf.close();
-        if (!fmt.IsJsonMode()) {
+        if (fmt.IsJsonMode()) {
+            fmt.PrintJson(json);
+        } else {
             std::cout << "Exported " << exp.objects.size() << " objects from "
                       << object_name << "\n";
-            std::cout << "  Catalog JSON:  " << catalog_path << "\n";
+            std::cout << (openmetadata ? "  OpenMetadata:  " : "  Catalog JSON:  ")
+                      << json_path << "\n";
             std::cout << "  Mermaid:       " << mmd_path << "\n";
             if (!exp.warnings.empty()) {
                 std::cout << "  Warnings: " << exp.warnings.size() << "\n";
             }
         }
-        if (fmt.IsJsonMode()) fmt.PrintJson(catalog_json);
         return 0;
     }
 
@@ -6293,7 +6381,6 @@ static int RenderBwExport(const CommandArgs& args,
             std::cout << "Dataflow edges: " << exp.dataflow_edges.size() << "\n";
             if (!exp.warnings.empty()) {
                 std::cout << "Warnings: " << exp.warnings.size() << "\n";
-                for (const auto& w : exp.warnings) std::cout << "  - " << w << "\n";
             }
         }
     }
@@ -6314,6 +6401,11 @@ int HandleBwExport(const CommandArgs& args) {
         return 99;
     }
 
+    if (auto error = CheckBwExportOutput(args)) {
+        fmt.PrintError(*error);
+        return 99;
+    }
+
     auto session_result = RequireSession(args, fmt);
     if (session_result.IsErr()) return session_result.Error().ExitCode();
     auto session = std::move(session_result).Value();
@@ -6323,7 +6415,7 @@ int HandleBwExport(const CommandArgs& args) {
     opts.version = GetFlag(args, "version", "a");
     opts.include_lineage = !HasFlag(args, "no-lineage");
     opts.include_queries = !HasFlag(args, "no-queries");
-    opts.include_search_supplement = !HasFlag(args, "no-search");
+    // --no-search is accepted without effect: see the help text.
     opts.include_xref_edges = !HasFlag(args, "no-xref-edges");
     opts.include_elem_provider_edges = !HasFlag(args, "no-elem-edges");
     opts.include_iobj_refs = HasFlag(args, "iobj-edges");
@@ -6368,6 +6460,11 @@ int HandleBwExportQuery(const CommandArgs& args) {
         return 99;
     }
 
+    if (auto error = CheckBwExportOutput(args)) {
+        fmt.PrintError(*error);
+        return 99;
+    }
+
     auto session_result = RequireSession(args, fmt);
     if (session_result.IsErr()) return session_result.Error().ExitCode();
     auto session = std::move(session_result).Value();
@@ -6400,6 +6497,11 @@ int HandleBwExportCube(const CommandArgs& args) {
             "Usage: erpl-adt bw export-cube <cube-name> [--mermaid] [--shape catalog|openmetadata] "
             "[--no-lineage] [--version a|m] [--no-elem-edges] [--iobj-edges] "
             "[--out-dir <dir>] [--service-name <name>] [--system-id <id>]"));
+        return 99;
+    }
+
+    if (auto error = CheckBwExportOutput(args)) {
+        fmt.PrintError(*error);
         return 99;
     }
 
@@ -6460,6 +6562,8 @@ int HandleBwTransport(const CommandArgs& args) {
         if (fmt.IsJsonMode()) {
             nlohmann::json j;
             j["writing_enabled"] = tr.writing_enabled;
+            j["writing_enabled_known"] = tr.writing_enabled_known;
+            j["messages"] = tr.messages;
 
             nlohmann::json reqs = nlohmann::json::array();
             for (const auto& r : tr.requests) {
@@ -6512,7 +6616,10 @@ int HandleBwTransport(const CommandArgs& args) {
                 fmt.PrintTable(headers, rows);
             } else {
                 std::cout << "Writing enabled: "
-                          << (tr.writing_enabled ? "yes" : "no") << "\n\n";
+                          << (!tr.writing_enabled_known ? "unknown (not reported)"
+                              : tr.writing_enabled      ? "yes"
+                                                        : "no")
+                          << "\n\n";
                 if (!tr.objects.empty()) {
                     std::cout << "Objects:\n";
                     for (const auto& o : tr.objects) {
@@ -6527,11 +6634,11 @@ int HandleBwTransport(const CommandArgs& args) {
                                   << " [" << r.status << "]\n";
                     }
                 }
-                if (!tr.messages.empty()) {
-                    std::cout << "\nMessages:\n";
-                    for (const auto& msg : tr.messages) {
-                        std::cout << "  " << msg << "\n";
-                    }
+            }
+            if (!tr.messages.empty()) {
+                std::cout << "\nMessages:\n";
+                for (const auto& msg : tr.messages) {
+                    std::cout << "  " << msg << "\n";
                 }
             }
         }
@@ -6569,15 +6676,24 @@ int HandleBwTransport(const CommandArgs& args) {
         if (fmt.IsJsonMode()) {
             nlohmann::json j;
             j["success"] = wr.success;
+            j["simulated"] = opts.simulate;
             j["messages"] = wr.messages;
             fmt.PrintJson(j.dump());
         } else {
-            fmt.PrintSuccess("Written to transport: " + opts.transport);
+            if (wr.success) {
+                fmt.PrintSuccess(opts.simulate
+                    ? "Simulation finished, nothing was written to " + opts.transport
+                    : "Written to transport: " + opts.transport);
+            } else {
+                std::cerr << (opts.simulate ? "The simulation reports errors; "
+                                            : "SAP reports an error; ")
+                          << "nothing was confirmed as written to " << opts.transport << "\n";
+            }
             for (const auto& m : wr.messages) {
                 std::cout << "  " << m << "\n";
             }
         }
-        return 0;
+        return wr.success ? 0 : 9;
     }
 
     if (sub_action == "collect") {
@@ -6788,21 +6904,12 @@ int HandleBwDbInfo(const CommandArgs& args) {
     auto session = std::move(session_result).Value();
 
     if (HasFlag(args, "raw")) {
-        HttpHeaders headers;
-        headers["Accept"] = "application/atom+xml";
-        auto resp = session->Get("/sap/bw/modeling/repo/is/dbinfo", headers);
-        if (resp.IsErr()) {
-            fmt.PrintError(resp.Error());
-            return resp.Error().ExitCode();
+        auto feed = BwGetSystemFeed(*session, BwSystemFeed::DbInfo);
+        if (feed.IsErr()) {
+            fmt.PrintError(feed.Error());
+            return feed.Error().ExitCode();
         }
-        if (resp.Value().status_code != 200) {
-            auto error = Error::FromHttpStatus("BwGetDbInfo",
-                "/sap/bw/modeling/repo/is/dbinfo",
-                resp.Value().status_code, resp.Value().body);
-            fmt.PrintError(error);
-            return error.ExitCode();
-        }
-        std::cout << resp.Value().body;
+        std::cout << feed.Value();
         return 0;
     }
 
@@ -6852,21 +6959,12 @@ int HandleBwSysInfo(const CommandArgs& args) {
     auto session = std::move(session_result).Value();
 
     if (HasFlag(args, "raw")) {
-        HttpHeaders headers;
-        headers["Accept"] = "application/atom+xml";
-        auto resp = session->Get("/sap/bw/modeling/repo/is/systeminfo", headers);
-        if (resp.IsErr()) {
-            fmt.PrintError(resp.Error());
-            return resp.Error().ExitCode();
+        auto feed = BwGetSystemFeed(*session, BwSystemFeed::SystemInfo);
+        if (feed.IsErr()) {
+            fmt.PrintError(feed.Error());
+            return feed.Error().ExitCode();
         }
-        if (resp.Value().status_code != 200) {
-            auto error = Error::FromHttpStatus("BwGetSystemInfo",
-                "/sap/bw/modeling/repo/is/systeminfo",
-                resp.Value().status_code, resp.Value().body);
-            fmt.PrintError(error);
-            return error.ExitCode();
-        }
-        std::cout << resp.Value().body;
+        std::cout << feed.Value();
         return 0;
     }
 
@@ -6906,21 +7004,12 @@ int HandleBwChangeability(const CommandArgs& args) {
     auto session = std::move(session_result).Value();
 
     if (HasFlag(args, "raw")) {
-        HttpHeaders headers;
-        headers["Accept"] = "application/atom+xml";
-        auto resp = session->Get("/sap/bw/modeling/repo/is/chginfo", headers);
-        if (resp.IsErr()) {
-            fmt.PrintError(resp.Error());
-            return resp.Error().ExitCode();
+        auto feed = BwGetSystemFeed(*session, BwSystemFeed::Changeability);
+        if (feed.IsErr()) {
+            fmt.PrintError(feed.Error());
+            return feed.Error().ExitCode();
         }
-        if (resp.Value().status_code != 200) {
-            auto error = Error::FromHttpStatus("BwGetChangeability",
-                "/sap/bw/modeling/repo/is/chginfo",
-                resp.Value().status_code, resp.Value().body);
-            fmt.PrintError(error);
-            return error.ExitCode();
-        }
-        std::cout << resp.Value().body;
+        std::cout << feed.Value();
         return 0;
     }
 
@@ -6961,21 +7050,12 @@ int HandleBwAdtUri(const CommandArgs& args) {
     auto session = std::move(session_result).Value();
 
     if (HasFlag(args, "raw")) {
-        HttpHeaders headers;
-        headers["Accept"] = "application/atom+xml";
-        auto resp = session->Get("/sap/bw/modeling/repo/is/adturi", headers);
-        if (resp.IsErr()) {
-            fmt.PrintError(resp.Error());
-            return resp.Error().ExitCode();
+        auto feed = BwGetSystemFeed(*session, BwSystemFeed::AdtUriMappings);
+        if (feed.IsErr()) {
+            fmt.PrintError(feed.Error());
+            return feed.Error().ExitCode();
         }
-        if (resp.Value().status_code != 200) {
-            auto error = Error::FromHttpStatus("BwGetAdtUriMappings",
-                "/sap/bw/modeling/repo/is/adturi",
-                resp.Value().status_code, resp.Value().body);
-            fmt.PrintError(error);
-            return error.ExitCode();
-        }
-        std::cout << resp.Value().body;
+        std::cout << feed.Value();
         return 0;
     }
 
@@ -7293,6 +7373,72 @@ int SyntaxCheckExitCode(const std::vector<SyntaxMessage>& messages) {
     return SyntaxHasError(messages) ? 8 : 0;
 }
 
+void PrintTestRun(const TestRunResult& run, std::ostream& out) {
+    const auto print_detail = [&out](const TestAlert& alert, const char* indent) {
+        std::istringstream detail(alert.detail);
+        for (std::string line; std::getline(detail, line);) {
+            out << indent << line << "\n";
+        }
+    };
+    const auto print_alerts = [&out, &print_detail](const std::vector<TestAlert>& alerts) {
+        for (const auto& a : alerts) {
+            out << "    " << a.severity << ": " << a.title << "\n";
+            print_detail(a, "      ");
+        }
+    };
+    out << "Test results: " << run.TotalMethods() << " methods, " << run.TotalFailed()
+        << " failed\n";
+    if (run.TotalMethods() == 0 && run.TotalSkipped() == 0 && run.AllPassed()) {
+        out << "No test methods found\n";
+    }
+    // Of the whole run, such as test code that does not compile.
+    for (const auto& a : run.alerts) {
+        out << "  [" << (a.IsFailure() ? "FAIL" : "WARN") << "] " << a.title << "\n";
+        print_detail(a, "    ");
+    }
+    for (const auto& c : run.classes) {
+        if (c.Skipped()) {
+            out << "  [SKIP] " << c.name << "\n";
+        } else if (!c.alerts.empty()) {
+            out << "  [" << (HasFailure(c.alerts) ? "FAIL" : "WARN") << "] " << c.name << "\n";
+        }
+        print_alerts(c.alerts);
+        for (const auto& m : c.methods) {
+            out << "  [" << (m.Passed() ? "PASS" : "FAIL") << "] " << c.name << "->" << m.name
+                << "\n";
+            print_alerts(m.alerts);
+        }
+    }
+}
+
+namespace {
+
+void PrintActivationMessages(const ActivationResult& act, std::ostream& err) {
+    if (act.messages.size() != act.error_messages.size()) {
+        for (const auto& m : act.error_messages) {
+            err << "  " << m << "\n";
+        }
+        return;
+    }
+    // Compiler style when SAP names the place (#90):
+    //   ZCL_X testclasses:9:23: Type "ZCL_Y" is unknown.
+    for (const auto& m : act.messages) {
+        err << "  ";
+        if (m.object) {
+            err << *m.object;
+            if (m.include) err << " " << *m.include;
+            if (m.line) {
+                err << ":" << *m.line;
+                if (m.column) err << ":" << *m.column;
+            }
+            err << ": ";
+        }
+        err << m.text << "\n";
+    }
+}
+
+} // namespace
+
 int ReportActivationOutcome(const ActivationResult& act,
                             OutputFormatter& fmt,
                             const std::string& label,
@@ -7307,31 +7453,11 @@ int ReportActivationOutcome(const ActivationResult& act,
     }
     if (act.failed > 0) {
         err << "Activation completed with " << act.failed << " error(s)\n";
-        if (act.messages.size() == act.error_messages.size()) {
-            // Compiler style when SAP names the place (#90):
-            //   ZCL_X testclasses:9:23: Type "ZCL_Y" is unknown.
-            for (const auto& m : act.messages) {
-                err << "  ";
-                if (m.object) {
-                    err << *m.object;
-                    if (m.include) err << " " << *m.include;
-                    if (m.line) {
-                        err << ":" << *m.line;
-                        if (m.column) err << ":" << *m.column;
-                    }
-                    err << ": ";
-                }
-                err << m.text << "\n";
-            }
-        } else {
-            for (const auto& m : act.error_messages) {
-                err << "  " << m << "\n";
-            }
-        }
-        return ActivationExitCode(act);
+    } else {
+        fmt.PrintSuccess("Activated: " + label);
     }
-    fmt.PrintSuccess("Activated: " + label);
-    return 0;
+    PrintActivationMessages(act, err);  // warnings of a success, too (#133)
+    return ActivationExitCode(act);
 }
 
 int ReportClassRunOutcome(const ClassRunResult& cr,
@@ -7407,8 +7533,9 @@ int RunSourceEdit(IAdtSession& session,
                   bool no_write,
                   SourceEditorFn editor_fn,
                   std::ostream& out,
-                  std::ostream& err) {
-    OutputFormatter fmt(false, false, out, err);
+                  std::ostream& err,
+                  bool json_mode) {
+    OutputFormatter fmt(json_mode, false, out, err);
 
     // 1. Read current source from ADT.
     auto read_result = ReadSource(session, source_uri);
@@ -7431,65 +7558,78 @@ int RunSourceEdit(IAdtSession& session,
         tf << original;
     }
 
+    // From here on the file can hold the only copy of the user's work. It is
+    // removed only when SAP has that work or nothing was changed (#133).
+    const auto fail_keeping_edit = [&](Error error) {
+        const std::string kept = "Your edit is kept in " + tmp +
+                                 ". Write it with: erpl-adt source write " + source_uri +
+                                 " --file " + tmp;
+        error.hint = error.hint && !error.hint->empty() ? *error.hint + " " + kept : kept;
+        fmt.PrintError(error);
+        return error.ExitCode();
+    };
+
     // 3. Invoke editor (blocks until editor closes).
-    int editor_rc = editor_fn(tmp);
+    const int editor_rc = editor_fn(tmp);
+
+    // 4. Read back modified content.
+    std::string new_source;
+    bool readable = false;
+    {
+        std::ifstream in(tmp);
+        readable = static_cast<bool>(in);
+        if (readable) {
+            new_source = std::string(std::istreambuf_iterator<char>(in),
+                                     std::istreambuf_iterator<char>());
+        }
+    }
+    const bool changed = readable && new_source != original;
     if (editor_rc != 0) {
+        Error error{"SourceEdit", source_uri, std::nullopt,
+                    "Editor exited with non-zero status: " + std::to_string(editor_rc),
+                    std::nullopt};
+        if (changed) return fail_keeping_edit(std::move(error));
         std::remove(tmp.c_str());
-        fmt.PrintError(Error{"SourceEdit", source_uri, std::nullopt,
-                             "Editor exited with non-zero status: " + std::to_string(editor_rc),
+        fmt.PrintError(error);
+        return 99;
+    }
+    if (!readable) {
+        fmt.PrintError(Error{"SourceEdit", tmp, std::nullopt,
+                             "Cannot read back temp file: " + tmp,
                              std::nullopt});
         return 99;
     }
 
-    // 4. Read back modified content.
-    std::string new_source;
-    {
-        std::ifstream in(tmp);
-        if (!in) {
-            std::remove(tmp.c_str());
-            fmt.PrintError(Error{"SourceEdit", tmp, std::nullopt,
-                                 "Cannot read back temp file: " + tmp,
-                                 std::nullopt});
-            return 99;
-        }
-        new_source = std::string(std::istreambuf_iterator<char>(in),
-                                 std::istreambuf_iterator<char>());
-    }
-    std::remove(tmp.c_str());
-
     // 5. No-change detection — skip write to avoid spurious ADT transport entries.
-    if (new_source == original) {
-        out << "No changes — skipping write.\n";
+    if (!changed) {
+        std::remove(tmp.c_str());
+        fmt.PrintSuccess("No changes — skipping write.");
         return 0;
     }
 
     // 6. --no-write dry run: open editor but do not push back.
     if (no_write) {
-        out << "No changes written (--no-write flag).\n";
+        const std::string message =
+            "No changes written (--no-write flag). Your edit is kept in " + tmp;
+        if (json_mode) {
+            fmt.PrintJson(nlohmann::json{{"success", true}, {"message", message}, {"kept", tmp}}
+                              .dump());
+        } else {
+            fmt.PrintSuccess(message);
+        }
         return 0;
     }
 
     // 7. Write back via auto-lock workflow.
     auto write_result = WriteSourceWithAutoLock(session, source_uri, new_source, transport);
     if (write_result.IsErr()) {
-        fmt.PrintError(write_result.Error());
-        return write_result.Error().ExitCode();
+        return fail_keeping_edit(std::move(write_result).Error());
     }
-    const std::string obj_uri = write_result.Value();
-    fmt.PrintSuccess("Source written: " + source_uri);
+    std::remove(tmp.c_str());  // SAP has it, at least as the inactive version
 
     // 8. Optional activation.
-    if (activate && !obj_uri.empty()) {
-        auto act_params = ActivationParamsFromObjectUri(obj_uri);
-        auto act_result = ActivateObject(session, act_params);
-        if (act_result.IsErr()) {
-            fmt.PrintError(act_result.Error());
-            return act_result.Error().ExitCode();
-        }
-        return ReportActivationOutcome(act_result.Value(), fmt, obj_uri, err);
-    }
-
-    return 0;
+    return ReportSourceWritten(session, source_uri, activate ? write_result.Value() : "", fmt,
+                               err);
 }
 
 // ---------------------------------------------------------------------------
@@ -8545,7 +8685,7 @@ void RegisterAllCommands(CommandRouter& router) {
         help.args_description = "<name-or-uri>    Object technical name (e.g. ZCL_MY_CLASS) or full ADT source URI";
         help.flags = {
             {"version", "<version>",  "active or inactive (default: active)",                                        false},
-            {"section", "<section>",  "Source section: main (default), localdefinitions, localimplementations, testclasses, all", false},
+            {"section", "<section>",  "Source section: main, localdefinitions, localimplementations, testclasses, all (default: the section of a source URI, else main)", false},
             {"type",    "<type>",     "Object type to disambiguate name resolution (e.g. CLAS, PROG, INTF)",          false},
             {"color",   "",           "Force ANSI syntax highlighting even when piped",                               false},
             {"no-color","",           "Disable ANSI syntax highlighting",                                             false},
@@ -8574,10 +8714,12 @@ void RegisterAllCommands(CommandRouter& router) {
         help.args_description = "<name-or-uri>    Object technical name (e.g. ZCL_MY_CLASS) or full ADT source URI";
         help.long_description = "Opens ABAP source in the editor set by $VISUAL or $EDITOR (fallback: vi). "
             "On save + close, the changed source is written back to the SAP system via auto-lock. "
-            "If the file is closed unchanged, no write is performed.";
+            "If the file is closed unchanged, no write is performed. If your edit is not "
+            "written (the write fails, the editor fails, or --no-write), it is kept in a "
+            "temporary file whose path is printed.";
         help.flags = {
             {"type",      "<type>",    "Object type for name resolution (e.g. CLAS, PROG, INTF)", false},
-            {"section",   "<section>", "Source section: main, localdefinitions, localimplementations, testclasses (default: main)", false},
+            {"section",   "<section>", "Source section: main, localdefinitions, localimplementations, testclasses (default: the section of a source URI, else main)", false},
             {"transport", "<id>",      "Transport request number",                                 false},
             {"activate",  "",          "Activate the object after writing",                        false},
             {"no-write",  "",          "Open editor but do not write back (dry run / inspection)", false},
@@ -8611,7 +8753,8 @@ void RegisterAllCommands(CommandRouter& router) {
             "(client filtering is automatic).";
         help.flags = {
             {"file", "<path>", "Path to local source file", true},
-            {"section", "<section>", "Source section: main (default), localdefinitions, localimplementations, testclasses", false},
+            {"section", "<section>", "Source section: main, localdefinitions, localimplementations, testclasses (default: the section of a source URI, else main)", false},
+            {"type", "<type>", "Object type for name resolution (e.g. CLAS, PROG, DDLS)", false},
             {"handle", "<handle>", "Lock handle (skips auto-lock if provided)", false},
             {"transport", "<id>", "Transport request number", false},
             {"session-file", "<path>", "Session file for stateful workflow", false},
@@ -8637,7 +8780,8 @@ void RegisterAllCommands(CommandRouter& router) {
         help.usage = "erpl-adt source check <name-or-uri> [--version active|inactive]";
         help.args_description = "<name-or-uri>    Object name or source URI";
         help.long_description =
-            "Exits 8 when the check reports an error (type E, A or X); "
+            "Exits 8 when the check reports an error (type E, A or X) or SAP did "
+            "not check the object; "
             "warnings and infos exit 0. Source that was written but not "
             "activated yet exists only in the inactive version: check it "
             "with --version inactive before activating.";
@@ -8662,7 +8806,8 @@ void RegisterAllCommands(CommandRouter& router) {
         help.usage = "erpl-adt test <name-or-uri> [flags]";
         help.args_description = "<name-or-uri>    Object name (e.g. ZCL_TEST) or full ADT URI";
         help.long_description = "Accepts an object name or URI. Names are resolved via search. "
-            "Exits 7 when a test method fails, with --json too (the JSON still "
+            "Exits 7 when a test method, class_setup or class_teardown fails or the "
+            "test code does not compile, with --json too (the JSON still "
             "carries all_passed and total_failed). No test methods at all exits 0.";
         help.examples = {
             "erpl-adt test ZCL_MY_TEST_CLASS",
@@ -8684,7 +8829,8 @@ void RegisterAllCommands(CommandRouter& router) {
         help.long_description = "Accepts an object name or URI. Names are resolved via search. "
             "Exits 8 when ATC reports a priority-1 finding, with --json too "
             "(the JSON still carries findings and error_count); priority 2 and 3 "
-            "findings exit 0.";
+            "findings exit 0. A warning says when no object was checked "
+            "(checked_objects 0) or a check of the variant could not run.";
         help.flags = {
             {"variant", "<name>", "ATC check variant (default: the system check variant, as in Eclipse); an unknown name exits 2", false},
         };
@@ -8862,9 +9008,16 @@ void RegisterAllCommands(CommandRouter& router) {
     {
         CommandHelp help;
         help.usage = "erpl-adt ddic table <name> [flags]";
-        help.args_description = "<name>    Table name";
+        help.args_description = "<name>    Table or structure name";
+        help.long_description =
+            "Lists every column, including those of includes and append structures. Falls back to\n"
+            "/sap/bc/adt/ddic/structures where the system has no tables resource (old\n"
+            "releases); \"resolved_via\" in the JSON says which one answered. Whatever could\n"
+            "not be read is named: \"unresolved_includes\", \"unchecked_appends\",\n"
+            "\"unconfirmed_includes\", \"unparsed_statements\", \"unresolved_types\",\n"
+            "\"unresolved_domains\" in the JSON, a note on stderr otherwise.";
         help.flags = {
-            {"no-resolve-types", "", "Skip data-element lookup; show field names and types only (fast, offline)", false},
+            {"no-resolve-types", "", "Read the table only: no lengths or descriptions; includes are named, not expanded; appends are not looked up (fast)", false},
             {"raw", "", "Print raw SAP XML response", false},
         };
         help.examples = {
@@ -8873,7 +9026,7 @@ void RegisterAllCommands(CommandRouter& router) {
             "erpl-adt ddic table SFLIGHT --no-resolve-types",
             "erpl-adt ddic table SFLIGHT --raw",
         };
-        router.Register("ddic", "table", "Get table definition",
+        router.Register("ddic", "table", "Get table or structure definition",
                          HandleDdicTable, std::move(help));
     }
 
@@ -8926,11 +9079,11 @@ void RegisterAllCommands(CommandRouter& router) {
             {"sid", "<sid>", "System ID to stamp on entities (e.g. A4H) — required", true},
             {"package", "<pkg>[,<pkg>...]", "ABAP/DDIC/CDS package(s), comma-separated", false},
             {"infoarea", "<ia>[,<ia>...]", "BW infoarea(s), comma-separated", false},
-            {"max-depth", "<n>", "Max package-tree recursion depth (default: 50)", false},
+            {"max-depth", "<n>", "Levels to read (default: 50). 1 is the package alone; an infoarea is read with its n direct levels below. What lies deeper is not read", false},
             {"format", "<table|json|openmetadata|mermaid>", "Output format (default: table)", false},
             {"db", "<path.duckdb>", "Also persist the feed into this DuckDB file (created if missing)", false},
             {"embed", "", "With --db: also embed entities via the Gemini API (needs GEMINI_API_KEY) for VSS search", false},
-            {"resolve-ddic-types", "", "Enrich TABL fields with data-element descriptions/types (slower — one extra lookup per distinct data element)", false},
+            {"resolve-ddic-types", "", "Also read the fields of includes and append structures, and length, description and fixed values of every TABL field (slower — one extra lookup per include, append list, data element and domain)", false},
             {"include-raw-source", "", "Also stash each object's full raw source/XML for later inspection (slower, larger DB — one extra fetch per object)", false},
             {"service-name", "<name>", "--format openmetadata: service name (default: erpl_adt)", false},
             {"system-id", "<id>", "--format openmetadata: system id (default: --sid)", false},
@@ -8988,8 +9141,10 @@ void RegisterAllCommands(CommandRouter& router) {
             "value' turns a search for \"procurement spend\" into a real hit. Never touches "
             "SAP — it only writes to the DuckDB file's business-overlay columns. An overlay "
             "entry referencing an unknown entity_id is reported as an orphan, not silently "
-            "dropped. --embed re-embeds curated entities so semantic search reflects the "
-            "new definition immediately.";
+            "dropped. An entry that cannot be written is reported and ends the command with exit "
+            "code 99, after the other entries were written. --embed re-embeds curated entities "
+            "so semantic search reflects the new definition immediately; what could not be "
+            "re-embedded is reported as a warning.";
         help.flags = {
             {"file", "<path>", "Bulk overlay YAML, keyed by entity_id", false},
             {"id", "<id>", "Single entity ID to curate", false},
@@ -9030,21 +9185,29 @@ void RegisterAllCommands(CommandRouter& router) {
             "lives in the same DuckDB file as the catalog data itself — no separate sidecar "
             "file to lose track of. Once every item in the scope has completed (whether "
             "freshly this run or resumed from an earlier one), a final "
-            "pass deletes entities that disappeared from the scope entirely — this removal pass "
+            "pass deletes entities that are gone from a package (sub-packages included) or "
+            "infoarea that this run listed completely — this removal pass "
             "is skipped on a resumed run (it needs the complete picture from a single "
             "uninterrupted pass); run a plain sync without --resume afterwards if you need "
             "removal detection for a scope that was built up over several resumed runs. "
-            "Records one sync_runs row per invocation (status ok/interrupted), surfaced via the "
-            "catalog_sync_status MCP tool.";
+            "Nothing is removed from a package/infoarea whose objects were not all listed, "
+            "and what was not read of an object keeps its stored value. If something could not "
+            "be read, the run ends with status partial and exit code 0, names these scopes and "
+            "prints a warning per gap. What you left out with --max-depth or without "
+            "--resolve-ddic-types is kept as well, and that is no partial run. "
+            "--resume needs the same scope and read options as the run it continues; when "
+            "nothing is open it starts a new sync. "
+            "Records one sync_runs row per invocation (status ok/partial/interrupted), surfaced "
+            "via the catalog_sync_status MCP tool.";
         help.flags = {
             {"sid", "<sid>", "System ID to stamp on entities (e.g. A4H) — required", true},
             {"package", "<pkg>[,<pkg>...]", "ABAP/DDIC/CDS package(s), comma-separated", false},
             {"infoarea", "<ia>[,<ia>...]", "BW infoarea(s), comma-separated", false},
-            {"max-depth", "<n>", "Max package-tree recursion depth (default: 50)", false},
-            {"resume", "", "Continue from the checkpoint left by an interrupted sync of the same "
-                           "scope, instead of starting over", false},
-            {"resolve-ddic-types", "", "Enrich TABL fields with data-element descriptions/types (slower)", false},
-            {"include-raw-source", "", "Also stash each object's full raw source/XML (slower, larger DB)", false},
+            {"max-depth", "<n>", "Levels to read (default: 50). 1 is the package alone; an infoarea is read with its n direct levels below. What lies deeper is not read", false},
+            {"resume", "", "Continue from the checkpoint left by an interrupted or partial sync of "
+                           "the same scope and options, instead of starting over", false},
+            {"resolve-ddic-types", "", "Also read the fields of includes and append structures, and length, description and fixed values of every TABL field (slower). Without it, what an earlier sync stored of these stays as it is", false},
+            {"include-raw-source", "", "Also stash each object's full raw source/XML (slower, larger DB). Without it, stored source stays as it is", false},
         };
         help.examples = {
             "erpl-adt catalog sync catalog.duckdb --sid A4H --package ZTEST",
@@ -9216,16 +9379,17 @@ void RegisterAllCommands(CommandRouter& router) {
             {"type", "<code>", "Object type (ADSO, HCPR, IOBJ, TRFN, DTPA, RSDS, ...)", false},
             {"subtype", "<code>", "Object subtype (REP, SOB, RKF, ...)", false},
             {"max", "<n>", "Maximum results (default: 100)", false},
-            {"status", "<code>", "Object status: ACT, INA, OFF", false},
+            {"status", "<status>", "Object status: active, inactive, off, productive", false},
             {"changed-by", "<user>", "Last changed by filter", false},
-            {"changed-from", "<date>", "Changed on or after date", false},
-            {"changed-to", "<date>", "Changed on or before date", false},
+            {"changed-from", "<date>", "Changed on or after date (YYYY-MM-DD)", false},
+            {"changed-to", "<date>", "Changed on or before date (YYYY-MM-DD)", false},
             {"created-by", "<user>", "Created by filter", false},
-            {"created-from", "<date>", "Created on or after date", false},
-            {"created-to", "<date>", "Created on or before date", false},
-            {"depends-on-name", "<name>", "Filter by dependency object name", false},
-            {"depends-on-type", "<type>", "Filter by dependency object type", false},
-            {"infoarea", "<name>", "Filter by infoarea assignment (e.g. 0D_NW_DEMO)", false},
+            {"created-from", "<date>", "Created on or after date (YYYY-MM-DD)", false},
+            {"created-to", "<date>", "Created on or before date (YYYY-MM-DD)", false},
+            {"depends-on-name", "<name>", "Objects that use this HANA object (for BW objects: bw xref)", false},
+            {"depends-on-type", "<type>", "HAOB, the only type the BW search supports here", false},
+            {"infoarea", "<name>", "Filter by infoarea, if the BW search of the system offers it; "
+                                   "otherwise use 'bw xref AREA <name>'", false},
             {"search-desc", "", "Also search in descriptions", false},
             {"search-name", "", "Search in names (default: true)", false},
         };
@@ -9233,7 +9397,6 @@ void RegisterAllCommands(CommandRouter& router) {
             "erpl-adt bw search \"Z*\"",
             "erpl-adt bw search \"SALES*\" --type=ADSO --max=50",
             "erpl-adt bw search \"*\" --changed-by=DEVELOPER --changed-from=2026-01-01",
-            "erpl-adt bw search \"*\" --infoarea=0D_NW_DEMO",
             "erpl-adt bw ZADSO*",
         };
         router.Register("bw", "search", "Search BW objects",
@@ -9437,7 +9600,10 @@ void RegisterAllCommands(CommandRouter& router) {
             "Enumerate all objects in a BW InfoArea (ADSOs, RSDs, TRFNs, DTPs, Queries) "
             "and export them as structured JSON or a Mermaid dataflow diagram. "
             "Optionally writes catalog JSON + Mermaid to --out-dir. "
-            "DTP lineage is collected per-object and merged into a unified dataflow graph.";
+            "DTP lineage is collected per-object and merged into a unified dataflow graph. "
+            "Exported is what SAP lists below the InfoArea, plus the queries that use it; "
+            "InfoObjects appear only if the system lists them there, because the BW search "
+            "cannot filter by InfoArea.";
         help.flags = {
             {"mermaid", "", "Output Mermaid dataflow diagram instead of JSON", false},
             {"shape", "<catalog|openmetadata>",
@@ -9447,7 +9613,7 @@ void RegisterAllCommands(CommandRouter& router) {
              "Comma-separated TLOGO type filter (e.g. ADSO,DTPA). Default: all", false},
             {"no-lineage", "", "Skip DTP lineage graph collection (faster)", false},
             {"no-queries", "", "Skip query graph collection", false},
-            {"no-search", "", "Skip search supplement, use BFS tree only (faster)", false},
+            {"no-search", "", "Accepted without effect: the BW search is no longer used", false},
             {"no-xref-edges", "",
              "Skip xref-based INFOPROVIDER→QUERY edge collection (faster, fewer API calls)",
              false},
@@ -9459,7 +9625,8 @@ void RegisterAllCommands(CommandRouter& router) {
              false},
             {"version", "<a|m>", "Object version: a (active, default) or m (modified)", false},
             {"out-dir", "<dir>",
-             "Save {name}_catalog.json and {name}_dataflow.mmd to directory", false},
+             "Save {name}_catalog.json (or _openmetadata.json) and {name}_dataflow.mmd "
+             "to an existing directory", false},
             {"service-name", "<name>",
              "Service name for openmetadata FQN (default: erpl_adt)", false},
             {"system-id", "<id>", "System ID for openmetadata FQN prefix", false},
@@ -9506,7 +9673,8 @@ void RegisterAllCommands(CommandRouter& router) {
              false},
             {"version", "<a|m>", "Object version: a (active, default) or m (modified)", false},
             {"out-dir", "<dir>",
-             "Save {name}_catalog.json and {name}_dataflow.mmd to directory", false},
+             "Save {name}_catalog.json (or _openmetadata.json) and {name}_dataflow.mmd "
+             "to an existing directory", false},
             {"service-name", "<name>",
              "Service name for openmetadata FQN (default: erpl_adt)", false},
             {"system-id", "<id>", "System ID for openmetadata FQN prefix", false},
@@ -9550,7 +9718,8 @@ void RegisterAllCommands(CommandRouter& router) {
              false},
             {"version", "<a|m>", "Object version: a (active, default) or m (modified)", false},
             {"out-dir", "<dir>",
-             "Save {name}_catalog.json and {name}_dataflow.mmd to directory", false},
+             "Save {name}_catalog.json (or _openmetadata.json) and {name}_dataflow.mmd "
+             "to an existing directory", false},
             {"service-name", "<name>",
              "Service name for openmetadata FQN (default: erpl_adt)", false},
             {"system-id", "<id>", "System ID for openmetadata FQN prefix", false},
@@ -9739,6 +9908,7 @@ void RegisterAllCommands(CommandRouter& router) {
             "erpl-adt bw xref ADSO ZSALES_DATA",
             "erpl-adt bw xref ADSO ZSALES_DATA --association=001",
             "erpl-adt bw xref IOBJ 0MATERIAL --max=10",
+            "erpl-adt bw xref AREA 0D_NW_DEMO",
             "erpl-adt --json bw xref IOBJ 0MATERIAL",
         };
         router.Register("bw", "xref", "Show BW cross-references",

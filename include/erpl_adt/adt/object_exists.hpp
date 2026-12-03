@@ -19,10 +19,14 @@ namespace erpl_adt {
 // every edit and a typo in the URI looks like a pass.
 //
 // SAP's own message would be a fragile thing to match on (it is translated),
-// so the check is a plain GET: 200 means it is there, 404 means it is not.
+// so the check is a plain GET: 200 means it is there. A 404 means it is not only
+// if the answer comes from the application behind the route; a release without
+// that route (SAP_BASIS 7.40 has no /packages/<name>) answers 404 for every
+// object. Then the repository search decides, which every release has.
 // ---------------------------------------------------------------------------
 
 // Err with a NotFound error when the object is absent, Ok when it is present.
+// Error::not_found is ObjectMissing only when absence is proven.
 // A transport error (or any status other than 200/404) is passed through, so a
 // broken connection never reads as "the object is missing".
 [[nodiscard]] Result<void, Error> EnsureObjectExists(IAdtSession& session,

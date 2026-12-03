@@ -32,3 +32,10 @@ TEST_CASE("UrlEncode: empty string", "[core][url]") {
 TEST_CASE("UrlEncode: special characters", "[core][url]") {
     CHECK(UrlEncode("a=b&c") == "a%3Db%26c");
 }
+
+TEST_CASE("UrlDecode: reverses UrlEncode and keeps what is not encoded", "[url]") {
+    CHECK(erpl_adt::UrlDecode(erpl_adt::UrlEncode("/BIC/AZ 1%&#")) == "/BIC/AZ 1%&#");
+    CHECK(erpl_adt::UrlDecode("%2faif%2fx") == "/aif/x");
+    CHECK(erpl_adt::UrlDecode("100%") == "100%");
+    CHECK(erpl_adt::UrlDecode("%zz%4") == "%zz%4");
+}

@@ -45,7 +45,8 @@ TEST_CASE("BwExpandUriTemplate: expands path and query variables", "[adt][bw][re
         "/sap/bw/modeling/repo/infoproviderstructure/{objectType}/{objectName}{?childName,childType}",
         path, query);
 
-    CHECK(out == "/sap/bw/modeling/repo/infoproviderstructure/ADSO/ZSALES?childName=TRFN_ZSALES&childType=TRFN");
+    REQUIRE(out.IsOk());
+    CHECK(out.Value() == "/sap/bw/modeling/repo/infoproviderstructure/ADSO/ZSALES?childName=TRFN_ZSALES&childType=TRFN");
 }
 
 TEST_CASE("BwResolveAndExpandEndpoint: resolves and expands from discovery", "[adt][bw][resolver]") {
@@ -89,8 +90,38 @@ TEST_CASE("BwDiscoverResolveAndExpandEndpoint: works with real discovery fixture
         "http://www.sap.com/bw/modeling/repo",
         "nodes",
         path,
-        query);
+        query,
+        "http://www.sap.com/bw/modeling/relations:child");
 
     REQUIRE(result.IsOk());
-    CHECK(result.Value().find("/sap/bw/modeling/repo/infoproviderstructure/ADSO/ZSALES") != std::string::npos);
+    CHECK(result.Value() ==
+          "/sap/bw/modeling/repo/infoproviderstructure/ADSO/ZSALES?childType=TRFN");
+}
+
+// A dropped filter returns more than was asked for, with exit code 0 (#133).
+TEST_CASE("BwExpandUriTemplate: a value that the template cannot take is an error",
+          "[adt][bw][resolver]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, LoadFixture("bw/bw_discovery_real.xml")}));
+    const auto disc = BwDiscover(mock);
+    REQUIRE(disc.IsOk());
+    const std::string repo = "http://www.sap.com/bw/modeling/repo";
+
+    SECTION("query parameter") {
+        const auto result = BwResolveAndExpandEndpoint(
+            disc.Value(), repo, "bwSearch", {},
+            {{"searchTerm", "*"}, {"infoArea", "0BW"}, {"changedBy", ""}});
+        REQUIRE(result.IsErr());
+        CHECK(result.Error().category == ErrorCategory::Validation);
+        CHECK(result.Error().message.find("infoArea") != std::string::npos);
+        CHECK(result.Error().message.find("changedBy") == std::string::npos);
+    }
+    SECTION("path variable") {
+        const auto result = BwResolveAndExpandEndpoint(
+            disc.Value(), "http://www.sap.com/bw/modeling/rsds", "rsds",
+            {{"datasource", "ZDS"}, {"version", "a"}}, {}, "latest-version");
+        REQUIRE(result.IsErr());
+        CHECK(result.Error().message.find("logsys") != std::string::npos);
+    }
 }

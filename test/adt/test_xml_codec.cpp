@@ -536,3 +536,51 @@ TEST_CASE("IXmlCodec: XmlCodec usable through base pointer", "[xml][interface]")
     REQUIRE(result.IsOk());
     CHECK(result.Value().state == XmlPollState::Completed);
 }
+
+// ===========================================================================
+// #133: an answer that is not the expected document proves nothing
+// ===========================================================================
+
+TEST_CASE("ParseRepoListResponse: another document is an error, not 'no repositories'",
+          "[xml][parse]") {
+    XmlCodec codec;
+    CHECK(codec.ParseRepoListResponse("<html><body>Logon</body></html>").IsErr());
+
+    auto none = codec.ParseRepoListResponse(
+        "<r:repositories xmlns:r=\"http://www.sap.com/adt/abapgit/repositories\"/>");
+    REQUIRE(none.IsOk());
+    CHECK(none.Value().empty());
+}
+
+TEST_CASE("ParseRepoListResponse: a repository without a key is an error", "[xml][parse]") {
+    // Without the key the pull has no target.
+    XmlCodec codec;
+    auto result = codec.ParseRepoListResponse(
+        "<abapgitrepo:repositories "
+        "xmlns:abapgitrepo=\"http://www.sap.com/adt/abapgit/repositories\">"
+        "<abapgitrepo:repository><abapgitrepo:url>https://example.org/a.git</abapgitrepo:url>"
+        "</abapgitrepo:repository></abapgitrepo:repositories>");
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().message.find("key") != std::string::npos);
+}
+
+TEST_CASE("ParseInactiveObjectsResponse: another document is an error, not 'nothing inactive'",
+          "[xml][parse]") {
+    XmlCodec codec;
+    CHECK(codec.ParseInactiveObjectsResponse("<html><body>Logon</body></html>").IsErr());
+
+    auto none = codec.ParseInactiveObjectsResponse(
+        "<ioc:inactiveObjects xmlns:ioc=\"http://www.sap.com/abapxml/inactiveCtsObjects\"/>");
+    REQUIRE(none.IsOk());
+    CHECK(none.Value().empty());
+}
+
+TEST_CASE("ParseActivationResponse: reads what SAP really sends", "[xml][parse]") {
+    // Captured on A4H: chkl:messages is the root. It was read as 0 of 0.
+    XmlCodec codec;
+    auto result = codec.ParseActivationResponse(LoadFixture("activation_failed_response.xml"));
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().failed == 1);
+
+    CHECK(codec.ParseActivationResponse("<html><body>Logon</body></html>").IsErr());
+}

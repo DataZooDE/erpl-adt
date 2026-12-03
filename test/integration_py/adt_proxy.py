@@ -18,14 +18,41 @@ and answered with real SAP data.
 emulating a system whose BW ICF nodes were never activated (SAP answers 403
 there, including on the CSRF fetch).
 
+`hidden_routes` (GitHub issue #133) answers 404 for every path below the given
+prefixes, emulating a release whose ADT framework does not serve them. Old ECC
+systems have no ``/sap/bc/adt/ddic/tables``, for example. The body is the one a
+live S/4 system sends for an unknown ADT route (`hidden_body="sap"`), or a bare
+"Not Found" (`hidden_body="plain"`), because the body of a real ECC system is
+not known: behaviour must not depend on it. The proxy records what was asked in
+`requests`.
+
+`fixed_answers` is a list of `(method, path_prefix, status, body)`: the first
+match is answered without asking SAP. It stands for what a gateway or a failing
+resource in front of SAP sends, such as an HTML page with HTTP 200.
+
+`other_media_versions` rewrites the version of every `application/vnd...vN+xml`
+in `Accept` to one SAP does not have. SAP itself then answers as a release does
+that serves another version: HTTP 406 unless the client also accepts others.
+
+`failing` (GitHub issue #133) is a list of texts; a request whose decoded "METHOD path"
+contains one of them is answered with HTTP 500, emulating a temporary failure
+for one object. The list can be changed while the proxy runs.
+
+`answers` maps a path prefix to a fixed (status, content type, body), for an
+answer the trial does not give: a captured ICF error page, or a BW route that
+its release does not serve. Say in the test where the body comes from.
+
 It is deliberately *not* a mock: no SAP response is synthesised except the
-statuses an ICF tree would produce by itself for a route it does not serve.
+statuses an ICF tree would produce by itself for a route it does not serve, and
+what a test passes in `answers`.
 """
 
 import http.client
 import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote
+from xml.sax.saxutils import escape
 
 # Sub-resources that exist on 7.40 as well and must keep working. Everything
 # else under /sap/bc/adt/packages/ is treated as a per-package object resource.
@@ -38,6 +65,21 @@ _HOP_BY_HOP = {
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
     "te", "trailers", "transfer-encoding", "upgrade",
 }
+
+
+def _missing_route_body(path):
+    """What ADT answers for a route it does not serve (captured from S/4 2025)."""
+    route = escape(path.split("?")[0])
+    return (
+        '<?xml version="1.0" encoding="utf-8"?><exc:exception '
+        'xmlns:exc="http://www.sap.com/abapxml/types/communicationframework">'
+        '<namespace id="com.sap.adt"/><type id="ExceptionResourceNotFound"/>'
+        f'<message lang="EN">Resource  {route} does not exist.</message>'
+        f'<localizedMessage lang="EN">Resource  {route} does not exist.</localizedMessage>'
+        '<properties><entry key="T100KEY-ID">SADT_RESOURCE</entry>'
+        '<entry key="T100KEY-NO">002</entry>'
+        f'<entry key="T100KEY-V2">{route}</entry></properties></exc:exception>'
+    ).encode()
 
 
 def _is_package_object_resource(path):
@@ -60,11 +102,67 @@ class _Handler(BaseHTTPRequestHandler):
     # being forwarded — emulating a system whose BW ICF nodes were never
     # activated. SAP answers 403 there, including on the CSRF fetch.
     bw_status = None
+    hidden_routes = ()
+    hidden_body = "sap"
+    answers = {}
+    requests = None
+    fixed_answers = ()
+    other_media_versions = False
+    failing = ()
+
+    def _answer_404(self, body, content_type):
+        self._answer(404, content_type, body)
+
+    def _answer(self, status, content_type, body):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _is_hidden(self):
+        path = self.path.split("?")[0].lower()
+        return any(path == route or path.startswith(route + "/")
+                   for route in self.hidden_routes)
 
     def log_message(self, format, *args):  # noqa: A002 — silence stderr spam
         pass
 
     def _handle(self):
+        self.requests.append((self.command, self.path))
+        if self._is_hidden():
+            if self.hidden_body == "plain":
+                self._answer_404(b"Not Found", "text/plain")
+            else:
+                self._answer_404(_missing_route_body(self.path), "application/xml")
+            return
+
+        for method, prefix, status, body in self.fixed_answers:
+            if self.command == method and self.path.startswith(prefix):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                data = body.encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+
+        if any(text in f"{self.command} {unquote(self.path)}" for text in self.failing):
+            length = int(self.headers.get("Content-Length") or 0)
+            self.rfile.read(length)
+            self.send_response(500)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+
+        for prefix, (status, content_type, body) in self.answers.items():
+            if self.path.startswith(prefix):
+                # Read the request body, or the connection cannot be reused.
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                self._answer(status, content_type, body.encode())
+                return
+
         if self.bw_status is not None and self.path.startswith("/sap/bw/"):
             body = b"Forbidden"
             self.send_response(self.bw_status)
@@ -94,6 +192,9 @@ class _Handler(BaseHTTPRequestHandler):
         # inspectable (the discovery rewrite below operates on raw bytes).
         headers["Accept-Encoding"] = "identity"
         headers["Host"] = f"{self.upstream_host}:{self.upstream_port}"
+        if self.other_media_versions:
+            for key in [k for k in headers if k.lower() == "accept"]:
+                headers[key] = re.sub(r"\.v\d+\+xml", ".v99+xml", headers[key])
 
         conn = http.client.HTTPConnection(
             self.upstream_host, self.upstream_port, timeout=300,
@@ -142,7 +243,11 @@ class Sap740Proxy:
     """Context manager exposing a local port that emulates 7.40 package routing."""
 
     def __init__(self, upstream_host, upstream_port,
-                 strip_packages_collection=False, bw_status=None):
+                 strip_packages_collection=False, bw_status=None,
+                 hidden_routes=(), hidden_body="sap",
+                 fixed_answers=(), other_media_versions=False, failing=(),
+                 answers=None):
+        self.requests = []
         handler = type(
             "BoundHandler", (_Handler,),
             {
@@ -150,6 +255,13 @@ class Sap740Proxy:
                 "upstream_port": upstream_port,
                 "strip_packages_collection": strip_packages_collection,
                 "bw_status": bw_status,
+                "hidden_routes": tuple(route.lower() for route in hidden_routes),
+                "hidden_body": hidden_body,
+                "answers": answers or {},
+                "requests": self.requests,
+                "fixed_answers": tuple(fixed_answers),
+                "other_media_versions": other_media_versions,
+                "failing": failing,
             },
         )
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), handler)

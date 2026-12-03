@@ -7,6 +7,7 @@
 #include <type_traits>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace erpl_adt {
 
@@ -197,8 +198,28 @@ enum class ErrorCategory {
 };
 
 // ---------------------------------------------------------------------------
+// FindMissingAdtRoute — the ADT path a 404 body names as not served at all.
+// The BW Modeling API answers the same way for a path below /sap/bw/modeling/.
+//
+// Releases differ in the routes they serve, so a 404 has two meanings: the
+// object does not exist, or this system has no such route (GitHub #35, #133).
+// Measured: an unknown route answers T100 SADT_RESOURCE/002 with the path in
+// T100KEY-V2. SADT_RESOURCE/002 alone proves nothing - a missing class answers
+// with it too, but names "CLASS". The check does not depend on the language.
+//
+// nullopt means "not proven", never "the route exists": the body of an old
+// release can look different. Where a fallback route exists, try it on any 404.
+// ---------------------------------------------------------------------------
+[[nodiscard]] std::optional<std::string> FindMissingAdtRoute(const std::string& response_body);
+
+// ---------------------------------------------------------------------------
 // Error — structured error type for ADT operations.
 // ---------------------------------------------------------------------------
+// What a 404 proves. Unknown is the honest default: the body of an old release
+// or of an ICF error page says nothing. Never act on absence (create, delete,
+// "not linked") unless it is ObjectMissing.
+enum class NotFoundKind { Unknown, ObjectMissing, RouteMissing };
+
 enum class TransportFailurePhase { Setup, Connect, Tls, Exchange, Proxy };
 
 struct Error {
@@ -213,6 +234,11 @@ struct Error {
     // Set by the shared HTTP classifier, not inferred from translated display text.
     bool session_failure = false;
     std::optional<TransportFailurePhase> transport_failure_phase = std::nullopt;
+    NotFoundKind not_found = NotFoundKind::Unknown;  // set for HTTP 404 only
+    std::vector<std::string> candidates = {};  // URIs, when a name means several objects
+    // The body was an HTML page: sap_error is the text of an ICF error page, not
+    // a message of the application. An inactive ICF node answers like this.
+    bool html_page = false;
 
     [[nodiscard]] bool IsSessionFailure() const {
         return session_failure || http_status == 429;
@@ -224,6 +250,15 @@ struct Error {
                                 const std::string& endpoint,
                                 int status_code,
                                 const std::string& response_body = "");
+
+    /// The error for a 404 on a named object. `message` says what is missing
+    /// ("Table not found") and is used only when the body does not prove that
+    /// the ADT route itself is missing on this system (see FindMissingAdtRoute).
+    /// Use this instead of building a 404 error by hand.
+    static Error NotFound(const std::string& operation,
+                          const std::string& endpoint,
+                          const std::string& message,
+                          const std::string& response_body);
 
     [[nodiscard]] int ExitCode() const {
         switch (category) {
@@ -337,6 +372,20 @@ struct Error {
         if (hint.has_value() && !hint->empty()) {
             oss << R"("hint":")" << escape_json(*hint) << R"(",)";
         }
+        if (http_status == 404) {
+            oss << R"("not_found":")"
+                << (not_found == NotFoundKind::ObjectMissing  ? "object_missing"
+                    : not_found == NotFoundKind::RouteMissing ? "route_missing"
+                                                              : "unknown")
+                << R"(",)";
+        }
+        if (!candidates.empty()) {
+            oss << R"("candidates":[)";
+            for (size_t i = 0; i < candidates.size(); ++i) {
+                oss << (i > 0 ? "," : "") << '"' << escape_json(candidates[i]) << '"';
+            }
+            oss << "],";
+        }
         oss << R"("exit_code":)" << ExitCode();
         oss << R"(}})";
         return oss.str();
@@ -354,6 +403,8 @@ struct Error {
                sap_error == other.sap_error &&
                category == other.category &&
                hint == other.hint &&
+               not_found == other.not_found &&
+               candidates == other.candidates &&
                transport_failure_phase == other.transport_failure_phase;
     }
 

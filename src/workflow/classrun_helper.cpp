@@ -1,5 +1,6 @@
 #include <erpl_adt/workflow/classrun_helper.hpp>
 
+#include <erpl_adt/core/url.hpp>
 #include <erpl_adt/adt/activation.hpp>
 #include <erpl_adt/adt/classrun.hpp>
 #include <erpl_adt/adt/object.hpp>
@@ -29,7 +30,7 @@ std::string ToLowerCopy(std::string s) {
 }
 
 std::string HelperClassUri(const std::string& helper_class) {
-    return "/sap/bc/adt/oo/classes/" + ToLowerCopy(helper_class);
+    return "/sap/bc/adt/oo/classes/" + UrlEncode(ToLowerCopy(helper_class));
 }
 
 Error HelperError(const std::string& message, ErrorCategory category) {
@@ -52,8 +53,8 @@ Result<void, Error> CheckLocalPackage(const ClassrunHelperOptions& options) {
     return Result<void, Error>::Ok();
 }
 
-// Creates the helper class in `package` if it does not exist yet. Any error
-// other than "not found" (e.g. a connection problem) is propagated.
+// Creates the helper class in `package` if it provably does not exist. Any
+// other error (a connection problem, a 404 that proves nothing) is propagated.
 Result<void, Error> EnsureHelperClass(IAdtSession& session, const ClassrunHelperOptions& options) {
     const std::string uri = HelperClassUri(options.helper_class);
     auto exists = EnsureObjectExists(session, uri, "ClassrunHelper",
@@ -61,7 +62,7 @@ Result<void, Error> EnsureHelperClass(IAdtSession& session, const ClassrunHelper
     if (exists.IsOk()) {
         return Result<void, Error>::Ok();
     }
-    if (exists.Error().category != ErrorCategory::NotFound) {
+    if (exists.Error().not_found != NotFoundKind::ObjectMissing) {
         return Result<void, Error>::Err(exists.Error());
     }
 
@@ -317,9 +318,10 @@ Result<std::vector<EngineOpResult>, Error> ClassrunEngineRunner::Run(
         }
         created_ = true;
     }
+    const auto batch_id = options_.helper_class + "-" + std::to_string(++batch_);
     auto written =
         WriteAndActivate(session_, options_.helper_class,
-                         BuildEngineSource(options_.helper_class, ops));
+                         BuildEngineSource(options_.helper_class, ops, batch_id));
     if (written.IsErr()) {
         if (written.Error().IsSessionFailure()) terminal_error_ = written.Error();
         return R::Err(std::move(written).Error());
@@ -329,7 +331,7 @@ Result<std::vector<EngineOpResult>, Error> ClassrunEngineRunner::Run(
         if (output.Error().IsSessionFailure()) terminal_error_ = output.Error();
         return R::Err(std::move(output).Error());
     }
-    return ParseEngineOutput(output.Value(), ops.size());
+    return ParseEngineOutput(output.Value(), ops.size(), batch_id);
 }
 
 }  // namespace erpl_adt

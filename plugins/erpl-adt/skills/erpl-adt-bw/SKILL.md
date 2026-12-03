@@ -39,6 +39,7 @@ erpl-adt --json bw read ADSO ZERPLBIG
 erpl-adt --json bw read-adso ZERPLBIG
 erpl-adt --json bw read-query 0D_FC_NW_C01_Q0007
 erpl-adt --json bw xref ADSO ZERPLBIG
+erpl-adt --json bw xref AREA 0D_NW_DEMO      # objects of an infoarea (bw search cannot filter by it)
 erpl-adt --json bw sysinfo
 ```
 

@@ -88,7 +88,7 @@ TEST_CASE("BwGetXrefs: sends correct URL with all params", "[adt][bw][xref]") {
     CHECK(path.find("associatedObjectType=IOBJ") != std::string::npos);
 }
 
-TEST_CASE("BwGetXrefs: max_results adds $top parameter", "[adt][bw][xref]") {
+TEST_CASE("BwGetXrefs: max_results adds the parameter the backend reads", "[adt][bw][xref]") {
     MockAdtSession mock;
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<feed/>"}));
 
@@ -101,10 +101,11 @@ TEST_CASE("BwGetXrefs: max_results adds $top parameter", "[adt][bw][xref]") {
 
     REQUIRE(mock.GetCallCount() == 1);
     auto& path = mock.GetCalls()[0].path;
-    CHECK(path.find("$top=5") != std::string::npos);
+    CHECK(path.find("&maxSize=5") != std::string::npos);
+    CHECK(path.find("$top") == std::string::npos);
 }
 
-TEST_CASE("BwGetXrefs: zero max_results omits $top", "[adt][bw][xref]") {
+TEST_CASE("BwGetXrefs: zero max_results sets no limit", "[adt][bw][xref]") {
     MockAdtSession mock;
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, "<feed/>"}));
 

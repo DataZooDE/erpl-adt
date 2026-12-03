@@ -149,6 +149,12 @@ jobs:
       - name: Release tooling regression tests
         run: uv run --project test/integration_py python -m unittest discover -s test/ci -v
 
+      - name: Protocol contract tests (real CLI and MCP, local stub server)
+        shell: bash
+        env:
+          ERPL_ADT_BINARY: ${{ github.workspace }}/build/erpl-adt${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: uv run --project test/integration_py pytest -q test/integration_py/test_12_protocol_contracts.py test/integration_py/test_74_route_sweep.py -k "contract or itself"
+
       - name: Session lifecycle E2E (real CLI, local ICF fault server)
         shell: bash
         env:

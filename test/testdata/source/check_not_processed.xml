@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="utf-8"?><chkrun:checkRunReports xmlns:chkrun="http://www.sap.com/adt/checkrun"><chkrun:checkReport chkrun:reporter="abapCheckRun" chkrun:triggeringUri="/sap/bc/adt/programs/includes/lsusrtop/source/main" chkrun:status="notProcessed" chkrun:statusText="Select a master program for include LSUSRTOP in the properties view"/></chkrun:checkRunReports>

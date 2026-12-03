@@ -57,8 +57,10 @@ json RunTestsSchema() {
                 {"total_failed", Int("Number of methods that failed")},
                 {"total_skipped", Int("Number of methods skipped")},
                 {"all_passed", Bool("True when nothing failed")},
-                {"passed", Bool("The verdict: true when no test method failed (the CLI exits 7 "
-                                "otherwise)")},
+                {"passed", Bool("The verdict: true when no test method, test class (class_setup, "
+                                "class_teardown) or object failed (the CLI exits 7 otherwise)")},
+                {"alerts", ArrayOf(alert, "Alerts of the run or an object, e.g. test code that "
+                                          "does not compile; absent when there are none")},
                 {"classes", ArrayOf(test_class, "Per-class results")}},
                {"total_methods", "total_failed", "all_passed", "passed", "classes"});
 }
@@ -75,8 +77,13 @@ json RunAtcSchema() {
                 {"variant", Str("The check variant that ran")},
                 {"error_count", Int("Findings of error severity")},
                 {"warning_count", Int("Findings of warning severity")},
-                {"passed", Bool("The verdict: false on a priority-1 finding (the CLI exits 8)")},
-                {"findings", ArrayOf(finding, "All findings from the run")}},
+                {"passed", Bool("The verdict: false on a priority-1 finding (the CLI exits 8); also true "
+                                "when checked_objects is 0 and nothing was checked")},
+                {"findings", ArrayOf(finding, "All findings from the run")},
+                {"checked_objects", Int("Objects ATC checked; 0 means nothing was checked, which "
+                                        "is not a clean result")},
+                {"warnings", ArrayOf(Str("Warning"), "Why the findings may be incomplete, e.g. "
+                                                     "checks that could not run")}},
                {"error_count", "warning_count", "passed", "findings"});
 }
 
@@ -134,6 +141,10 @@ json ServicePublishSchema() {
 
 // -- adt_read_table ---------------------------------------------------------
 json ReadTableSchema() {
+    const json fixed_value = Obj({{"low", Str("Value, or the start of a range")},
+                                  {"high", Str("End of the range, only for a range")},
+                                  {"text", Str("Meaning of the value")}},
+                                 {"low"});
     const json field =
         Obj({{"name", Str("Field name")},
              {"type", Str("Data element or built-in type")},
@@ -142,13 +153,30 @@ json ReadTableSchema() {
              {"length", Int("Field length, when the type has one")},
              {"decimals", Int("Decimal places, for numeric types")},
              {"abap_type", Str("ABAP type category")},
-             {"check_table", Str("Foreign-key check table, when one exists")}},
+             {"check_table", Str("Foreign-key check table, when one exists")},
+             {"fixed_values", ArrayOf(fixed_value, "Values the domain allows, when it lists them")}},
             {"name", "type", "key_field"});
-    return Obj({{"name", Str("Table name")},
+    return Obj({{"name", Str("Table or structure name")},
                 {"description", Str("Table description")},
-                {"delivery_class", Str("SAP delivery class, e.g. A")},
-                {"fields", ArrayOf(field, "Fields in table order")}},
-               {"name", "fields"});
+                {"delivery_class", Str("SAP delivery class, e.g. A; empty when not annotated")},
+                {"resolved_via", Str("table_resource, or structure_resource for a structure "
+                                     "and on releases without a tables resource")},
+                {"fields", ArrayOf(field, "Fields in table order, includes expanded")},
+                {"unresolved_includes",
+                 ArrayOf(Str("Structure name"), "Includes whose fields are NOT listed")},
+                {"unconfirmed_includes",
+                 ArrayOf(Str("Structure name"), "Customer includes (CI_*) that were probably never "
+                                                "created; SAP's answer does not prove it")},
+                {"unchecked_appends",
+                 ArrayOf(Str("Object name"), "Objects not checked for append structures, whose "
+                                             "fields would be missing")},
+                {"unparsed_statements",
+                 ArrayOf(Str("DDL text"), "DDL not understood: fields may be missing")},
+                {"unresolved_types",
+                 ArrayOf(Str("Type name"), "Types without length and description")},
+                {"unresolved_domains",
+                 ArrayOf(Str("Domain name"), "Domains whose fixed_values were not read")}},
+               {"name", "fields", "resolved_via"});
 }
 
 // -- catalog_search ---------------------------------------------------------
@@ -160,7 +188,8 @@ json CatalogEntitySchema(bool with_score) {
         {"object_subtype", Str("Object subtype, when the type has one")},
         {"technical_name", Str("Technical name in SAP")},
         {"display_name", Str("Human-readable name")},
-        {"package_or_infoarea", Str("Owning package or InfoArea")},
+        {"package_or_infoarea", Str("ABAP package, or the InfoArea that was synced")},
+        {"abap_package", Str("ABAP package of a BW object, when known")},
         {"biz_definition", Str("Curated business definition")},
         {"biz_owner", Str("Curated business owner")},
         {"biz_lob", Str("Curated line of business")},
@@ -194,11 +223,15 @@ json CatalogLineageSchema() {
                            {"to_id", Str("Target entity id")},
                            {"kind", Str("Relationship kind")},
                            {"resolution", Str("How the edge was resolved")},
-                           {"field_mapping", Str("Field-level mapping, when known")},
-                           {"detail", Str("Free-form detail")}},
+                           // Stored JSON, passed through: arrays or objects.
+                           {"field_mapping", {{"description", "Field-level mapping, when known"}}},
+                           {"detail", {{"description", "Kind-specific detail"}}},
+                           {"depth", Int("Hops from the start entity, 1 is a direct edge")}},
                           {"from_id", "to_id", "kind"});
-    return Obj({{"chain", ArrayOf(edge, "Lineage edges, nearest first")}},
-               {"chain"});
+    return Obj({{"chain", ArrayOf(edge, "Lineage edges of all branches, nearest first")},
+                {"truncated", Bool("True when the flow goes on behind the last edges shown")},
+                {"truncated_by", Str("max_depth or max_edges, when truncated")}},
+               {"chain", "truncated"});
 }
 
 // -- abapgit_* ----------------------------------------------------------------

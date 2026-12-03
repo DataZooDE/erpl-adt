@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Qry:queryResource xmlns:Qry="http://www.sap.com/bw/Query.ecore" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+ <Qry:schemaVersion>1.0</Qry:schemaVersion>
+ <Qry:subComponents xsi:type="Qry:RestrictedMeasure" id="89UGTIGI3IU68YI84QFUY36HI" technicalName="0TCT_MC01_RK210" componentVersion="11" timestamp="20170713093853" contentRelease="7.3/00" contentTimestamp="20061103063626" authoringTool="C" providerName="0TCT_MC01" reusable="true">
+  <Qry:description default="false" value="T # 5 &amp;#xD;&amp;#xA;(T is Time&amp;#xD;&amp;#xA;taken in Sec)" />
+  <Qry:member xsi:type="Qry:MemberSelection" id="89UGTIGI3IU68YI84QFUY36HIself" flatPosition="0" constSelection="false" drillStateExec="NodeCollapsed">
+   <Qry:description default="false" value="T # 5 &amp;#xD;&amp;#xA;(T is Time&amp;#xD;&amp;#xA;taken in Sec)" />
+   <Qry:mapName>0TCT_MC01_RK210</Qry:mapName>
+   <Qry:groups xsi:type="Qry:SelectionGroup" infoObject="0TCTRTIMEC" description="Runtime Category" shortDescription="Runtime Category" constantSelection="false">
+    <Qry:tokens xsi:type="Qry:SelectionRange" selectionType="areaSelection" operator="LessEqual" exclude="false" fromValueDesc="5" usageType="asFilter">
+     <Qry:fromValue internalValue="000000005">
+      <Qry:value>5</Qry:value>
+      <Qry:type>Value</Qry:type>
+     </Qry:fromValue>
+    </Qry:tokens>
+   </Qry:groups>
+   <Qry:groups xsi:type="Qry:SelectionGroup" infoObject="1KYFNM" description="Key Figures" shortDescription="Runtime Category" constantSelection="false">
+    <Qry:tokens xsi:type="Qry:SelectionRange" selectionType="keyFigure" operator="Equal" exclude="false" fromValueDesc="Counter for BI Applications" usageType="asFilter">
+     <Qry:fromValue>
+      <Qry:value>0TCTWTCOUNT</Qry:value>
+      <Qry:type>Value</Qry:type>
+     </Qry:fromValue>
+    </Qry:tokens>
+   </Qry:groups>
+  </Qry:member>
+ </Qry:subComponents>
+ <Qry:subComponents xsi:type="Qry:RestrictedMeasure" id="A1S99HAB8Z2AK3Z2IHPK7SHAU" technicalName="0TCT_MC01_RK212" componentVersion="11" timestamp="20170713093853" contentRelease="7.3/00" contentTimestamp="20070216042025" authoringTool="C" providerName="0TCT_MC01" reusable="true">
+  <Qry:description default="false" value=" 10 &lt; T &lt;= 60&amp;#xD;&amp;#xA;(T is Time&amp;#xD;&amp;#xA;taken in Sec)" />
+  <Qry:member xsi:type="Qry:MemberSelection" id="A1S99HAB8Z2AK3Z2IHPK7SHAUself" flatPosition="0" constSelection="false" drillStateExec="NodeCollapsed">
+   <Qry:description default="false" value=" 10 &lt; T &lt;= 60&amp;#xD;&amp;#xA;(T is Time&amp;#xD;&amp;#xA;taken in Sec)" />
+   <Qry:mapName>0TCT_MC01_RK212</Qry:mapName>
+   <Qry:groups xsi:type="Qry:SelectionGroup" infoObject="1KYFNM" description="Key Figures" constantSelection="false">
+    <Qry:tokens xsi:type="Qry:SelectionRange" selectionType="keyFigure" operator="Equal" exclude="false" fromValueDesc="Counter for BI Applications" usageType="asFilter">
+     <Qry:fromValue>
+      <Qry:value>0TCTWTCOUNT</Qry:value>
+      <Qry:type>Value</Qry:type>
+     </Qry:fromValue>
+    </Qry:tokens>
+   </Qry:groups>
+   <Qry:groups xsi:type="Qry:SelectionGroup" infoObject="0TCTRTIMEC" description="Runtime Category" shortDescription="Runtime Category" constantSelection="false">
+    <Qry:tokens xsi:type="Qry:SelectionRange" selectionType="areaSelection" operator="Between" exclude="false" fromValueDesc="11" toValueDesc="60" usageType="asFilter">
+     <Qry:fromValue internalValue="000000011">
+      <Qry:value>11</Qry:value>
+      <Qry:type>Value</Qry:type>
+     </Qry:fromValue>
+     <Qry:toValue internalValue="000000060">
+      <Qry:value>60</Qry:value>
+      <Qry:type>Value</Qry:type>
+     </Qry:toValue>
+    </Qry:tokens>
+   </Qry:groups>
+  </Qry:member>
+ </Qry:subComponents>
+ <Qry:subComponents xsi:type="Qry:RestrictedMeasure" id="B45BXGKZXUED5796CCGZDM26U" technicalName="0TCT_MC01_RK213" componentVersion="11" timestamp="20170713093853" contentRelease="7.3/00" contentTimestamp="20061113112338" authoringTool="C" providerName="0TCT_MC01" reusable="true">
+  <Qry:description default="false" value=" T &gt; 60&amp;#xD;&amp;#xA;(T is Time&amp;#xD;&amp;#xA;taken in Sec)" />
+  <Qry:member xsi:type="Qry:MemberSelection" id="B45BXGKZXUED5796CCGZDM26Uself" flatPosition="0" constSelection="false" drillStateExec="NodeCollapsed">
+   <Qry:description default="false" value=" T &gt; 60&amp;#xD;&amp;#xA;(T is Time&amp;#xD;&amp;#xA;taken in Sec)" />
+   <Qry:mapName>0TCT_MC01_RK213</Qry:mapName>
+   <Qry:groups xsi:type="Qry:SelectionGroup" infoObject="1KYFNM" description="Key Figures" constantSelection="false">
+    <Qry:tokens xsi:type="Qry:SelectionRange" selectionType="keyFigure" operator="Equal" exclude="false" fromValueDesc="Counter for BI Applications" usageType="asFilter">
+     <Qry:fromValue>
+      <Qry:value>0TCTWTCOUNT</Qry:value>
+      <Qry:type>Value</Qry:type>
+     </Qry:fromValue>
+    </Qry:tokens>
+   </Qry:groups>
+   <Qry:groups xsi:type="Qry:SelectionGroup" infoObject="0TCTRTIMEC" description="Runtime Category" shortDescription="Runtime Category" constantSelection="false">
+    <Qry:tokens xsi:type="Qry:SelectionRange" selectionType="areaSelection" operator="GreaterThan" exclude="false" fromValueDesc="60" usageType="asFilter">
+     <Qry:fromValue internalValue="000000060">
+      <Qry:value>60</Qry:value>
+      <Qry:type>Value</Qry:type>
+     </Qry:fromValue>
+    </Qry:tokens>
+   </Qry:groups>
+  </Qry:member>
+ </Qry:subComponents>
+ <Qry:mainComponent xsi:type="Qry:Query" id="E6Z3MQJV9OX8M4QDELC76FIJA" modified="false" sheetId="7KU36MOUFNCES8FLCQHGULX6L" technicalName="0TCT_MC01_Q0201" componentVersion="101" timestamp="20170713093853" contentRelease="7.3/00" contentTimestamp="20070530035840" authoringTool="C" providerName="0TCT_MC01" reusable="true" genUniID="F2XZUPYRUF1ARPGSLGZ1TA5XY" genTimeStamp="2007-02-18T12:09:22Z" rfcEnabled="false" easyQuery="false" odataSupport="false" hanaView="false" adjustFormatting="true" signPresentation="inFrontOf" drillStateExec="Blank" suppressRepeatedKeyValues="false" showScalingFactor="false" firstCustomDimension="EHMQDECU4LMLBZN6GVVTE1QC6">
+  <Qry:filter id="7KU36MOUFNCES8FLCQHDSRW2V" reusable="false" />
+ </Qry:mainComponent>
+</Qry:queryResource>

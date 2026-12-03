@@ -2,11 +2,14 @@
 
 #include "adt_utils.hpp"
 #include "atom_parser.hpp"
+#include "bw_element.hpp"
+#include "bw_read.hpp"
 #include "xml_utils.hpp"
-#include <erpl_adt/adt/bw_hints.hpp>
+#include <erpl_adt/adt/bw_media_types.hpp>
 #include <erpl_adt/core/url.hpp>
 #include <tinyxml2.h>
 
+#include <algorithm>
 #include <string>
 
 namespace erpl_adt {
@@ -17,66 +20,6 @@ std::string BuildRsdsPath(const std::string& name, const std::string& source_sys
                           const std::string& version) {
     return "/sap/bw/modeling/rsds/" + UrlEncode(name) + "/" + UrlEncode(source_system) +
            "/" + UrlEncode(version);
-}
-
-std::string DefaultContentType() {
-    return "application/vnd.sap.bw.modeling.rsds+xml";
-}
-
-Result<std::string, Error> FetchRsdsXml(
-    IAdtSession& session, const std::string& path,
-    const std::string& content_type) {
-    HttpHeaders headers;
-    headers["Accept"] = content_type.empty() ? DefaultContentType() : content_type;
-
-    auto response = session.Get(path, headers);
-    if (response.IsErr()) {
-        return Result<std::string, Error>::Err(std::move(response).Error());
-    }
-
-    const auto& http = response.Value();
-    if (http.status_code == 404) {
-        return Result<std::string, Error>::Err(Error{
-            "BwReadRsdsDetail", path, 404, "BW DataSource not found",
-            std::nullopt, ErrorCategory::NotFound});
-    }
-    if (http.status_code != 200) {
-        auto error = Error::FromHttpStatus("BwReadRsdsDetail", path,
-                                           http.status_code, http.body);
-        AddBwHint(error);
-        return Result<std::string, Error>::Err(std::move(error));
-    }
-
-    return Result<std::string, Error>::Ok(http.body);
-}
-
-void ParseFieldsRecursive(const tinyxml2::XMLElement* element,
-                          const std::string& segment_id,
-                          std::vector<BwRsdsField>& out) {
-    if (!element) return;
-
-    if (atom_parser::HasLocalName(element, "field") ||
-        atom_parser::HasLocalName(element, "element")) {
-        BwRsdsField field;
-        field.segment_id = segment_id;
-        field.name = xml_utils::AttrAny(element, "name", "field");
-        field.description = xml_utils::AttrAny(element, "description", "text");
-        field.data_type = xml_utils::AttrAny(element, "intType", "type");
-        field.length = xml_utils::AttrIntOr(element, "length", 0);
-        field.decimals = xml_utils::AttrIntOr(element, "decimals", 0);
-
-        auto key_attr = xml_utils::AttrAny(element, "key", "keyFlag");
-        field.key = (key_attr == "X" || key_attr == "true" || key_attr == "1");
-
-        if (!field.name.empty()) {
-            out.push_back(std::move(field));
-        }
-    }
-
-    for (auto* child = element->FirstChildElement(); child;
-         child = child->NextSiblingElement()) {
-        ParseFieldsRecursive(child, segment_id, out);
-    }
 }
 
 }  // namespace
@@ -98,7 +41,9 @@ Result<BwRsdsDetail, Error> BwReadRsdsDetail(
     }
 
     auto path = BuildRsdsPath(name, source_system, version);
-    auto xml_result = FetchRsdsXml(session, path, content_type);
+    auto xml_result = bw_read::GetXml(
+        session, path, {content_type.empty() ? BwDefaultMediaType("RSDS") : content_type},
+        "BwReadRsdsDetail", "BW DataSource", "RSDS " + name + " (" + source_system + ")");
     if (xml_result.IsErr()) {
         return Result<BwRsdsDetail, Error>::Err(std::move(xml_result).Error());
     }
@@ -117,19 +62,46 @@ Result<BwRsdsDetail, Error> BwReadRsdsDetail(
             std::nullopt, ErrorCategory::NotFound});
     }
 
+    if (!atom_parser::HasLocalName(root, "dataSource")) {
+        return Result<BwRsdsDetail, Error>::Err(Error{
+            "BwReadRsdsDetail", path, std::nullopt,
+            std::string("SAP's answer is not a <dataSource> document but <") +
+                root->Name() + ">",
+            std::nullopt, ErrorCategory::Internal});
+    }
+
+    // Shape: the backend's simple transformation RSO_RES_RSDS_ST10. The trial
+    // system has no DataSource to capture.
     BwRsdsDetail detail;
     detail.name = name;
     detail.source_system = source_system;
-    detail.description = xml_utils::Attr(root, "description");
-    detail.package_name = xml_utils::AttrAny(root, "packageName", "package");
+    detail.description = bw_element::Label(root, "description");
+    detail.package_name = bw_element::PackageName(root);
 
     for (auto* segment = root->FirstChildElement(); segment;
          segment = segment->NextSiblingElement()) {
         if (!atom_parser::HasLocalName(segment, "segment")) {
             continue;
         }
-        const auto segment_id = xml_utils::AttrAny(segment, "ID", "id");
-        ParseFieldsRecursive(segment, segment_id, detail.fields);
+        for (auto* el = segment->FirstChildElement(); el; el = el->NextSiblingElement()) {
+            if (!atom_parser::HasLocalName(el, "field")) continue;
+            BwRsdsField field;
+            field.segment_id = xml_utils::Attr(segment, "ID");
+            field.name = xml_utils::Attr(el, "name");
+            if (field.name.empty()) continue;
+            field.description = bw_element::Description(el);
+            bw_element::ReadInlineType(el, field);
+            field.key = bw_element::IsReferenced(segment, "keyField", field.name);
+            // The backend writes '/' in a field name as '$'.
+            std::replace(field.name.begin(), field.name.end(), '$', '/');
+            detail.fields.push_back(std::move(field));
+        }
+    }
+
+    if (detail.fields.empty() && bw_element::IsActiveVersion(version)) {
+        detail.warnings.push_back("RSDS " + name +
+            ": no fields recognised in SAP's answer, although an active DataSource "
+            "has some");
     }
 
     return Result<BwRsdsDetail, Error>::Ok(std::move(detail));

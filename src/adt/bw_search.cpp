@@ -7,6 +7,10 @@
 #include <erpl_adt/core/url.hpp>
 #include <tinyxml2.h>
 
+#include <algorithm>
+#include <cctype>
+#include <map>
+#include <regex>
 #include <string>
 
 namespace erpl_adt {
@@ -23,6 +27,41 @@ void AppendParam(std::string& url, const char* name,
         url += "=";
         url += UrlEncode(*value);
     }
+}
+
+Error FilterError(const std::string& message) {
+    return Error{"BwSearchObjects", kBwSearchPath, std::nullopt, message, std::nullopt,
+                 ErrorCategory::Validation};
+}
+
+// "2020-01-31" or "20200131" to the first or last second of the day; a full
+// timestamp stays as it is.
+Result<void, Error> ToTimestamp(std::optional<std::string>& date, const char* time_of_day) {
+    static const std::regex kTimestamp(R"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)");
+    static const std::regex kDay(R"((\d{4})-?(\d\d)-?(\d\d))");
+    if (!date.has_value() || std::regex_match(*date, kTimestamp)) {
+        return Result<void, Error>::Ok();
+    }
+    std::smatch day;
+    if (!std::regex_match(*date, day, kDay)) {
+        return Result<void, Error>::Err(FilterError(
+            "'" + *date + "' is not a date: use YYYY-MM-DD or YYYY-MM-DDThh:mm:ssZ"));
+    }
+    std::string value = day[1].str();
+    value += "-" + day[2].str() + "-" + day[3].str() + "T" + time_of_day + "Z";
+    date = value;
+    return Result<void, Error>::Ok();
+}
+
+Result<void, Error> PreparePeriod(std::optional<std::string>& from,
+                                  std::optional<std::string>& to) {
+    auto result = ToTimestamp(from, "00:00:00");
+    if (result.IsErr()) return result;
+    result = ToTimestamp(to, "23:59:59");
+    if (result.IsErr()) return result;
+    // Without an upper limit the backend compares for equality.
+    if (from.has_value() && !to.has_value()) to = "9999-12-31T23:59:59Z";
+    return result;
 }
 
 std::string BuildSearchUrl(const BwSearchOptions& options) {
@@ -67,8 +106,13 @@ Result<BwSearchResponse, Error> ParseSearchResponse(
     }
 
     auto* root = doc.RootElement();
-    if (!root) {
-        return Result<BwSearchResponse, Error>::Ok(BwSearchResponse{});
+    if (!atom_parser::HasLocalName(root, "feed")) {
+        // A logon page answers HTTP 200 too; it is not a list without entries.
+        return Result<BwSearchResponse, Error>::Err(Error{
+            "BwSearchObjects", kBwSearchPath, std::nullopt,
+            std::string("The answer is no Atom feed, its root is ") +
+                (root != nullptr ? "<" + std::string(root->Name()) + ">" : "missing"),
+            std::nullopt, ErrorCategory::Internal});
     }
 
     BwSearchResponse response;
@@ -122,6 +166,40 @@ Result<BwSearchResponse, Error> ParseSearchResponse(
 
 } // anonymous namespace
 
+Result<void, Error> BwPrepareSearchFilters(BwSearchOptions& options) {
+    if (options.object_status.has_value()) {
+        static const std::map<std::string, std::string> kStatus = {
+            {"act", "active"},  {"active", "active"}, {"ina", "inactive"},
+            {"inactive", "inactive"}, {"off", "off"}, {"prd", "productive"},
+            {"productive", "productive"}};
+        auto status = *options.object_status;
+        std::transform(status.begin(), status.end(), status.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        const auto known = kStatus.find(status);
+        if (known == kStatus.end()) {
+            return Result<void, Error>::Err(FilterError(
+                "Unknown status '" + *options.object_status +
+                "': use active, inactive, off or productive"));
+        }
+        options.object_status = known->second;
+    }
+
+    if ((options.depends_on_name.has_value() || options.depends_on_type.has_value()) &&
+        options.depends_on_type != "HAOB") {
+        auto error = FilterError(
+            "The BW search finds dependent objects of HANA objects (type HAOB) only; for other "
+            "types it ignores the filter and returns everything");
+        error.hint = "'erpl-adt bw xref " + options.depends_on_type.value_or("<type>") + " " +
+                     options.depends_on_name.value_or("<name>") +
+                     "' lists the objects that use a BW object.";
+        return Result<void, Error>::Err(std::move(error));
+    }
+
+    auto result = PreparePeriod(options.changed_on_from, options.changed_on_to);
+    if (result.IsErr()) return result;
+    return PreparePeriod(options.created_on_from, options.created_on_to);
+}
+
 Result<BwSearchResponse, Error> BwSearchObjectsDetailed(
     IAdtSession& session,
     const BwSearchOptions& options) {
@@ -149,7 +227,16 @@ Result<BwSearchResponse, Error> BwSearchObjectsDetailed(
         return Result<BwSearchResponse, Error>::Err(std::move(error));
     }
 
-    return ParseSearchResponse(http.body);
+    auto parsed = ParseSearchResponse(http.body);
+    if (parsed.IsErr()) return parsed;
+    auto found = std::move(parsed).Value();
+    // With a version filter the backend asks for no more than maxSize objects
+    // and cannot know that there are more: it never sets feedIncomplete then.
+    if (options.object_version.has_value() && options.max_results > 0 &&
+        found.results.size() >= static_cast<size_t>(options.max_results)) {
+        found.feed_incomplete = true;
+    }
+    return Result<BwSearchResponse, Error>::Ok(std::move(found));
 }
 
 Result<std::vector<BwSearchResult>, Error> BwSearchObjects(

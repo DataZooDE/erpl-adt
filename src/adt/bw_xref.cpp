@@ -1,6 +1,7 @@
 #include <erpl_adt/adt/bw_xref.hpp>
 
 #include "adt_utils.hpp"
+#include "atom_parser.hpp"
 #include "xml_utils.hpp"
 #include <erpl_adt/adt/bw_hints.hpp>
 #include <erpl_adt/core/url.hpp>
@@ -14,10 +15,20 @@ namespace {
 
 const char* kBwXrefPath = "/sap/bw/modeling/repo/is/xref";
 
+// The discovery template does not list maxSize, but CL_RSO_RES_IS_XREF reads it
+// ($top, sent before, has no effect).
+std::string WithLimit(std::string url, const BwXrefOptions& options) {
+    if (options.max_results > 0) {
+        url += (url.find('?') == std::string::npos ? "?" : "&");
+        url += "maxSize=" + std::to_string(options.max_results);
+    }
+    return url;
+}
+
 std::string BuildXrefUrl(const BwXrefOptions& options) {
     if (options.endpoint_override.has_value() &&
         !options.endpoint_override->empty()) {
-        return *options.endpoint_override;
+        return WithLimit(*options.endpoint_override, options);
     }
 
     std::string url = std::string(kBwXrefPath) +
@@ -32,10 +43,7 @@ std::string BuildXrefUrl(const BwXrefOptions& options) {
     if (options.associated_object_type.has_value()) {
         url += "&associatedObjectType=" + UrlEncode(*options.associated_object_type);
     }
-    if (options.max_results > 0) {
-        url += "&$top=" + std::to_string(options.max_results);
-    }
-    return url;
+    return WithLimit(std::move(url), options);
 }
 
 std::string AssociationLabel(const std::string& code) {
@@ -48,23 +56,29 @@ std::string AssociationLabel(const std::string& code) {
     return code;
 }
 
-Result<std::vector<BwXrefEntry>, Error> ParseXrefResponse(
+Result<BwXrefResponse, Error> ParseXrefResponse(
     std::string_view xml) {
     tinyxml2::XMLDocument doc;
     if (auto parse_error = adt_utils::ParseXmlOrError(
             doc, xml, "BwGetXrefs", kBwXrefPath,
             "Failed to parse BW xref response XML")) {
-        return Result<std::vector<BwXrefEntry>, Error>::Err(
+        return Result<BwXrefResponse, Error>::Err(
             std::move(*parse_error));
     }
 
     auto* root = doc.RootElement();
-    if (!root) {
-        return Result<std::vector<BwXrefEntry>, Error>::Ok(
-            std::vector<BwXrefEntry>{});
+    if (!atom_parser::HasLocalName(root, "feed")) {
+        // A logon page answers HTTP 200 too; it is not a list without entries.
+        return Result<BwXrefResponse, Error>::Err(Error{
+            "BwGetXrefs", kBwXrefPath, std::nullopt,
+            std::string("The answer is no Atom feed, its root is ") +
+                (root != nullptr ? "<" + std::string(root->Name()) + ">" : "missing"),
+            std::nullopt, ErrorCategory::Internal});
     }
 
-    std::vector<BwXrefEntry> results;
+    BwXrefResponse response;
+    response.feed_incomplete =
+        xml_utils::AttrAny(root, "bwModel:feedIncomplete", "feedIncomplete") == "true";
 
     // Atom feed: <feed> -> <entry> elements
     for (auto* entry = root->FirstChildElement(); entry;
@@ -94,6 +108,7 @@ Result<std::vector<BwXrefEntry>, Error> ParseXrefResponse(
                 if (props) {
                     r.name = xml_utils::AttrAny(props, "bwModel:objectName", "objectName");
                     r.type = xml_utils::AttrAny(props, "bwModel:objectType", "objectType");
+                    r.subtype = xml_utils::AttrAny(props, "bwModel:objectSubtype", "objectSubtype");
                     r.version = xml_utils::AttrAny(props, "bwModel:objectVersion", "objectVersion");
                     r.status = xml_utils::AttrAny(props, "bwModel:objectStatus", "objectStatus");
                     r.association_type = xml_utils::AttrAny(props, "bwModel:associationType", "associationType");
@@ -112,25 +127,25 @@ Result<std::vector<BwXrefEntry>, Error> ParseXrefResponse(
 
         if (!r.name.empty()) {
             r.association_label = AssociationLabel(r.association_type);
-            results.push_back(std::move(r));
+            response.entries.push_back(std::move(r));
         }
     }
 
-    return Result<std::vector<BwXrefEntry>, Error>::Ok(std::move(results));
+    return Result<BwXrefResponse, Error>::Ok(std::move(response));
 }
 
 } // anonymous namespace
 
-Result<std::vector<BwXrefEntry>, Error> BwGetXrefs(
+Result<BwXrefResponse, Error> BwGetXrefsDetailed(
     IAdtSession& session,
     const BwXrefOptions& options) {
     if (options.object_type.empty()) {
-        return Result<std::vector<BwXrefEntry>, Error>::Err(Error{
+        return Result<BwXrefResponse, Error>::Err(Error{
             "BwGetXrefs", kBwXrefPath, std::nullopt,
             "Object type must not be empty", std::nullopt});
     }
     if (options.object_name.empty()) {
-        return Result<std::vector<BwXrefEntry>, Error>::Err(Error{
+        return Result<BwXrefResponse, Error>::Err(Error{
             "BwGetXrefs", kBwXrefPath, std::nullopt,
             "Object name must not be empty", std::nullopt});
     }
@@ -142,7 +157,7 @@ Result<std::vector<BwXrefEntry>, Error> BwGetXrefs(
 
     auto response = session.Get(url, headers);
     if (response.IsErr()) {
-        return Result<std::vector<BwXrefEntry>, Error>::Err(
+        return Result<BwXrefResponse, Error>::Err(
             std::move(response).Error());
     }
 
@@ -150,10 +165,26 @@ Result<std::vector<BwXrefEntry>, Error> BwGetXrefs(
     if (http.status_code != 200) {
         auto error = Error::FromHttpStatus("BwGetXrefs", url, http.status_code, http.body);
         AddBwHint(error);
-        return Result<std::vector<BwXrefEntry>, Error>::Err(std::move(error));
+        return Result<BwXrefResponse, Error>::Err(std::move(error));
     }
 
-    return ParseXrefResponse(http.body);
+    auto parsed = ParseXrefResponse(http.body);
+    if (parsed.IsErr()) return parsed;
+    auto found = std::move(parsed).Value();
+    // Another release may not know maxSize either.
+    const auto limit = static_cast<size_t>(options.max_results > 0 ? options.max_results : 0);
+    if (limit > 0 && found.entries.size() > limit) {
+        found.entries.resize(limit);
+        found.feed_incomplete = true;
+    }
+    return Result<BwXrefResponse, Error>::Ok(std::move(found));
+}
+
+Result<std::vector<BwXrefEntry>, Error> BwGetXrefs(
+    IAdtSession& session,
+    const BwXrefOptions& options) {
+    return BwGetXrefsDetailed(session, options).Map(
+        [](BwXrefResponse&& found) { return std::move(found.entries); });
 }
 
 } // namespace erpl_adt

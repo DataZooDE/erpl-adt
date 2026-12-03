@@ -114,6 +114,7 @@ struct BwLockOptions {
     std::string activity = "CHAN";
     std::optional<std::string> parent_name;
     std::optional<std::string> parent_type;
+    std::optional<std::string> content_type;   // From discovery, overrides default media type
     BwContextHeaders context_headers;
 };
 
@@ -131,11 +132,13 @@ struct BwLockOptions {
 // BwUnlockObject — release a lock on a BW object.
 //
 // Endpoint: POST /sap/bw/modeling/{tlogo}/{name}?action=unlock
+// `content_type`: from discovery, overrides the default media type.
 // ---------------------------------------------------------------------------
 [[nodiscard]] Result<void, Error> BwUnlockObject(
     IAdtSession& session,
     const std::string& object_type,
-    const std::string& object_name);
+    const std::string& object_name,
+    const std::string& content_type = "");
 
 // ---------------------------------------------------------------------------
 // BwSaveObject — save a modified BW object.
@@ -172,6 +175,7 @@ struct BwDeleteOptions {
     std::string object_name;
     std::string lock_handle;
     std::string transport;
+    std::optional<std::string> content_type;   // From discovery, overrides default media type
     BwContextHeaders context_headers;
 };
 

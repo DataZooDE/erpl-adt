@@ -33,7 +33,7 @@ Result<bool, Error> ExistsViaSearch(
 
     SearchOptions options;
     options.query = package_name.Value();
-    options.max_results = 50;
+    options.max_results = 1000;
     options.object_type = kPackageObjectType;
 
     auto results = SearchObjects(session, options);
@@ -43,14 +43,23 @@ Result<bool, Error> ExistsViaSearch(
         return Result<bool, Error>::Err(std::move(results).Error());
     }
 
-    // quickSearch matches by prefix, so require an exact name hit: a query for
-    // "SMOI" must not be satisfied by "SMOI_EN".
+    // Old releases match by prefix, so require an exact name hit: a query for
+    // "SMOI" must not be satisfied by "SMOI_EN". S/4 2025 matches the exact
+    // name only. The limit cuts before the list is sorted, so a full list
+    // without the name proves nothing.
     const auto wanted = ToUpper(package_name.Value());
     for (const auto& hit : results.Value()) {
         if (ToUpper(hit.name) == wanted &&
             hit.type.rfind("DEVC", 0) == 0) {
             return Result<bool, Error>::Ok(true);
         }
+    }
+    if (results.Value().size() >= static_cast<size_t>(options.max_results)) {
+        return Result<bool, Error>::Err(Error{
+            "PackageExists", PackagePath(package_name), std::nullopt,
+            "Could not verify whether package " + package_name.Value() +
+                " exists: too many packages start with this name",
+            std::nullopt, ErrorCategory::Internal});
     }
     return Result<bool, Error>::Ok(false);
 }

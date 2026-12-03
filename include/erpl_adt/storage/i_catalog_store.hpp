@@ -34,7 +34,14 @@ struct SyncCheckpointState {
     std::vector<std::string> requested_infoareas;
     std::set<std::string> completed_packages;
     std::set<std::string> completed_infoareas;
+    // The options the completed scopes were read with, as given to
+    // ResetSyncCheckpoint. Empty in a file written before they were stored.
+    std::string read_options;
 };
+
+// Whose package_or_infoarea a filter means. A BW object is never in the list of
+// an ABAP package, even if an older version stored that package as its scope.
+enum class CatalogScopeKind { Any, Package, Infoarea };
 
 // ---------------------------------------------------------------------------
 // ICatalogStore — abstract read/write interface over the persisted catalog
@@ -57,14 +64,16 @@ public:
         const EntityId& entity_id) = 0;
 
     // Edges pointing AT `id` (catalog-wide where-used) and edges pointing
-    // FROM `id` (outgoing lineage/uses), each capped at `max_results`.
+    // FROM `id` (outgoing lineage/uses), ordered by edge id and each capped at
+    // `max_results`. `offset` continues where a former call stopped.
     [[nodiscard]] virtual Result<std::vector<CatalogEdge>, Error> GetEdgesTo(
-        const EntityId& id, int max_results) = 0;
+        const EntityId& id, int max_results, int offset = 0) = 0;
     [[nodiscard]] virtual Result<std::vector<CatalogEdge>, Error> GetEdgesFrom(
         const EntityId& id, int max_results) = 0;
 
+    // Latest first. With `status`, only the runs that ended like that.
     [[nodiscard]] virtual Result<std::vector<CatalogSyncRunSummary>, Error> RecentSyncRuns(
-        int max_results) = 0;
+        int max_results, const std::string& status = "") = 0;
 
     struct CatalogStats {
         int64_t entity_count = 0;
@@ -132,7 +141,8 @@ public:
     // package/infoarea that simply wasn't part of this sync's scope. An
     // empty filter means "all entities" (used by full-feed comparisons).
     [[nodiscard]] virtual Result<std::vector<std::string>, Error> ListEntityIds(
-        const std::vector<std::string>& package_or_infoarea_filter = {}) = 0;
+        const std::vector<std::string>& package_or_infoarea_filter = {},
+        CatalogScopeKind kind = CatalogScopeKind::Any) = 0;
 
     // Upserts exactly these entities (replacing any existing row with the
     // same id) and replaces their fields wholesale — for the "added" and
@@ -140,8 +150,8 @@ public:
     [[nodiscard]] virtual Result<void, Error> UpsertEntitiesAndFields(
         const std::vector<CatalogEntity>& entities, const std::vector<CatalogField>& fields) = 0;
 
-    // Deletes these entities and their fields — the "removed" set of an
-    // incremental sync.
+    // Deletes these entities, their fields and the edges that start at them or
+    // were read from them — the "removed" set of an incremental sync.
     [[nodiscard]] virtual Result<void, Error> DeleteEntities(
         const std::vector<EntityId>& ids) = 0;
 
@@ -149,9 +159,11 @@ public:
     // id) — the incremental-write counterpart to UpsertEntitiesAndFields for
     // edges, used by CatalogSync's per-item resumable loop so BW lineage
     // edges aren't lost when a sync writes one package/infoarea at a time
-    // instead of one full-feed WriteFeed call.
+    // instead of one full-feed WriteFeed call. The stored edges of the entities
+    // in `complete_owners` are deleted first: `edges` holds all they have now.
     [[nodiscard]] virtual Result<void, Error> UpsertEdges(
-        const std::vector<CatalogEdge>& edges) = 0;
+        const std::vector<CatalogEdge>& edges,
+        const std::vector<std::string>& complete_owners = {}) = 0;
 
     [[nodiscard]] virtual Result<void, Error> RecordSyncRun(
         const CatalogSyncRunSummary& run) = 0;
@@ -163,7 +175,7 @@ public:
     // this or resume from LoadSyncCheckpoint first.
     [[nodiscard]] virtual Result<void, Error> ResetSyncCheckpoint(
         const std::string& sid, const std::vector<std::string>& packages,
-        const std::vector<std::string>& infoareas) = 0;
+        const std::vector<std::string>& infoareas, const std::string& read_options = "") = 0;
 
     // Marks one package/infoarea done — upsert by (kind, name), so calling
     // this twice for the same item (e.g. a retried write) doesn't duplicate.

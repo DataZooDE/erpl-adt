@@ -49,7 +49,7 @@ TEST_CASE("BwReadQueryComponent: parses query-family references", "[adt][bw][que
     CHECK(detail.references[0].type == "VARIABLE");
 }
 
-TEST_CASE("BwReadQueryComponent: uses query endpoint for variable-like types", "[adt][bw][query]") {
+TEST_CASE("BwReadQueryComponent: every component type has its own route", "[adt][bw][query]") {
     MockAdtSession mock;
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
         {200, {}, LoadFixture("bw/bw_object_query.xml")}));
@@ -59,7 +59,7 @@ TEST_CASE("BwReadQueryComponent: uses query endpoint for variable-like types", "
 
     REQUIRE(mock.GetCallCount() == 1);
     const auto& call = mock.GetCalls()[0];
-    CHECK(call.path.find("/sap/bw/modeling/query/zvar_fiscyear/a") != std::string::npos);
+    CHECK(call.path == "/sap/bw/modeling/variable/zvar_fiscyear/a");
     CHECK(call.headers.at("Accept") ==
           "application/vnd.sap.bw.modeling.variable-v1_10_0+xml");
 }
@@ -237,6 +237,104 @@ TEST_CASE("BwReadQueryComponent: renders a restricted key figure's restriction",
         }
     }
     CHECK(found_rkf);
+}
+
+// ---------------------------------------------------------------------------
+// Selection rendering: operators, exclusions, variables, shifts, components.
+// The fixtures are trimmed captures of delivered queries (0TCT*, 0D_FC*).
+// ---------------------------------------------------------------------------
+
+namespace {
+
+std::string RenderedFormula(const std::string& body, const std::string& ref_name,
+                            const std::string& ref_type) {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, body}));
+    auto result = BwReadQueryComponent(mock, "QUERY", "ZQ");
+    REQUIRE(result.IsOk());
+    for (const auto& ref : result.Value().references) {
+        if (ref.name == ref_name && ref.type == ref_type) {
+            const auto it = ref.attributes.find("formula");
+            return it == ref.attributes.end() ? "<none>" : it->second;
+        }
+    }
+    return "<no such reference>";
+}
+
+}  // namespace
+
+TEST_CASE("BwReadQueryComponent: a restriction keeps its comparison operator",
+          "[adt][bw][query]") {
+    const auto xml = LoadFixture("bw/live_query_0TCT_MC01_Q0201_trimmed.xml");
+    CHECK(RenderedFormula(xml, "0TCT_MC01_RK210", "RESTRICTEDMEASURE").find(" <= 5") !=
+          std::string::npos);
+    CHECK(RenderedFormula(xml, "0TCT_MC01_RK212", "RESTRICTEDMEASURE").find(
+              " BETWEEN 11 AND 60") != std::string::npos);
+    CHECK(RenderedFormula(xml, "0TCT_MC01_RK213", "RESTRICTEDMEASURE").find(" > 60") !=
+          std::string::npos);
+}
+
+TEST_CASE("BwReadQueryComponent: an excluded value is not rendered as selected",
+          "[adt][bw][query]") {
+    const auto xml = LoadFixture("bw/live_query_0TCT_MC11_Q0200_trimmed.xml");
+    CHECK(RenderedFormula(xml, "0TCT_MC11_RK104", "RESTRICTEDMEASURE") ==
+          "0TCTREQERR WHERE 0TCTBWOTYPE = CUBE AND 0TCTLSTAGRQ NOT IN (#)");
+    CHECK(RenderedFormula(xml, "0TCTSYSID", "FILTER_FIELD") == "NOT IN (Not assigned)");
+}
+
+TEST_CASE("BwReadQueryComponent: a selection by variable is not dropped",
+          "[adt][bw][query]") {
+    const auto xml = LoadFixture("bw/live_query_0TCT_MC23_Q0101_trimmed.xml");
+    CHECK(RenderedFormula(xml, "0TCT_MC23_RK204", "RESTRICTEDMEASURE") ==
+          "0TCTRECORDS WHERE 0TCTTIMSTMP = 0I_48CTS");
+    CHECK(RenderedFormula(xml, "0TCTSYSID", "FILTER_FIELD") == "0P_SYSID");
+}
+
+TEST_CASE("BwReadQueryComponent: restriction on another key figure, with a shifted variable",
+          "[adt][bw][query]") {
+    const auto xml = LoadFixture("bw/live_query_0TCT_MCA1_Q0111_XLCS_trimmed.xml");
+    CHECK(RenderedFormula(xml, "0TCT_MCA1_RK323", "RESTRICTEDMEASURE") ==
+          "0TCT_MCA1_CK310 WHERE 0CALDAY BETWEEN 0DAT-2 AND 0DAT");
+}
+
+TEST_CASE("BwReadQueryComponent: a hierarchy node selection is named as one",
+          "[adt][bw][query]") {
+    const auto xml = LoadFixture("bw/live_query_0D_FC_AE_TMPHRJN_Q001_trimmed.xml");
+    const auto formula = RenderedFormula(xml, "0D_FC_SEMP", "FILTER_FIELD");
+    CHECK(formula.find("node ") != std::string::npos);
+}
+
+TEST_CASE("BwReadQueryComponent: several values, exclusions and an unknown operator",
+          "[adt][bw][query]") {
+    // Hand-made: the trial system has no selection that mixes these.
+    const std::string open =
+        "<Qry:queryResource xmlns:Qry=\"http://www.sap.com/bw/Query.ecore\" "
+        "xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">";
+    const auto token = [](const std::string& op, const std::string& value,
+                          const std::string& exclude = "false") {
+        return "<Qry:tokens xsi:type=\"Qry:SelectionRange\" selectionType=\"areaSelection\" "
+               "operator=\"" + op + "\" exclude=\"" + exclude + "\"><Qry:fromValue><Qry:value>" +
+               value + "</Qry:value></Qry:fromValue></Qry:tokens>";
+    };
+    const auto tokens = token("Equal", "A") + token("Equal", "B") +
+                        token("GreaterThan", "M") + token("Equal", "C", "true") +
+                        token("MatchesPattern", "Z*");
+    const auto xml = open +
+        "<Qry:subComponents xsi:type=\"Qry:RestrictedMeasure\" technicalName=\"RK\">"
+        "<Qry:member xsi:type=\"Qry:MemberSelection\">"
+        "<Qry:groups infoObject=\"1KYFNM\"><Qry:tokens selectionType=\"keyFigure\" "
+        "operator=\"Equal\"><Qry:fromValue><Qry:value>KF</Qry:value></Qry:fromValue></Qry:tokens>"
+        "</Qry:groups><Qry:groups infoObject=\"CH\">" + tokens + "</Qry:groups></Qry:member>"
+        "</Qry:subComponents><Qry:mainComponent xsi:type=\"Qry:Query\"><Qry:filter>"
+        "<Qry:selections infoObject=\"CH\">" + tokens + "</Qry:selections>"
+        "<Qry:selections infoObject=\"GT\">" + token("GreaterThan", "10") + "</Qry:selections>"
+        "</Qry:filter></Qry:mainComponent></Qry:queryResource>";
+
+    CHECK(RenderedFormula(xml, "RK", "RESTRICTEDMEASURE") ==
+          "KF WHERE CH IN (A, B, > M, MatchesPattern Z*) AND CH NOT IN (C)");
+    CHECK(RenderedFormula(xml, "CH", "FILTER_FIELD") ==
+          "IN (A, B, > M, MatchesPattern Z*) AND NOT IN (C)");
+    CHECK(RenderedFormula(xml, "GT", "FILTER_FIELD") == "> 10");
 }
 
 TEST_CASE("BwBuildQueryGraph: emits normalized nodes/edges contract", "[adt][bw][query]") {
@@ -566,10 +664,20 @@ TEST_CASE("BwAssembleQueryGraph: partial subcomponent failures become warnings",
 TEST_CASE("BwAssembleQueryGraph: root not found propagates NotFound error",
           "[adt][bw][query]") {
     MockAdtSession mock;
-    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {}, "<error/>"}));
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {404, {}, "<e><message>Object ZQ_DOES_NOT_EXIST not found</message></e>"}));
 
     auto result = BwAssembleQueryGraph(mock, "query", "ZQ_DOES_NOT_EXIST");
     REQUIRE(result.IsErr());
     CHECK(result.Error().category == ErrorCategory::NotFound);
     CHECK(result.Error().message.find("not found") != std::string::npos);
+}
+
+TEST_CASE("BwRenderQueryGraphMermaid: a partial diagram says so", "[adt][bw][query]") {
+    BwQueryGraph graph;
+    BwQueryMermaidOptions options;
+    CHECK(BwRenderQueryGraphMermaid(graph, options).find("%% warning:") == std::string::npos);
+    graph.warnings = {"Failed to resolve VARIABLE Z:\r\nHTTP 406"};
+    const auto mmd = BwRenderQueryGraphMermaid(graph, options);
+    CHECK(mmd.rfind("graph TD\n%% warning: Failed to resolve VARIABLE Z:  HTTP 406\n", 0) == 0);
 }

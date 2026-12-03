@@ -5,6 +5,7 @@
 #include <erpl_adt/adt/bw_discovery.hpp>
 #include <erpl_adt/adt/bw_jobs.hpp>
 #include <erpl_adt/adt/bw_object.hpp>
+#include <erpl_adt/adt/bw_object_path.hpp>
 #include <erpl_adt/adt/bw_locks.hpp>
 #include <erpl_adt/adt/bw_repo_utils.hpp>
 #include <erpl_adt/adt/bw_reporting.hpp>
@@ -64,6 +65,23 @@ ToolResult MakeOkResult(const nlohmann::json& data) {
     result.is_error = false;
     result.content = nlohmann::json::array({{{"type", "text"}, {"text", data.dump()}}});
     result.structured = data;
+    return result;
+}
+
+// For tools whose answer is an array: the text content keeps the array and gets
+// the warnings as blocks of their own; structuredContent, which the server wraps
+// as {"result": [...]} anyway, gets a "warnings" key.
+void AppendWarnings(ToolResult& result, const std::vector<std::string>& warnings) {
+    if (!warnings.empty() && result.structured.is_array()) {
+        result.structured = {{"result", std::move(result.structured)}, {"warnings", warnings}};
+    }
+    for (const auto& warning : warnings) {
+        result.content.push_back({{"type", "text"}, {"text", "Warning: " + warning}});
+    }
+}
+
+ToolResult WithWarning(ToolResult result, const std::string& warning) {
+    AppendWarnings(result, {warning});
     return result;
 }
 
@@ -262,6 +280,15 @@ ToolResult HandleRunTests(IAdtSession& session,
     j["total_skipped"] = tr.TotalSkipped();
     j["all_passed"] = tr.AllPassed();
     j["passed"] = tr.AllPassed();  // the rule the CLI's exit 7 uses (#84)
+    if (!tr.alerts.empty()) {
+        j["alerts"] = nlohmann::json::array();
+        for (const auto& a : tr.alerts) {
+            j["alerts"].push_back({{"kind", a.kind},
+                                   {"severity", a.severity},
+                                   {"title", a.title},
+                                   {"detail", a.detail}});
+        }
+    }
     nlohmann::json classes = nlohmann::json::array();
     for (const auto& c : tr.classes) {
         nlohmann::json class_alerts = nlohmann::json::array();
@@ -393,6 +420,8 @@ ToolResult HandleRunAtc(IAdtSession& session,
                             {"message_title", f.message_title}});
     }
     j["findings"] = findings;
+    j["checked_objects"] = atc.checked_objects;
+    j["warnings"] = atc.warnings;
     return MakeOkResult(j);
 }
 
@@ -438,25 +467,7 @@ ToolResult HandleReadTable(IAdtSession& session,
     auto result = GetTableDefinition(session, *name);
     if (result.IsErr()) return MakeErrorResult(result.Error());
 
-    const auto& table = result.Value();
-    nlohmann::json j;
-    j["name"] = table.name;
-    j["description"] = table.description;
-    j["delivery_class"] = table.delivery_class;
-    nlohmann::json fields = nlohmann::json::array();
-    for (const auto& f : table.fields) {
-        nlohmann::json fj = {{"name", f.name},
-                             {"type", f.type},
-                             {"description", f.description},
-                             {"key_field", f.key_field}};
-        if (f.length.has_value())   fj["length"]      = *f.length;
-        if (f.decimals.has_value()) fj["decimals"]    = *f.decimals;
-        if (!f.abap_type.empty())   fj["abap_type"]   = f.abap_type;
-        if (!f.check_table.empty()) fj["check_table"] = f.check_table;
-        fields.push_back(std::move(fj));
-    }
-    j["fields"] = fields;
-    return MakeOkResult(j);
+    return MakeOkResult(TableInfoToJson(result.Value()));
 }
 
 // adt_read_cds
@@ -545,6 +556,7 @@ ToolResult HandleCatalogExportTool(IAdtSession& session, const nlohmann::json& p
     if (format == "mermaid") {
         nlohmann::json j;
         j["mermaid"] = RenderCatalogFeedMermaid(feed);
+        j["warnings"] = feed.warnings;
         return MakeOkResult(j);
     }
     return MakeOkResult(nlohmann::json::parse(RenderCatalogFeedJson(feed)));
@@ -557,7 +569,8 @@ ToolResult HandleListPackage(IAdtSession& session,
     auto name = RequireString(params, "package_name", err);
     if (!name) return err;
 
-    auto result = ListPackageContents(session, *name);
+    std::vector<PackageTreeGap> gaps;
+    auto result = ListPackageContents(session, *name, /*verify_existence=*/true, &gaps);
     if (result.IsErr()) return MakeErrorResult(result.Error());
 
     nlohmann::json j = nlohmann::json::array();
@@ -567,7 +580,9 @@ ToolResult HandleListPackage(IAdtSession& session,
                       {"object_uri", e.object_uri},
                       {"description", e.description}});
     }
-    return MakeOkResult(j);
+    auto ok = MakeOkResult(j);
+    AppendWarnings(ok, DescribePackageGaps(gaps));
+    return ok;
 }
 
 // adt_package_tree
@@ -585,7 +600,9 @@ ToolResult HandlePackageTree(IAdtSession& session,
     }
     opts.max_depth = OptInt(params, "max_depth", 50);
 
-    auto result = ListPackageTree(session, opts);
+    opts.fail_on_subpackage_error = true;
+    std::vector<PackageTreeGap> gaps;
+    auto result = ListPackageTree(session, opts, &gaps);
     if (result.IsErr()) return MakeErrorResult(result.Error());
 
     nlohmann::json j = nlohmann::json::array();
@@ -596,7 +613,9 @@ ToolResult HandlePackageTree(IAdtSession& session,
                       {"description", e.description},
                       {"package", e.package_name}});
     }
-    return MakeOkResult(j);
+    auto ok = MakeOkResult(j);
+    AppendWarnings(ok, DescribePackageGaps(gaps));
+    return ok;
 }
 
 // adt_package_exists
@@ -712,6 +731,21 @@ ToolResult HandleUnlock(IAdtSession& session,
     return MakeOkResult({{"unlocked", true}});
 }
 
+// What an unlock that failed after the change means for the caller. The change
+// itself stays a success: an error would make an agent repeat it.
+std::string LockLeftBehind(const ObjectUri& uri, const Error& error) {
+    return "The lock on " + uri.Value() + " could not be released (" +
+           (error.http_status ? "HTTP " + std::to_string(*error.http_status) + ", " : "") +
+           error.message + "). If the object stays locked, SAP releases the lock when "
+           "the session ends or times out (SM12).";
+}
+
+// The error of a failed change, naming the lock it left behind.
+ToolResult MakeErrorResult(Error error, const std::string& lock_left_behind) {
+    if (!lock_left_behind.empty()) error.message += ". " + lock_left_behind;
+    return MakeErrorResult(error);
+}
+
 // adt_write_source
 ToolResult HandleWriteSource(IAdtSession& session,
                              const nlohmann::json& params) {
@@ -728,6 +762,7 @@ ToolResult HandleWriteSource(IAdtSession& session,
     }
 
     auto handle_str = OptString(params, "lock_handle");
+    std::string lock_left_behind;
 
     if (!handle_str.empty()) {
         // Explicit handle: use it directly.
@@ -759,15 +794,21 @@ ToolResult HandleWriteSource(IAdtSession& session,
         }
         auto write_result = WriteSource(session, *uri, *source,
                                         lock_result.Value().handle, transport);
-        (void)UnlockObject(session, obj_uri.Value(),
-                           lock_result.Value().handle);
+        auto unlocked = UnlockObject(session, obj_uri.Value(),
+                                     lock_result.Value().handle);
         session.SetStateful(false);
-        if (write_result.IsErr()) return MakeErrorResult(write_result.Error());
+        if (unlocked.IsErr()) {
+            lock_left_behind = LockLeftBehind(obj_uri.Value(), unlocked.Error());
+        }
+        if (write_result.IsErr()) {
+            return MakeErrorResult(write_result.Error(), lock_left_behind);
+        }
     }
 
     nlohmann::json j;
     j["written"] = true;
     j["uri"] = *uri;
+    if (!lock_left_behind.empty()) j["warnings"] = {"The change is saved, do not repeat it. " + lock_left_behind};
     return MakeOkResult(j);
 }
 
@@ -821,6 +862,7 @@ ToolResult HandleDeleteObject(IAdtSession& session,
     }
 
     auto handle_str = OptString(params, "lock_handle");
+    std::string lock_left_behind;
 
     if (!handle_str.empty()) {
         auto handle_result = LockHandle::Create(handle_str);
@@ -840,15 +882,21 @@ ToolResult HandleDeleteObject(IAdtSession& session,
         }
         auto del_result = DeleteObject(session, uri_result.Value(),
                                        lock_result.Value().handle, transport);
-        (void)UnlockObject(session, uri_result.Value(),
-                           lock_result.Value().handle);
+        auto unlocked = UnlockObject(session, uri_result.Value(),
+                                     lock_result.Value().handle);
         session.SetStateful(false);
-        if (del_result.IsErr()) return MakeErrorResult(del_result.Error());
+        if (unlocked.IsErr()) {
+            lock_left_behind = LockLeftBehind(uri_result.Value(), unlocked.Error());
+        }
+        if (del_result.IsErr()) {
+            return MakeErrorResult(del_result.Error(), lock_left_behind);
+        }
     }
 
     nlohmann::json j;
     j["deleted"] = true;
     j["uri"] = *uri_str;
+    if (!lock_left_behind.empty()) j["warnings"] = {"The change is saved, do not repeat it. " + lock_left_behind};
     return MakeOkResult(j);
 }
 
@@ -1077,9 +1125,12 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
 
     registry.Register(
         "adt_read_table",
-        "Get a database table definition including fields, types, and key info.",
+        "Get the definition of a database table or DDIC structure: every field (includes "
+        "and append structures expanded) with type, key flag, length and check table. "
+        "unresolved_includes, unchecked_appends or unparsed_statements in the answer mean the "
+        "field list may be incomplete.",
         MakeSchema(
-            {{"table_name", StringProp("Table name (e.g., SFLIGHT)")}},
+            {{"table_name", StringProp("Table or structure name (e.g., SFLIGHT, BAPIRET2)")}},
             {"table_name"}),
         [&session](const nlohmann::json& params) {
             return HandleReadTable(session, params);
@@ -1320,15 +1371,15 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
              {"object_type", StringProp("Filter by type: ADSO, HCPR, IOBJ, TRFN, DTPA, RSDS")},
              {"object_sub_type", StringProp("Filter by subtype (e.g., REP, SOB, RKF)")},
              {"max_results", IntProp("Maximum results (default: 100)")},
-             {"status", StringProp("Filter by status: ACT, INA, OFF")},
+             {"status", StringProp("Filter by status: active, inactive, off, productive")},
              {"changed_by", StringProp("Filter by last changed user")},
-             {"changed_on_from", StringProp("Changed on or after date")},
-             {"changed_on_to", StringProp("Changed on or before date")},
+             {"changed_on_from", StringProp("Changed on or after date (YYYY-MM-DD)")},
+             {"changed_on_to", StringProp("Changed on or before date (YYYY-MM-DD)")},
              {"created_by", StringProp("Filter by creator")},
-             {"created_on_from", StringProp("Created on or after date")},
-             {"created_on_to", StringProp("Created on or before date")},
-             {"depends_on_name", StringProp("Filter by dependency object name")},
-             {"depends_on_type", StringProp("Filter by dependency object type")},
+             {"created_on_from", StringProp("Created on or after date (YYYY-MM-DD)")},
+             {"created_on_to", StringProp("Created on or before date (YYYY-MM-DD)")},
+             {"depends_on_name", StringProp("Objects that use this HANA object; for BW objects use bw_xref")},
+             {"depends_on_type", StringProp("HAOB (HANA object), the only type the BW search supports")},
              {"search_in_description", {{"type", "boolean"},
                                          {"description", "Also search in descriptions"}}}},
             {"query"}),
@@ -1368,11 +1419,14 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
                 opts.search_in_description = true;
             }
 
-            auto result = BwSearchObjects(session, opts);
+            const auto filters = BwPrepareSearchFilters(opts);
+            if (filters.IsErr()) return MakeErrorResult(filters.Error());
+
+            auto result = BwSearchObjectsDetailed(session, opts);
             if (result.IsErr()) return MakeErrorResult(result.Error());
 
             nlohmann::json j = nlohmann::json::array();
-            for (const auto& r : result.Value()) {
+            for (const auto& r : result.Value().results) {
                 nlohmann::json obj = {{"name", r.name},
                                       {"type", r.type},
                                       {"description", r.description},
@@ -1382,6 +1436,12 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
                 if (!r.technical_name.empty()) obj["technical_name"] = r.technical_name;
                 if (!r.last_changed.empty()) obj["last_changed"] = r.last_changed;
                 j.push_back(std::move(obj));
+            }
+            if (result.Value().feed_incomplete) {
+                return WithWarning(MakeOkResult(j),
+                                   "there are more objects than the " +
+                                       std::to_string(j.size()) +
+                                       " returned; raise max_results or narrow the search");
             }
             return MakeOkResult(j);
         });
@@ -1396,6 +1456,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             {{"object_type", StringProp("Object type code (ADSO, IOBJ, TRFN, etc.). Used for content negotiation.")},
              {"object_name", StringProp("Object name")},
              {"version", StringProp("Version: a (active, default), m (modified), d (delivery)")},
+             {"source_system", StringProp("Source system; required for a DataSource (RSDS)")},
              {"uri", StringProp("Direct URI from search results (overrides type/name path construction)")}},
             {}),
         [&session](const nlohmann::json& params) -> ToolResult {
@@ -1411,6 +1472,8 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             }
 
             opts.version = OptString(params, "version", "a");
+            const auto source_system = OptString(params, "source_system");
+            if (!source_system.empty()) opts.source_system = source_system;
             if (has_uri) {
                 opts.uri = uri_val;
             }
@@ -1528,7 +1591,12 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             auto activity = OptString(params, "activity", "CHAN");
 
             session.SetStateful(true);
-            auto result = BwLockObject(session, *obj_type, *obj_name, activity);
+            BwLockOptions opts;
+            opts.object_type = *obj_type;
+            opts.object_name = *obj_name;
+            opts.activity = activity;
+            opts.content_type = BwObjectMediaType(session, *obj_type);
+            auto result = BwLockObject(session, opts);
             if (result.IsErr()) return MakeErrorResult(result.Error());
 
             const auto& lock = result.Value();
@@ -1560,7 +1628,8 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             auto obj_name = RequireString(params, "object_name", err);
             if (!obj_name) return err;
 
-            auto result = BwUnlockObject(session, *obj_type, *obj_name);
+            auto result = BwUnlockObject(session, *obj_type, *obj_name,
+                                         BwObjectMediaType(session, *obj_type));
             if (result.IsErr()) return MakeErrorResult(result.Error());
 
             return MakeOkResult({{"status", "unlocked"}});
@@ -1593,6 +1662,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             opts.content = *content;
             opts.lock_handle = *handle;
             opts.transport = OptString(params, "transport");
+            opts.content_type = BwObjectMediaType(session, *obj_type);
 
             auto result = BwSaveObject(session, opts);
             if (result.IsErr()) return MakeErrorResult(result.Error());
@@ -1618,8 +1688,13 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             auto handle = RequireString(params, "lock_handle", err);
             if (!handle) return err;
 
-            auto result = BwDeleteObject(session, *obj_type, *obj_name,
-                                          *handle, OptString(params, "transport"));
+            BwDeleteOptions opts;
+            opts.object_type = *obj_type;
+            opts.object_name = *obj_name;
+            opts.lock_handle = *handle;
+            opts.transport = OptString(params, "transport");
+            opts.content_type = BwObjectMediaType(session, *obj_type);
+            auto result = BwDeleteObject(session, opts);
             if (result.IsErr()) return MakeErrorResult(result.Error());
 
             return MakeOkResult({{"status", "deleted"}});
@@ -1651,7 +1726,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
                 ao.name = obj.value("name", "");
                 ao.type = obj.value("type", "");
                 if (ao.name.empty() || ao.type.empty()) continue;
-                ao.uri = "/sap/bw/modeling/" + ao.type + "/" + ao.name + "/m";
+                ao.uri = BwObjectPath(ao.type, ao.name, "m");
                 opts.objects.push_back(std::move(ao));
             }
 
@@ -1659,6 +1734,11 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             if (mode == "validate") opts.mode = BwActivationMode::Validate;
             else if (mode == "simulate") opts.mode = BwActivationMode::Simulate;
             else if (mode == "background") opts.mode = BwActivationMode::Background;
+            else if (mode != "activate") {
+                return MakeParamError(
+                    "Unknown mode '" + mode +
+                    "': use activate, validate, simulate or background");
+            }
 
             if (params.contains("force") && params["force"].is_boolean()) {
                 opts.force = params["force"].get<bool>();
@@ -1672,6 +1752,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             const auto& act = result.Value();
             nlohmann::json j;
             j["success"] = act.success;
+            j["mode"] = mode;
             if (!act.job_guid.empty()) j["job_guid"] = act.job_guid;
             nlohmann::json msgs = nlohmann::json::array();
             for (const auto& m : act.messages) {
@@ -1703,6 +1784,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             const auto& tr = result.Value();
             nlohmann::json j;
             j["writing_enabled"] = tr.writing_enabled;
+            j["writing_enabled_known"] = tr.writing_enabled_known;
 
             nlohmann::json reqs = nlohmann::json::array();
             for (const auto& r : tr.requests) {
@@ -2044,11 +2126,11 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             if (!assoc_type.empty()) opts.associated_object_type = assoc_type;
             opts.max_results = OptInt(params, "max_results", 0);
 
-            auto result = BwGetXrefs(session, opts);
+            auto result = BwGetXrefsDetailed(session, opts);
             if (result.IsErr()) return MakeErrorResult(result.Error());
 
             nlohmann::json j = nlohmann::json::array();
-            for (const auto& r : result.Value()) {
+            for (const auto& r : result.Value().entries) {
                 j.push_back({{"name", r.name},
                              {"type", r.type},
                              {"association_type", r.association_type},
@@ -2057,6 +2139,12 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
                              {"status", r.status},
                              {"description", r.description},
                              {"uri", r.uri}});
+            }
+            if (result.Value().feed_incomplete) {
+                return WithWarning(MakeOkResult(j),
+                                   "there are more references than the " +
+                                       std::to_string(j.size()) +
+                                       " returned; raise max_results");
             }
             return MakeOkResult(j);
         });
@@ -2614,6 +2702,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
                 rules.push_back(std::move(rj));
             }
             j["rules"] = rules;
+            j["warnings"] = detail.warnings;
             return MakeOkResult(j);
         });
 
@@ -2660,6 +2749,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
                                   {"info_object", f.info_object}});
             }
             j["fields"] = fields;
+            j["warnings"] = detail.warnings;
             return MakeOkResult(j);
         });
 
@@ -2732,6 +2822,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
                                         {"next", p.next}});
             }
             j["program_flow"] = std::move(program_flow);
+            j["warnings"] = detail.warnings;
             return MakeOkResult(j);
         });
 
@@ -2772,6 +2863,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
                                   {"key", f.key}});
             }
             j["fields"] = std::move(fields);
+            j["warnings"] = detail.warnings;
             return MakeOkResult(j);
         });
 

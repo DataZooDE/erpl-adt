@@ -301,11 +301,13 @@ separate existence check before reporting a package as missing.
 ### ddic -- Data Dictionary operations
 
 ```bash
-# Get table definition with field lengths and descriptions (default)
+# Every column of a table or structure, with lengths and descriptions (default)
 erpl-adt ddic table SFLIGHT
 erpl-adt --json ddic table MARA
+erpl-adt --json ddic table /BI0/ATCT_O4100
+erpl-adt --json ddic table BAPIRET2
 
-# Skip data-element lookup (fast, offline — field names and types only)
+# Read the table only: no lengths, includes are named instead of expanded (fast)
 erpl-adt ddic table SFLIGHT --no-resolve-types
 
 # Print raw SAP XML response
@@ -315,13 +317,30 @@ erpl-adt ddic table SFLIGHT --raw
 erpl-adt ddic cds I_BUSINESSPARTNER
 ```
 
-By default, `ddic table` resolves field lengths and descriptions by fetching each referenced
-data element from `/sap/bc/adt/ddic/dataelements/{name}`. Built-in `abap.*` types (e.g.
-`abap.curr(15,2)`) have their length/decimals parsed from the type string without an extra
-request. Use `--no-resolve-types` to skip this enrichment.
+By default, `ddic table` lists every column the database table has: the fields of includes appear in
+place and those of append structures behind them. Both are objects of their own, so the read costs one
+request per structure, plus one per extensible object to ask for its appends. Lengths and descriptions
+come from `/sap/bc/adt/ddic/dataelements/{name}`, one request per data element; built-in `abap.*` types
+(e.g. `abap.curr(15,2)`) need none. `--no-resolve-types` skips all of this.
+
+A column list that may be incomplete says so, as a warning on stderr and in the JSON. Each key is
+present only when there is something to report:
+
+| Key | Meaning |
+|---|---|
+| `unresolved_includes` | Includes that could not be read (or were not, with `--no-resolve-types`). Their fields are missing. |
+| `unchecked_appends` | Objects whose append structures could not be looked up. Their fields would be missing. |
+| `unparsed_statements` | DDL this version does not understand. |
+| `unconfirmed_includes` | Customer includes (`CI_*`) that were probably never created; SAP's answer does not prove it. |
+| `unresolved_domains` | Domains whose fixed values could not be read. |
+| `unresolved_types` | Types without length and description. The column itself is listed. |
+
+Old releases have no `/sap/bc/adt/ddic/tables`. The read then uses `/sap/bc/adt/ddic/structures`, which
+serves tables there as well; `resolved_via` says which one answered (`table_resource` or
+`structure_resource`). Such a system has no delivery class in the source, so `delivery_class` is empty.
 
 **API:**
-- `GetTableDefinition(session, name, resolve_types)` -- `GET /sap/bc/adt/ddic/tables/{name}`, then `GET /sap/bc/adt/ddic/dataelements/{type}` per unique field type
+- `GetTableDefinition(session, name, resolve_types)` -- `GET /sap/bc/adt/ddic/tables/{name}`, on 404 `GET /sap/bc/adt/ddic/structures/{name}/source/main`; then, per include, `.../structures/{include}/source/main` and `.../structures/{name}/enhancement/elements`, and per unique field type `GET /sap/bc/adt/ddic/dataelements/{type}`
 - `GetCdsSource(session, name)` -- `GET /sap/bc/adt/ddic/ddl/sources/{name}/source/main`
 
 ### discover -- Service discovery
@@ -515,18 +534,23 @@ The deploy workflow is an idempotent state machine: `discover → create package
 | 2 | Package / NotFound error |
 | 3 | Clone error |
 | 4 | Pull error |
-| 5 | Activation error, or activation failed (`activate`, `source write --activate`, `source edit --activate`), or SAP answered a severity other than OK (`service publish`, `service unpublish`) |
+| 5 | Activation error, activation failed or its answer was unreadable (`activate`, `source write --activate`, `source edit --activate`, `bw activate`), `abapgit export` of an object without an active version, or SAP answered a severity other than OK (`service publish`, `service unpublish`) |
 | 6 | Lock conflict |
-| 7 | Test failure (`test`: a method failed) |
-| 8 | ATC check error, or a priority-1 ATC finding (`check`) / an error from `source check` |
+| 7 | Test failure (`test`: a method failed, the test code does not compile, or a class setup failed) |
+| 8 | ATC check error, or a priority-1 ATC finding (`check`) / an error from `source check`, or an object SAP did not check |
 | 9 | Transport error |
 | 10 | Timeout |
-| 99 | Internal error, or invalid input (a bad flag value, a malformed number, a misspelled flag on a strict command) - the JSON error says which: category `internal` or `validation` |
+| 99 | Internal error, or invalid input (a bad flag value, a malformed number, a misspelled flag on a strict command, a name that exists in several types, a filter the system ignores) - the JSON error says which: category `internal` or `validation` |
 
 5, 7 and 8 also report *outcomes*: the run worked, but what it found should stop a
 script. They are the same in text and `--json` mode, and with `--json` the result
 is still printed on stdout (`failed`/`error_messages`, `all_passed`/`total_failed`,
 `findings`/`error_count`). ATC priority 2 and 3 findings and syntax warnings exit 0.
+
+An exit code 0 can come with warnings: a result that may be incomplete says so on stderr, or in the JSON where it has a
+key for it (`warnings`, `truncated`, `unresolved_includes`, ...). JSON errors of an HTTP 404 carry `not_found`
+(`object_missing`, `route_missing` or `unknown`), and a name that means several objects lists them in `candidates`. `catalog sync` exits 0 with
+status `partial` when a scope could not be read completely.
 
 HTTP 403 is classified by what the response carries, not by the status alone: a
 403 with a SAP application error is not a token problem -- "currently

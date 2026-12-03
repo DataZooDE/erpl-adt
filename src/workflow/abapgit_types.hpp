@@ -32,6 +32,12 @@ std::shared_ptr<const IClassicTypeHandler> MakeProgHandler();
 //   3. anything else the system rejected -> ActivationError (5).
 Error EngineFailure(const std::string& what, const EngineOpResult& result);
 
+// Whether a successful read found the object. The engine always says so
+// (EXISTS 0 or 1); without it the answer is unknown, and an error - "does not
+// exist" would make a deploy create the object without drift protection.
+// `what` as in EngineFailure, e.g. "Reading domain ZA".
+Result<bool, Error> ReadExists(const std::string& what, const EngineOpResult& result);
+
 // Runs `ops` and fails on the first operation with rc != 0.
 Result<std::vector<EngineOpResult>, Error> RunChecked(IEngineRunner& engine,
                                                       const std::vector<EngineOp>& ops,

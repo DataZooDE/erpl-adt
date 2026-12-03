@@ -1,29 +1,29 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<trfn:transformation xmlns:trfn="http://www.sap.com/bw/modeling/trfn"
-    description="Sales Transformation"
-    packageName="ZTEST"
-    changedBy="DEVELOPER"
-    changedAt="20260214120000">
-  <source objectName="ZSRC_SALES" objectType="RSDS" description="Sales Source"/>
-  <target objectName="ZSALES_DATA" objectType="ADSO" description="Sales Target"/>
-  <sourceFields>
-    <field name="MATNR" intType="CHAR" aggregation="" keyFlag="X"/>
-    <field name="WERKS" intType="CHAR" aggregation="" keyFlag="X"/>
-    <field name="QUANTITY" intType="DEC" aggregation="SUM"/>
-    <field name="AMOUNT" intType="CURR" aggregation="SUM"/>
-  </sourceFields>
-  <targetFields>
-    <field name="MATERIAL" intType="CHAR" aggregation="" keyFlag="X"/>
-    <field name="PLANT" intType="CHAR" aggregation="" keyFlag="X"/>
-    <field name="QUANTITY" intType="DEC" aggregation="SUM"/>
-    <field name="AMOUNT" intType="CURR" aggregation="SUM"/>
-  </targetFields>
-  <rules>
-    <group>
-      <rule sourceField="MATNR" targetField="MATERIAL" ruleType="StepDirect"/>
-      <rule sourceField="WERKS" targetField="PLANT" ruleType="StepDirect"/>
-      <rule sourceField="QUANTITY" targetField="QUANTITY" ruleType="StepDirect"/>
-      <rule sourceField="" targetField="AMOUNT" ruleType="StepFormula" formula="SOURCE_FIELDS-AMOUNT * 1.0"/>
-    </group>
-  </rules>
+<!-- Hand-made from docs/bw-protocol-spec.md 21.4. NetWeaver based BW serves no TRFN document, so there is no capture. -->
+<trfn:transformation xmlns:trfn="http://www.sap.com/bw/modeling/Trfn.ecore"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    name="ZTRFN_SALES" description="Sales Transformation">
+  <tlogoProperties/>
+  <source name="ZSRC_SALES" type="RSDS" description="Sales Source" id="1">
+    <segment>
+      <element name="MATNR" posit="1" intType="C" key="true"/>
+      <element name="WERKS" posit="2" intType="C" key="true"/>
+      <element name="QUANTITY" posit="3" intType="P" aggregationType="SUM"/>
+      <element name="AMOUNT" posit="4" intType="P" aggregationType="SUM"/>
+    </segment>
+  </source>
+  <target name="ZSALES_DATA" type="ADSO" description="Sales Target" id="2">
+    <segment>
+      <element name="MATERIAL" posit="1" intType="C" key="true"/>
+      <element name="PLANT" posit="2" intType="C" key="true"/>
+      <element name="QUANTITY" posit="3" intType="P" aggregationType="SUM"/>
+      <element name="AMOUNT" posit="4" intType="P" aggregationType="SUM"/>
+    </segment>
+  </target>
+  <group id="1" description="Standard Group" type="STANDARD">
+    <rule id="1"><source>#///source/MATNR</source><target>#///target/MATERIAL</target><step xsi:type="trfn:StepDirect"/></rule>
+    <rule id="2"><source>#///source/WERKS</source><target>#///target/PLANT</target><step xsi:type="trfn:StepDirect"/></rule>
+    <rule id="3"><source>#///source/QUANTITY</source><target>#///target/QUANTITY</target><step xsi:type="trfn:StepDirect"/></rule>
+    <rule id="4"><target>#///target/AMOUNT</target><step xsi:type="trfn:StepFormula" formula="SOURCE_FIELDS-AMOUNT * 1.0"/></rule>
+  </group>
 </trfn:transformation>

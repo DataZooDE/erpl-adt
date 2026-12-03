@@ -5,6 +5,12 @@
 #include <erpl_adt/storage/duckdb_catalog_store.hpp>
 #include "../../test/mocks/mock_adt_session.hpp"
 
+#include <algorithm>
+#include <cctype>
+#include <string>
+#include <utility>
+#include <vector>
+
 using namespace erpl_adt;
 using namespace erpl_adt::testing;
 
@@ -34,37 +40,6 @@ Error MakeConnectionError() {
 }
 
 } // anonymous namespace
-
-TEST_CASE("DiffFeedAgainstStore: classifies added/changed/removed", "[adt][catalog][sync]") {
-    CatalogFeed feed;
-    feed.entities = {MakeEntity("EXISTING"), MakeEntity("BRANDNEW")};
-
-    auto existing_id = DeriveEntityId("A4H", CatalogDomain::Ddic, "TABL", "EXISTING");
-    auto removed_id = DeriveEntityId("A4H", CatalogDomain::Ddic, "TABL", "GONE");
-    std::vector<std::string> existing_ids = {existing_id.Value(), removed_id.Value()};
-
-    auto diff = DiffFeedAgainstStore(feed, existing_ids);
-
-    REQUIRE(diff.added.size() == 1);
-    CHECK(diff.added[0].technical_name == "BRANDNEW");
-
-    REQUIRE(diff.changed.size() == 1);
-    CHECK(diff.changed[0].technical_name == "EXISTING");
-
-    REQUIRE(diff.removed.size() == 1);
-    CHECK(diff.removed[0].Value() == removed_id.Value());
-}
-
-TEST_CASE("DiffFeedAgainstStore: an empty store means everything is added",
-          "[adt][catalog][sync]") {
-    CatalogFeed feed;
-    feed.entities = {MakeEntity("A"), MakeEntity("B")};
-
-    auto diff = DiffFeedAgainstStore(feed, {});
-    CHECK(diff.added.size() == 2);
-    CHECK(diff.changed.empty());
-    CHECK(diff.removed.empty());
-}
 
 TEST_CASE("CatalogSync: writes only the delta and records a sync_runs row",
           "[adt][catalog][sync]") {
@@ -279,4 +254,855 @@ TEST_CASE("CatalogSync: a checkpoint recorded for a different scope refuses to r
     auto result = CatalogSync(mock, *store, options, "package:ZNEW", pipeline);
     REQUIRE(result.IsErr());
     CHECK(mock.PostCallCount() == 0);
+}
+
+// ===========================================================================
+// What could not be read is neither removed nor reported as synced (#133)
+// ===========================================================================
+
+namespace {
+
+Result<HttpResponse, Error> Http(int status, std::string body) {
+    return Result<HttpResponse, Error>::Ok({status, {}, std::move(body)});
+}
+
+struct Node {
+    std::string type;
+    std::string name;
+    std::string uri;
+};
+
+std::string Tree(const std::vector<Node>& nodes) {
+    std::string xml = "<asx:abap xmlns:asx=\"http://www.sap.com/abapxml\">"
+                      "<asx:values><DATA><TREE_CONTENT>";
+    for (const auto& node : nodes) {
+        xml += "<SEU_ADT_REPOSITORY_OBJ_NODE><OBJECT_TYPE>" + node.type +
+               "</OBJECT_TYPE><OBJECT_NAME>" + node.name + "</OBJECT_NAME><OBJECT_URI>" +
+               node.uri + "</OBJECT_URI></SEU_ADT_REPOSITORY_OBJ_NODE>";
+    }
+    return xml + "</TREE_CONTENT></DATA></asx:values></asx:abap>";
+}
+
+CatalogEntity StoredEntity(CatalogDomain domain, const std::string& type,
+                           const std::string& name, const std::string& package) {
+    CatalogEntity entity(DeriveEntityId("A4H", domain, type, name));
+    entity.system_sid = "A4H";
+    entity.domain = domain;
+    entity.object_type = type;
+    entity.technical_name = name;
+    entity.display_name = name;
+    entity.package_or_infoarea = package;
+    entity.biz_definition = "curated " + name;
+    entity.extracted_at = "2026-07-19T12:00:00Z";
+    return entity;
+}
+
+CatalogField StoredField(const CatalogEntity& entity, const std::string& name) {
+    CatalogField field(entity.id);
+    field.id = entity.id.Value() + "#" + name;
+    field.name = name;
+    return field;
+}
+
+std::shared_ptr<DuckDbCatalogStore> StoreWith(const CatalogFeed& feed) {
+    std::shared_ptr<DuckDbCatalogStore> store(DuckDbCatalogStore::Open(":memory:").Value());
+    REQUIRE(store->WriteFeed(feed).IsOk());
+    return store;
+}
+
+bool IsStored(DuckDbCatalogStore& store, const CatalogEntity& entity) {
+    auto found = store.GetEntity(entity.id);
+    REQUIRE(found.IsOk());
+    if (!found.Value().has_value()) return false;
+    CHECK(found.Value()->biz_definition == entity.biz_definition);
+    return true;
+}
+
+CatalogBuildOptions Scope(std::vector<std::string> packages) {
+    CatalogBuildOptions options;
+    options.system_sid = "A4H";
+    options.packages = std::move(packages);
+    return options;
+}
+
+} // anonymous namespace
+
+TEST_CASE("CatalogSync: a package that could not be listed keeps its entities",
+          "[adt][catalog][sync][partial]") {
+    const auto kept = StoredEntity(CatalogDomain::Ddic, "TABL/DT", "ZKEPT", "ZA");
+    const auto gone = StoredEntity(CatalogDomain::Ddic, "TABL/DT", "ZGONE", "ZB");
+    CatalogFeed seed;
+    seed.entities = {kept, gone};
+    auto store = StoreWith(seed);
+
+    MockAdtSession mock;
+    SECTION("nodestructure fails") { mock.EnqueuePost(Http(500, "")); }
+    SECTION("empty answer, and the existence check fails too") {
+        mock.EnqueuePost(Http(200, ""));
+        mock.EnqueueGet(Http(500, ""));
+    }
+    SECTION("the answer is not a node structure") { mock.EnqueuePost(Http(200, "<html/>")); }
+    SECTION("SAP could not render one of the nodes") {
+        mock.EnqueuePost(Http(200, Tree({{"", "Error loading node:", ""}})));
+    }
+    SECTION("the function modules of a group could not be listed") {
+        mock.EnqueuePost(Http(200, Tree({{"FUGR/F", "ZGROUP", "/sap/bc/adt/functions/groups/z"}})));
+        mock.EnqueuePost(Http(500, ""));
+    }
+    mock.EnqueuePost(Http(200, Tree({})));  // ZB was read and is empty
+
+    auto result = CatalogSync(mock, *store, Scope({"ZA", "ZB"}), "package:ZA,package:ZB");
+    REQUIRE(result.IsOk());
+    CHECK(IsStored(*store, kept));
+    CHECK_FALSE(IsStored(*store, gone));  // the scope that was read is still cleaned up
+    CHECK(result.Value().removed == 1);
+    CHECK(result.Value().status == "partial");
+
+    auto runs = store->RecentSyncRuns(1);
+    REQUIRE(runs.IsOk());
+    REQUIRE(runs.Value().size() == 1);
+    CHECK(runs.Value()[0].status == "partial");
+    CHECK(runs.Value()[0].incomplete_scopes == std::vector<std::string>{"package:ZA"});
+    CHECK_FALSE(runs.Value()[0].warnings.empty());
+
+    // A resumed run reads ZA again, and only ZA.
+    MockAdtSession again;
+    again.EnqueuePost(Http(200, Tree({{"PROG/P", "ZNEW", "/p/znew"}})));
+    CatalogSyncPipelineOptions pipeline;
+    pipeline.resume = true;
+    auto resumed = CatalogSync(again, *store, Scope({"ZA", "ZB"}), "", pipeline);
+    REQUIRE(resumed.IsOk());
+    CHECK(resumed.Value().status == "ok");
+    CHECK(resumed.Value().added == 1);
+    CHECK(again.PostCallCount() == 1);
+}
+
+TEST_CASE("CatalogSync: an object whose definition could not be read keeps its old fields",
+          "[adt][catalog][sync][partial]") {
+    auto table = StoredEntity(CatalogDomain::Ddic, "TABL/DT", "ZTAB", "ZA");
+    auto view = StoredEntity(CatalogDomain::Cds, "DDLS/DF", "ZVIEW", "ZA");
+    view.source_table = "ZTAB";
+    auto module = StoredEntity(CatalogDomain::Abap, "FUGR/FF", "ZFM", "ZA");
+    CatalogFeed seed;
+    seed.entities = {table, view, module};
+    seed.fields = {StoredField(table, "CARRID"), StoredField(view, "Carrier"),
+                   StoredField(module, "IV_CARRID")};
+    auto store = StoreWith(seed);
+
+    MockAdtSession mock;
+    mock.EnqueuePost(Http(200, Tree({{"TABL/DT", "ZTAB", "/sap/bc/adt/ddic/tables/ztab"},
+                                     {"DDLS/DF", "ZVIEW", "/sap/bc/adt/ddic/ddl/sources/zview"},
+                                     {"FUGR/F", "ZGROUP", "/sap/bc/adt/functions/groups/z"}})));
+    mock.EnqueuePost(Http(200, Tree({{"FUGR/FF", "ZFM", "/sap/bc/adt/functions/groups/z/f"}})));
+    for (int i = 0; i < 3; ++i) mock.EnqueueGet(Http(500, ""));
+
+    auto result = CatalogSync(mock, *store, Scope({"ZA"}), "package:ZA");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().status == "partial");
+    for (const auto* entity : {&table, &view, &module}) {
+        CHECK(IsStored(*store, *entity));
+        auto fields = store->GetFields(entity->id);
+        REQUIRE(fields.IsOk());
+        CHECK(fields.Value().size() == 1);
+    }
+    CHECK(store->GetEntity(view.id).Value()->source_table == "ZTAB");
+}
+
+TEST_CASE("CatalogSync: an infoarea that could not be read keeps its entities",
+          "[adt][catalog][sync][partial]") {
+    const auto query = StoredEntity(CatalogDomain::Bw, "ELEM", "0QUERY", "0AREA");
+    auto adso = StoredEntity(CatalogDomain::Bw, "ADSO", "ZADSO_SALES", "ZBWPACKAGE");
+    CatalogFeed seed;
+    seed.entities = {query, adso};
+    seed.fields = {StoredField(adso, "CALMONTH")};
+    auto store = StoreWith(seed);
+    auto options = Scope({});
+    options.infoareas = {"0AREA"};
+
+    MockAdtSession mock;  // everything that is not enqueued fails
+    SECTION("the infoarea itself") { mock.EnqueueGet(Http(500, "")); }
+    SECTION("the objects in it") {
+        mock.EnqueueGet(Http(200, R"(<atom:feed xmlns:atom="http://www.w3.org/2005/Atom"
+            xmlns:bwModel="http://www.sap.com/bw/modeling"><atom:entry>
+            <atom:content type="application/xml"><bwModel:object objectName="ZADSO_SALES"
+              objectType="ADSO" objectVersion="A" objectStatus="ACT"/></atom:content>
+            <atom:id>/sap/bw/modeling/adso/zadso_sales/a</atom:id>
+            <atom:title>Sales</atom:title></atom:entry></atom:feed>)"));
+    }
+
+    auto result = CatalogSync(mock, *store, options, "infoarea:0AREA");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().status == "partial");
+    CHECK(result.Value().incomplete_scopes == std::vector<std::string>{"infoarea:0AREA"});
+    CHECK_FALSE(result.Value().warnings.empty());
+    CHECK(IsStored(*store, query));
+    CHECK(IsStored(*store, adso));
+    CHECK(store->GetEntity(adso.id).Value()->package_or_infoarea == "ZBWPACKAGE");
+    CHECK(store->GetFields(adso.id).Value().size() == 1);
+}
+
+TEST_CASE("CatalogSync: a failing sub-package does not hide its parent's objects",
+          "[adt][catalog][sync][partial]") {
+    const auto kept = StoredEntity(CatalogDomain::Abap, "PROG/P", "ZKEPT", "ZSUB");
+    const auto gone = StoredEntity(CatalogDomain::Abap, "PROG/P", "ZGONE", "ZA");
+    CatalogFeed seed;
+    seed.entities = {kept, gone};
+    auto store = StoreWith(seed);
+
+    MockAdtSession mock;
+    auto options = Scope({"ZA"});
+    std::string status = "partial";
+    mock.EnqueuePost(Http(200, Tree({{"DEVC/K", "ZSUB", ""}, {"PROG/P", "ZNEW", "/p/znew"}})));
+    SECTION("nodestructure fails for it") { mock.EnqueuePost(Http(500, "")); }
+    SECTION("it lies below max_depth") {
+        options.max_depth = 1;
+        status = "ok";  // what the user asked for
+    }
+
+    auto result = CatalogSync(mock, *store, options, "package:ZA");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().status == status);
+    CHECK(result.Value().added == 1);
+    CHECK(IsStored(*store, kept));
+    CHECK_FALSE(IsStored(*store, gone));  // ZA itself was listed completely
+}
+
+TEST_CASE("CatalogSync: a resumed run refreshes what the interrupted one did not reach",
+          "[adt][catalog][sync][resume]") {
+    const auto stale = StoredEntity(CatalogDomain::Abap, "PROG/P", "ZPROG", "ZB");
+    CatalogFeed seed;
+    seed.entities = {stale};
+    auto store = StoreWith(seed);
+    const auto options = Scope({"ZA", "ZB"});
+    {
+        MockAdtSession mock;
+        mock.EnqueuePost(Http(200, Tree({})));
+        mock.EnqueuePost(Result<HttpResponse, Error>::Err(MakeConnectionError()));
+        REQUIRE(CatalogSync(mock, *store, options, "").IsErr());
+    }
+    MockAdtSession mock;
+    mock.EnqueuePost(Http(200, Tree({{"PROG/P", "ZPROG", "/p/zprog"}})));
+    CatalogSyncPipelineOptions pipeline;
+    pipeline.resume = true;
+    auto result = CatalogSync(mock, *store, options, "", pipeline);
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().changed == 1);
+    CHECK(store->GetEntity(stale.id).Value()->extracted_at != stale.extracted_at);
+}
+
+TEST_CASE("CatalogSync: raw source that could not be read again is kept",
+          "[adt][catalog][sync][partial]") {
+    auto program = StoredEntity(CatalogDomain::Abap, "PROG/P", "ZPROG", "ZA");
+    program.raw_json = "REPORT zprog.";
+    CatalogFeed seed;
+    seed.entities = {program};
+    auto store = StoreWith(seed);
+
+    MockAdtSession mock;
+    mock.EnqueuePost(Http(200, Tree({{"PROG/P", "ZPROG", "/p/zprog"}})));
+    mock.EnqueueGet(Http(500, ""));
+    auto options = Scope({"ZA"});
+    options.include_raw_source = true;
+    auto result = CatalogSync(mock, *store, options, "package:ZA");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().warnings.size() == 1);
+    CHECK(store->GetEntity(program.id).Value()->raw_json == "REPORT zprog.");
+}
+
+// ===========================================================================
+// Only what was listed completely is removed, only what was read is replaced
+// ===========================================================================
+
+namespace {
+
+// Answers by path instead of by order: the first route whose text is part of
+// the request wins. GET of anything else is 404, as for a missing object.
+class SapStub : public MockAdtSession {
+public:
+    void Route(const std::string& text, int status, const std::string& body = "") {
+        routes_.insert(routes_.begin(), {Lower(text), {status, body}});
+    }
+
+    Result<HttpResponse, Error> Get(std::string_view path, const HttpHeaders&) override {
+        return Answer(path);
+    }
+    Result<HttpResponse, Error> Post(std::string_view path, std::string_view, std::string_view,
+                                     const HttpHeaders&) override {
+        return Answer(path);
+    }
+
+    std::vector<std::string> requests;
+
+private:
+    static std::string Lower(std::string text) {
+        for (auto& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return text;
+    }
+    Result<HttpResponse, Error> Answer(std::string_view path) {
+        requests.emplace_back(path);
+        const auto request = Lower(std::string(path));
+        for (const auto& [text, answer] : routes_) {
+            if (request.find(text) != std::string::npos) return Http(answer.first, answer.second);
+        }
+        return Http(404, "");
+    }
+
+    std::vector<std::pair<std::string, std::pair<int, std::string>>> routes_;
+};
+
+struct BwNode {
+    std::string type;
+    std::string name;
+};
+
+// The feed of an infoarea, and of a where-used list.
+std::string BwFeed(const std::vector<BwNode>& nodes, bool incomplete = false) {
+    std::string xml = R"(<atom:feed xmlns:atom="http://www.w3.org/2005/Atom" )"
+                      R"(xmlns:bwModel="http://www.sap.com/bw/modeling")";
+    if (incomplete) xml += R"( bwModel:feedIncomplete="true")";
+    xml += ">";
+    for (const auto& node : nodes) {
+        xml += "<atom:entry><atom:content type=\"application/xml\"><bwModel:object objectName=\"" +
+               node.name + "\" objectType=\"" + node.type +
+               "\" objectVersion=\"A\" objectStatus=\"ACT\"/></atom:content><atom:id>/sap/bw/x/" +
+               node.name + "/a</atom:id><atom:title>" + node.name + "</atom:title></atom:entry>";
+    }
+    return xml + "</atom:feed>";
+}
+
+std::string AdsoXml(const std::string& name, const std::string& field) {
+    return R"(<adso:dataStore xmlns:adso="http://www.sap.com/bw/modeling/adso.ecore")"
+           R"( xmlns:adtcore="http://www.sap.com/adt/core" name=")" + name + R"("><element name=")" +
+           field + R"("/><tlogoProperties><adtcore:packageRef adtcore:name="ZBW"/>)"
+           R"(</tlogoProperties></adso:dataStore>)";
+}
+
+std::string ProviderXml(const std::string& name, const std::string& field) {
+    return R"(<InfoProvider:infoProvider xmlns:InfoProvider="http://www.sap.com/bw/modeling/BwInfoProvider.ecore" name=")" +
+           name + R"("><element name=")" + field + R"("/></InfoProvider:infoProvider>)";
+}
+
+std::string QueryXml(const std::string& name, const std::string& characteristic) {
+    return R"(<Qry:queryResource xmlns:Qry="http://www.sap.com/bw/Query.ecore" )"
+           R"(xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><Qry:mainComponent )"
+           R"(xsi:type="Qry:Query" technicalName=")" + name +
+           R"("><Qry:rows infoObjectName=")" + characteristic + R"("/></Qry:mainComponent>)"
+           R"(</Qry:queryResource>)";
+}
+
+constexpr const char* kArea = "infoproviderstructure/area/";
+
+void RouteArea(SapStub& sap, const std::string& area, const std::vector<BwNode>& nodes) {
+    sap.Route(kArea + area, 200, BwFeed(nodes));
+}
+void RouteAdso(SapStub& sap, const std::string& name, const std::string& field) {
+    sap.Route("/modeling/adso/" + name + "/", 200, AdsoXml(name, field));
+}
+void RouteUsers(SapStub& sap, const std::string& provider, const std::vector<BwNode>& users) {
+    sap.Route("is/xref?objecttype=adso&objectname=" + provider + "&", 200, BwFeed(users));
+}
+
+CatalogBuildOptions Areas(std::vector<std::string> infoareas,
+                          std::vector<std::string> packages = {}) {
+    auto options = Scope(std::move(packages));
+    options.infoareas = std::move(infoareas);
+    return options;
+}
+
+CatalogSyncRunSummary Sync(IAdtSession& sap, DuckDbCatalogStore& store,
+                           const CatalogBuildOptions& options, bool resume = false) {
+    CatalogSyncPipelineOptions pipeline;
+    pipeline.resume = resume;
+    auto result = CatalogSync(sap, store, options, "", pipeline);
+    REQUIRE(result.IsOk());
+    return result.Value();
+}
+
+// Field names of a stored entity, "-" if it is not stored.
+std::vector<std::string> Fields(DuckDbCatalogStore& store, CatalogDomain domain,
+                                const std::string& type, const std::string& name) {
+    const auto id = DeriveEntityId("A4H", domain, type, name);
+    if (!store.GetEntity(id).Value().has_value()) return {"-"};
+    std::vector<std::string> names;
+    for (const auto& field : store.GetFields(id).Value()) names.push_back(field.name);
+    return names;
+}
+
+std::shared_ptr<DuckDbCatalogStore> EmptyStore() { return StoreWith(CatalogFeed{}); }
+
+using Names = std::vector<std::string>;
+const Names kNotStored = {"-"};
+
+} // anonymous namespace
+
+TEST_CASE("CatalogSync: a package sync leaves BW objects of that package alone",
+          "[adt][catalog][sync][scope]") {
+    SapStub sap;
+    RouteArea(sap, "0AREA", {{"ADSO", "ZADSO"}});
+    RouteAdso(sap, "ZADSO", "CALMONTH");
+    RouteUsers(sap, "ZADSO", {});
+    sap.Route("parent_name=ZBW", 200, Tree({}));
+    auto store = EmptyStore();
+    REQUIRE(Sync(sap, *store, Areas({"0AREA"})).status == "ok");
+    REQUIRE(Fields(*store, CatalogDomain::Bw, "ADSO", "ZADSO") == Names{"CALMONTH"});
+
+    SECTION("the package alone") {
+        CHECK(Sync(sap, *store, Scope({"ZBW"})).removed == 0);
+    }
+    SECTION("together with an infoarea that fails") {
+        sap.Route(kArea + std::string("0AREA"), 500);
+        const auto run = Sync(sap, *store, Areas({"0AREA"}, {"ZBW"}));
+        CHECK(run.removed == 0);
+        CHECK(run.status == "partial");
+    }
+    CHECK(Fields(*store, CatalogDomain::Bw, "ADSO", "ZADSO") == Names{"CALMONTH"});
+}
+
+TEST_CASE("CatalogSync: BW objects stored under their ABAP package by an older version",
+          "[adt][catalog][sync][scope]") {
+    auto listed = StoredEntity(CatalogDomain::Bw, "ADSO", "ZADSO", "ZBW");
+    auto unlisted = StoredEntity(CatalogDomain::Bw, "ADSO", "ZOTHER", "ZBW");
+    CatalogFeed seed;
+    seed.entities = {listed, unlisted};
+    seed.fields = {StoredField(listed, "CALMONTH")};
+    auto store = StoreWith(seed);
+    SapStub sap;
+    sap.Route("parent_name=ZBW", 200, Tree({}));
+    RouteArea(sap, "0AREA", {{"ADSO", "ZADSO"}});
+    RouteAdso(sap, "ZADSO", "CALMONTH");
+    RouteUsers(sap, "ZADSO", {});
+
+    // Their scope is not known, so nothing proves that they are gone.
+    CHECK(Sync(sap, *store, Areas({"0AREA"}, {"ZBW"})).removed == 0);
+    CHECK(IsStored(*store, listed));
+    CHECK(IsStored(*store, unlisted));
+    CHECK(store->GetEntity(listed.id).Value()->package_or_infoarea == "0AREA");
+
+    // Read once, the object is cleaned up like any other.
+    RouteArea(sap, "0AREA", {{"ADSO", "ZNEW"}});
+    RouteAdso(sap, "ZNEW", "CALMONTH");
+    RouteUsers(sap, "ZNEW", {});
+    CHECK(Sync(sap, *store, Areas({"0AREA"})).removed == 1);
+    CHECK_FALSE(IsStored(*store, listed));
+    CHECK(IsStored(*store, unlisted));
+}
+
+TEST_CASE("CatalogSync: a deleted infoarea object is removed, a query only if it is gone",
+          "[adt][catalog][sync][scope]") {
+    SapStub sap;
+    RouteArea(sap, "0AREA", {{"ADSO", "ZADSO"}, {"ADSO", "ZGONE"}});
+    for (const auto* name : {"ZADSO", "ZGONE"}) {
+        RouteAdso(sap, name, "CALMONTH");
+        RouteUsers(sap, name, {});
+    }
+    RouteUsers(sap, "ZGONE", {{"ELEM", "ZQUERY_GONE"}, {"ELEM", "ZQUERY_MOVED"}});
+    sap.Route("/query/ZQUERY_GONE/", 200, QueryXml("ZQUERY_GONE", "0CALDAY"));
+    sap.Route("/query/ZQUERY_MOVED/", 200, QueryXml("ZQUERY_MOVED", "0CALDAY"));
+    auto store = EmptyStore();
+    CHECK(Sync(sap, *store, Areas({"0AREA"})).added == 4);
+
+    RouteArea(sap, "0AREA", {{"ADSO", "ZADSO"}});
+    sap.Route("/query/ZQUERY_GONE/", 404);
+    const auto run = Sync(sap, *store, Areas({"0AREA"}));
+    CHECK(run.status == "ok");
+    CHECK(run.removed == 2);
+    CHECK(Fields(*store, CatalogDomain::Bw, "ADSO", "ZGONE") == kNotStored);
+    CHECK(Fields(*store, CatalogDomain::Bw, "ELEM", "ZQUERY_GONE") == kNotStored);
+    // It left the where-used lists of this infoarea, but it still exists.
+    CHECK(Fields(*store, CatalogDomain::Bw, "ELEM", "ZQUERY_MOVED") == Names{"0CALDAY"});
+}
+
+TEST_CASE("CatalogSync: infoareas below --max-depth are kept, and that is no failure",
+          "[adt][catalog][sync][scope]") {
+    SapStub sap;
+    RouteArea(sap, "0AREA", {{"AREA", "0SUB"}});
+    RouteArea(sap, "0SUB", {{"AREA", "0DEEP"}});
+    RouteArea(sap, "0DEEP", {{"MPRO", "ZDEEP"}});
+    sap.Route("/infoprov/ZDEEP/", 200, ProviderXml("ZDEEP", "CALMONTH"));
+    sap.Route("objectname=ZDEEP&", 200, BwFeed({}));
+    auto store = EmptyStore();
+    REQUIRE(Sync(sap, *store, Areas({"0AREA"})).added == 1);
+
+    auto options = Areas({"0AREA"});
+    options.max_depth = 1;
+    const auto run = Sync(sap, *store, options);
+    CHECK(run.removed == 0);
+    CHECK(run.status == "ok");
+    CHECK(Fields(*store, CatalogDomain::Bw, "MPRO", "ZDEEP") == Names{"CALMONTH"});
+}
+
+TEST_CASE("CatalogSync: a reference never replaces an object that was read",
+          "[adt][catalog][sync][scope]") {
+    SapStub sap;
+    RouteArea(sap, "0A", {{"ADSO", "ZADSO"}});
+    RouteArea(sap, "0B", {{"MPRO", "ZMULTI"}});
+    RouteAdso(sap, "ZADSO", "CALMONTH");
+    RouteUsers(sap, "ZADSO", {{"MPRO", "ZMULTI"}});  // ZMULTI lies in 0B
+    sap.Route("/infoprov/ZMULTI/", 200, ProviderXml("ZMULTI", "0PLANT"));
+    sap.Route("objectname=ZMULTI&", 200, BwFeed({}));
+    auto store = EmptyStore();
+
+    SECTION("0A first") { CHECK(Sync(sap, *store, Areas({"0A", "0B"})).status == "ok"); }
+    SECTION("0B first") { CHECK(Sync(sap, *store, Areas({"0B", "0A"})).status == "ok"); }
+    SECTION("separate runs, 0A last") {
+        Sync(sap, *store, Areas({"0B"}));
+        Sync(sap, *store, Areas({"0A"}));
+        Sync(sap, *store, Areas({"0B"}));
+        Sync(sap, *store, Areas({"0A"}));
+    }
+    SECTION("a resumed run, 0B done") {
+        sap.Route(kArea + std::string("0A"), 500);
+        Sync(sap, *store, Areas({"0B", "0A"}));
+        RouteArea(sap, "0A", {{"ADSO", "ZADSO"}});
+        CHECK(Sync(sap, *store, Areas({"0B", "0A"}), true).status == "ok");
+    }
+    CHECK(Fields(*store, CatalogDomain::Bw, "MPRO", "ZMULTI") == Names{"0PLANT"});
+    const auto multi = DeriveEntityId("A4H", CatalogDomain::Bw, "MPRO", "ZMULTI");
+    CHECK(store->GetEntity(multi).Value()->package_or_infoarea == "0B");
+
+    // The same in the feed of one build.
+    for (const auto& order : {Areas({"0A", "0B"}), Areas({"0B", "0A"})}) {
+        auto feed = CatalogBuild(sap, order);
+        REQUIRE(feed.IsOk());
+        int found = 0;
+        for (const auto& entity : feed.Value().entities) {
+            if (entity.id.Value() != multi.Value()) continue;
+            ++found;
+            CHECK(entity.package_or_infoarea == "0B");
+        }
+        CHECK(found == 1);
+    }
+}
+
+TEST_CASE("CatalogSync: a query found through its provider is refreshed or kept",
+          "[adt][catalog][sync][scope]") {
+    SapStub sap;
+    RouteArea(sap, "0AREA", {{"ADSO", "ZADSO"}});
+    RouteAdso(sap, "ZADSO", "CALMONTH");
+    RouteUsers(sap, "ZADSO", {{"ELEM", "ZQUERY"}});
+    sap.Route("/query/ZQUERY/", 200, QueryXml("ZQUERY", "0CALDAY"));
+    auto store = EmptyStore();
+    Sync(sap, *store, Areas({"0AREA"}));
+    REQUIRE(Fields(*store, CatalogDomain::Bw, "ELEM", "ZQUERY") == Names{"0CALDAY"});
+
+    SECTION("its read fails") {
+        sap.Route("/query/ZQUERY/", 500);
+        CHECK(Sync(sap, *store, Areas({"0AREA"})).status == "partial");
+        CHECK(Fields(*store, CatalogDomain::Bw, "ELEM", "ZQUERY") == Names{"0CALDAY"});
+    }
+    SECTION("it changed") {
+        sap.Route("/query/ZQUERY/", 200, QueryXml("ZQUERY", "0PLANT"));
+        CHECK(Sync(sap, *store, Areas({"0AREA"})).status == "ok");
+        CHECK(Fields(*store, CatalogDomain::Bw, "ELEM", "ZQUERY") == Names{"0PLANT"});
+    }
+}
+
+TEST_CASE("CatalogSync: a where-used list that SAP cut removes nothing",
+          "[adt][catalog][sync][scope]") {
+    SapStub sap;
+    RouteArea(sap, "0AREA", {{"ADSO", "ZADSO"}});
+    RouteAdso(sap, "ZADSO", "CALMONTH");
+    RouteUsers(sap, "ZADSO", {{"ELEM", "ZQUERY"}});
+    sap.Route("/query/ZQUERY/", 200, QueryXml("ZQUERY", "0CALDAY"));
+    auto store = EmptyStore();
+    Sync(sap, *store, Areas({"0AREA"}));
+
+    sap.Route("is/xref?objecttype=adso&objectname=ZADSO&", 200, BwFeed({}, /*incomplete=*/true));
+    sap.Route("/query/ZQUERY/", 404);
+    const auto run = Sync(sap, *store, Areas({"0AREA"}));
+    CHECK(run.removed == 0);
+    CHECK(run.status == "partial");
+    CHECK(Fields(*store, CatalogDomain::Bw, "ELEM", "ZQUERY") == Names{"0CALDAY"});
+}
+
+namespace {
+
+const char* kTransformation =
+    R"(<trfn:transformation xmlns:trfn="http://www.sap.com/bw/modeling/Trfn.ecore"
+     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" name="ZTRFN">
+     <source name="ZSRC" type="ADSO" id="1"><segment><element name="MATNR"/></segment></source>
+     <target name="ZTGT" type="ADSO" id="2"><segment><element name="MATERIAL"/></segment></target>
+     <group id="1"><rule id="1"><source>#///source/MATNR</source>
+     <target>#///target/MATERIAL</target><step xsi:type="trfn:StepDirect"/></rule></group>
+     </trfn:transformation>)";
+
+void RouteDtps(SapStub& sap) {
+    RouteArea(sap, "0AREA", {{"ADSO", "ZSRC"}, {"ADSO", "ZTGT"}, {"TRFN", "ZTRFN"},
+                             {"DTPA", "ZDTP_FULL"}, {"DTPA", "ZDTP_DELTA"}});
+    RouteAdso(sap, "ZSRC", "MATNR");
+    RouteAdso(sap, "ZTGT", "MATERIAL");
+    RouteUsers(sap, "ZSRC", {});
+    RouteUsers(sap, "ZTGT", {{"TRFN", "ZTRFN"}});
+    sap.Route("/trfn/ZTRFN/", 200, kTransformation);
+    for (const std::string name : {"ZDTP_FULL", "ZDTP_DELTA"}) {
+        sap.Route("/dtpa/" + name + "/", 200,
+                  R"(<dtpa:dataTransferProcess xmlns:dtpa="http://www.sap.com/bw/modeling/DataTransferProcess.ecore" name=")" +
+                      name + R"("><source><dataStoreObject name="ZSRC"/></source>)"
+                             R"(<target><dataStoreObject name="ZTGT"/></target>)"
+                             R"(</dtpa:dataTransferProcess>)");
+    }
+}
+
+Names EdgesFrom(DuckDbCatalogStore& store, CatalogDomain domain, const std::string& type,
+                const std::string& name) {
+    Names out;
+    for (const auto& edge :
+         store.GetEdgesFrom(DeriveEntityId("A4H", domain, type, name), 100).Value()) {
+        const auto target = store.GetEntity(edge.to_id).Value();
+        out.push_back(target.has_value() ? target->technical_name : "?");
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+} // anonymous namespace
+
+TEST_CASE("CatalogSync: two DTPs on one transformation", "[adt][catalog][sync][scope]") {
+    SapStub sap;
+    RouteDtps(sap);
+    auto store = EmptyStore();
+    CHECK(Sync(sap, *store, Areas({"0AREA"})).status == "ok");
+    // Source to both DTPs, to the transformation, and the field mapping to the target.
+    const Names from_source = {"ZDTP_DELTA", "ZDTP_FULL", "ZTGT", "ZTRFN"};
+    CHECK(EdgesFrom(*store, CatalogDomain::Bw, "ADSO", "ZSRC") == from_source);
+    CHECK(Sync(sap, *store, Areas({"0AREA"})).status == "ok");
+    CHECK(EdgesFrom(*store, CatalogDomain::Bw, "ADSO", "ZSRC") == from_source);
+    // The node ids of the lineage graph are no objects.
+    const auto all = store->ListEntityIds({}).Value();
+    CHECK(all.size() == 5);
+
+    SECTION("the transformation cannot be read again") {
+        sap.Route("/trfn/ZTRFN/", 500);
+        CHECK(Sync(sap, *store, Areas({"0AREA"})).status == "partial");
+        CHECK(EdgesFrom(*store, CatalogDomain::Bw, "ADSO", "ZSRC") == from_source);
+    }
+    SECTION("one DTP is deleted") {
+        RouteArea(sap, "0AREA", {{"ADSO", "ZSRC"}, {"ADSO", "ZTGT"}, {"TRFN", "ZTRFN"},
+                                 {"DTPA", "ZDTP_FULL"}});
+        CHECK(Sync(sap, *store, Areas({"0AREA"})).removed == 1);
+        CHECK(EdgesFrom(*store, CatalogDomain::Bw, "ADSO", "ZSRC") ==
+              Names{"ZDTP_FULL", "ZTGT", "ZTRFN"});
+    }
+    SECTION("the infoarea of another object is synced") {
+        RouteArea(sap, "0OTHER", {{"ADSO", "ZSRC"}});
+        CHECK(Sync(sap, *store, Areas({"0OTHER"})).status == "ok");
+        CHECK(EdgesFrom(*store, CatalogDomain::Bw, "ADSO", "ZSRC") == from_source);
+    }
+}
+
+// --- Packages --------------------------------------------------------------
+
+TEST_CASE("CatalogSync: an object deleted from a sub-package is removed",
+          "[adt][catalog][sync][scope]") {
+    SapStub sap;
+    sap.Route("parent_name=ZA&", 200, Tree({{"DEVC/K", "ZSUB", ""}, {"PROG/P", "ZTOP", "/p/a"}}));
+    sap.Route("parent_name=ZSUB", 200,
+              Tree({{"PROG/P", "ZKEPT", "/p/b"}, {"PROG/P", "ZGONE", "/p/c"}}));
+    auto store = EmptyStore();
+    CHECK(Sync(sap, *store, Scope({"ZA"})).added == 3);
+
+    sap.Route("parent_name=ZSUB", 200, Tree({{"PROG/P", "ZKEPT", "/p/b"}}));
+    const auto run = Sync(sap, *store, Scope({"ZA"}));
+    CHECK(run.added == 0);
+    CHECK(run.changed == 2);
+    CHECK(run.removed == 1);
+    CHECK(Fields(*store, CatalogDomain::Abap, "PROG/P", "ZGONE") == kNotStored);
+    CHECK(Fields(*store, CatalogDomain::Abap, "PROG/P", "ZKEPT").empty());
+}
+
+TEST_CASE("CatalogSync: what the user left out is protected, and the run is complete",
+          "[adt][catalog][sync][scope]") {
+    SapStub sap;
+    sap.Route("parent_name=ZA&", 200, Tree({{"DEVC/K", "ZSUB", ""}, {"PROG/P", "ZTOP", "/p/a"},
+                                            {"CLAS/OC", "ZCL", "/c/a"}}));
+    sap.Route("parent_name=ZSUB", 200, Tree({{"PROG/P", "ZKEPT", "/p/b"}}));
+    auto store = EmptyStore();
+    REQUIRE(Sync(sap, *store, Scope({"ZA"})).added == 3);
+
+    auto options = Scope({"ZA"});
+    SECTION("by --max-depth") { options.max_depth = 1; }
+    SECTION("by a type filter") { options.type_filter = "CLAS"; }
+    const auto run = Sync(sap, *store, options);
+    CHECK(run.status == "ok");
+    CHECK(run.incomplete_scopes.empty());
+    CHECK(run.removed == 0);
+    CHECK(Fields(*store, CatalogDomain::Abap, "PROG/P", "ZKEPT").empty());
+    CHECK(Fields(*store, CatalogDomain::Abap, "PROG/P", "ZTOP").empty());
+}
+
+namespace {
+
+// Table ZTAB: one own field, an include, an append, a data element with domain.
+void RouteTable(SapStub& sap) {
+    sap.Route("parent_name=ZA&", 200, Tree({{"TABL/DT", "ZTAB", "/sap/bc/adt/ddic/tables/ztab"}}));
+    sap.Route("/ddic/tables/ZTAB", 200,
+              R"(<blue:blueSource xmlns:blue="http://www.sap.com/wbobj/blue" name="ZTAB"/>)");
+    sap.Route("/ddic/tables/ZTAB/source/main", 200,
+              "define table ztab { key id : abap.char(10) not null; state : zstate;\n"
+              "  include zinc; }");
+    sap.Route("/structures/ZINC/source/main", 200, "define structure zinc { inc : abap.char(1); }");
+    sap.Route("/structures/ZAPP/source/main", 200, "extend type ztab with zapp { app : abap.char(1); }");
+    const std::string info = R"(<abapsource:elementInfo xmlns:abapsource="http://www.sap.com/adt/abapsource" )"
+                             R"(xmlns:adtcore="http://www.sap.com/adt/core" adtcore:name="X">)";
+    for (const auto* name : {"ZINC", "ZAPP"}) {
+        sap.Route(std::string("/structures/") + name + "/enhancement/elements", 200,
+                  info + "</abapsource:elementInfo>");
+    }
+    sap.Route("/structures/ZTAB/enhancement/elements", 200,
+              info + R"(<abapsource:elementInfo adtcore:name="ZAPP"/></abapsource:elementInfo>)");
+    sap.Route("/dataelements/zstate", 200,
+              R"(<blue:wbobj xmlns:blue="http://www.sap.com/wbobj/dictionary/dtel" )"
+              R"(xmlns:adtcore="http://www.sap.com/adt/core" adtcore:description="State" )"
+              R"(xmlns:dtel="http://www.sap.com/adt/dictionary/dataelements"><dtel:dataElement>)"
+              R"(<dtel:typeKind>domain</dtel:typeKind><dtel:typeName>ZSTATE_D</dtel:typeName>)"
+              R"(<dtel:dataType>CHAR</dtel:dataType><dtel:dataTypeLength>1</dtel:dataTypeLength>)"
+              R"(</dtel:dataElement></blue:wbobj>)");
+    sap.Route("/domains/ZSTATE_D", 200,
+              R"(<doma:domain xmlns:doma="http://www.sap.com/dictionary/domain"><doma:content>)"
+              R"(<doma:valueInformation><doma:fixValues><doma:fixValue><doma:low>O</doma:low>)"
+              R"(</doma:fixValue></doma:fixValues></doma:valueInformation></doma:content></doma:domain>)");
+}
+
+// "name length description values" of every field of ZTAB.
+Names TableFields(DuckDbCatalogStore& store) {
+    Names out;
+    for (const auto& f :
+         store.GetFields(DeriveEntityId("A4H", CatalogDomain::Ddic, "TABL/DT", "ZTAB")).Value()) {
+        out.push_back(f.name + " " + std::to_string(f.length.value_or(0)) + " " +
+                      f.description.value_or("") + " " + f.fixed_values_json.value_or(""));
+    }
+    return out;
+}
+
+} // anonymous namespace
+
+TEST_CASE("CatalogSync: details of a table that were not looked up are kept",
+          "[adt][catalog][sync][scope]") {
+    SapStub sap;
+    RouteTable(sap);
+    auto store = EmptyStore();
+    auto options = Scope({"ZA"});
+    options.resolve_ddic_types = true;
+    REQUIRE(Sync(sap, *store, options).status == "ok");
+    const auto all = TableFields(*store);
+    REQUIRE(all == Names{"app 1  ", "id 10  ", "inc 1  ", R"(state 1 State [{"low":"O"}])"});
+
+    SECTION("without --resolve-ddic-types") {
+        options.resolve_ddic_types = false;
+        CHECK(Sync(sap, *store, options).status == "ok");
+        CHECK(TableFields(*store) == all);
+    }
+    SECTION("a lookup fails: the run is partial") {
+        SECTION("append list") { sap.Route("/structures/ZTAB/enhancement/elements", 500); }
+        SECTION("append") { sap.Route("/structures/ZAPP/source/main", 500); }
+        SECTION("include") { sap.Route("/structures/ZINC/source/main", 500); }
+        SECTION("data element") { sap.Route("/dataelements/zstate", 500); }
+        SECTION("domain") { sap.Route("/domains/ZSTATE_D", 500); }
+        CHECK(Sync(sap, *store, options).status == "partial");
+        CHECK(TableFields(*store) == all);
+    }
+    SECTION("the release does not serve it: the run is complete") {
+        SECTION("append list") { sap.Route("/enhancement/elements", 404); }
+        SECTION("domain") { sap.Route("/domains/ZSTATE_D", 404); }
+        CHECK(Sync(sap, *store, options).status == "ok");
+        CHECK(TableFields(*store) == all);
+    }
+    SECTION("a field that was looked up and is gone is removed") {
+        sap.Route("/structures/ZINC/source/main", 200,
+                  "define structure zinc { inc2 : abap.char(1); }");
+        CHECK(Sync(sap, *store, options).status == "ok");
+        CHECK(TableFields(*store) ==
+              Names{"app 1  ", "id 10  ", "inc2 1  ", R"(state 1 State [{"low":"O"}])"});
+    }
+}
+
+TEST_CASE("CatalogSync: a dropped column leaves the catalog without --resolve-ddic-types, too",
+          "[adt][catalog][sync][scope]") {
+    SapStub sap;
+    RouteTable(sap);
+    auto store = EmptyStore();
+    Sync(sap, *store, Scope({"ZA"}));
+    REQUIRE(TableFields(*store) == Names{"id 0  ", "state 0  "});
+
+    // ZTAB can have appends nobody looked at, but none was ever stored.
+    sap.Route("/ddic/tables/ZTAB/source/main", 200,
+              "define table ztab { key id : abap.char(10) not null; include zinc; }");
+    CHECK(Sync(sap, *store, Scope({"ZA"})).status == "ok");
+    CHECK(TableFields(*store) == Names{"id 0  "});
+}
+
+TEST_CASE("CatalogSync: a relationship that is gone leaves the catalog",
+          "[adt][catalog][sync][scope]") {
+    SapStub sap;
+    const auto table = [&](const std::string& source) {
+        sap.Route("/ddic/tables/ZTAB", 200,
+                  R"(<blue:blueSource xmlns:blue="http://www.sap.com/wbobj/blue" name="ZTAB"/>)");
+        sap.Route("/ddic/tables/ZTAB/source/main", 200, source);
+    };
+    const std::string head = "@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE\n";
+    sap.Route("parent_name=ZA&", 200, Tree({{"TABL/DT", "ZTAB", "/t"}, {"PROG/P", "ZP", "/p"}}));
+    table(head + "define table ztab { a : s_a with foreign key scarr; b : s_b with foreign key t000; }");
+    auto store = EmptyStore();
+    Sync(sap, *store, Scope({"ZA"}));
+    REQUIRE(EdgesFrom(*store, CatalogDomain::Ddic, "TABL/DT", "ZTAB") == Names{"SCARR", "T000"});
+
+    SECTION("one foreign key") {
+        table(head + "define table ztab { a : s_a with foreign key scarr; b : s_b; }");
+        Sync(sap, *store, Scope({"ZA"}));
+        CHECK(EdgesFrom(*store, CatalogDomain::Ddic, "TABL/DT", "ZTAB") == Names{"SCARR"});
+    }
+    SECTION("the table itself") {
+        sap.Route("parent_name=ZA&", 200, Tree({{"PROG/P", "ZP", "/p"}}));
+        CHECK(Sync(sap, *store, Scope({"ZA"})).removed == 1);
+        CHECK(EdgesFrom(*store, CatalogDomain::Ddic, "TABL/DT", "ZTAB").empty());
+    }
+    SECTION("not if the table cannot be read") {
+        sap.Route("/ddic/tables/ZTAB", 500);
+        Sync(sap, *store, Scope({"ZA"}));
+        CHECK(EdgesFrom(*store, CatalogDomain::Ddic, "TABL/DT", "ZTAB") == Names{"SCARR", "T000"});
+    }
+}
+
+// --- Resume ----------------------------------------------------------------
+
+TEST_CASE("CatalogSync: --resume without an open scope is a new sync",
+          "[adt][catalog][sync][resume]") {
+    SapStub sap;
+    sap.Route("parent_name=ZA&", 200, Tree({{"PROG/P", "ZP", "/p"}, {"PROG/P", "ZGONE", "/q"}}));
+    auto store = EmptyStore();
+    Sync(sap, *store, Scope({"ZA"}));
+
+    sap.Route("parent_name=ZA&", 200, Tree({{"PROG/P", "ZP", "/p"}}));
+    sap.requests.clear();
+    const auto run = Sync(sap, *store, Scope({"ZA"}), /*resume=*/true);
+    CHECK_FALSE(sap.requests.empty());
+    CHECK(run.changed == 1);
+    CHECK(run.removed == 1);
+}
+
+TEST_CASE("CatalogSync: --resume refuses to mix read options", "[adt][catalog][sync][resume]") {
+    SapStub sap;
+    sap.Route("parent_name=ZA&", 200, Tree({{"PROG/P", "ZP", "/p"}}));
+    sap.Route("parent_name=ZB&", 500);
+    auto store = EmptyStore();
+    REQUIRE(Sync(sap, *store, Scope({"ZA", "ZB"})).status == "partial");
+
+    auto options = Scope({"ZA", "ZB"});
+    std::string flag;
+    SECTION("depth") { options.max_depth = 1; flag = "--max-depth"; }
+    SECTION("types") { options.resolve_ddic_types = true; flag = "--resolve-ddic-types"; }
+    SECTION("source") { options.include_raw_source = true; flag = "--include-raw-source"; }
+    CatalogSyncPipelineOptions pipeline;
+    pipeline.resume = true;
+    auto result = CatalogSync(sap, *store, options, "", pipeline);
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().message.find(flag) != std::string::npos);
+    CHECK(Sync(sap, *store, Scope({"ZA", "ZB"}), true).status == "partial");
+
+    // An older version did not store the options: what is open can be resumed.
+    REQUIRE(store->ResetSyncCheckpoint("A4H", {"ZA", "ZB"}, {}).IsOk());
+    REQUIRE(store->RecordSyncCheckpointItem("package", "ZA", 1, 0).IsOk());
+    sap.requests.clear();
+    Sync(sap, *store, options, true);
+    for (const auto& request : sap.requests) CHECK(request.find("ZA") == std::string::npos);
 }

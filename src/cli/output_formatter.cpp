@@ -257,6 +257,16 @@ void OutputFormatter::PrintError(const Error& error) const {
     }
 }
 
+void OutputFormatter::PrintWarnings(const std::vector<std::string>& warnings) const {
+    for (const auto& warning : warnings) {
+        if (color_mode_) {
+            err_ << kYellow << "Warning: " << kReset << warning << "\n";
+        } else {
+            err_ << "Warning: " << warning << "\n";
+        }
+    }
+}
+
 void OutputFormatter::PrintSuccess(const std::string& message) const {
     if (json_mode_) {
         out_ << "{\"success\":true,\"message\":\"" << JsonEscape(message) << "\"}\n";

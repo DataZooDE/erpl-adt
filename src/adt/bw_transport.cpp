@@ -4,6 +4,7 @@
 #include "xml_utils.hpp"
 #include <erpl_adt/adt/bw_context_headers.hpp>
 #include <erpl_adt/adt/bw_hints.hpp>
+#include <erpl_adt/core/url.hpp>
 #include <tinyxml2.h>
 
 #include <string>
@@ -15,6 +16,15 @@ namespace {
 const char* kBwCtoPath = "/sap/bw/modeling/cto";
 const char* kCtoContentType = "application/vnd.sap.bw.modeling.cto-v1_1_0+xml";
 
+std::vector<std::string> ParseMessages(const tinyxml2::XMLElement* section) {
+    std::vector<std::string> messages;
+    for (auto* msg = section->FirstChildElement(); msg; msg = msg->NextSiblingElement()) {
+        auto text = msg->GetText() ? std::string(msg->GetText()) : xml_utils::Attr(msg, "text");
+        if (!text.empty()) messages.push_back(std::move(text));
+    }
+    return messages;
+}
+
 Result<BwTransportCheckResult, Error> ParseCheckResponse(
     std::string_view xml, const HttpHeaders& response_headers) {
     BwTransportCheckResult result;
@@ -22,6 +32,7 @@ Result<BwTransportCheckResult, Error> ParseCheckResponse(
     // Check Writing-Enabled header
     auto writing_enabled = adt_utils::FindHeaderValueCi(response_headers,
                                                         "Writing-Enabled");
+    result.writing_enabled_known = writing_enabled.has_value();
     if (writing_enabled.has_value()) {
         result.writing_enabled =
             (*writing_enabled == "true" || *writing_enabled == "X");
@@ -110,15 +121,7 @@ Result<BwTransportCheckResult, Error> ParseCheckResponse(
                 result.objects.push_back(std::move(to));
             }
         } else if (sn == "messages") {
-            for (auto* msg = section->FirstChildElement(); msg;
-                 msg = msg->NextSiblingElement()) {
-                if (msg->GetText()) {
-                    result.messages.push_back(msg->GetText());
-                } else {
-                    auto text = xml_utils::Attr(msg, "text");
-                    if (!text.empty()) result.messages.push_back(std::move(text));
-                }
-            }
+            result.messages = ParseMessages(section);
         }
     }
 
@@ -142,7 +145,7 @@ Result<BwTransportCheckResult, Error> BwTransportCheck(
     IAdtSession& session,
     const BwTransportCheckOptions& options) {
     std::string url = std::string(kBwCtoPath) + "?rddetails=" +
-                      (options.read_details.empty() ? "all" : options.read_details);
+                      (options.read_details.empty() ? "all" : UrlEncode(options.read_details));
     if (options.read_properties) {
         url += "&rdprops=true";
     }
@@ -187,9 +190,9 @@ Result<BwTransportWriteResult, Error> BwTransportWrite(
     }
 
     std::string url = std::string(kBwCtoPath) +
-        "?corrnum=" + options.transport;
+        "?corrnum=" + UrlEncode(options.transport);
     if (!options.package_name.empty()) {
-        url += "&package=" + options.package_name;
+        url += "&package=" + UrlEncode(options.package_name);
     }
     if (options.simulate) {
         url += "&simulate=true";
@@ -231,21 +234,22 @@ Result<BwTransportWriteResult, Error> BwTransportWrite(
     BwTransportWriteResult result;
     result.success = true;
 
-    // Parse response messages if any
     if (!http.body.empty()) {
         tinyxml2::XMLDocument doc;
-        if (doc.Parse(http.body.data(), http.body.size()) == tinyxml2::XML_SUCCESS) {
-            auto* root = doc.RootElement();
-            if (root) {
-                auto* messages = root->FirstChildElement("messages");
-                if (messages) {
-                    for (auto* msg = messages->FirstChildElement(); msg;
-                         msg = msg->NextSiblingElement()) {
-                        if (msg->GetText()) {
-                            result.messages.push_back(msg->GetText());
-                        }
-                    }
-                }
+        if (auto parse_error = adt_utils::ParseXmlOrError(
+                doc, http.body, "BwTransportWrite", url,
+                "The answer to the transport write could not be read; check in SAP whether "
+                "the object was recorded",
+                ErrorCategory::TransportError)) {
+            return Result<BwTransportWriteResult, Error>::Err(std::move(*parse_error));
+        }
+        if (const auto* root = doc.RootElement()) {
+            if (const auto* messages = root->FirstChildElement("messages")) {
+                result.messages = ParseMessages(messages);
+            }
+            // docs/bw-protocol-spec.md, 22.3
+            if (const auto* outcome = root->FirstChildElement("result")) {
+                result.success = xml_utils::Attr(outcome, "status") != "E";
             }
         }
     }

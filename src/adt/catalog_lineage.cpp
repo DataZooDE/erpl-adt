@@ -2,6 +2,7 @@
 
 #include <erpl_adt/adt/catalog_ids.hpp>
 
+#include <cstddef>
 #include <ctime>
 #include <map>
 #include <optional>
@@ -144,6 +145,8 @@ BwLineageConversion ConvertBwLineageGraph(const std::string& system_sid,
     // Resolve every node to its owning entity ID, stubbing in entities for
     // anything not already part of the current build.
     std::map<std::string, EntityId> node_owner;  // graph node id -> owning EntityId
+    std::string dtp_id;             // whose reads the dtp_* edges come from
+    std::string transformation_id;  // ... and the trfn_* edges and field mappings
     std::map<std::string, std::string> node_owner_field;  // field nodes only: field name
 
     for (const auto& node : graph.nodes) {
@@ -164,6 +167,8 @@ BwLineageConversion ConvertBwLineageGraph(const std::string& system_sid,
 
         auto entity_id = DeriveEntityId(system_sid, CatalogDomain::Bw, object_type, object_name);
         node_owner.insert_or_assign(node.id, entity_id);
+        if (node.role == "dtp") dtp_id = entity_id.Value();
+        if (node.role == "transformation") transformation_id = entity_id.Value();
         if (!field_name.empty()) node_owner_field[node.id] = field_name;
 
         if (all_known.insert(entity_id.Value()).second) {
@@ -174,6 +179,7 @@ BwLineageConversion ConvertBwLineageGraph(const std::string& system_sid,
             stub.technical_name = object_name;
             stub.display_name = object_name;
             stub.extracted_at = UtcTimestampNow();
+            stub.detail = CatalogDetail::Reference;
             result.stub_entities.push_back(std::move(stub));
         }
     }
@@ -231,10 +237,25 @@ BwLineageConversion ConvertBwLineageGraph(const std::string& system_sid,
             cedge.field_mapping_json = RenderFieldMappingJson(fm_it->second);
         }
         cedge.extracted_at = UtcTimestampNow();
+        cedge.owner_id = (key.first == dtp_id || key.second == dtp_id) ? dtp_id : transformation_id;
         result.edges.push_back(std::move(cedge));
     }
 
     return result;
+}
+
+std::vector<CatalogEdge> UniqueEdges(std::vector<CatalogEdge> edges) {
+    std::vector<CatalogEdge> unique;
+    std::map<std::string, std::size_t> index;
+    for (auto& edge : edges) {
+        const auto [known, is_new] = index.emplace(edge.id, unique.size());
+        if (is_new) {
+            unique.push_back(std::move(edge));
+        } else if (unique[known->second].field_mapping_json.empty()) {
+            unique[known->second] = std::move(edge);
+        }
+    }
+    return unique;
 }
 
 std::vector<CatalogEdge> CatalogWhereUsed(const CatalogFeed& feed, const EntityId& target) {

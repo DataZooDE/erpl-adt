@@ -53,8 +53,12 @@ public:
             return Result<ObjectState, Error>::Err(
                 EngineFailure("Reading data element " + key.name, r));
         }
+        const auto exists = ReadExists("Reading data element " + key.name, r);
+        if (exists.IsErr()) {
+            return Result<ObjectState, Error>::Err(exists.Error());
+        }
         ObjectState state;
-        state.exists = r.exists.value_or(false);
+        state.exists = exists.Value();
         if (!state.exists) {
             return Result<ObjectState, Error>::Ok(state);
         }

@@ -3,6 +3,7 @@
 #include "adt_utils.hpp"
 #include "xml_utils.hpp"
 #include <erpl_adt/adt/bw_hints.hpp>
+#include <erpl_adt/core/url.hpp>
 #include <tinyxml2.h>
 
 #include <string>
@@ -15,7 +16,7 @@ const char* kBwJobsBase = "/sap/bw/modeling/jobs/";
 const char* kBwJobsCollectionPath = "/sap/bw/modeling/jobs";
 
 std::string JobUrl(const std::string& guid, const std::string& sub_resource = "") {
-    auto url = std::string(kBwJobsBase) + guid;
+    auto url = std::string(kBwJobsBase) + UrlEncode(guid);
     if (!sub_resource.empty()) {
         url += "/" + sub_resource;
     }
@@ -308,7 +309,7 @@ Result<BwJobStep, Error> BwGetJobStep(
             "Step must not be empty", std::nullopt});
     }
 
-    auto url = JobUrl(job_guid, "steps/" + step);
+    auto url = JobUrl(job_guid, "steps/" + UrlEncode(step));
     HttpHeaders headers;
     headers["Accept"] = "application/vnd.sap-bw-modeling.jobs.step+xml";
 

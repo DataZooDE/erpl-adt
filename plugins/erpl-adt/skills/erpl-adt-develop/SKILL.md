@@ -83,7 +83,7 @@ with `search … --type` (or `source read --type`) and pass the URI.
 erpl-adt --json search 'ZCL_ERPL*' --type CLAS --max 20
 erpl-adt --json package tree '$TMP' --type CLAS
 erpl-adt --json object read ZCL_MY_CLASS
-erpl-adt --json ddic table SFLIGHT
+erpl-adt --json ddic table SFLIGHT      # tables and structures; unresolved_includes / unchecked_appends = incomplete
 erpl-adt ddic cds ZERPL_APE_FLIGHT
 ```
 

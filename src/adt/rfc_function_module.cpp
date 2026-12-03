@@ -1,30 +1,17 @@
 #include <erpl_adt/adt/rfc_function_module.hpp>
 
-#include "adt_utils.hpp"
+#include "node_structure.hpp"
 #include <erpl_adt/adt/source.hpp>
-#include <tinyxml2.h>
 
 #include <algorithm>
 #include <cctype>
-#include <regex>
-#include <sstream>
+#include <initializer_list>
+#include <set>
+#include <utility>
 
 namespace erpl_adt {
 
 namespace {
-
-std::string Trim(std::string_view s) {
-    size_t start = s.find_first_not_of(" \t\r\n");
-    if (start == std::string_view::npos) return "";
-    size_t end = s.find_last_not_of(" \t\r\n");
-    return std::string(s.substr(start, end - start + 1));
-}
-
-std::string ToLowerCopy(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return s;
-}
 
 std::string ToUpperCopy(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(),
@@ -32,142 +19,278 @@ std::string ToUpperCopy(std::string s) {
     return s;
 }
 
-std::string GetText(const tinyxml2::XMLElement* el, const char* name) {
-    auto* child = el->FirstChildElement(name);
-    if (child && child->GetText()) return child->GetText();
-    return "";
+struct Token {
+    std::string text;  // upper case unless it is a literal
+    bool literal = false;
+
+    [[nodiscard]] bool Is(std::initializer_list<const char*> words) const {
+        return !literal && std::any_of(words.begin(), words.end(),
+                                       [this](const char* word) { return text == word; });
+    }
+    [[nodiscard]] bool IsName() const {
+        if (literal || text.empty()) return false;
+        const auto c = static_cast<unsigned char>(text.front());
+        return std::isalpha(c) != 0 || c == '_' || c == '/' || c >= 0x80;
+    }
+};
+
+// Tokens of the FUNCTION statement. Reading stops at its period: the body
+// behind it is not of interest.
+struct Statement {
+    std::vector<Token> tokens;
+    bool terminated = false;
+    bool commented_interface = false;  // a `*"  IMPORTING` line follows it
+};
+
+bool IsWordChar(char c) {
+    const auto u = static_cast<unsigned char>(c);
+    return std::isalnum(u) != 0 || u >= 0x80 ||
+           std::string_view("_/-=>~%$&#?").find(c) != std::string_view::npos;
 }
 
-// Matches: [VALUE(]NAME[)] (LIKE|TYPE) TYPE_REF — the ABAP parameter
-// declaration shape ADT's function-module source reader returns (pass-by-
-// value params wrap the name in VALUE(...); pass-by-reference params don't).
-const std::regex& ParamRegex() {
-    static const std::regex re(
-        R"(^(?:VALUE\()?([A-Za-z_][A-Za-z0-9_]*)\)?\s+(?:LIKE|TYPE)\s+([A-Za-z_][A-Za-z0-9_\-]*))",
-        std::regex::icase);
-    return re;
+// True for a line of the interface comment that SE37 generates.
+bool HasCommentedInterface(std::string_view source) {
+    for (const auto* section : {"IMPORTING", "EXPORTING", "CHANGING", "TABLES"}) {
+        auto at = source.find(section);
+        for (; at != std::string_view::npos; at = source.find(section, at + 1)) {
+            const auto line_end = source.find('\n', at);
+            auto rest = source.substr(at + std::string_view(section).size(),
+                                      line_end == std::string_view::npos
+                                          ? std::string_view::npos
+                                          : line_end - at - std::string_view(section).size());
+            const auto line_start = source.rfind('\n', at) + 1;  // npos + 1 == 0
+            auto before = source.substr(line_start, at - line_start);
+            if (before.substr(0, 2) == "*\"" &&
+                before.find_first_not_of(" \t", 2) == std::string_view::npos &&
+                rest.find_first_not_of(" \t\r") == std::string_view::npos) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
-// Matches a `default '...'` or `default value` clause anywhere in the
-// (already trimmed, terminator-stripped) declaration line — e.g.
-// `value(cache_results) type flag_x default 'X'`
-// (test/testdata/abap/rfc_bapi_user_get_detail_source.abap:4). Only the
-// quoted-literal form is captured; `default space`/other keyword defaults
-// are left unset rather than guessed at.
-const std::regex& DefaultValueRegex() {
-    static const std::regex re(R"(\bdefault\s+'([^']*)')", std::regex::icase);
-    return re;
+Statement ReadFunctionStatement(std::string_view source) {
+    Statement statement;
+    std::size_t pos = 0;
+    const auto skip_line = [&] {
+        const auto end = source.find('\n', pos);
+        pos = end == std::string_view::npos ? source.size() : end + 1;
+    };
+    while (pos < source.size()) {
+        const char c = source[pos];
+        const bool line_start = pos == 0 || source[pos - 1] == '\n';
+        if (c == '"' || (c == '*' && line_start)) {
+            skip_line();
+        } else if (std::isspace(static_cast<unsigned char>(c)) != 0 || c == '!') {
+            ++pos;  // `!` only marks a name as no keyword
+        } else if (c == '\'' || c == '`') {
+            Token token;
+            token.literal = true;
+            for (++pos; pos < source.size(); ++pos) {
+                if (source[pos] != c) {
+                    token.text += source[pos];
+                } else if (source.substr(pos + 1, 1) == std::string_view(&c, 1)) {
+                    token.text += source[pos++];  // a doubled quote is one quote
+                } else {
+                    ++pos;
+                    break;
+                }
+            }
+            statement.tokens.push_back(std::move(token));
+        } else if (c == '.') {
+            if (statement.tokens.empty() || statement.tokens.front().text != "FUNCTION") {
+                // Another statement; the one we want may still follow.
+                statement.tokens.clear();
+                ++pos;
+                continue;
+            }
+            statement.terminated = true;
+            statement.commented_interface = HasCommentedInterface(source.substr(pos));
+            return statement;
+        } else if (IsWordChar(c)) {
+            Token token;
+            while (pos < source.size() && IsWordChar(source[pos])) token.text += source[pos++];
+            token.text = ToUpperCopy(std::move(token.text));
+            if (token.text.rfind("##", 0) != 0) statement.tokens.push_back(std::move(token));
+        } else {
+            statement.tokens.push_back({std::string(1, c), false});
+            ++pos;
+        }
+    }
+    return statement;
 }
+
+// ABAP types that are no dictionary object.
+bool IsBuiltInType(const std::string& name) {
+    static const std::set<std::string> kTypes = {
+        "ANY", "B", "C", "CLIKE", "CSEQUENCE", "D", "DATA", "DECFLOAT", "DECFLOAT16",
+        "DECFLOAT34", "F", "I", "INT8", "N", "NUMERIC", "OBJECT", "P", "S", "SIMPLE",
+        "STRING", "T", "UTCLONG", "X", "XSEQUENCE", "XSTRING"};
+    return kTypes.count(name) != 0;
+}
+
+class InterfaceParser {
+public:
+    explicit InterfaceParser(const std::vector<Token>& tokens) : tokens_(tokens) {}
+
+    void Parse(RfcSignature& signature) {
+        at_ = 2;  // behind FUNCTION <name>
+        std::string kind;
+        while (at_ < tokens_.size()) {
+            if (IsSection()) {
+                kind = Current().text;
+                std::transform(kind.begin(), kind.end(), kind.begin(), [](unsigned char c) {
+                    return static_cast<char>(std::tolower(c));
+                });
+                ++at_;
+            } else if (kind == "raising" || kind == "exceptions") {
+                ++at_;  // no dictionary references here
+            } else if (!kind.empty() && AtDeclaration()) {
+                signature.parameters.push_back(ParseDeclaration(kind));
+            } else {
+                signature.unparsed.push_back(SkipUnknown());
+            }
+        }
+    }
+
+private:
+    [[nodiscard]] const Token& Current() const { return Peek(0); }
+    [[nodiscard]] const Token& Peek(std::size_t ahead) const {
+        static const Token kEnd;
+        return at_ + ahead < tokens_.size() ? tokens_[at_ + ahead] : kEnd;
+    }
+    [[nodiscard]] static bool IsTyping(const Token& token) {
+        return token.Is({"TYPE", "LIKE", "STRUCTURE"});
+    }
+    // ABAP reserves no words: a parameter can be called TABLES or TYPE. Then
+    // its type follows.
+    [[nodiscard]] bool IsKeyword(std::initializer_list<const char*> words) const {
+        return Current().Is(words) && !(IsTyping(Peek(1)) && !IsTyping(Peek(2)));
+    }
+    [[nodiscard]] bool IsSection() const {
+        return IsKeyword(
+            {"IMPORTING", "EXPORTING", "CHANGING", "TABLES", "RAISING", "EXCEPTIONS"});
+    }
+    [[nodiscard]] bool IsPassing() const {
+        return Current().Is({"VALUE", "REFERENCE"}) && Peek(1).Is({"("}) && Peek(2).IsName() &&
+               Peek(3).Is({")"});
+    }
+    [[nodiscard]] bool AtDeclaration() const { return IsPassing() || Current().IsName(); }
+
+    std::string SkipUnknown() {
+        std::string text;
+        do {
+            if (!text.empty()) text += ' ';
+            text += Current().text;
+            ++at_;
+        } while (at_ < tokens_.size() && !IsSection() && !IsPassing() &&
+                 !(Current().IsName() && IsTyping(Peek(1))));
+        return text;
+    }
+
+    RfcParameter ParseDeclaration(const std::string& kind) {
+        RfcParameter p;
+        p.kind = kind;
+        if (IsPassing()) {
+            p.name = Peek(2).text;
+            at_ += 4;
+        } else {
+            p.name = Current().text;
+            ++at_;
+        }
+        if (IsTyping(Current()) && Peek(1).IsName()) {
+            const bool is_type = Current().Is({"TYPE"});
+            ++at_;
+            ParseType(p, is_type);
+        }
+        while (at_ < tokens_.size()) {
+            if (IsKeyword({"OPTIONAL"})) {
+                p.is_optional = true;
+                ++at_;
+            } else if (IsKeyword({"DEFAULT"})) {
+                // Only a literal is a value; a constant is a name.
+                if (Peek(1).literal) p.default_value = Peek(1).text;
+                at_ += 2;
+            } else {
+                break;
+            }
+        }
+        return p;
+    }
+
+    void ParseType(RfcParameter& p, bool is_type) {
+        const auto take = [&] {
+            if (!p.type.empty()) p.type += ' ';
+            p.type += Current().text;
+            ++at_;
+        };
+        bool generic = false;  // a table type without a row type
+        if (Current().Is({"REF"}) && Peek(1).Is({"TO"})) {
+            take();
+            take();
+        } else if (Current().Is({"LINE"}) && Peek(1).Is({"OF"})) {
+            take();
+            take();
+        } else if (Current().Is({"TABLE"}) ||
+                   (Current().Is({"STANDARD", "SORTED", "HASHED", "ANY", "INDEX"}) &&
+                    Peek(1).Is({"TABLE"}))) {
+            if (!Current().Is({"TABLE"})) take();
+            take();
+            generic = !Current().Is({"OF"});
+            if (!generic) {
+                take();
+                if (Current().Is({"REF"}) && Peek(1).Is({"TO"})) {
+                    take();
+                    take();
+                }
+            }
+        }
+        if (generic || !Current().IsName()) return;
+        const auto name = Current().text;
+        take();
+        if (is_type && IsBuiltInType(name)) return;
+        p.type_name = name.substr(0, name.find_first_of("-="));
+    }
+
+    const std::vector<Token>& tokens_;
+    std::size_t at_ = 0;
+};
 
 } // namespace
 
 RfcSignature ParseRfcSignature(std::string_view source) {
-    RfcSignature sig;
-    std::istringstream stream{std::string(source)};
-    std::string line;
-    bool in_function = false;
-    std::string current_kind;
-
-    while (std::getline(stream, line)) {
-        std::string trimmed = Trim(line);
-        if (trimmed.empty()) continue;
-        std::string lower = ToLowerCopy(trimmed);
-
-        if (!in_function) {
-            if (lower.rfind("function ", 0) == 0 || lower == "function") {
-                in_function = true;
-            }
-            continue;
-        }
-
-        if (lower == "importing" || lower == "exporting" || lower == "tables" ||
-            lower == "changing") {
-            current_kind = lower;
-            continue;
-        }
-        // RAISING/EXCEPTIONS aren't DDIC references — stop attributing
-        // declarations to a parameter kind, but keep scanning for the
-        // terminating "." (which may be on one of these lines).
-        if (lower.rfind("raising", 0) == 0 || lower.rfind("exceptions", 0) == 0) {
-            current_kind.clear();
-        }
-
-        bool terminates = trimmed.back() == '.';
-        std::string decl = terminates ? trimmed.substr(0, trimmed.size() - 1) : trimmed;
-
-        if (!current_kind.empty() && !decl.empty()) {
-            std::smatch m;
-            if (std::regex_search(decl, m, ParamRegex())) {
-                RfcParameter p;
-                p.name = ToUpperCopy(m[1].str());
-                p.kind = current_kind;
-                std::string type_ref = m[2].str();
-                auto dash = type_ref.find('-');
-                std::string type_name = dash == std::string::npos ? type_ref : type_ref.substr(0, dash);
-                p.type_name = ToUpperCopy(type_name);
-                p.is_optional = ToLowerCopy(decl).find("optional") != std::string::npos;
-                std::smatch dm;
-                if (std::regex_search(decl, dm, DefaultValueRegex())) {
-                    p.default_value = dm[1].str();
-                }
-                sig.parameters.push_back(std::move(p));
-            }
-        }
-
-        if (terminates) break;
+    RfcSignature signature;
+    const auto statement = ReadFunctionStatement(source);
+    const auto& tokens = statement.tokens;
+    if (tokens.size() < 2 || tokens.front().text != "FUNCTION") return signature;
+    signature.is_function = true;
+    InterfaceParser(tokens).Parse(signature);
+    if (!statement.terminated) {
+        signature.unparsed.push_back("(source ends inside the FUNCTION statement)");
     }
-
-    return sig;
+    if (tokens.size() == 2 && statement.commented_interface) {
+        signature.unparsed.push_back("(the interface is only given as a comment)");
+    }
+    return signature;
 }
 
 Result<std::vector<PackageEntry>, Error> ListFunctionModules(
-    IAdtSession& session, const std::string& function_group) {
-    auto url = "/sap/bc/adt/repository/nodestructure"
-               "?parent_type=FUGR%2FF&parent_name=" + function_group +
-               "&withShortDescriptions=true";
-
-    auto response = session.Post(url, "", "application/xml");
-    if (response.IsErr()) {
-        return Result<std::vector<PackageEntry>, Error>::Err(std::move(response).Error());
+    IAdtSession& session, const std::string& function_group,
+    std::vector<std::string>* unrendered) {
+    using R = Result<std::vector<PackageEntry>, Error>;
+    auto structure =
+        ReadNodeStructure(session, "ListFunctionModules", "FUGR/F", function_group);
+    if (structure.IsErr()) return R::Err(std::move(structure).Error());
+    auto answer = std::move(structure).Value();
+    if (unrendered != nullptr) *unrendered = std::move(answer.unrendered);
+    // The answer also holds the includes, global data, types, screens ... of
+    // the group.
+    std::vector<PackageEntry> modules;
+    for (auto& entry : answer.entries) {
+        if (entry.object_type == "FUGR/FF") modules.push_back(std::move(entry));
     }
-
-    const auto& http = response.Value();
-    if (http.status_code != 200) {
-        return Result<std::vector<PackageEntry>, Error>::Err(
-            Error::FromHttpStatus("ListFunctionModules", url, http.status_code, http.body));
-    }
-    if (http.body.empty()) {
-        return Result<std::vector<PackageEntry>, Error>::Ok({});
-    }
-
-    tinyxml2::XMLDocument doc;
-    if (auto parse_error = adt_utils::ParseXmlOrError(
-            doc, http.body, "ListFunctionModules", "", "Failed to parse node structure XML")) {
-        return Result<std::vector<PackageEntry>, Error>::Err(std::move(*parse_error));
-    }
-
-    std::vector<PackageEntry> entries;
-    auto* root = doc.RootElement();
-    if (!root) return Result<std::vector<PackageEntry>, Error>::Ok(std::move(entries));
-    auto* values = root->FirstChildElement();
-    if (!values) return Result<std::vector<PackageEntry>, Error>::Ok(std::move(entries));
-    auto* data = values->FirstChildElement("DATA");
-    if (!data) return Result<std::vector<PackageEntry>, Error>::Ok(std::move(entries));
-    auto* tree = data->FirstChildElement("TREE_CONTENT");
-    if (!tree) return Result<std::vector<PackageEntry>, Error>::Ok(std::move(entries));
-
-    for (auto* node = tree->FirstChildElement("SEU_ADT_REPOSITORY_OBJ_NODE"); node;
-         node = node->NextSiblingElement("SEU_ADT_REPOSITORY_OBJ_NODE")) {
-        PackageEntry entry;
-        entry.object_type = GetText(node, "OBJECT_TYPE");
-        entry.object_name = GetText(node, "OBJECT_NAME");
-        entry.object_uri = GetText(node, "OBJECT_URI");
-        entry.description = GetText(node, "DESCRIPTION");
-        entry.expandable = GetText(node, "EXPANDABLE") == "X";
-        if (!entry.object_name.empty()) entries.push_back(std::move(entry));
-    }
-
-    return Result<std::vector<PackageEntry>, Error>::Ok(std::move(entries));
+    return R::Ok(std::move(modules));
 }
 
 Result<RfcSignature, Error> GetFunctionModuleSignature(
@@ -176,7 +299,13 @@ Result<RfcSignature, Error> GetFunctionModuleSignature(
     if (source.IsErr()) {
         return Result<RfcSignature, Error>::Err(std::move(source).Error());
     }
-    return Result<RfcSignature, Error>::Ok(ParseRfcSignature(source.Value()));
+    auto signature = ParseRfcSignature(source.Value());
+    if (!signature.is_function) {
+        return Result<RfcSignature, Error>::Err(Error{
+            "GetFunctionModuleSignature", function_module_object_uri, std::nullopt,
+            "The source holds no FUNCTION statement: the parameters are unknown", std::nullopt});
+    }
+    return Result<RfcSignature, Error>::Ok(std::move(signature));
 }
 
 } // namespace erpl_adt

@@ -15,6 +15,9 @@ namespace erpl_adt {
 [[nodiscard]] std::string RenderCatalogFeedJson(const CatalogFeed& feed);
 
 // ---------------------------------------------------------------------------
+// Every format carries feed.warnings, or an incomplete catalog would look
+// complete: "warnings" in both JSON profiles, "%% warning:" comments in Mermaid.
+//
 // RenderCatalogFeedOpenMetadataJson — OpenMetadata "table" profile.
 // DDIC/CDS-domain entities become tables with columns; other domains are
 // included as bare entities without columns (OpenMetadata has no ABAP-class

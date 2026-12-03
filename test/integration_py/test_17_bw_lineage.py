@@ -7,7 +7,7 @@ import tempfile
 
 import pytest
 
-from conftest import find_active_object
+from test_73_bw_lineage_truth import active_adso  # noqa: F401 — fixture
 
 
 # ===========================================================================
@@ -18,12 +18,9 @@ from conftest import find_active_object
 class TestBwLineage:
 
     @pytest.fixture(scope="class")
-    def known_adso(self, cli, bw_has_search):
-        """Find a known active ADSO for lineage tests."""
-        name = find_active_object(cli, "ADSO")
-        if not name:
-            pytest.skip("No active ADSO found")
-        return name
+    def known_adso(self, active_adso):
+        """An active ADSO with fields, created for the test: the trial has none."""
+        return active_adso
 
     @pytest.fixture(scope="class")
     def known_trfn(self, cli, bw_has_search):
@@ -115,8 +112,7 @@ class TestBwLineage:
     def test_read_adso_field_has_properties(self, cli, known_adso):
         """Each ADSO field has name, data_type, key."""
         data = cli.run_ok("bw", "read-adso", known_adso)
-        if not data["fields"]:
-            pytest.skip("ADSO has no fields")
+        assert data["fields"], "an active ADSO always has fields"
         f = data["fields"][0]
         assert "name" in f
         assert "data_type" in f
@@ -168,8 +164,7 @@ class TestBwLineage:
     def test_read_trfn_rule_has_properties(self, cli, known_trfn):
         """Transformation rules have expected properties."""
         data = cli.run_ok("bw", "read-trfn", known_trfn)
-        if not data["rules"]:
-            pytest.skip("Transformation has no rules")
+        assert data["rules"], "an active transformation always has rules"
         r = data["rules"][0]
         assert "source_field" in r
         assert "target_field" in r
@@ -308,7 +303,8 @@ class TestBwLineage:
         assert "subgraph References" in out
         assert "classDef query" in out
         assert query_name in out
-        assert "VARIABLE: 0D_NW_ACTCMON" in out
+        # The variable itself was read: its label has the description.
+        assert "0D_NW_ACTCMON\\nCurrent month" in out
 
     def test_read_query_detailed_mermaid_layout(self, cli):
         """read-query supports detailed Mermaid layout and LR direction."""

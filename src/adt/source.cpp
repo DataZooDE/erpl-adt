@@ -2,6 +2,8 @@
 #include <erpl_adt/adt/source.hpp>
 #include <erpl_adt/adt/object_exists.hpp>
 #include "adt_utils.hpp"
+#include "atom_parser.hpp"
+#include "xml_utils.hpp"
 
 #include <tinyxml2.h>
 
@@ -13,15 +15,34 @@
 
 namespace erpl_adt {
 
+namespace {
+
+// The position of "/includes/" in a class section URI
+// (/sap/bc/adt/oo/classes/<name>/includes/<section>), or npos. Only classes
+// have such sections: /programs/includes/<name> and
+// /functions/groups/<group>/includes/<name> are objects of their own (#133).
+std::size_t ClassSectionPos(std::string_view uri) {
+    constexpr std::string_view kClasses = "/oo/classes/";
+    constexpr std::string_view kIncludes = "/includes/";
+    const auto classes = uri.find(kClasses);
+    if (classes == std::string_view::npos) {
+        return std::string_view::npos;
+    }
+    const auto name_end = uri.find('/', classes + kClasses.size());
+    if (name_end == std::string_view::npos ||
+        uri.substr(name_end, kIncludes.size()) != kIncludes) {
+        return std::string_view::npos;
+    }
+    return name_end;
+}
+
+} // anonymous namespace
+
 std::optional<std::string> DeriveObjectUriFromSourceUri(
     std::string_view source_uri) {
-    // Prefer /source/ so program-include URIs
-    // (/sap/bc/adt/programs/includes/<name>/source/main), where /includes/ is
-    // part of the object path, strip at the correct boundary. Fall back to
-    // /includes/ for class includes (testclasses, definitions, ...).
     auto pos = source_uri.find("/source/");
     if (pos == std::string_view::npos) {
-        pos = source_uri.find("/includes/");
+        pos = ClassSectionPos(source_uri);
     }
     if (pos == std::string_view::npos) {
         return std::nullopt;
@@ -51,13 +72,28 @@ Result<std::vector<SyntaxMessage>, Error> ParseCheckResponse(
     std::vector<SyntaxMessage> messages;
 
     auto* root = doc.RootElement();
-    if (!root) {
-        return Result<std::vector<SyntaxMessage>, Error>::Ok(std::move(messages));
+    const auto not_checked = [](const std::string& reason) {
+        return Result<std::vector<SyntaxMessage>, Error>::Err(Error{
+            "CheckSyntax", "", std::nullopt, "The syntax was not checked: " + reason,
+            std::nullopt, ErrorCategory::CheckError});
+    };
+    if (!atom_parser::HasLocalName(root, "checkRunReports")) {
+        return not_checked("the answer is not a check report");
+    }
+    if (!atom_parser::FirstChildByLocalName(root, "checkReport")) {
+        return not_checked("SAP reported no check for this object");
     }
 
     // Navigate: checkRunReports > checkReport > checkMessageList > checkMessage
     for (auto* report = root->FirstChildElement(); report;
          report = report->NextSiblingElement()) {
+        // No messages means clean only with status "processed". "notProcessed"
+        // is what A4H answers for an include without a main program.
+        const auto status = xml_utils::AttrAny(report, "chkrun:status", "status");
+        if (!status.empty() && status != "processed") {
+            const auto text = xml_utils::AttrAny(report, "chkrun:statusText", "statusText");
+            return not_checked(text.empty() ? "status " + status : text);
+        }
         for (auto* msg_list = report->FirstChildElement(); msg_list;
              msg_list = msg_list->NextSiblingElement()) {
             for (auto* msg = msg_list->FirstChildElement(); msg;
@@ -90,12 +126,11 @@ Result<std::vector<SyntaxMessage>, Error> ParseCheckResponse(
 // `/includes/<type>` segment (testclasses, definitions, implementations,
 // macros). Returns the include type, or nullopt for /source/main sections.
 std::optional<std::string> ClassIncludeType(const std::string& source_uri) {
-    const std::string marker = "/includes/";
-    auto pos = source_uri.find(marker);
-    if (pos == std::string::npos) {
+    const auto pos = ClassSectionPos(source_uri);
+    if (pos == std::string_view::npos) {
         return std::nullopt;
     }
-    auto type = source_uri.substr(pos + marker.size());
+    auto type = source_uri.substr(pos + std::string_view("/includes/").size());
     // Drop any trailing query/fragment, just in case.
     type = type.substr(0, type.find_first_of("?#/"));
     if (type.empty()) {
