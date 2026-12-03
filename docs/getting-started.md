@@ -7,20 +7,16 @@ they do not edit ABAP code or release transports.
 
 ## Install and choose authentication
 
-This walkthrough targets the current development build. The published
-`v2026.11.29.1` release does **not** contain the `profile` and `setup` commands
-used below, or the later TLS hostname-verification correction. Installing that
-version with `uv tool install` or `uvx` is not sufficient for this walkthrough.
+This walkthrough requires `v2026.12.03` or later. Earlier releases do not contain
+the `profile` and `setup` commands used below, or the TLS hostname-verification
+correction.
 
-For now, extract the matching `erpl-adt-<platform>` artifact from the
-[successful main build at 7b55614](https://github.com/DataZooDE/erpl-adt/actions/runs/46640210777)
-(GitHub sign-in is required to download Actions artifacts), or
-[build current main from source](../README.md#building-from-source). CI artifacts
-expire; use a newer successful main build if this one is no longer available.
+Install it with `uv tool install erpl-adt` (`uv tool upgrade erpl-adt` for an
+existing installation), or extract the archive for your platform from the
+[latest release](https://github.com/DataZooDE/erpl-adt/releases/latest).
 Keep the executable in a stable directory on PATH, or use its absolute path in
 the setup below. On Linux/macOS, make an extracted binary executable with
-`chmod +x /absolute/path/to/erpl-adt`. These are development artifacts, not signed
-release packages.
+`chmod +x /absolute/path/to/erpl-adt`. The release binaries are not signed.
 
 Before entering any SAP credentials, run:
 
@@ -30,9 +26,7 @@ erpl-adt profile effective --help
 erpl-adt setup verify-mcp --help
 ```
 
-All three commands must succeed. After a release containing these features is
-published, installing that release with `uv tool install erpl-adt` or extracting
-its archive will also work. Linux supports x86-64, macOS ARM64/x86-64, and Windows
+All three commands must succeed. Linux supports x86-64, macOS ARM64/x86-64, and Windows
 x64. For managed/offline computers, obtain an approved build through your
 organization's software process. Signing is tracked in
 [issue #119](https://github.com/DataZooDE/erpl-adt/issues/119).
@@ -46,7 +40,7 @@ a password prompt does not establish which authentication method it used.
 | HTTPS client certificate | Use the [X.509 guide](sso.md), including the matching certificate/key or Windows certificate thumbprint and trusted server CA. |
 | SAP GUI/Eclipse SNC connection | Use the [RFC/SNC guide](sso.md). The external SNC provider and a valid user identity are required; the SAP crypto library is not bundled. |
 | Local SAP GUI landscape | [Import a connection](landscape.md), then check the resulting transport, host, client and authentication. Importing settings is not a successful login. |
-| Browser HTTP Negotiate | [Issue #118](https://github.com/DataZooDE/erpl-adt/issues/118) is under development. Do not assume released builds support it or import browser cookies. |
+| HTTP Negotiate (Kerberos) | Use the [Negotiate guide](sso.md#http-negotiate--kerberos) with an existing Kerberos ticket and an explicit service principal. Browser cookies cannot be imported. |
 
 Direct Eclipse-project import is not supported. Use an absolute YAML path in the
 steps below. [Named profiles](profiles.md) are an alternative for managing saved
