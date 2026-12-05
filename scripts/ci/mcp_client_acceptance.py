@@ -188,6 +188,18 @@ def native_cases(args, work, results):
         if enrolled.returncode:
             raise SystemExit('profile enroll failed: ' + enrolled.stdout + enrolled.stderr)
         try:
+            # The command the docs recommend before configuring a client.
+            verified = subprocess.run([str(args.binary), 'setup', 'verify-mcp', '--executable', str(args.binary),
+                                       '--named-profile', 'A4H134', '--clean-env', '--json'], env=env,
+                                      capture_output=True, text=True, timeout=120)
+            try:
+                report = json.loads(verified.stdout)
+            except ValueError:
+                report = {}
+            results[('verify-mcp', 'native')] = 'read' if report.get('success') else (
+                'credential' if any(c.get('failure') == 'credential' for c in report.get('checks', [])) else 'other')
+            (work / 'verify-mcp.log').write_text(verified.stdout + verified.stderr, encoding='utf-8')
+            print('verify-mcp native', results[('verify-mcp', 'native')], flush=True)
             for client in args.clients:
                 results[(client, 'native')] = run_case(args, client, ['--named-profile', 'A4H134'], env, work)
                 print(client, 'native', results[(client, 'native')], flush=True)
