@@ -6,8 +6,8 @@ contact SAP and does not change your profile. Without `--write` it only shows
 the entry. `setup verify-mcp` then starts the server the same way and reads
 SAP through it.
 
-These commands require `v2026.12.03` or later (agy, Codex, `--named-profile` and
-`--clean-env`: the release after it). See the
+These commands require `v2026.12.03` or later; agy, Codex, `--named-profile` and
+`--clean-env` require `v2026.12.05`. See the
 [installation instructions](getting-started.md#install-and-choose-authentication).
 
 ## The client does not get your terminal's variables

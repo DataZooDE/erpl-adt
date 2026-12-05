@@ -7,7 +7,9 @@ they do not edit ABAP code or release transports.
 
 ## Install and choose authentication
 
-This walkthrough requires `v2026.12.03` or later. Earlier releases do not contain
+This walkthrough requires `v2026.12.03` or later; the named-profile route for
+desktop apps and Codex in [Connect your MCP client](#connect-your-mcp-client)
+requires `v2026.12.05`. Earlier releases do not contain
 the `profile` and `setup` commands used below, or the TLS hostname-verification
 correction.
 

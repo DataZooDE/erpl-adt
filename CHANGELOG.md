@@ -3,7 +3,7 @@
 All notable changes to `erpl-adt` are documented here. Versions follow `vYYYY.MM.DD` (the date of the
 release); same-day re-cuts append `.N`. Earlier releases are described in their GitHub release notes.
 
-## Unreleased
+## v2026.12.05
 
 - **[feature]** `setup mcp` also writes the configuration of agy (`~/.gemini/config/mcp_config.json`) and Codex
   (`config.toml`, appended, never rewritten); `--write` uses the client's own file where it is known, including Claude
