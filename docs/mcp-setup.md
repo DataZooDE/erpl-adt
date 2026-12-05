@@ -1,117 +1,138 @@
 # Configure an MCP client
 
-These commands require `v2026.12.03` or later. See the
+`erpl-adt setup mcp` writes the entry that lets an MCP client start erpl-adt:
+Claude Code, Claude Desktop, agy (Google Antigravity) or Codex. It does not
+contact SAP and does not change your profile. Without `--write` it only shows
+the entry. `setup verify-mcp` then starts the server the same way and reads
+SAP through it.
+
+These commands require `v2026.12.03` or later (agy, Codex, `--named-profile` and
+`--clean-env`: the release after it). See the
 [installation instructions](getting-started.md#install-and-choose-authentication).
 
-`erpl-adt setup mcp` generates a launch configuration for Claude Code or Claude
-Desktop from an installed executable and an existing SAP YAML profile. It does
-not contact SAP or change the profile. Preview is the default; writing requires
-`--output` and `--write`.
+## The client does not get your terminal's variables
 
-## Prepare the connection
+The client starts the server, and the server gets the client's environment, not
+the one of the terminal you set up in. Measured with Claude Code 2.1, agy 1.5
+and Codex 0.174, each started from a terminal:
 
-Keep the executable and profile at stable locations. Use absolute paths inside
-the profile for certificate files, private keys, CA bundles, SNC libraries and
-`log_file`: a GUI client can start its server from a different working directory.
-Setup rejects relative values for these fields rather than silently changing
-what they refer to.
+| Client | What the server gets |
+| --- | --- |
+| Claude Code, agy | the full environment of the terminal that started the client |
+| Codex | only `HOME`, `LANG`, `LOGNAME`, `PATH`, `SHELL`, `TERM`, `USER`, plus what its `env_vars` setting names |
+| Claude Desktop, any app started from the Dock, Start menu or Finder | the desktop session's environment, without anything you exported in a shell |
 
-For password authentication, use `connection.password_env` to name an environment
-variable. Setup does not copy that variable's value into the generated JSON.
-Supply it to the process launching your MCP client. A terminal export does not
-necessarily reach an already-running desktop application. SNC likewise needs
-its provider and any required provider environment available to that process.
+So a password variable (`connection.password_env`) that works in your terminal
+is missing in Claude Desktop and in Codex. The same goes for `SAP_*` and
+`ERPL_ADT_*` settings. When the credential is missing, the server still starts,
+and every SAP tool call returns an error that names the missing variable. The
+server tries again on each call, so a credential store unlocked in the meantime
+is picked up without a restart.
 
-Check SAP access first:
+## Recommended: a named profile with a stored password
 
-```sh
-erpl-adt --config /absolute/path/sap.yaml doctor
-```
-
-## Claude Code
-
-Preview the generated entry for your project's `.mcp.json`:
+A named profile keeps the password in the OS credential store (Keychain,
+Credential Manager, Secret Service such as GNOME Keyring or KWallet), so no
+variable has to reach the client:
 
 ```sh
-erpl-adt setup mcp --client claude-code \
-  --executable /absolute/path/erpl-adt --profile /absolute/path/sap.yaml \
-  --output /absolute/path/project/.mcp.json
+erpl-adt profile enroll /absolute/path/sap.yaml --name DEV --password-env ADT_PASSWORD
+erpl-adt setup mcp --client claude-desktop --executable /absolute/path/erpl-adt \
+  --named-profile DEV
 ```
 
-After reviewing the JSON, repeat with `--write`. Output includes only the
-generated launch settings, so existing client secrets are never printed.
-Existing unrelated MCP servers
-and top-level settings are preserved. A conflicting `erpl-adt` entry is refused;
-choose another `--name`, or explicitly use `--replace-server` to replace its
-command, arguments and transport type. Additional fields such as `env` are
-preserved but omitted from preview output.
-Writing an identical entry is allowed. Malformed existing JSON is refused.
+The generated entry starts `erpl-adt --profile DEV mcp`. `setup` checks that the
+profile exists and its password can be read, without printing it. See the
+[named-profile guide](profiles.md) for enrollment and removal.
 
-## Claude Desktop
+The YAML route still works: `--profile /absolute/path/sap.yaml` instead of
+`--named-profile`. Then the client must start with the password variable set
+(Codex: `setup` adds it to `env_vars`).
 
-Use `--client claude-desktop` and select the client configuration file through
-Claude Desktop's developer settings. Pass that file as `--output`, preview the
-merge, then repeat with `--write`. The destination directory must already exist.
-Quote paths containing spaces, including Windows executable and profile paths.
+## Write the entry
 
-Generated entries use an absolute executable and profile path, with a JSON
-argument array. They do not depend on a shell, PATH lookup, or the client's
-working directory. Relative command-line input paths are resolved at setup time.
-Restart the client after changing configuration or its environment.
+Add `--write` to update the client's configuration:
 
-## Diagnose startup separately from SAP access
+| `--client` | File written by `--write` without `--output` |
+| --- | --- |
+| `claude-desktop` | macOS `~/Library/Application Support/Claude/claude_desktop_config.json`, Windows `%APPDATA%\Claude\claude_desktop_config.json`; Linux has no Claude Desktop, use `--output` |
+| `agy` | `~/.gemini/config/mcp_config.json` |
+| `codex` | `$CODEX_HOME/config.toml`, otherwise `~/.codex/config.toml` |
+| `claude-code` | none: use `--output /absolute/path/project/.mcp.json`, or paste the entry with `claude mcp add-json` |
 
-A successful MCP initialization proves that the executable starts and speaks
-MCP. It does not prove SAP connectivity or authorization. With valid local
-configuration, initialization can succeed while SAP is offline; a subsequent
-SAP tool call will report the connection failure.
+**Restart the client afterwards.** A running client keeps the servers it started
+with. `setup` prints which file it changed.
 
-If the configured password environment variable is absent, startup reports its
-name and stops. Set it in the client's launch environment and restart the client.
-Do not put passwords into the generated argument list or paste secrets into an
-issue. Use the [connection diagnostic guide](doctor.md) for SAP connection
-failures and the tracing documentation before sharing diagnostic output.
+- **JSON clients** (Claude Code, Claude Desktop, agy): other servers and settings
+  are kept. A different entry with the same name is refused; choose another
+  `--name` or use `--replace-server`, which keeps extra fields such as `env`.
+  The preview shows only the generated entry, so secrets in existing entries are
+  never printed.
+- **Codex**: the `[mcp_servers.erpl-adt]` table is appended to `config.toml`;
+  existing content is not rewritten. If a server of that name exists, `setup`
+  stops: remove it with `codex mcp remove erpl-adt` first. `env_vars` names the
+  variables the server needs (the password variable for the YAML route; on Linux
+  `DBUS_SESSION_BUS_ADDRESS` for a stored password, on Windows `LOCALAPPDATA`).
+  Values are never written.
+- Codex and agy ask before every tool call. To allow erpl-adt's tools, approve
+  them in the client, or in Codex set
+  `[mcp_servers.erpl-adt.tools.<tool>] approval_mode = "approve"`.
 
-## Current verification scope
+Generated entries use an absolute executable and profile path with an argument
+array. They do not depend on a shell, PATH lookup, or the client's working
+directory. Use absolute paths inside the profile for certificate files, private
+keys, CA bundles, SNC libraries and `log_file`; `setup` refuses relative ones.
 
-Process tests exercise generated launch commands for both JSON formats from an
-unrelated directory, with paths containing spaces and a clean home directory.
-They also cover preview, merge, explicit replacement, malformed input and profile
-path validation. This is protocol-level evidence, not evidence that the Claude
-Desktop GUI has been tested. Actual client and live SAP acceptance are separate
-checks.
-
-Linux acceptance also exercised the generated configuration in the actual Claude
-Code client: `adt_discover` succeeded and `adt_read_object` returned
-`CL_ABAP_RANDOM` over SNC against A4H. Claude Code may store large discovery
-responses in a local tool-result file rather than display them inline. That is
-client output handling, not a failed MCP connection. This does not establish
-Claude Desktop GUI acceptance or native Windows SAP authentication.
-
-## Verify the MCP launch
+## Verify the launch
 
 ```sh
 erpl-adt setup verify-mcp --executable /absolute/path/erpl-adt \
-  --profile /absolute/path/sap.yaml --timeout 30 --json
+  --named-profile DEV --clean-env --json
 ```
 
-The verifier starts that executable directly with the selected profile, negotiates
-MCP, calls `adt_discover`, and reads `CL_ABAP_RANDOM` through `adt_read_object`.
-Use `--object /sap/bc/adt/...` to select another readable object. It stops at the
-first failed stage and returns a nonzero exit code. Without `--json`, it prints
-human-readable stage results. Initialization alone is never reported as complete
-SAP acceptance: discovery must contain services and the read must contain object
-metadata.
+The verifier starts the server, negotiates MCP, calls `adt_discover` and reads
+`CL_ABAP_RANDOM` through `adt_read_object` (`--object /sap/bc/adt/...` for
+another object). It stops at the first failed stage and exits nonzero.
 
-`--timeout` is one deadline for the protocol exchange (1–300 seconds, default
-30). Cleanup closes the child's input and allows a short grace period before
-terminating and reaping an unresponsive child (up to 1.2 seconds beyond the
-protocol deadline). Replies are limited to 4 MiB and
-notifications are bounded. The report omits raw server output and stderr so that
-credentials and backend payloads do not appear in diagnostics.
+- `--clean-env` starts the server with only the variables a desktop app or Codex
+  passes on. Without it, the report lists the `SAP_*`, `ERPL_ADT_*` and password
+  variables it took from your terminal, because the result may then be better
+  than what the client will see. `--pass-env NAME,...` adds variables, for
+  example those Codex forwards with `env_vars`.
+- A stage that failed for lack of a credential reports `failure: credential`,
+  not a SAP error.
+- `--timeout` is one deadline for the whole exchange (1–300 seconds, default 30).
+  The report omits raw server output and stderr, so credentials and backend
+  payloads do not appear in it.
 
-This command inherits the environment of the terminal running it. It cannot
-prove that a separately launched GUI client has the same environment or account.
-After a successful probe, confirm discovery and an object read in the actual
-client as well. The process helper is linked statically; no Python interpreter or
-shell is needed to run verification.
+## Diagnose a client
+
+- **The client shows the server as failed**: the executable or profile path is
+  wrong, or the YAML itself is invalid. Run the server command from the entry in
+  a terminal.
+- **Tool calls return "The MCP server has no SAP credential"**: the variable did
+  not reach the client, or the credential store is locked. Use
+  `--named-profile`, unlock the store, or start the client with the variable set
+  and restart it.
+- **Tool calls report SAP errors**: use the [connection diagnostic guide](doctor.md)
+  with the same profile.
+
+Claude Desktop shows the server's stderr in its MCP log (Settings, Developer).
+Do not put passwords in the entry or paste secrets into an issue.
+
+## Verification scope
+
+`scripts/ci/mcp_client_acceptance.py` runs Claude Code, Codex and agy headless
+against a live SAP system, with only erpl-adt's read tools approved. Results for
+this release on Linux against A4H, recorded in the
+[acceptance report](development/gui-mcp-134.md):
+
+| Case | Claude Code | Codex | agy |
+| --- | --- | --- | --- |
+| YAML profile, password variable set | read | read | read |
+| YAML profile, desktop-like environment | credential error | credential error | credential error |
+| Named profile, password in KWallet, no variable | read | read | read |
+
+Claude Desktop itself was not clicked through: it starts servers like the
+clients above, and the desktop-like environment case reproduces what it passes
+on. Windows and macOS were not run.

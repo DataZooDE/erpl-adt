@@ -458,6 +458,16 @@ docker exec a4h bash -c "su - a4hadm -c 'sapcontrol -nr 00 -function WaitforStar
   BW integration suites pass against infoareas such as `0BWTCT`. This note previously said
   that image has no BW Modeling API — it does; the ICF nodes just ship inactive.
 
+## MCP clients and their environment
+
+An MCP client starts the server with *its* environment, not the terminal's. Claude Code and agy pass the
+terminal's variables on; Codex passes only HOME, LANG, LOGNAME, PATH, SHELL, TERM and USER plus its `env_vars`;
+a desktop app started from a menu has none of the shell's exports. So anything the server needs at startup
+can be missing in the client, and an exit at startup shows up there only as "server failed". Rule: a problem a
+client can only show through a tool call must be reported as a tool error, not as a startup exit
+(`DeferredCredentialSession` does this for credentials). `scripts/ci/mcp_client_acceptance.py` checks real
+clients against a live system (#134).
+
 ## Issue Tracking
 
 GitHub Issues (`gh issue list`, `gh issue view <n>`) is the issue tracker for this

@@ -30,7 +30,7 @@ Already have a SAP GUI connection? Use `erpl-adt landscape list` and
 landscape examples. Direct Eclipse project import is not supported.
 
 Connecting an MCP client? Use `erpl-adt setup mcp` to preview a launch configuration
-for Claude Code or Claude Desktop. See the [MCP setup guide](docs/mcp-setup.md).
+for Claude Code, Claude Desktop, agy or Codex. See the [MCP setup guide](docs/mcp-setup.md).
 
 ## Installation
 
@@ -288,10 +288,12 @@ erpl-adt setup mcp --client claude-code \
   --executable /absolute/path/erpl-adt --profile /absolute/path/sap.yaml
 ```
 
-Preview is the default. The generated JSON uses absolute paths and does not embed
-passwords. For Claude Desktop, select `--client claude-desktop`. Follow the
-[MCP setup guide](docs/mcp-setup.md) to review and write the appropriate client file,
-provide credentials to the launching process, and verify the actual client.
+Preview is the default; `--write` updates the client's file. The entry uses absolute
+paths and never contains a password. Select `--client claude-desktop`, `agy` or `codex`
+for those clients. Desktop apps and Codex do not pass your terminal's variables on, so
+for them use a profile with a stored password: `--named-profile DEV` instead of
+`--profile`. The [MCP setup guide](docs/mcp-setup.md) explains both routes and how to
+verify them with `setup verify-mcp --clean-env`.
 
 The `abapgit_status` (read-only), `abapgit_deploy`, `abapgit_export` and
 `abapgit_delete` (destructive) tools are the [`abapgit` commands](#classic-gui-objects-from-git-abapgit-files)

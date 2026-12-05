@@ -176,21 +176,18 @@ used by this walkthrough.
 Inspect `mcp-client-preview.json`: it contains an absolute executable, absolute
 profile path and argument array, without copying the password. Follow the
 [MCP setup guide](mcp-setup.md) to preview a merge into your client's configuration
-and explicitly write it. Select `--client claude-desktop` for Claude Desktop.
-An already-running GUI application may not inherit a terminal's environment.
-Launch the client from the terminal with the intended environment, then ask it to
-discover services and read the same object. The verifier
-tests an MCP subprocess, not the GUI application's environment or permissions.
-The generated entry requires `ADT_PASSWORD` in the GUI process's own environment;
-opening a desktop shortcut or using macOS `open -a` is not proof of inheritance.
+and explicitly write it. Select `--client claude-desktop`, `agy` or `codex` for
+those clients.
 
-Enrollment does not change the original YAML. A named credential-store profile
-uses `erpl-adt --profile DEV mcp` under the same OS user; the YAML-based
-`setup mcp --profile <file>` command does not select that named profile. Neither
-`setup mcp` nor `setup verify-mcp` currently generates or verifies a named-profile
-launch: global `--profile DEV` means a name, whereas setup's `--profile` means a
-YAML file. A manually configured named-profile entry needs separate client
-discovery/read verification. See the [named-profile guide](profiles.md).
+The client starts the server with its own environment. Claude Desktop started
+from the Dock or Start menu, and Codex, do not pass on the `ADT_PASSWORD` you
+exported in this shell. For those, enroll the profile with a stored password and
+use `setup mcp --named-profile DEV`; check it with
+`setup verify-mcp --named-profile DEV --clean-env`, which starts the server with
+only what such a client passes on. Then ask the client to discover services and
+read the same object. If the password is missing there, its tool calls say so.
+See [the MCP setup guide](mcp-setup.md#the-client-does-not-get-your-terminals-variables)
+and the [named-profile guide](profiles.md).
 
 After password-based checks, remove the temporary environment value with
 `unset ADT_PASSWORD` in Bash or `Remove-Item Env:ADT_PASSWORD` in PowerShell once
