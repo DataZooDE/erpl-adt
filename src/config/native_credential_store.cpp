@@ -108,8 +108,17 @@ public:
         dbus_message_iter_init(session.Value().get(), &value);
         DBusMessageIter output{};
         dbus_message_iter_recurse(&value, &output);
-        if (dbus_message_iter_get_arg_type(&output) != DBUS_TYPE_STRING || !ReadText(output).empty())
-            return Status::Err(Failure::Invalid);
+        // "plain" has no negotiation output. GNOME Keyring sends an empty
+        // string, KDE's ksecretd (KWallet) an empty byte array: both mean none.
+        const int type = dbus_message_iter_get_arg_type(&output);
+        const bool empty_text = type == DBUS_TYPE_STRING && ReadText(output).empty();
+        bool empty_bytes = false;
+        if (type == DBUS_TYPE_ARRAY && dbus_message_iter_get_element_type(&output) == DBUS_TYPE_BYTE) {
+            DBusMessageIter bytes{};
+            dbus_message_iter_recurse(&output, &bytes);
+            empty_bytes = dbus_message_iter_get_arg_type(&bytes) == DBUS_TYPE_INVALID;
+        }
+        if (!empty_text && !empty_bytes) return Status::Err(Failure::Invalid);
         dbus_message_iter_next(&value);
         session_ = ReadText(value);
         if (session_ == "/" || session_.empty()) return Status::Err(Failure::Invalid);
