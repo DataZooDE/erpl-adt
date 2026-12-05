@@ -76,7 +76,8 @@ private:
 #endif
 class ProcessChannel final : public IMcpProbeChannel {
 public:
-    bool Start(const std::filesystem::path& executable, const std::filesystem::path& profile) {
+    bool Start(const std::filesystem::path& executable, const std::vector<std::string>& launch_arguments,
+               const std::optional<std::vector<std::string>>& environment) {
         if (!process_) return false;
         reproc_options options{};
         options.nonblocking = true;
@@ -89,7 +90,15 @@ public:
         options.stop.first = {REPROC_STOP_WAIT, 100};
         options.stop.second = {REPROC_STOP_TERMINATE, 100};
         options.stop.third = {REPROC_STOP_KILL, 1000};
-        const std::vector<std::string> arguments{executable.u8string(), "--config", profile.u8string(), "mcp"};
+        std::vector<std::string> arguments{executable.u8string()};
+        arguments.insert(arguments.end(), launch_arguments.begin(), launch_arguments.end());
+        std::vector<const char*> variables;
+        if (environment) {
+            for (const auto& entry : *environment) variables.push_back(entry.c_str());
+            variables.push_back(nullptr);
+            options.env.behavior = REPROC_ENV_EMPTY;
+            options.env.extra = variables.data();
+        }
         std::vector<const char*> argv;
         for (const auto& argument : arguments) argv.push_back(argument.c_str());
         argv.push_back(nullptr);
@@ -180,11 +189,12 @@ private:
 };
 }
 Result<std::unique_ptr<IMcpProbeChannel>, Failure> StartMcpProbe(
-    const std::filesystem::path& executable, const std::filesystem::path& profile, ProbeDeadline deadline) {
+    const std::filesystem::path& executable, const std::vector<std::string>& arguments, ProbeDeadline deadline,
+    const std::optional<std::vector<std::string>>& environment) {
     using Started = Result<std::unique_ptr<IMcpProbeChannel>, Failure>;
     if (std::chrono::steady_clock::now() >= deadline) return Started::Err(Failure::Timeout);
     auto channel = std::make_unique<ProcessChannel>();
-    if (!channel->Start(executable, profile)) return Started::Err(Failure::Closed);
+    if (!channel->Start(executable, arguments, environment)) return Started::Err(Failure::Closed);
     return Started::Ok(std::move(channel));
 }
 }

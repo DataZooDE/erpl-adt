@@ -10,7 +10,8 @@
 
 namespace erpl_adt {
 using ProbeDeadline = std::chrono::steady_clock::time_point;
-enum class McpProbeFailure { Timeout, Closed, Protocol, Sap };
+// Credential: the server started but has no SAP credential in its environment.
+enum class McpProbeFailure { Timeout, Closed, Protocol, Sap, Credential };
 enum class McpProbeStage { Initialize, Discovery, ObjectRead };
 
 // Implementations apply the same absolute deadline to all pipe operations.

@@ -11,7 +11,7 @@ Error MissingCredentialError(const Error& cause) {
     error.message = "The MCP server has no SAP credential: " + cause.message;
     error.hint =
         "An MCP client started from a desktop menu or by Codex does not pass terminal variables on. "
-        "Use a profile with a stored password (erpl-adt profile enroll, then erpl-adt setup mcp --profile NAME), "
+        "Use a profile with a stored password (erpl-adt profile enroll, then erpl-adt setup mcp --named-profile NAME), "
         "or start the client with the variable set and restart it. The server tries again on the next tool call.";
     return error;
 }

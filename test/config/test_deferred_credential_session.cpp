@@ -31,7 +31,7 @@ TEST_CASE("DeferredCredentialSession: a missing credential is the error of each 
     CHECK(first.Error().category == ErrorCategory::Authentication);
     CHECK(first.Error().message.find("ADT_PASSWORD") != std::string::npos);
     REQUIRE(first.Error().hint.has_value());
-    CHECK(first.Error().hint->find("setup mcp --profile") != std::string::npos);
+    CHECK(first.Error().hint->find("setup mcp --named-profile") != std::string::npos);
 
     auto second = session.Post("/x", "", "text/plain", {});
     REQUIRE(second.IsErr());
