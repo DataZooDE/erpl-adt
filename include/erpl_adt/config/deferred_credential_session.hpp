@@ -1,6 +1,7 @@
 #pragma once
 
 #include <erpl_adt/adt/i_adt_session.hpp>
+#include <erpl_adt/config/session_factory.hpp>
 #include <erpl_adt/core/result.hpp>
 
 #include <functional>
@@ -19,7 +20,9 @@ class DeferredCredentialSession final : public IAdtSession {
 public:
     using Factory = std::function<Result<std::unique_ptr<IAdtSession>, Error>()>;
 
-    explicit DeferredCredentialSession(Factory factory);
+    // `user` is the configured SAP user, returned by LogonUserName() before the
+    // first session exists: callers use it to build requests (BW log filters).
+    DeferredCredentialSession(Factory factory, std::string user);
 
     [[nodiscard]] std::string LogonUserName() const override;
     [[nodiscard]] Result<HttpResponse, Error> Get(std::string_view path,
@@ -45,11 +48,25 @@ private:
     [[nodiscard]] Result<IAdtSession*, Error> Inner();
 
     Factory factory_;
+    std::string user_;
     std::unique_ptr<IAdtSession> inner_;
     bool stateful_ = false;
 };
 
-// The message an MCP client shows when the credential could not be resolved.
+// The factory reports a missing credential with MissingCredentialError and any
+// other failure as it is; the session passes both on unchanged.
+//
+// The message an MCP client shows when the credential could not be resolved,
+// with a hint chosen by the cause (ClassifyCredentialGap).
 [[nodiscard]] Error MissingCredentialError(const Error& cause);
+
+// The factory a deferred MCP server uses: resolve the configuration again; a
+// changeable credential failure becomes MissingCredentialError, any other
+// failure stays as it is; a destination or user other than the one the server
+// started with is refused (the tools were registered for that one).
+using SessionResolver = std::function<Result<SessionConfiguration, Error>()>;
+using SessionCreator = std::function<Result<std::unique_ptr<IAdtSession>, Error>(const SessionConfiguration&)>;
+[[nodiscard]] DeferredCredentialSession::Factory PinnedSessionFactory(
+    const ConnectionConfig& started, SessionResolver resolve, SessionCreator create);
 
 } // namespace erpl_adt

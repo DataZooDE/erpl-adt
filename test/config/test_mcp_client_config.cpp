@@ -44,6 +44,17 @@ TEST_CASE("Appending to config.toml keeps it and refuses an existing server", "[
     CHECK(AppendCodexServer("  [mcp_servers.\"erpl-adt\"]\n", Codex()).IsErr());
     CHECK(AppendCodexServer("[mcp_servers.erpl-adt.tools.adt_discover]\n", Codex()).IsErr());
     CHECK(AppendCodexServer("mcp_servers.erpl-adt.command = \"x\"\n", Codex()).IsErr());
+    // Every valid spelling of the same table is found (crew review F4).
+    for (const char* spelling : {"[mcp_servers.erpl-adt ]\n", "[ mcp_servers.erpl-adt]\n",
+                                 "[mcp_servers . erpl-adt]\n", "[mcp_servers.'erpl-adt']\n",
+                                 "[\"mcp_servers\".\"erpl-adt\"]\n", "\"mcp_servers\".erpl-adt.command = \"x\"\n",
+                                 "mcp_servers = { erpl-adt = { command = \"x\" } }\n", "[mcp_servers]\nerpl-adt = {}\n",
+                                 "[[mcp_servers.erpl-adt]]\n"}) {
+        INFO(spelling);
+        CHECK(AppendCodexServer(spelling, Codex()).IsErr());
+    }
+    // A key named like the server inside another table is not a conflict.
+    CHECK(AppendCodexServer("[profiles.x]\nmcp_servers = 1\n", Codex()).IsOk());
     CHECK(AppendCodexServer("[mcp_servers.erpl-adt-old]\n", Codex()).IsOk());
     CHECK(AppendCodexServer("", Codex()).IsOk());
 }

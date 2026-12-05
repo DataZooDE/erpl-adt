@@ -1,6 +1,7 @@
 #include <erpl_adt/config/mcp_client_config.hpp>
 
 #include <sstream>
+#include <vector>
 
 namespace erpl_adt {
 namespace {
@@ -103,33 +104,105 @@ Result<std::string, std::string> CodexServerToml(const McpClientLaunch& launch) 
     return Toml::Ok(table.str());
 }
 
+namespace {
+// The key path of a TOML key: `a . "b" . 'c'` gives {a, b, c}. Escapes in
+// basic strings are kept as written, which only matters for names this
+// command never generates (it accepts bare keys only).
+std::vector<std::string> KeyPath(const std::string& text) {
+    std::vector<std::string> parts;
+    std::string current;
+    bool any = false;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (c == '"' || c == '\'') {
+            const auto close = text.find(c, i + 1);
+            if (close == std::string::npos) return {};
+            current += text.substr(i + 1, close - i - 1);
+            any = true;
+            i = close;
+        } else if (c == '.') {
+            parts.push_back(Trim(current));
+            current.clear();
+            any = false;
+        } else if (c != ' ' && c != '\t') {
+            current += c;
+            any = true;
+        }
+    }
+    if (any || !current.empty()) parts.push_back(Trim(current));
+    return parts;
+}
+
+// The key path a line defines: a table header, or the key of `key = value`
+// at the top level. Empty for anything else.
+std::vector<std::string> DefinedPath(const std::string& line, bool& header) {
+    const auto trimmed = Trim(line);
+    header = false;
+    if (trimmed.empty() || trimmed[0] == '#') return {};
+    if (trimmed[0] == '[') {
+        const bool array = trimmed.size() > 1 && trimmed[1] == '[';
+        const auto close = trimmed.find(array ? "]]" : "]");
+        if (close == std::string::npos) return {};
+        header = true;
+        const auto begin = array ? 2u : 1u;
+        return KeyPath(trimmed.substr(begin, close - begin));
+    }
+    const auto equals = trimmed.find('=');
+    if (equals == std::string::npos) return {};
+    return KeyPath(trimmed.substr(0, equals));
+}
+
+// Counts the definitions of mcp_servers.<name>, and finds mcp_servers defined
+// in a form (top-level dotted key, inline table, [mcp_servers]) not edited here.
+struct ServerDefinitions {
+    int tables = 0;
+    bool other_form = false;
+};
+ServerDefinitions FindServer(const std::string& text, const std::string& name) {
+    ServerDefinitions found;
+    std::istringstream lines(text);
+    std::string line;
+    bool top_level = true;
+    while (std::getline(lines, line)) {
+        bool header = false;
+        const auto path = DefinedPath(line, header);
+        if (path.empty()) continue;
+        if (header) {
+            top_level = false;
+            if (path[0] != "mcp_servers") continue;
+            if (path.size() == 1) found.other_form = true;
+            else if (path[1] == name && path.size() == 2) ++found.tables;
+            else if (path[1] == name) found.other_form = true;  // e.g. [mcp_servers.NAME.tools.X]
+        } else if (top_level && path[0] == "mcp_servers") {
+            found.other_form = true;
+        }
+    }
+    return found;
+}
+} // namespace
+
 Result<std::string, std::string> AppendCodexServer(const std::string& existing, const McpClientLaunch& launch) {
     using Toml = Result<std::string, std::string>;
     auto table = CodexServerToml(launch);
     if (table.IsErr()) return table;
-    const std::string header = "[mcp_servers." + launch.name;
-    const std::string quoted = "[mcp_servers.\"" + launch.name + "\"";
-    std::istringstream lines(existing);
-    std::string line;
-    while (std::getline(lines, line)) {
-        const auto trimmed = Trim(line);
-        const auto opens = [&trimmed](const std::string& prefix) {
-            if (trimmed.compare(0, prefix.size(), prefix) != 0) return false;
-            const char next = trimmed.size() > prefix.size() ? trimmed[prefix.size()] : '\0';
-            return next == ']' || next == '.';
-        };
-        if (opens(header) || opens(quoted)) {
-            return Toml::Err("Codex already has an MCP server named '" + launch.name +
-                             "'; remove it (codex mcp remove " + launch.name + ") or select another --name.");
-        }
-        if (trimmed == "[mcp_servers]" || trimmed.rfind("mcp_servers", 0) == 0) {
-            return Toml::Err("The Codex configuration defines mcp_servers in a form this command does not "
-                             "edit; add the printed table by hand.");
-        }
+    const auto before = FindServer(existing, launch.name);
+    if (before.tables > 0) {
+        return Toml::Err("Codex already has an MCP server named '" + launch.name +
+                         "'; remove it (codex mcp remove " + launch.name + ") or select another --name.");
+    }
+    if (before.other_form) {
+        return Toml::Err("The Codex configuration defines mcp_servers in a form this command does not "
+                         "edit; add the printed table by hand.");
     }
     std::string content = existing;
     if (!content.empty() && content.back() != '\n') content += '\n';
     if (!content.empty()) content += '\n';
-    return Toml::Ok(content + table.Value());
+    content += table.Value();
+    // Never write a file Codex would refuse: exactly one table of this name.
+    if (FindServer(content, launch.name).tables != 1) {
+        return Toml::Err("Cannot add the server to the Codex configuration safely; add the printed table by hand.");
+    }
+    return Toml::Ok(std::move(content));
 }
+
 } // namespace erpl_adt

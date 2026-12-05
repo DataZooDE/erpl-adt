@@ -100,3 +100,26 @@ TEST_CASE("MCP probe rejects successful tool envelopes with unusable payloads", 
         CHECK(report.checks[1].message.find("PRIVATE_TOKEN") == std::string::npos);
     }
 }
+TEST_CASE("MCP probe tells a missing credential from a SAP failure", "[mcp][probe]") {
+    const auto reply = [](const Json& payload) {
+        return Json{{"jsonrpc", "2.0"}, {"id", 2}, {"result", {{"isError", true},
+            {"content", Json::array({{{"type", "text"}, {"text", payload.is_string() ? payload.get<std::string>() : payload.dump()}}})}}}};
+    };
+    const std::vector<std::pair<Json, McpProbeFailure>> cases = {
+        {Json{{"error", {{"operation", "MCP credentials"}, {"message", "no credential"}}}}, McpProbeFailure::Credential},
+        {Json{{"operation", "MCP credentials"}}, McpProbeFailure::Credential},
+        {Json{{"error", {{"operation", "Discovery"}}}}, McpProbeFailure::Sap},
+        {Json("not json at all"), McpProbeFailure::Sap},
+    };
+    for (const auto& [payload, expected] : cases) {
+        INFO(payload.dump());
+        ProbeChannel channel;
+        channel.responses.push_back(Result<Json, McpProbeFailure>::Ok(Initialized()));
+        channel.responses.push_back(Result<Json, McpProbeFailure>::Ok(reply(payload)));
+        const auto report = Probe(channel);
+        REQUIRE(report.checks.size() == 2);
+        CHECK(report.checks[1].failure == expected);
+        if (expected == McpProbeFailure::Credential)
+            CHECK(report.checks[1].message.find("--named-profile") != std::string::npos);
+    }
+}

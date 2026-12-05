@@ -1,4 +1,6 @@
 #include <erpl_adt/config/deferred_credential_session.hpp>
+#include <erpl_adt/config/session_factory.hpp>
+#include <erpl_adt/config/connection_destination.hpp>
 
 #include <utility>
 
@@ -9,20 +11,60 @@ Error MissingCredentialError(const Error& cause) {
     error.operation = "MCP credentials";
     error.category = ErrorCategory::Authentication;
     error.message = "The MCP server has no SAP credential: " + cause.message;
-    error.hint =
-        "An MCP client started from a desktop menu or by Codex does not pass terminal variables on. "
-        "Use a profile with a stored password (erpl-adt profile enroll, then erpl-adt setup mcp --named-profile NAME), "
-        "or start the client with the variable set and restart it. The server tries again on the next tool call.";
+    switch (ClassifyCredentialGap(cause)) {
+        case CredentialGap::StoreLocked:
+            error.hint = "Unlock the OS credential store. The server tries again on the next tool call; "
+                         "no restart is needed.";
+            break;
+        case CredentialGap::StoreUnavailable:
+            error.hint = "The server cannot reach the OS credential store from the MCP client's environment. "
+                         "On Linux the client must pass DBUS_SESSION_BUS_ADDRESS on (Codex: list it in env_vars; "
+                         "erpl-adt setup mcp --client codex does that). The server tries again on the next tool call.";
+            break;
+        default:
+            error.hint =
+                "An MCP client started from a desktop menu or by Codex does not pass terminal variables on. "
+                "Store the password with erpl-adt profile enroll and use erpl-adt setup mcp --named-profile NAME, "
+                "or start the client with the variable set and restart it.";
+    }
     return error;
 }
 
-DeferredCredentialSession::DeferredCredentialSession(Factory factory)
-    : factory_(std::move(factory)) {}
+DeferredCredentialSession::DeferredCredentialSession(Factory factory, std::string user)
+    : factory_(std::move(factory)), user_(std::move(user)) {}
+
+namespace {
+std::string Pin(const ConnectionConfig& connection) {
+    return ConnectionDestinationKey(connection, *connection.client) + "|" + connection.user;
+}
+} // namespace
+
+DeferredCredentialSession::Factory PinnedSessionFactory(const ConnectionConfig& started, SessionResolver resolve,
+                                                        SessionCreator create) {
+    return [pinned = Pin(started), resolve = std::move(resolve), create = std::move(create)]()
+               -> Result<std::unique_ptr<IAdtSession>, Error> {
+        using Created = Result<std::unique_ptr<IAdtSession>, Error>;
+        auto resolved = resolve();
+        if (resolved.IsErr()) {
+            if (ClassifyCredentialGap(resolved.Error()) == CredentialGap::None) return Created::Err(resolved.Error());
+            return Created::Err(MissingCredentialError(resolved.Error()));
+        }
+        if (Pin(resolved.Value().connection) != pinned) {
+            Error changed;
+            changed.operation = "MCP credentials";
+            changed.category = ErrorCategory::Validation;
+            changed.message = "The SAP destination or user changed since the MCP server started.";
+            changed.hint = "Restart the MCP client so that the server starts with the new configuration.";
+            return Created::Err(std::move(changed));
+        }
+        return create(resolved.Value());
+    };
+}
 
 Result<IAdtSession*, Error> DeferredCredentialSession::Inner() {
     if (!inner_) {
         auto created = factory_();
-        if (created.IsErr()) return Result<IAdtSession*, Error>::Err(MissingCredentialError(created.Error()));
+        if (created.IsErr()) return Result<IAdtSession*, Error>::Err(created.Error());
         inner_ = std::move(created).Value();
         inner_->SetStateful(stateful_);
     }
@@ -30,7 +72,7 @@ Result<IAdtSession*, Error> DeferredCredentialSession::Inner() {
 }
 
 std::string DeferredCredentialSession::LogonUserName() const {
-    return inner_ ? inner_->LogonUserName() : std::string();
+    return inner_ ? inner_->LogonUserName() : user_;
 }
 
 Result<HttpResponse, Error> DeferredCredentialSession::Get(std::string_view path, const HttpHeaders& headers) {

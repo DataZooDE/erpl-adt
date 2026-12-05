@@ -20,6 +20,13 @@
 
 namespace erpl_adt {
 namespace {
+// Messages of credential failures that can change while a process runs. They
+// are matched by ClassifyCredentialGap below, so they are defined once here.
+const std::string kCredentialVariableNotSet = "Password environment variable is not set: ";
+const std::string kCredentialStoreLocked = "Native credential locked; unlock the OS credential store.";
+const std::string kCredentialStoreUnavailable =
+    "Native credential storage is unavailable; check the OS credential store or supply explicit credentials.";
+
 Error Invalid(const std::string& message) {
     Error error;
     error.category = ErrorCategory::Validation;
@@ -479,7 +486,7 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
                 result.sources["password"] = flags.count("password-env") ? "flag:password-env" : saved_source + ":password_env";
                 if (credentials == CredentialResolution::Resolve) {
                     const auto* value = std::getenv(variable.c_str());
-                    if (!value) return Result<SessionConfiguration, Error>::Err(Invalid("Password environment variable is not set: " + variable));
+                    if (!value) return Result<SessionConfiguration, Error>::Err(Invalid(kCredentialVariableNotSet + variable));
                     connection.password = value;
                 }
             } else if (native_credential) {
@@ -488,7 +495,7 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
                 if (credentials == CredentialResolution::Resolve) {
                     auto store = CreateNativeProfileCredentialStore();
                     if (store.IsErr()) return Result<SessionConfiguration, Error>::Err(Invalid(
-                        "Native credential storage is unavailable; check the OS credential store or supply explicit credentials."));
+                        kCredentialStoreUnavailable));
                     const auto payload = store.Value()->Read(profile.Value()->id);
                     if (payload.IsErr()) {
                         std::string reason;
@@ -500,6 +507,10 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
                         case CredentialStoreError::Conflict: reason = "ambiguous; repair duplicate native entries"; break;
                         case CredentialStoreError::Invalid: reason = "invalid; remove this profile and enroll it again; if this profile is the saved default, run profile deselect first"; break;
                         }
+                        if (payload.Error() == CredentialStoreError::Locked)
+                            return Result<SessionConfiguration, Error>::Err(Invalid(kCredentialStoreLocked));
+                        if (payload.Error() == CredentialStoreError::Unavailable)
+                            return Result<SessionConfiguration, Error>::Err(Invalid(kCredentialStoreUnavailable));
                         return Result<SessionConfiguration, Error>::Err(Invalid("Native credential " + reason + "."));
                     }
                     const auto secret = DecodeProfileCredential(profile.Value()->id, connection,
@@ -690,4 +701,11 @@ Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(const SessionConfig
     }
     return Result<std::unique_ptr<IAdtSession>, Error>::Ok(std::move(session));
 }
+CredentialGap ClassifyCredentialGap(const Error& error) {
+    if (error.message.rfind(kCredentialVariableNotSet, 0) == 0) return CredentialGap::VariableNotSet;
+    if (error.message == kCredentialStoreLocked) return CredentialGap::StoreLocked;
+    if (error.message == kCredentialStoreUnavailable) return CredentialGap::StoreUnavailable;
+    return CredentialGap::None;
+}
+
 } // namespace erpl_adt

@@ -24,10 +24,11 @@ and Codex 0.174, each started from a terminal:
 
 So a password variable (`connection.password_env`) that works in your terminal
 is missing in Claude Desktop and in Codex. The same goes for `SAP_*` and
-`ERPL_ADT_*` settings. When the credential is missing, the server still starts,
-and every SAP tool call returns an error that names the missing variable. The
-server tries again on each call, so a credential store unlocked in the meantime
-is picked up without a restart.
+`ERPL_ADT_*` settings. When the password variable is missing or the credential
+store is locked or unreachable, the server still starts, and every SAP tool call
+returns an error that names the cause and the remedy. The server tries again on
+each call, so a credential store unlocked in the meantime is picked up without a
+restart. Any other configuration error stops the server at startup, as before.
 
 ## Recommended: a named profile with a stored password
 
@@ -42,8 +43,13 @@ erpl-adt setup mcp --client claude-desktop --executable /absolute/path/erpl-adt 
 ```
 
 The generated entry starts `erpl-adt --profile DEV mcp`. `setup` checks that the
-profile exists and its password can be read, without printing it. See the
-[named-profile guide](profiles.md) for enrollment and removal.
+profile exists and its password can be read, without printing it. Unset
+`SAP_PASSWORD` and `ERPL_ADT_PASSWORD` first: they would override the stored
+password, so `setup` refuses while one is set.
+
+Only `profile enroll` stores the password. A profile made with `profile import`
+keeps reading it from its `password_env` variable; `setup` then warns, and for
+Codex lists that variable in `env_vars`. See the [named-profile guide](profiles.md).
 
 The YAML route still works: `--profile /absolute/path/sap.yaml` instead of
 `--named-profile`. Then the client must start with the password variable set
@@ -94,11 +100,15 @@ The verifier starts the server, negotiates MCP, calls `adt_discover` and reads
 `CL_ABAP_RANDOM` through `adt_read_object` (`--object /sap/bc/adt/...` for
 another object). It stops at the first failed stage and exits nonzero.
 
-- `--clean-env` starts the server with only the variables a desktop app or Codex
-  passes on. Without it, the report lists the `SAP_*`, `ERPL_ADT_*` and password
+- `--clean-env` starts the server with only `HOME`, `LANG`, `LOGNAME`, `PATH`,
+  `SHELL`, `TERM`, `USER`, `TMPDIR`, the session bus (`DBUS_SESSION_BUS_ADDRESS`,
+  `XDG_RUNTIME_DIR`), `XDG_CONFIG_HOME` and `ERPL_ADT_PROFILE_STORE` (on Windows also
+  the system variables, `APPDATA` and `LOCALAPPDATA`): what a desktop app has, and
+  what `setup` forwards for Codex, but never a password. Without it, the report lists the `SAP_*`, `ERPL_ADT_*` and password
   variables it took from your terminal, because the result may then be better
   than what the client will see. `--pass-env NAME,...` adds variables, for
-  example those Codex forwards with `env_vars`.
+  example the password variable Codex forwards with `env_vars`; it requires
+  `--clean-env`.
 - A stage that failed for lack of a credential reports `failure: credential`,
   not a SAP error.
 - `--timeout` is one deadline for the whole exchange (1–300 seconds, default 30).

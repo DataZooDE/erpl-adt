@@ -44,13 +44,36 @@ PROMPT = ('Use the MCP server ' + SERVER + '. Call its tool adt_discover once, t
 STRIPPED = ('HOME', 'PATH', 'USER', 'LOGNAME', 'LANG', 'TERM', 'SHELL')
 
 
+def tool_outputs(output):
+    """The text of the MCP tool results in a client's JSON event stream, nothing the model wrote."""
+    texts = []
+    for line in output.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        message = event.get('message') if isinstance(event.get('message'), dict) else {}
+        for part in message.get('content') or []:  # Claude Code: user turn with tool_result parts
+            if isinstance(part, dict) and part.get('type') == 'tool_result':
+                texts.append(json.dumps(part.get('content')))
+        item = event.get('item') or {}  # Codex: item.completed of type mcp_tool_call
+        if event.get('type') == 'item.completed' and item.get('type') == 'mcp_tool_call':
+            texts.append(json.dumps(item.get('result')) + json.dumps(item.get('error')))
+        step = event.get('step_update') or {}  # agy: tool step call_mcp_tool with output
+        if step.get('tool_name') == 'call_mcp_tool':
+            texts.append(json.dumps((step.get('tool_info') or {}).get('output')))
+    return '\n'.join(texts)
+
+
 def verdict(output):
-    """read | credential | other, from the raw client output (tool results included)."""
-    flat = output.replace('\\"', '"').replace('\\\\', '\\')
+    """read | credential | other, judged from the tool results only."""
+    flat = tool_outputs(output).replace('\\"', '"').replace('\\\\', '\\')
     if 'MCP credentials' in flat:
         return 'credential'
-    # "changed_by" is a key of adt_read_object's result: only tool output has it.
-    if '"changed_by"' in flat and 'CLAS/OC' in flat:
+    # "changed_by" is a key of adt_read_object's result.
+    if 'changed_by' in flat and 'CLAS/OC' in flat:
         return 'read'
     return 'other'
 

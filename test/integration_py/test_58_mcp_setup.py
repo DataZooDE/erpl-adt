@@ -477,7 +477,7 @@ def test_setup_refuses_an_unknown_named_profile_and_two_routes(setup_context, na
 
 
 def test_setup_codex_names_the_variables_it_must_pass_on(setup_context, named_profile):
-    import tomllib
+    tomllib = pytest.importorskip('tomllib')  # Python 3.11+
     _, executable, profile, _ = setup_context
     yaml_route = run_cli(setup_context, 'setup', 'mcp', '--client', 'codex', '--executable', executable,
                          '--profile', profile)
@@ -490,12 +490,15 @@ def test_setup_codex_names_the_variables_it_must_pass_on(setup_context, named_pr
     assert named_route.returncode == 0, named_route.stderr
     server = tomllib.loads(named_route.stdout)['mcp_servers']['erpl-adt']
     assert server['args'] == ['--profile', 'DEV', 'mcp']
+    # An imported (not enrolled) profile still reads ISSUE113_PASSWORD: Codex must get it.
+    assert server['env_vars'][:1] == ['ISSUE113_PASSWORD']
     assert 'ERPL_ADT_PROFILE_STORE' in server['env_vars']
+    assert 'profile enroll' in named_route.stderr
     assert 'ISSUE113_SECRET_MUST_NOT_BE_EMBEDDED' not in yaml_route.stdout + named_route.stdout
 
 
 def test_setup_codex_appends_to_its_config_and_never_overwrites(setup_context, tmp_path):
-    import tomllib
+    tomllib = pytest.importorskip('tomllib')  # Python 3.11+
     _, executable, profile, _ = setup_context
     codex_home = tmp_path / 'codex-home'
     codex_home.mkdir()
@@ -571,3 +574,52 @@ def test_verify_mcp_clean_env_shows_what_a_desktop_client_sees(setup_context):
     passed = run_cli(setup_context, 'setup', 'verify-mcp', '--executable', executable, '--profile', profile,
                      '--timeout', '3', '--json', '--clean-env', '--pass-env', 'ISSUE113_PASSWORD')
     assert json.loads(passed.stdout)['checks'][1]['failure'] == 'sap'
+
+
+def test_setup_refuses_a_terminal_password_that_hides_the_profile(setup_context, named_profile):
+    _, executable, _, _ = setup_context
+    result = run_cli(setup_context, 'setup', 'mcp', '--client', 'codex', '--executable', executable,
+                     '--named-profile', 'DEV', extra_env={**named_profile, 'SAP_PASSWORD': 'ISSUE113_SECRET_MUST_NOT_BE_EMBEDDED'})
+    assert result.returncode == 1
+    assert 'SAP_PASSWORD' in result.stderr and 'unset it' in result.stderr
+    assert 'ISSUE113_SECRET_MUST_NOT_BE_EMBEDDED' not in result.stdout + result.stderr
+
+
+def test_setup_points_a_profile_name_to_named_profile(setup_context):
+    _, executable, _, _ = setup_context
+    result = run_cli(setup_context, 'setup', 'mcp', '--client', 'agy', '--executable', executable, '--profile', 'DEV')
+    assert result.returncode == 1
+    assert '--named-profile DEV' in result.stderr
+
+
+def test_verify_mcp_refuses_pass_env_without_clean_env(setup_context):
+    _, executable, profile, _ = setup_context
+    result = run_cli(setup_context, 'setup', 'verify-mcp', '--executable', executable, '--profile', profile,
+                     '--pass-env', 'ISSUE113_PASSWORD')
+    assert result.returncode == 1
+    assert '--clean-env' in result.stderr
+
+
+def test_setup_codex_preview_reports_a_conflict(setup_context, tmp_path):
+    _, executable, profile, _ = setup_context
+    codex_home = tmp_path / 'codex-conflict'
+    codex_home.mkdir()
+    (codex_home / 'config.toml').write_text("[ mcp_servers.'erpl-adt' ]\ncommand = '/old'\n", encoding='utf-8')
+    result = run_cli(setup_context, 'setup', 'mcp', '--client', 'codex', '--executable', executable,
+                     '--profile', profile, '--output', codex_home / 'config.toml')
+    assert result.returncode == 1
+    assert 'already has an MCP server' in result.stderr
+
+
+def test_mcp_still_exits_on_a_configuration_error_with_a_credential(setup_context, named_profile):
+    """Only a credential that can change while the server runs is deferred (crew review)."""
+    binary, _, _, unrelated = setup_context
+    env = {key: value for key, value in os.environ.items() if not key.startswith(('SAP_', 'ERPL_ADT_'))}
+    env.update(named_profile, DATAZOO_DISABLE_TELEMETRY='1')
+    env.pop('ISSUE113_PASSWORD', None)
+    process = subprocess.run([str(binary), '--profile', 'DEV', '--host', 'other.example', 'mcp'],
+                             cwd=unrelated, env=env, input='', capture_output=True, text=True,
+                             encoding='utf-8', timeout=15)
+    assert process.returncode != 0
+    assert 'cannot be reused' in process.stderr
+    assert not process.stdout.strip()

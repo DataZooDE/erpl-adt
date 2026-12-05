@@ -141,6 +141,7 @@ struct ServerRoute {
     std::vector<std::string> arguments;
     std::optional<std::string> password_variable;  // YAML connection.password_env
     bool native_credential = false;                 // named profile with a stored password
+    std::vector<std::string> warnings;              // printed to stderr, never contain values
 };
 Result<ServerRoute, std::string> ResolveRoute(const CommandArgs& args) {
     using Route = Result<ServerRoute, std::string>;
@@ -151,8 +152,15 @@ Result<ServerRoute, std::string> ResolveRoute(const CommandArgs& args) {
     }
     ServerRoute route;
     if (yaml) {
-        const auto profile = ExistingFile(Flag(args, "profile"), "profile");
-        if (profile.IsErr()) return Route::Err(profile.Error());
+        const auto value = Flag(args, "profile");
+        const auto profile = ExistingFile(value, "profile");
+        if (profile.IsErr()) {
+            // The global CLI and the generated entry use --profile NAME for a
+            // named profile; here --profile is a YAML file.
+            if (value.find_first_of("/\\.") == std::string::npos)
+                return Route::Err(profile.Error() + " For the named profile " + value + ", use --named-profile " + value + ".");
+            return Route::Err(profile.Error());
+        }
         if (const auto error = ValidateProfilePaths(profile.Value())) return Route::Err(*error);
         const auto config = LoadFromYaml(profile.Value().u8string());
         if (config.IsOk()) route.password_variable = config.Value().connection.password_env;
@@ -164,9 +172,30 @@ Result<ServerRoute, std::string> ResolveRoute(const CommandArgs& args) {
     // found now and not first in the client. It is never printed.
     const auto resolved = ResolveSessionConfiguration({{"profile", name}});
     if (resolved.IsErr()) return Route::Err("Named profile " + name + ": " + resolved.Error().message);
+    const auto ends_with = [](const std::string& text, const std::string& suffix) {
+        return text.size() >= suffix.size() && text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
+    };
     const auto source = resolved.Value().sources.find("password");
-    route.native_credential = source != resolved.Value().sources.end() &&
-        source->second.size() >= 7 && source->second.compare(source->second.size() - 7, 7, ":native") == 0;
+    const std::string password_source = source == resolved.Value().sources.end() ? "" : source->second;
+    if (password_source.rfind("environment:", 0) == 0) {
+        // SAP_PASSWORD / ERPL_ADT_PASSWORD would hide how the profile itself
+        // gets its password, and that is what the client will use.
+        return Route::Err("The variable " + password_source.substr(12) + " overrides the password of profile " +
+                          name + " in this terminal; unset it so that setup checks the profile itself.");
+    }
+    route.native_credential = ends_with(password_source, ":native");
+    if (ends_with(password_source, ":password_env") && resolved.Value().connection.password_env) {
+        // An imported (not enrolled) profile still reads its password from a variable.
+        route.password_variable = resolved.Value().connection.password_env;
+        route.warnings.push_back("Profile " + name + " reads its password from the variable " +
+            *route.password_variable + ", which desktop apps and Codex do not pass on. "
+            "erpl-adt profile enroll stores the password in the OS credential store instead.");
+    }
+    for (const auto& [field, origin] : resolved.Value().sources) {
+        if (origin.rfind("environment:", 0) == 0)
+            route.warnings.push_back("The check used " + origin.substr(12) + " (" + field +
+                ") from this terminal; an MCP client may not have it.");
+    }
     route.arguments = {"--profile", name, "mcp"};
     return Route::Ok(std::move(route));
 }
@@ -189,7 +218,13 @@ std::vector<std::string> ForwardedVariables(const ServerRoute& route) {
         names.push_back("DBUS_SESSION_BUS_ADDRESS");  // Secret Service
 #endif
     }
-    if (Variable("ERPL_ADT_PROFILE_STORE")) names.push_back("ERPL_ADT_PROFILE_STORE");
+    if (!route.arguments.empty() && route.arguments[0] == "--profile") {
+        // Where the profile store is: Codex would otherwise look in the default place.
+        if (Variable("ERPL_ADT_PROFILE_STORE")) names.push_back("ERPL_ADT_PROFILE_STORE");
+#if !defined(_WIN32) && !defined(__APPLE__)
+        if (Variable("XDG_CONFIG_HOME")) names.push_back("XDG_CONFIG_HOME");
+#endif
+    }
     return names;
 }
 
@@ -275,7 +310,10 @@ std::vector<std::string> SplitNames(const std::string& value) {
 // from this terminal's SAP settings. Names are compared case-insensitively on
 // Windows, where the environment is case-insensitive.
 bool KeptInCleanEnvironment(const std::string& name, const std::vector<std::string>& passed) {
+    // The base set, plus what a desktop session has and setup forwards for
+    // Codex (session bus, runtime directory, profile store); never a password.
     static const char* const kKept[] = {"HOME", "LANG", "LOGNAME", "PATH", "SHELL", "TERM", "USER", "TMPDIR",
+        "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "ERPL_ADT_PROFILE_STORE",
 #ifdef _WIN32
         "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "TEMP", "TMP", "USERPROFILE",
         "USERNAME", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES",
@@ -301,8 +339,10 @@ int VerifyMcpCommand(const CommandArgs& args) {
     const auto executable = ExistingFile(Flag(args, "executable"), "executable", true);
     if (executable.IsErr()) return Failure(executable.Error());
     const bool clean = Flag(args, "clean-env") == "true";
+    if (args.flags.count("pass-env") && !clean) return Failure("--pass-env applies only with --clean-env.");
     const auto route = ResolveRoute(args);
     if (route.IsErr()) return Failure(route.Error());
+    for (const auto& warning : route.Value().warnings) std::cerr << "Warning: " << warning << '\n';
     int seconds = 30;
     if (args.flags.count("timeout")) {
         const auto value = Flag(args, "timeout");
@@ -413,6 +453,7 @@ int SetupMcp(const CommandArgs& args) {
     if (executable.IsErr()) return Failure(executable.Error());
     const auto route = ResolveRoute(args);
     if (route.IsErr()) return Failure(route.Error());
+    for (const auto& warning : route.Value().warnings) std::cerr << "Warning: " << warning << '\n';
     const bool write = Flag(args, "write") == "true";
     const bool toml = UsesTomlConfig(client);
     if (toml && Flag(args, "replace-server") == "true")
@@ -469,9 +510,10 @@ int SetupMcp(const CommandArgs& args) {
         auto table = CodexServerToml(launch);
         if (table.IsErr()) return Failure(table.Error());
         preview = table.Value();
+        // A conflict fails the preview too, as for the JSON clients.
         auto appended = AppendCodexServer(existing_text, launch);
-        if (appended.IsErr() && write) return Failure(appended.Error());
-        if (appended.IsOk()) content = appended.Value();
+        if (appended.IsErr()) return Failure(appended.Error());
+        content = appended.Value();
     } else {
         auto merged = MergeMcpClientConfig(existing, launch, Flag(args, "replace-server") == "true");
         if (merged.IsErr()) return Failure(merged.Error());
@@ -500,12 +542,12 @@ void RegisterSetupCommands(CommandRouter& router) {
         "stored password needs no variable in the client's environment, which desktop apps and Codex do not pass on.";
     help.flags = {{"client", "<client>", "claude-code, claude-desktop, agy or codex", true},
                   {"executable", "<file>", "Installed erpl-adt executable", true},
-                  {"named-profile", "<name>", "Named profile (erpl-adt profile enroll); recommended"},
-                  {"profile", "<yaml>", "SAP connection profile file"},
+                  {"named-profile", "<name>", "Named profile (erpl-adt profile enroll); the entry runs --profile <name> mcp"},
+                  {"profile", "<yaml>", "SAP connection profile file; the entry runs --config <yaml> mcp"},
                   {"name", "<name>", "Server name (default erpl-adt)"},
                   {"output", "<file>", "Client configuration (default: the client's own file, where known)"},
                   {"write", "", "Atomically write the merged configuration"},
-                  {"replace-server", "", "Explicitly replace a conflicting server entry"}};
+                  {"replace-server", "", "Explicitly replace a conflicting server entry (JSON clients; codex: remove it first)"}};
     router.Register("setup", "mcp", "Generate MCP client configuration", SetupMcp, help);
     CommandHelp verify;
     verify.usage = "erpl-adt setup verify-mcp --executable <file> (--named-profile <name> | --profile <yaml>) [options]";
@@ -513,8 +555,8 @@ void RegisterSetupCommands(CommandRouter& router) {
     verify.flags = {{"executable", "<file>", "Installed erpl-adt executable", true},
                     {"named-profile", "<name>", "Named profile (erpl-adt profile enroll)"},
                     {"profile", "<yaml>", "SAP connection profile file"},
-                    {"clean-env", "", "Start the server with only the variables a desktop app or Codex passes on"},
-                    {"pass-env", "<names>", "With --clean-env: also pass these variables (comma-separated)"},
+                    {"clean-env", "", "Start the server with only HOME, PATH, USER, LANG, TERM, SHELL, the session bus and profile store (as a desktop app or Codex would)"},
+                    {"pass-env", "<names>", "With --clean-env: also pass these variables, e.g. the password variable (comma-separated)"},
                     {"timeout", "<seconds>", "Protocol deadline; cleanup allows up to 1.2s more (default 30, maximum 300)"},
                     {"object", "<uri>", "Readable object URI (default CL_ABAP_RANDOM)"},
                     {"json", "", "Print a structured verification report"}};
