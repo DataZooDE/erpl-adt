@@ -29,6 +29,7 @@ McpProbeCheck Failed(McpProbeStage stage, McpProbeFailure failure) {
         case McpProbeFailure::Closed: check.message = "MCP server stopped; check the executable, profile and client environment."; break;
         case McpProbeFailure::Protocol: check.message = "MCP server returned an invalid or unsuccessful protocol response."; break;
         case McpProbeFailure::Sap: check.message = "SAP tool call failed; run doctor with the same profile and environment."; break;
+        case McpProbeFailure::Credential: check.message = "The server has no SAP credential in this environment; use setup mcp --named-profile, or pass the password variable on to the client."; break;
     }
     return check;
 }
@@ -45,7 +46,18 @@ std::optional<McpProbeFailure> ToolFailure(const Json& reply, int id) {
     if (!result.contains("content") || !result["content"].is_array()) return McpProbeFailure::Protocol;
     if (result.contains("isError")) {
         if (!result["isError"].is_boolean()) return McpProbeFailure::Protocol;
-        if (result["isError"] == true) return McpProbeFailure::Sap;
+        if (result["isError"] == true) {
+            // Our own credential error (DeferredCredentialSession) is told
+            // apart: the remedy is the client's environment, not SAP.
+            for (const auto& content : result["content"]) {
+                if (!content.is_object() || !content.contains("text") || !content["text"].is_string()) continue;
+                const auto payload = Json::parse(content["text"].get_ref<const std::string&>(), nullptr, false);
+                const auto& error = payload.is_object() && payload.contains("error") ? payload["error"] : payload;
+                if (error.is_object() && error.contains("operation") && error["operation"] == "MCP credentials")
+                    return McpProbeFailure::Credential;
+            }
+            return McpProbeFailure::Sap;
+        }
     }
     for (const auto& content : result["content"]) {
         if (!content.is_object() || !content.contains("type") || content["type"] != "text" ||

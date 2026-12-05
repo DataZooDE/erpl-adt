@@ -3,6 +3,7 @@
 #include <erpl_adt/cli/native_credential_startup.hpp>
 #include <erpl_adt/config/profile_credential_store.hpp>
 #include <erpl_adt/config/session_factory.hpp>
+#include <erpl_adt/config/deferred_credential_session.hpp>
 #include <erpl_adt/adt/adt_session.hpp>
 #include <erpl_adt/adt/xml_codec.hpp>
 #include <erpl_adt/cli/command_executor.hpp>
@@ -34,6 +35,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -427,17 +429,45 @@ int HandleMcpServer(int argc, const char* const* argv) {
         return (it != flags.end()) ? it->second : def;
     };
 
+    // A credential that can change while the server runs (a password variable
+    // the client did not pass on, a locked or unreachable OS credential store)
+    // does not stop the server: a GUI client shows an exit at startup only as
+    // "server failed". The server starts without it, and each SAP tool call
+    // reports it and tries again (#134). Every other error still stops it.
     auto configuration = ResolveSessionConfiguration(flags);
-    if (configuration.IsErr()) {
+    std::unique_ptr<IAdtSession> session;
+    const bool credential_deferred =
+        configuration.IsErr() && ClassifyCredentialGap(configuration.Error()) != CredentialGap::None;
+    std::function<Result<std::unique_ptr<IAdtSession>, Error>()> create_deferred;
+    if (configuration.IsErr() && !credential_deferred) {
         std::cerr << "Error: " << configuration.Error().ToString() << "\n";
         return kExitInternal;
     }
-    auto created = CreateAdtSession(configuration.Value());
-    if (created.IsErr()) {
-        std::cerr << "Error: " << created.Error().ToString() << "\n";
-        return created.Error().ExitCode();
+    if (credential_deferred) {
+        auto references = ResolveSessionConfiguration(flags, ".adt.creds",
+            std::chrono::seconds(kDefaultReadTimeoutSeconds), CredentialResolution::ReferencesOnly);
+        if (references.IsErr()) {
+            std::cerr << "Error: " << configuration.Error().ToString() << "\n";
+            return kExitInternal;
+        }
+        std::cerr << "Warning: " << MissingCredentialError(configuration.Error()).ToString() << "\n";
+        configuration = std::move(references);
+        // The destination is pinned to the one the server started with: the
+        // tools were registered for it, and a profile edited meanwhile must not
+        // send the first real session somewhere else.
+        create_deferred = PinnedSessionFactory(configuration.Value().connection,
+            [flags]() { return ResolveSessionConfiguration(flags); },
+            [](const SessionConfiguration& resolved) { return CreateAdtSession(resolved); });
+        session = std::make_unique<DeferredCredentialSession>(create_deferred, configuration.Value().connection.user);
+    } else {
+        auto created = CreateAdtSession(configuration.Value());
+        if (created.IsErr()) {
+            std::cerr << "Error: " << created.Error().ToString() << "\n";
+            return created.Error().ExitCode();
+        }
+        session = std::move(created).Value();
     }
-    auto session = std::move(created).Value();
+
     const auto& connection = configuration.Value().connection;
     const auto sap_client = *connection.client;
     std::string parse_error;
@@ -467,8 +497,9 @@ int HandleMcpServer(int argc, const char* const* argv) {
                       << "\n";
             return kExitInternal;
         }
-        abapgit.make_classrun_session = [=]() {
-            return CreateAdtSession(configuration.Value());
+        abapgit.make_classrun_session = [=]() -> Result<std::unique_ptr<IAdtSession>, Error> {
+            if (!credential_deferred) return CreateAdtSession(configuration.Value());
+            return create_deferred();
         };
         abapgit.system = ConnectionDestinationKey(configuration.Value().connection, sap_client);
         RegisterAbapGitTools(registry, *session, std::move(abapgit));

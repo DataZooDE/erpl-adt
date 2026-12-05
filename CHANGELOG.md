@@ -3,6 +3,21 @@
 All notable changes to `erpl-adt` are documented here. Versions follow `vYYYY.MM.DD` (the date of the
 release); same-day re-cuts append `.N`. Earlier releases are described in their GitHub release notes.
 
+## Unreleased
+
+- **[feature]** `setup mcp` also writes the configuration of agy (`~/.gemini/config/mcp_config.json`) and Codex
+  (`config.toml`, appended, never rewritten); `--write` uses the client's own file where it is known, including Claude
+  Desktop's on macOS and Windows (#134).
+- **[feature]** `setup mcp --named-profile NAME` and `setup verify-mcp --named-profile NAME`: the client starts the
+  server with a profile whose password is in the OS credential store, so no variable has to reach it (#134).
+- **[feature]** `setup verify-mcp` names the variables it took from the terminal, and `--clean-env` starts the server
+  with only what a desktop app or Codex passes on. Codex entries list the variables the server needs in `env_vars`.
+- **[fix] !** `mcp` no longer exits when the credential is missing (password variable not set, keychain locked): it
+  starts, and every SAP tool call returns an error naming the credential and the remedy. A desktop client showed the
+  old exit only as "server failed" (#134).
+- **[fix]** Named profiles work with KDE's KWallet: its Secret Service answer was rejected, so `profile enroll` and
+  every login with a stored password reported the store as unavailable on KDE desktops (#134).
+
 ## v2026.12.03
 
 - **[feature]** Named SAP profiles: `profile import|list|show|select|deselect|remove|effective`, with passwords in the

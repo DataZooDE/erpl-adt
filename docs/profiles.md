@@ -13,6 +13,9 @@ erpl-adt --profile DEV discover services
 erpl-adt --profile DEV mcp
 ```
 
+For an MCP client, `erpl-adt setup mcp --named-profile DEV` writes that launch
+into the client's configuration; see the [MCP setup guide](mcp-setup.md).
+
 The import currently stores the YAML `connection` section. It does not store
 deploy repositories, tracing, log output settings or top-level timeouts. Supply
 `--timeout` when connecting if the destination needs a longer timeout. An imported
@@ -246,6 +249,8 @@ The Linux adapter uses the existing user's Secret Service over a local session
 bus. It does not start a daemon, unlock a keyring, or write a plaintext fallback.
 No session bus, unavailable service, locked keyring and denied access remain
 explicit failures. Headless automation can continue using `password_env`.
+GNOME Keyring and KDE's KWallet (`ksecretd`) both work; KWallet was verified with
+version 6.32 (#134).
 Linux enrollment, selection, CLI/MCP resolution and removal use this adapter.
 The isolated Linux test also exercises the Basic migration command and subsequent
 CLI/MCP authentication through its stable reference.

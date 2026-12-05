@@ -32,6 +32,12 @@ enum class CredentialResolution { Resolve, ReferencesOnly };
 using RfcTunnelClientFactory = std::function<Result<std::unique_ptr<IRfcTunnelClient>, Error>(
     const std::map<std::string, std::string>&)>;
 
+// A credential failure that can change while the process runs: a password
+// variable that is not set, a locked or unreachable OS credential store. Every
+// other resolution failure is a configuration error.
+enum class CredentialGap { None, VariableNotSet, StoreLocked, StoreUnavailable };
+[[nodiscard]] CredentialGap ClassifyCredentialGap(const Error& error);
+
 [[nodiscard]] Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(
     const SessionConfiguration& configuration,
     const RfcTunnelClientFactory& rfc_factory = CreateRfcTunnelClient);

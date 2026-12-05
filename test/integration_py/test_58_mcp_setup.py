@@ -175,11 +175,8 @@ def test_generated_launch_distinguishes_missing_credentials_from_offline_sap(set
     process = subprocess.run([entry['command'], *entry['args']], cwd=unrelated, env=env,
                              input=''.join(json.dumps(message) + '\n' for message in requests), capture_output=True,
                              text=True, encoding='utf-8', timeout=15)
-    if missing_password:
-        assert process.returncode != 0
-        assert 'Password environment variable is not set: ISSUE113_PASSWORD' in process.stderr
-        assert not process.stdout.strip()
-        return
+    # A GUI client shows a server that exits at startup only as "failed"; the
+    # missing variable must reach it as a tool error it can display (#134).
     assert process.returncode == 0, process.stderr
     messages = [json.loads(line) for line in process.stdout.splitlines()]
     response = next(message for message in messages if message.get('id') == 1)
@@ -187,6 +184,12 @@ def test_generated_launch_distinguishes_missing_credentials_from_offline_sap(set
     assert 'tools' in response['result']['capabilities']
     discovery = next(message for message in messages if message.get('id') == 2)
     assert discovery['result']['isError'] is True
+    text = ' '.join(part.get('text', '') for part in discovery['result']['content'])
+    if missing_password:
+        assert 'ISSUE113_PASSWORD' in text
+        assert 'setup mcp --named-profile' in text
+    else:
+        assert 'ISSUE113_PASSWORD' not in text
     assert 'ISSUE113_SECRET_MUST_NOT_BE_EMBEDDED' not in process.stdout + process.stderr
     assert not (unrelated / '.adt.creds').exists()
     assert not (home / '.adt.creds').exists()
@@ -422,3 +425,201 @@ def test_setup_rejects_relative_top_level_log_file(setup_context):
     result = invoke(setup_context, '--client', 'claude-code', '--executable', executable, '--profile', profile)
     assert result.returncode == 1
     assert 'absolute log_file' in result.stderr
+
+
+# --- #134: clients that do not pass the terminal's environment on -----------
+
+def run_cli(context, *args, extra_env=None, home=None):
+    binary, _, _, cwd = context
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(('SAP_', 'ERPL_ADT_', 'SAPRFC_TRACE_', 'CODEX_HOME'))}
+    env['DATAZOO_DISABLE_TELEMETRY'] = '1'
+    if home is not None:
+        env.update(HOME=str(home), USERPROFILE=str(home), APPDATA=str(home / 'AppData' / 'Roaming'))
+    env.update(extra_env or {})
+    return subprocess.run([str(binary), *map(str, args)], cwd=cwd, env=env, capture_output=True,
+                          text=True, encoding='utf-8', timeout=30)
+
+
+@pytest.fixture
+def named_profile(setup_context, tmp_path):
+    """A named profile DEV in an isolated store, its password in ISSUE113_PASSWORD."""
+    _, _, profile, _ = setup_context
+    store = {'ERPL_ADT_PROFILE_STORE': str(tmp_path / 'store' / 'profiles.json')}
+    (tmp_path / 'store').mkdir()
+    imported = run_cli(setup_context, 'profile', 'import', profile, '--name', 'DEV', extra_env=store)
+    assert imported.returncode == 0, imported.stdout + imported.stderr
+    return store
+
+
+@pytest.mark.parametrize('client', ['claude-code', 'claude-desktop', 'agy'])
+def test_setup_launches_a_named_profile(setup_context, named_profile, client):
+    _, executable, _, _ = setup_context
+    result = run_cli(setup_context, 'setup', 'mcp', '--client', client, '--executable', executable,
+                     '--named-profile', 'DEV', extra_env=named_profile)
+    assert result.returncode == 0, result.stderr
+    entry = json.loads(result.stdout)['mcpServers']['erpl-adt']
+    assert entry['command'] == str(executable)
+    assert entry['args'] == ['--profile', 'DEV', 'mcp']
+    assert 'ISSUE113_SECRET_MUST_NOT_BE_EMBEDDED' not in result.stdout + result.stderr
+
+
+def test_setup_refuses_an_unknown_named_profile_and_two_routes(setup_context, named_profile):
+    _, executable, profile, _ = setup_context
+    unknown = run_cli(setup_context, 'setup', 'mcp', '--client', 'agy', '--executable', executable,
+                      '--named-profile', 'NOPE', extra_env=named_profile)
+    assert unknown.returncode == 1
+    assert 'Named profile NOPE' in unknown.stderr
+    both = run_cli(setup_context, 'setup', 'mcp', '--client', 'agy', '--executable', executable,
+                   '--named-profile', 'DEV', '--profile', profile, extra_env=named_profile)
+    assert both.returncode == 1
+    assert '--named-profile' in both.stderr
+
+
+def test_setup_codex_names_the_variables_it_must_pass_on(setup_context, named_profile):
+    tomllib = pytest.importorskip('tomllib')  # Python 3.11+
+    _, executable, profile, _ = setup_context
+    yaml_route = run_cli(setup_context, 'setup', 'mcp', '--client', 'codex', '--executable', executable,
+                         '--profile', profile)
+    assert yaml_route.returncode == 0, yaml_route.stderr
+    server = tomllib.loads(yaml_route.stdout)['mcp_servers']['erpl-adt']
+    assert server == {'command': str(executable), 'args': ['--config', str(profile), 'mcp'],
+                      'env_vars': ['ISSUE113_PASSWORD']}
+    named_route = run_cli(setup_context, 'setup', 'mcp', '--client', 'codex', '--executable', executable,
+                          '--named-profile', 'DEV', extra_env=named_profile)
+    assert named_route.returncode == 0, named_route.stderr
+    server = tomllib.loads(named_route.stdout)['mcp_servers']['erpl-adt']
+    assert server['args'] == ['--profile', 'DEV', 'mcp']
+    # An imported (not enrolled) profile still reads ISSUE113_PASSWORD: Codex must get it.
+    assert server['env_vars'][:1] == ['ISSUE113_PASSWORD']
+    assert 'ERPL_ADT_PROFILE_STORE' in server['env_vars']
+    assert 'profile enroll' in named_route.stderr
+    assert 'ISSUE113_SECRET_MUST_NOT_BE_EMBEDDED' not in yaml_route.stdout + named_route.stdout
+
+
+def test_setup_codex_appends_to_its_config_and_never_overwrites(setup_context, tmp_path):
+    tomllib = pytest.importorskip('tomllib')  # Python 3.11+
+    _, executable, profile, _ = setup_context
+    codex_home = tmp_path / 'codex-home'
+    codex_home.mkdir()
+    config = codex_home / 'config.toml'
+    config.write_text('model = "o3"\n\n[mcp_servers.other]\ncommand = "/bin/other"\n', encoding='utf-8')
+    flags = ['setup', 'mcp', '--client', 'codex', '--executable', executable, '--profile', profile, '--write']
+    written = run_cli(setup_context, *flags, extra_env={'CODEX_HOME': str(codex_home)})
+    assert written.returncode == 0, written.stderr
+    assert 'Restart Codex' in written.stderr
+    document = tomllib.loads(config.read_text(encoding='utf-8'))
+    assert document['model'] == 'o3'
+    assert document['mcp_servers']['other'] == {'command': '/bin/other'}
+    assert document['mcp_servers']['erpl-adt']['args'] == ['--config', str(profile), 'mcp']
+    before = config.read_bytes()
+    again = run_cli(setup_context, *flags, extra_env={'CODEX_HOME': str(codex_home)})
+    assert again.returncode == 1
+    assert 'already has an MCP server' in again.stderr
+    assert config.read_bytes() == before
+
+
+def test_setup_writes_the_default_file_of_agy(setup_context, tmp_path):
+    _, executable, profile, _ = setup_context
+    home = tmp_path / 'agy-home'
+    flags = ['setup', 'mcp', '--client', 'agy', '--executable', executable, '--profile', profile, '--write']
+    missing = run_cli(setup_context, *flags, home=home)
+    assert missing.returncode == 1
+    assert 'installed' in missing.stderr
+    (home / '.gemini' / 'config').mkdir(parents=True)
+    written = run_cli(setup_context, *flags, home=home)
+    assert written.returncode == 0, written.stderr
+    document = json.loads((home / '.gemini' / 'config' / 'mcp_config.json').read_text(encoding='utf-8'))
+    assert document['mcpServers']['erpl-adt']['args'] == ['--config', str(profile), 'mcp']
+
+
+@pytest.mark.skipif(os.name == 'nt' or os.uname().sysname == 'Darwin', reason='Claude Desktop has a default file there')
+def test_setup_claude_desktop_needs_output_where_it_has_no_default(setup_context, tmp_path):
+    _, executable, profile, _ = setup_context
+    result = run_cli(setup_context, 'setup', 'mcp', '--client', 'claude-desktop', '--executable', executable,
+                     '--profile', profile, '--write', home=tmp_path / 'desktop-home')
+    assert result.returncode == 1
+    assert '--output' in result.stderr
+
+
+def offline_profile(profile):
+    profile.write_text('connection:\n  host: 127.0.0.1\n  port: 1\n  client: "001"\n'
+                       '  auth: basic\n  user: DEVELOPER\n  password_env: ISSUE113_PASSWORD\n', encoding='utf-8')
+
+
+def test_verify_mcp_names_terminal_variables_a_client_would_not_pass_on(setup_context):
+    _, executable, profile, _ = setup_context
+    offline_profile(profile)
+    result = run_cli(setup_context, 'setup', 'verify-mcp', '--executable', executable, '--profile', profile,
+                     '--timeout', '3', '--json', extra_env={'SAP_LANGUAGE': 'EN'})
+    report = json.loads(result.stdout)
+    assert report['clean_environment'] is False
+    assert report['terminal_variables'] == ['ISSUE113_PASSWORD', 'SAP_LANGUAGE']
+    assert '--clean-env' in report['warning']
+    assert 'ISSUE113_SECRET_MUST_NOT_BE_EMBEDDED' not in result.stdout + result.stderr
+
+
+def test_verify_mcp_clean_env_shows_what_a_desktop_client_sees(setup_context):
+    _, executable, profile, _ = setup_context
+    offline_profile(profile)
+    clean = run_cli(setup_context, 'setup', 'verify-mcp', '--executable', executable, '--profile', profile,
+                    '--timeout', '3', '--json', '--clean-env')
+    report = json.loads(clean.stdout)
+    assert clean.returncode == 1
+    assert report['clean_environment'] is True
+    assert report['terminal_variables'] == []
+    assert report['checks'][0]['passed'] is True
+    assert report['checks'][1]['failure'] == 'credential'
+    assert '--named-profile' in report['checks'][1]['message']
+    passed = run_cli(setup_context, 'setup', 'verify-mcp', '--executable', executable, '--profile', profile,
+                     '--timeout', '3', '--json', '--clean-env', '--pass-env', 'ISSUE113_PASSWORD')
+    assert json.loads(passed.stdout)['checks'][1]['failure'] == 'sap'
+
+
+def test_setup_refuses_a_terminal_password_that_hides_the_profile(setup_context, named_profile):
+    _, executable, _, _ = setup_context
+    result = run_cli(setup_context, 'setup', 'mcp', '--client', 'codex', '--executable', executable,
+                     '--named-profile', 'DEV', extra_env={**named_profile, 'SAP_PASSWORD': 'ISSUE113_SECRET_MUST_NOT_BE_EMBEDDED'})
+    assert result.returncode == 1
+    assert 'SAP_PASSWORD' in result.stderr and 'unset it' in result.stderr
+    assert 'ISSUE113_SECRET_MUST_NOT_BE_EMBEDDED' not in result.stdout + result.stderr
+
+
+def test_setup_points_a_profile_name_to_named_profile(setup_context):
+    _, executable, _, _ = setup_context
+    result = run_cli(setup_context, 'setup', 'mcp', '--client', 'agy', '--executable', executable, '--profile', 'DEV')
+    assert result.returncode == 1
+    assert '--named-profile DEV' in result.stderr
+
+
+def test_verify_mcp_refuses_pass_env_without_clean_env(setup_context):
+    _, executable, profile, _ = setup_context
+    result = run_cli(setup_context, 'setup', 'verify-mcp', '--executable', executable, '--profile', profile,
+                     '--pass-env', 'ISSUE113_PASSWORD')
+    assert result.returncode == 1
+    assert '--clean-env' in result.stderr
+
+
+def test_setup_codex_preview_reports_a_conflict(setup_context, tmp_path):
+    _, executable, profile, _ = setup_context
+    codex_home = tmp_path / 'codex-conflict'
+    codex_home.mkdir()
+    (codex_home / 'config.toml').write_text("[ mcp_servers.'erpl-adt' ]\ncommand = '/old'\n", encoding='utf-8')
+    result = run_cli(setup_context, 'setup', 'mcp', '--client', 'codex', '--executable', executable,
+                     '--profile', profile, '--output', codex_home / 'config.toml')
+    assert result.returncode == 1
+    assert 'already has an MCP server' in result.stderr
+
+
+def test_mcp_still_exits_on_a_configuration_error_with_a_credential(setup_context, named_profile):
+    """Only a credential that can change while the server runs is deferred (crew review)."""
+    binary, _, _, unrelated = setup_context
+    env = {key: value for key, value in os.environ.items() if not key.startswith(('SAP_', 'ERPL_ADT_'))}
+    env.update(named_profile, DATAZOO_DISABLE_TELEMETRY='1')
+    env.pop('ISSUE113_PASSWORD', None)
+    process = subprocess.run([str(binary), '--profile', 'DEV', '--host', 'other.example', 'mcp'],
+                             cwd=unrelated, env=env, input='', capture_output=True, text=True,
+                             encoding='utf-8', timeout=15)
+    assert process.returncode != 0
+    assert 'cannot be reused' in process.stderr
+    assert not process.stdout.strip()
