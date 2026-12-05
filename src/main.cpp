@@ -3,6 +3,7 @@
 #include <erpl_adt/cli/native_credential_startup.hpp>
 #include <erpl_adt/config/profile_credential_store.hpp>
 #include <erpl_adt/config/session_factory.hpp>
+#include <erpl_adt/config/deferred_credential_session.hpp>
 #include <erpl_adt/adt/adt_session.hpp>
 #include <erpl_adt/adt/xml_codec.hpp>
 #include <erpl_adt/cli/command_executor.hpp>
@@ -427,17 +428,37 @@ int HandleMcpServer(int argc, const char* const* argv) {
         return (it != flags.end()) ? it->second : def;
     };
 
+    // A credential that cannot be resolved does not stop the server: a GUI client
+    // shows an exit at startup only as "server failed". The configuration
+    // without it is used, and each SAP tool call reports the credential (#134).
+    // Anything else wrong with the configuration still stops the server.
     auto configuration = ResolveSessionConfiguration(flags);
-    if (configuration.IsErr()) {
-        std::cerr << "Error: " << configuration.Error().ToString() << "\n";
-        return kExitInternal;
+    std::unique_ptr<IAdtSession> session;
+    const bool credential_deferred = configuration.IsErr();
+    if (credential_deferred) {
+        auto references = ResolveSessionConfiguration(flags, ".adt.creds",
+            std::chrono::seconds(kDefaultReadTimeoutSeconds), CredentialResolution::ReferencesOnly);
+        if (references.IsErr()) {
+            std::cerr << "Error: " << configuration.Error().ToString() << "\n";
+            return kExitInternal;
+        }
+        std::cerr << "Warning: " << MissingCredentialError(configuration.Error()).ToString() << "\n";
+        configuration = std::move(references);
+        session = std::make_unique<DeferredCredentialSession>([flags]() {
+            auto resolved = ResolveSessionConfiguration(flags);
+            if (resolved.IsErr())
+                return Result<std::unique_ptr<IAdtSession>, Error>::Err(resolved.Error());
+            return CreateAdtSession(resolved.Value());
+        });
+    } else {
+        auto created = CreateAdtSession(configuration.Value());
+        if (created.IsErr()) {
+            std::cerr << "Error: " << created.Error().ToString() << "\n";
+            return created.Error().ExitCode();
+        }
+        session = std::move(created).Value();
     }
-    auto created = CreateAdtSession(configuration.Value());
-    if (created.IsErr()) {
-        std::cerr << "Error: " << created.Error().ToString() << "\n";
-        return created.Error().ExitCode();
-    }
-    auto session = std::move(created).Value();
+
     const auto& connection = configuration.Value().connection;
     const auto sap_client = *connection.client;
     std::string parse_error;
@@ -467,8 +488,12 @@ int HandleMcpServer(int argc, const char* const* argv) {
                       << "\n";
             return kExitInternal;
         }
-        abapgit.make_classrun_session = [=]() {
-            return CreateAdtSession(configuration.Value());
+        abapgit.make_classrun_session = [=]() -> Result<std::unique_ptr<IAdtSession>, Error> {
+            if (!credential_deferred) return CreateAdtSession(configuration.Value());
+            auto resolved = ResolveSessionConfiguration(flags);
+            if (resolved.IsErr())
+                return Result<std::unique_ptr<IAdtSession>, Error>::Err(MissingCredentialError(resolved.Error()));
+            return CreateAdtSession(resolved.Value());
         };
         abapgit.system = ConnectionDestinationKey(configuration.Value().connection, sap_client);
         RegisterAbapGitTools(registry, *session, std::move(abapgit));

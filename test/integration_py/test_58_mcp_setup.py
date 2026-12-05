@@ -175,11 +175,8 @@ def test_generated_launch_distinguishes_missing_credentials_from_offline_sap(set
     process = subprocess.run([entry['command'], *entry['args']], cwd=unrelated, env=env,
                              input=''.join(json.dumps(message) + '\n' for message in requests), capture_output=True,
                              text=True, encoding='utf-8', timeout=15)
-    if missing_password:
-        assert process.returncode != 0
-        assert 'Password environment variable is not set: ISSUE113_PASSWORD' in process.stderr
-        assert not process.stdout.strip()
-        return
+    # A GUI client shows a server that exits at startup only as "failed"; the
+    # missing variable must reach it as a tool error it can display (#134).
     assert process.returncode == 0, process.stderr
     messages = [json.loads(line) for line in process.stdout.splitlines()]
     response = next(message for message in messages if message.get('id') == 1)
@@ -187,6 +184,12 @@ def test_generated_launch_distinguishes_missing_credentials_from_offline_sap(set
     assert 'tools' in response['result']['capabilities']
     discovery = next(message for message in messages if message.get('id') == 2)
     assert discovery['result']['isError'] is True
+    text = ' '.join(part.get('text', '') for part in discovery['result']['content'])
+    if missing_password:
+        assert 'ISSUE113_PASSWORD' in text
+        assert 'setup mcp --profile' in text
+    else:
+        assert 'ISSUE113_PASSWORD' not in text
     assert 'ISSUE113_SECRET_MUST_NOT_BE_EMBEDDED' not in process.stdout + process.stderr
     assert not (unrelated / '.adt.creds').exists()
     assert not (home / '.adt.creds').exists()
