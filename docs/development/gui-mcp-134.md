@@ -58,7 +58,35 @@ trial. Branch `fix/gui-mcp-134`.
 No client log contains the password. The KWallet entry was removed with
 `profile remove` at the end of the run.
 
-The final run with the release candidate binary is recorded below.
+Final run (2026-12-05): commit `691781b`, binary SHA-256
+`9f3e2a202ecf84586c8812350a8900681758cdf8140a4e7a98621799dce7a98c`, Claude Code 2.1.337,
+Codex 0.174.0, agy 1.5.22. All 9 client cases passed, judged from tool results only.
+A tenth case also passed: `setup verify-mcp --named-profile ... --clean-env`, the check
+the docs recommend. The Codex and agy configuration files had the same checksum before
+and after the run.
+
+One earlier run of the same cases had all three Codex cases exceed the 300-second limit,
+and the `verify-mcp` case fail inside its 30-second limit. Run alone right afterwards,
+the `verify-mcp` case passed. The complete rerun above passed all ten cases. The cause of
+that one slow run was not identified.
+
+## Crew review
+
+Two rounds (usability, security, correctness and testing, on Claude, Codex and Muse).
+These findings were confirmed and fixed with tests:
+
+- Only a credential that can change at runtime is deferred, with a hint matched to its
+  cause. Any other error still exits at startup, for example a named profile used for
+  another destination.
+- A deferred server keeps the destination and user it started with.
+- `LogonUserName()` returns the configured user before the first session exists.
+- An imported (not enrolled) named profile still needs its password variable: Codex's
+  `env_vars` includes it, and `setup` warns.
+- A terminal `SAP_PASSWORD` is refused when it would mask the profile.
+- `XDG_CONFIG_HOME` is forwarded.
+- `--clean-env` keeps the session bus.
+- Codex conflict detection parses TOML key paths.
+- The acceptance verdict reads only tool results.
 
 ## Not shown
 
