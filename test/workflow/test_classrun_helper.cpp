@@ -6,6 +6,7 @@
 
 #include <cctype>
 #include <set>
+#include <sstream>
 
 using namespace erpl_adt;
 using namespace erpl_adt::testing;
@@ -293,4 +294,117 @@ TEST_CASE("RunClassrunHelper: a missing class route creates nothing",
     auto result = RunClassrunHelper(mock, classrun_mock, Options(), "CLASS ...");
     REQUIRE(result.IsErr());
     CHECK(mock.PostCallCount() == 0);
+}
+
+// ---------------------------------------------------------------------------
+// GEN_TOO_MANY_CBS: SAP refuses to generate a class pool with more than 16383
+// "DATA" control blocks, and every literal in the source is one. A deploy of
+// many programs carries megabytes of base64 payload as literals; one class
+// for all of it never compiled on A4H (816), so nothing of the run happened.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// Counts the character, string and template literals of ABAP `source`
+// (comments skipped): an upper bound for the "DATA" control blocks they cost.
+size_t LiteralsIn(const std::string& source) {
+    size_t count = 0;
+    std::istringstream lines(source);
+    std::string line;
+    while (std::getline(lines, line)) {
+        if (!line.empty() && line[0] == '*') continue;
+        char open = 0;
+        for (size_t i = 0; i < line.size(); ++i) {
+            const char c = line[i];
+            if (open != 0) {
+                if (c == open) {
+                    if (open != '|' && i + 1 < line.size() && line[i + 1] == open) {
+                        ++i;  // doubled quote inside the literal
+                    } else {
+                        open = 0;
+                    }
+                }
+            } else if (c == '"') {
+                break;  // comment
+            } else if (c == '\'' || c == '`' || c == '|') {
+                open = c;
+                ++count;
+            }
+        }
+    }
+    return count;
+}
+
+constexpr size_t kSapDataControlBlockLimit = 16383;
+
+EngineOp PayloadOp(const std::string& owner, size_t bytes) {
+    return GuardedOp({"prog_put( ).", std::string(bytes, 'x')}, owner, {});
+}
+
+void EnqueueRewrite(MockAdtSession& mock) {
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({200, {}, kLockResponseXml}));
+    mock.EnqueuePut(Result<HttpResponse, Error>::Ok({200, {}, ""}));
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok({204, {}, ""}));
+}
+
+size_t Occurrences(const std::string& text, const std::string& what) {
+    size_t n = 0;
+    for (auto at = text.find(what); at != std::string::npos; at = text.find(what, at + 1)) ++n;
+    return n;
+}
+
+}  // namespace
+
+TEST_CASE("ClassrunEngineRunner: a run too large for one ABAP class is split (GEN_TOO_MANY_CBS)",
+          "[workflow][classrun_helper][cbs]") {
+    MockAdtSession mock;
+    MockAdtSession classrun_mock;
+    // ~1.2 MB each: ~8000 base64 chunk literals per op, three ops ~24000.
+    const std::vector<EngineOp> ops = {PayloadOp("PROG Z1", 1200000), PayloadOp("PROG Z2", 1200000),
+                                       PayloadOp("PROG Z3", 1200000)};
+    EnqueueExistsWrite(mock);
+    EnqueueActivation(mock, kActivationSuccessXml);
+    EnqueueRun(classrun_mock,
+               "@BATCH ZCL_ERPLHLP_00000001-1\n@1 RC 4\n@FAILED PROG Z1\n@END\n");
+    EnqueueRewrite(mock);
+    EnqueueActivation(mock, kActivationSuccessXml);
+    EnqueueRun(classrun_mock,
+               "@BATCH ZCL_ERPLHLP_00000001-2\n@1 SKIP PROG Z1\n@1 RC 1\n@FAILED PROG Z1\n@END\n");
+    EnqueueRewrite(mock);
+    EnqueueActivation(mock, kActivationSuccessXml);
+    EnqueueRun(classrun_mock, "@BATCH ZCL_ERPLHLP_00000001-3\n@1 RC 0\n@FAILED PROG Z1\n@END\n");
+    EnqueueDelete(mock);
+
+    ClassrunEngineRunner runner(mock, classrun_mock, Options());
+    auto result = runner.Run(ops);
+
+    REQUIRE(mock.PutCallCount() == 3);
+    for (const auto& put : mock.PutCalls()) {
+        CHECK(LiteralsIn(put.body) < kSapDataControlBlockLimit);
+    }
+    REQUIRE(result.IsOk());
+    REQUIRE(result.Value().size() == 3);
+    CHECK(result.Value()[0].rc == 4);
+    CHECK(result.Value()[1].rc == 1);
+    CHECK(result.Value()[1].values.at("SKIP").front() == "PROG Z1");
+    CHECK(result.Value()[2].rc == 0);
+    // A later part knows the owners that failed in the earlier ones ...
+    CHECK(mock.PutCalls()[1].body.find("INSERT `PROG Z1` INTO TABLE failed.") != std::string::npos);
+    CHECK(mock.PutCalls()[0].body.find("INSERT `PROG") == std::string::npos);
+    // ... and every part but the last commits its writes before the next one.
+    CHECK(Occurrences(mock.PutCalls()[0].body, "COMMIT WORK AND WAIT.") ==
+          Occurrences(mock.PutCalls()[2].body, "COMMIT WORK AND WAIT.") + 1);
+}
+
+TEST_CASE("ClassrunEngineRunner: one operation too large for any ABAP class is refused",
+          "[workflow][classrun_helper][cbs]") {
+    MockAdtSession mock;
+    MockAdtSession classrun_mock;
+    ClassrunEngineRunner runner(mock, classrun_mock, Options());
+    // ~20000 chunk literals in a single operation: no class can carry it.
+    auto result = runner.Run({PayloadOp("PROG ZHUGE", 3000000)});
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().message.find("too large") != std::string::npos);
+    CHECK(mock.PutCallCount() == 0);
+    CHECK(classrun_mock.PostCallCount() == 0);
 }
