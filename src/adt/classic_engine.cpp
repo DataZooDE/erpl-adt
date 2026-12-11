@@ -17,6 +17,7 @@ constexpr const char* kEngineResource = "zcl_erpl_classic_engine.abap";
 constexpr const char* kTemplateClass = "zcl_erpl_classic_engine";
 constexpr const char* kOpsMarker = "\"@@OPS@@";
 constexpr size_t kChunk = 200;
+constexpr const char* kFailedPrefix = "@FAILED ";
 
 void ReplaceAll(std::string& text, const std::string& from, const std::string& to);
 
@@ -150,35 +151,117 @@ EngineOp ActivateObjectsOp(const std::vector<WorkingObject>& objects) {
     return {"activate_objects( ).", lines};
 }
 
+namespace {
+
+// ABAP text string literal: `...` with backquotes doubled.
+std::string AbapStringLiteral(const std::string& value) {
+    std::string out = "`";
+    for (char c : value) {
+        out += c;
+        if (c == '`') {
+            out += '`';
+        }
+    }
+    out += "`";
+    return out;
+}
+
+// The statements of operation number `number` (1-based) inside RUN_OPS.
+std::string RenderOp(size_t number, const EngineOp& op) {
+    std::ostringstream body;
+    body << "op = '" << number << "'.\n";
+    if (!op.payload.empty()) {
+        body << "    CLEAR chunks.\n";
+        const auto b64 = EncodeBase64(op.payload);
+        for (size_t off = 0; off < b64.size(); off += kChunk) {
+            body << "    APPEND `" << b64.substr(off, kChunk) << "` TO chunks.\n";
+        }
+    }
+    // Each operation in its own TRY: an exception fails it, not the run.
+    body << "    TRY.\n"
+         << "    " << op.call << "\n"
+         << "      CATCH cx_root INTO op_exc.\n"
+         << "        emit( kind = 'ERR' text = op_exc->get_text( ) ).\n"
+         << "        emit_rc( 99 ).\n"
+         << "    ENDTRY.\n"
+         << "    op_done( ).\n    ";
+    return body.str();
+}
+
+}  // namespace
+
+size_t CountAbapLiterals(const std::string& source) {
+    size_t count = 0;
+    std::istringstream lines(source);
+    std::string line;
+    while (std::getline(lines, line)) {
+        if (!line.empty() && line[0] == '*') {
+            continue;  // comment line
+        }
+        char open = 0;
+        for (size_t i = 0; i < line.size(); ++i) {
+            const char c = line[i];
+            if (open != 0) {
+                if (open == '|' && c == '\\') {
+                    ++i;  // escaped character in a string template
+                } else if (c == open) {
+                    if (open != '|' && i + 1 < line.size() && line[i + 1] == open) {
+                        ++i;  // doubled quote inside the literal
+                    } else {
+                        open = 0;
+                    }
+                }
+            } else if (c == '"') {
+                break;  // comment to the end of the line
+            } else if (c == '\'' || c == '`' || c == '|') {
+                open = c;
+                ++count;
+            }
+        }
+    }
+    return count;
+}
+
+size_t EngineOpLiterals(const EngineOp& op) {
+    return CountAbapLiterals(RenderOp(1, op));
+}
+
 std::string BuildEngineSource(const std::string& class_name, const std::vector<EngineOp>& ops,
-                              const std::string& batch_id) {
+                              const std::string& batch_id, const EngineRunLink& link) {
     std::ostringstream body;
     if (!batch_id.empty()) {
         body << "out->write( '@BATCH " << batch_id << "' ).\n    ";
     }
+    for (const auto& owner : link.failed_owners) {
+        body << "INSERT " << AbapStringLiteral(owner) << " INTO TABLE failed.\n    ";
+    }
     for (size_t i = 0; i < ops.size(); ++i) {
-        body << "op = '" << (i + 1) << "'.\n";
-        if (!ops[i].payload.empty()) {
-            body << "    CLEAR chunks.\n";
-            const auto b64 = EncodeBase64(ops[i].payload);
-            for (size_t off = 0; off < b64.size(); off += kChunk) {
-                body << "    APPEND `" << b64.substr(off, kChunk) << "` TO chunks.\n";
-            }
-        }
-        // Each operation in its own TRY: an exception fails it, not the run.
-        body << "    TRY.\n"
-             << "    " << ops[i].call << "\n"
-             << "      CATCH cx_root INTO op_exc.\n"
-             << "        emit( kind = 'ERR' text = op_exc->get_text( ) ).\n"
-             << "        emit_rc( 99 ).\n"
-             << "    ENDTRY.\n"
-             << "    op_done( ).\n    ";
+        body << RenderOp(i + 1, ops[i]);
+    }
+    if (link.commit) {
+        // The next part runs in another request: its writes must be durable.
+        body << "COMMIT WORK AND WAIT.\n    ";
     }
 
     std::string source = EngineTemplate();
     ReplaceAll(source, kTemplateClass, ToLower(class_name));
     ReplaceAll(source, kOpsMarker, body.str());
     return source;
+}
+
+std::vector<std::string> ParseFailedOwners(const std::string& output) {
+    std::vector<std::string> owners;
+    std::istringstream stream(output);
+    std::string line;
+    while (std::getline(stream, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (line.rfind(kFailedPrefix, 0) == 0 && line.size() > std::string(kFailedPrefix).size()) {
+            owners.push_back(line.substr(std::string(kFailedPrefix).size()));
+        }
+    }
+    return owners;
 }
 
 Result<std::vector<EngineOpResult>, Error> ParseEngineOutput(const std::string& output,
@@ -197,6 +280,9 @@ Result<std::vector<EngineOpResult>, Error> ParseEngineOutput(const std::string& 
         if (line == "@END") {
             finished = true;
             continue;
+        }
+        if (line.rfind(kFailedPrefix, 0) == 0) {
+            continue;  // run state, read by ParseFailedOwners
         }
         if (line.rfind("@BATCH ", 0) == 0) {
             this_batch = line.substr(7) == batch_id;

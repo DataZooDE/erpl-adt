@@ -24,12 +24,18 @@
 *   @<op> INACTIVE <owner><TAB><object> <obj_name> (left inactive by activation)
 *   @<op> EXC <text>                     (unexpected exception)
 *   @BATCH <id>                          (first line: which run this is)
+*   @FAILED <owner>                      (before @END: owners failed in this run)
 *   @END
 * 
 * Batched runs: every operation runs in its own TRY block (an exception fails
 * that operation with RC 99, not the run). An operation can name its owner
 * (the deployed object, "PROG ZFOO") and the owners it requires: it is
 * skipped when an operation of a required owner failed earlier in the run.
+*
+* A run too large for one class (SAP: at most 16383 literals and other data
+* objects per class, GEN_TOO_MANY_CBS) is split into several: each later part
+* starts with the failed owners of the earlier ones, and every part but the
+* last ends with COMMIT WORK AND WAIT.
 CLASS zcl_erpl_classic_engine DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
     INTERFACES if_oo_adt_classrun.
@@ -93,6 +99,10 @@ CLASS zcl_erpl_classic_engine IMPLEMENTATION.
       CATCH cx_root INTO DATA(lx_root).
         emit( kind = 'EXC' text = lx_root->get_text( ) ).
     ENDTRY.
+    " The next part of a split run starts from these (GEN_TOO_MANY_CBS).
+    LOOP AT failed INTO DATA(failed_owner).
+      out->write( |@FAILED { failed_owner }| ).
+    ENDLOOP.
     out->write( '@END' ).
   ENDMETHOD.
 
