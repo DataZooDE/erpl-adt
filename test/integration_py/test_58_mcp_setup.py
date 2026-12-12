@@ -356,6 +356,10 @@ def test_verifier_bounds_and_sanitizes_unresponsive_peers(setup_context, mode):
     peer = binary.parent / 'test' / ('erpl_adt_probe_peer.exe' if os.name == 'nt' else 'erpl_adt_probe_peer')
     assert peer.is_file(), 'Build target erpl_adt_probe_peer for verifier acceptance'
     profile.write_text('# ' + mode + '\nconnection:\n  host: localhost\n', encoding='utf-8')
+    # The bound below is the verifier's, not the OS's: macOS scans a freshly
+    # built unsigned binary on its first launch (seconds on x86 runners), so
+    # launch the peer once before timing. Without arguments it exits at once.
+    subprocess.run([str(peer)], capture_output=True, timeout=60)
     start = time.monotonic()
     result = subprocess.run([str(binary), 'setup', 'verify-mcp', '--executable', str(peer),
                              '--profile', str(profile), '--timeout', '1', '--json'],

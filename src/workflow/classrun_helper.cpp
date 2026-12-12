@@ -306,6 +306,26 @@ Result<std::vector<EngineOpResult>, Error> ClassrunEngineRunner::Run(
     const std::vector<EngineOp>& ops) {
     using R = Result<std::vector<EngineOpResult>, Error>;
     if (terminal_error_) return R::Err(*terminal_error_);
+    std::vector<size_t> costs;
+    costs.reserve(ops.size());
+    {
+        EngineRunLink worst;
+        worst.commit = true;
+        const size_t base = CountAbapLiterals(BuildEngineSource(
+            options_.helper_class, {}, options_.helper_class + "-" + std::to_string(batch_ + 1),
+            worst));
+        for (size_t i = 0; i < ops.size(); ++i) {
+            costs.push_back(EngineOpLiterals(ops[i]));
+            if (base + costs.back() > kMaxEngineLiterals) {
+                return R::Err(HelperError(
+                    "Operation " + std::to_string(i + 1) + " is too large for a temporary helper "
+                    "class: its payload needs " + std::to_string(costs.back()) +
+                    " ABAP literals, and SAP generates at most 16383 data objects per class "
+                    "(GEN_TOO_MANY_CBS). Nothing was run.",
+                    ErrorCategory::Internal));
+            }
+        }
+    }
     if (!created_) {
         auto local = CheckLocalPackage(options_);
         if (local.IsErr()) {
@@ -318,20 +338,51 @@ Result<std::vector<EngineOpResult>, Error> ClassrunEngineRunner::Run(
         }
         created_ = true;
     }
-    const auto batch_id = options_.helper_class + "-" + std::to_string(++batch_);
-    auto written =
-        WriteAndActivate(session_, options_.helper_class,
-                         BuildEngineSource(options_.helper_class, ops, batch_id));
-    if (written.IsErr()) {
-        if (written.Error().IsSessionFailure()) terminal_error_ = written.Error();
-        return R::Err(std::move(written).Error());
-    }
-    auto output = RunHelperClass(classrun_session_, options_.helper_class);
-    if (output.IsErr()) {
-        if (output.Error().IsSessionFailure()) terminal_error_ = output.Error();
-        return R::Err(std::move(output).Error());
-    }
-    return ParseEngineOutput(output.Value(), ops.size(), batch_id);
+    // One class per part: a single class for many objects' payloads exceeds
+    // SAP's limit on data objects per class (GEN_TOO_MANY_CBS) and never
+    // compiles. Parts take the operations in order, so the run's semantics
+    // hold: later parts start from the owners that failed in earlier ones.
+    std::vector<EngineOpResult> results;
+    results.reserve(ops.size());
+    EngineRunLink link;
+    size_t next = 0;
+    do {
+        const auto batch_id = options_.helper_class + "-" + std::to_string(++batch_);
+        link.commit = true;  // the larger source, for the budget
+        size_t used =
+            CountAbapLiterals(BuildEngineSource(options_.helper_class, {}, batch_id, link));
+        size_t end = next;
+        while (end < ops.size() &&
+               (end == next || used + costs[end] <= kMaxEngineLiterals)) {
+            used += costs[end];
+            ++end;
+        }
+        link.commit = end < ops.size();
+        const std::vector<EngineOp> part(ops.begin() + static_cast<std::ptrdiff_t>(next),
+                                         ops.begin() + static_cast<std::ptrdiff_t>(end));
+        auto written = WriteAndActivate(
+            session_, options_.helper_class,
+            BuildEngineSource(options_.helper_class, part, batch_id, link));
+        if (written.IsErr()) {
+            if (written.Error().IsSessionFailure()) terminal_error_ = written.Error();
+            return R::Err(std::move(written).Error());
+        }
+        auto output = RunHelperClass(classrun_session_, options_.helper_class);
+        if (output.IsErr()) {
+            if (output.Error().IsSessionFailure()) terminal_error_ = output.Error();
+            return R::Err(std::move(output).Error());
+        }
+        auto parsed = ParseEngineOutput(output.Value(), part.size(), batch_id);
+        if (parsed.IsErr()) {
+            return parsed;
+        }
+        for (auto& r : std::move(parsed).Value()) {
+            results.push_back(std::move(r));
+        }
+        link.failed_owners = ParseFailedOwners(output.Value());
+        next = end;
+    } while (next < ops.size());
+    return R::Ok(std::move(results));
 }
 
 }  // namespace erpl_adt

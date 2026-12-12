@@ -68,12 +68,36 @@ EngineOp ActivateObjectsOp(const std::vector<WorkingObject>& objects);
 // Escapes `value` as an ABAP character literal ('...', quotes doubled).
 std::string AbapQuote(const std::string& value);
 
+// --- class size ---------------------------------------------------------------
+// SAP refuses to generate a class pool with more than 16383 "DATA" control
+// blocks (runtime error GEN_TOO_MANY_CBS), and every literal in the source is
+// one. Payload chunks are literals, so a run carrying many objects is split
+// into several classes of at most kMaxEngineLiterals literals each; the rest
+// of the limit stays free for the engine's own data objects.
+constexpr size_t kMaxEngineLiterals = 12000;
+
+// Character, string and template literals in ABAP `source` (comments skipped).
+size_t CountAbapLiterals(const std::string& source);
+
+// The literals operation `op` adds to a class source.
+size_t EngineOpLiterals(const EngineOp& op);
+
+// Continuity between the classes of one split run.
+struct EngineRunLink {
+    std::vector<std::string> failed_owners;  // failed in an earlier part: their dependents skip
+    bool commit = false;                     // COMMIT WORK AND WAIT after the ops (not the last part)
+};
+
 // Full class source for one run: the embedded engine with `class_name`
 // substituted and `ops` inserted into RUN_OPS, numbered 1..n.
 // The source writes "@BATCH <batch_id>" first, so that its output can be told
 // from that of an earlier version of the class (#133).
 std::string BuildEngineSource(const std::string& class_name, const std::vector<EngineOp>& ops,
-                              const std::string& batch_id = "");
+                              const std::string& batch_id = "",
+                              const EngineRunLink& link = EngineRunLink{});
+
+// The owners the run left failed ("@FAILED <owner>" lines before @END).
+std::vector<std::string> ParseFailedOwners(const std::string& output);
 
 struct EngineMessage {
     std::string type;    // E, W, I, S, A
