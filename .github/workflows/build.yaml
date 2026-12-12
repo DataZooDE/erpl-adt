@@ -56,6 +56,11 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install autoconf automake libtool pkgconf
 
+      - name: Install unzip (Windows; subosito/flutter-action needs it)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install unzip -y --no-progress
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
