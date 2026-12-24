@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../../src/components/sync';
+import { scopeLabel } from '../../../src/components/shared/scope';
 import { expected, replay } from '../../support/replay';
 import { deepQueryAll, mount, visibleText } from '../../support/mount';
 
@@ -36,10 +37,12 @@ describe('erpl-sync-status against SQL', () => {
       '13 unchanged',
       '59 added',
     ]);
-    expect(deepQueryAll(view, '.item').map(visibleText)).toEqual(
+    // Without the chevron and warning count of a run that has warnings.
+    const lines = deepQueryAll(view, '.item').map((i) => visibleText(i).replace(/^▸ /, '').replace(/ \d+ warnings?$/, ''));
+    expect(lines).toEqual(
       v6_runs.map(
         (r: { finished: string; scope: string; mode: string }, i: number) =>
-          `${r.finished} UTC ${r.scope} ${r.mode} ${run_labels[i].label}`,
+          `${r.finished} UTC ${scopeLabel(r.scope)} ${r.mode} ${run_labels[i].label}`,
       ),
     );
   });
@@ -48,7 +51,7 @@ describe('erpl-sync-status against SQL', () => {
     const [last] = expected('v6_sync').v6_runs;
     const view = await mount('erpl-sync-status', {}, replay('v6_sync'));
     const header = deepQueryAll(view, 'erpl-page-header')[0]!;
-    expect(visibleText(header)).toBe(`Sync status Last run today ${last.finished.slice(11)} UTC · ${last.scope}`);
+    expect(visibleText(header)).toBe(`Sync status Last run today ${last.finished.slice(11)} UTC · ${scopeLabel(last.scope)}`);
     expect(deepQueryAll(view, 'erpl-pill')).toEqual([]);
   });
 });

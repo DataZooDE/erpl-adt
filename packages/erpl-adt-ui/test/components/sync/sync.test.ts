@@ -42,7 +42,7 @@ describe('erpl-sync-status', () => {
     [{}, 'No changes'],
   ])('sums up a run of %o as "%s"', async (counts, label) => {
     const element = await view(stats(), runs([run(counts)]));
-    expect(rows(element)).toEqual([`2026-01-05 08:01 UTC infoarea:ZFIXTURES incremental ${label}`]);
+    expect(rows(element)).toEqual([`2026-01-05 08:01 UTC InfoArea ZFIXTURES incremental ${label}`]);
   });
 
   it.each([

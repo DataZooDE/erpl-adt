@@ -12,6 +12,7 @@ import { changeLabel, formatRelative, localClock, localTime, serverTime } from '
 import '../shared/page-header';
 import '../shared/pill';
 import '../shared/section-label';
+import { scopeLabel } from '../shared/scope';
 import { transportContext } from '../shared/transport-context';
 
 /** "today 09:10 CET". */
@@ -87,16 +88,32 @@ export class ErplSyncStatus extends LitElement {
     </div>`;
   }
 
+  private warningCount({ warnings }: CatalogSyncRun) {
+    if (!warnings.length) return nothing;
+    return html`<span style="color:var(--warning-ink);font-weight:600">${warnings.length}
+      ${warnings.length === 1 ? 'warning' : 'warnings'}</span>`;
+  }
+
+  /** What a run could not do; undefined: its row does not open. */
+  private notes({ warnings, incompleteScopes }: CatalogSyncRun) {
+    if (!warnings.length && !incompleteScopes.length) return undefined;
+    return html`${warnings.map((w) => html`<div>${w.count > 1 ? `${w.count} × ` : ''}${w.message}</div>`)}
+    ${incompleteScopes.length
+      ? html`<div>Not read completely: ${incompleteScopes.map(scopeLabel).join(' · ')}</div>`
+      : nothing}`;
+  }
+
   private renderRuns(runs: CatalogSyncRun[]) {
     const rows: DividedRow[] = runs.map((run) => ({
       id: run.id,
+      detail: this.notes(run),
       cells: [
         html`<span class="mono">${localTime(finished(run))}</span>`,
-        run.scope,
+        html`<span title=${run.scope}>${scopeLabel(run.scope)}</span>`,
         html`<span class="muted">${run.mode}</span>`,
         // Styled inline: a cell is rendered inside the table, out of reach of this element's styles.
         html`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-xs)">
-          <span>${changeLabel(run)}</span>${statusPill(run.status)}
+          <span>${changeLabel(run)}</span>${statusPill(run.status)}${this.warningCount(run)}
         </div>`,
       ],
     }));
@@ -112,7 +129,7 @@ export class ErplSyncStatus extends LitElement {
   override render() {
     const last = this.data?.runs[0];
     return html`
-      <erpl-page-header title="Sync status" subtitle=${last ? `Last run ${when(finished(last))} · ${last.scope}` : ''}>
+      <erpl-page-header title="Sync status" subtitle=${last ? `Last run ${when(finished(last))} · ${scopeLabel(last.scope)}` : ''}>
         ${last ? statusPill(last.status, 'pill') : nothing}
       </erpl-page-header>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
