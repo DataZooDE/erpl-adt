@@ -202,6 +202,19 @@ inline void EraseXmlAttributes(std::map<std::string, std::string>& attributes) {
 // The <tlogoProperties> below `parent`.
 [[nodiscard]] std::optional<BwTlogoProperties> ParseTlogo(const tinyxml2::XMLElement* parent);
 
+// The same, without the timestamps of an object no user has touched: a generated
+// object is stamped with the time of the request, and kept, it would differ on
+// every read.
+[[nodiscard]] inline std::optional<BwTlogoProperties> ParseStoredTlogo(
+    const tinyxml2::XMLElement* parent) {
+    auto tlogo = ParseTlogo(parent);
+    if (tlogo && tlogo->created_by.empty() && tlogo->changed_by.empty()) {
+        tlogo->created_at.clear();
+        tlogo->changed_at.clear();
+    }
+    return tlogo;
+}
+
 // One <element> of an ADSO, InfoProvider or CompositeProvider document. `root`
 // holds the <keyElement> references.
 [[nodiscard]] BwElementDetail ParseBwElement(const tinyxml2::XMLElement* element,

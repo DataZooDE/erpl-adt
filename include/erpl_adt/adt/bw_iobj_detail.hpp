@@ -1,7 +1,7 @@
 #pragma once
 
 #include <erpl_adt/adt/bw_anonymization_rule.hpp>
-#include <erpl_adt/adt/bw_tlogo_properties.hpp>
+#include <erpl_adt/adt/bw_tlogo.hpp>
 
 #include <optional>
 #include <string>

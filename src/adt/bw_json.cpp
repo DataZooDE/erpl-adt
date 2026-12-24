@@ -15,6 +15,8 @@ namespace erpl_adt {
 
 namespace {
 
+nlohmann::json TlogoToJson(const BwTlogoProperties& t);
+
 using nlohmann::json;
 
 // Set `key` unless the value says nothing or the key is taken.
@@ -688,6 +690,9 @@ json BwInfoObjectToJson(const BwInfoObjectDetail& d) {
         j["attributes"] = std::move(attributes);
     }
     bw_iobj::AddOptionsJson(d, j);
+    if (d.options.tlogo_properties) {
+        j["tlogo_properties"] = TlogoToJson(*d.options.tlogo_properties);
+    }
     if (!d.extra.empty()) j["extra"] = d.extra;
     Put(j, "media_type", d.media_type);
     j["warnings"] = d.warnings;
@@ -769,6 +774,9 @@ json BwAdsoDetailToJson(const BwAdsoDetail& detail) {
     j["settings"] = detail.settings;
     Put(j, "model_type", detail.model_type);
     bw_adso::AddOptionsJson(detail, j);
+    if (detail.options.tlogo_properties) {
+        j["tlogo_properties"] = TlogoToJson(*detail.options.tlogo_properties);
+    }
     Put(j, "media_type", detail.media_type);
     j["warnings"] = detail.warnings;
     PutUnknownParts(j, detail.unknown_parts, detail.extra);

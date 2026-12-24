@@ -448,7 +448,7 @@ void ReadOptions(const Element* root, BwInfoObjectDetail& d) {
         o.ral_domain_business_area = BwRalDomainBusinessArea{
             xml_utils::Attr(ral, "domain"), xml_utils::Attr(ral, "businessArea")};
     }
-    o.tlogo_properties = ReadBwTlogoProperties(root, d.extra);
+    o.tlogo_properties = bw_element::ParseStoredTlogo(root);
     o.master_data = ReadBlock<BwIobjMasterDataOptions>(root, "masterDataProperties",
                                                        kMasterData, kMasterDataTables, d.extra);
     o.text_properties = ReadBlock<BwIobjTextOptions>(root, "textProperties", kText, kTextTables,
@@ -576,9 +576,6 @@ void AddOptionsJson(const BwInfoObjectDetail& d, json& j) {
         j["ral_domain_business_area"] = {{"domain", o.ral_domain_business_area->domain},
                                          {"business_area",
                                           o.ral_domain_business_area->business_area}};
-    }
-    if (o.tlogo_properties) {
-        j["tlogo_properties"] = BwTlogoPropertiesToJson(*o.tlogo_properties);
     }
     WriteBlock(j, "master_data", o.master_data, kMasterData, kMasterDataTables);
     WriteBlock(j, "text_properties", o.text_properties, kText, kTextTables);

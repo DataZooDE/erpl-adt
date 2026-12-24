@@ -1,5 +1,6 @@
 #include "bw_adso_options.hpp"
 
+#include "bw_element.hpp"
 #include "bw_typed.hpp"
 
 namespace erpl_adt::bw_adso {
@@ -117,15 +118,6 @@ const Field<Lt> kText[] = {
     {"@label", "label", &Lt::label},
     {"@quickInfo", "quick_info", &Lt::quick_info},
 };
-
-std::optional<BwLocalizedText> Text(const Element* parent, const char* name,
-                                    bw_typed::Extra& extra) {
-    const auto* element = FirstChildByLocalName(parent, name);
-    if (element == nullptr) return std::nullopt;
-    BwLocalizedText text;
-    bw_typed::Read(element, text, kText, extra, name);
-    return text;
-}
 
 template <typename T, typename Fields>
 json OneToJson(const T& block, const Fields& fields) {
@@ -254,15 +246,15 @@ const Field<An> kAnonymization[] = {
 void ReadOptions(const Element* root, BwAdsoDetail& d) {
     auto& o = d.options;
     bw_typed::Read(root, o.properties, kProperties, d.extra, "");
-    o.descriptions = Text(root, "descriptions", d.extra);
-    o.end_user_texts = Text(root, "endUserTexts", d.extra);
-    o.tlogo_properties = ReadBwTlogoProperties(root, d.extra);
+    o.descriptions = bw_element::LocalizedText(root, "descriptions");
+    o.end_user_texts = bw_element::LocalizedText(root, "endUserTexts");
+    o.tlogo_properties = bw_element::ParseStoredTlogo(root);
     o.tables = Many<BwAdsoTable>(root, "tables", kTable, d.extra);
     for (const auto* element : Children(root, "dimension")) {
         BwAdsoDimension dimension;
         dimension.name = xml_utils::Attr(element, "name");
-        dimension.descriptions = Text(element, "descriptions", d.extra);
-        dimension.end_user_texts = Text(element, "endUserTexts", d.extra);
+        dimension.descriptions = bw_element::LocalizedText(element, "descriptions");
+        dimension.end_user_texts = bw_element::LocalizedText(element, "endUserTexts");
         dimension.child = Texts(element, "child");
         o.dimension.push_back(std::move(dimension));
     }
@@ -300,9 +292,6 @@ void AddOptionsJson(const BwAdsoDetail& d, json& j) {
     bw_typed::Write(o.properties, j, kProperties);
     if (o.descriptions) j["descriptions"] = OneToJson(*o.descriptions, kText);
     if (o.end_user_texts) j["end_user_texts"] = OneToJson(*o.end_user_texts, kText);
-    if (o.tlogo_properties) {
-        j["tlogo_properties"] = BwTlogoPropertiesToJson(*o.tlogo_properties);
-    }
     PutMany(j, "tables", o.tables, kTable);
     for (const auto& dimension : o.dimension) {
         json entry = json::object();

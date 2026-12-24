@@ -372,8 +372,6 @@ std::string Mutated(const std::string& xml, const XmlPath& path, const char* val
             // xsi:type names the class; a row "@type" is the attribute of that name.
             if (std::string_view(a->Name()).rfind("xsi:", 0) == 0) continue;
             if (Local(a->Name()) != path.attribute) continue;
-            // xsi:type is XML, not the data's own `type`.
-            if (std::string_view(a->Name()).rfind("xsi:", 0) == 0) continue;
             const std::string name = a->Name();
             if (value != nullptr) {
                 element->SetAttribute(name.c_str(), value);

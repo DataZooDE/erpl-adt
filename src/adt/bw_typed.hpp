@@ -1,12 +1,12 @@
 #pragma once
 
 #include "atom_parser.hpp"
+#include "bw_element.hpp"
 #include "xml_utils.hpp"
 
 #include <nlohmann/json.hpp>
 #include <tinyxml2.h>
 
-#include <charconv>
 #include <map>
 #include <optional>
 #include <string>
@@ -27,23 +27,6 @@ struct Field {
 };
 
 using Extra = std::map<std::string, std::string>;
-
-// A value that is not the boolean or number its member expects stays in `extra`.
-inline std::optional<bool> Bool(const std::string& value, const std::string& key, Extra& extra) {
-    if (value == "true") return true;
-    if (value == "false") return false;
-    if (!value.empty()) extra[key] = value;
-    return std::nullopt;
-}
-
-inline std::optional<int> Int(const std::string& value, const std::string& key, Extra& extra) {
-    int number = 0;
-    const char* end = value.data() + value.size();
-    const auto result = std::from_chars(value.data(), end, number);
-    if (result.ec == std::errc() && result.ptr == end) return number;
-    if (!value.empty()) extra[key] = value;
-    return std::nullopt;
-}
 
 // An attribute by its local name: documents write tlogo attributes with a prefix.
 inline std::string AttrOf(const tinyxml2::XMLElement* element, const char* name) {
@@ -77,9 +60,9 @@ void Read(const tinyxml2::XMLElement* element, T& target, const Fields& fields, 
                 if constexpr (std::is_same_v<Slot, std::string>) {
                     slot = value;
                 } else if constexpr (std::is_same_v<Slot, std::optional<bool>>) {
-                    slot = Bool(value, key, extra);
+                    slot = bw_element::OptBool(value, key, extra);
                 } else {
-                    slot = Int(value, key, extra);
+                    slot = bw_element::OptInt(value, key, extra);
                 }
             },
             field.member);
