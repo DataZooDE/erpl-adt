@@ -37,7 +37,7 @@ namespace {
 const std::map<std::string, std::size_t> kMinMember = {
     {"adso", 92},
     {"adso_st", 99},
-    {"dtpa", 9},
+    {"dtpa", 97},
     {"hcpr", 651},
     {"iobj_characteristic", 34},
     {"iobj_keyfigure", 31},
@@ -63,7 +63,7 @@ const std::map<std::string, std::size_t> kMinMember = {
 const std::map<std::string, std::size_t> kMaxLost = {
     {"adso", 50},
     {"adso_st", 75},
-    {"dtpa", 728},
+    {"dtpa", 663},
     {"hcpr", 1},
     {"iobj_characteristic", 56},
     {"iobj_keyfigure", 42},

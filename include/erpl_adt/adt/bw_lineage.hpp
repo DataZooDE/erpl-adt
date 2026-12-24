@@ -4,6 +4,7 @@
 #include <erpl_adt/adt/bw_tlogo.hpp>
 #include <erpl_adt/adt/i_adt_session.hpp>
 #include <erpl_adt/core/result.hpp>
+#include <nlohmann/json.hpp>
 
 #include <map>
 #include <optional>
@@ -311,6 +312,8 @@ struct BwDtpDetail {
     };
     std::vector<FilterField> filter_fields;
     std::vector<ProgramFlowNode> program_flow;
+    // The whole document element by element, see bw_tree::ElementToJson.
+    nlohmann::json document;
     std::string media_type;  // the document format that was served
     std::vector<std::string> warnings;
     std::map<std::string, std::string> settings;  // the root's attributes

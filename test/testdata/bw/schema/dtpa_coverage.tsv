@@ -1,55 +1,55 @@
 # path	schema_class	status_today	json_today
 /dataTransferProcess@description	dtpa:DataTransferProcess	member	.description
-/dataTransferProcess@name	dtpa:DataTransferProcess	lost	
+/dataTransferProcess@name	dtpa:DataTransferProcess	member	.document_name
 /dataTransferProcess@type	dtpa:DataTransferProcess	member	.type
 /dataTransferProcess/generalInformation@errorProgram	dtpa:GeneralInformation	lost	
 /dataTransferProcess/generalInformation@filterProgram	dtpa:GeneralInformation	lost	
 /dataTransferProcess/generalInformation@hapProgram	dtpa:GeneralInformation	lost	
-/dataTransferProcess/generalInformation/tlogoProperties/infoArea	bwcore:BwEntityProperties	lost	
-/dataTransferProcess/generalInformation/tlogoProperties/applicationComponent	bwcore:BwEntityProperties	lost	
-/dataTransferProcess/generalInformation/tlogoProperties/objectVersion	bwcore:BwEntityProperties	lost	
-/dataTransferProcess/generalInformation/tlogoProperties/objectStatus	bwcore:BwEntityProperties	lost	
-/dataTransferProcess/generalInformation/tlogoProperties/contentState	bwcore:BwEntityProperties	lost	
-/dataTransferProcess/generalInformation/texts@language	dtpa:Texts	lost	
-/dataTransferProcess/generalInformation/texts@longText	dtpa:Texts	lost	
-/dataTransferProcess/generalInformation/texts@shortText	dtpa:Texts	lost	
-/dataTransferProcess/requestSelection@deltaInitWithoutData	dtpa:RequestSelection	raw	.request_selection.deltaInitWithoutData
-/dataTransferProcess/requestSelection@extractAllGreenRequests	dtpa:RequestSelection	raw	.request_selection.extractAllGreenRequests
-/dataTransferProcess/requestSelection@getAllNewDataRequestByRequest	dtpa:RequestSelection	raw	.request_selection.getAllNewDataRequestByRequest
-/dataTransferProcess/requestSelection@onlyGetDeltaOnce	dtpa:RequestSelection	raw	.request_selection.onlyGetDeltaOnce
-/dataTransferProcess/requestSelection@onlyRetrieveLastRequest	dtpa:RequestSelection	raw	.request_selection.onlyRetrieveLastRequest
-/dataTransferProcess/requestSelection@retrieveUntilNoMoreNewData	dtpa:RequestSelection	raw	.request_selection.retrieveUntilNoMoreNewData
-/dataTransferProcess/extractionSettings@allowedExtractionModes	dtpa:ExtractionSettings	raw	.extraction_settings.allowedExtractionModes
-/dataTransferProcess/extractionSettings@deltaSettingStatus	dtpa:ExtractionSettings	raw	.extraction_settings.deltaSettingStatus
-/dataTransferProcess/extractionSettings@extractionMode	dtpa:ExtractionSettings	raw	.extraction_settings.extractionMode
-/dataTransferProcess/extractionSettings@packageSize	dtpa:ExtractionSettings	raw	.extraction_settings.packageSize
-/dataTransferProcess/extractionSettings@parallelExtraction	dtpa:ExtractionSettings	raw	.extraction_settings.parallelExtraction
-/dataTransferProcess/execution@automaticallyRepeatRedRequestsInProcessChain	dtpa:Execution	raw	.execution_settings.automaticallyRepeatRedRequestsInProcessChain
-/dataTransferProcess/execution@overallStatusOfRequest	dtpa:Execution	raw	.execution_settings.overallStatusOfRequest
-/dataTransferProcess/execution@processingMode	dtpa:Execution	raw	.execution_settings.processingMode
-/dataTransferProcess/execution@technicalRequestStatus	dtpa:Execution	raw	.execution_settings.technicalRequestStatus
-/dataTransferProcess/execution/sapHANAExecution@allowed	dtpa:SAPHANAExecution	lost	
-/dataTransferProcess/execution/sapHANAExecution@selected	dtpa:SAPHANAExecution	lost	
-/dataTransferProcess/runtimeProperties@levelOfDetail	dtpa:RuntimeProperties	raw	.runtime_properties.levelOfDetail
-/dataTransferProcess/runtimeProperties/timeInterval@interval	dtpa:TimeInterval	lost	
-/dataTransferProcess/runtimeProperties/timeInterval@unit	dtpa:TimeInterval	lost	
-/dataTransferProcess/runtimeProperties/requestStatus@deleted	dtpa:RequestStatus	lost	
-/dataTransferProcess/runtimeProperties/requestStatus@green	dtpa:RequestStatus	lost	
+/dataTransferProcess/generalInformation/tlogoProperties/infoArea	bwcore:BwEntityProperties	member	.general_information.tlogo_properties.info_area
+/dataTransferProcess/generalInformation/tlogoProperties/applicationComponent	bwcore:BwEntityProperties	member	.general_information.tlogo_properties.application_component
+/dataTransferProcess/generalInformation/tlogoProperties/objectVersion	bwcore:BwEntityProperties	member	.general_information.tlogo_properties.object_version
+/dataTransferProcess/generalInformation/tlogoProperties/objectStatus	bwcore:BwEntityProperties	member	.general_information.tlogo_properties.object_status
+/dataTransferProcess/generalInformation/tlogoProperties/contentState	bwcore:BwEntityProperties	member	.general_information.tlogo_properties.content_state
+/dataTransferProcess/generalInformation/texts@language	dtpa:Texts	member	.general_information.texts.language
+/dataTransferProcess/generalInformation/texts@longText	dtpa:Texts	member	.general_information.texts.long_text
+/dataTransferProcess/generalInformation/texts@shortText	dtpa:Texts	member	.general_information.texts.short_text
+/dataTransferProcess/requestSelection@deltaInitWithoutData	dtpa:RequestSelection	member	.request_selection.delta_init_without_data
+/dataTransferProcess/requestSelection@extractAllGreenRequests	dtpa:RequestSelection	member	.request_selection.extract_all_green_requests
+/dataTransferProcess/requestSelection@getAllNewDataRequestByRequest	dtpa:RequestSelection	member	.request_selection.get_all_new_data_request_by_request
+/dataTransferProcess/requestSelection@onlyGetDeltaOnce	dtpa:RequestSelection	member	.request_selection.only_get_delta_once
+/dataTransferProcess/requestSelection@onlyRetrieveLastRequest	dtpa:RequestSelection	member	.request_selection.only_retrieve_last_request
+/dataTransferProcess/requestSelection@retrieveUntilNoMoreNewData	dtpa:RequestSelection	member	.request_selection.retrieve_until_no_more_new_data
+/dataTransferProcess/extractionSettings@allowedExtractionModes	dtpa:ExtractionSettings	member	.extraction_settings.allowed_extraction_modes
+/dataTransferProcess/extractionSettings@deltaSettingStatus	dtpa:ExtractionSettings	member	.extraction_settings.delta_setting_status
+/dataTransferProcess/extractionSettings@extractionMode	dtpa:ExtractionSettings	member	.extraction_settings.extraction_mode
+/dataTransferProcess/extractionSettings@packageSize	dtpa:ExtractionSettings	member	.extraction_settings.package_size
+/dataTransferProcess/extractionSettings@parallelExtraction	dtpa:ExtractionSettings	member	.extraction_settings.parallel_extraction
+/dataTransferProcess/execution@automaticallyRepeatRedRequestsInProcessChain	dtpa:Execution	member	.execution.automatically_repeat_red_requests_in_process_chain
+/dataTransferProcess/execution@overallStatusOfRequest	dtpa:Execution	member	.execution.overall_status_of_request
+/dataTransferProcess/execution@processingMode	dtpa:Execution	member	.execution.processing_mode
+/dataTransferProcess/execution@technicalRequestStatus	dtpa:Execution	member	.execution.technical_request_status
+/dataTransferProcess/execution/sapHANAExecution@allowed	dtpa:SAPHANAExecution	member	.execution.sap_hanaexecution.allowed
+/dataTransferProcess/execution/sapHANAExecution@selected	dtpa:SAPHANAExecution	member	.execution.sap_hanaexecution.selected
+/dataTransferProcess/runtimeProperties@levelOfDetail	dtpa:RuntimeProperties	member	.runtime_properties.level_of_detail
+/dataTransferProcess/runtimeProperties/timeInterval@interval	dtpa:TimeInterval	member	.runtime_properties.time_interval.interval
+/dataTransferProcess/runtimeProperties/timeInterval@unit	dtpa:TimeInterval	member	.runtime_properties.time_interval.unit
+/dataTransferProcess/runtimeProperties/requestStatus@deleted	dtpa:RequestStatus	member	.runtime_properties.request_status.deleted
+/dataTransferProcess/runtimeProperties/requestStatus@green	dtpa:RequestStatus	member	.runtime_properties.request_status.green
 /dataTransferProcess/runtimeProperties/temporaryStorage/storage@description	dtpa:TemporaryStorageStep	lost	
 /dataTransferProcess/runtimeProperties/temporaryStorage/storage@selectable	dtpa:TemporaryStorageStep	lost	
 /dataTransferProcess/runtimeProperties/temporaryStorage/storage@selected	dtpa:TemporaryStorageStep	lost	
 /dataTransferProcess/runtimeProperties/temporaryStorage/storage@substep	dtpa:TemporaryStorageStep	lost	
 /dataTransferProcess/runtimeProperties/temporaryStorage/storage@type	dtpa:TemporaryStorageStep	lost	
-/dataTransferProcess/runtimeProperties/batchManager@batchClass	dtpa:BatchManager	lost	
-/dataTransferProcess/runtimeProperties/batchManager@parallelProcesses	dtpa:BatchManager	lost	
-/dataTransferProcess/runtimeProperties/batchManager@serverName	dtpa:BatchManager	lost	
-/dataTransferProcess/runtimeProperties/batchManager@serverType	dtpa:BatchManager	lost	
-/dataTransferProcess/semanticGroup/groupField@description	dtpa:SemanticGroupField	lost	
-/dataTransferProcess/semanticGroup/groupField@field	dtpa:SemanticGroupField	lost	
-/dataTransferProcess/semanticGroup/groupField@infoObjectType	dtpa:SemanticGroupField	lost	
-/dataTransferProcess/semanticGroup/groupField@keyField	dtpa:SemanticGroupField	lost	
-/dataTransferProcess/semanticGroup/groupField@name	dtpa:SemanticGroupField	lost	
-/dataTransferProcess/semanticGroup/groupField@reference	dtpa:SemanticGroupField	lost	
+/dataTransferProcess/runtimeProperties/batchManager@batchClass	dtpa:BatchManager	member	.runtime_properties.batch_manager.batch_class
+/dataTransferProcess/runtimeProperties/batchManager@parallelProcesses	dtpa:BatchManager	member	.runtime_properties.batch_manager.parallel_processes
+/dataTransferProcess/runtimeProperties/batchManager@serverName	dtpa:BatchManager	member	.runtime_properties.batch_manager.server_name
+/dataTransferProcess/runtimeProperties/batchManager@serverType	dtpa:BatchManager	member	.runtime_properties.batch_manager.server_type
+/dataTransferProcess/semanticGroup/groupField@description	dtpa:SemanticGroupField	member	.semantic_group.group_field[0].description
+/dataTransferProcess/semanticGroup/groupField@field	dtpa:SemanticGroupField	member	.semantic_group.group_field[0].field
+/dataTransferProcess/semanticGroup/groupField@infoObjectType	dtpa:SemanticGroupField	member	.semantic_group.group_field[0].info_object_type
+/dataTransferProcess/semanticGroup/groupField@keyField	dtpa:SemanticGroupField	member	.semantic_group.group_field[0].key_field
+/dataTransferProcess/semanticGroup/groupField@name	dtpa:SemanticGroupField	member	.semantic_group.group_field[0].name
+/dataTransferProcess/semanticGroup/groupField@reference	dtpa:SemanticGroupField	member	.semantic_group.group_field[0].reference
 /dataTransferProcess/overview/object[TlogoObject]@description	bwcore:TlogoObject	lost	
 /dataTransferProcess/overview/object[TlogoObject]@name	bwcore:TlogoObject	lost	
 /dataTransferProcess/overview/object[TlogoObject]@reference	bwcore:TlogoObject	lost	
@@ -714,54 +714,54 @@
 /dataTransferProcess/target@reference	bwcore:TlogoObject	lost	
 /dataTransferProcess/target@tlogo	bwcore:TlogoObject	lost	
 /dataTransferProcess/target@type	dtpa:DTPObject	lost	
-/dataTransferProcess/errorHandling@dtisRecords	dtpa:ErrorHandling	raw	.error_handling.dtisRecords
-/dataTransferProcess/errorHandling@numberOfErrorsPerPackage	dtpa:ErrorHandling	raw	.error_handling.numberOfErrorsPerPackage
-/dataTransferProcess/errorHandling@requestHandling	dtpa:ErrorHandling	raw	.error_handling.requestHandling
-/dataTransferProcess/errorHandling@trackRecords	dtpa:ErrorHandling	raw	.error_handling.trackRecords
-/dataTransferProcess/errorHandling/errorDtp[TlogoObject]@description	bwcore:TlogoObject	lost	
-/dataTransferProcess/errorHandling/errorDtp[TlogoObject]@name	bwcore:TlogoObject	lost	
-/dataTransferProcess/errorHandling/errorDtp[TlogoObject]@reference	bwcore:TlogoObject	lost	
-/dataTransferProcess/errorHandling/errorDtp[TlogoObject]@tlogo	bwcore:TlogoObject	lost	
-/dataTransferProcess/errorHandling/errorDtp[DTPObject]@description	bwcore:TlogoObject	lost	
-/dataTransferProcess/errorHandling/errorDtp[DTPObject]@name	bwcore:TlogoObject	lost	
-/dataTransferProcess/errorHandling/errorDtp[DTPObject]@reference	bwcore:TlogoObject	lost	
-/dataTransferProcess/errorHandling/errorDtp[DTPObject]@tlogo	bwcore:TlogoObject	lost	
-/dataTransferProcess/errorHandling/errorDtp[DTPObject]@type	dtpa:DTPObject	lost	
-/dataTransferProcess/errorHandling/errorDtp[Source]@description	bwcore:TlogoObject	lost	
-/dataTransferProcess/errorHandling/errorDtp[Source]@name	bwcore:TlogoObject	lost	
-/dataTransferProcess/errorHandling/errorDtp[Source]@reference	bwcore:TlogoObject	lost	
-/dataTransferProcess/errorHandling/errorDtp[Source]@tlogo	bwcore:TlogoObject	lost	
-/dataTransferProcess/errorHandling/errorDtp[Source]@type	dtpa:DTPObject	lost	
-/dataTransferProcess/errorHandling/errorDtp[Target]@description	bwcore:TlogoObject	lost	
-/dataTransferProcess/errorHandling/errorDtp[Target]@name	bwcore:TlogoObject	lost	
-/dataTransferProcess/errorHandling/errorDtp[Target]@reference	bwcore:TlogoObject	lost	
-/dataTransferProcess/errorHandling/errorDtp[Target]@tlogo	bwcore:TlogoObject	lost	
-/dataTransferProcess/errorHandling/errorDtp[Target]@type	dtpa:DTPObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[TlogoObject]@description	bwcore:TlogoObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[TlogoObject]@name	bwcore:TlogoObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[TlogoObject]@reference	bwcore:TlogoObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[TlogoObject]@tlogo	bwcore:TlogoObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[DTPObject]@description	bwcore:TlogoObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[DTPObject]@name	bwcore:TlogoObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[DTPObject]@reference	bwcore:TlogoObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[DTPObject]@tlogo	bwcore:TlogoObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[DTPObject]@type	dtpa:DTPObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[Source]@description	bwcore:TlogoObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[Source]@name	bwcore:TlogoObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[Source]@reference	bwcore:TlogoObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[Source]@tlogo	bwcore:TlogoObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[Source]@type	dtpa:DTPObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[Target]@description	bwcore:TlogoObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[Target]@name	bwcore:TlogoObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[Target]@reference	bwcore:TlogoObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[Target]@tlogo	bwcore:TlogoObject	lost	
-/dataTransferProcess/usageInProcessChains/processChain[Target]@type	dtpa:DTPObject	lost	
+/dataTransferProcess/errorHandling@dtisRecords	dtpa:ErrorHandling	member	.error_handling.dtis_records
+/dataTransferProcess/errorHandling@numberOfErrorsPerPackage	dtpa:ErrorHandling	member	.error_handling.number_of_errors_per_package
+/dataTransferProcess/errorHandling@requestHandling	dtpa:ErrorHandling	member	.error_handling.request_handling
+/dataTransferProcess/errorHandling@trackRecords	dtpa:ErrorHandling	member	.error_handling.track_records
+/dataTransferProcess/errorHandling/errorDtp[TlogoObject]@description	bwcore:TlogoObject	member	.error_handling.error_dtp[0].description
+/dataTransferProcess/errorHandling/errorDtp[TlogoObject]@name	bwcore:TlogoObject	member	.error_handling.error_dtp[0].name
+/dataTransferProcess/errorHandling/errorDtp[TlogoObject]@reference	bwcore:TlogoObject	member	.error_handling.error_dtp[0].reference
+/dataTransferProcess/errorHandling/errorDtp[TlogoObject]@tlogo	bwcore:TlogoObject	member	.error_handling.error_dtp[0].tlogo
+/dataTransferProcess/errorHandling/errorDtp[DTPObject]@description	bwcore:TlogoObject	member	.error_handling.error_dtp[1].description
+/dataTransferProcess/errorHandling/errorDtp[DTPObject]@name	bwcore:TlogoObject	member	.error_handling.error_dtp[1].name
+/dataTransferProcess/errorHandling/errorDtp[DTPObject]@reference	bwcore:TlogoObject	member	.error_handling.error_dtp[1].reference
+/dataTransferProcess/errorHandling/errorDtp[DTPObject]@tlogo	bwcore:TlogoObject	member	.error_handling.error_dtp[1].tlogo
+/dataTransferProcess/errorHandling/errorDtp[DTPObject]@type	dtpa:DTPObject	member	.error_handling.error_dtp[1].type
+/dataTransferProcess/errorHandling/errorDtp[Source]@description	bwcore:TlogoObject	member	.error_handling.error_dtp[2].description
+/dataTransferProcess/errorHandling/errorDtp[Source]@name	bwcore:TlogoObject	member	.error_handling.error_dtp[2].name
+/dataTransferProcess/errorHandling/errorDtp[Source]@reference	bwcore:TlogoObject	member	.error_handling.error_dtp[2].reference
+/dataTransferProcess/errorHandling/errorDtp[Source]@tlogo	bwcore:TlogoObject	member	.error_handling.error_dtp[2].tlogo
+/dataTransferProcess/errorHandling/errorDtp[Source]@type	dtpa:DTPObject	member	.error_handling.error_dtp[2].type
+/dataTransferProcess/errorHandling/errorDtp[Target]@description	bwcore:TlogoObject	member	.error_handling.error_dtp[3].description
+/dataTransferProcess/errorHandling/errorDtp[Target]@name	bwcore:TlogoObject	member	.error_handling.error_dtp[3].name
+/dataTransferProcess/errorHandling/errorDtp[Target]@reference	bwcore:TlogoObject	member	.error_handling.error_dtp[3].reference
+/dataTransferProcess/errorHandling/errorDtp[Target]@tlogo	bwcore:TlogoObject	member	.error_handling.error_dtp[3].tlogo
+/dataTransferProcess/errorHandling/errorDtp[Target]@type	dtpa:DTPObject	member	.error_handling.error_dtp[3].type
+/dataTransferProcess/usageInProcessChains/processChain[TlogoObject]@description	bwcore:TlogoObject	member	.usage_in_process_chains.process_chain[0].description
+/dataTransferProcess/usageInProcessChains/processChain[TlogoObject]@name	bwcore:TlogoObject	member	.usage_in_process_chains.process_chain[0].name
+/dataTransferProcess/usageInProcessChains/processChain[TlogoObject]@reference	bwcore:TlogoObject	member	.usage_in_process_chains.process_chain[0].reference
+/dataTransferProcess/usageInProcessChains/processChain[TlogoObject]@tlogo	bwcore:TlogoObject	member	.usage_in_process_chains.process_chain[0].tlogo
+/dataTransferProcess/usageInProcessChains/processChain[DTPObject]@description	bwcore:TlogoObject	member	.usage_in_process_chains.process_chain[1].description
+/dataTransferProcess/usageInProcessChains/processChain[DTPObject]@name	bwcore:TlogoObject	member	.usage_in_process_chains.process_chain[1].name
+/dataTransferProcess/usageInProcessChains/processChain[DTPObject]@reference	bwcore:TlogoObject	member	.usage_in_process_chains.process_chain[1].reference
+/dataTransferProcess/usageInProcessChains/processChain[DTPObject]@tlogo	bwcore:TlogoObject	member	.usage_in_process_chains.process_chain[1].tlogo
+/dataTransferProcess/usageInProcessChains/processChain[DTPObject]@type	dtpa:DTPObject	member	.usage_in_process_chains.process_chain[1].type
+/dataTransferProcess/usageInProcessChains/processChain[Source]@description	bwcore:TlogoObject	member	.usage_in_process_chains.process_chain[2].description
+/dataTransferProcess/usageInProcessChains/processChain[Source]@name	bwcore:TlogoObject	member	.usage_in_process_chains.process_chain[2].name
+/dataTransferProcess/usageInProcessChains/processChain[Source]@reference	bwcore:TlogoObject	member	.usage_in_process_chains.process_chain[2].reference
+/dataTransferProcess/usageInProcessChains/processChain[Source]@tlogo	bwcore:TlogoObject	member	.usage_in_process_chains.process_chain[2].tlogo
+/dataTransferProcess/usageInProcessChains/processChain[Source]@type	dtpa:DTPObject	member	.usage_in_process_chains.process_chain[2].type
+/dataTransferProcess/usageInProcessChains/processChain[Target]@description	bwcore:TlogoObject	member	.usage_in_process_chains.process_chain[3].description
+/dataTransferProcess/usageInProcessChains/processChain[Target]@name	bwcore:TlogoObject	member	.usage_in_process_chains.process_chain[3].name
+/dataTransferProcess/usageInProcessChains/processChain[Target]@reference	bwcore:TlogoObject	member	.usage_in_process_chains.process_chain[3].reference
+/dataTransferProcess/usageInProcessChains/processChain[Target]@tlogo	bwcore:TlogoObject	member	.usage_in_process_chains.process_chain[3].tlogo
+/dataTransferProcess/usageInProcessChains/processChain[Target]@type	dtpa:DTPObject	member	.usage_in_process_chains.process_chain[3].type
 /dataTransferProcess/programFlow/node@icon	dtpa:ProgramFlowNode	lost	
 /dataTransferProcess/programFlow/node@node	dtpa:ProgramFlowNode	lost	
 /dataTransferProcess/programFlow/node@parent	dtpa:ProgramFlowNode	lost	
 /dataTransferProcess/programFlow/node@text	dtpa:ProgramFlowNode	lost	
-/dataTransferProcess/admissibleAttributes@attribute	dtpa:AdmissibleAttribute	lost	
-/dataTransferProcess/admissibleAttributes/value	dtpa:AdmissibleAttribute	lost	
-/dataTransferProcess/dtpExecution@background	dtpa:DtpExecution	raw	.dtp_execution.background
-/dataTransferProcess/dtpExecution@simulation	dtpa:DtpExecution	raw	.dtp_execution.simulation
-/dataTransferProcess/dtpExecution@synchronous	dtpa:DtpExecution	raw	.dtp_execution.synchronous
+/dataTransferProcess/admissibleAttributes@attribute	dtpa:AdmissibleAttribute	member	.admissible_attributes.attribute
+/dataTransferProcess/admissibleAttributes/value	dtpa:AdmissibleAttribute	member	.admissible_attributes.value[0]
+/dataTransferProcess/dtpExecution@background	dtpa:DtpExecution	member	.dtp_execution.background
+/dataTransferProcess/dtpExecution@simulation	dtpa:DtpExecution	member	.dtp_execution.simulation
+/dataTransferProcess/dtpExecution@synchronous	dtpa:DtpExecution	member	.dtp_execution.synchronous

@@ -3,6 +3,8 @@
 
 #include "bw_rsds_tables.hpp"
 
+#include "bw_tree.hpp"
+
 #include <cctype>
 #include <type_traits>
 
@@ -1423,6 +1425,38 @@ BwLines BwTransformationLines(const BwTransformationDetail& d) {
     return lines;
 }
 
+namespace {
+
+// The typed blocks of the document beside the members that were there before:
+// what a key already holds stays, the rest of the block is added.
+void AddDtpBlocks(const json& document, json& j) {
+    if (!document.is_object()) return;
+    for (const char* key :
+         {"general_information", "request_selection", "extraction_settings", "execution",
+          "runtime_properties", "semantic_group", "error_handling", "usage_in_process_chains",
+          "admissible_attributes", "dtp_execution"}) {
+        const auto block = document.find(key);
+        if (block == document.end()) continue;
+        json typed = *block;
+        // Programs and temporary storage belong to the program flow.
+        if (typed.is_object()) {
+            for (const char* later :
+                 {"error_program", "filter_program", "hap_program", "temporary_storage"}) {
+                typed.erase(later);
+            }
+        }
+        if (j.contains(key)) {
+            bw_tree::AddMissing(j[key], typed);
+        } else {
+            j[key] = std::move(typed);
+        }
+    }
+    const auto name = document.find("name");
+    if (name != document.end()) j["document_name"] = *name;
+}
+
+}  // namespace
+
 json BwDtpToJson(const BwDtpDetail& d) {
     json j = {{"name", d.name},
               {"description", d.description},
@@ -1468,6 +1502,7 @@ json BwDtpToJson(const BwDtpDetail& d) {
         flow.push_back({{"id", p.id}, {"type", p.type}, {"name", p.name}, {"next", p.next}});
     }
     j["program_flow"] = std::move(flow);
+    AddDtpBlocks(d.document, j);
     Put(j, "media_type", d.media_type);
     j["warnings"] = d.warnings;
     PutUnknownParts(j, d.unknown_parts, d.extra);

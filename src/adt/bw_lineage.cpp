@@ -3,6 +3,7 @@
 #include "adt_utils.hpp"
 #include "atom_parser.hpp"
 #include "bw_element.hpp"
+#include "bw_tree.hpp"
 #include "bw_read.hpp"
 #include "xml_utils.hpp"
 #include <erpl_adt/adt/bw_media_types.hpp>
@@ -727,6 +728,7 @@ Result<BwDtpDetail, Error> ParseBwDtp(const std::string& xml,
     });
 
     detail.header = bw_element::ReadHeader(root);
+    detail.document = bw_tree::ElementToJson(root);
     bw_element::FindUnknownParts(root, bw_element::BwDocument::Dtp, detail.unknown_parts,
                                  detail.extra);
     return Result<BwDtpDetail, Error>::Ok(std::move(detail));
