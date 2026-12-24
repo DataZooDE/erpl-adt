@@ -1,8 +1,9 @@
-// The `catalog build` call that exports one scope of the catalog.
+// The formats and scopes of an export, and the `catalog build` call that reproduces one from SAP.
 import { rows, string, type JsonObject } from '../../models/values';
 
 export const FORMATS = [
   { key: 'json', title: 'JSON feed', badge: 'full feed', text: 'Entities, fields and edges as catalog.feed.v1.' },
+  { key: 'csv', title: 'CSV', badge: 'table', text: 'One row per object, for a spreadsheet.' },
   { key: 'openmetadata', title: 'OpenMetadata', badge: 'tables', text: 'DDIC and CDS tables for an OpenMetadata ingest.' },
   { key: 'mermaid', title: 'Mermaid', badge: 'diagram', text: 'A flowchart of the entities and their edges, for docs.' },
 ] as const;

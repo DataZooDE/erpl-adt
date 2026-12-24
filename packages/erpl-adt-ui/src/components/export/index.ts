@@ -1,5 +1,5 @@
-// The Feed export view: a scope of the catalog, a format, and the command that exports it. Export
-// reads SAP live, so the view writes the command and does not run it.
+// The Export view: a scope of the catalog and a format, downloaded from the catalog itself with the
+// business context added here. The `catalog build` command, which reads SAP again, is the second way.
 import { consume } from '@lit/context';
 import { css, html, LitElement, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -18,7 +18,13 @@ const PAGE = 500;
 export class ErplFeedExport extends LitElement {
   @consume({ context: transportContext, subscribe: true })
   @property({ attribute: false }) transport?: CatalogTransport;
+  /** Preselects the package or InfoArea that holds this entity. */
+  @property({ attribute: 'entity-id' }) entityId: string = '';
 
+  @state() private curation = true;
+  @state() private saving = false;
+  /** What the last download did, or why it did not. */
+  @state() private outcome?: { ok: boolean; text: string };
   @state() private scopes?: Scope[];
   @state() private error = '';
   @state() private selected = '';
@@ -86,6 +92,8 @@ export class ErplFeedExport extends LitElement {
       }
       .note { margin-top: var(--space-xs); }
       .warn { color: var(--warning-ink); }
+      .curation, .curation:has(:checked) { display: flex; align-items: center; gap: var(--space-xs); background: none; }
+      .go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); margin-top: var(--space-sm); }
       .error { margin-top: var(--space-md); color: var(--danger); }
     `,
   ];
@@ -110,9 +118,59 @@ export class ErplFeedExport extends LitElement {
         hits.push(...page.hits);
         cursor = page.next ?? undefined;
       } while (cursor !== undefined && transport === this.transport);
-      if (transport === this.transport) this.scopes = scopesOf(hits);
+      if (transport !== this.transport) return;
+      const scopes = scopesOf(hits);
+      await this.preselect(transport, scopes);
+      this.scopes = scopes;
     } catch (error) {
       if (transport === this.transport) this.error = error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  private async preselect(transport: CatalogTransport, scopes: Scope[]): Promise<void> {
+    if (!this.entityId) return;
+    try {
+      const entity = await transport.getEntity(this.entityId);
+      const own = entity && scopes.find(
+        (s) => s.name === entity.packageOrInfoarea && s.infoarea === (entity.domain === 'BW'));
+      if (own) this.selected = own.key;
+    } catch {
+      // The first scope stays selected.
+    }
+  }
+
+  private async download(scope: Scope): Promise<void> {
+    const transport = this.transport;
+    if (!transport || this.saving) return;
+    this.saving = true;
+    this.outcome = undefined;
+    try {
+      const result = await transport.callTool('catalog_export', {
+        scope: scope.infoarea ? { infoarea: scope.name } : { package: scope.name },
+        format: this.format,
+        include_curation: this.curation,
+      });
+      const name = String(result.filename ?? `catalog-${scope.name}.${this.format}`);
+      const url = URL.createObjectURL(
+        new Blob([String(result.text ?? '')], { type: String(result.mime_type ?? 'text/plain') }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      link.click();
+      // The browser has taken its copy by the next turn.
+      setTimeout(() => URL.revokeObjectURL(url));
+      const count = typeof result.entity_count === 'number' ? result.entity_count : undefined;
+      this.outcome = { ok: true, text: `Saved ${name}${count === undefined ? '' : ` with ${count} objects`}` };
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      this.outcome = {
+        ok: false,
+        text: /unknown tool|tool not found/i.test(why)
+          ? 'This server cannot export the catalog itself; update erpl-adt, or use the command below.'
+          : `Export failed: ${why}`,
+      };
+    } finally {
+      this.saving = false;
     }
   }
 
@@ -141,6 +199,7 @@ export class ErplFeedExport extends LitElement {
               @change=${() => {
                 this.selected = s.key;
                 this.copied = 'no';
+                this.outcome = undefined;
               }}
             />
             <span class="name mono">${s.name}</span>
@@ -168,6 +227,7 @@ export class ErplFeedExport extends LitElement {
               @change=${() => {
                 this.format = f.key;
                 this.copied = 'no';
+                this.outcome = undefined;
               }}
             />
             <div class="top"><span class="title">${f.title}</span><erpl-pill>${f.badge}</erpl-pill></div>
@@ -178,12 +238,39 @@ export class ErplFeedExport extends LitElement {
     </section>`;
   }
 
+  private noTables(scope: Scope): boolean {
+    return this.format === 'openmetadata' && !scope.domains.some((d) => d === 'DDIC' || d === 'CDS');
+  }
+
+  private renderDownload(scope: Scope) {
+    const noTables = this.noTables(scope);
+    return html`<section>
+      <erpl-section-label text="Download"></erpl-section-label>
+      <label class="curation">
+        <input type="checkbox" .checked=${this.curation}
+          @change=${(e: Event) => (this.curation = (e.target as HTMLInputElement).checked)} />
+        Include business context (definitions, owners, confidentiality)
+      </label>
+      <div class="go">
+        <button type="button" class="download" ?disabled=${noTables || this.saving}
+          @click=${() => void this.download(scope)}>${this.saving ? 'Exporting…' : 'Download'}</button>
+        ${this.outcome
+          ? html`<span role=${this.outcome.ok ? 'status' : 'alert'} class=${this.outcome.ok ? 'muted' : 'warn'}>
+              ${this.outcome.text}</span>`
+          : nothing}
+      </div>
+      ${noTables
+        ? html`<p class="note warn">OpenMetadata covers DDIC and CDS only: this scope exports no tables.</p>`
+        : nothing}
+    </section>`;
+  }
+
   private renderCommand(scope: Scope) {
+    if (this.format === 'csv') return nothing;
     const sid = scope.sid || this.typedSid;
     const command = buildCommand(scope, sid, this.format);
-    const noTables = this.format === 'openmetadata' && !scope.domains.some((d) => d === 'DDIC' || d === 'CDS');
     return html`<section>
-      <erpl-section-label text="Command"></erpl-section-label>
+      <erpl-section-label text="Reproduce from SAP"></erpl-section-label>
       ${scope.sid
         ? nothing
         : html`<div class="system">
@@ -213,11 +300,8 @@ export class ErplFeedExport extends LitElement {
       ${this.copied === 'failed'
         ? html`<p class="note warn" role="alert">Copying is not available here. Select the command and copy it.</p>`
         : nothing}
-      ${noTables
-        ? html`<p class="note warn">OpenMetadata covers DDIC and CDS only: this scope exports no tables.</p>`
-        : nothing}
       <p class="note meta">
-        Run it on a machine that reaches the system. It uses the connection saved by
+        This reads the system again and leaves out what was added here. Run it on a machine that reaches the system. It uses the connection saved by
         <span class="mono">erpl-adt login</span> and prints the export.
       </p>
     </section>`;
@@ -227,9 +311,9 @@ export class ErplFeedExport extends LitElement {
     const scopes = this.scopes;
     const current = scopes?.find((s) => s.key === this.selected) ?? scopes?.[0];
     return html`
-      <erpl-page-header title="Export" subtitle="Build a fresh feed from SAP with the command line"></erpl-page-header>
+      <erpl-page-header title="Export" subtitle="Download what the catalog holds"></erpl-page-header>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-      ${scopes && current ? [this.renderScopes(scopes, current), this.renderFormats(), this.renderCommand(current)] : nothing}
+      ${scopes && current ? [this.renderScopes(scopes, current), this.renderFormats(), this.renderDownload(current), this.renderCommand(current)] : nothing}
       ${scopes && !current
         ? html`<p class="meta">
             No package or InfoArea in the catalog yet. Fill it with <span class="mono">erpl-adt catalog sync</span>.
