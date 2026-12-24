@@ -283,6 +283,17 @@ Different from §8, as built:
   `BwRsdsField.properties` stays as it was beside `field_properties`.
 - A transformation's structure element without a `name` is kept (with an empty name), not dropped.
 - The coverage test also reads `trfn` with its numbered placeholders (`"V0028"`) replaced by a number.
+- §8.3, routine ABAP source and its fetch metadata (`source`, `source_uri`, `extracted`) are only in the
+  `bw_trfn_routines` columns, in no `definition`, so that keeping what an earlier run fetched cannot leave two
+  stored copies disagreeing.
+- §8.3, `extra` keys number repeats (`a.b[2]`, `a.b[2]@name`); `unknown_parts` paths are not numbered. An unknown
+  `xsi:type` is reported as `path@type`.
+- §8.3, the older shapes the readers accept (`InfoObject` root, `compoundInfoObjects`, `compounding`, the
+  `query:query` document) are known names: no supported release is proven to have stopped serving them.
+- The coverage ratchet checks each `member` row by changing only its node, bounds the `lost` rows per file and
+  compares each table with its document. Of several `<localProperties>` variants in a generated document only the
+  one a row names is left in for that check, and `localProperties` is removed for the fallback row
+  `navigationAttribute/display`.
 
 ## 8. Follow-up: full parser coverage, sync unchanged count, web UI
 
