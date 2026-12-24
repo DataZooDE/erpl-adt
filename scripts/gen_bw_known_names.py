@@ -59,6 +59,8 @@ EXTRA = {
         "components/member", "member@name", "member@role", "member@type", "query/components",
         "query@changedBy", "query@description", "query@infoProvider", "query@infoProviderType",
         "query@name",
+        # The ADT core reference of a query element saved in a package.
+        "packageRef@type", "packageRef@uri",
     ],
 }
 

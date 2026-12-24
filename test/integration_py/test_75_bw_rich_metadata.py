@@ -194,10 +194,31 @@ def catalog_db(cli, bw_available, tmp_path_factory):
 class TestCatalog:
 
     def test_schema_and_tables(self, catalog_db):
-        assert query_db(catalog_db, "SELECT max(version) FROM schema_version") == [(3,)]
+        assert query_db(catalog_db, "SELECT max(version) FROM schema_version") == [(4,)]
         for table in ("bw_infoobjects", "bw_iobj_attributes", "bw_iobj_compounding",
                       "bw_texts", "bw_provider_fields", "bw_query_components"):
             assert query_db(catalog_db, f"SELECT count(*) FROM {table}")[0][0] > 0, table
+
+    @pytest.mark.parametrize("table", ["bw_infoobjects", "bw_provider_fields",
+                                       "bw_query_components"])
+    def test_every_row_has_its_definition(self, catalog_db, table):
+        assert query_db(catalog_db,
+                        f"SELECT count(*) FROM {table} WHERE definition IS NULL") == [(0,)]
+
+    def test_definition_is_the_typed_object(self, catalog_db):
+        assert query_db(
+            catalog_db,
+            "SELECT json_extract_string(i.definition, '$.name') FROM bw_infoobjects i "
+            "JOIN entities e ON e.id = i.entity_id WHERE e.technical_name = '0D_FC_PRICE'"
+        ) == [("0D_FC_PRICE",)]
+
+    def test_delivered_content_is_completely_known(self, catalog_db):
+        # Live documents, unlike the fixtures the table of known names is made
+        # from: a row here is a false "schema_complete: false".
+        assert query_db(
+            catalog_db,
+            "SELECT e.object_type, e.technical_name, u.path FROM bw_unknown_parts u "
+            "JOIN entities e ON e.id = u.entity_id ORDER BY ALL") == []
 
     def test_provider_fields_have_roles_and_keys(self, catalog_db):
         roles = dict(query_db(catalog_db,
