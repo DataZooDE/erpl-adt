@@ -279,7 +279,7 @@ export class ErplLineageGraph extends LitElement {
     return html`<div class="tools" role="group" aria-label="Zoom">
         <button type="button" aria-label="Zoom out" title="Zoom out (-)" @click=${() => this.zoomBy(1 / STEP)}>−</button>
         <button type="button" aria-label="Zoom in" title="Zoom in (+)" @click=${() => this.zoomBy(STEP)}>+</button>
-        <button type="button" aria-label="Fit to width" title="Fit to width (0)" @click=${() => this.fit()}>Fit</button>
+        <button type="button" aria-label="Fit to view" title="Fit to view (0)" @click=${() => this.fit()}>Fit</button>
       </div>
       <div class="canvas" tabindex="0" aria-label="Lineage graph; plus, minus and 0 zoom"
         @click=${this.open} @keydown=${this.onKey}>${svg}</div>

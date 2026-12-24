@@ -40,7 +40,7 @@ describe('lineage graph zoom', () => {
     for (const key of ['+', '-', '-']) canvas.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
     await settle(el);
     expect(width()).toBe(800);
-    button(el, 'Fit to width').click();
+    button(el, 'Fit to view').click();
     await settle(el);
     expect(width()).toBe(1000);
   });
