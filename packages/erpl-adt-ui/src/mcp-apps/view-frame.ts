@@ -53,6 +53,7 @@ export async function connectView(
     const limit = maxHeight(context);
     root.style.maxHeight = limit ? `${limit}px` : '';
     root.style.overflowY = limit ? 'auto' : '';
+    root.style.setProperty('--erpl-frame-height', limit ? `${limit}px` : '');
   });
   let init: McpAppInitResult;
   try {

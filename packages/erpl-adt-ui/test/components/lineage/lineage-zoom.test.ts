@@ -51,3 +51,23 @@ describe('lineage graph zoom', () => {
     expect(deepQueryAll(el, 'button')).toEqual([]);
   });
 });
+
+describe('a graph in a frame the host limits', () => {
+  it('keeps its canvas inside the frame, so that the current node can be seen', async () => {
+    const el = await open();
+    const canvas = () => deepQueryAll<HTMLElement>(el, '.canvas')[0]!;
+    canvas().getBoundingClientRect = () => ({ top: 150, left: 0, right: 500, bottom: 790, width: 500, height: 640 }) as DOMRect;
+    const resize = async (frame: string) => {
+      (el as HTMLElement).style.setProperty('--erpl-frame-height', frame);
+      button(el, 'Zoom out').click();
+      await settle(el);
+    };
+    await resize('700px');
+    expect(canvas().style.maxHeight).toBe('534px');
+    // Never so small that nothing can be read.
+    await resize('300px');
+    expect(canvas().style.maxHeight).toBe('240px');
+    await resize('');
+    expect(canvas().style.maxHeight).toBe('');
+  });
+});

@@ -30,6 +30,10 @@ const MIN_FIT = 0.6;
 const MAX_FIT = 1.25;
 const STEP = 1.25;
 
+/** The least height of a canvas inside a host's frame, and the room kept under it. */
+const FRAME_MIN = 240;
+const FRAME_MARGIN = 16;
+
 /** The colour scheme on screen: the one the host set (tokens.css), else the system's. */
 function variant(): 'light' | 'dark' {
   const set = document.documentElement.dataset.theme;
@@ -144,6 +148,7 @@ export class ErplLineageGraph extends LitElement {
       this.resize = new ResizeObserver(() => this.zoom === null && this.size());
       this.resize.observe(this);
     }
+    this.fitFrame(canvas);
     const room = canvas.clientWidth;
     const scale = this.scale(canvas);
     svg.style.width = `${Math.round(this.natural * scale)}px`;
@@ -154,6 +159,19 @@ export class ErplLineageGraph extends LitElement {
       this.centred = fitted;
       this.centre(canvas);
     }
+  }
+
+  /**
+   * A host may limit the height of an app's frame (`--erpl-frame-height`). The canvas ends inside
+   * it, under what stands above, so that what it scrolls into view is in view.
+   */
+  private fitFrame(canvas: HTMLElement): void {
+    canvas.style.maxHeight = '';
+    const frame = Number.parseFloat(getComputedStyle(this).getPropertyValue('--erpl-frame-height'));
+    if (!frame) return;
+    const cap = Number.parseFloat(getComputedStyle(canvas).maxHeight) || Infinity;
+    const under = frame - canvas.getBoundingClientRect().top - FRAME_MARGIN;
+    canvas.style.maxHeight = `${Math.round(Math.max(FRAME_MIN, Math.min(cap, under)))}px`;
   }
 
   /** The most the canvas can show: the height the reader gave it, else its cap. */

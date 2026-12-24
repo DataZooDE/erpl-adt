@@ -77,18 +77,19 @@ export class ErplDiscover extends LitElement {
         min-height: 0;
       }
       erpl-catalog-explorer { min-width: 0; min-height: 0; }
+      /* The entity and its rail scroll as one: one scroll bar, not two. */
       .detail {
         display: grid;
         grid-template-columns: minmax(0, 1fr) 1px var(--rail-width, 300px);
-        grid-template-rows: minmax(0, 1fr);
+        grid-template-rows: minmax(100%, auto);
         min-width: 0;
         min-height: 0;
+        overflow: auto;
       }
       .detail.alone { grid-template-columns: minmax(0, 1fr); }
       main, aside { min-width: 0; min-height: 0; }
-      /* The entity page scrolls and pads itself: one scroll bar, not two. */
-      main { overflow: hidden; }
-      aside { overflow: auto; padding: var(--space-page-padding); }
+      erpl-entity-page { height: auto; overflow: visible; }
+      aside { padding: var(--space-page-padding); }
       .home { display: block; min-width: 0; overflow: auto; }
       .browse { display: none; }
       /* A folded panel is out of sight and out of the tab order. */
@@ -96,13 +97,11 @@ export class ErplDiscover extends LitElement {
         :host([data-explorer-collapsed]) erpl-catalog-explorer { visibility: hidden; overflow: hidden; }
       }
       @media (min-width: 1100px) {
-        :host([data-rail-collapsed]) aside { visibility: hidden; overflow: hidden; padding: 0; }
+        :host([data-rail-collapsed]) aside { visibility: hidden; overflow: hidden; height: 0; padding: 0; }
       }
-      /* The rail moves under the page, and the two scroll as one. */
+      /* The rail moves under the page. */
       @media (max-width: 1099px) {
-        .detail { display: block; overflow: auto; }
-        main, aside { overflow: visible; }
-        erpl-entity-page { height: auto; overflow: visible; }
+        .detail { display: block; }
         aside { border-top: 1px solid var(--line); }
         .detail > erpl-splitter { display: none; }
       }
