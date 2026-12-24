@@ -46,6 +46,11 @@ def hosting(server, built: Path):
         yield url
 
 
+def listed(lines: list[str]) -> set[str]:
+    """The first word of every line: the object's name, ahead of its type badge."""
+    return {line.split()[0] for line in lines if line.strip()}
+
+
 def section(lines: list[str], start: str, end: str | None = None) -> list[str]:
     """The lines under the heading `start`, up to the heading `end`."""
     rest = lines[lines.index(start) + 1:]

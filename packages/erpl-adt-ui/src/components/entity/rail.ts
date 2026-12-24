@@ -150,7 +150,7 @@ export class ErplEntityRail extends LitElement {
           @click=${(event: MouseEvent) => followLink(this, event, route)}>${row.name}</a>`
       : html`<span class="name mono ${row.mono ? '' : 'muted'} ${row.unsure ? 'unsure' : ''}">${row.name}</span>`;
     return html`<li class=${row.mono ? 'formula' : ''}>
-      <div class="line"><span class="who">${name}${row.code
+      <div class="line"><span class="who">${name} ${row.code
         ? html`<erpl-type-badge code=${row.code}></erpl-type-badge>`
         : nothing}</span><span class="what">${row.what}</span></div>
       ${row.title ? html`<div class="meta">${row.title}</div>` : nothing}

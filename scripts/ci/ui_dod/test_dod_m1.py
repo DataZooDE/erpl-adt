@@ -47,13 +47,18 @@ def follows(lines, first, second):
     return any(a == first and b == second for a, b in zip(lines, lines[1:]))
 
 
+def described(lines, name, description):
+    """A search hit: its name, its type badge (and curation marker), its description."""
+    return any(line == name and description in lines[i + 1:i + 4] for i, line in enumerate(lines))
+
+
 @browser.browser_test
 def test_a_search_lists_what_sql_finds(sql, host):
     want = sql("m1_search_text", text="price")
     url = host("search", "catalog_search", {"query": "price"})
     lines = browser.text(url, actions=[{"wait": want[0]["display_name"]}])
     for row in want:
-        assert follows(lines, row["technical_name"], row["display_name"]), lines
+        assert described(lines, row["technical_name"], row["display_name"]), lines
     assert "NAVIGATE" not in [line.upper() for line in lines]
 
 
@@ -65,10 +70,11 @@ def test_a_hit_opens_in_the_app_and_back_returns(sql, host):
                                         {"wait": f"BW · IOBJ · {UC1}"}, {"wait": "AV0"}])
     assert hit["display_name"] in opened and "← Back" in opened, opened
     for row in sql("v5_depends_on", name=UC1):
-        assert row["technical_name"] in mcp_apps.section(opened, "DEPENDS ON", "USED BY"), opened
+        assert row["technical_name"] in mcp_apps.listed(
+            mcp_apps.section(opened, "DEPENDS ON", "USED BY")), opened
 
     back = browser.text(url, actions=[{"click": hit["technical_name"]}, {"click": "← Back"}])
-    assert follows(back, hit["technical_name"], hit["display_name"]), back
+    assert described(back, hit["technical_name"], hit["display_name"]), back
     assert "← Back" not in back
 
 
