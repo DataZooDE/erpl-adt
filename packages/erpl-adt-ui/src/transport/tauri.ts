@@ -1,0 +1,43 @@
+// The desktop app: every call goes through the Rust command mcp_call_cmd, which adds the bearer
+// token, so no credential ever reaches page code. It resolves to the JSON-RPC result and rejects
+// with a message.
+import type { JsonObject } from '../models/values';
+import { McpCatalogTransport } from './catalog';
+import { CatalogError, toCatalogError } from './errors';
+
+export type TauriInvoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
+
+export interface TauriTransportOptions {
+  invoke?: TauriInvoke;
+}
+
+function windowInvoke(): TauriInvoke {
+  const g = globalThis as unknown as {
+    __TAURI__?: { core?: { invoke?: TauriInvoke } };
+    /** Set by browser tests, which run the desktop bundle outside Tauri. */
+    __ERPL_MOCK_TAURI__?: { invoke?: TauriInvoke };
+  };
+  const invoke = g.__TAURI__?.core?.invoke ?? g.__ERPL_MOCK_TAURI__?.invoke;
+  if (!invoke) throw new CatalogError('transport', 'window.__TAURI__.core.invoke is not available');
+  return invoke;
+}
+
+export class TauriTransport extends McpCatalogTransport {
+  private readonly invoke: TauriInvoke;
+
+  constructor(options: TauriTransportOptions = {}) {
+    super();
+    this.invoke = options.invoke ?? windowInvoke();
+  }
+
+  protected async toolsCall(name: string, args: JsonObject): Promise<unknown> {
+    try {
+      return await this.invoke('mcp_call_cmd', {
+        method: 'tools/call',
+        params: { name, arguments: args },
+      });
+    } catch (error) {
+      throw toCatalogError(error);
+    }
+  }
+}

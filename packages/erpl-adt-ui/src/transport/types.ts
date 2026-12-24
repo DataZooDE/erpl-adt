@@ -1,2 +1,64 @@
-// The transport contract of the kit. A stub: the models and transports task fills it.
-export interface CatalogTransport {}
+// The transport contract of the kit: the catalog_* MCP tools, typed. Every host implements it by
+// way of McpCatalogTransport (./catalog).
+import type {
+  CatalogEdgePage,
+  CatalogEntity,
+  CatalogLineage,
+  CatalogObjectSubtypeCount,
+  CatalogObjectTypeCount,
+  CatalogSearchPage,
+  CatalogStats,
+  CatalogSyncRun,
+  DriverTreeField,
+  JsonObject,
+} from '../models';
+
+export interface PageOptions {
+  maxResults?: number;
+  /** A prior page's nextCursor. */
+  cursor?: number;
+}
+
+export interface SearchOptions extends PageOptions {
+  mode?: string;
+  domain?: string;
+  objectType?: string;
+  objectSubtype?: string;
+  curatedOnly?: boolean;
+}
+
+export interface EdgeOptions extends PageOptions {
+  /** Only these edge kinds; empty or absent: all. */
+  kinds?: string[];
+}
+
+export interface Annotation {
+  definition?: string;
+  owner?: string;
+  lob?: string;
+  confidentiality?: string;
+}
+
+/** Every method rejects with a CatalogError. */
+export interface CatalogTransport {
+  /** An empty query browses all entities in technical-name order. */
+  search(query: string, options?: SearchOptions): Promise<CatalogSearchPage>;
+  /** Null for an id the catalog does not have. */
+  getEntity(id: string): Promise<CatalogEntity | null>;
+  /** The edges pointing at the entity. */
+  whereUsed(id: string, options?: PageOptions): Promise<CatalogEdgePage>;
+  /** The edges from the entity: what it depends on. */
+  edgesFrom(id: string, options?: EdgeOptions): Promise<CatalogEdgePage>;
+  /** The data flow downstream of the entity. */
+  lineage(id: string, options?: { maxDepth?: number }): Promise<CatalogLineage>;
+  driverTree(id: string): Promise<DriverTreeField[]>;
+  /** Newest first. */
+  syncStatus(options?: { maxResults?: number }): Promise<CatalogSyncRun[]>;
+  stats(): Promise<CatalogStats>;
+  /** Counts of what is there; a query narrows them as it narrows search. */
+  objectTypes(query?: string): Promise<CatalogObjectTypeCount[]>;
+  objectSubtypes(query?: string): Promise<CatalogObjectSubtypeCount[]>;
+  annotate(id: string, annotation: Annotation): Promise<void>;
+  /** The structured content of any tool. */
+  callTool(name: string, args?: JsonObject): Promise<JsonObject>;
+}

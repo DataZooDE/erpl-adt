@@ -1,0 +1,145 @@
+// What all transports share: the tool names, their arguments and the reading of a tools/call
+// result. A transport only has to deliver that result.
+import {
+  parseDriverTree,
+  parseEdgePage,
+  parseEntity,
+  parseLineage,
+  parseObjectSubtypes,
+  parseObjectTypes,
+  parseSearchPage,
+  parseStats,
+  parseSyncRuns,
+} from '../models';
+import { isObject, type JsonObject } from '../models/values';
+import { CatalogError } from './errors';
+import type {
+  Annotation,
+  CatalogTransport,
+  EdgeOptions,
+  PageOptions,
+  SearchOptions,
+} from './types';
+
+/** The arguments that were given; absent ones are left to the server's defaults. */
+const given = (args: JsonObject): JsonObject =>
+  Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined));
+
+// A tool error text is plain, or erpl-adt's Error as JSON.
+function toolError(result: JsonObject): CatalogError {
+  const block = Array.isArray(result.content) ? result.content[0] : undefined;
+  const text = isObject(block) && typeof block.text === 'string' ? block.text : 'The tool failed';
+  try {
+    const parsed: unknown = JSON.parse(text);
+    const detail = isObject(parsed) && isObject(parsed.error) ? parsed.error : parsed;
+    if (isObject(detail) && typeof detail.message === 'string') {
+      return new CatalogError('tool', detail.message);
+    }
+  } catch {
+    // plain text
+  }
+  return new CatalogError('tool', text);
+}
+
+/** The data of a tools/call result: structuredContent, else the JSON of the first text block. */
+export function unwrapToolResult(result: unknown): JsonObject {
+  if (!isObject(result)) throw new CatalogError('protocol', 'Empty response from the MCP server');
+  if (result.isError === true) throw toolError(result);
+  if (isObject(result.structuredContent)) return result.structuredContent;
+  const block = Array.isArray(result.content) ? result.content[0] : undefined;
+  if (isObject(block) && typeof block.text === 'string') {
+    try {
+      const data: unknown = JSON.parse(block.text);
+      if (isObject(data)) return data;
+    } catch {
+      // reported below
+    }
+    throw new CatalogError('protocol', 'The tool returned no JSON object');
+  }
+  throw new CatalogError('protocol', 'The tool returned no content');
+}
+
+export abstract class McpCatalogTransport implements CatalogTransport {
+  /** Sends tools/call and returns its result object. */
+  protected abstract toolsCall(name: string, args: JsonObject): Promise<unknown>;
+
+  async callTool(name: string, args: JsonObject = {}): Promise<JsonObject> {
+    return unwrapToolResult(await this.toolsCall(name, given(args)));
+  }
+
+  async search(query: string, options: SearchOptions = {}) {
+    return parseSearchPage(
+      await this.callTool('catalog_search', {
+        query,
+        mode: options.mode,
+        max_results: options.maxResults,
+        cursor: options.cursor,
+        domain: options.domain,
+        object_type: options.objectType,
+        subtype: options.objectSubtype,
+        curated_only: options.curatedOnly,
+      }),
+    );
+  }
+
+  async getEntity(id: string) {
+    try {
+      return parseEntity(await this.callTool('catalog_get', { id }));
+    } catch (error) {
+      // catalog_get has no other way to say "not there".
+      if (error instanceof CatalogError && error.message.startsWith('No entity with id')) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  async whereUsed(id: string, options: PageOptions = {}) {
+    const args = { id, max_results: options.maxResults, cursor: options.cursor };
+    return parseEdgePage(await this.callTool('catalog_where_used', args));
+  }
+
+  async edgesFrom(id: string, options: EdgeOptions = {}) {
+    return parseEdgePage(
+      await this.callTool('catalog_edges', {
+        id,
+        kinds: options.kinds?.length ? options.kinds : undefined,
+        max_results: options.maxResults,
+        cursor: options.cursor,
+      }),
+    );
+  }
+
+  async lineage(id: string, options: { maxDepth?: number } = {}) {
+    const args = { id, max_depth: options.maxDepth };
+    return parseLineage(await this.callTool('catalog_lineage', args));
+  }
+
+  async driverTree(id: string) {
+    return parseDriverTree(await this.callTool('catalog_driver_tree', { id }));
+  }
+
+  async syncStatus(options: { maxResults?: number } = {}) {
+    const args = { max_results: options.maxResults };
+    return parseSyncRuns(await this.callTool('catalog_sync_status', args));
+  }
+
+  async stats() {
+    return parseStats(await this.callTool('catalog_stats'));
+  }
+
+  async objectTypes(query?: string) {
+    const args = { query: query || undefined };
+    return parseObjectTypes(await this.callTool('catalog_object_types', args));
+  }
+
+  async objectSubtypes(query?: string) {
+    const args = { query: query || undefined };
+    return parseObjectSubtypes(await this.callTool('catalog_object_subtypes', args));
+  }
+
+  async annotate(id: string, annotation: Annotation) {
+    const { definition, owner, lob, confidentiality } = annotation;
+    await this.callTool('catalog_annotate', { id, definition, owner, lob, confidentiality });
+  }
+}
