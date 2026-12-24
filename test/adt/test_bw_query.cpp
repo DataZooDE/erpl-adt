@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <regex>
 #include <sstream>
 #include <string>
 
@@ -867,4 +868,104 @@ TEST_CASE("BwReadQueryComponent: a hierarchy's date by variable is read", "[adt]
     CHECK(date_to.value("value", "") == "0D_NW_KEYD");
     CHECK(date_to.value("type", "") == "VariableCIN");
     CHECK(date_to.value("variable", "") == "00O2TM3G7VWQM0SGVPY0P77F0");
+}
+
+namespace {
+
+BwQueryComponentDetail ReadFixtureQuery(const std::string& fixture) {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, LoadFixture(fixture)}));
+    auto result = BwReadQueryComponent(mock, "QUERY", "Q");
+    REQUIRE(result.IsOk());
+    return result.Value();
+}
+
+// The formulas of the calculated key figures of a query, one per line.
+std::string Formulas(const BwQueryComponentDetail& detail) {
+    std::string all;
+    for (const auto& ref : detail.references) {
+        const auto it = ref.attributes.find("formula");
+        if (it != ref.attributes.end()) all += it->second + "\n";
+    }
+    for (const auto& member : detail.members) all += member.formula + "\n";
+    return all;
+}
+
+}  // namespace
+
+// The fixtures' trees: /(+(a, b), 2) and *(/(-(a, b), b), 100).
+TEST_CASE("BwReadQueryComponent: a formula keeps the grouping of its tree",
+          "[adt][bw][query]") {
+    const auto mc22 = Formulas(
+        ReadFixtureQuery("bw/live_query_0BWTCT_0TCT_MC22_Q0102.xml"));
+    CHECK(mc22.find("(0TCT_MC22_CK324 + 0TCT_MC22_CK424) / 2\n") != std::string::npos);
+
+    const auto mc01 = ReadFixtureQuery("bw/live_query_0BWTCT_0TCT_MC01_Q0122.xml");
+    const auto formulas = Formulas(mc01);
+    INFO(formulas);
+    CHECK(std::regex_search(formulas,
+                            std::regex(R"(\((\S+) - (\S+)\) / \2 \* 100)")));
+}
+
+TEST_CASE("BwReadQueryComponent: brackets only where the grouping needs them",
+          "[adt][bw][query]") {
+    const auto render = [](const std::string& token) {
+        MockAdtSession mock;
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+            {200, {},
+             R"(<Qry:queryResource xmlns:Qry="q" xmlns:xsi="i"><Qry:mainComponent )"
+             R"(xsi:type="Qry:CalculatedMeasure" technicalName="C"><Qry:member )"
+             R"(xsi:type="Qry:MemberFormula"><Qry:formulaDefinition>)" + token +
+             R"(</Qry:formulaDefinition></Qry:member></Qry:mainComponent></Qry:queryResource>)"}));
+        auto result = BwReadQueryComponent(mock, "CKF", "C");
+        REQUIRE(result.IsOk());
+        REQUIRE(result.Value().definition.has_value());
+        return result.Value().definition->formula;
+    };
+    const auto op = [](const std::string& tag, const std::string& code,
+                       const std::string& left, const std::string& right) {
+        return "<Qry:" + tag + R"( xsi:type="Qry:FormulaInfixOperator" code=")" + code +
+               R"(">)" + left + right + "</Qry:" + tag + ">";
+    };
+    const auto leaf = [](const std::string& value) {
+        return R"(<Qry:childToken xsi:type="Qry:FormulaConstant" value=")" + value + R"("/>)";
+    };
+    const auto pair = [&](const std::string& code, const std::string& a, const std::string& b) {
+        return op("childToken", code, leaf(a), leaf(b));
+    };
+    CHECK(render(op("formulaToken", "-", pair("-", "a", "b"), leaf("c"))) == "a - b - c");
+    CHECK(render(op("formulaToken", "-", leaf("a"), pair("-", "b", "c"))) == "a - (b - c)");
+    CHECK(render(op("formulaToken", "+", leaf("a"), pair("+", "b", "c"))) == "a + b + c");
+    CHECK(render(op("formulaToken", "/", leaf("a"), pair("*", "b", "c"))) == "a / (b * c)");
+    CHECK(render(op("formulaToken", "+", pair("*", "a", "b"), leaf("c"))) == "a * b + c");
+    CHECK(render(op("formulaToken", "**", pair("**", "a", "b"), leaf("c"))) == "(a ** b) ** c");
+    CHECK(render(op("formulaToken", "*", pair("%A", "a", "b"), leaf("c"))) == "(a %A b) * c");
+}
+
+TEST_CASE("BwReadQueryComponent: labels SAP escapes twice are decoded", "[adt][bw][query]") {
+    const auto detail = ReadFixtureQuery("bw/live_query_0BWTCT_0TCT_MC01_Q0122.xml");
+    const auto json = BwQueryComponentToJson(detail).dump();
+    CHECK(json.find("&#x") == std::string::npos);
+    CHECK(json.find("Short-Term Total Time") != std::string::npos);
+    // The document itself stays as served.
+    CHECK(detail.raw_xml.find("&amp;#xD;&amp;#xA;") != std::string::npos);
+}
+
+TEST_CASE("BwReadQueryComponent: exceptions with their key figures and alert levels",
+          "[adt][bw][query]") {
+    const auto detail = ReadFixtureQuery("bw/live_query_0BWTCT_0TCT_MC22_Q0102.xml");
+    const auto json = BwQueryComponentToJson(detail);
+    REQUIRE(json.contains("exceptions"));
+    const auto& first = json.at("exceptions").at(0);
+    CHECK(first.at("description") == "Dev. of Dur. in %");
+    CHECK(first.at("active") == true);
+    REQUIRE(first.at("key_figures").size() == 1);
+    CHECK_FALSE(first.at("key_figures").at(0).at("name").get<std::string>().empty());
+    CHECK(first.at("levels").at(0) ==
+          nlohmann::json({{"level", "Critical1"}, {"severity", "critical"}, {"grade", 1},
+                          {"rank", 4}, {"color", "yellow"}, {"operator", "Between"},
+                          {"low", "10"}, {"high", "30"}}));
+    CHECK(first.at("levels").at(1) ==
+          nlohmann::json({{"level", "Bad1"}, {"severity", "bad"}, {"grade", 1}, {"rank", 7},
+                          {"color", "red"}, {"operator", "GreaterThan"}, {"low", "30"}}));
 }

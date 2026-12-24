@@ -89,6 +89,10 @@ struct BwExportedObject {
     // All dataflow edges that come from this object's own reads are there: the
     // users of an InfoProvider, the lineage of a DTP.
     bool dataflow_read = false;
+    // The system cannot deliver the definition (HTTP 404): why, for the reader
+    // of the catalog. The object stays Mentioned, this is no failed read.
+    std::string details_unavailable;
+    int details_unavailable_status = 0;
 
     std::vector<BwExportedField> fields;
     BwObjectDefinition detail;

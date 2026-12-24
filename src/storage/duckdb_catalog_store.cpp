@@ -297,6 +297,7 @@ const std::vector<BwTable>& BwTables() {
           {"settings", J}, {"media_type", T}}},
         {"bw_raw", {{"media_type", T}, {"xml", T}}},
         {"bw_unknown_parts", {{"ordinal", I}, {"path", T}, {"total", I}}},
+        {"bw_availability", {{"reason", T}, {"http_status", I}}},
     });
     return tables;
 }

@@ -72,7 +72,8 @@ const std::vector<std::string> kBwTables = {
     "bw_provider_fields", "bw_adso_settings", "bw_hcpr_settings",   "bw_hcpr_nodes",      "bw_hcpr_inputs",
     "bw_hcpr_mappings", "bw_query_components", "bw_trfn_rules",     "bw_trfn_routines",
     "bw_dtp_settings", "bw_dtp_filters",     "bw_rsds_fields",      "bw_rsds_settings",
-    "bw_trfn_settings", "bw_trfn_fields",    "bw_raw",              "bw_unknown_parts"};
+    "bw_trfn_settings", "bw_trfn_fields",    "bw_raw",              "bw_unknown_parts",
+    "bw_availability"};
 
 // Every table with one row per object or element.
 std::vector<std::string> DefinitionTables() {

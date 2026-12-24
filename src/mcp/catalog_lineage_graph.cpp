@@ -51,6 +51,8 @@ Result<LineageWalk, Error> WalkDataFlow(ICatalogStore& store, const EntityId& st
                             : store.GetEdgesFrom(from, std::numeric_limits<int>::max());
             if (edges.IsErr()) return R::Err(std::move(edges).Error());
             for (const auto& edge : edges.Value()) {
+                // Catalogs synced by older versions hold edges to themselves.
+                if (edge.from_id.Value() == edge.to_id.Value()) continue;
                 if (!IsDataFlowKind(edge.kind) || !follow(edge)) continue;
                 if (depth > max_depth || walk.steps.size() == kMaxLineageEdges) {
                     walk.truncated_by = depth > max_depth ? "max_depth" : "max_edges";

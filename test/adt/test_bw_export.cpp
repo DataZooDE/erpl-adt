@@ -813,6 +813,21 @@ TEST_CASE("BwExportInfoarea: the writers in a where-used list point into the pro
         source_read = obj.definition == BwDefinition::Read;
     }
     CHECK(source_read);
+    // The system has no documents for the transformation and the DTPs: each
+    // says so, once per type a warning does, and the area stays complete.
+    int unavailable = 0;
+    for (const auto& obj : exp.objects) {
+        if (obj.type != "TRFN" && obj.type != "DTPA") continue;
+        CHECK(obj.definition == BwDefinition::Mentioned);
+        CHECK(obj.details_unavailable.find("not available from this system") !=
+              std::string::npos);
+        CHECK(obj.details_unavailable_status == 404);
+        ++unavailable;
+    }
+    CHECK(unavailable >= 2);
+    CHECK(std::count_if(exp.warnings.begin(), exp.warnings.end(), [](const std::string& w) {
+              return w.find("not available from this system") != std::string::npos;
+          }) == 2);
 }
 
 TEST_CASE("BwExportInfoarea: without the direction of a writer no edge is guessed",

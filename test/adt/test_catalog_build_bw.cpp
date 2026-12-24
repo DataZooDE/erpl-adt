@@ -1164,3 +1164,40 @@ TEST_CASE("CatalogSync BW: the unknown-parts flag is stored, warned once and rep
     CHECK_FALSE(CatalogBwToJson(store.GetBwRows(Id("ADSO", "ZADSO")).Value())
                     .contains("schema_complete"));
 }
+
+TEST_CASE("CatalogBuild BW: a transformation the system cannot deliver says why",
+          "[adt][catalog][bw][unavailable]") {
+    BwStub sap;
+    sap.Route("infoproviderstructure/area/0area", Nodes({{"ADSO", "ZADSO"}}));
+    sap.Route("/modeling/adso/zadso/", kAdso);
+    sap.Route("is/xref?objecttype=adso", Nodes({{"TRFN", "ZT"}}));
+    sap.Route("is/xref?objecttype=trfn", Nodes({}));
+    RouteIobjs(sap);
+    const auto feed = Build(sap, Options());
+
+    CHECK(sap.Count("/modeling/trfn/zt/") == 1);
+    const auto* trfn = Entity(feed, "TRFN", "ZT");
+    REQUIRE(trfn != nullptr);
+    const auto rows = Rows(*trfn, "bw_availability");
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].at("http_status") == 404);
+    const auto block = CatalogBwToJson(trfn->bw->rows);
+    CHECK(block.at("details_unavailable").at("reason").get<std::string>().rfind(
+              "Transformation details are not available from this system", 0) == 0);
+}
+
+TEST_CASE("CatalogBuild BW: a provider in its own where-used list is no data flow to itself",
+          "[adt][catalog][bw][selfedge]") {
+    BwStub sap;
+    sap.Route("infoproviderstructure/area/0area", Nodes({{"ADSO", "ZADSO"}}));
+    sap.Route("/modeling/adso/zadso/", kAdso);
+    sap.Route("is/xref?objecttype=adso", Nodes({{"ADSO", "ZADSO"}, {"HCPR", "ZCP"}}));
+    RouteIobjs(sap);
+    const auto feed = Build(sap, Options());
+
+    const auto self = Id("ADSO", "ZADSO").Value();
+    CHECK(std::none_of(feed.edges.begin(), feed.edges.end(), [&](const CatalogEdge& e) {
+        return e.from_id.Value() == self && e.to_id.Value() == self;
+    }));
+    CHECK(Edge(feed, "xref", Id("ADSO", "ZADSO"), Id("HCPR", "ZCP")).has_value());
+}

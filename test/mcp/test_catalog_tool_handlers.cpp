@@ -982,3 +982,54 @@ TEST_CASE("catalog_get names who last changed an entity in SAP", "[mcp][catalog]
             "changed_by"));
     }
 }
+
+TEST_CASE("catalog_where_used: a where-used edge and the CompositeProvider input are one row",
+          "[mcp][catalog][handlers]") {
+    auto store = MakeSeededStore();
+    const auto source = DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", "ZSRC");
+    const auto target = DeriveEntityId("A4H", CatalogDomain::Bw, "HCPR", "ZCP");
+    std::vector<CatalogEdge> edges;
+    for (const char* kind : {"xref", "hcpr_input"}) {
+        CatalogEdge edge(source, target);
+        edge.id = std::string("e-") + kind;
+        edge.kind = kind;
+        edge.extracted_at = "2026-01-01T00:00:00Z";
+        edges.push_back(edge);
+    }
+    REQUIRE(store->UpsertEdges(edges).IsOk());
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+
+    for (const auto& [tool, arguments] :
+         {std::pair<const char*, nlohmann::json>{"catalog_where_used",
+                                                 {{"id", target.Value()}}},
+          {"catalog_edges", {{"id", target.Value()}, {"direction", "in"}}},
+          {"catalog_edges", {{"id", source.Value()}}}}) {
+        const auto j = ParseContent(CallTool(registry, tool, arguments));
+        REQUIRE(j["edges"].size() == 1);
+        CHECK(j["edges"][0]["kind"] == "hcpr_input");
+        CHECK(j["edges"][0]["kinds"] == nlohmann::json({"hcpr_input", "xref"}));
+        CHECK(j["has_more"] == false);
+    }
+    const auto only = ParseContent(CallTool(
+        registry, "catalog_edges", {{"id", source.Value()}, {"kinds", {"xref"}}}));
+    REQUIRE(only["edges"].size() == 1);
+    CHECK(only["edges"][0]["kinds"] == nlohmann::json({"xref"}));
+}
+
+TEST_CASE("catalog_lineage: an entity stored as feeding itself shows no loop",
+          "[mcp][catalog][handlers][selfedge]") {
+    auto store = MakeSeededStore();
+    const auto mpro = DeriveEntityId("A4H", CatalogDomain::Bw, "MPRO", "ZMP");
+    CatalogEdge edge(mpro, mpro);
+    edge.id = "self";
+    edge.kind = "xref";
+    edge.extracted_at = "2026-01-01T00:00:00Z";
+    REQUIRE(store->UpsertEdges({edge}).IsOk());
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+
+    const auto j = ParseContent(
+        CallTool(registry, "catalog_lineage", {{"id", mpro.Value()}}));
+    CHECK(j["chain"].empty());
+}

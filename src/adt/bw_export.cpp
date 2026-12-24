@@ -170,6 +170,38 @@ bool ReadHcpr(IAdtSession& session, const std::string& name, const std::string& 
     return true;
 }
 
+// A transformation or DTP the system answers 404 for: some releases have no BW
+// Modeling REST resource for them. That is recorded on the object, so that a
+// reader of the catalog learns why there are no details.
+bool MarkUnavailable(const Error& error, BwExportedObject& obj) {
+    if (error.http_status != 404) return false;
+    const bool trfn = obj.type == "TRFN";
+    obj.definition = BwDefinition::Mentioned;
+    obj.details_unavailable_status = 404;
+    obj.details_unavailable =
+        std::string(trfn ? "Transformation" : "DTP") +
+        " details are not available from this system: " +
+        (error.not_found == NotFoundKind::RouteMissing
+             ? std::string("it offers no BW Modeling REST resource for ") +
+                   (trfn ? "transformations" : "DTPs")
+             : std::string("it answered the BW Modeling REST request with \"not found\"")) +
+        " (HTTP 404).";
+    return true;
+}
+
+// One warning per type for all objects without details.
+void WarnUnavailable(BwInfoareaExport& exp) {
+    for (const char* type : {"TRFN", "DTPA"}) {
+        const auto count = std::count_if(
+            exp.objects.begin(), exp.objects.end(), [&](const BwExportedObject& obj) {
+                return obj.type == type && !obj.details_unavailable.empty();
+            });
+        if (count == 0) continue;
+        exp.warnings.push_back(std::to_string(count) + " " + type +
+                               " objects: details are not available from this system (HTTP 404)");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // CollectObjectDetail — fetch per-type detail and fill BwExportedObject.
 // Partial failures are recorded in exp.warnings rather than returned as Error.
@@ -233,6 +265,7 @@ void CollectObjectDetail(IAdtSession& session,
     } else if (type == "TRFN") {
         auto res = BwReadTransformation(session, name, opts.version);
         if (res.IsErr()) {
+            if (MarkUnavailable(res.Error(), obj)) return;
             exp.warnings.push_back("TRFN " + name + ": " + res.Error().message);
             return;
         }
@@ -263,6 +296,7 @@ void CollectObjectDetail(IAdtSession& session,
     } else if (type == "DTPA") {
         auto dres = BwReadDtpDetail(session, name, opts.version);
         if (dres.IsErr()) {
+            if (MarkUnavailable(dres.Error(), obj)) return;
             exp.warnings.push_back("DTPA " + name + ": " + dres.Error().message);
             return;
         }
@@ -557,6 +591,18 @@ void CollectDataFlowEnds(IAdtSession& session, const BwExportOptions& options,
                 exp.dataflow_edges.push_back(std::move(edge));
             }
         }
+        // The definition itself, where the system serves it. No InfoArea lists
+        // a transformation or DTP on every release.
+        if (exp.objects[i].details_unavailable.empty() &&
+            exp.objects[i].definition == BwDefinition::Mentioned) {
+            BwNodeEntry node;
+            node.name = name;
+            node.type = type;
+            node.uri = exp.objects[i].uri;
+            BwExportedObject flow = exp.objects[i];
+            CollectObjectDetail(session, node, options, flow, exp);
+            exp.objects[i] = std::move(flow);
+        }
         exp.objects[i].dataflow_read = complete;
     }
 }
@@ -623,6 +669,8 @@ void CollectInfoproviderXrefEdges(IAdtSession& session, BwInfoareaExport& exp) {
 
             // Add edge infoprovider → consumer
             const auto consumer = XrefName(entry);
+            // A MultiProvider is listed among its own users: no data flow.
+            if (consumer == prov.name && entry.type == prov.type) continue;
             std::string edge_key = prov.name + "->" + consumer;
             if (seen_edges.insert(edge_key).second) {
                 BwLineageEdge edge;
@@ -1056,6 +1104,7 @@ Result<BwInfoareaExport, Error> BwExportInfoarea(
                                options.include_elem_provider_edges);
     }
     BuildDataflowGraph(exp);
+    WarnUnavailable(exp);
     DiscoverInfoObjects(session, options, exp);
     return Result<BwInfoareaExport, Error>::Ok(std::move(exp));
 }
@@ -1124,6 +1173,7 @@ Result<BwInfoareaExport, Error> BwExportQuery(
                                options.include_elem_provider_edges);
     }
     BuildDataflowGraph(exp);
+    WarnUnavailable(exp);
     DiscoverInfoObjects(session, options, exp);
     return Result<BwInfoareaExport, Error>::Ok(std::move(exp));
 }
@@ -1179,6 +1229,7 @@ Result<BwInfoareaExport, Error> BwExportCube(
     }
 
     BuildDataflowGraph(exp);
+    WarnUnavailable(exp);
     DiscoverInfoObjects(session, options, exp);
     return Result<BwInfoareaExport, Error>::Ok(std::move(exp));
 }

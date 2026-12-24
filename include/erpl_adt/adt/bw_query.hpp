@@ -44,6 +44,36 @@ struct BwQueryMember {
     std::map<std::string, std::string> conversions;  // currency and unit translation
 };
 
+// A structure element an exception watches.
+struct BwQueryExceptionCell {
+    std::string id;
+    std::string name;        // its label
+    std::string key_figure;  // the restricted key figure, if it is one
+};
+
+// One threshold of an exception.
+struct BwQueryAlert {
+    std::string level;     // as served: Good1 ... Bad3
+    std::string severity;  // good, critical or bad
+    int grade = 0;         // 1-3 within the severity
+    int rank = 0;          // the BEx alert level 1-9
+    std::string color;     // green, yellow or red
+    std::string op;        // Equal, Between, GreaterThan, ...
+    std::string low;
+    std::string high;  // Between only; empty: no upper bound
+};
+
+struct BwQueryException {
+    std::string id;
+    std::string description;
+    bool active = true;
+    std::vector<BwQueryExceptionCell> key_figures;  // empty: not restricted to any
+    std::vector<BwQueryAlert> levels;
+    bool affects_data_cells = false;
+    bool affects_characteristic_cells = false;
+    std::string other_characteristics;  // affectsChasNotListed: all, onlyResult, ...
+};
+
 struct BwQueryComponentRef {
     std::string name;
     std::string type;
@@ -67,6 +97,7 @@ struct BwQueryComponentDetail {
     std::vector<BwQueryComponentRef> references;
     std::optional<BwQueryMember> definition;  // of a CKF or RKF itself
     std::vector<BwQueryMember> members;       // local structure members
+    std::vector<BwQueryException> exceptions;
     std::string schema_version;
     // The component document element by element, see bw_tree::ElementToJson.
     nlohmann::json main_component;

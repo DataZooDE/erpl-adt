@@ -536,7 +536,10 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
                 read.failed = true;
                 break;
             case BwDefinition::Mentioned:
-                entity.detail = CatalogDetail::Reference;
+                // With a reason why there are none, the entity is written.
+                entity.detail = obj.details_unavailable.empty()
+                                    ? CatalogDetail::Reference
+                                    : CatalogDetail::FieldsMissing;
                 entity.package_or_infoarea.reset();
                 break;
         }

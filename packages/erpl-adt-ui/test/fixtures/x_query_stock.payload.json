@@ -1330,6 +1330,9 @@
       "from_technical_name": "ZQ_STOCK_BY_PERIOD",
       "id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2->07038f03616a8f0301f3a80ba86a357eef418e17e8ce0b33d49929fc851b381b#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "Calendar Year/Month",
       "to_id": "07038f03616a8f0301f3a80ba86a357eef418e17e8ce0b33d49929fc851b381b",
@@ -1343,6 +1346,9 @@
       "from_technical_name": "ZQ_STOCK_BY_PERIOD",
       "id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2->24407c5894a393779589cb694ea6e875569b25017db3cb9fdb33eaba22499da5#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "0CALYEAR",
       "to_id": "24407c5894a393779589cb694ea6e875569b25017db3cb9fdb33eaba22499da5",
@@ -1356,6 +1362,9 @@
       "from_technical_name": "ZQ_STOCK_BY_PERIOD",
       "id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2->8cfb3fb393e4db89c62aae8055495b494f8b097534eee1f239dbe77a1b54ade1#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "0D_FC_NETSA",
       "to_id": "8cfb3fb393e4db89c62aae8055495b494f8b097534eee1f239dbe77a1b54ade1",
@@ -1390,6 +1399,9 @@
       "from_technical_name": "ZT133E1",
       "id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137->1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2",
       "kind": "xref",
+      "kinds": [
+       "xref"
+      ],
       "resolution": "resolved",
       "to_display_name": "Stock by period",
       "to_id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2",

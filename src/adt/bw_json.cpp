@@ -99,6 +99,41 @@ std::string Describe(const BwExceptionAggregation& aggregation) {
     return text;
 }
 
+json ExceptionsToJson(const std::vector<BwQueryException>& exceptions) {
+    json list = json::array();
+    for (const auto& e : exceptions) {
+        json cells = json::array();
+        for (const auto& c : e.key_figures) {
+            json cell = {{"id", c.id}, {"name", c.name}};
+            Put(cell, "key_figure", c.key_figure);
+            cells.push_back(std::move(cell));
+        }
+        json levels = json::array();
+        for (const auto& a : e.levels) {
+            json level = {{"level", a.level}, {"operator", a.op}};
+            Put(level, "severity", a.severity);
+            if (a.rank != 0) {
+                level["grade"] = a.grade;
+                level["rank"] = a.rank;
+            }
+            Put(level, "color", a.color);
+            Put(level, "low", a.low);
+            Put(level, "high", a.high);
+            levels.push_back(std::move(level));
+        }
+        json exception = {{"id", e.id},
+                          {"description", e.description},
+                          {"active", e.active},
+                          {"key_figures", std::move(cells)},
+                          {"levels", std::move(levels)},
+                          {"affects_data_cells", e.affects_data_cells},
+                          {"affects_characteristic_cells", e.affects_characteristic_cells}};
+        Put(exception, "other_characteristics", e.other_characteristics);
+        list.push_back(std::move(exception));
+    }
+    return list;
+}
+
 }  // namespace
 
 json BwHierarchiesToJson(const BwHierarchyProperties& hierarchies) {
@@ -162,6 +197,7 @@ void BwAddQueryJson(const BwQueryComponentDetail& d, json& j) {
         for (const auto& m : d.members) members.push_back(MemberToJson(m));
         j["members"] = std::move(members);
     }
+    if (!d.exceptions.empty()) j["exceptions"] = ExceptionsToJson(d.exceptions);
     json components = json::array();
     for (const auto& r : d.references) {
         if (r.key_figure.empty() && r.restrictions.empty() && !r.exception_aggregation) {

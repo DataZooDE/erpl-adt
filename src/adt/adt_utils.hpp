@@ -52,6 +52,98 @@ inline std::optional<std::pair<int, int>> ParseUriStartPosition(std::string_view
     return std::make_pair(*line, column);
 }
 
+// Appends a code point as UTF-8.
+inline void AppendUtf8(std::string& out, unsigned long code) {
+    const auto put = [&out](unsigned long byte) { out += static_cast<char>(byte); };
+    if (code < 0x80) {
+        put(code);
+    } else if (code < 0x800) {
+        put(0xC0 | (code >> 6));
+        put(0x80 | (code & 0x3F));
+    } else if (code < 0x10000) {
+        put(0xE0 | (code >> 12));
+        put(0x80 | ((code >> 6) & 0x3F));
+        put(0x80 | (code & 0x3F));
+    } else {
+        put(0xF0 | (code >> 18));
+        put(0x80 | ((code >> 12) & 0x3F));
+        put(0x80 | ((code >> 6) & 0x3F));
+        put(0x80 | (code & 0x3F));
+    }
+}
+
+// The code point of the numeric character reference at `pos`, with the position
+// behind it; nullopt if none starts there.
+inline std::optional<std::pair<unsigned long, size_t>> ReadCharReference(std::string_view text,
+                                                                        size_t pos) {
+    if (text.compare(pos, 2, "&#") != 0) return std::nullopt;
+    pos += 2;
+    const bool hex = pos < text.size() && (text[pos] == 'x' || text[pos] == 'X');
+    if (hex) ++pos;
+    unsigned long code = 0;
+    size_t digits = 0;
+    for (; pos < text.size() && digits < 7; ++pos, ++digits) {
+        const auto c = static_cast<unsigned char>(text[pos]);
+        if (hex ? std::isxdigit(c) == 0 : std::isdigit(c) == 0) break;
+        const int value = std::isdigit(c) != 0 ? c - '0' : std::tolower(c) - 'a' + 10;
+        code = code * (hex ? 16UL : 10UL) + static_cast<unsigned long>(value);
+    }
+    if (digits == 0 || pos >= text.size() || text[pos] != ';') return std::nullopt;
+    if (code == 0 || code > 0x10FFFF) return std::nullopt;
+    return std::make_pair(code, pos + 1);
+}
+
+// Some SAP documents escape texts twice, so that after XML parsing a label still
+// holds "&#xD;&#xA;". Decodes numeric character references; a line break they
+// stand for, with the blanks around it, becomes one blank.
+inline std::string DecodeEscapedText(std::string_view text) {
+    std::string out;
+    bool broken = false;  // a line break not yet written
+    for (size_t i = 0; i < text.size();) {
+        const auto reference = ReadCharReference(text, i);
+        if (reference) {
+            i = reference->second;
+            const auto code = reference->first;
+            if (code == '\r' || code == '\n' || code == '\t') {
+                broken = true;
+                continue;
+            }
+        } else if (broken && text[i] == ' ') {
+            ++i;
+            continue;
+        }
+        if (broken) {
+            while (!out.empty() && out.back() == ' ') out.pop_back();
+            if (!out.empty()) out += ' ';
+            broken = false;
+        }
+        if (reference) {
+            AppendUtf8(out, reference->first);
+        } else {
+            out += text[i++];
+        }
+    }
+    return out;
+}
+
+// Decodes every attribute value and text of `element` and below.
+inline void DecodeEscapedReferences(tinyxml2::XMLElement* element) {
+    for (auto* a = element->FirstAttribute(); a != nullptr; a = a->Next()) {
+        if (std::string_view(a->Value()).find("&#") == std::string_view::npos) continue;
+        const auto value = DecodeEscapedText(a->Value());
+        element->SetAttribute(a->Name(), value.c_str());
+    }
+    for (auto* node = element->FirstChild(); node != nullptr; node = node->NextSibling()) {
+        if (auto* child = node->ToElement()) {
+            DecodeEscapedReferences(child);
+        } else if (auto* text = node->ToText()) {
+            if (std::string_view(text->Value()).find("&#") == std::string_view::npos) continue;
+            const auto value = DecodeEscapedText(text->Value());
+            text->SetValue(value.c_str());
+        }
+    }
+}
+
 inline bool IEquals(std::string_view lhs, std::string_view rhs) {
     if (lhs.size() != rhs.size()) {
         return false;
