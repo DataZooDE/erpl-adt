@@ -61,7 +61,9 @@ describe('search results', () => {
     await search(view, 'zzz');
     const text = visibleText(explorer(view).shadowRoot!.querySelector('nav')!);
     expect(text).toContain('Nothing matches “zzz”');
-    expect(text).toContain('full technical name');
+    expect(text).toContain('part of the technical name');
+    expect(text).toContain('by any part');
+    expect(text).not.toContain('whole words');
     expect(text).toContain('InfoArea ZFIXTURES');
   });
 
@@ -78,5 +80,23 @@ describe('search results', () => {
     await settle(view);
     expect(explorer(view).shadowRoot!.querySelector('input')!.value).toBe('sales');
     expect(items(view)).toHaveLength(2);
+  });
+});
+
+describe('type chips', () => {
+  it('keep the hits without a subtype, under their type', async () => {
+    const counted = [{ domain: 'BW', object_type: 'ELEM', count: 3 }, { domain: 'BW', object_type: 'TRFN', count: 1 }];
+    const bare = new ReplayTransport({
+      calls: [
+        call('catalog_object_types', {}, { types: counted }),
+        call('catalog_object_subtypes', {}, { subtypes }),
+        call('catalog_object_types', { query: 'sales' }, { types: counted }),
+        call('catalog_object_subtypes', { query: 'sales' }, { subtypes }),
+        call('catalog_search', { query: 'sales', max_results: 50 }, { hits: [report, load] }),
+      ],
+    });
+    const view = await mount('erpl-discover', {}, bare);
+    await search(view, 'sales');
+    expect(chips(view).map(visibleText)).toEqual(['All', 'ELEM 3', 'REP 2', 'TRFN 1']);
   });
 });

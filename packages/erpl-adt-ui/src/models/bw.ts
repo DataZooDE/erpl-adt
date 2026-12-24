@@ -128,6 +128,15 @@ export interface BwTrfn {
   routines: BwTrfnRoutine[];
 }
 
+/** A field of a MultiProvider or InfoCube, as the provider defines it. */
+export interface BwProviderField {
+  name: string;
+  infoObject: string | null;
+  dimension: string | null;
+  role: string | null;
+  aggregation: string | null;
+}
+
 export interface BwDetails {
   /** The block as the server sent it. */
   raw: JsonObject;
@@ -138,6 +147,7 @@ export interface BwDetails {
   query: BwQuery | null;
   dtp: BwDtp | null;
   rsds: BwRsds | null;
+  providerFields: BwProviderField[];
   /** Why the system could not deliver the definition; null when it did. */
   detailsUnavailable: string | null;
   /** False when the definition has parts this erpl-adt version does not know. */
@@ -317,6 +327,13 @@ export function parseBwDetails(value: unknown): BwDetails | null {
     query: parseBwQuery(value),
     dtp: parseBwDtp(value),
     rsds: parseBwRsds(value),
+    providerFields: rows(value.provider_fields).map((r) => ({
+      name: text(r.name) ?? '',
+      infoObject: text(r.info_object),
+      dimension: text(r.dimension),
+      role: text(r.role),
+      aggregation: text(r.aggregation),
+    })),
     detailsUnavailable: unavailable(value.details_unavailable),
     schemaComplete: boolean(value.schema_complete) ?? true,
     unknownParts,

@@ -14,6 +14,8 @@ import type { CatalogTransport } from '../transport/types';
 import { BUTTON_STYLE } from './notice';
 
 const DEBOUNCE_MS = 150;
+/** Hits shown before "Show more": the first view of an app stays compact. */
+const SHOWN = 10;
 
 /** The filters of a call in words. */
 function filters(args: JsonObject): string[] {
@@ -39,6 +41,8 @@ export class ErplMcpResults extends LitElement {
   @state() private hits: CatalogEntity[] | null = null;
   @state() private next: number | null = null;
   @state() private failure = '';
+  /** The reader asked for more than the first rows. */
+  @state() private all = false;
   /** The hits the server marks as curated. */
   private readonly curated = new Set<string>();
 
@@ -75,6 +79,7 @@ export class ErplMcpResults extends LitElement {
 
   private take(data: JsonObject, before: CatalogEntity[]): void {
     const page = parseSearchPage(data);
+    if (!before.length) this.all = false;
     this.hits = [...before, ...page.hits.map((hit) => hit.entity)];
     for (const hit of Array.isArray(data.hits) ? data.hits : []) {
       if (isObject(hit) && hit.curated === true) this.curated.add(String(hit.id));
@@ -110,12 +115,12 @@ export class ErplMcpResults extends LitElement {
     void this.ask();
   }
 
-  private renderHit(entity: CatalogEntity) {
+  private renderHit(entity: CatalogEntity, hidden: boolean) {
     const route = { name: 'entity', id: entity.id } as const;
     const named = entity.displayName && entity.displayName !== entity.technicalName;
     const type = [entity.domain, entity.objectType, entity.objectSubtype].filter(Boolean).join(' · ');
     const curated = this.curated.has(entity.id) || entity.isCurated;
-    return html`<li><a data-item href=${routePath(route)}
+    return html`<li ?hidden=${hidden}><a data-item href=${routePath(route)}
       @click=${(event: MouseEvent) => followLink(this, event, route)}>
       <span class="mono">${entity.technicalName}</span>
       ${named ? html`<span>${entity.displayName}</span>` : nothing}
@@ -123,9 +128,17 @@ export class ErplMcpResults extends LitElement {
     </a></li>`;
   }
 
+  /** First what is here already, then the next page. */
+  private more(): void {
+    if (this.all && this.next !== null) void this.ask(this.next);
+    else this.all = true;
+  }
+
   override render() {
     const words = filters(this.asked);
     const hits = this.hits;
+    // Not worth a button for one or two rows.
+    const hidden = !this.all && !!hits && hits.length > SHOWN + 2;
     return html`<div class="top">
         <input type="search" aria-label="Search catalog" placeholder="Search catalog…" autocomplete="off"
           spellcheck="false" .value=${typeof this.args.query === 'string' ? this.args.query : ''} @input=${this.onInput} />
@@ -139,12 +152,12 @@ export class ErplMcpResults extends LitElement {
             <button type="button" style=${BUTTON_STYLE} @click=${() => void this.ask()}>Retry</button></div>`
         : html`${hits
             ? hits.length
-              ? html`<ul>${hits.map((entity) => this.renderHit(entity))}</ul>`
+              ? html`<ul data-own-paging>${hits.map((entity, i) => this.renderHit(entity, hidden && i >= SHOWN))}</ul>`
               : html`<p class="note">Nothing matches.</p>`
             : html`<p class="note">Loading…</p>`}
           <div class="after">
-            ${this.next !== null
-              ? html`<button type="button" style=${BUTTON_STYLE} @click=${() => void this.ask(this.next!)}>Show more</button>`
+            ${hidden || this.next !== null
+              ? html`<button type="button" style=${BUTTON_STYLE} @click=${this.more}>Show more</button>`
               : nothing}
             <button type="button" style=${BUTTON_STYLE}
               @click=${() => this.dispatchEvent(new CustomEvent('browse'))}>Browse by type</button>

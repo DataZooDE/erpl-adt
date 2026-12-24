@@ -64,7 +64,7 @@ export function collapseLong(root: ShadowRoot | HTMLElement): void {
       collapse(node, node.host, children(node, '.item'));
     }
     for (const element of node.querySelectorAll('*')) {
-      if (element.localName === 'ul') {
+      if (element.localName === 'ul' && !element.hasAttribute('data-own-paging')) {
         collapse(element, element, children(element, 'li'));
       }
       if (element.shadowRoot) visit(element.shadowRoot);

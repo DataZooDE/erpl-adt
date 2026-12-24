@@ -21,6 +21,7 @@ import { loadReferences, noReferences, type BwReferences } from './references';
 
 /** Large views have thousands of mappings; a table that long stalls the page. */
 const MAX_MAPPINGS = 200;
+const MAX_FIELDS = 200;
 
 /** `a.b.c@d` as "Attribute d of a › b › c". */
 function partText(path: string): string {
@@ -301,11 +302,37 @@ export class ErplBwSection extends LitElement {
     `;
   }
 
+  /** The only definition some older providers have: their fields. */
+  private providerFields(bw: BwDetails) {
+    if (!bw.providerFields.length || this.viewed(bw)) return nothing;
+    const rows: DividedRow[] = bw.providerFields.slice(0, MAX_FIELDS).map((f, i) => ({
+      id: `field-${i}`,
+      cells: [
+        html`<span class="mono">${f.name}</span>`,
+        html`<span class="mono">${this.name(f.infoObject)}</span>`,
+        html`<span class="mono">${f.dimension}</span>`,
+        [f.role?.replaceAll('_', ' '), f.aggregation].filter(Boolean).join(' · '),
+      ],
+    }));
+    const more = bw.providerFields.length - rows.length;
+    return this.block('fields', 'Provider fields', html`
+      <erpl-divided-table .header=${['Field', 'InfoObject', 'Dimension', 'Role']} .columns=${[2, 2, 2, 2]}
+        .rows=${rows}></erpl-divided-table>
+      ${more > 0 ? html`<p class="meta">${more} more — <span class="mono">erpl-adt catalog get</span> shows all.</p>` : nothing}
+    `);
+  }
+
+  /** Whether one of the other views shows the object. */
+  private viewed(bw: BwDetails): boolean {
+    return !!(bw.infoObject || bw.adso || bw.hcpr || bw.trfn || bw.query || bw.dtp || bw.rsds);
+  }
+
   /** Blocks of a kind this kit has no view for. */
   private other(bw: BwDetails) {
-    if (bw.infoObject || bw.adso || bw.hcpr || bw.trfn || bw.query || bw.dtp || bw.rsds) return nothing;
+    if (this.viewed(bw)) return nothing;
     const keys = Object.keys(bw.raw).filter(
-      (k) => k !== 'schema_complete' && k !== 'details_unavailable' && !k.startsWith('unknown_parts'));
+      (k) => k !== 'schema_complete' && k !== 'details_unavailable' && !k.startsWith('unknown_parts') &&
+        !(k === 'provider_fields' && bw.providerFields.length));
     if (!keys.length) return nothing;
     return this.block('other', 'BW details', html`<p class="muted">
       No view for these blocks yet: ${keys.join(', ')}. <span class="mono">erpl-adt catalog get</span> shows them.
@@ -332,6 +359,7 @@ export class ErplBwSection extends LitElement {
       ${bw.adso ? this.block('settings', 'Settings', html`<erpl-kv-table .entries=${settings}></erpl-kv-table>`) : nothing}
       ${bw.hcpr ? [this.nodes(bw.hcpr), this.mappings(bw.hcpr)] : nothing}
       ${bw.trfn ? this.transformation(bw.trfn) : nothing}
+      ${this.providerFields(bw)}
       ${this.other(bw)}
     `;
   }

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { startApp } from '../../src/mcp-apps/app';
 import { rowLabel } from '../components/discover/support';
 import { deepQueryAll, visibleText } from '../support/mount';
+import { ReplayTransport } from '../../src/transport/replay';
 import { expected, replay } from '../support/replay';
 import { fakeHost } from './fake-host';
 import { idle, one, railNames, title } from './support';
@@ -83,5 +84,36 @@ describe('search app', () => {
   it('follows the theme of the host', async () => {
     await start({ theme: 'dark' });
     expect(document.documentElement.dataset.theme).toBe('dark');
+  });
+});
+
+describe('search app, many hits', () => {
+  const hits = (from: number, n: number) => Array.from({ length: n }, (_, i) => ({
+    id: `h${from + i}`, technical_name: `ZH${from + i}`, domain: 'BW', object_type: 'ADSO',
+  }));
+  const buttons = (view: Element) =>
+    deepQueryAll<HTMLButtonElement>(view, 'button').filter((b) => /^Show .*more$/.test(visibleText(b)) && !b.hidden);
+  const shown = (view: Element) => deepQueryAll<HTMLElement>(view, 'erpl-mcp-results li').filter((li) => !li.hidden);
+
+  it('has one "Show more": first what was answered, then the next page', async () => {
+    const calls = [{ tool: 'catalog_search', arguments: { query: 'z', cursor: 25 },
+      structuredContent: { hits: hits(25, 5), has_more: false, next_cursor: null } }];
+    const host = fakeHost(new ReplayTransport({ calls }), {
+      input: { query: 'z' },
+      result: { structuredContent: { hits: hits(0, 25), has_more: true, next_cursor: 25 } },
+    });
+    const view = await startApp('search', { targetWindow: host.window });
+    await idle(view);
+    expect(shown(view)).toHaveLength(10);
+    expect(buttons(view).map(visibleText)).toEqual(['Show more']);
+    buttons(view)[0]!.click();
+    await idle(view);
+    expect(shown(view)).toHaveLength(25);
+    expect(host.calls).toEqual([]);
+    expect(buttons(view).map(visibleText)).toEqual(['Show more']);
+    buttons(view)[0]!.click();
+    await idle(view);
+    expect(shown(view)).toHaveLength(30);
+    expect(buttons(view)).toEqual([]);
   });
 });

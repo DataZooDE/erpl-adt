@@ -176,3 +176,31 @@ describe('InfoObject references', () => {
     expect(facts(el, 'iobj').Unit).toBe('0CURRENCY');
   });
 });
+
+describe('the fields of a MultiProvider or InfoCube', () => {
+  const fields = [
+    { ordinal: 0, name: 'ZCUST', info_object: 'ZCUST', description: 'Customer', dimension: 'ZDIM1' },
+    { ordinal: 1, name: 'ZAMOUNT', info_object: 'ZAMOUNT', role: 'key_figure', aggregation: 'SUM' },
+  ];
+
+  it('are listed with InfoObject, dimension and role', async () => {
+    const el = await show(bwOnly({ provider_fields: fields }));
+    expect(tableRows(el, 'fields')).toEqual([
+      ['ZCUST', 'ZCUST', 'ZDIM1', ''],
+      ['ZAMOUNT', 'ZAMOUNT', '', 'key figure · SUM'],
+    ]);
+    expect(block(el, 'other')).toBeUndefined();
+  });
+
+  it('stop at 200 rows and say how many are left', async () => {
+    const many = Array.from({ length: 205 }, (_, i) => ({ name: `F${i}` }));
+    const el = await show(bwOnly({ provider_fields: many }));
+    expect(tableRows(el, 'fields')).toHaveLength(200);
+    expect(visibleText(el)).toContain('5 more');
+  });
+
+  it('are not repeated where another view already shows the object', async () => {
+    const el = await show(bwOnly({ provider_fields: fields, adso_settings: { model_type: 'x' } }));
+    expect(block(el, 'fields')).toBeUndefined();
+  });
+});

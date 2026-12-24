@@ -313,9 +313,14 @@ export class ErplCatalogExplorer extends LitElement {
         const chip = chips.get(code) ?? { objectType, objectSubtype, count: 0 };
         chips.set(code, { ...chip, count: chip.count + count });
       };
+      // A subtyped type keeps a chip of its own where some hits have no subtype to be found under.
+      for (const t of inDomain(types)) {
+        const under = subtypes.filter((s) => s.domain === t.domain && s.objectType === t.objectType);
+        if (!SUBTYPED.has(t.objectType) || t.count > under.reduce((sum, s) => sum + s.count, 0)) add(t.objectType, t.count);
+      }
       for (const s of inDomain(subtypes)) if (SUBTYPED.has(s.objectType)) add(s.objectType, s.count, s.objectSubtype);
-      for (const t of inDomain(types)) if (!SUBTYPED.has(t.objectType)) add(t.objectType, t.count);
-      this.chips = [...chips.values()];
+      this.chips = [...chips.values()].sort(
+        (a, b) => Number(!SUBTYPED.has(a.objectType)) - Number(!SUBTYPED.has(b.objectType)));
     } catch {
       if (run === this.searches) this.chips = [];
     }
@@ -474,8 +479,9 @@ export class ErplCatalogExplorer extends LitElement {
     return html`<div class="note">
       <p>Nothing matches “${this.text}”.</p>
       <ul class="tips">
-        <li>Search matches whole words of names and descriptions.</li>
-        <li>Try the full technical name, fewer words, or another word.</li>
+        <li>Search finds technical names by any part, words of descriptions, business context and field
+          texts, and close misspellings.</li>
+        <li>Try part of the technical name, fewer words, or another word.</li>
         <li>Or clear the box and browse the tree.</li>
       </ul>
       ${this.scope ? html`<p>Only what was synced is here: ${this.scope}.</p>` : nothing}
