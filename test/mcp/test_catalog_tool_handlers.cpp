@@ -134,7 +134,7 @@ bool FtsAvailable() {
 
 } // anonymous namespace
 
-TEST_CASE("RegisterCatalogStoreTools: registers all 10 catalog tools",
+TEST_CASE("RegisterCatalogStoreTools: registers all 11 catalog tools",
           "[mcp][catalog][handlers]") {
     auto store = MakeSeededStore();
     ToolRegistry registry;
@@ -143,10 +143,10 @@ TEST_CASE("RegisterCatalogStoreTools: registers all 10 catalog tools",
     for (const auto* name : {"catalog_search", "catalog_get", "catalog_where_used",
                               "catalog_lineage", "catalog_driver_tree", "catalog_sync_status",
                               "catalog_stats", "catalog_object_types", "catalog_object_subtypes",
-                              "catalog_annotate"}) {
+                              "catalog_annotate", "catalog_edges"}) {
         CHECK(registry.HasTool(name));
     }
-    CHECK(registry.Tools().size() == 10);
+    CHECK(registry.Tools().size() == 11);
 }
 
 TEST_CASE("catalog_annotate: curates business fields onto a known entity",
@@ -686,4 +686,192 @@ TEST_CASE("catalog_lineage follows hcpr_input", "[mcp][catalog][handlers]") {
     CHECK(j["chain"][0]["depth"] == 1);
     CHECK(j["chain"][1]["depth"] == 2);
     CHECK(j["truncated"] == false);
+}
+
+// ===========================================================================
+// Outgoing edges and endpoint names (catalog_edges)
+// ===========================================================================
+
+namespace {
+
+// KF, CUBE and DAY are entities. GONE is only the far end of edges.
+std::shared_ptr<ICatalogStore> MakeNamedGraphStore() {
+    std::shared_ptr<DuckDbCatalogStore> store(DuckDbCatalogStore::Open(":memory:").Value());
+    CatalogFeed feed;
+    feed.system_sid = "A4H";
+    for (const auto* name : {"KF", "CUBE", "DAY"}) {
+        CatalogEntity entity(Id(name));
+        entity.system_sid = "A4H";
+        entity.domain = CatalogDomain::Bw;
+        entity.object_type = std::string(name) == "CUBE" ? "HCPR" : "IOBJ";
+        entity.technical_name = name;
+        entity.display_name = std::string("Text of ") + name;
+        entity.extracted_at = "2026-07-19T10:00:00Z";
+        feed.entities.push_back(std::move(entity));
+    }
+    auto add = [&feed](const std::string& id, const std::string& from, const std::string& to,
+                       const std::string& kind) {
+        CatalogEdge edge(Id(from), Id(to));
+        edge.id = id;
+        edge.kind = kind;
+        edge.extracted_at = "2026-07-19T10:00:00Z";
+        feed.edges.push_back(std::move(edge));
+    };
+    add("e1", "KF", "DAY", "exception_ref");
+    add("e2", "KF", "GONE", "unit_of");
+    add("e3", "KF", "CUBE", "uses");
+    add("e4", "CUBE", "DAY", "uses_iobj");
+    feed.edges[1].resolution = "unresolved";
+    REQUIRE(store->WriteFeed(feed).IsOk());
+    return store;
+}
+
+nlohmann::json Call(const std::shared_ptr<ICatalogStore>& store, const std::string& tool,
+                    const nlohmann::json& arguments) {
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+    auto result = CallTool(registry, tool, arguments);
+    REQUIRE_FALSE(result.is_error);
+    return ParseContent(result);
+}
+
+void CheckNames(const nlohmann::json& edge, const std::string& side, const std::string& name,
+                const std::string& type) {
+    INFO("edge " << edge.dump() << " side " << side);
+    CHECK(edge.value(side + "_technical_name", nlohmann::json()) == name);
+    CHECK(edge.value(side + "_object_type", nlohmann::json()) == type);
+    CHECK(edge.value(side + "_display_name", nlohmann::json()) == "Text of " + name);
+}
+
+void CheckNoNames(const nlohmann::json& edge, const std::string& side) {
+    INFO("edge " << edge.dump() << " side " << side);
+    for (const auto* field : {"_technical_name", "_object_type", "_display_name"}) {
+        REQUIRE(edge.contains(side + field));
+        CHECK(edge[side + field].is_null());
+    }
+}
+
+} // namespace
+
+TEST_CASE("catalog_edges: outgoing by default, incoming on request",
+          "[mcp][catalog][edges]") {
+    auto store = MakeNamedGraphStore();
+
+    auto j = Call(store, "catalog_edges", {{"id", Id("KF").Value()}});
+    CHECK(EdgeIds(j["edges"]) == std::vector<std::string>{"e1", "e2", "e3"});
+    CHECK(j["has_more"] == false);
+    CHECK(j["next_cursor"].is_null());
+    CHECK(j.contains("schema_version"));
+    CHECK(j.contains("cache_synced_at"));
+    CHECK(Call(store, "catalog_edges", {{"id", Id("KF").Value()}, {"direction", "out"}}) == j);
+
+    j = Call(store, "catalog_edges", {{"id", Id("DAY").Value()}, {"direction", "in"}});
+    CHECK(EdgeIds(j["edges"]) == std::vector<std::string>{"e1", "e4"});
+
+    j = Call(store, "catalog_edges", {{"id", "nonexistent"}});
+    CHECK(j["edges"].empty());
+}
+
+TEST_CASE("catalog_edges: names resolved ends, null for a dangling one",
+          "[mcp][catalog][edges]") {
+    auto store = MakeNamedGraphStore();
+    auto j = Call(store, "catalog_edges", {{"id", Id("KF").Value()}});
+    REQUIRE(j["edges"].size() == 3);
+
+    CheckNames(j["edges"][0], "from", "KF", "IOBJ");
+    CheckNames(j["edges"][0], "to", "DAY", "IOBJ");
+    CheckNames(j["edges"][1], "from", "KF", "IOBJ");
+    CheckNoNames(j["edges"][1], "to");
+    CHECK(j["edges"][1]["to_id"] == Id("GONE").Value());
+    CHECK(j["edges"][1]["resolution"] == "unresolved");
+    CheckNames(j["edges"][2], "to", "CUBE", "HCPR");
+}
+
+TEST_CASE("catalog_edges: kinds filter and paging", "[mcp][catalog][edges]") {
+    auto store = MakeNamedGraphStore();
+    nlohmann::json arguments = {{"id", Id("KF").Value()},
+                                {"kinds", {"uses", "exception_ref"}},
+                                {"max_results", 1}};
+
+    auto j = Call(store, "catalog_edges", arguments);
+    CHECK(EdgeIds(j["edges"]) == std::vector<std::string>{"e1"});
+    CHECK(j["has_more"] == true);
+    CHECK(j["next_cursor"] == 1);
+
+    arguments["cursor"] = j["next_cursor"];
+    j = Call(store, "catalog_edges", arguments);
+    CHECK(EdgeIds(j["edges"]) == std::vector<std::string>{"e3"});
+    CHECK(j["has_more"] == false);
+    CHECK(j["next_cursor"].is_null());
+
+    arguments["cursor"] = 99;
+    CHECK(Call(store, "catalog_edges", arguments)["edges"].empty());
+
+    // No kind wanted is no filter.
+    j = Call(store, "catalog_edges",
+             {{"id", Id("KF").Value()}, {"kinds", nlohmann::json::array()}});
+    CHECK(j["edges"].size() == 3);
+}
+
+TEST_CASE("catalog_edges: rejects wrong arguments", "[mcp][catalog][edges]") {
+    auto store = MakeNamedGraphStore();
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+    const auto id = Id("KF").Value();
+
+    CHECK(CallTool(registry, "catalog_edges", nlohmann::json::object()).is_error);
+    CHECK(CallTool(registry, "catalog_edges", {{"id", id}, {"direction", "both"}}).is_error);
+    CHECK(CallTool(registry, "catalog_edges", {{"id", id}, {"direction", 1}}).is_error);
+    CHECK(CallTool(registry, "catalog_edges", {{"id", id}, {"kinds", "uses"}}).is_error);
+    CHECK(CallTool(registry, "catalog_edges", {{"id", id}, {"kinds", {1}}}).is_error);
+}
+
+TEST_CASE("catalog_where_used and catalog_lineage carry endpoint names",
+          "[mcp][catalog][edges]") {
+    auto store = MakeNamedGraphStore();
+
+    auto j = Call(store, "catalog_where_used", {{"id", Id("DAY").Value()}});
+    REQUIRE(j["edges"].size() == 2);
+    CheckNames(j["edges"][0], "from", "KF", "IOBJ");
+    CheckNames(j["edges"][1], "from", "CUBE", "HCPR");
+    CheckNames(j["edges"][1], "to", "DAY", "IOBJ");
+    // The keys from before stay.
+    CHECK(j["edges"][1]["from_id"] == Id("CUBE").Value());
+    CHECK(j["edges"][1]["kind"] == "uses_iobj");
+
+    j = Call(store, "catalog_lineage", {{"id", Id("KF").Value()}});
+    REQUIRE(j["chain"].size() == 1);
+    CheckNames(j["chain"][0], "from", "KF", "IOBJ");
+    CheckNames(j["chain"][0], "to", "CUBE", "HCPR");
+    CHECK(j["chain"][0]["depth"] == 1);
+}
+
+TEST_CASE("catalog_edges is a listed read-only tool with an output schema",
+          "[mcp][catalog][edges]") {
+    auto store = MakeNamedGraphStore();
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+
+    bool listed = false;
+    for (const auto& tool : registry.Tools()) {
+        if (tool.name == "catalog_edges") {
+            listed = true;
+            CHECK(tool.title == "Read catalog edges");
+            CHECK(tool.annotations.read_only);
+            CHECK(!tool.annotations.destructive);
+        }
+        if (tool.name == "catalog_edges" || tool.name == "catalog_lineage") {
+            INFO("tool: " << tool.name);
+            REQUIRE(!tool.output_schema.is_null());
+            const auto key = tool.name == "catalog_edges" ? "edges" : "chain";
+            const auto& edge = tool.output_schema["properties"][key]["items"]["properties"];
+            for (const auto* field :
+                 {"from_technical_name", "from_object_type", "from_display_name",
+                  "to_technical_name", "to_object_type", "to_display_name"}) {
+                INFO("field: " << field);
+                CHECK(edge.contains(field));
+            }
+        }
+    }
+    CHECK(listed);
 }
