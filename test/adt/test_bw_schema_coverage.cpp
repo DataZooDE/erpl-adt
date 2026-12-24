@@ -55,7 +55,7 @@ const std::map<std::string, std::size_t> kMinMember = {
     {"query_structure", 14},
     {"query_variable", 8},
     {"rsds", 255},
-    {"trfn", 558},
+    {"trfn", 585},
 };
 
 // The number of `lost` rows each file had: a slice lowers it, nothing raises it.
@@ -81,7 +81,7 @@ const std::map<std::string, std::size_t> kMaxLost = {
     {"query_structure", 678},
     {"query_variable", 611},
     {"rsds", 1},
-    {"trfn", 18},
+    {"trfn", 1},
 };
 
 std::string SchemaDir() {

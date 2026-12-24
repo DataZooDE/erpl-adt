@@ -1129,6 +1129,33 @@ json RuleEndsToJson(const std::vector<BwTransformationRuleEnd>& ends, const char
     return out;
 }
 
+json StructureToJson(const BwTransformationStructure& s) {
+    json out = json::object();
+    Put(out, "name", s.name);
+    Put(out, "type", s.type);
+    Put(out, "description", s.description);
+    Put(out, "id", s.id);
+    Put(out, "object_status", s.object_status);
+    Put(out, "sub_type", s.sub_type);
+    json segments = json::array();
+    for (const auto& segment : s.segments) {
+        json j = json::object();
+        Put(j, "id", segment.id);
+        Put(j, "name", segment.name);
+        json dimensions = json::array();
+        for (const auto& d : segment.dimensions) {
+            json dimension = json::object();
+            Put(dimension, "name", d.name);
+            if (!d.child.empty()) dimension["child"] = d.child;
+            dimensions.push_back(std::move(dimension));
+        }
+        if (!dimensions.empty()) j["dimensions"] = std::move(dimensions);
+        segments.push_back(std::move(j));
+    }
+    if (!segments.empty()) out["segments"] = std::move(segments);
+    return out;
+}
+
 std::string StepText(const BwTransformationStep& step) {
     std::string text = step.kind;
     const auto add = [&text](const std::string& label, const std::string& value) {
@@ -1169,6 +1196,19 @@ json BwTransformationToJson(const BwTransformationDetail& d) {
     json settings = json::object();
     for (const auto& [name, value] : d.settings) settings[name] = value;
     j["settings"] = std::move(settings);
+    if (d.source) j["source"] = StructureToJson(*d.source);
+    if (d.target) j["target"] = StructureToJson(*d.target);
+    if (d.tlogo_properties) j["tlogo_properties"] = TlogoToJson(*d.tlogo_properties);
+    PutFlag(j, "abap_endroutine_disabled", d.abap_endroutine_disabled);
+    PutFlag(j, "allow_currency_and_unit_conversion", d.allow_currency_and_unit_conversion);
+    PutFlag(j, "check_units_for_consistency", d.check_units_for_consistency);
+    PutFlag(j, "enable_currency_and_unit_conversion", d.enable_currency_and_unit_conversion);
+    PutFlag(j, "enable_error_handling_in_routines", d.enable_error_handling_in_routines);
+    PutFlag(j, "enable_inverse_routines", d.enable_inverse_routines);
+    PutFlag(j, "initialize_null_values", d.initialize_null_values);
+    PutFlag(j, "unsupported_transformation", d.unsupported_transformation);
+    Put(j, "hap_program", d.hap_program);
+    Put(j, "sap_hana_execution_possible", d.sap_hana_execution_possible);
     j["source_fields"] = TrfnFieldsToJson(d.source_fields);
     j["target_fields"] = TrfnFieldsToJson(d.target_fields);
 
@@ -1238,6 +1278,16 @@ BwLines BwTransformationLines(const BwTransformationDetail& d) {
     BwLines lines;
     for (const auto& [name, value] : d.settings) {
         if (name != "description") AddLine(lines, name, value);
+    }
+    for (const auto* structure : {&d.source, &d.target}) {
+        if (!*structure) continue;
+        for (const auto& segment : (*structure)->segments) {
+            AddLine(lines, (*structure)->name + " segment " + segment.id, segment.name);
+        }
+    }
+    if (d.tlogo_properties) {
+        AddLine(lines, "Object status", d.tlogo_properties->object_status);
+        AddLine(lines, "Content state", d.tlogo_properties->content_state);
     }
     for (const auto& g : d.groups) {
         AddLine(lines, "Group " + g.id + " segments",

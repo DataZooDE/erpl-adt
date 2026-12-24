@@ -1,35 +1,35 @@
 # path	schema_class	status_today	json_today
-/transformation@ABAPEndroutineDisabled	trfn:Transformation	raw	.settings.ABAPEndroutineDisabled
+/transformation@ABAPEndroutineDisabled	trfn:Transformation	member	.abap_endroutine_disabled
 /transformation@abapProgram	trfn:Transformation	member	.abap_program
-/transformation@allowCurrencyAndUnitConversion	trfn:Transformation	raw	.settings.allowCurrencyAndUnitConversion
-/transformation@checkUnitsForConsistency	trfn:Transformation	raw	.settings.checkUnitsForConsistency
+/transformation@allowCurrencyAndUnitConversion	trfn:Transformation	member	.allow_currency_and_unit_conversion
+/transformation@checkUnitsForConsistency	trfn:Transformation	member	.check_units_for_consistency
 /transformation@classNameA	trfn:Transformation	member	.class_name_a
 /transformation@description	trfn:Transformation	member	.description
-/transformation@enableCurrencyAndUnitConversion	trfn:Transformation	raw	.settings.enableCurrencyAndUnitConversion
-/transformation@enableErrorHandlingInRoutines	trfn:Transformation	raw	.settings.enableErrorHandlingInRoutines
-/transformation@enableInverseRoutines	trfn:Transformation	raw	.settings.enableInverseRoutines
+/transformation@enableCurrencyAndUnitConversion	trfn:Transformation	member	.enable_currency_and_unit_conversion
+/transformation@enableErrorHandlingInRoutines	trfn:Transformation	member	.enable_error_handling_in_routines
+/transformation@enableInverseRoutines	trfn:Transformation	member	.enable_inverse_routines
 /transformation@endRoutine	trfn:Transformation	member	.end_routine
 /transformation@expertRoutine	trfn:Transformation	member	.expert_routine
 /transformation@HANARuntime	trfn:Transformation	member	.hana_runtime
-/transformation@hapProgram	trfn:Transformation	raw	.settings.hapProgram
-/transformation@initializeNullValues	trfn:Transformation	raw	.settings.initializeNullValues
+/transformation@hapProgram	trfn:Transformation	member	.hap_program
+/transformation@initializeNullValues	trfn:Transformation	member	.initialize_null_values
 /transformation@name	trfn:Transformation	lost	
-/transformation@sapHANAExecutionPossible	trfn:Transformation	raw	.settings.sapHANAExecutionPossible
+/transformation@sapHANAExecutionPossible	trfn:Transformation	member	.sap_hana_execution_possible
 /transformation@startRoutine	trfn:Transformation	member	.routines[0].method
-/transformation@unsupportedTransformation	trfn:Transformation	raw	.settings.unsupportedTransformation
-/transformation/tlogoProperties/infoArea	bwcore:BwEntityProperties	lost	
-/transformation/tlogoProperties/applicationComponent	bwcore:BwEntityProperties	lost	
-/transformation/tlogoProperties/objectVersion	bwcore:BwEntityProperties	lost	
-/transformation/tlogoProperties/objectStatus	bwcore:BwEntityProperties	lost	
-/transformation/tlogoProperties/contentState	bwcore:BwEntityProperties	lost	
-/transformation/source@description	trfn:Structure	lost	
-/transformation/source@id	trfn:Structure	lost	
+/transformation@unsupportedTransformation	trfn:Transformation	member	.unsupported_transformation
+/transformation/tlogoProperties/infoArea	bwcore:BwEntityProperties	member	.tlogo_properties.info_area
+/transformation/tlogoProperties/applicationComponent	bwcore:BwEntityProperties	member	.tlogo_properties.application_component
+/transformation/tlogoProperties/objectVersion	bwcore:BwEntityProperties	member	.tlogo_properties.object_version
+/transformation/tlogoProperties/objectStatus	bwcore:BwEntityProperties	member	.tlogo_properties.object_status
+/transformation/tlogoProperties/contentState	bwcore:BwEntityProperties	member	.tlogo_properties.content_state
+/transformation/source@description	trfn:Structure	member	.source.description
+/transformation/source@id	trfn:Structure	member	.source.id
 /transformation/source@name	trfn:Structure	member	.source_name
-/transformation/source@objectStatus	trfn:Structure	lost	
-/transformation/source@subType	trfn:Structure	lost	
+/transformation/source@objectStatus	trfn:Structure	member	.source.object_status
+/transformation/source@subType	trfn:Structure	member	.source.sub_type
 /transformation/source@type	trfn:Structure	member	.source_type
-/transformation/source/segment@id	trfn:IdContainer	lost	
-/transformation/source/segment@name	trfn:Segment	lost	
+/transformation/source/segment@id	trfn:IdContainer	member	.source.segments[0].id
+/transformation/source/segment@name	trfn:Segment	member	.source.segments[0].name
 /transformation/source/segment/element@associationLastChanged	bwcore:BwElement	member	.source_fields[0].association_last_changed
 /transformation/source/segment/element@baseInfoObjectName	bwcore:BwElement	member	.source_fields[0].base_iobj
 /transformation/source/segment/element@conversionRoutine	bwcore:BwElement	member	.source_fields[0].conversion_routine
@@ -79,13 +79,13 @@
 /transformation/source/segment/element/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	member	.source_fields[0].nav_attributes[0].alias
 /transformation/source/segment/element/navigationAttribute/localProperties/display	bwcore:LocalNavigationAttributeProperties	member	.source_fields[0].nav_attributes[0].local_properties.display
 /transformation/source/segment/element/navigationAttribute/localProperties/filterValueSelectionMode	bwcore:LocalNavigationAttributeProperties	member	.source_fields[0].nav_attributes[0].local_properties.filter_value_selection_mode
-/transformation/source/segment/dimension@name	bwcore:Dimension	lost	
-/transformation/source/segment/dimension/child	bwcore:Dimension	lost	
-/transformation/target@description	trfn:Structure	lost	
-/transformation/target@id	trfn:Structure	lost	
+/transformation/source/segment/dimension@name	bwcore:Dimension	member	.source.segments[0].dimensions[0].name
+/transformation/source/segment/dimension/child	bwcore:Dimension	member	.source.segments[0].dimensions[0].child[0]
+/transformation/target@description	trfn:Structure	member	.target.description
+/transformation/target@id	trfn:Structure	member	.target.id
 /transformation/target@name	trfn:Structure	member	.target_name
-/transformation/target@objectStatus	trfn:Structure	lost	
-/transformation/target@subType	trfn:Structure	lost	
+/transformation/target@objectStatus	trfn:Structure	member	.target.object_status
+/transformation/target@subType	trfn:Structure	member	.target.sub_type
 /transformation/target@type	trfn:Structure	member	.target_type
 /transformation/group@id	trfn:IdContainer	member	.rules[0].group_id
 /transformation/group@description	trfn:Group	member	.rules[0].group_description

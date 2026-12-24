@@ -1,6 +1,7 @@
 #pragma once
 
 #include <erpl_adt/adt/bw_element_detail.hpp>
+#include <erpl_adt/adt/bw_tlogo.hpp>
 #include <erpl_adt/adt/i_adt_session.hpp>
 #include <erpl_adt/core/result.hpp>
 
@@ -114,6 +115,29 @@ struct BwTrfnRoutine {
     bool extracted = false;  // true: `source` is just this routine
 };
 
+struct BwTransformationDimension {
+    std::string name;
+    std::vector<std::string> child;  // the fields of the dimension
+};
+
+struct BwTransformationSegment {
+    std::string id;
+    std::string name;
+    std::vector<BwTransformationDimension> dimensions;
+};
+
+// <source>/<target>: the structure on one side. Its elements are the detail's
+// source_fields and target_fields.
+struct BwTransformationStructure {
+    std::string name;
+    std::string type;
+    std::string description;
+    std::string id;
+    std::string object_status;
+    std::string sub_type;
+    std::vector<BwTransformationSegment> segments;
+};
+
 struct BwTransformationDetail {
     BwObjectHeader header;
     std::string raw_xml;  // the document as served
@@ -139,6 +163,20 @@ struct BwTransformationDetail {
     std::string class_name_a;
     std::string class_name_m;
     std::vector<BwTrfnRoutine> routines;
+    std::optional<BwTransformationStructure> source;
+    std::optional<BwTransformationStructure> target;
+    std::optional<BwTlogoProperties> tlogo_properties;
+    // Root flags, typed (`settings` holds every root attribute as written).
+    std::optional<bool> abap_endroutine_disabled;
+    std::optional<bool> allow_currency_and_unit_conversion;
+    std::optional<bool> check_units_for_consistency;
+    std::optional<bool> enable_currency_and_unit_conversion;
+    std::optional<bool> enable_error_handling_in_routines;
+    std::optional<bool> enable_inverse_routines;
+    std::optional<bool> initialize_null_values;
+    std::optional<bool> unsupported_transformation;
+    std::string hap_program;
+    std::string sap_hana_execution_possible;  // MUST_BE, MUST_NOT, COULD, INVALID
     BwUnknownParts unknown_parts;
     std::map<std::string, std::string> extra;  // unknown parts and their values
 };

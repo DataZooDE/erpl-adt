@@ -216,6 +216,55 @@ std::vector<BwTransformationField> ParseStructureFields(
     return fields;
 }
 
+std::optional<BwTransformationStructure> ParseStructure(const tinyxml2::XMLElement* element) {
+    if (element == nullptr) return std::nullopt;
+    BwTransformationStructure structure;
+    structure.name = xml_utils::Attr(element, "name");
+    structure.type = xml_utils::Attr(element, "type");
+    structure.description = xml_utils::Attr(element, "description");
+    structure.id = xml_utils::Attr(element, "id");
+    structure.object_status = xml_utils::Attr(element, "objectStatus");
+    structure.sub_type = xml_utils::Attr(element, "subType");
+    for (auto* segment = element->FirstChildElement(); segment != nullptr;
+         segment = segment->NextSiblingElement()) {
+        if (!atom_parser::HasLocalName(segment, "segment")) continue;
+        BwTransformationSegment parsed;
+        parsed.id = xml_utils::Attr(segment, "id");
+        parsed.name = xml_utils::Attr(segment, "name");
+        for (auto* child = segment->FirstChildElement(); child != nullptr;
+             child = child->NextSiblingElement()) {
+            if (!atom_parser::HasLocalName(child, "dimension")) continue;
+            BwTransformationDimension dimension;
+            dimension.name = xml_utils::Attr(child, "name");
+            for (auto* field = child->FirstChildElement(); field != nullptr;
+                 field = field->NextSiblingElement()) {
+                if (atom_parser::HasLocalName(field, "child") && field->GetText() != nullptr) {
+                    dimension.child.push_back(bw_element::NameFromReference(field->GetText()));
+                }
+            }
+            parsed.dimensions.push_back(std::move(dimension));
+        }
+        structure.segments.push_back(std::move(parsed));
+    }
+    return structure;
+}
+
+void ReadRootFlags(const tinyxml2::XMLElement* root, BwTransformationDetail& d) {
+    const auto flag = [&](const char* name) {
+        return bw_element::OptBool(xml_utils::Attr(root, name), name, d.extra);
+    };
+    d.abap_endroutine_disabled = flag("ABAPEndroutineDisabled");
+    d.allow_currency_and_unit_conversion = flag("allowCurrencyAndUnitConversion");
+    d.check_units_for_consistency = flag("checkUnitsForConsistency");
+    d.enable_currency_and_unit_conversion = flag("enableCurrencyAndUnitConversion");
+    d.enable_error_handling_in_routines = flag("enableErrorHandlingInRoutines");
+    d.enable_inverse_routines = flag("enableInverseRoutines");
+    d.initialize_null_values = flag("initializeNullValues");
+    d.unsupported_transformation = flag("unsupportedTransformation");
+    d.hap_program = xml_utils::Attr(root, "hapProgram");
+    d.sap_hana_execution_possible = xml_utils::Attr(root, "sapHANAExecutionPossible");
+}
+
 BwTransformationRuleEnd ParseRuleEnd(const tinyxml2::XMLElement* element, const char* reference,
                                      std::map<std::string, std::string>& extra) {
     BwTransformationRuleEnd end;
@@ -366,15 +415,19 @@ Result<BwTransformationDetail, Error> ParseBwTransformation(const std::string& x
     detail.end_routine = xml_utils::Attr(root, "endRoutine");
     detail.expert_routine = xml_utils::Attr(root, "expertRoutine");
     detail.hana_runtime = IsTruthy(xml_utils::Attr(root, "HANARuntime"));
+    ReadRootFlags(root, detail);
+    detail.tlogo_properties = bw_element::ParseTlogo(root);
 
     const auto* source_el = atom_parser::FirstChildByLocalName(root, "source");
     detail.source_name = xml_utils::Attr(source_el, "name");
     detail.source_type = xml_utils::Attr(source_el, "type");
     detail.source_fields = ParseStructureFields(source_el);
+    detail.source = ParseStructure(source_el);
     const auto* target_el = atom_parser::FirstChildByLocalName(root, "target");
     detail.target_name = xml_utils::Attr(target_el, "name");
     detail.target_type = xml_utils::Attr(target_el, "type");
     detail.target_fields = ParseStructureFields(target_el);
+    detail.target = ParseStructure(target_el);
 
     for (auto* group = root->FirstChildElement(); group != nullptr;
          group = group->NextSiblingElement()) {
