@@ -1,0 +1,24 @@
+{
+ "fields": [
+  {
+   "description": "Stock Balance (Analytic Engine - Demo)",
+   "is_key": false,
+   "name": "0D_FC_N_STK",
+   "role": "key figure",
+   "type": "INT4(10)"
+  }
+ ],
+ "header": [
+  {
+   "curated": false,
+   "display_name": "Stock Balance (Analytic Engine - Demo)",
+   "domain": "BW",
+   "extracted_at": "2026-12-24 09:00:00",
+   "id": "c9cd651f3f769e3df609049ad081ef94a487141f21e35db42210f87d88cb743a",
+   "incomplete": false,
+   "object_type": "IOBJ",
+   "technical_name": "0D_FC_N_STK"
+  }
+ ],
+ "id": "c9cd651f3f769e3df609049ad081ef94a487141f21e35db42210f87d88cb743a"
+}

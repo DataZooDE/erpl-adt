@@ -1,0 +1,349 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137"
+   },
+   "structuredContent": {
+    "abap_package": "$TMP",
+    "bw": {
+     "adso_settings": {
+      "activate_data": true,
+      "cube_delta_only": false,
+      "definition": {
+       "description": "erpl-adt field reader test",
+       "fields": [
+        {
+         "association_last_changed": "2017-07-13T09:27:00Z",
+         "association_type": "1",
+         "association_valid": true,
+         "base_iobj": "0DATE",
+         "consumption_view_properties": {
+          "field_name": "CALDAY",
+          "high_cardinality": false,
+          "meta_object": "false",
+          "non_cumulative": true,
+          "object_type": "TIM",
+          "ods_only": false,
+          "sid_conversion_type": "W"
+         },
+         "data_type": "DATS",
+         "decimals": 0,
+         "description": "Calendar Day",
+         "dimension": "GROUP1",
+         "end_user_texts": {
+          "label": "Calendar Day"
+         },
+         "info_object": "0CALDAY",
+         "inline_type": {
+          "global_element_name": "/BI0/OICALDAY",
+          "length": 8,
+          "name": "DATS",
+          "semantic_type": "date"
+         },
+         "key": true,
+         "length": 8,
+         "link": [
+          {
+           "href": "/sap/bw/modeling/iobj/0calday/a",
+           "rel": "self"
+          }
+         ],
+         "local_properties": {
+          "kind": "LocalCharacteristicProperties"
+         },
+         "name": "0CALDAY",
+         "role": "time_characteristic",
+         "sid_determination_mode": "S"
+        },
+        {
+         "aggregation": "NONE",
+         "data_type": "CHAR",
+         "decimals": 0,
+         "description": "Document number",
+         "dimension": "GROUP1",
+         "info_object": "",
+         "inline_type": {
+          "length": 10,
+          "name": "CHAR"
+         },
+         "key": true,
+         "length": 10,
+         "local_properties": {
+          "descriptions": {
+           "label": "Document number"
+          },
+          "kind": "LocalCharacteristicProperties"
+         },
+         "name": "DOCNO",
+         "role": "characteristic"
+        },
+        {
+         "aggregation": "SUM",
+         "data_type": "DEC",
+         "decimals": 3,
+         "description": "Quantity pieces",
+         "dimension": "GROUP1",
+         "info_object": "",
+         "inline_type": {
+          "name": "DEC",
+          "precision": 13,
+          "scale": 3
+         },
+         "key": false,
+         "length": 13,
+         "local_properties": {
+          "descriptions": {
+           "label": "Quantity pieces"
+          },
+          "kind": "LocalKeyfigureProperties"
+         },
+         "name": "QTY",
+         "precision": 13,
+         "role": "key_figure",
+         "scale": 3
+        }
+       ],
+       "media_type": "application/vnd.sap.bw.modeling.adso-v1_2_0+xml",
+       "model_type": "standard",
+       "name": "ZT133E1",
+       "package": "$TMP",
+       "settings": {
+        "activateData": "true",
+        "checkDeltaConsistency": "false",
+        "conversionNecessary": "false",
+        "cubeDeltaOnly": "false",
+        "directUpdate": "false",
+        "extendedAqTable": "false",
+        "fieldNamePrefix": "4ZT133E1",
+        "isNcum": "false",
+        "ncumtim": "",
+        "noAqDeletion": "false",
+        "physicalSchemaName": "SAPA4H",
+        "planningMode": "false",
+        "readOnly": "true",
+        "schemaVersion": "",
+        "snapShotScenario": "false",
+        "uniqueDataRecords": "false",
+        "uomObject": "",
+        "writeChangelog": "true"
+       },
+       "warnings": []
+      },
+      "direct_update": false,
+      "is_ncum": false,
+      "media_type": "application/vnd.sap.bw.modeling.adso-v1_2_0+xml",
+      "model_type": "standard",
+      "ncum_time": "",
+      "planning_mode": false,
+      "settings": {
+       "activateData": "true",
+       "checkDeltaConsistency": "false",
+       "conversionNecessary": "false",
+       "cubeDeltaOnly": "false",
+       "directUpdate": "false",
+       "extendedAqTable": "false",
+       "fieldNamePrefix": "4ZT133E1",
+       "isNcum": "false",
+       "ncumtim": "",
+       "noAqDeletion": "false",
+       "physicalSchemaName": "SAPA4H",
+       "planningMode": "false",
+       "readOnly": "true",
+       "schemaVersion": "",
+       "snapShotScenario": "false",
+       "uniqueDataRecords": "false",
+       "uomObject": "",
+       "writeChangelog": "true"
+      },
+      "snapshot": false,
+      "unique_records": false,
+      "write_changelog": true
+     },
+     "provider_fields": [
+      {
+       "base_iobj": "0DATE",
+       "data_type": "DATS",
+       "definition": {
+        "association_last_changed": "2017-07-13T09:27:00Z",
+        "association_type": "1",
+        "association_valid": true,
+        "base_iobj": "0DATE",
+        "consumption_view_properties": {
+         "field_name": "CALDAY",
+         "high_cardinality": false,
+         "meta_object": "false",
+         "non_cumulative": true,
+         "object_type": "TIM",
+         "ods_only": false,
+         "sid_conversion_type": "W"
+        },
+        "data_type": "DATS",
+        "description": "Calendar Day",
+        "dimension": "GROUP1",
+        "end_user_texts": {
+         "label": "Calendar Day"
+        },
+        "info_object": "0CALDAY",
+        "inline_type": {
+         "global_element_name": "/BI0/OICALDAY",
+         "length": 8,
+         "name": "DATS",
+         "semantic_type": "date"
+        },
+        "key": true,
+        "length": 8,
+        "link": [
+         {
+          "href": "/sap/bw/modeling/iobj/0calday/a",
+          "rel": "self"
+         }
+        ],
+        "local_properties": {
+         "kind": "LocalCharacteristicProperties"
+        },
+        "name": "0CALDAY",
+        "role": "time_characteristic",
+        "sid_determination_mode": "S"
+       },
+       "description": "Calendar Day",
+       "dimension": "GROUP1",
+       "info_object": "0CALDAY",
+       "is_key": true,
+       "length": 8,
+       "name": "0CALDAY",
+       "ordinal": 0,
+       "role": "time_characteristic"
+      },
+      {
+       "data_type": "CHAR",
+       "definition": {
+        "aggregation": "NONE",
+        "data_type": "CHAR",
+        "description": "Document number",
+        "dimension": "GROUP1",
+        "inline_type": {
+         "length": 10,
+         "name": "CHAR"
+        },
+        "key": true,
+        "length": 10,
+        "local_properties": {
+         "descriptions": {
+          "label": "Document number"
+         },
+         "kind": "LocalCharacteristicProperties"
+        },
+        "name": "DOCNO",
+        "role": "characteristic"
+       },
+       "description": "Document number",
+       "dimension": "GROUP1",
+       "is_key": true,
+       "length": 10,
+       "name": "DOCNO",
+       "ordinal": 1,
+       "role": "characteristic"
+      },
+      {
+       "aggregation": "SUM",
+       "data_type": "DEC",
+       "definition": {
+        "aggregation": "SUM",
+        "data_type": "DEC",
+        "description": "Quantity pieces",
+        "dimension": "GROUP1",
+        "inline_type": {
+         "name": "DEC",
+         "precision": 13,
+         "scale": 3
+        },
+        "key": false,
+        "length": 13,
+        "local_properties": {
+         "descriptions": {
+          "label": "Quantity pieces"
+         },
+         "kind": "LocalKeyfigureProperties"
+        },
+        "name": "QTY",
+        "precision": 13,
+        "role": "key_figure",
+        "scale": 3
+       },
+       "description": "Quantity pieces",
+       "dimension": "GROUP1",
+       "is_key": false,
+       "length": 13,
+       "name": "QTY",
+       "ordinal": 2,
+       "precision": 13,
+       "role": "key_figure",
+       "scale": 3
+      }
+     ]
+    },
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "changed_at": "2026-12-02 08:34:24",
+    "display_name": "erpl-adt field reader test",
+    "domain": "BW",
+    "extracted_at": "2026-12-24 09:00:00",
+    "fields": [
+     {
+      "annotations": {
+       "dimension": "GROUP1",
+       "info_object": "0CALDAY",
+       "media_type": "application/vnd.sap.bw.modeling.adso-v1_2_0+xml"
+      },
+      "data_type": "DATS",
+      "description": "Calendar Day",
+      "is_key": true,
+      "length": 8,
+      "name": "0CALDAY",
+      "role": "time_characteristic"
+     },
+     {
+      "annotations": {
+       "dimension": "GROUP1",
+       "media_type": "application/vnd.sap.bw.modeling.adso-v1_2_0+xml"
+      },
+      "data_type": "CHAR",
+      "description": "Document number",
+      "is_key": true,
+      "length": 10,
+      "name": "DOCNO",
+      "role": "characteristic"
+     },
+     {
+      "aggregation": "SUM",
+      "annotations": {
+       "dimension": "GROUP1",
+       "media_type": "application/vnd.sap.bw.modeling.adso-v1_2_0+xml",
+       "precision": 13,
+       "scale": 3
+      },
+      "data_type": "DEC",
+      "decimals": 3,
+      "description": "Quantity pieces",
+      "length": 13,
+      "name": "QTY",
+      "role": "key_figure"
+     }
+    ],
+    "id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137",
+    "object_type": "ADSO",
+    "package_or_infoarea": "ZFIXTURES",
+    "schema_version": 4,
+    "technical_name": "ZT133E1"
+   },
+   "tool": "catalog_get"
+  }
+ ],
+ "case": "v3_zt133e1"
+}

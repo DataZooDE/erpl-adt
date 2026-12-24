@@ -1,0 +1,38 @@
+{
+ "fields": [
+  {
+   "description": "Calendar Day",
+   "is_key": true,
+   "name": "0CALDAY",
+   "role": "time characteristic",
+   "type": "DATS(8)"
+  },
+  {
+   "description": "Document number",
+   "is_key": true,
+   "name": "DOCNO",
+   "role": "characteristic",
+   "type": "CHAR(10)"
+  },
+  {
+   "description": "Quantity pieces",
+   "is_key": false,
+   "name": "QTY",
+   "role": "key figure",
+   "type": "DEC(13,3)"
+  }
+ ],
+ "header": [
+  {
+   "curated": false,
+   "display_name": "erpl-adt field reader test",
+   "domain": "BW",
+   "extracted_at": "2026-12-24 09:00:00",
+   "id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137",
+   "incomplete": false,
+   "object_type": "ADSO",
+   "technical_name": "ZT133E1"
+  }
+ ],
+ "id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137"
+}

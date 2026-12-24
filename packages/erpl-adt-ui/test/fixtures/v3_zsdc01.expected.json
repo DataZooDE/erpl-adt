@@ -1,0 +1,269 @@
+{
+ "fields": [
+  {
+   "description": "Calendar Day",
+   "is_key": false,
+   "name": "0CALDAY",
+   "role": "time characteristic",
+   "type": "DATS(8)"
+  },
+  {
+   "description": "Calendar Year/Month",
+   "is_key": false,
+   "name": "0CALMONTH",
+   "role": "time characteristic",
+   "type": "NUMC(6)"
+  },
+  {
+   "description": "Currency Key",
+   "is_key": false,
+   "name": "0CURRENCY",
+   "role": "unit",
+   "type": "CUKY(5)"
+  },
+  {
+   "description": "Unit of Measure",
+   "is_key": false,
+   "name": "0UNIT",
+   "role": "unit",
+   "type": "UNIT(3)"
+  },
+  {
+   "description": "Cost of billed goods",
+   "is_key": false,
+   "name": "ZBILCOST",
+   "role": "key figure",
+   "type": "CURR(17,2)"
+  },
+  {
+   "description": "Billed quantity",
+   "is_key": false,
+   "name": "ZBILQTY",
+   "role": "key figure",
+   "type": "QUAN(17,3)"
+  },
+  {
+   "description": "Billed net value USD",
+   "is_key": false,
+   "name": "ZBILUSD",
+   "role": "key figure",
+   "type": "CURR(17,2)"
+  },
+  {
+   "description": "Billed net value",
+   "is_key": false,
+   "name": "ZBILVAL",
+   "role": "key figure",
+   "type": "CURR(17,2)"
+  },
+  {
+   "description": "Number of items",
+   "is_key": false,
+   "name": "ZCOUNTER",
+   "role": "key figure",
+   "type": "INT4(10)"
+  },
+  {
+   "description": "Customer group",
+   "is_key": false,
+   "name": "ZCUSTGRP",
+   "role": "characteristic",
+   "type": "CHAR(2)"
+  },
+  {
+   "description": "Customer",
+   "is_key": false,
+   "name": "ZCUSTOMER",
+   "role": "characteristic",
+   "type": "CHAR(10)"
+  },
+  {
+   "description": "Customer: Country",
+   "is_key": false,
+   "name": "ZCUSTOMER__ZCOUNTRY",
+   "role": "navigation attribute",
+   "type": ""
+  },
+  {
+   "description": "Customer in sales area",
+   "is_key": false,
+   "name": "ZCUSTSALE",
+   "role": "characteristic",
+   "type": "CHAR(10)"
+  },
+  {
+   "description": "Customer in sales area: Customer group",
+   "is_key": false,
+   "name": "ZCUSTSALE__ZCUSTGRP",
+   "role": "navigation attribute",
+   "type": ""
+  },
+  {
+   "description": "Customer in sales area: Sales district",
+   "is_key": false,
+   "name": "ZCUSTSALE__ZSALESDST",
+   "role": "navigation attribute",
+   "type": ""
+  },
+  {
+   "description": "Customer in sales area: Sales office",
+   "is_key": false,
+   "name": "ZCUSTSALE__ZSALESOFF",
+   "role": "navigation attribute",
+   "type": ""
+  },
+  {
+   "description": "Distribution channel",
+   "is_key": false,
+   "name": "ZDISTRCH",
+   "role": "characteristic",
+   "type": "CHAR(2)"
+  },
+  {
+   "description": "Division",
+   "is_key": false,
+   "name": "ZDIVISION",
+   "role": "characteristic",
+   "type": "CHAR(2)"
+  },
+  {
+   "description": "Document type",
+   "is_key": false,
+   "name": "ZDOCTYPE",
+   "role": "characteristic",
+   "type": "CHAR(4)"
+  },
+  {
+   "description": "Margin",
+   "is_key": false,
+   "name": "ZMARGIN",
+   "role": "key figure",
+   "type": "CURR(17,2)"
+  },
+  {
+   "description": "Material",
+   "is_key": false,
+   "name": "ZMATERIAL",
+   "role": "characteristic",
+   "type": "CHAR(40)"
+  },
+  {
+   "description": "Material: Division",
+   "is_key": false,
+   "name": "ZMATERIAL__ZDIVISION",
+   "role": "navigation attribute",
+   "type": ""
+  },
+  {
+   "description": "Material: Material group",
+   "is_key": false,
+   "name": "ZMATERIAL__ZMATLGRP",
+   "role": "navigation attribute",
+   "type": ""
+  },
+  {
+   "description": "Material: Material type",
+   "is_key": false,
+   "name": "ZMATERIAL__ZMATLTYPE",
+   "role": "navigation attribute",
+   "type": ""
+  },
+  {
+   "description": "Material: Product hierarchy",
+   "is_key": false,
+   "name": "ZMATERIAL__ZPRODH",
+   "role": "navigation attribute",
+   "type": ""
+  },
+  {
+   "description": "Material group",
+   "is_key": false,
+   "name": "ZMATLGRP",
+   "role": "characteristic",
+   "type": "CHAR(9)"
+  },
+  {
+   "description": "Cost of ordered goods",
+   "is_key": false,
+   "name": "ZORDCOST",
+   "role": "key figure",
+   "type": "CURR(17,2)"
+  },
+  {
+   "description": "Order quantity",
+   "is_key": false,
+   "name": "ZORDQTY",
+   "role": "key figure",
+   "type": "QUAN(17,3)"
+  },
+  {
+   "description": "Order value",
+   "is_key": false,
+   "name": "ZORDVAL",
+   "role": "key figure",
+   "type": "CURR(17,2)"
+  },
+  {
+   "description": "Plant",
+   "is_key": false,
+   "name": "ZPLANT",
+   "role": "characteristic",
+   "type": "CHAR(4)"
+  },
+  {
+   "description": "Plant: Country",
+   "is_key": false,
+   "name": "ZPLANT__ZCOUNTRY",
+   "role": "navigation attribute",
+   "type": ""
+  },
+  {
+   "description": "Product hierarchy",
+   "is_key": false,
+   "name": "ZPRODH",
+   "role": "characteristic",
+   "type": "CHAR(18)"
+  },
+  {
+   "description": "Sales region",
+   "is_key": false,
+   "name": "ZREGION",
+   "role": "characteristic",
+   "type": "CHAR(10)"
+  },
+  {
+   "description": "Reason for rejection",
+   "is_key": false,
+   "name": "ZREJREAS",
+   "role": "characteristic",
+   "type": "CHAR(2)"
+  },
+  {
+   "description": "Rejected order value",
+   "is_key": false,
+   "name": "ZREJVAL",
+   "role": "key figure",
+   "type": "CURR(17,2)"
+  },
+  {
+   "description": "Sales organization",
+   "is_key": false,
+   "name": "ZSALESORG",
+   "role": "characteristic",
+   "type": "CHAR(4)"
+  }
+ ],
+ "header": [
+  {
+   "curated": false,
+   "display_name": "Sales: orders and billing",
+   "domain": "BW",
+   "extracted_at": "2026-12-24 09:00:00",
+   "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+   "incomplete": false,
+   "object_type": "HCPR",
+   "technical_name": "ZSDC01"
+  }
+ ],
+ "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284"
+}
