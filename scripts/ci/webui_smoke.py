@@ -2,10 +2,11 @@
 """CI smoke check: does the embedded catalog Explorer web UI actually start?
 
 Fills a scratch catalog with `catalog sync`, starts `<binary> catalog webui
-<scratch>.duckdb --port <n>`, polls /healthz, then asserts the embedded Flutter
-app is served (not the 501 "not embedded" fallback that a build without
-`make webui` first would silently return) and that `catalog_get` returns the BW
-details the app's BW tab shows.
+<scratch>.duckdb --port <n>`, polls /healthz, then asserts the embedded Lit kit
+(packages/erpl-adt-ui/dist/web) is served (not the 501 "not embedded" fallback a
+build without it would silently return) and that the MCP payloads the UI shows
+equal SQL against the catalog file. The SQL runs through the `duckdb` CLI if it
+is on PATH; without it the values of the fixture are expected.
 
 No SAP system involved — the sync reads from fake_bw_sap.py, which answers from
 test/testdata/bw. Deliberately not a
@@ -19,6 +20,7 @@ Usage:
 import argparse
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -34,6 +36,12 @@ SYNC_TIMEOUT_SECONDS = 60
 HEALTHZ_TIMEOUT_SECONDS = 15
 HEALTHZ_POLL_INTERVAL_SECONDS = 0.5
 PROCESS_TERMINATE_TIMEOUT_SECONDS = 5
+
+ENTITY_COUNT_SQL = "SELECT count(*) AS v FROM entities"
+EXCEPTION_AGGREGATION_SQL = (
+    "SELECT i.exception_aggregation AS v FROM bw_infoobjects i "
+    "JOIN entities e ON e.id = i.entity_id WHERE e.technical_name = '0D_FC_PRICE'"
+)
 
 
 def free_port() -> int:
@@ -108,7 +116,20 @@ def call_tool(base_url: str, name: str, arguments: dict) -> dict:
     return json.loads(json.loads(body)["result"]["content"][0]["text"])
 
 
-def check_bw_details(base_url: str) -> None:
+def sql_value(db_path: Path, sql: str, fixture_value):
+    """The single value of sql, read before the server locks the file."""
+    if shutil.which("duckdb") is None:
+        print(f"note: no duckdb CLI, expecting the fixture value {fixture_value!r}")
+        return fixture_value
+    env = {k: v for k, v in os.environ.items() if k != "AI_AGENT"}
+    result = subprocess.run(
+        ["duckdb", "-readonly", "-bail", "-json", str(db_path), "-c", sql],
+        capture_output=True, text=True, timeout=60, env=env)
+    assert result.returncode == 0, f"duckdb failed: {result.stderr.strip()}"
+    return json.loads(result.stdout)[0]["v"]
+
+
+def check_payloads(base_url: str, want: dict) -> None:
     hits = call_tool(base_url, "catalog_search", {"query": "", "object_type": "IOBJ",
                                                   "max_results": 100})["hits"]
     ids = [h["id"] for h in hits if h["technical_name"] == "0D_FC_PRICE"]
@@ -116,29 +137,37 @@ def check_bw_details(base_url: str) -> None:
     entity = call_tool(base_url, "catalog_get", {"id": ids[0]})
     assert "infoobject" in entity.get("bw", {}), (
         f"catalog_get returned no bw.infoobject: {json.dumps(entity)[:500]}")
+    got = entity["bw"]["infoobject"].get("exception_aggregation")
+    assert got == want["exception_aggregation"], (
+        f"catalog_get exception_aggregation is {got!r}, SQL says {want['exception_aggregation']!r}")
+    got = call_tool(base_url, "catalog_stats", {})["entity_count"]
+    assert got == want["entity_count"], (
+        f"catalog_stats entity_count is {got}, SQL says {want['entity_count']}")
 
 
 def run_checks(base_url: str) -> None:
     # The critical regression check: a 501 here means ERPL_ADT_HAVE_WEBUI
-    # wasn't actually defined for this binary — i.e. the Flutter build
-    # silently didn't take effect before CMake configured.
+    # wasn't actually defined for this binary — dist/web was missing when
+    # CMake configured.
     status, headers, body = get(f"{base_url}/")
     assert status == 200, f"GET / returned {status} (expected 200 — is the web UI embedded?): {body[:500]}"
     content_type = headers.get("Content-Type", "")
     assert content_type.startswith("text/html"), f"GET / Content-Type was '{content_type}', expected text/html"
-    assert "<html" in body, "GET / body doesn't look like HTML (missing '<html')"
+    assert "<erpl-app-shell" in body, f"GET / is not the kit's page: {body[:500]}"
     index_body = body
 
-    status, headers, _ = get(f"{base_url}/main.dart.js")
-    assert status == 200, f"GET /main.dart.js returned {status} (expected 200)"
-    content_type = headers.get("Content-Type", "")
-    assert content_type == "application/javascript", (
-        f"GET /main.dart.js Content-Type was '{content_type}', expected application/javascript"
-    )
+    for path, expected_type in (("/erpl-adt-ui.js", "application/javascript"),
+                                ("/erpl-adt-ui.css", "text/css"),
+                                ("/favicon.svg", "image/svg+xml")):
+        status, headers, _ = get(f"{base_url}{path}")
+        assert status == 200, f"GET {path} returned {status} (expected 200)"
+        content_type = headers.get("Content-Type", "")
+        assert content_type == expected_type, (
+            f"GET {path} Content-Type was '{content_type}', expected {expected_type}")
 
-    # SPA fallback: go_router does client-side routing, so a deep link with
-    # no matching embedded file must still resolve to index.html (200), not
-    # a raw 404 — mirrors test_mcp_http_server.cpp's own assertion.
+    # SPA fallback: the app routes client-side, so a deep link with no matching
+    # embedded file must still resolve to index.html (200), not a raw 404 —
+    # mirrors test_mcp_http_server.cpp's own assertion.
     status, _, deep_link_body = get(f"{base_url}/entity/does-not-exist")
     assert status == 200, f"GET /entity/does-not-exist returned {status} (expected 200, SPA fallback)"
     assert deep_link_body == index_body, "SPA fallback body doesn't match index.html"
@@ -201,6 +230,8 @@ def main() -> int:
         db_path = Path(scratch_dir) / "smoke.duckdb"
         try:
             seed_catalog(binary, db_path)
+            want = {"entity_count": sql_value(db_path, ENTITY_COUNT_SQL, 50),
+                    "exception_aggregation": sql_value(db_path, EXCEPTION_AGGREGATION_SQL, "AV0")}
         except (AssertionError, subprocess.TimeoutExpired) as e:
             print(f"FAIL: {e}", file=sys.stderr)
             return 1
@@ -213,7 +244,7 @@ def main() -> int:
         try:
             wait_for_healthz(base_url, proc)
             run_checks(base_url)
-            check_bw_details(base_url)
+            check_payloads(base_url, want)
         except AssertionError as e:
             print(f"FAIL: {e}", file=sys.stderr)
             if proc.poll() is not None and proc.stdout is not None:
@@ -228,8 +259,8 @@ def main() -> int:
                 proc.kill()
                 proc.wait(timeout=PROCESS_TERMINATE_TIMEOUT_SECONDS)
 
-    print("PASS: embedded catalog web UI serves index.html, main.dart.js, the SPA "
-          "fallback, refuses a rebound Host, and catalog_get returns the BW details")
+    print("PASS: embedded catalog web UI serves the kit and the SPA fallback, refuses a "
+          "rebound Host, and catalog_get/catalog_stats equal SQL")
     return 0
 
 

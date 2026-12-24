@@ -278,7 +278,7 @@ TEST_CASE("McpHttpServer: serve_webui=false leaves unknown paths 404 (no behavio
 
 #ifdef ERPL_ADT_HAVE_WEBUI
 
-TEST_CASE("McpHttpServer: serve_webui=true serves the embedded Flutter web app",
+TEST_CASE("McpHttpServer: serve_webui=true serves the embedded catalog web UI",
           "[mcp][http][webui]") {
     McpHttpServer server(MakeEchoRegistry(), /*serve_webui=*/true);
     auto port = static_cast<uint16_t>(TestPort() + 4);
@@ -292,14 +292,14 @@ TEST_CASE("McpHttpServer: serve_webui=true serves the embedded Flutter web app",
     REQUIRE(index != nullptr);
     CHECK(index->status == 200);
     CHECK(index->get_header_value("Content-Type") == "text/html; charset=utf-8");
-    CHECK(index->body.find("<html") != std::string::npos);
+    CHECK(index->body.find("<erpl-app-shell") != std::string::npos);
 
-    auto script = client.Get("/main.dart.js");
+    auto script = client.Get("/erpl-adt-ui.js");
     REQUIRE(script != nullptr);
     CHECK(script->status == 200);
     CHECK(script->get_header_value("Content-Type") == "application/javascript");
 
-    // SPA fallback: go_router does client-side routing, so a deep link with
+    // SPA fallback: the app's router resolves paths client-side, so a deep link with
     // no matching embedded file must still resolve to index.html (200), not
     // a raw 404 — a hard refresh on e.g. /entity/<id> must keep working.
     auto deep_link = client.Get("/entity/abc123");
@@ -331,7 +331,7 @@ TEST_CASE("McpHttpServer: serve_webui=true without an embedded build returns an 
     auto response = client.Get("/");
     REQUIRE(response != nullptr);
     CHECK(response->status == 501);
-    CHECK(response->body.find("make webui") != std::string::npos);
+    CHECK(response->body.find("make ui") != std::string::npos);
 
     server.Stop();
     server_thread.join();
