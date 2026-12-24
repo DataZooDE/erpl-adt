@@ -906,7 +906,6 @@ TEST_CASE("catalog_stats: names the systems in the catalog", "[mcp][catalog][sys
     CHECK(j.value("system_sids", nlohmann::json()) == nlohmann::json{"A4H"});
 
     // Two systems in one file: there is no single answer.
-    CatalogFeed feed;
     CatalogEntity other(DeriveEntityId("B4H", CatalogDomain::Bw, "IOBJ", "AAA"));
     other.system_sid = "B4H";
     other.domain = CatalogDomain::Bw;
@@ -914,8 +913,7 @@ TEST_CASE("catalog_stats: names the systems in the catalog", "[mcp][catalog][sys
     other.technical_name = "AAA";
     other.display_name = "Other system";
     other.extracted_at = "2026-07-19T10:00:00Z";
-    feed.entities.push_back(std::move(other));
-    REQUIRE(store->WriteFeed(feed).IsOk());
+    REQUIRE(store->UpsertEntitiesAndFields({other}, {}).IsOk());
     j = Call(store, "catalog_stats", nlohmann::json::object());
     REQUIRE(j.contains("system_sid"));
     CHECK(j["system_sid"].is_null());

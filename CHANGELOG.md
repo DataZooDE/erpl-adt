@@ -40,6 +40,8 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 - **[feature]** MCP tool `catalog_edges` lists the direct edges of one entity, outgoing or incoming, with an
   optional kind filter and paging. It, `catalog_where_used` and `catalog_lineage` now give the technical name, object
   type and display name of both ends of every edge (`from_*`, `to_*`; `null` for an end not in the catalog).
+- **[feature]** MCP `catalog_get` and `catalog_search` name the SAP system of an entity (`system_sid`), and
+  `catalog_stats` the system or systems in the catalog (`system_sid`, `system_sids`).
 
 ## v2026.12.05
 

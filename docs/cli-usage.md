@@ -547,6 +547,9 @@ Every edge these three tools return names both ends: `from_technical_name`, `fro
 `from_display_name`, `to_technical_name`, `to_object_type` and `to_display_name`. The three fields of an end that
 is not in the catalog are `null`; `from_id` and `to_id` are always there.
 
+Entities (`catalog_get`, `catalog_search` hits) carry `system_sid`, and `catalog_stats` reports `system_sid` with
+`system_sids`: `system_sid` is `null` when the catalog is empty or holds several systems, which `system_sids` lists.
+
 ### catalog -- BW detail
 
 ```bash

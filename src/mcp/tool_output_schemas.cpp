@@ -188,6 +188,7 @@ json CatalogEntitySchema(bool with_score) {
         {"object_subtype", Str("Object subtype, when the type has one")},
         {"technical_name", Str("Technical name in SAP")},
         {"display_name", Str("Human-readable name")},
+        {"system_sid", Str("SAP system id the entity was read from")},
         {"package_or_infoarea", Str("ABAP package, or the InfoArea that was synced")},
         {"abap_package", Str("ABAP package of a BW object, when known")},
         {"biz_definition", Str("Curated business definition")},

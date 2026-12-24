@@ -126,6 +126,7 @@ nlohmann::json EntityToJson(const CatalogEntity& e) {
     if (e.object_subtype.has_value()) ej["object_subtype"] = *e.object_subtype;
     ej["technical_name"] = e.technical_name;
     ej["display_name"] = e.display_name;
+    if (!e.system_sid.empty()) ej["system_sid"] = e.system_sid;
     if (e.package_or_infoarea.has_value()) ej["package_or_infoarea"] = *e.package_or_infoarea;
     if (e.abap_package.has_value()) ej["abap_package"] = *e.abap_package;
     if (e.biz_definition.has_value()) ej["biz_definition"] = *e.biz_definition;
@@ -155,6 +156,22 @@ nlohmann::json EdgeToJson(const CatalogEdge& e) {
         ej["detail"] = nlohmann::json::parse(*e.detail_json, nullptr, false);
     }
     return ej;
+}
+
+// The SAP systems the cached entities come from, sorted. The store has no query
+// for them, so this reads the header row of every entity.
+Result<std::set<std::string>, Error> SystemSids(ICatalogStore& store) {
+    ICatalogStore::SearchOptions options;
+    options.max_results = std::numeric_limits<int>::max() - 1;  // the store adds one
+    auto page = store.SearchFtsPage("", options);  // "" lists, it does not search
+    if (page.IsErr()) {
+        return Result<std::set<std::string>, Error>::Err(std::move(page).Error());
+    }
+    std::set<std::string> sids;
+    for (const auto& hit : page.Value().hits) {
+        if (!hit.entity.system_sid.empty()) sids.insert(hit.entity.system_sid);
+    }
+    return Result<std::set<std::string>, Error>::Ok(std::move(sids));
 }
 
 // EdgeToJson plus the technical name, object type and display name of both
@@ -589,8 +606,9 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
 
     registry.Register(
         "catalog_stats",
-        "Cheap health check: row counts, curated-entity count, unresolved-edge count — no ADT/"
-        "SAP call.",
+        "Cheap health check: row counts, curated-entity count, unresolved-edge count and the SAP "
+        "system the cache was read from (system_sid; null when the cache is empty or holds "
+        "several, which system_sids lists) — no ADT/SAP call.",
         MakeSchema(nlohmann::json::object(), nlohmann::json::array()),
         [store](const nlohmann::json&) -> ToolResult {
             auto stats_result = store->Stats();
@@ -603,6 +621,11 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             j["edge_count"] = stats.edge_count;
             j["unresolved_edge_count"] = stats.unresolved_edge_count;
             j["curated_entity_count"] = stats.curated_entity_count;
+            auto sids = SystemSids(*store);
+            if (sids.IsErr()) return MakeErrorResult(sids.Error());
+            j["system_sids"] = sids.Value();
+            j["system_sid"] = sids.Value().size() == 1 ? nlohmann::json(*sids.Value().begin())
+                                                       : nlohmann::json(nullptr);
             AttachCacheMeta(*store, j);
             return MakeOkResult(j);
         });
