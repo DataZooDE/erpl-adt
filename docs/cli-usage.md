@@ -552,6 +552,17 @@ The `bw_*` tables are keyed by `entity_id`, so they join with `entities`,
 `bw_unknown_parts`) also has a `definition` column: the typed JSON of what the row
 stands for, e.g. `json_extract_string(definition, '$.name')`. It is empty for rows
 written before schema version 4 until the object is read again.
+
+`definition` holds what this version of `erpl-adt` reads, not the whole document:
+parts of the BW schemas that no reader keeps yet (most of queries, DTPs and
+transformations) are left out without a note. `schema_complete: false` and
+`bw_unknown_parts` only concern names that are unknown to the schema, such as
+those a newer release adds; their absence does not mean that everything was read.
+For the whole document, use `--include-raw-source` (`bw_raw`).
+
+The ABAP source of transformation routines is in the `abap_source`, `source_uri`
+and `extracted` columns of `bw_trfn_routines` only, never in a `definition`.
+A run without `--with-routine-source` keeps what an earlier one stored there.
 `bw_provider_fields` holds what a provider's
 element says itself; `fields` holds the effective values, including what comes
 from the InfoObject (also in `bw_infoobjects`, join on `info_object`).

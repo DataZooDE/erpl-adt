@@ -16,6 +16,8 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 - **[feature]** Every option of a BW field (inline type, texts, local properties, navigation attributes, parameter,
   restriction, consumption view and field properties) is read for ADSOs, CompositeProviders, DataSources and
   transformations, shown by `bw read` and stored in the `definition` of the `bw_*` tables.
+  `definition` holds what this version reads, not the whole document; routine ABAP source is only in the
+  `bw_trfn_routines` columns.
 - **[feature]** `catalog get <db> <id>`; `catalog_get` returns a `bw` block.
 - **[feature]** The web UI shows the `bw` block on a BW tab (InfoObject, ADSO, CompositeProvider, transformation),
   marks incomplete definitions, and lists unchanged objects per sync run.
@@ -27,6 +29,7 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
   cannot be read leaves what the catalog stored. `bw read` shows such warnings.
 - **[feature]** Elements and attributes a newer BW release adds are kept under `extra` and named: `bw read` and
   `catalog get` say `"schema_complete": false` with `unknown_parts`, and `catalog build`/`sync` warn once per type.
+  This concerns names unknown to the BW schemas only: parts the schemas know and no reader keeps yet are not flagged.
 
 ## v2026.12.05
 
