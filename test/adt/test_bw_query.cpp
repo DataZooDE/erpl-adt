@@ -940,6 +940,15 @@ TEST_CASE("BwReadQueryComponent: brackets only where the grouping needs them",
     CHECK(render(op("formulaToken", "+", pair("*", "a", "b"), leaf("c"))) == "a * b + c");
     CHECK(render(op("formulaToken", "**", pair("**", "a", "b"), leaf("c"))) == "(a ** b) ** c");
     CHECK(render(op("formulaToken", "*", pair("%A", "a", "b"), leaf("c"))) == "(a %A b) * c");
+    // A sign binds less than **: -2 ** 2 would read as -(2 ** 2).
+    const auto sign = [&](const std::string& value) {
+        return R"(<Qry:childToken xsi:type="Qry:FormulaSignOperator" code="-">)" + leaf(value) +
+               "</Qry:childToken>";
+    };
+    CHECK(render(op("formulaToken", "**", leaf("-2"), leaf("2"))) == "(-2) ** 2");
+    CHECK(render(op("formulaToken", "**", leaf("a"), leaf("-2"))) == "a ** (-2)");
+    CHECK(render(op("formulaToken", "**", sign("a"), leaf("2"))) == "(-(a)) ** 2");
+    CHECK(render(op("formulaToken", "*", leaf("-2"), leaf("a"))) == "-2 * a");
 }
 
 TEST_CASE("BwReadQueryComponent: labels SAP escapes twice are decoded", "[adt][bw][query]") {

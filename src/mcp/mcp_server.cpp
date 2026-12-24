@@ -15,6 +15,30 @@ McpServer::McpServer(ToolRegistry registry,
                      std::ostream& out)
     : registry_(std::move(registry)), in_(in), out_(out) {}
 
+namespace {
+
+// A client over stdio is a model's context: it cannot ask catalog_export for
+// everything, or for more than this. Over HTTP (the web UI's download) it can.
+constexpr long long kMaxStdioExportChars = 1000000;
+
+void LimitExport(nlohmann::json& message) {
+    if (!message.is_object() || message.value("method", nlohmann::json()) != "tools/call") return;
+    const auto params = message.find("params");
+    if (params == message.end() || !params->is_object() ||
+        params->value("name", nlohmann::json()) != "catalog_export") {
+        return;
+    }
+    const auto args = params->find("arguments");
+    if (args == params->end() || !args->is_object()) return;
+    const auto max = args->find("max_chars");
+    if (max != args->end() && max->is_number() &&
+        (max->get<double>() <= 0 || max->get<double>() > kMaxStdioExportChars)) {
+        args->erase("max_chars");
+    }
+}
+
+}  // namespace
+
 void McpServer::Run() {
     std::string line;
     while (std::getline(in_, line)) {
@@ -30,6 +54,7 @@ void McpServer::Run() {
             continue;
         }
 
+        LimitExport(message);
         std::optional<nlohmann::json> response;
         try {
             response = HandleMessage(message);
@@ -95,7 +120,9 @@ std::optional<nlohmann::json> McpServer::HandleMessage(
 
     auto id = message["id"];
 
-    if (method == "initialize") {
+    if (method == "ping") {
+        return MakeResult(id, nlohmann::json::object());
+    } else if (method == "initialize") {
         return HandleInitialize(params, id);
     } else if (method == "tools/list") {
         return HandleToolsList(id);
@@ -118,6 +145,14 @@ std::optional<nlohmann::json> McpServer::HandleMessage(
 // aspirational. Anything newer negotiates down to it.
 const char* const kSupportedProtocolVersions[] = {"2025-06-18", "2025-03-26",
                                                   "2024-11-05"};
+
+void McpServer::Prepare(const nlohmann::json& message) const {
+    if (!message.is_object() || message.value("method", nlohmann::json()) != "tools/call") return;
+    const auto params = message.find("params");
+    if (params == message.end() || !params->is_object()) return;
+    const auto name = params->find("name");
+    if (name != params->end() && name->is_string()) registry_.Prepare(name->get<std::string>());
+}
 
 nlohmann::json McpServer::HandleInitialize(
     const nlohmann::json& params, const nlohmann::json& id) {

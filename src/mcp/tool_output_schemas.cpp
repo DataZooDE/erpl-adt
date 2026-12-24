@@ -263,6 +263,7 @@ json CatalogLineageDiagramSchema() {
     const json node = Obj({{"id", Str("Entity id, as in the data-node attribute of the SVG")},
                            {"technical_name", Str("Technical name, the id when not in the catalog")},
                            {"object_type", Str("Object type")},
+                           {"subtype", Str("BW query elements: REP, VAR, CKF, RKF, FILT, STR")},
                            {"display_name", Str("Display name")},
                            {"depth", Int("Hops from the start entity, negative upstream")},
                            {"lane", Str("Source, Transformation, Storage, Virtual, Query or Other")}},

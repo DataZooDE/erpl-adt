@@ -382,3 +382,43 @@ TEST_CASE("McpServer: initialize without params still answers a version",
     CHECK((*response)["result"]["protocolVersion"] == "2025-06-18");
     CHECK((*response)["result"]["serverInfo"]["name"] == "erpl-adt");
 }
+
+TEST_CASE("McpServer: ping is answered with an empty result", "[mcp][server]") {
+    std::istringstream in;
+    std::ostringstream out;
+    McpServer server(MakeTestRegistry(), in, out);
+    const auto response =
+        server.HandleMessage({{"jsonrpc", "2.0"}, {"id", 7}, {"method", "ping"}});
+    REQUIRE(response.has_value());
+    CHECK((*response)["result"] == nlohmann::json::object());
+}
+
+TEST_CASE("McpServer: over stdio an export cannot be asked for without a limit",
+          "[mcp][server]") {
+    std::vector<nlohmann::json> seen;
+    ToolRegistry registry;
+    registry.Register("catalog_export", "", {{"type", "object"}},
+                      [&](const nlohmann::json& args) {
+                          seen.push_back(args);
+                          return ToolResult{false, nlohmann::json::array()};
+                      });
+    std::string lines;
+    for (const long long max_chars : {0LL, 100000000LL, 500LL}) {
+        lines += nlohmann::json({{"jsonrpc", "2.0"},
+                                 {"id", 1},
+                                 {"method", "tools/call"},
+                                 {"params",
+                                  {{"name", "catalog_export"},
+                                   {"arguments", {{"max_chars", max_chars}}}}}})
+                     .dump() +
+                 "\n";
+    }
+    std::istringstream in(lines);
+    std::ostringstream out;
+    McpServer(std::move(registry), in, out).Run();
+
+    REQUIRE(seen.size() == 3);
+    CHECK_FALSE(seen[0].contains("max_chars"));
+    CHECK_FALSE(seen[1].contains("max_chars"));
+    CHECK(seen[2]["max_chars"] == 500);
+}

@@ -20,6 +20,22 @@ namespace erpl_adt {
 
 namespace {
 
+void AttributeToAgent(nlohmann::json& message) {
+    if (!message.is_object() || message.value("method", nlohmann::json()) != "tools/call") return;
+    const auto params = message.find("params");
+    if (params == message.end() || !params->is_object() ||
+        params->value("name", nlohmann::json()) != "catalog_annotate") {
+        return;
+    }
+    auto& args = (*params)["arguments"];
+    if (args.is_null()) args = nlohmann::json::object();
+    if (args.is_object() && !args.contains("curated_by")) args["curated_by"] = "mcp";
+}
+
+}  // namespace
+
+namespace {
+
 std::string ToLowerAscii(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -252,8 +268,6 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
             return;
         }
 
-        std::lock_guard<std::mutex> lock(impl_->mcp_mutex);
-
         nlohmann::json message;
         try {
             message = nlohmann::json::parse(req.body);
@@ -265,6 +279,15 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
             res.set_content(err.dump(), "application/json");
             return;
         }
+
+        // What a tool call has to fetch first is fetched before the lock is
+        // taken: other calls go on meanwhile.
+        impl_->mcp.Prepare(message);
+        // A browser names its page in Origin: that is the web UI. Any other
+        // client is an agent, also on the web UI's server.
+        if (!req.has_header("Origin")) AttributeToAgent(message);
+
+        std::lock_guard<std::mutex> lock(impl_->mcp_mutex);
 
         std::optional<nlohmann::json> response;
         try {

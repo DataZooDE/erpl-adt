@@ -115,6 +115,26 @@ Result<CatalogStoreExport, Error> ExportCatalogStore(ICatalogStore& store,
     auto sorted = std::move(ids).Value();
     std::sort(sorted.begin(), sorted.end());
 
+    if (options.system_sid) {
+        auto of_system = store.ListEntityIdsOfSystem(*options.system_sid);
+        if (of_system.IsErr()) return R::Err(std::move(of_system).Error());
+        sorted.erase(std::remove_if(sorted.begin(), sorted.end(),
+                                    [&](const std::string& id) {
+                                        return of_system.Value().count(id) == 0;
+                                    }),
+                     sorted.end());
+        if (sorted.empty()) {
+            return R::Err(Error{"catalog export", "", std::nullopt,
+                                "The catalog has no objects of system " + *options.system_sid +
+                                    (scope.empty() ? "." : " in " + scope_name + "."),
+                                std::nullopt, ErrorCategory::NotFound});
+        }
+    }
+    const auto total = sorted.size();
+    sorted.erase(sorted.begin(),
+                 sorted.begin() + static_cast<std::ptrdiff_t>(std::min(options.offset, total)));
+    if (options.limit && *options.limit < sorted.size()) sorted.resize(*options.limit);
+
     CatalogFeed feed;
     feed.built_at = Now();
     std::size_t bw_objects = 0;
@@ -141,11 +161,6 @@ Result<CatalogStoreExport, Error> ExportCatalogStore(ICatalogStore& store,
         auto fields = store.GetFields(id.Value());
         if (fields.IsErr()) return R::Err(std::move(fields).Error());
         for (auto& field : std::move(fields).Value()) feed.fields.push_back(std::move(field));
-        if (format == "json" && entity.domain == CatalogDomain::Bw) {
-            auto rows = store.GetBwRows(id.Value());
-            if (rows.IsErr()) return R::Err(std::move(rows).Error());
-            if (!rows.Value().empty()) entity.bw = CatalogBwDetail{std::move(rows).Value()};
-        }
         if (format == "json" || format == "mermaid") {
             auto edges = store.GetEdgesFrom(id.Value(), std::numeric_limits<int>::max() - 1);
             if (edges.IsErr()) return R::Err(std::move(edges).Error());
@@ -154,9 +169,35 @@ Result<CatalogStoreExport, Error> ExportCatalogStore(ICatalogStore& store,
         feed.entities.push_back(std::move(entity));
     }
 
+    if (format == "json") {
+        // In batches: one query per bw table and batch, not per object.
+        constexpr std::size_t kBatch = 500;
+        std::vector<std::size_t> bw;
+        for (std::size_t i = 0; i < feed.entities.size(); ++i) {
+            if (feed.entities[i].domain == CatalogDomain::Bw) bw.push_back(i);
+        }
+        for (std::size_t first = 0; first < bw.size(); first += kBatch) {
+            const auto last = std::min(bw.size(), first + kBatch);
+            std::vector<EntityId> ids;
+            for (std::size_t i = first; i < last; ++i) ids.push_back(feed.entities[bw[i]].id);
+            auto read = store.GetBwRowsOf(ids);
+            if (read.IsErr()) return R::Err(std::move(read).Error());
+            auto rows = std::move(read).Value();
+            for (std::size_t i = first; i < last; ++i) {
+                auto found = rows.find(feed.entities[bw[i]].id.Value());
+                if (found != rows.end()) {
+                    feed.entities[bw[i]].bw = CatalogBwDetail{std::move(found->second)};
+                }
+            }
+        }
+    }
+
     CatalogStoreExport result;
     result.entity_count = feed.entities.size();
-    const std::string stem = scope.empty() ? "catalog" : "catalog-" + FileSafe(scope.front());
+    result.total_entities = total;
+    std::string stem = "catalog";
+    if (options.system_sid) stem += "-" + FileSafe(*options.system_sid);
+    if (!scope.empty()) stem += "-" + FileSafe(scope.front());
     if (format == "json") {
         result.text = RenderCatalogFeedJson(feed);
         result.filename = stem + ".json";

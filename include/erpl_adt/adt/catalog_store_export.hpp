@@ -16,13 +16,17 @@ struct CatalogStoreExportOptions {
     std::optional<std::string> infoarea;  // at most one of the two scopes
     std::optional<std::string> package;
     bool include_curation = true;
+    std::optional<std::string> system_sid;  // only the objects of this SAP system
+    std::size_t offset = 0;            // entities to skip, in id order
+    std::optional<std::size_t> limit;  // entities to write; unset: all
 };
 
 struct CatalogStoreExport {
     std::string text;
     std::string filename;  // a suggestion, without a directory
     std::string mime_type;
-    std::size_t entity_count = 0;
+    std::size_t entity_count = 0;    // in `text`
+    std::size_t total_entities = 0;  // in the scope
 };
 
 [[nodiscard]] Result<CatalogStoreExport, Error> ExportCatalogStore(

@@ -29,6 +29,10 @@ public:
     // Run the server loop (blocks until EOF on stdin).
     void Run();
 
+    // Runs what the tool a tools/call message names does ahead of its call.
+    // Unlike HandleMessage, safe to call while another call is handled.
+    void Prepare(const nlohmann::json& message) const;
+
     // Process a single JSON-RPC message and return the response (if any).
     // Returns nullopt for notifications.
     [[nodiscard]] std::optional<nlohmann::json> HandleMessage(

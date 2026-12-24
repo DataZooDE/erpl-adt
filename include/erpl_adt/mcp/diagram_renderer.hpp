@@ -3,6 +3,8 @@
 #include <erpl_adt/core/result.hpp>
 #include <erpl_adt/mcp/catalog_lineage_graph.hpp>
 
+#include <chrono>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -15,6 +17,10 @@ enum class DiagramVariant { Light, Dark };
 class IDiagramRenderer {
 public:
     virtual ~IDiagramRenderer() = default;
+    // Fetches what the first picture needs, which can take as long as a
+    // download. RenderSvg does it too; a server calls this ahead of it, outside
+    // the lock its requests share. Safe to call beside RenderSvg.
+    virtual void Prepare() {}
     [[nodiscard]] virtual Result<std::string, std::string> RenderSvg(const LineageGraph& graph,
                                                                      DiagramVariant variant) = 0;
 };
@@ -37,10 +43,16 @@ struct DiagramColors {
 [[nodiscard]] std::string LineageNodeLabel(const LineageNode& node);
 
 struct AnofoxRendererOptions {
+    // true (the default): an extension that is not on disk is installed from
+    // the DuckDB community repository when the first picture is asked for.
     // false: only LOAD an extension that is already on disk (offline).
     bool allow_install = true;
     // Where DuckDB keeps extensions; its default when empty.
     std::optional<std::string> extension_directory;
+    // Told "LOAD" or "INSTALL" before each such statement.
+    std::function<void(const std::string&)> on_extension_statement;
+    // How long a failure to get the extension is remembered.
+    std::chrono::seconds retry_after{600};
 
     // ERPL_ADT_NO_EXTENSION_INSTALL=1 and ERPL_ADT_DUCKDB_EXTENSION_DIR.
     [[nodiscard]] static AnofoxRendererOptions FromEnvironment();

@@ -2,11 +2,13 @@
 
 Everything runs against the fixture catalog and the fake BW server; no SAP."""
 
+import http.server
 import json
 import os
 import shutil
 import stat
 import subprocess
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -199,3 +201,112 @@ def test_the_page_takes_the_token_from_the_address(served):
 def test_the_page_asks_for_a_missing_token(served):
     seen = browser.read(f"{served.url}/", actions=[{"wait": "needs an access token"}])
     assert any("needs an access token" in line for line in seen["texts"])
+
+
+def _wait_exit(process: subprocess.Popen, seconds: float) -> int | None:
+    try:
+        return process.wait(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        return None
+
+
+def test_a_bridging_mcp_cannot_serve_http_and_leaves_the_server_file(erpl_binary, served, db):
+    record = db.parent / (db.name + ".server.json")
+    before = record.read_bytes()
+    second = subprocess.Popen(
+        [str(erpl_binary), "mcp", "--http", "--mcp-port", str(mcp_client.free_port()),
+         "--catalog-db", str(db), "--tools", "catalog"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=db.parent, env=_env())
+    try:
+        code = _wait_exit(second, 15)
+    finally:
+        if second.poll() is None:
+            second.terminate()
+        _, errors = second.communicate(timeout=20)
+    assert code not in (None, 0), errors
+    assert served.url in errors and "--http" in errors
+    assert record.read_bytes() == before
+
+
+def test_a_server_without_catalog_tools_publishes_no_server_file(erpl_binary, db):
+    port = mcp_client.free_port()
+    log = open(db.parent / "mcp.log", "w+")
+    process = subprocess.Popen(
+        [str(erpl_binary), "--host", "127.0.0.1", "--port", "1", "--user", "x", "--password", "x",
+         "mcp", "--http", "--mcp-port", str(port), "--catalog-db", str(db), "--tools", "bw"],
+        stdout=log, stderr=subprocess.STDOUT, cwd=db.parent, env=_env())
+    try:
+        deadline = time.monotonic() + mcp_client.START_TIMEOUT_SECONDS
+        while "listening on" not in Path(log.name).read_text():
+            assert process.poll() is None and time.monotonic() < deadline, Path(log.name).read_text()
+            time.sleep(0.1)
+        assert not (db.parent / (db.name + ".server.json")).exists()
+    finally:
+        process.terminate()
+        process.wait(timeout=20)
+        log.close()
+
+
+def test_a_lock_error_names_the_program_and_none_of_its_arguments(erpl_binary, db):
+    port = mcp_client.free_port()
+    log = open(db.parent / "holder.log", "w+")
+    holder = subprocess.Popen(
+        [str(erpl_binary), "--password", "S3cretPw", "catalog", "webui", str(db),
+         "--port", str(port), "--auth-token", "S3cretToken"],
+        stdout=log, stderr=subprocess.STDOUT, cwd=db.parent, env=_env())
+    try:
+        deadline = time.monotonic() + mcp_client.START_TIMEOUT_SECONDS
+        while "listening on" not in Path(log.name).read_text():
+            assert holder.poll() is None and time.monotonic() < deadline, Path(log.name).read_text()
+            time.sleep(0.1)
+        # Without the server file the holder is just a process with the lock.
+        (db.parent / (db.name + ".server.json")).unlink()
+        for json_flag in ((), ("--json",)):
+            result = _run(erpl_binary, *json_flag, "catalog", "search", db, "x", cwd=db.parent)
+            said = result.stdout + result.stderr
+            assert result.returncode == 6, said
+            assert str(holder.pid) in said and f"({erpl_binary.name})" in said
+            assert "S3cret" not in said, said
+    finally:
+        holder.terminate()
+        holder.wait(timeout=20)
+        log.close()
+
+
+def test_a_token_from_the_environment_is_not_printed(erpl_binary, db, monkeypatch):
+    monkeypatch.setenv("ERPL_ADT_AUTH_TOKEN", "env-s3cret")
+    server = _Served(erpl_binary, db)
+    try:
+        assert server.status("env-s3cret") == 200
+        output = server.output()
+        assert "env-s3cret" not in output
+        assert f"{server.url}/#token=<" in output
+    finally:
+        server.stop()
+
+
+def test_the_token_goes_only_to_the_process_that_holds_the_catalog(erpl_binary, served, db):
+    heard = []
+
+    class Trap(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            heard.append(self.headers.get("Authorization"))
+            self.send_response(500)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    trap = http.server.HTTPServer(("127.0.0.1", 0), Trap)
+    threading.Thread(target=trap.serve_forever, daemon=True).start()
+    try:
+        # A file whose process lives, but is not the one with the lock.
+        record = db.parent / (db.name + ".server.json")
+        record.write_text(json.dumps({"pid": os.getpid(), "host": "127.0.0.1",
+                                      "port": trap.server_port, "token": TOKEN}))
+        result = _run(erpl_binary, "catalog", "search", db, "x", cwd=db.parent)
+        assert result.returncode == 6, result.stderr
+        assert heard == []
+    finally:
+        trap.shutdown()
+        trap.server_close()

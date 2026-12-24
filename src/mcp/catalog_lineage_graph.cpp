@@ -27,6 +27,10 @@ bool IsDataFlowKind(const std::string& kind) {
     return kDataFlow.count(kind) != 0;
 }
 
+std::string LineageNodePill(const LineageNode& node) {
+    return node.subtype.empty() ? node.object_type : node.subtype;
+}
+
 std::string LineageLane(const std::string& object_type) {
     if (object_type == "RSDS") return "Source";
     if (object_type == "TRFN" || object_type == "DTPA") return "Transformation";
@@ -47,22 +51,28 @@ Result<LineageWalk, Error> WalkDataFlow(ICatalogStore& store, const EntityId& st
     for (int depth = 1; !level.empty() && walk.truncated_by.empty(); ++depth) {
         std::vector<EntityId> next_level;
         for (const auto& from : level) {
-            auto edges = up ? store.GetEdgesTo(from, std::numeric_limits<int>::max())
-                            : store.GetEdgesFrom(from, std::numeric_limits<int>::max());
-            if (edges.IsErr()) return R::Err(std::move(edges).Error());
-            for (const auto& edge : edges.Value()) {
-                // Catalogs synced by older versions hold edges to themselves.
-                if (edge.from_id.Value() == edge.to_id.Value()) continue;
-                if (!IsDataFlowKind(edge.kind) || !follow(edge)) continue;
-                if (depth > max_depth || walk.steps.size() == kMaxLineageEdges) {
-                    walk.truncated_by = depth > max_depth ? "max_depth" : "max_edges";
-                    break;
+            // In pages: the walk stops at kMaxLineageEdges, however many edges
+            // an object has.
+            constexpr int kPage = 500;
+            for (int offset = 0; walk.truncated_by.empty(); offset += kPage) {
+                auto edges = up ? store.GetEdgesTo(from, kPage, offset)
+                                : store.GetEdgesFrom(from, kPage, offset);
+                if (edges.IsErr()) return R::Err(std::move(edges).Error());
+                for (const auto& edge : edges.Value()) {
+                    // Catalogs synced by older versions hold edges to themselves.
+                    if (edge.from_id.Value() == edge.to_id.Value()) continue;
+                    if (!IsDataFlowKind(edge.kind) || !follow(edge)) continue;
+                    if (depth > max_depth || walk.steps.size() == kMaxLineageEdges) {
+                        walk.truncated_by = depth > max_depth ? "max_depth" : "max_edges";
+                        break;
+                    }
+                    walk.steps.push_back({edge, depth});
+                    const auto& next = up ? edge.from_id : edge.to_id;
+                    if (visited.insert(next.Value()).second) {
+                        next_level.push_back(next);
+                    }
                 }
-                walk.steps.push_back({edge, depth});
-                const auto& next = up ? edge.from_id : edge.to_id;
-                if (visited.insert(next.Value()).second) {
-                    next_level.push_back(next);
-                }
+                if (edges.Value().size() < static_cast<std::size_t>(kPage)) break;
             }
             if (!walk.truncated_by.empty()) break;
         }
@@ -135,6 +145,7 @@ Result<std::optional<LineageGraph>, Error> BuildLineageGraph(ICatalogStore& stor
             if (const auto& entity = entity_of(entity_id.Value())) {
                 node.technical_name = entity->technical_name;
                 node.object_type = entity->object_type;
+                node.subtype = entity->object_subtype.value_or("");
                 node.display_name = entity->display_name;
             }
         }

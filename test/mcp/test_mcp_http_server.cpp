@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 
 #include <chrono>
+#include <future>
 #include <thread>
 
 using namespace erpl_adt;
@@ -711,4 +712,79 @@ TEST_CASE("McpHttpServer: a refused request with a body gets the whole 403",
 
     server.Stop();
     server_thread.join();
+}
+
+TEST_CASE("McpHttpServer: what a tool prepares does not hold up other calls",
+          "[mcp][http]") {
+    std::promise<void> started;
+    std::promise<void> finish;
+    auto may_finish = finish.get_future().share();
+    auto registry = MakeEchoRegistry();
+    registry.Register("slow_tool", "", {{"type", "object"}}, [](const nlohmann::json&) {
+        return ToolResult{false, nlohmann::json::array()};
+    });
+    registry.SetPrepare("slow_tool", [&started, may_finish] {
+        started.set_value();
+        (void)may_finish.wait_for(std::chrono::seconds(20));
+    });
+    McpHttpServer server(std::move(registry));
+    const uint16_t port = 18564;
+    REQUIRE(server.Bind("127.0.0.1", port));
+    std::thread serving([&] { (void)server.Serve(); });
+
+    const auto post = [port](const std::string& body) {
+        httplib::Client client("127.0.0.1", port);
+        client.set_read_timeout(10);
+        const auto response = client.Post("/mcp", body, "application/json");
+        return response ? response->status : 0;
+    };
+    std::thread slow([&] {
+        (void)post(R"({"jsonrpc":"2.0","id":1,"method":"tools/call",)"
+                   R"("params":{"name":"slow_tool","arguments":{}}})");
+    });
+    const bool preparing =
+        started.get_future().wait_for(std::chrono::seconds(10)) == std::future_status::ready;
+    const int meanwhile = post(R"({"jsonrpc":"2.0","id":2,"method":"ping"})");
+    finish.set_value();
+    slow.join();
+    server.Stop();
+    serving.join();
+
+    CHECK(preparing);
+    CHECK(meanwhile != 0);
+}
+
+TEST_CASE("McpHttpServer: curation is attributed to the web UI only for a browser",
+          "[mcp][http]") {
+    std::vector<std::string> seen;
+    ToolRegistry registry;
+    registry.Register("catalog_annotate", "", {{"type", "object"}},
+                      [&](const nlohmann::json& args) {
+                          seen.push_back(args.value("curated_by", "(default)"));
+                          return ToolResult{false, nlohmann::json::array()};
+                      });
+    McpHttpServer server(std::move(registry));
+    const uint16_t port = 18565;
+    REQUIRE(server.Bind("127.0.0.1", port));
+    std::thread serving([&] { (void)server.Serve(); });
+
+    const auto post = [port](const httplib::Headers& headers, const std::string& arguments) {
+        httplib::Client client("127.0.0.1", port);
+        const auto response = client.Post(
+            "/mcp", headers,
+            R"({"jsonrpc":"2.0","id":1,"method":"tools/call",)"
+            R"("params":{"name":"catalog_annotate","arguments":)" + arguments + "}}",
+            "application/json");
+        return response ? response->status : 0;
+    };
+    const int plain = post({}, "{}");
+    const int named = post({}, R"({"curated_by":"ann"})");
+    const int browser = post({{"Origin", "http://127.0.0.1:18565"}}, "{}");
+    server.Stop();
+    serving.join();
+
+    CHECK(plain == 200);
+    CHECK(named == 200);
+    CHECK(browser == 200);
+    CHECK(seen == std::vector<std::string>{"mcp", "ann", "(default)"});
 }

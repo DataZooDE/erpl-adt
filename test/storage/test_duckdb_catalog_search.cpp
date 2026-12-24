@@ -218,3 +218,39 @@ TEST_CASE("search: names are found without the fts extension", "[storage][search
     std::filesystem::remove_all(dir);
 }
 #endif
+
+TEST_CASE("search: a typo is found within the filter, whatever matches outside of it",
+          "[storage][search]") {
+    auto feed = SearchFeed();
+    CatalogEntity table(DeriveEntityId("A4H", CatalogDomain::Ddic, "TABL", "ZMATERR"));
+    table.system_sid = "A4H";
+    table.domain = CatalogDomain::Ddic;
+    table.object_type = "TABL";
+    table.technical_name = "ZMATERR";
+    table.display_name = "Error log";
+    table.extracted_at = feed.built_at;
+    feed.entities.push_back(table);
+    feed.entities.push_back(Entity("IOBJ", "ZMATER", "Material"));
+    auto store = DuckDbCatalogStore::Open(":memory:").Value();
+    REQUIRE(store->WriteFeed(feed).IsOk());
+
+    const auto names = [&](ICatalogStore::SearchOptions options) {
+        auto page = store->SearchFtsPage("ZMATERR", options);
+        REQUIRE(page.IsOk());
+        std::vector<std::string> found;
+        for (const auto& hit : page.Value().hits) found.push_back(hit.entity.technical_name);
+        return found;
+    };
+    ICatalogStore::SearchOptions options;
+    options.domain = "BW";
+    CHECK(names(options) == std::vector<std::string>{"ZMATER"});
+    options.domain = std::nullopt;
+    options.object_type = "IOBJ";
+    CHECK(names(options) == std::vector<std::string>{"ZMATER"});
+    ICatalogStore::OverlayFields fields;
+    fields.owner = "steward";
+    REQUIRE(store->ApplyOverlay(IdOf("IOBJ", "ZMATER"), fields, "steward").IsOk());
+    ICatalogStore::SearchOptions curated;
+    curated.curated_only = true;
+    CHECK(names(curated) == std::vector<std::string>{"ZMATER"});
+}

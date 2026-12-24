@@ -401,10 +401,15 @@ void CollectObjectDetail(IAdtSession& session,
              ires.IsOk() ? "ok" : "error"});
 
     } else if (type == "IOBJ" && opts.include_iobj_details) {
-        const auto cached = opts.iobj_cache != nullptr && opts.iobj_cache->count(name) != 0 &&
-                            opts.iobj_cache->at(name).has_value();
-        if (cached) {
-            obj.detail.iobj = *opts.iobj_cache->at(name);
+        const BwInfoObjectDetail* cached = nullptr;
+        if (opts.iobj_cache != nullptr) {
+            const auto found = opts.iobj_cache->find(name);
+            if (found != opts.iobj_cache->end() && found->second.IsOk()) {
+                cached = &found->second.Value();
+            }
+        }
+        if (cached != nullptr) {
+            obj.detail.iobj = *cached;
         } else {
             auto res = BwReadInfoObjectDetail(session, name, opts.version);
             exp.provenance.push_back({"BwReadInfoObjectDetail",
@@ -415,7 +420,10 @@ void CollectObjectDetail(IAdtSession& session,
                 return;
             }
             obj.detail.iobj = std::move(res).Value();
-            if (opts.iobj_cache != nullptr) (*opts.iobj_cache)[name] = obj.detail.iobj;
+            if (opts.iobj_cache != nullptr) {
+                opts.iobj_cache->insert_or_assign(
+                    name, Result<BwInfoObjectDetail, Error>::Ok(*obj.detail.iobj));
+            }
         }
         const auto& d = *obj.detail.iobj;
         SetOutcome(obj, d.warnings, BwInfoObjectRecognised(d));
@@ -957,28 +965,34 @@ void DiscoverInfoObjects(IAdtSession& session, const BwExportOptions& opts,
             exp.provenance.push_back({"BwReadInfoObjectDetail",
                                       BwObjectPath("IOBJ", name, opts.version),
                                       res.IsOk() ? "ok" : "error"});
-            if (res.IsErr()) {
-                exp.warnings.push_back("IOBJ " + name + ": " + res.Error().message);
+            if (res.IsOk()) {
+                const auto& d = res.Value();
+                exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
+            } else {
                 const auto category = res.Error().category;
-                ++exp.iobj_unread;
-                if (category != ErrorCategory::NotFound) exp.iobj_read_failed = true;
-                // Nothing else can be read either.
+                // Nothing else can be read either, and the next export tries again.
                 if (category == ErrorCategory::Connection ||
                     category == ErrorCategory::Authentication ||
                     category == ErrorCategory::Authorization ||
                     category == ErrorCategory::CsrfToken) {
+                    exp.warnings.push_back("IOBJ " + name + ": " + res.Error().message);
+                    exp.iobj_unread.insert(name);
+                    exp.iobj_read_failed = true;
                     return;
                 }
-                cache[name] = std::nullopt;
-                continue;
             }
-            const auto& d = res.Value();
-            exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
-            known = cache.emplace(name, std::move(res).Value()).first;
+            known = cache.emplace(name, std::move(res)).first;
         }
-        if (!known->second.has_value()) continue;
-        exp.iobjects.emplace(name, *known->second);
-        for (const auto& next : ReferencedByIobj(*known->second)) add(next, level + 1);
+        if (known->second.IsErr()) {
+            const auto& error = known->second.Error();
+            exp.warnings.push_back("IOBJ " + name + ": " + error.message);
+            exp.iobj_unread.insert(name);
+            if (error.category != ErrorCategory::NotFound) exp.iobj_read_failed = true;
+            continue;
+        }
+        const auto& detail = known->second.Value();
+        exp.iobjects.emplace(name, detail);
+        for (const auto& next : ReferencedByIobj(detail)) add(next, level + 1);
     }
 }
 

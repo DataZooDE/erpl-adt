@@ -579,7 +579,7 @@ associations, and the BW kinds `uses_iobj`, `attribute`, `compounding`, `unit_of
 ### catalog -- lineage diagram (`catalog lineage`, MCP tool `catalog_lineage_diagram`)
 
 ```bash
-erpl-adt catalog lineage catalog.duckdb --id ZSDC01 > lineage.svg          # both directions, 3 hops
+erpl-adt catalog lineage catalog.duckdb ZSDC01 > lineage.svg               # both directions, 3 hops
 erpl-adt catalog lineage catalog.duckdb --id ZSDC01 --direction up --depth 8 --format json
 ```
 
@@ -587,10 +587,47 @@ The same data flow as `catalog_lineage`, upstream (negative `depth`) and downstr
 its `lane`. `uses` from a function module is a dependency and is left out. At most 150 nodes and 300 edges
 (`truncated`). The SVG is drawn by `anofox_plot_diagram` of the
 [anofox_visualization](https://duckdb.org/community_extensions/extensions/anofox_visualization) DuckDB extension
-(BSL-1.1; not part of erpl-adt). It is installed from the community repository on first use;
-`ERPL_ADT_NO_EXTENSION_INSTALL=1` only loads an installed one, `ERPL_ADT_DUCKDB_EXTENSION_DIR` says where. Without it
+(BSL-1.1; not part of erpl-adt). **By default erpl-adt downloads and loads it on first use**: if it is not on
+disk yet, the first diagram (CLI, web UI or MCP call) installs this third-party native code from the DuckDB
+community repository into the erpl-adt process. Set `ERPL_ADT_NO_EXTENSION_INSTALL=1` to only load an installed
+one (nothing is downloaded); `ERPL_ADT_DUCKDB_EXTENSION_DIR` says where. A server (`catalog webui`, `mcp --http`)
+installs without holding up other requests and remembers a failed attempt for 10 minutes. Without the extension
 `renderer` is `none`, `reason` says why, and nodes and edges are still answered. In the SVG every node box has
 `data-node="<entity id>"`, every edge `data-from` / `data-to`.
+
+### catalog -- export over MCP (`catalog_export`)
+
+The contract of `catalog_export` for the stored catalog (MCP clients and the web UI).
+
+Arguments, all optional:
+
+| Argument | Meaning |
+|----------|---------|
+| `format` | `json` (default), `csv`, `openmetadata`, `mermaid` |
+| `scope` | `{"infoarea": "..."}` or `{"package": "..."}`; default: everything |
+| `system_sid` | Only the stored objects of this SAP system (`catalog_stats` lists them in `system_sids`). Not `sid`, which reads SAP now; giving both is an error |
+| `include_curation` | default `true` |
+| `offset`, `limit` | Objects to skip and to return, in id order. `limit` 0 or absent: no limit of its own |
+| `max_chars` | Longest `text`, default 200000. A page holds whole objects, at least one (so a single large object can exceed it). `0`: no limit |
+
+`max_chars: 0` is honoured over HTTP only, which is how the web UI downloads the whole file in one call; so does
+`catalog export` through a running server. Over stdio, `0` and values above 1000000 fall back to the default.
+
+`structuredContent`: `text`, `filename`, `mime_type`, `entity_count` (objects in `text`), `total_entities` (objects
+matching `scope` and `system_sid`), `truncated`, and only when `truncated` is true `next_offset` (pass it as
+`offset`) and `hint`. Each page is a complete file of its format; pages are not to be concatenated. A full download
+therefore passes `max_chars: 0` rather than joining pages.
+
+A `system_sid` or `scope` with no objects is a tool error. `erpl-adt catalog export` writes the whole file.
+
+### catalog -- sharing a file between processes
+
+`mcp --catalog-db` over stdio opens the file only while it answers a call, so the CLI, `catalog webui` and a sync
+can use it in between; while a server has it, the calls go through that server. An HTTP server holds the file for as
+long as it runs.
+
+Curation is attributed to `cli` from the command line, `web` from the web UI and `mcp` from any other MCP client,
+unless `curated_by` says otherwise. Clearing every curation field removes the attribution too.
 
 ### catalog, login -- see the built-in help
 

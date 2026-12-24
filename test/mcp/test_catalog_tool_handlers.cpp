@@ -1025,6 +1025,13 @@ TEST_CASE("catalog_lineage: an entity stored as feeding itself shows no loop",
           "[mcp][catalog][handlers][selfedge]") {
     auto store = MakeSeededStore();
     const auto mpro = DeriveEntityId("A4H", CatalogDomain::Bw, "MPRO", "ZMP");
+    CatalogEntity entity(mpro);
+    entity.system_sid = "A4H";
+    entity.domain = CatalogDomain::Bw;
+    entity.object_type = "MPRO";
+    entity.technical_name = "ZMP";
+    entity.extracted_at = "2026-01-01T00:00:00Z";
+    REQUIRE(store->UpsertEntitiesAndFields({entity}, {}).IsOk());
     CatalogEdge edge(mpro, mpro);
     edge.id = "self";
     edge.kind = "xref";

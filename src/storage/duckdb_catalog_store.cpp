@@ -3,6 +3,7 @@
 #include <erpl_adt/adt/catalog_hash.hpp>
 #include <erpl_adt/adt/catalog_ids.hpp>
 #include <erpl_adt/adt/catalog_lineage.hpp>
+#include <erpl_adt/core/log.hpp>
 
 #include <duckdb.hpp>
 #include <duckdb/common/types/column/column_data_collection.hpp>
@@ -24,6 +25,18 @@ extern "C" int32_t duckdb_register_static_extensions(void);
 namespace erpl_adt {
 
 namespace {
+
+// An entity nobody said anything about is not curated.
+constexpr const char* kEndEmptyCuration =
+    "UPDATE entities SET biz_curated_by = NULL, biz_curated_at = NULL "
+    "WHERE (biz_curated_by IS NOT NULL OR biz_curated_at IS NOT NULL) "
+    "AND biz_definition IS NULL AND biz_owner IS NULL AND biz_lob IS NULL "
+    "AND biz_confidentiality IS NULL";
+
+// An object that "uses itself" says nothing and lists it as its own user.
+bool IsSelfReference(const CatalogEdge& edge) {
+    return edge.kind == "xref" && edge.from_id.Value() == edge.to_id.Value();
+}
 
 // 4: a `definition` column (the typed JSON) on the bw_* tables, bw_trfn_settings,
 // bw_trfn_fields, bw_unknown_parts, entities.content_hash and sync_runs.unchanged,
@@ -167,25 +180,31 @@ std::string DuckDbMessage(const std::string& what) {
     return what;
 }
 
-// The program that runs as `pid`, where the system tells.
+// The name of the program that runs as `pid`, where the system tells. Never its
+// arguments: they can hold a password or a token, and this goes into errors.
 std::string ProcessName(const std::string& pid) {
     std::ifstream cmdline("/proc/" + pid + "/cmdline", std::ios::binary);
     std::string program;
-    std::string words;
-    std::string word;
-    while (std::getline(cmdline, word, '\0')) {
-        if (program.empty()) {
-            program = word.substr(word.find_last_of('/') + 1);
-            words = program;
-        } else if (words.size() < 80) {
-            words += " " + word;
-        }
+    if (!std::getline(cmdline, program, '\0')) return {};
+    program = program.substr(program.find_last_of('/') + 1);
+    // A process can rewrite its command line into one word.
+    return program.substr(0, program.find_first_of(" \t\r\n"));
+}
+
+// Every "(PID <n>)" of DuckDB's lock message.
+std::vector<long> LockHolders(const std::string& message) {
+    std::vector<long> pids;
+    for (auto at = message.find("(PID "); at != std::string::npos;
+         at = message.find("(PID ", at + 5)) {
+        const long pid = std::strtol(message.c_str() + at + 5, nullptr, 10);
+        if (pid > 0) pids.push_back(pid);
     }
-    return words;
+    return pids;
 }
 
 // A file that another process holds is no defect: say who, and what to do.
-Error MakeOpenError(const std::string& path, const std::string& what) {
+Error MakeOpenError(const std::string& path, const std::string& what,
+                    std::vector<long>* lock_holders) {
     const auto message = DuckDbMessage(what);
     const bool locked = message.find("Could not set lock") != std::string::npos ||
                         message.find("Conflicting lock") != std::string::npos ||
@@ -193,9 +212,10 @@ Error MakeOpenError(const std::string& path, const std::string& what) {
                         message.find("File is already open") != std::string::npos;
     if (!locked) return MakeStoreError("DuckDbCatalogStore::Open", message);
     std::string holder = "another process";
-    const auto at = message.find("(PID ");
-    if (at != std::string::npos) {
-        const auto pid = message.substr(at + 5, message.find(')', at) - at - 5);
+    const auto holders = LockHolders(message);
+    if (lock_holders != nullptr) *lock_holders = holders;
+    if (!holders.empty()) {
+        const auto pid = std::to_string(holders.front());
         const auto name = ProcessName(pid);
         holder = "process " + pid + (name.empty() ? "" : " (" + name + ")");
     }
@@ -398,14 +418,6 @@ void AppendBwValue(duckdb::Appender& app, const nlohmann::json& values, const Bw
     }
 }
 
-void DeleteBwRows(duckdb::Connection& con, const std::string& table, const std::string& id) {
-    auto stmt = con.Prepare("DELETE FROM " + table + " WHERE entity_id = $1");
-    if (stmt->HasError()) throw std::runtime_error(stmt->GetError());
-    duckdb::vector<duckdb::Value> params{duckdb::Value(id)};
-    auto result = stmt->Execute(params);
-    if (result->HasError()) throw std::runtime_error(result->GetError());
-}
-
 using BwRowsByTable = std::map<std::string, std::vector<std::pair<std::string, nlohmann::json>>>;
 
 // Appends the rows collected per table as (entity_id, values).
@@ -528,6 +540,26 @@ std::unique_ptr<QueryRows> ExecuteMaterialized(duckdb::PreparedStatement& stmt,
     return ExecuteMaterializedParams(stmt, std::move(values));
 }
 
+// Deletes the rows of these entities from one bw table.
+void DeleteBwRows(duckdb::Connection& con, const std::string& table,
+                  const std::vector<std::string>& ids) {
+    if (ids.empty()) return;
+    duckdb::vector<duckdb::Value> params;
+    const auto list = Placeholders(ids, params);
+    auto stmt = con.Prepare("DELETE FROM " + table + " WHERE entity_id IN (" + list + ")");
+    if (stmt->HasError()) throw std::runtime_error(stmt->GetError());
+    auto result = ExecuteMaterializedParams(*stmt, std::move(params));
+    if (result->HasError()) throw std::runtime_error(result->GetError());
+}
+
+// A write whose statement failed must not go on: DuckDB would report the
+// commit of the aborted transaction as done.
+template <typename... Args>
+void MustExecute(duckdb::PreparedStatement& stmt, Args&&... args) {
+    auto result = ExecuteMaterialized(stmt, std::forward<Args>(args)...);
+    if (result->HasError()) throw std::runtime_error(result->GetError());
+}
+
 duckdb::Value MakeArrayValue(const std::vector<float>& embedding) {
     duckdb::vector<duckdb::Value> values;
     values.reserve(embedding.size());
@@ -605,7 +637,10 @@ TextIndex FindTextIndex(duckdb::Connection& con) {
 
 // "WITH ... matched(id, score)" for the query in $1, which is trimmed and not
 // empty. Both the hits and the type counts are read from it.
-std::string MatchedCte(const std::string& query, TextIndex index) {
+// `filter` is SQL over `e` ("" or "AND ..."): what it leaves out takes no part,
+// so that it also does not count against the typo search.
+std::string MatchedCte(const std::string& query, TextIndex index,
+                       const std::string& filter = "") {
     // One word, as a technical name is one: all its parts have to match.
     const bool one_word = query.find_first_of(" \t\r\n") == std::string::npos;
     const std::string conjunctive = one_word ? "1" : "0";
@@ -622,7 +657,8 @@ std::string MatchedCte(const std::string& query, TextIndex index) {
     sql << "WITH docs AS (SELECT e.id, lower(e.technical_name) AS name, lower($1) AS q, "
         << kGeneratedName << " AS generated, "
         << "lower(concat_ws(' ', e.display_name, e.biz_definition)) AS words, " << head
-        << " AS head_score, " << all << " AS all_score FROM entities e), "
+        << " AS head_score, " << all << " AS all_score FROM entities e WHERE true " << filter
+        << "), "
         << R"sql(
 tiered AS (
     SELECT id, CASE
@@ -725,13 +761,80 @@ void UpgradeTextIndex(duckdb::Connection& con) {
 struct DuckDbCatalogStore::Impl {
     std::unique_ptr<duckdb::DuckDB> db;
     std::unique_ptr<duckdb::Connection> con;
+    // Inside InBatch the transaction is the batch's, and the search index
+    // waits for its commit.
+    bool in_batch = false;
+    bool index_stale = false;
+    // Table -> columns of the file. Fixed once it is open.
+    std::map<std::string, std::unordered_set<std::string>> columns;
+
+    void Begin() {
+        if (!in_batch) con->BeginTransaction();
+    }
+    void Commit() {
+        if (!in_batch) con->Commit();
+    }
+    // In a batch the error reaches InBatch, which rolls back.
+    void Rollback() noexcept {
+        if (in_batch) return;
+        try {
+            if (con->HasActiveTransaction()) con->Rollback();
+        } catch (const std::exception& ex) {
+            LogWarn("catalog", std::string("rollback failed: ") + ex.what());
+        }
+    }
+    // Call after Commit(), outside the try that rolls back: the data is
+    // committed, whatever happens to the index. See RebuildFtsIndex.
+    void Reindex() noexcept {
+        if (in_batch) {
+            index_stale = true;
+            return;
+        }
+        try {
+            RebuildFtsIndex(*con);
+        } catch (const std::exception& ex) {
+            LogWarn("catalog", std::string("the search index was not rebuilt: ") + ex.what());
+        }
+    }
 };
+
+Result<void, Error> DuckDbCatalogStore::InBatch(
+    const std::function<Result<void, Error>()>& write) {
+    if (impl_->in_batch) return write();
+    auto written = Result<void, Error>::Ok();
+    try {
+        impl_->con->BeginTransaction();
+        impl_->in_batch = true;
+        impl_->index_stale = false;
+        written = write();
+        if (written.IsOk()) {
+            // A statement that failed has aborted the transaction, and Commit
+            // would then roll back without a word (issue #27).
+            auto alive = impl_->con->Query("SELECT 1");
+            if (alive->HasError()) {
+                written = Result<void, Error>::Err(MakeStoreError("InBatch", alive->GetError()));
+            }
+        }
+        impl_->in_batch = false;
+        if (written.IsOk()) {
+            impl_->con->Commit();
+        } else {
+            impl_->Rollback();
+        }
+    } catch (const std::exception& ex) {
+        impl_->in_batch = false;
+        impl_->Rollback();
+        return Result<void, Error>::Err(MakeStoreError("InBatch", ex.what()));
+    }
+    if (written.IsOk() && impl_->index_stale) impl_->Reindex();
+    return written;
+}
 
 DuckDbCatalogStore::DuckDbCatalogStore() : impl_(std::make_unique<Impl>()) {}
 DuckDbCatalogStore::~DuckDbCatalogStore() = default;
 
 Result<std::unique_ptr<DuckDbCatalogStore>, Error> DuckDbCatalogStore::Open(
-    const std::string& path, bool read_only) {
+    const std::string& path, bool read_only, std::vector<long>* lock_holders) {
     // unique_ptr can't be constructed via std::make_unique on a class with a
     // private constructor from outside the class — but Open() is a static
     // member, so it has access.
@@ -749,6 +852,25 @@ Result<std::unique_ptr<DuckDbCatalogStore>, Error> DuckDbCatalogStore::Open(
         store->impl_->db = std::make_unique<duckdb::DuckDB>(
             in_memory ? nullptr : path.c_str(), read_only ? &config : nullptr);
         store->impl_->con = std::make_unique<duckdb::Connection>(*store->impl_->db);
+
+        // A file of a newer version may hold what this one would drop or
+        // garble: refuse it before anything is changed. A new file has no
+        // schema_version yet.
+        {
+            auto newest = Rows(store->impl_->con->Query("SELECT max(version) FROM schema_version"));
+            if (!newest->HasError() && newest->RowCount() > 0 &&
+                !newest->GetValue(0, 0).IsNull() &&
+                newest->GetValue<int64_t>(0, 0) > kSchemaVersion) {
+                Error error{
+                    "catalog", path, std::nullopt,
+                    "The catalog " + path + " was written by a newer version of erpl-adt "
+                    "(schema version " + newest->GetValue(0, 0).ToString() + "; this one reads "
+                    "up to " + std::to_string(kSchemaVersion) + ").",
+                    std::nullopt, ErrorCategory::Validation};
+                error.hint = "Update erpl-adt.";
+                return Result<std::unique_ptr<DuckDbCatalogStore>, Error>::Err(std::move(error));
+            }
+        }
 
         // Optional override of DuckDB's extension directory. Useful for
         // air-gapped/offline installs where the default `~/.duckdb` location
@@ -842,7 +964,7 @@ Result<std::unique_ptr<DuckDbCatalogStore>, Error> DuckDbCatalogStore::Open(
         }
     } catch (const std::exception& ex) {
         return Result<std::unique_ptr<DuckDbCatalogStore>, Error>::Err(
-            MakeOpenError(path, ex.what()));
+            MakeOpenError(path, ex.what(), lock_holders));
     }
 
     return Result<std::unique_ptr<DuckDbCatalogStore>, Error>::Ok(std::move(store));
@@ -851,7 +973,7 @@ Result<std::unique_ptr<DuckDbCatalogStore>, Error> DuckDbCatalogStore::Open(
 Result<void, Error> DuckDbCatalogStore::WriteFeed(const CatalogFeed& feed) {
     auto& con = *impl_->con;
     try {
-        con.BeginTransaction();
+        impl_->Begin();
         con.Query("DELETE FROM edges");
         con.Query("DELETE FROM fields");
         con.Query("DELETE FROM entities");
@@ -939,6 +1061,7 @@ Result<void, Error> DuckDbCatalogStore::WriteFeed(const CatalogFeed& feed) {
         {
             duckdb::Appender app(con, "edges");
             for (const auto& e : UniqueEdges(feed.edges)) {
+                if (IsSelfReference(e)) continue;
                 app.BeginRow();
                 app.Append<const char*>(e.id.c_str());
                 app.Append<const char*>(e.from_id.Value().c_str());
@@ -960,17 +1083,16 @@ Result<void, Error> DuckDbCatalogStore::WriteFeed(const CatalogFeed& feed) {
         }
 
         AppendBwRows(con, bw_rows);
-        con.Commit();
-
-        // Rebuild the search text + FTS index AFTER the data commit — never
-        // inside the transaction. See RebuildFtsIndex: an in-transaction fts
-        // failure would silently roll back the whole write (issue #27).
-        RebuildFtsIndex(con);
+        impl_->Commit();
     } catch (const std::exception& ex) {
-        con.Rollback();
+        impl_->Rollback();
         return Result<void, Error>::Err(MakeStoreError("WriteFeed", ex.what()));
     }
 
+    // Rebuild the search text + FTS index AFTER the data commit — never inside
+    // the transaction. See RebuildFtsIndex: an in-transaction fts failure would
+    // silently roll back the whole write (issue #27).
+    impl_->Reindex();
     return Result<void, Error>::Ok();
 }
 
@@ -1101,41 +1223,60 @@ Result<std::vector<CatalogField>, Error> DuckDbCatalogStore::GetFields(const Ent
 Result<std::vector<CatalogBwRow>, Error> DuckDbCatalogStore::GetBwRows(
     const EntityId& entity_id) {
     using R = Result<std::vector<CatalogBwRow>, Error>;
+    auto rows = GetBwRowsOf({entity_id});
+    if (rows.IsErr()) return R::Err(std::move(rows).Error());
+    auto by_id = std::move(rows).Value();
+    return R::Ok(std::move(by_id[entity_id.Value()]));
+}
+
+Result<std::map<std::string, std::vector<CatalogBwRow>>, Error> DuckDbCatalogStore::GetBwRowsOf(
+    const std::vector<EntityId>& ids) {
+    using R = Result<std::map<std::string, std::vector<CatalogBwRow>>, Error>;
+    std::map<std::string, std::vector<CatalogBwRow>> rows;
+    if (ids.empty()) return R::Ok(std::move(rows));
     try {
         // A file of an older version opened read-only has not all tables and columns.
-        std::map<std::string, std::unordered_set<std::string>> present;
-        auto listed = Rows(impl_->con->Query("SELECT table_name, column_name FROM duckdb_columns()"));
-        if (listed->HasError()) return R::Err(MakeStoreError("GetBwRows", listed->GetError()));
-        for (idx_t row = 0; row < listed->RowCount(); ++row) {
-            present[ValueToStringOrEmpty(listed->GetValue(0, row))].insert(
-                ValueToStringOrEmpty(listed->GetValue(1, row)));
+        auto& present = impl_->columns;
+        if (present.empty()) {
+            auto listed = Rows(
+                impl_->con->Query("SELECT table_name, column_name FROM duckdb_columns()"));
+            if (listed->HasError()) {
+                return R::Err(MakeStoreError("GetBwRows", listed->GetError()));
+            }
+            for (idx_t row = 0; row < listed->RowCount(); ++row) {
+                present[ValueToStringOrEmpty(listed->GetValue(0, row))].insert(
+                    ValueToStringOrEmpty(listed->GetValue(1, row)));
+            }
         }
 
-        std::vector<CatalogBwRow> rows;
+        std::vector<std::string> wanted;
+        for (const auto& id : ids) wanted.push_back(id.Value());
         for (const auto& table : BwTables()) {
             const auto columns = present.find(table.name);
             if (columns == present.end()) continue;
             std::ostringstream sql;
-            sql << "SELECT ";
-            for (std::size_t i = 0; i < table.columns.size(); ++i) {
-                sql << (i > 0 ? ", " : "");
-                if (columns->second.count(table.columns[i].name) == 0) sql << "NULL AS ";
-                sql << '"' << table.columns[i].name << '"';
+            sql << "SELECT entity_id";
+            for (const auto& column : table.columns) {
+                sql << ", ";
+                if (columns->second.count(column.name) == 0) sql << "NULL AS ";
+                sql << '"' << column.name << '"';
             }
-            sql << " FROM " << table.name << " WHERE entity_id = $1";
+            duckdb::vector<duckdb::Value> params;
+            sql << " FROM " << table.name << " WHERE entity_id IN ("
+                << Placeholders(wanted, params) << ") ORDER BY entity_id";
             const std::string name = table.name;
             if (name == "bw_hcpr_inputs") {
-                sql << " ORDER BY node, ordinal";
+                sql << ", node, ordinal";
             } else if (name == "bw_trfn_fields") {
-                sql << " ORDER BY side, ordinal";
+                sql << ", side, ordinal";
             } else if (name == "bw_hcpr_mappings") {
-                sql << " ORDER BY node, input, ordinal";
+                sql << ", node, input, ordinal";
             } else if (std::string(table.columns.front().name) == "ordinal") {
-                sql << " ORDER BY ordinal";
+                sql << ", ordinal";
             }
             auto stmt = impl_->con->Prepare(sql.str());
             if (stmt->HasError()) return R::Err(MakeStoreError("GetBwRows", stmt->GetError()));
-            auto result = ExecuteMaterialized(*stmt, entity_id.Value());
+            auto result = ExecuteMaterializedParams(*stmt, std::move(params));
             if (result->HasError()) {
                 return R::Err(MakeStoreError("GetBwRows", result->GetError()));
             }
@@ -1144,7 +1285,7 @@ Result<std::vector<CatalogBwRow>, Error> DuckDbCatalogStore::GetBwRows(
                 row.table = table.name;
                 row.values = nlohmann::json::object();
                 for (std::size_t i = 0; i < table.columns.size(); ++i) {
-                    const auto value = result->GetValue(i, r);
+                    const auto value = result->GetValue(i + 1, r);
                     if (value.IsNull()) continue;
                     const auto& column = table.columns[i];
                     if (column.type == ColumnType::Int) {
@@ -1160,12 +1301,52 @@ Result<std::vector<CatalogBwRow>, Error> DuckDbCatalogStore::GetBwRows(
                         row.values[column.name] = value.ToString();
                     }
                 }
-                rows.push_back(std::move(row));
+                rows[ValueToStringOrEmpty(result->GetValue(0, r))].push_back(std::move(row));
             }
         }
         return R::Ok(std::move(rows));
     } catch (const std::exception& ex) {
         return R::Err(MakeStoreError("GetBwRows", ex.what()));
+    }
+}
+
+Result<std::set<std::string>, Error> DuckDbCatalogStore::ListEntityIdsOfSystem(
+    const std::string& system_sid) {
+    using R = Result<std::set<std::string>, Error>;
+    try {
+        auto stmt = impl_->con->Prepare("SELECT id FROM entities WHERE system_sid = $1");
+        if (stmt->HasError()) {
+            return R::Err(MakeStoreError("ListEntityIdsOfSystem", stmt->GetError()));
+        }
+        auto result = ExecuteMaterializedParams(*stmt, {duckdb::Value(system_sid)});
+        if (result->HasError()) {
+            return R::Err(MakeStoreError("ListEntityIdsOfSystem", result->GetError()));
+        }
+        std::set<std::string> ids;
+        for (size_t row = 0; row < result->RowCount(); ++row) {
+            ids.insert(result->GetValue(0, row).ToString());
+        }
+        return R::Ok(std::move(ids));
+    } catch (const std::exception& ex) {
+        return R::Err(MakeStoreError("ListEntityIdsOfSystem", ex.what()));
+    }
+}
+
+Result<std::set<std::string>, Error> DuckDbCatalogStore::ListSystemIds() {
+    using R = Result<std::set<std::string>, Error>;
+    try {
+        auto result = Rows(impl_->con->Query(
+            "SELECT DISTINCT system_sid FROM entities WHERE system_sid <> ''"));
+        if (result->HasError()) {
+            return R::Err(MakeStoreError("ListSystemIds", result->GetError()));
+        }
+        std::set<std::string> sids;
+        for (idx_t row = 0; row < result->RowCount(); ++row) {
+            sids.insert(ValueToStringOrEmpty(result->GetValue(0, row)));
+        }
+        return R::Ok(std::move(sids));
+    } catch (const std::exception& ex) {
+        return R::Err(MakeStoreError("ListSystemIds", ex.what()));
     }
 }
 
@@ -1185,28 +1366,31 @@ Result<ICatalogStore::SearchPage, Error> DuckDbCatalogStore::SearchFtsPage(
 
         std::ostringstream sql;
         duckdb::vector<duckdb::Value> params;
-        if (is_browse_all) {
-            sql << "SELECT " << kHitColumns << ", 1.0 AS score FROM entities e WHERE 1=1";
-        } else {
-            sql << MatchedCte(text, FindTextIndex(*impl_->con)) << "SELECT " << kHitColumns
-                << ", m.score AS score FROM matched m JOIN entities e ON e.id = m.id WHERE 1=1";
-            params.push_back(duckdb::Value(text));
-        }
+        if (!is_browse_all) params.push_back(duckdb::Value(text));  // $1
+        std::ostringstream filter;
         if (options.domain.has_value()) {
             params.push_back(duckdb::Value(*options.domain));
-            sql << " AND e.domain = $" << params.size();
+            filter << " AND e.domain = $" << params.size();
         }
         if (options.object_type.has_value()) {
             params.push_back(duckdb::Value(*options.object_type));
-            sql << " AND e.object_type = $" << params.size();
+            filter << " AND e.object_type = $" << params.size();
         }
         if (options.object_subtype.has_value()) {
             params.push_back(duckdb::Value(*options.object_subtype));
-            sql << " AND e.object_subtype = $" << params.size();
+            filter << " AND e.object_subtype = $" << params.size();
         }
         if (options.curated_only) {
             // The same rule as the `curated` flag of a hit.
-            sql << " AND (e.biz_curated_by IS NOT NULL OR e.biz_curated_at IS NOT NULL)";
+            filter << " AND (e.biz_curated_by IS NOT NULL OR e.biz_curated_at IS NOT NULL)";
+        }
+        if (is_browse_all) {
+            sql << "SELECT " << kHitColumns << ", 1.0 AS score FROM entities e WHERE 1=1"
+                << filter.str();
+        } else {
+            sql << MatchedCte(text, FindTextIndex(*impl_->con), filter.str()) << "SELECT "
+                << kHitColumns
+                << ", m.score AS score FROM matched m JOIN entities e ON e.id = m.id WHERE 1=1";
         }
         sql << (is_browse_all ? " ORDER BY " : " ORDER BY score DESC, ")
             << "e.technical_name, e.id";
@@ -1242,11 +1426,7 @@ Result<ICatalogStore::SearchPage, Error> DuckDbCatalogStore::SearchFtsPage(
 }
 
 Result<void, Error> DuckDbCatalogStore::RefreshSearchIndex() {
-    try {
-        RebuildFtsIndex(*impl_->con);
-    } catch (const std::exception& ex) {
-        return Result<void, Error>::Err(MakeStoreError("RefreshSearchIndex", ex.what()));
-    }
+    impl_->Reindex();
     return Result<void, Error>::Ok();
 }
 
@@ -1429,12 +1609,13 @@ Result<std::vector<CatalogEdge>, Error> DuckDbCatalogStore::GetEdgesTo(const Ent
 }
 
 Result<std::vector<CatalogEdge>, Error> DuckDbCatalogStore::GetEdgesFrom(const EntityId& id,
-                                                                          int max_results) {
+                                                                          int max_results,
+                                                                          int offset) {
     return QueryEdges(*impl_->con,
                        "SELECT id, from_id, to_id, kind, field_mapping, resolution, extracted_at, "
                        "detail "
                        "FROM edges WHERE from_id = $1 ORDER BY id LIMIT $2 OFFSET $3",
-                       id.Value(), max_results);
+                       id.Value(), max_results, offset);
 }
 
 Result<std::vector<CatalogSyncRunSummary>, Error> DuckDbCatalogStore::RecentSyncRuns(
@@ -1648,6 +1829,15 @@ Result<void, Error> DuckDbCatalogStore::ApplyOverlay(const EntityId& id,
         if (result->HasError()) {
             return Result<void, Error>::Err(MakeStoreError("ApplyOverlay", result->GetError()));
         }
+
+        auto ended = impl_->con->Prepare(std::string(kEndEmptyCuration) + " AND id = $1");
+        if (ended->HasError()) {
+            return Result<void, Error>::Err(MakeStoreError("ApplyOverlay", ended->GetError()));
+        }
+        auto cleared = ExecuteMaterializedParams(*ended, {duckdb::Value(id.Value())});
+        if (cleared->HasError()) {
+            return Result<void, Error>::Err(MakeStoreError("ApplyOverlay", cleared->GetError()));
+        }
     } catch (const std::exception& ex) {
         return Result<void, Error>::Err(MakeStoreError("ApplyOverlay", ex.what()));
     }
@@ -1705,7 +1895,9 @@ Result<std::vector<std::string>, Error> DuckDbCatalogStore::ListUnreferencedInfo
 WITH RECURSIVE
 candidates AS (
     SELECT id FROM entities
-    WHERE domain = 'BW' AND object_type = 'IOBJ' AND package_or_infoarea IS NULL),
+    WHERE domain = 'BW' AND object_type = 'IOBJ' AND package_or_infoarea IS NULL
+      -- Curated text cannot be read from SAP again.
+      AND biz_curated_by IS NULL AND biz_curated_at IS NULL),
 links AS (
     SELECT from_id, to_id,
            regexp_replace(coalesce(owner_id, from_id), ')sql" + suffix + R"sql($', '') AS owner
@@ -1769,13 +1961,16 @@ Result<void, Error> DuckDbCatalogStore::UpsertEntitiesAndFields(
             return Result<void, Error>::Err(std::move(stored_hashes).Error());
         }
 
-        con.BeginTransaction();
+        impl_->Begin();
 
         auto delete_entity_stmt = con.Prepare("DELETE FROM entities WHERE id = $1");
         auto delete_fields_stmt = con.Prepare("DELETE FROM fields WHERE entity_id = $1");
+        // The bw rows of all of them go at once, one statement per table.
+        std::vector<std::string> with_raw;
+        std::vector<std::string> keep_raw;
         for (auto& e : merged_entities) {
-            ExecuteMaterialized(*delete_entity_stmt, e.id.Value());
-            ExecuteMaterialized(*delete_fields_stmt, e.id.Value());
+            MustExecute(*delete_entity_stmt, e.id.Value());
+            MustExecute(*delete_fields_stmt, e.id.Value());
             // Detail that was not read says nothing about the stored rows.
             if (!e.bw.has_value()) continue;
             if (LacksRoutineSource(*e.bw)) {
@@ -1786,10 +1981,12 @@ Result<void, Error> DuckDbCatalogStore::UpsertEntitiesAndFields(
             const bool has_raw =
                 std::any_of(e.bw->rows.begin(), e.bw->rows.end(),
                             [](const CatalogBwRow& row) { return row.table == "bw_raw"; });
-            for (const auto& table : BwTables()) {
-                if (!has_raw && std::string(table.name) == "bw_raw") continue;
-                DeleteBwRows(con, table.name, e.id.Value());
-            }
+            (has_raw ? with_raw : keep_raw).push_back(e.id.Value());
+        }
+        for (const auto& table : BwTables()) {
+            DeleteBwRows(con, table.name, with_raw);
+            // Raw source that was not fetched this time stays.
+            if (std::string(table.name) != "bw_raw") DeleteBwRows(con, table.name, keep_raw);
         }
 
         BwRowsByTable bw_rows;
@@ -1866,14 +2063,13 @@ Result<void, Error> DuckDbCatalogStore::UpsertEntitiesAndFields(
         }
 
         AppendBwRows(con, bw_rows);
-        con.Commit();
-
-        // FTS rebuild must run after the commit — see RebuildFtsIndex (#27).
-        RebuildFtsIndex(con);
+        impl_->Commit();
     } catch (const std::exception& ex) {
-        con.Rollback();
+        impl_->Rollback();
         return Result<void, Error>::Err(MakeStoreError("UpsertEntitiesAndFields", ex.what()));
     }
+    // FTS rebuild must run after the commit — see RebuildFtsIndex (#27).
+    impl_->Reindex();
     return Result<void, Error>::Ok();
 }
 
@@ -1975,27 +2171,28 @@ Result<std::vector<CatalogEdge>, Error> DuckDbCatalogStore::GetStoredEdges(
 Result<void, Error> DuckDbCatalogStore::DeleteEntities(const std::vector<EntityId>& ids) {
     auto& con = *impl_->con;
     try {
-        con.BeginTransaction();
+        impl_->Begin();
         auto delete_entity_stmt = con.Prepare("DELETE FROM entities WHERE id = $1");
         auto delete_fields_stmt = con.Prepare("DELETE FROM fields WHERE entity_id = $1");
         // Also the edges read from the definition of the object.
         auto delete_edges_stmt = con.Prepare(
             std::string("DELETE FROM edges WHERE owner_id = $1 OR owner_id = $1 || '") +
             kDefinitionOwnerSuffix + "' OR from_id = $1");
+        std::vector<std::string> gone;
+        for (const auto& id : ids) gone.push_back(id.Value());
+        for (const auto& table : BwTables()) DeleteBwRows(con, table.name, gone);
         for (const auto& id : ids) {
-            for (const auto& table : BwTables()) DeleteBwRows(con, table.name, id.Value());
-            ExecuteMaterialized(*delete_entity_stmt, id.Value());
-            ExecuteMaterialized(*delete_fields_stmt, id.Value());
-            ExecuteMaterialized(*delete_edges_stmt, id.Value());
+            MustExecute(*delete_entity_stmt, id.Value());
+            MustExecute(*delete_fields_stmt, id.Value());
+            MustExecute(*delete_edges_stmt, id.Value());
         }
-        con.Commit();
-
-        // FTS rebuild must run after the commit — see RebuildFtsIndex (#27).
-        RebuildFtsIndex(con);
+        impl_->Commit();
     } catch (const std::exception& ex) {
-        con.Rollback();
+        impl_->Rollback();
         return Result<void, Error>::Err(MakeStoreError("DeleteEntities", ex.what()));
     }
+    // FTS rebuild must run after the commit — see RebuildFtsIndex (#27).
+    impl_->Reindex();
     return Result<void, Error>::Ok();
 }
 
@@ -2004,23 +2201,24 @@ Result<void, Error> DuckDbCatalogStore::UpsertEdges(
     auto& con = *impl_->con;
     const auto edges = UniqueEdges(all_edges);
     try {
-        con.BeginTransaction();
+        impl_->Begin();
 
         // An edge of version 1 has no owner. Outside BW that is always its start.
         auto delete_owned_stmt = con.Prepare(
             "DELETE FROM edges WHERE owner_id = $1 OR (owner_id IS NULL AND from_id = $1 "
             "AND kind IN ('uses', 'fk', 'association'))");
         for (const auto& owner : complete_owners) {
-            ExecuteMaterialized(*delete_owned_stmt, owner);
+            MustExecute(*delete_owned_stmt, owner);
         }
         auto delete_edge_stmt = con.Prepare("DELETE FROM edges WHERE id = $1");
         for (const auto& e : edges) {
-            ExecuteMaterialized(*delete_edge_stmt, e.id);
+            MustExecute(*delete_edge_stmt, e.id);
         }
 
         {
             duckdb::Appender app(con, "edges");
             for (const auto& e : edges) {
+                if (IsSelfReference(e)) continue;
                 app.BeginRow();
                 app.Append<const char*>(e.id.c_str());
                 app.Append<const char*>(e.from_id.Value().c_str());
@@ -2041,9 +2239,9 @@ Result<void, Error> DuckDbCatalogStore::UpsertEdges(
             app.Close();
         }
 
-        con.Commit();
+        impl_->Commit();
     } catch (const std::exception& ex) {
-        con.Rollback();
+        impl_->Rollback();
         return Result<void, Error>::Err(MakeStoreError("UpsertEdges", ex.what()));
     }
     return Result<void, Error>::Ok();
@@ -2089,7 +2287,7 @@ Result<void, Error> DuckDbCatalogStore::ResetSyncCheckpoint(
     const std::vector<std::string>& infoareas, const std::string& read_options) {
     auto& con = *impl_->con;
     try {
-        con.BeginTransaction();
+        impl_->Begin();
         con.Query("DELETE FROM sync_checkpoint");
         con.Query("DELETE FROM sync_checkpoint_items");
 
@@ -2098,15 +2296,15 @@ Result<void, Error> DuckDbCatalogStore::ResetSyncCheckpoint(
             "updated_at, read_options) VALUES ($1, $2, $3, 'in_progress', NULL, current_timestamp, "
             "current_timestamp, $4)");
         if (stmt->HasError()) {
-            con.Rollback();
+            impl_->Rollback();
             return Result<void, Error>::Err(MakeStoreError("ResetSyncCheckpoint", stmt->GetError()));
         }
-        ExecuteMaterialized(*stmt, sid, nlohmann::json(packages).dump(),
+        MustExecute(*stmt, sid, nlohmann::json(packages).dump(),
                             nlohmann::json(infoareas).dump(), read_options);
 
-        con.Commit();
+        impl_->Commit();
     } catch (const std::exception& ex) {
-        con.Rollback();
+        impl_->Rollback();
         return Result<void, Error>::Err(MakeStoreError("ResetSyncCheckpoint", ex.what()));
     }
     return Result<void, Error>::Ok();
@@ -2116,19 +2314,19 @@ Result<void, Error> DuckDbCatalogStore::RecordSyncCheckpointItem(
     const std::string& kind, const std::string& name, int entities, int fields) {
     auto& con = *impl_->con;
     try {
-        con.BeginTransaction();
+        impl_->Begin();
         auto delete_stmt =
             con.Prepare("DELETE FROM sync_checkpoint_items WHERE kind = $1 AND name = $2");
-        ExecuteMaterialized(*delete_stmt, kind, name);
+        MustExecute(*delete_stmt, kind, name);
 
         auto insert_stmt =
             con.Prepare("INSERT INTO sync_checkpoint_items VALUES ($1, $2, $3, $4, current_timestamp)");
-        ExecuteMaterialized(*insert_stmt, kind, name, entities, fields);
+        MustExecute(*insert_stmt, kind, name, entities, fields);
 
         con.Query("UPDATE sync_checkpoint SET updated_at = current_timestamp");
-        con.Commit();
+        impl_->Commit();
     } catch (const std::exception& ex) {
-        con.Rollback();
+        impl_->Rollback();
         return Result<void, Error>::Err(MakeStoreError("RecordSyncCheckpointItem", ex.what()));
     }
     return Result<void, Error>::Ok();

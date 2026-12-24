@@ -438,8 +438,8 @@ A DuckDB file is held by one process at a time. While `catalog webui` (or the de
 catalog, it writes `<file>.server.json` next to it (readable by you only; it holds the port and the token, and is
 removed on exit). `mcp --catalog-db`, `catalog search`, `get`, `lineage`, `annotate`, `stats` and `export` then ask that
 server instead of opening the file. `catalog sync` and `catalog build --db` need the file for themselves: stop the server
-first. The other way round is not covered: a stdio `mcp --catalog-db` that was started first holds the file, and a
-web UI started afterwards reports which process has it.
+first. `mcp --http` cannot serve a catalog that another process already serves. A stdio `mcp --catalog-db` opens the file only while it answers a call, so it can be started
+first (Claude Desktop does) and the web UI, the CLI and a sync still work.
 
 Both HTTP servers (`mcp --http` and `catalog webui`) refuse cross-origin browser requests
 with 403 — a page you visit cannot post writes to your SAP system through them. Requests
@@ -457,8 +457,9 @@ The catalog can hold table and field names, business definitions and owners, and
 curate it. By default the server listens on `127.0.0.1` only. Before others get access:
 
 1. **Require a token.** `export ERPL_ADT_WEBUI_TOKEN=$(openssl rand -hex 32)` and start with
-   `--auth-token-env ERPL_ADT_WEBUI_TOKEN` (not `--auth-token`, which shows in the process list). The server prints a
-   link `http://host:port/#token=…`; the part after `#` is never sent to the server, and the page removes it from the
+   `--auth-token-env ERPL_ADT_WEBUI_TOKEN` (not `--auth-token`, which shows in the process list). In a terminal the
+   server prints a link `http://host:port/#token=…`; when its output goes to a log, a token from the environment is
+   left out and you add it to the address yourself. The part after `#` is never sent to the server, and the page removes it from the
    address bar and keeps the token for the tab. Without a link the page asks for the token.
 2. **Bind deliberately.** `--host 0.0.0.0` (or one interface address) only together with a token.
 3. **Terminate TLS in front.** erpl-adt speaks plain HTTP, so the token and the data travel readable. Put a reverse

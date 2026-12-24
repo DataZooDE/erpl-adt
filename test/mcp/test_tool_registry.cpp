@@ -176,3 +176,20 @@ TEST_CASE("RetainFamilies preserves registration order",
     CHECK(registry.Tools()[1].name == "adt_read_source");
     CHECK(registry.Tools()[2].name == "catalog_search");
 }
+
+TEST_CASE("ToolRegistry: a second registration of a name replaces the first", "[mcp][registry]") {
+    ToolRegistry registry;
+    const auto answer = [](const std::string& text) {
+        return [text](const nlohmann::json&) {
+            return ToolResult{false, nlohmann::json::array({{{"type", "text"}, {"text", text}}})};
+        };
+    };
+    registry.Register("a_x", "first", nlohmann::json::object(), answer("first"));
+    registry.Register("b_y", "other", nlohmann::json::object(), answer("other"));
+    registry.Register("a_x", "second", nlohmann::json::object(), answer("second"));
+
+    REQUIRE(registry.Tools().size() == 2);
+    CHECK(registry.Tools()[0].name == "a_x");
+    CHECK(registry.Tools()[0].description == "second");
+    CHECK(registry.Execute("a_x", {}).content[0]["text"] == "second");
+}

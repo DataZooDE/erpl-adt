@@ -81,6 +81,7 @@ public:
     explicit ToolRegistry(std::function<void()> before_execute = {})
         : before_execute_(std::move(before_execute)) {}
 
+    // A second registration of a name replaces the first, in its place.
     void Register(const std::string& name,
                   const std::string& description,
                   const nlohmann::json& input_schema,
@@ -129,6 +130,15 @@ public:
     // and still wants to call it. Empty when there is no such tool.
     [[nodiscard]] ToolHandler Take(const std::string& name);
 
+    // Replaces the handler of `name`, keeping what is listed about it.
+    void Wrap(const std::string& name, const std::function<ToolHandler(ToolHandler)>& wrap);
+
+    // What a tool may do ahead of its call without holding up other calls
+    // (a download). Must be safe to run beside any handler; a server that
+    // serializes calls runs it before it takes its turn.
+    void SetPrepare(const std::string& name, std::function<void()> prepare);
+    void Prepare(const std::string& name) const;
+
     [[nodiscard]] ToolResult Execute(const std::string& name,
                                      const nlohmann::json& params) const;
 
@@ -136,6 +146,7 @@ private:
     std::function<void()> before_execute_;
     std::vector<ToolSchema> schemas_;
     std::map<std::string, ToolHandler> handlers_;
+    std::map<std::string, std::function<void()>> prepares_;
 };
 
 } // namespace erpl_adt

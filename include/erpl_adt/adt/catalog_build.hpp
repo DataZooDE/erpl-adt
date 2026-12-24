@@ -8,6 +8,7 @@
 
 #include <map>
 #include <optional>
+#include <chrono>
 #include <set>
 #include <string>
 #include <vector>
@@ -20,6 +21,24 @@ namespace erpl_adt {
 // `packages` walks ABAP/DDIC/CDS objects via ListPackageTree (recursive);
 // `infoareas` walks BW objects via BwExportInfoarea. Either may be empty.
 // ---------------------------------------------------------------------------
+// When a long read says how far it is: every 25 objects, and when `every` has
+// passed since it last did.
+class ProgressThrottle {
+public:
+    ProgressThrottle(std::chrono::steady_clock::duration every,
+                     std::chrono::steady_clock::time_point start)
+        : every_(every), last_(start) {}
+    [[nodiscard]] bool Due(std::size_t done, std::chrono::steady_clock::time_point now) {
+        if (done % 25 != 0 && now - last_ < every_) return false;
+        last_ = now;
+        return true;
+    }
+
+private:
+    std::chrono::steady_clock::duration every_;
+    std::chrono::steady_clock::time_point last_;
+};
+
 struct CatalogBuildOptions {
     std::string system_sid;
     std::vector<std::string> packages;
@@ -90,7 +109,7 @@ struct CatalogScopeRead {
     bool listed_nothing = false;
     // Referenced InfoObjects whose definition was not read. They do not make
     // the scope one to resume, but the run is not complete.
-    std::size_t unread = 0;
+    std::set<std::string> unread;
 };
 
 // ---------------------------------------------------------------------------

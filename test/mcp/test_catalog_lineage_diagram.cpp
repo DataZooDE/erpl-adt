@@ -11,6 +11,7 @@
 #include <array>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <random>
 #include <regex>
@@ -277,6 +278,15 @@ TEST_CASE("catalog_lineage_diagram: read-only, with an output schema and a view"
           "(in structuredContent)");
 }
 
+TEST_CASE("lineage diagram: a query element's pill says which kind it is",
+          "[mcp][catalog][diagram]") {
+    LineageNode node;
+    node.object_type = "ELEM";
+    CHECK(LineageNodePill(node) == "ELEM");
+    node.subtype = "CKF";
+    CHECK(LineageNodePill(node) == "CKF");
+}
+
 TEST_CASE("lineage diagram: the display name starts a line of its own",
           "[mcp][catalog][diagram]") {
     const std::string zws = "\xE2\x80\x8B";
@@ -323,6 +333,47 @@ TEST_CASE("lineage diagram: colours, the current entity and the second line",
           "<g data-of=\"b\"><text font-weight=\"bold\" fill=\"#333333\" class=\"dp-node-label\">DSO</text>"
           "<text font-weight=\"normal\" fill=\"#BBBBBB\" class=\"dp-node-label\">The store</text>"
           "</g></svg>");
+}
+
+TEST_CASE("lineage diagram renderer: loads first, installs only then, and remembers a failure",
+          "[mcp][catalog][diagram]") {
+    // A regular file where the extension directory should be: nothing can be
+    // installed there, with or without a network.
+    const auto blocked = std::filesystem::temp_directory_path() / "erpl_adt_diagram_block";
+    std::ofstream(blocked) << "not a directory";
+    std::vector<std::string> statements;
+    AnofoxRendererOptions options;
+    options.extension_directory = (blocked / "sub").string();
+    options.on_extension_statement = [&](const std::string& verb) { statements.push_back(verb); };
+    const LineageGraph graph;
+
+    SECTION("installing allowed") {
+        auto renderer = MakeAnofoxDiagramRenderer(options);
+        const auto first = renderer->RenderSvg(graph, DiagramVariant::Light);
+        REQUIRE(first.IsErr());
+        CHECK(statements == std::vector<std::string>{"LOAD", "INSTALL"});
+        renderer->Prepare();
+        const auto second = renderer->RenderSvg(graph, DiagramVariant::Light);
+        REQUIRE(second.IsErr());
+        CHECK(second.Error() == first.Error());
+        CHECK(statements.size() == 2);
+    }
+    SECTION("tried again after a while") {
+        options.retry_after = std::chrono::seconds(0);
+        auto renderer = MakeAnofoxDiagramRenderer(options);
+        renderer->Prepare();
+        renderer->Prepare();
+        CHECK(statements.size() == 4);
+    }
+    SECTION("installing switched off") {
+        options.allow_install = false;
+        auto renderer = MakeAnofoxDiagramRenderer(options);
+        const auto drawn = renderer->RenderSvg(graph, DiagramVariant::Light);
+        REQUIRE(drawn.IsErr());
+        CHECK(drawn.Error().find("switched off") != std::string::npos);
+        CHECK(statements == std::vector<std::string>{"LOAD"});
+    }
+    std::filesystem::remove(blocked);
 }
 
 // Installs anofox_visualization from the DuckDB community repository.

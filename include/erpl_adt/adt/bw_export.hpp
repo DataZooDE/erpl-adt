@@ -13,6 +13,7 @@
 #include <erpl_adt/core/result.hpp>
 
 #include <map>
+#include <set>
 #include <optional>
 #include <string>
 #include <vector>
@@ -68,7 +69,9 @@ struct BwObjectDefinition {
 };
 
 // InfoObjects already read in this run; empty: it could not be read.
-using BwIobjCache = std::map<std::string, std::optional<BwInfoObjectDetail>>;
+// What was read of an InfoObject, or why it could not be: every export that
+// needs it takes the same outcome.
+using BwIobjCache = std::map<std::string, Result<BwInfoObjectDetail, Error>>;
 
 // ---------------------------------------------------------------------------
 // BwExportedObject — one BW object (ADSO, RSDS, TRFN, DTPA, QUERY, …) with
@@ -161,7 +164,7 @@ struct BwInfoareaExport {
     // The InfoObjects read for include_iobj_details, by name.
     std::map<std::string, BwInfoObjectDetail> iobjects;
     bool iobj_read_failed = false;  // one could not be read, although it may exist
-    std::size_t iobj_unread = 0;  // InfoObjects whose definition was not read
+    std::set<std::string> iobj_unread;  // InfoObjects whose definition was not read
     bool root_empty = false;  // SAP listed nothing below the infoarea itself
 };
 

@@ -41,6 +41,7 @@ struct LineageNode {
     std::string display_name;
     std::string lane;  // BW layer
     int depth = 0;     // hops from the start, negative upstream
+    std::string subtype{};  // BW query elements: REP/VAR/CKF/RKF/FILT/STR
 };
 
 struct LineageGraphEdge {
@@ -71,6 +72,9 @@ struct LineageGraphLimits {
 
 // The lane of a BW object type: Source, Transformation, Storage, Virtual,
 // Query, else Other.
+// What the node's pill says: the subtype of a BW query element, else the type.
+[[nodiscard]] std::string LineageNodePill(const LineageNode& node);
+
 [[nodiscard]] std::string LineageLane(const std::string& object_type);
 
 } // namespace erpl_adt
