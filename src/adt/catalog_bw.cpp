@@ -18,6 +18,12 @@ nlohmann::json CatalogBwToJson(const std::vector<CatalogBwRow>& rows) {
         {"bw_raw", "raw"}};
     nlohmann::json j = nlohmann::json::object();
     for (const auto& row : rows) {
+        if (row.table == "bw_unknown_parts") {
+            j["schema_complete"] = false;
+            j["unknown_parts"].push_back(row.values.value("path", std::string()));
+            j["unknown_parts_total"] = row.values.value("total", 0);
+            continue;
+        }
         const auto single = kSingle.find(row.table);
         if (single != kSingle.end()) {
             j[single->second] = row.values;
@@ -159,6 +165,14 @@ public:
         Edge(entity_.id, Target("IOBJ", name), "uses_iobj", "", json::object());
     }
 
+    // What of a definition is not understood, so that it does not look complete.
+    void Unknown(const BwUnknownParts& unknown) {
+        for (const auto& path : unknown.paths) {
+            Add("bw_unknown_parts",
+                {{"ordinal", unknown_rows_++}, {"path", path}, {"total", unknown.count}});
+        }
+    }
+
     // The raw document, if asked for.
     void Raw(const std::string& media_type, const std::string& xml) {
         if (!context_.include_raw_source || xml.empty()) return;
@@ -193,6 +207,7 @@ private:
     CatalogEntity& entity_;
     CatalogFeed& feed_;
     std::vector<CatalogBwRow> rows_;
+    std::size_t unknown_rows_ = 0;
     std::set<std::string> field_names_;
     std::set<std::string> referenced_;
     std::set<std::string> edges_;
@@ -204,6 +219,7 @@ void MapIobj(Mapper& m, const BwInfoObjectDetail& d) {
     const auto& context = m.context();
     const auto self = m.entity().id;
     m.Header({d.created_by, d.created_at, d.changed_by, d.changed_at});
+    m.Unknown(d.unknown_parts);
 
     json row = {{"iobj_type", d.iobj_type}};
     Put(row, "subtype", d.subtype);
@@ -510,6 +526,7 @@ void MapProviderFields(Mapper& m, const std::vector<BwExportedField>& fields,
 
 void MapAdso(Mapper& m, const BwAdsoDetail& d) {
     m.Header(d.header);
+    m.Unknown(d.unknown_parts);
     json row = {{"settings", d.settings}};
     Put(row, "model_type", d.model_type);
     Put(row, "media_type", d.media_type);
@@ -540,6 +557,7 @@ json ElementNames(const std::vector<BwElementDetail>& elements) {
 
 void MapHcpr(Mapper& m, const BwHcprDetail& d) {
     m.Header(d.header);
+    m.Unknown(d.unknown_parts);
     const auto self = m.entity().id;
 
     json view = json::object();
@@ -658,6 +676,7 @@ json MemberRow(const BwQueryMember& member, const std::string& role, std::size_t
 
 void MapQuery(Mapper& m, const BwQueryComponentDetail& d) {
     m.Header(d.header);
+    m.Unknown(d.unknown_parts);
     std::size_t ordinal = 0;
     if (d.definition) m.Add("bw_query_components", MemberRow(*d.definition, "definition", ordinal++));
     for (const auto& member : d.members) {
@@ -721,6 +740,7 @@ json StepJson(const BwTransformationStep& step) {
 
 void MapTrfn(Mapper& m, const BwTransformationDetail& d) {
     m.Header(d.header);
+    m.Unknown(d.unknown_parts);
     std::size_t ordinal = 0;
     for (const auto& rule : d.rules) {
         const auto& step = rule.step;
@@ -782,6 +802,7 @@ void MapTrfn(Mapper& m, const BwTransformationDetail& d) {
 
 void MapDtp(Mapper& m, const BwDtpDetail& d) {
     m.Header(d.header);
+    m.Unknown(d.unknown_parts);
     json row = json::object();
     Put(row, "dtp_type", d.type);
     Put(row, "source_name", d.source_name);
@@ -828,6 +849,7 @@ void MapDtp(Mapper& m, const BwDtpDetail& d) {
 
 void MapRsds(Mapper& m, const BwRsdsDetail& d) {
     m.Header(d.header);
+    m.Unknown(d.unknown_parts);
     std::size_t ordinal = 0;
     for (const auto& f : d.fields) {
         json row = {{"ordinal", ordinal++}, {"name", f.name}, {"is_key", f.key}};

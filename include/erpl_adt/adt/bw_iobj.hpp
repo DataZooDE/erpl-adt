@@ -113,6 +113,7 @@ struct BwInfoObjectDetail {
     std::string package_name;
     std::string raw_xml;  // the document as served
     std::vector<std::string> warnings;
+    BwUnknownParts unknown_parts;
 };
 
 // Whether the document said what kind of InfoObject this is. Without that,

@@ -184,6 +184,8 @@ std::vector<json> ReadVariants(const std::string& stem) {
 void CheckCoverage(const std::string& stem) {
     INFO("schema/" << stem << "_coverage.tsv");
     const auto documents = ReadVariants(stem);
+    // The schema holds nothing the readers do not know.
+    CHECK(documents.front().value("unknown_parts", json::array()) == json::array());
     std::size_t members = 0;
     std::vector<std::string> missing;
     for (const auto& row : LoadRows(stem)) {

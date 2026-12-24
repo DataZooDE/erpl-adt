@@ -57,6 +57,8 @@ struct BwRsdsDetail {
     std::map<std::string, std::string> conversion_properties;
     std::map<std::string, std::string> adapter;  // its attributes and properties
     std::vector<BwRsdsSegment> segments;
+    BwUnknownParts unknown_parts;
+    std::map<std::string, std::string> extra;  // unknown parts and their values
 };
 
 // Parse a DataSource document already read.

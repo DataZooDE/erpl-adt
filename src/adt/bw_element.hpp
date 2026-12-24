@@ -190,4 +190,27 @@ inline void EraseXmlAttributes(std::map<std::string, std::string>& attributes) {
 [[nodiscard]] BwElementDetail ParseBwElement(const tinyxml2::XMLElement* element,
                                              const tinyxml2::XMLElement* root);
 
+// The documents whose names are known, see scripts/gen_bw_known_names.py.
+enum class BwDocument {
+    InfoObject,
+    Adso,
+    CompositeProvider,
+    Query,
+    DataSource,
+    Transformation,
+    Dtp,
+};
+
+// Sorted "element@attribute" and "element/child" entries.
+struct KnownNames {
+    const std::string_view* begin;
+    const std::string_view* end;
+};
+[[nodiscard]] KnownNames KnownNamesOf(BwDocument document);
+
+// Every part of the document below `root` that `document` does not know: its
+// path goes to `unknown`, what it holds to `extra`.
+void FindUnknownParts(const tinyxml2::XMLElement* root, BwDocument document,
+                      BwUnknownParts& unknown, std::map<std::string, std::string>& extra);
+
 }  // namespace erpl_adt::bw_element

@@ -1,11 +1,21 @@
 #pragma once
 
+#include <cstddef>
 #include <map>
 #include <optional>
 #include <string>
 #include <vector>
 
 namespace erpl_adt {
+
+// Parts of a BW document that this version does not know, by their path below
+// the root element ("viewNode.element@new"). What they hold is in the `extra`
+// map of the definition.
+struct BwUnknownParts {
+    std::vector<std::string> paths;  // the first kMaxPaths distinct ones
+    int count = 0;                   // of all distinct ones
+    static constexpr std::size_t kMaxPaths = 20;
+};
 
 // Aggregation that differs from the standard one along some characteristic.
 struct BwExceptionAggregation {

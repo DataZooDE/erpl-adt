@@ -261,6 +261,9 @@ Result<BwInfoObjectDetail, Error> ParseBwInfoObject(const std::string& xml,
               "inventoryType", "baseInfoObjectName"},
         d.extra);
 
+    bw_element::FindUnknownParts(root, bw_element::BwDocument::InfoObject, d.unknown_parts,
+                                 d.extra);
+
     if (bw_element::IsActiveVersion(version) && (d.iobj_type.empty() || d.data_type.empty())) {
         d.warnings.push_back("IOBJ " + name +
                              ": type or data type not recognised in SAP's answer");

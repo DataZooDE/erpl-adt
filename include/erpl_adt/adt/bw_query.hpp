@@ -69,6 +69,8 @@ struct BwQueryComponentDetail {
     std::string media_type;                   // the document format served
     BwObjectHeader header;
     std::string raw_xml;  // the document as served
+    BwUnknownParts unknown_parts;
+    std::map<std::string, std::string> extra;  // unknown parts and their values
 };
 
 struct BwQueryGraphNode {

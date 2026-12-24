@@ -258,6 +258,7 @@ const std::vector<BwTable>& BwTables() {
           {"application_component", T}, {"segments", J}, {"delta", J}, {"adapter", J},
           {"settings", J}, {"media_type", T}}},
         {"bw_raw", {{"media_type", T}, {"xml", T}}},
+        {"bw_unknown_parts", {{"ordinal", I}, {"path", T}, {"total", I}}},
     };
     return tables;
 }

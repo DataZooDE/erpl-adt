@@ -311,6 +311,7 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
     std::set<std::string> listed_infoareas;
     std::set<std::string> not_listed_packages;
     bool interrupted = false;
+    std::map<std::string, std::set<std::string>> unknown_parts;
     Error interrupt_error{"CatalogSync", "", std::nullopt, "", std::nullopt};
 
     // Processes one package/infoarea: skips it silently if already done (a
@@ -340,6 +341,9 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
             return false;
         }
         const auto read = std::move(build_result).Value();
+        for (const auto& [type, ids] : item_feed.unknown_parts_by_type) {
+            unknown_parts[type].insert(ids.begin(), ids.end());
+        }
         auto& listed = kind == "infoarea" ? listed_infoareas : listed_packages;
         listed.insert(read.listed.begin(), read.listed.end());
         not_listed_packages.insert(read.not_listed.begin(), read.not_listed.end());
@@ -399,6 +403,10 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
                 break;
             }
         }
+    }
+
+    for (auto& warning : UnknownPartsWarnings(unknown_parts)) {
+        summary.warnings.push_back(std::move(warning));
     }
 
     if (interrupted) {

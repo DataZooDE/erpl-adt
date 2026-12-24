@@ -16,6 +16,8 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
   nothing does (complete, not resumed runs, with InfoObject details).
 - **[feature]** A definition understood only in part (a newer release) is used and flagged with a warning; one that
   cannot be read leaves what the catalog stored. `bw read` shows such warnings.
+- **[feature]** Elements and attributes a newer BW release adds are kept under `extra` and named: `bw read` and
+  `catalog get` say `"schema_complete": false` with `unknown_parts`, and `catalog build`/`sync` warn once per type.
 
 ## v2026.12.05
 

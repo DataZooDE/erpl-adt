@@ -460,6 +460,16 @@ Result<CatalogScopeRead, Error> BuildAbapDdicCdsScope(IAdtSession& session,
     return R::Ok(std::move(read));
 }
 
+// Counts the entities that are flagged as not completely understood.
+void NoteUnknownParts(const CatalogEntity& entity, CatalogFeed& feed) {
+    if (!entity.bw.has_value()) return;
+    for (const auto& row : entity.bw->rows) {
+        if (row.table != "bw_unknown_parts") continue;
+        feed.unknown_parts_by_type[entity.object_type].insert(entity.id.Value());
+        return;
+    }
+}
+
 // Whether the export read what the object is made of, not only that it exists.
 bool HasStructuredDefinition(const BwExportedObject& obj) {
     const auto& d = obj.detail;
@@ -564,6 +574,7 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
             }
         }
 
+        NoteUnknownParts(entity, feed);
         feed.entities.push_back(std::move(entity));
     }
 
@@ -586,6 +597,7 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
             catalog_bw::MapReferencedInfoObject(context, iobj, entity, feed);
             read.edges_read.insert(DefinitionOwnerId(entity.id));
         }
+        NoteUnknownParts(entity, feed);
         feed.entities.push_back(std::move(entity));
     }
 
@@ -713,6 +725,16 @@ void RemoveDuplicates(CatalogFeed& feed) {
     feed.edges = UniqueEdges(std::move(feed.edges));
 }
 
+std::vector<std::string> UnknownPartsWarnings(
+    const std::map<std::string, std::set<std::string>>& by_type) {
+    std::vector<std::string> warnings;
+    for (const auto& [type, ids] : by_type) {
+        warnings.push_back(std::to_string(ids.size()) + " " + type +
+                           " objects have parts this erpl-adt does not know; update erpl-adt");
+    }
+    return warnings;
+}
+
 Result<CatalogFeed, Error> CatalogBuild(IAdtSession& session, const CatalogBuildOptions& options) {
     CatalogFeed feed;
     feed.system_sid = options.system_sid;
@@ -735,6 +757,9 @@ Result<CatalogFeed, Error> CatalogBuild(IAdtSession& session, const CatalogBuild
 
     RemoveDuplicates(feed);
     ReconcileStubEdges(feed);
+    for (auto& warning : UnknownPartsWarnings(feed.unknown_parts_by_type)) {
+        feed.warnings.push_back(std::move(warning));
+    }
 
     // Deterministic ordering (NFR-2): stable across runs on unchanged data.
     std::sort(feed.entities.begin(), feed.entities.end(),

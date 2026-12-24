@@ -140,6 +140,9 @@ Result<BwRsdsDetail, Error> ParseBwRsds(const std::string& xml, const std::strin
         }
     }
 
+    bw_element::FindUnknownParts(root, bw_element::BwDocument::DataSource, detail.unknown_parts,
+                                 detail.extra);
+
     if (detail.fields.empty() && bw_element::IsActiveVersion(version)) {
         detail.warnings.push_back("RSDS " + name +
             ": no fields recognised in SAP's answer, although an active DataSource "

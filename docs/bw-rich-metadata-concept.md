@@ -246,6 +246,17 @@ Different from the plan above:
 - `changed` in a sync summary still counts every stored entity that was written again, as before; there is no
   comparison of contents.
 
+Different from §8, as built:
+
+- §8.3, the known names: one generated table per document type (`src/adt/bw_known_names.cpp`, from
+  `scripts/gen_bw_known_names.py`, sourced from the schema and fixture documents) of `element@attribute` and
+  `element/child` names, checked by one walk in `bw_element.cpp`, instead of one hand-written array per reader
+  element. A later slice that reads a name no document holds adds it to `EXTRA` in the script and regenerates.
+- §8.3, `unknown_parts` is a `BwUnknownParts {paths, count}`; the JSON has `unknown_parts` and
+  `unknown_parts_total`, the values are under `extra` (keys are the paths).
+- §8.3, the catalog annotation is the table `bw_unknown_parts` (one row per path), which the `bw` block shows as
+  `schema_complete: false` and `unknown_parts`; the entity row itself has no annotation column.
+
 ## 8. Follow-up: full parser coverage, sync unchanged count, web UI
 
 Three decisions extend this work:

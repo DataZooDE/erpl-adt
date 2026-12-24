@@ -4,7 +4,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -154,6 +156,9 @@ struct CatalogFeed {
     std::vector<CatalogField> fields;
     std::vector<CatalogEdge> edges;
     std::vector<std::string> warnings;
+    // The entities of each object type whose definition has parts this version
+    // does not know (ids, as in entities).
+    std::map<std::string, std::set<std::string>> unknown_parts_by_type{};
 };
 
 // ---------------------------------------------------------------------------

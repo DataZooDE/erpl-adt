@@ -1079,3 +1079,44 @@ TEST_CASE("MCP catalog_build ignores an option that is no boolean", "[mcp][catal
     REQUIRE_FALSE(result.is_error);
     CHECK(sap.Count("/modeling/iobj/") > 0);  // the default
 }
+
+TEST_CASE("CatalogBuild BW: an object with unknown parts is flagged and warned about",
+          "[adt][catalog][bw][unknown]") {
+    BwStub sap;
+    AdsoArea(sap);  // kAdso has newFlag, which no release has
+    const auto feed = Build(sap, Options());
+    const auto& adso = *Entity(feed, "ADSO", "ZADSO");
+    const auto j = CatalogBwToJson(adso.bw->rows);
+    CHECK(j.value("schema_complete", true) == false);
+    CHECK(j.at("unknown_parts") == nlohmann::json::array({"newFlag"}));
+    CHECK(std::count(feed.warnings.begin(), feed.warnings.end(),
+                     "1 ADSO objects have parts this erpl-adt does not know; update erpl-adt") ==
+          1);
+    CHECK_FALSE(CatalogBwToJson(Entity(feed, "IOBJ", "0D_FC_CUST")->bw->rows)
+                    .contains("schema_complete"));
+}
+
+TEST_CASE("CatalogSync BW: the unknown-parts flag is stored, warned once and replaced",
+          "[adt][catalog][sync][bw][unknown]") {
+    auto opened = DuckDbCatalogStore::Open(":memory:");
+    REQUIRE(opened.IsOk());
+    auto& store = *opened.Value();
+    const std::string warning =
+        "1 ADSO objects have parts this erpl-adt does not know; update erpl-adt";
+
+    BwStub sap;
+    AdsoArea(sap);
+    const auto first = CatalogSync(sap, store, Options(), "").Value();
+    CHECK(first.status == "ok");
+    CHECK(std::count(first.warnings.begin(), first.warnings.end(), warning) == 1);
+    CHECK(CatalogBwToJson(store.GetBwRows(Id("ADSO", "ZADSO")).Value())
+              .value("schema_complete", true) == false);
+
+    BwStub fixed;
+    fixed.Route("/modeling/adso/zadso/", Replaced(kAdso, " newFlag=\"7\"", ""));
+    AdsoArea(fixed);
+    const auto second = CatalogSync(fixed, store, Options(), "").Value();
+    CHECK(std::count(second.warnings.begin(), second.warnings.end(), warning) == 0);
+    CHECK_FALSE(CatalogBwToJson(store.GetBwRows(Id("ADSO", "ZADSO")).Value())
+                    .contains("schema_complete"));
+}

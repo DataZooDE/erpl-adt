@@ -1,6 +1,7 @@
 #include "bw_element.hpp"
 
 #include <initializer_list>
+#include <set>
 
 namespace erpl_adt::bw_element {
 
@@ -52,7 +53,64 @@ BwNavigationAttribute NavigationAttribute(const Element* element, const std::str
     return attribute;
 }
 
+// Walks a document and collects what KnownNames does not hold.
+class UnknownFinder {
+public:
+    UnknownFinder(KnownNames known, BwUnknownParts& unknown,
+                  std::map<std::string, std::string>& extra)
+        : known_(known), unknown_(unknown), extra_(extra) {}
+
+    void Visit(const Element* element, const std::string& path) {
+        const std::string tag(atom_parser::LocalName(element->Name()));
+        for (auto* attr = element->FirstAttribute(); attr != nullptr; attr = attr->Next()) {
+            const std::string_view qualified = attr->Name();
+            if (qualified.rfind("xmlns", 0) == 0 || qualified.rfind("xsi:", 0) == 0) continue;
+            const std::string name(atom_parser::LocalName(attr->Name()));
+            if (Knows(tag + "@" + name)) continue;
+            const auto key = path.empty() ? name : path + "@" + name;
+            Report(key);
+            extra_.emplace(key, attr->Value());
+        }
+        if (Knows(tag + "/*")) return;
+        for (auto* child = element->FirstChildElement(); child != nullptr;
+             child = child->NextSiblingElement()) {
+            const std::string name(atom_parser::LocalName(child->Name()));
+            const auto below = path.empty() ? name : path + "." + name;
+            if (Knows(tag + "/" + name)) {
+                Visit(child, below);
+                continue;
+            }
+            Report(below);
+            std::map<std::string, std::string> values;
+            Flatten(child, below, values);
+            extra_.insert(values.begin(), values.end());
+        }
+    }
+
+private:
+    bool Knows(const std::string& entry) const {
+        return std::binary_search(known_.begin, known_.end, std::string_view(entry));
+    }
+
+    void Report(const std::string& path) {
+        if (!seen_.insert(path).second) return;
+        ++unknown_.count;
+        if (unknown_.paths.size() < BwUnknownParts::kMaxPaths) unknown_.paths.push_back(path);
+    }
+
+    KnownNames known_;
+    BwUnknownParts& unknown_;
+    std::map<std::string, std::string>& extra_;
+    std::set<std::string> seen_;
+};
+
 }  // namespace
+
+void FindUnknownParts(const tinyxml2::XMLElement* root, BwDocument document,
+                      BwUnknownParts& unknown, std::map<std::string, std::string>& extra) {
+    if (root == nullptr) return;
+    UnknownFinder(KnownNamesOf(document), unknown, extra).Visit(root, "");
+}
 
 BwElementDetail ParseBwElement(const tinyxml2::XMLElement* element,
                                const tinyxml2::XMLElement* root) {

@@ -30,6 +30,25 @@ void AddLine(BwLines& lines, const std::string& label, const std::string& value)
     if (!value.empty()) lines.emplace_back(label, value);
 }
 
+// What says that a definition is not completely understood. `extra` holds what
+// the unknown parts are.
+void PutUnknownParts(json& j, const BwUnknownParts& unknown,
+                     const std::map<std::string, std::string>& extra) {
+    if (unknown.count == 0) return;
+    j["schema_complete"] = false;
+    j["unknown_parts"] = unknown.paths;
+    j["unknown_parts_total"] = unknown.count;
+    if (!extra.empty() && !j.contains("extra")) j["extra"] = extra;
+}
+
+void AddUnknownParts(BwLines& lines, const BwUnknownParts& unknown) {
+    std::string text = Join(unknown.paths);
+    if (unknown.count > static_cast<int>(unknown.paths.size())) {
+        text += ", ... (" + std::to_string(unknown.count) + " in all)";
+    }
+    if (unknown.count != 0) lines.emplace_back("Unknown parts (update erpl-adt)", text);
+}
+
 json MasterDataToJson(const BwMasterDataProperties& master) {
     json j = {{"enabled", master.enabled}};
     if (!master.tables.empty()) j["tables"] = master.tables;
@@ -149,6 +168,7 @@ void BwAddQueryJson(const BwQueryComponentDetail& d, json& j) {
         components.push_back(std::move(component));
     }
     if (!components.empty()) j["components"] = std::move(components);
+    PutUnknownParts(j, d.unknown_parts, d.extra);
 }
 
 json BwQueryComponentToJson(const BwQueryComponentDetail& d) {
@@ -192,6 +212,7 @@ BwLines BwQueryLines(const BwQueryComponentDetail& d) {
             AddLine(lines, "Component " + r.name, formula->second);
         }
     }
+    AddUnknownParts(lines, d.unknown_parts);
     AddLine(lines, "Media Type", d.media_type);
     return lines;
 }
@@ -299,6 +320,7 @@ json BwInfoObjectToJson(const BwInfoObjectDetail& d) {
     if (!d.extra.empty()) j["extra"] = d.extra;
     Put(j, "media_type", d.media_type);
     j["warnings"] = d.warnings;
+    PutUnknownParts(j, d.unknown_parts, d.extra);
     return j;
 }
 
@@ -349,6 +371,7 @@ BwLines BwInfoObjectLines(const BwInfoObjectDetail& d) {
         AddLine(lines, "Hierarchies", d.hierarchies.enabled ? "yes" : "no");
         AddLine(lines, "Read Class", d.master_data_read_class);
     }
+    AddUnknownParts(lines, d.unknown_parts);
     AddLine(lines, "Media Type", d.media_type);
     return lines;
 }
@@ -375,6 +398,7 @@ json BwAdsoDetailToJson(const BwAdsoDetail& detail) {
     Put(j, "model_type", detail.model_type);
     Put(j, "media_type", detail.media_type);
     j["warnings"] = detail.warnings;
+    PutUnknownParts(j, detail.unknown_parts, detail.extra);
     return j;
 }
 
@@ -404,6 +428,7 @@ BwLines BwAdsoLines(const BwAdsoDetail& detail) {
         for (const auto& a : f.element.nav_attributes) attributes.push_back(a.alias);
         AddLine(lines, f.name + " navigation", Join(attributes));
     }
+    AddUnknownParts(lines, detail.unknown_parts);
     AddLine(lines, "Media Type", detail.media_type);
     return lines;
 }
@@ -497,6 +522,7 @@ json BwHcprToJson(const BwHcprDetail& d) {
     if (!d.extra.empty()) j["extra"] = d.extra;
     Put(j, "media_type", d.media_type);
     j["warnings"] = d.warnings;
+    PutUnknownParts(j, d.unknown_parts, d.extra);
     return j;
 }
 
@@ -537,6 +563,7 @@ BwLines BwHcprLines(const BwHcprDetail& d) {
         for (const auto& a : f.nav_attributes) attributes.push_back(a.alias);
         AddLine(lines, f.name + " navigation", Join(attributes));
     }
+    AddUnknownParts(lines, d.unknown_parts);
     AddLine(lines, "Media Type", d.media_type);
     return lines;
 }
@@ -682,6 +709,7 @@ json BwTransformationToJson(const BwTransformationDetail& d) {
     j["routines"] = std::move(routines);
     Put(j, "media_type", d.media_type);
     j["warnings"] = d.warnings;
+    PutUnknownParts(j, d.unknown_parts, d.extra);
     return j;
 }
 
@@ -702,6 +730,7 @@ BwLines BwTransformationLines(const BwTransformationDetail& d) {
                 (r.class_name.empty() ? std::string() : r.class_name + "=>") + r.method);
         AddLine(lines, r.kind + " source", r.source.empty() ? "" : "\n" + r.source);
     }
+    AddUnknownParts(lines, d.unknown_parts);
     AddLine(lines, "Media Type", d.media_type);
     return lines;
 }
@@ -753,6 +782,7 @@ json BwDtpToJson(const BwDtpDetail& d) {
     j["program_flow"] = std::move(flow);
     Put(j, "media_type", d.media_type);
     j["warnings"] = d.warnings;
+    PutUnknownParts(j, d.unknown_parts, d.extra);
     return j;
 }
 
@@ -776,6 +806,7 @@ BwLines BwDtpLines(const BwDtpDetail& d) {
         AddLine(lines, "Filter " + (f.field.empty() ? f.name : f.field), Join(parts));
     }
     AddLine(lines, "Filter routine", d.filter_routine);
+    AddUnknownParts(lines, d.unknown_parts);
     AddLine(lines, "Media Type", d.media_type);
     return lines;
 }
@@ -826,6 +857,7 @@ json BwRsdsToJson(const BwRsdsDetail& d) {
     j["fields"] = std::move(fields);
     Put(j, "media_type", d.media_type);
     j["warnings"] = d.warnings;
+    PutUnknownParts(j, d.unknown_parts, d.extra);
     return j;
 }
 
@@ -843,6 +875,7 @@ BwLines BwRsdsLines(const BwRsdsDetail& d) {
         AddLine(lines, "Segment " + s.id + " date from", s.date_from_field);
         AddLine(lines, "Segment " + s.id + " date to", s.date_to_field);
     }
+    AddUnknownParts(lines, d.unknown_parts);
     AddLine(lines, "Media Type", d.media_type);
     return lines;
 }

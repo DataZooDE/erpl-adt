@@ -829,6 +829,8 @@ Result<BwQueryComponentDetail, Error> BwReadQueryComponent(
         }
         CollectQueryResourceReferences(root, detail);
     }
+    bw_element::FindUnknownParts(root, bw_element::BwDocument::Query, detail.unknown_parts,
+                                 detail.extra);
 
     return Result<BwQueryComponentDetail, Error>::Ok(std::move(detail));
 }

@@ -220,6 +220,8 @@ Result<BwHcprDetail, Error> ParseBwCompositeProvider(const std::string& xml,
         }
     }
     d.header = bw_element::ReadHeader(root);
+    bw_element::FindUnknownParts(root, bw_element::BwDocument::CompositeProvider, d.unknown_parts,
+                                 d.extra);
 
     const BwHcprNode* top = nullptr;
     for (const auto& node : d.nodes) {

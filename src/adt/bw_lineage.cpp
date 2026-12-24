@@ -353,6 +353,8 @@ Result<BwTransformationDetail, Error> ParseBwTransformation(const std::string& x
 
     CollectRoutines(detail);
     detail.header = bw_element::ReadHeader(root);
+    bw_element::FindUnknownParts(root, bw_element::BwDocument::Transformation, detail.unknown_parts,
+                                 detail.extra);
     return Result<BwTransformationDetail, Error>::Ok(std::move(detail));
 }
 
@@ -435,6 +437,9 @@ Result<BwAdsoDetail, Error> BwReadAdsoDetail(
         field.key = field.element.is_key;
         detail.fields.push_back(std::move(field));
     }
+
+    bw_element::FindUnknownParts(root, bw_element::BwDocument::Adso, detail.unknown_parts,
+                                 detail.extra);
 
     if (detail.fields.empty() && bw_element::IsActiveVersion(version)) {
         detail.warnings.push_back("ADSO " + name +
@@ -616,6 +621,8 @@ Result<BwDtpDetail, Error> ParseBwDtp(const std::string& xml,
     });
 
     detail.header = bw_element::ReadHeader(root);
+    bw_element::FindUnknownParts(root, bw_element::BwDocument::Dtp, detail.unknown_parts,
+                                 detail.extra);
     return Result<BwDtpDetail, Error>::Ok(std::move(detail));
 }
 

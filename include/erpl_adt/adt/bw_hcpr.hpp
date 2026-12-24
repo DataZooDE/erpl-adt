@@ -74,6 +74,7 @@ struct BwHcprDetail {
     std::vector<BwHcprNode> nodes;
     std::vector<BwElementDetail> fields;  // those of fields_node
     std::vector<std::string> warnings;
+    BwUnknownParts unknown_parts;
 };
 
 // Parse a CompositeProvider document already read.

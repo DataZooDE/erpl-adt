@@ -5,6 +5,7 @@
 #include <erpl_adt/adt/i_adt_session.hpp>
 #include <erpl_adt/core/result.hpp>
 
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -93,6 +94,10 @@ struct CatalogScopeRead {
 // Leaves one entity per id, the one that is known best, and one edge per id. An
 // object can be listed by one scope and only mentioned by another.
 void RemoveDuplicates(CatalogFeed& feed);
+
+// One warning per object type whose definitions are not completely understood.
+[[nodiscard]] std::vector<std::string> UnknownPartsWarnings(
+    const std::map<std::string, std::set<std::string>>& by_type);
 
 [[nodiscard]] Result<CatalogScopeRead, Error> BuildAbapDdicCdsScope(
     IAdtSession& session, const std::string& package, const CatalogBuildOptions& options,

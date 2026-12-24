@@ -97,6 +97,8 @@ struct BwTransformationDetail {
     std::string class_name_a;
     std::string class_name_m;
     std::vector<BwTrfnRoutine> routines;
+    BwUnknownParts unknown_parts;
+    std::map<std::string, std::string> extra;  // unknown parts and their values
 };
 
 // Parse a transformation document already read.
@@ -139,6 +141,8 @@ struct BwAdsoDetail {
     std::map<std::string, std::string> settings;  // the flags of <dataStore>
     std::string model_type;  // standard, data_mart, staging, direct_update; empty if unclear
     std::vector<std::string> warnings;
+    BwUnknownParts unknown_parts;
+    std::map<std::string, std::string> extra;  // unknown parts and their values
 };
 
 [[nodiscard]] Result<BwAdsoDetail, Error> BwReadAdsoDetail(
@@ -233,6 +237,8 @@ struct BwDtpDetail {
     std::map<std::string, std::string> request_selection;
     std::map<std::string, std::string> filter_attributes;
     std::string filter_routine;  // code that restricts the whole request
+    BwUnknownParts unknown_parts;
+    std::map<std::string, std::string> extra;  // unknown parts and their values
 };
 
 // Parse a DTP document already read.
