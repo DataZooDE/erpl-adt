@@ -101,28 +101,28 @@
 /infoObject/dataStoreObjectForAuthorityCheck@description	ST	raw	.extra.dataStoreObjectForAuthorityCheck@description
 /infoObject/dataStoreObjectForAuthorityCheck@shortDescription	ST	raw	.extra.dataStoreObjectForAuthorityCheck@shortDescription
 /infoObject/masterDataProperties@withMasterData	ST	member	.master_data.enabled
-/infoObject/masterDataProperties/timeDependentAttributeSIDTable@name	ST	raw	.master_data.tables.timeDependentAttributeSIDTable
-/infoObject/masterDataProperties/timeDependentAttributeSIDTable@status	ST	lost	
-/infoObject/masterDataProperties/attributeSIDTable@name	ST	raw	.master_data.tables.attributeSIDTable
-/infoObject/masterDataProperties/attributeSIDTable@status	ST	lost	
-/infoObject/masterDataProperties/xxlAttributeTable@name	ST	raw	.master_data.tables.xxlAttributeTable
-/infoObject/masterDataProperties/xxlAttributeTable@status	ST	lost	
-/infoObject/masterDataProperties/masterDataView@name	ST	raw	.master_data.tables.masterDataView
-/infoObject/masterDataProperties/masterDataView@status	ST	lost	
-/infoObject/masterDataProperties/masterDataTable@name	ST	raw	.master_data.tables.masterDataTable
-/infoObject/masterDataProperties/masterDataTable@status	ST	lost	
-/infoObject/masterDataProperties/timeDependentMasterDataTable@name	ST	raw	.master_data.tables.timeDependentMasterDataTable
-/infoObject/masterDataProperties/timeDependentMasterDataTable@status	ST	lost	
+/infoObject/masterDataProperties/timeDependentAttributeSIDTable@name	ST	member	.master_data.time_dependent_attribute_sid_table.name
+/infoObject/masterDataProperties/timeDependentAttributeSIDTable@status	ST	member	.master_data.time_dependent_attribute_sid_table.status
+/infoObject/masterDataProperties/attributeSIDTable@name	ST	member	.master_data.attribute_sid_table.name
+/infoObject/masterDataProperties/attributeSIDTable@status	ST	member	.master_data.attribute_sid_table.status
+/infoObject/masterDataProperties/xxlAttributeTable@name	ST	member	.master_data.xxl_attribute_table.name
+/infoObject/masterDataProperties/xxlAttributeTable@status	ST	member	.master_data.xxl_attribute_table.status
+/infoObject/masterDataProperties/masterDataView@name	ST	member	.master_data.master_data_view.name
+/infoObject/masterDataProperties/masterDataView@status	ST	member	.master_data.master_data_view.status
+/infoObject/masterDataProperties/masterDataTable@name	ST	member	.master_data.master_data_table.name
+/infoObject/masterDataProperties/masterDataTable@status	ST	member	.master_data.master_data_table.status
+/infoObject/masterDataProperties/timeDependentMasterDataTable@name	ST	member	.master_data.time_dependent_master_data_table.name
+/infoObject/masterDataProperties/timeDependentMasterDataTable@status	ST	member	.master_data.time_dependent_master_data_table.status
 /infoObject/textProperties@withTexts	ST	member	.text_properties.enabled
 /infoObject/textProperties@shortTextAvailable	ST	member	.text_properties.short_text
 /infoObject/textProperties@mediumTextAvailable	ST	member	.text_properties.medium_text
 /infoObject/textProperties@longTextAvailable	ST	member	.text_properties.long_text
 /infoObject/textProperties@languageDependentTextAvailable	ST	member	.text_properties.language_dependent
 /infoObject/textProperties@timeDependentTextAvailable	ST	member	.text_properties.time_dependent
-/infoObject/textProperties@longTextXLAvailable	ST	raw	.extra.textProperties@longTextXLAvailable
-/infoObject/textProperties@inputable	ST	raw	.extra.textProperties@inputable
-/infoObject/textProperties/textTable@name	ST	lost	
-/infoObject/textProperties/textTable@status	ST	lost	
+/infoObject/textProperties@longTextXLAvailable	ST	member	.text_properties.long_text_xl
+/infoObject/textProperties@inputable	ST	member	.text_properties.inputable
+/infoObject/textProperties/textTable@name	ST	member	.text_properties.text_table.name
+/infoObject/textProperties/textTable@status	ST	member	.text_properties.text_table.status
 /infoObject/masterDataAccess@readClass	ST	member	.master_data_read_class
 /infoObject/masterDataAccess@sapHanaPackage	ST	raw	.extra.masterDataAccess@sapHanaPackage
 /infoObject/masterDataAccess@sapHanaView	ST	raw	.extra.masterDataAccess@sapHanaView
@@ -271,8 +271,8 @@
 /infoObject/hanaAttributeMapping/sourceField@infoObjectType	ST	raw	.extra.hanaAttributeMapping.sourceField@infoObjectType
 /infoObject/hanaAttributeMapping/sourceField@description	ST	raw	.extra.hanaAttributeMapping.sourceField@description
 /infoObject/hanaAttributeMapping/sourceField@shortDescription	ST	raw	.extra.hanaAttributeMapping.sourceField@shortDescription
-/infoObject/sidTable@name	ST	lost	
-/infoObject/sidTable@status	ST	lost	
+/infoObject/sidTable@name	ST	member	.sid_table.name
+/infoObject/sidTable@status	ST	member	.sid_table.status
 /infoObject/numberRangeObject@id	ST	lost	
 /infoObject/numberRangeObject@longDescription	ST	lost	
 /infoObject/numberRangeObject@shortDescription	ST	lost	

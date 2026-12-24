@@ -135,6 +135,79 @@ void PutRef(json& j, const char* key, const std::optional<BwIobjRef>& ref) {
     if (ref) j[key] = RefToJson(*ref);
 }
 
+template <typename T>
+struct TableField {
+    const char* xml;
+    const char* json;
+    std::optional<BwDdicRef> T::*member;
+};
+
+using Md = BwIobjMasterDataOptions;
+const Field<Md> kMasterData[] = {
+    {"withXXLAttributes", "with_xxl_attributes", &Md::with_xxl_attributes},
+};
+const TableField<Md> kMasterDataTables[] = {
+    {"attributeSIDTable", "attribute_sid_table", &Md::attribute_sid_table},
+    {"timeDependentAttributeSIDTable", "time_dependent_attribute_sid_table",
+     &Md::time_dependent_attribute_sid_table},
+    {"xxlAttributeTable", "xxl_attribute_table", &Md::xxl_attribute_table},
+    {"masterDataView", "master_data_view", &Md::master_data_view},
+    {"masterDataTable", "master_data_table", &Md::master_data_table},
+    {"timeDependentMasterDataTable", "time_dependent_master_data_table",
+     &Md::time_dependent_master_data_table},
+    {"masterDataInboundTable", "master_data_inbound_table", &Md::master_data_inbound_table},
+    {"masterDataOutboundTable", "master_data_outbound_table", &Md::master_data_outbound_table},
+};
+
+using Tx = BwIobjTextOptions;
+const Field<Tx> kText[] = {
+    {"@inputable", "inputable", &Tx::inputable},
+    {"@longTextXLAvailable", "long_text_xl", &Tx::long_text_xl},
+};
+const TableField<Tx> kTextTables[] = {
+    {"textTable", "text_table", &Tx::text_table},
+    {"textInboundTable", "text_inbound_table", &Tx::text_inbound_table},
+    {"textOutboundTable", "text_outbound_table", &Tx::text_outbound_table},
+};
+
+std::optional<BwDdicRef> Ddic(const Element* parent, const char* name) {
+    const auto* element = FirstChildByLocalName(parent, name);
+    if (element == nullptr) return std::nullopt;
+    return BwDdicRef{xml_utils::Attr(element, "name"), xml_utils::Attr(element, "status"),
+                     xml_utils::Attr(element, "uri")};
+}
+
+void PutDdic(json& j, const char* key, const std::optional<BwDdicRef>& table) {
+    if (!table) return;
+    json entry = json::object();
+    if (!table->name.empty()) entry["name"] = table->name;
+    if (!table->status.empty()) entry["status"] = table->status;
+    if (!table->uri.empty()) entry["uri"] = table->uri;
+    j[key] = std::move(entry);
+}
+
+// The options of one element of the document, if it is there.
+template <typename T, typename Fields, typename Tables>
+std::optional<T> ReadBlock(const Element* root, const char* name, const Fields& fields,
+                           const Tables& tables, bw_typed::Extra& extra) {
+    const auto* element = FirstChildByLocalName(root, name);
+    if (element == nullptr) return std::nullopt;
+    T block;
+    bw_typed::Read(element, block, fields, extra, name);
+    for (const auto& table : tables) block.*table.member = Ddic(element, table.xml);
+    return block;
+}
+
+template <typename T, typename Fields, typename Tables>
+void WriteBlock(json& j, const char* key, const std::optional<T>& block, const Fields& fields,
+                const Tables& tables) {
+    if (!block) return;
+    auto& target = j[key];
+    if (target.is_null()) target = json::object();
+    bw_typed::Write(*block, target, fields);
+    for (const auto& table : tables) PutDdic(target, table.json, (*block).*table.member);
+}
+
 // TABLES
 
 }  // namespace
@@ -151,6 +224,11 @@ void ReadOptions(const Element* root, BwInfoObjectDetail& d) {
             xml_utils::Attr(ral, "domain"), xml_utils::Attr(ral, "businessArea")};
     }
     o.tlogo_properties = ReadBwTlogoProperties(root, d.extra);
+    o.master_data = ReadBlock<BwIobjMasterDataOptions>(root, "masterDataProperties",
+                                                       kMasterData, kMasterDataTables, d.extra);
+    o.text_properties = ReadBlock<BwIobjTextOptions>(root, "textProperties", kText, kTextTables,
+                                                     d.extra);
+    o.sid_table = Ddic(root, "sidTable");
     // READ
 }
 
@@ -168,6 +246,9 @@ void AddOptionsJson(const BwInfoObjectDetail& d, json& j) {
     if (o.tlogo_properties) {
         j["tlogo_properties"] = BwTlogoPropertiesToJson(*o.tlogo_properties);
     }
+    WriteBlock(j, "master_data", o.master_data, kMasterData, kMasterDataTables);
+    WriteBlock(j, "text_properties", o.text_properties, kText, kTextTables);
+    PutDdic(j, "sid_table", o.sid_table);
     // JSON
 }
 
@@ -188,6 +269,13 @@ void AddOptionsLines(const BwInfoObjectDetail& d, BwLines& lines) {
                                     : o.root.transfer_routine_code_id);
     }
     if (o.tlogo_properties) add("Changed By", o.tlogo_properties->changed_by);
+    if (o.master_data && o.master_data->master_data_table) {
+        add("Master Data Table", o.master_data->master_data_table->name);
+    }
+    if (o.text_properties && o.text_properties->text_table) {
+        add("Text Table", o.text_properties->text_table->name);
+    }
+    if (o.sid_table) add("SID Table", o.sid_table->name);
     // LINES
 }
 

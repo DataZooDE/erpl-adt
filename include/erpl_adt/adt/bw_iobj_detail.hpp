@@ -92,6 +92,34 @@ struct BwRalDomainBusinessArea {
     std::string business_area;
 };
 
+// A DDIC object SAP generated for the object.
+struct BwDdicRef {
+    std::string name;
+    std::string status;
+    std::string uri;
+};
+
+// What <masterDataProperties> says besides being switched on.
+struct BwIobjMasterDataOptions {
+    std::optional<bool> with_xxl_attributes;
+    std::optional<BwDdicRef> attribute_sid_table;
+    std::optional<BwDdicRef> time_dependent_attribute_sid_table;
+    std::optional<BwDdicRef> xxl_attribute_table;
+    std::optional<BwDdicRef> master_data_view;
+    std::optional<BwDdicRef> master_data_table;
+    std::optional<BwDdicRef> time_dependent_master_data_table;
+    std::optional<BwDdicRef> master_data_inbound_table;
+    std::optional<BwDdicRef> master_data_outbound_table;
+};
+
+struct BwIobjTextOptions {
+    std::optional<bool> inputable;
+    std::optional<bool> long_text_xl;
+    std::optional<BwDdicRef> text_table;
+    std::optional<BwDdicRef> text_inbound_table;
+    std::optional<BwDdicRef> text_outbound_table;
+};
+
 struct BwIobjOptions {
     BwIobjRootOptions root;
     std::string data_element_status;
@@ -99,6 +127,9 @@ struct BwIobjOptions {
     std::optional<BwIobjRef> referenced_info_object;
     std::optional<BwRalDomainBusinessArea> ral_domain_business_area;
     std::optional<BwTlogoProperties> tlogo_properties;
+    std::optional<BwIobjMasterDataOptions> master_data;  // set if the element was there
+    std::optional<BwIobjTextOptions> text_properties;    // set if the element was there
+    std::optional<BwDdicRef> sid_table;
 };
 
 }  // namespace erpl_adt

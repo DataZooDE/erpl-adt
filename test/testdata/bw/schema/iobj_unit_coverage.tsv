@@ -63,23 +63,23 @@
 /infoObject[Unit]/hierarchyProperties/hierarchyIntervalTable@name	iobj:DDICElement	lost	
 /infoObject[Unit]/hierarchyProperties/hierarchyIntervalTable@status	iobj:DDICElement	lost	
 /infoObject[Unit]/hierarchyProperties/hierarchyIntervalTable@uri	iobj:DDICElement	lost	
-/infoObject[Unit]/textProperties@inputable	iobj:TextProperties	raw	.extra.textProperties@inputable
+/infoObject[Unit]/textProperties@inputable	iobj:TextProperties	member	.text_properties.inputable
 /infoObject[Unit]/textProperties@languageDependentTextAvailable	iobj:TextProperties	member	.text_properties.language_dependent
 /infoObject[Unit]/textProperties@longTextAvailable	iobj:TextProperties	member	.text_properties.long_text
-/infoObject[Unit]/textProperties@longTextXLAvailable	iobj:TextProperties	raw	.extra.textProperties@longTextXLAvailable
+/infoObject[Unit]/textProperties@longTextXLAvailable	iobj:TextProperties	member	.text_properties.long_text_xl
 /infoObject[Unit]/textProperties@mediumTextAvailable	iobj:TextProperties	member	.text_properties.medium_text
 /infoObject[Unit]/textProperties@shortTextAvailable	iobj:TextProperties	member	.text_properties.short_text
 /infoObject[Unit]/textProperties@timeDependentTextAvailable	iobj:TextProperties	member	.text_properties.time_dependent
 /infoObject[Unit]/textProperties@withTexts	iobj:TextProperties	member	.text_properties.enabled
-/infoObject[Unit]/textProperties/textTable@name	iobj:DDICElement	lost	
-/infoObject[Unit]/textProperties/textTable@status	iobj:DDICElement	lost	
-/infoObject[Unit]/textProperties/textTable@uri	iobj:DDICElement	lost	
-/infoObject[Unit]/textProperties/textInboundTable@name	iobj:DDICElement	raw	.extra.textProperties.textInboundTable@name
-/infoObject[Unit]/textProperties/textInboundTable@status	iobj:DDICElement	raw	.extra.textProperties.textInboundTable@status
-/infoObject[Unit]/textProperties/textInboundTable@uri	iobj:DDICElement	raw	.extra.textProperties.textInboundTable@uri
-/infoObject[Unit]/textProperties/textOutboundTable@name	iobj:DDICElement	raw	.extra.textProperties.textOutboundTable@name
-/infoObject[Unit]/textProperties/textOutboundTable@status	iobj:DDICElement	raw	.extra.textProperties.textOutboundTable@status
-/infoObject[Unit]/textProperties/textOutboundTable@uri	iobj:DDICElement	raw	.extra.textProperties.textOutboundTable@uri
-/infoObject[Unit]/sidTable@name	iobj:DDICElement	lost	
-/infoObject[Unit]/sidTable@status	iobj:DDICElement	lost	
-/infoObject[Unit]/sidTable@uri	iobj:DDICElement	lost	
+/infoObject[Unit]/textProperties/textTable@name	iobj:DDICElement	member	.text_properties.text_table.name
+/infoObject[Unit]/textProperties/textTable@status	iobj:DDICElement	member	.text_properties.text_table.status
+/infoObject[Unit]/textProperties/textTable@uri	iobj:DDICElement	member	.text_properties.text_table.uri
+/infoObject[Unit]/textProperties/textInboundTable@name	iobj:DDICElement	member	.text_properties.text_inbound_table.name
+/infoObject[Unit]/textProperties/textInboundTable@status	iobj:DDICElement	member	.text_properties.text_inbound_table.status
+/infoObject[Unit]/textProperties/textInboundTable@uri	iobj:DDICElement	member	.text_properties.text_inbound_table.uri
+/infoObject[Unit]/textProperties/textOutboundTable@name	iobj:DDICElement	member	.text_properties.text_outbound_table.name
+/infoObject[Unit]/textProperties/textOutboundTable@status	iobj:DDICElement	member	.text_properties.text_outbound_table.status
+/infoObject[Unit]/textProperties/textOutboundTable@uri	iobj:DDICElement	member	.text_properties.text_outbound_table.uri
+/infoObject[Unit]/sidTable@name	iobj:DDICElement	member	.sid_table.name
+/infoObject[Unit]/sidTable@status	iobj:DDICElement	member	.sid_table.status
+/infoObject[Unit]/sidTable@uri	iobj:DDICElement	member	.sid_table.uri

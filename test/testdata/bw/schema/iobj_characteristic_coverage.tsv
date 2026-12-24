@@ -85,48 +85,48 @@
 /infoObject[Characteristic]/dataStoreObjectForAuthorityCheck@name	iobj:DataStoreObjectForMasterDataValueCheck	raw	.extra.dataStoreObjectForAuthorityCheck@name
 /infoObject[Characteristic]/dataStoreObjectForAuthorityCheck@ref	iobj:DataStoreObjectForMasterDataValueCheck	raw	.extra.dataStoreObjectForAuthorityCheck@ref
 /infoObject[Characteristic]/masterDataProperties@withMasterData	iobj:MasterDataProperties	member	.master_data.enabled
-/infoObject[Characteristic]/masterDataProperties/withXXLAttributes	iobj:MasterDataProperties	lost	
-/infoObject[Characteristic]/masterDataProperties/timeDependentAttributeSIDTable@name	iobj:DDICElement	raw	.master_data.tables.timeDependentAttributeSIDTable
-/infoObject[Characteristic]/masterDataProperties/timeDependentAttributeSIDTable@status	iobj:DDICElement	lost	
-/infoObject[Characteristic]/masterDataProperties/timeDependentAttributeSIDTable@uri	iobj:DDICElement	lost	
-/infoObject[Characteristic]/masterDataProperties/attributeSIDTable@name	iobj:DDICElement	raw	.master_data.tables.attributeSIDTable
-/infoObject[Characteristic]/masterDataProperties/attributeSIDTable@status	iobj:DDICElement	lost	
-/infoObject[Characteristic]/masterDataProperties/attributeSIDTable@uri	iobj:DDICElement	lost	
-/infoObject[Characteristic]/masterDataProperties/xxlAttributeTable@name	iobj:DDICElement	raw	.master_data.tables.xxlAttributeTable
-/infoObject[Characteristic]/masterDataProperties/xxlAttributeTable@status	iobj:DDICElement	lost	
-/infoObject[Characteristic]/masterDataProperties/xxlAttributeTable@uri	iobj:DDICElement	lost	
-/infoObject[Characteristic]/masterDataProperties/masterDataView@name	iobj:DDICElement	raw	.master_data.tables.masterDataView
-/infoObject[Characteristic]/masterDataProperties/masterDataView@status	iobj:DDICElement	lost	
-/infoObject[Characteristic]/masterDataProperties/masterDataView@uri	iobj:DDICElement	lost	
-/infoObject[Characteristic]/masterDataProperties/masterDataTable@name	iobj:DDICElement	raw	.master_data.tables.masterDataTable
-/infoObject[Characteristic]/masterDataProperties/masterDataTable@status	iobj:DDICElement	lost	
-/infoObject[Characteristic]/masterDataProperties/masterDataTable@uri	iobj:DDICElement	lost	
-/infoObject[Characteristic]/masterDataProperties/timeDependentMasterDataTable@name	iobj:DDICElement	raw	.master_data.tables.timeDependentMasterDataTable
-/infoObject[Characteristic]/masterDataProperties/timeDependentMasterDataTable@status	iobj:DDICElement	lost	
-/infoObject[Characteristic]/masterDataProperties/timeDependentMasterDataTable@uri	iobj:DDICElement	lost	
-/infoObject[Characteristic]/masterDataProperties/masterDataInboundTable@name	iobj:DDICElement	raw	.master_data.tables.masterDataInboundTable
-/infoObject[Characteristic]/masterDataProperties/masterDataInboundTable@status	iobj:DDICElement	lost	
-/infoObject[Characteristic]/masterDataProperties/masterDataInboundTable@uri	iobj:DDICElement	lost	
-/infoObject[Characteristic]/masterDataProperties/masterDataOutboundTable@name	iobj:DDICElement	raw	.master_data.tables.masterDataOutboundTable
-/infoObject[Characteristic]/masterDataProperties/masterDataOutboundTable@status	iobj:DDICElement	lost	
-/infoObject[Characteristic]/masterDataProperties/masterDataOutboundTable@uri	iobj:DDICElement	lost	
-/infoObject[Characteristic]/textProperties@inputable	iobj:TextProperties	raw	.extra.textProperties@inputable
+/infoObject[Characteristic]/masterDataProperties/withXXLAttributes	iobj:MasterDataProperties	member	.master_data.with_xxl_attributes
+/infoObject[Characteristic]/masterDataProperties/timeDependentAttributeSIDTable@name	iobj:DDICElement	member	.master_data.time_dependent_attribute_sid_table.name
+/infoObject[Characteristic]/masterDataProperties/timeDependentAttributeSIDTable@status	iobj:DDICElement	member	.master_data.time_dependent_attribute_sid_table.status
+/infoObject[Characteristic]/masterDataProperties/timeDependentAttributeSIDTable@uri	iobj:DDICElement	member	.master_data.time_dependent_attribute_sid_table.uri
+/infoObject[Characteristic]/masterDataProperties/attributeSIDTable@name	iobj:DDICElement	member	.master_data.attribute_sid_table.name
+/infoObject[Characteristic]/masterDataProperties/attributeSIDTable@status	iobj:DDICElement	member	.master_data.attribute_sid_table.status
+/infoObject[Characteristic]/masterDataProperties/attributeSIDTable@uri	iobj:DDICElement	member	.master_data.attribute_sid_table.uri
+/infoObject[Characteristic]/masterDataProperties/xxlAttributeTable@name	iobj:DDICElement	member	.master_data.xxl_attribute_table.name
+/infoObject[Characteristic]/masterDataProperties/xxlAttributeTable@status	iobj:DDICElement	member	.master_data.xxl_attribute_table.status
+/infoObject[Characteristic]/masterDataProperties/xxlAttributeTable@uri	iobj:DDICElement	member	.master_data.xxl_attribute_table.uri
+/infoObject[Characteristic]/masterDataProperties/masterDataView@name	iobj:DDICElement	member	.master_data.master_data_view.name
+/infoObject[Characteristic]/masterDataProperties/masterDataView@status	iobj:DDICElement	member	.master_data.master_data_view.status
+/infoObject[Characteristic]/masterDataProperties/masterDataView@uri	iobj:DDICElement	member	.master_data.master_data_view.uri
+/infoObject[Characteristic]/masterDataProperties/masterDataTable@name	iobj:DDICElement	member	.master_data.master_data_table.name
+/infoObject[Characteristic]/masterDataProperties/masterDataTable@status	iobj:DDICElement	member	.master_data.master_data_table.status
+/infoObject[Characteristic]/masterDataProperties/masterDataTable@uri	iobj:DDICElement	member	.master_data.master_data_table.uri
+/infoObject[Characteristic]/masterDataProperties/timeDependentMasterDataTable@name	iobj:DDICElement	member	.master_data.time_dependent_master_data_table.name
+/infoObject[Characteristic]/masterDataProperties/timeDependentMasterDataTable@status	iobj:DDICElement	member	.master_data.time_dependent_master_data_table.status
+/infoObject[Characteristic]/masterDataProperties/timeDependentMasterDataTable@uri	iobj:DDICElement	member	.master_data.time_dependent_master_data_table.uri
+/infoObject[Characteristic]/masterDataProperties/masterDataInboundTable@name	iobj:DDICElement	member	.master_data.master_data_inbound_table.name
+/infoObject[Characteristic]/masterDataProperties/masterDataInboundTable@status	iobj:DDICElement	member	.master_data.master_data_inbound_table.status
+/infoObject[Characteristic]/masterDataProperties/masterDataInboundTable@uri	iobj:DDICElement	member	.master_data.master_data_inbound_table.uri
+/infoObject[Characteristic]/masterDataProperties/masterDataOutboundTable@name	iobj:DDICElement	member	.master_data.master_data_outbound_table.name
+/infoObject[Characteristic]/masterDataProperties/masterDataOutboundTable@status	iobj:DDICElement	member	.master_data.master_data_outbound_table.status
+/infoObject[Characteristic]/masterDataProperties/masterDataOutboundTable@uri	iobj:DDICElement	member	.master_data.master_data_outbound_table.uri
+/infoObject[Characteristic]/textProperties@inputable	iobj:TextProperties	member	.text_properties.inputable
 /infoObject[Characteristic]/textProperties@languageDependentTextAvailable	iobj:TextProperties	member	.text_properties.language_dependent
 /infoObject[Characteristic]/textProperties@longTextAvailable	iobj:TextProperties	member	.text_properties.long_text
-/infoObject[Characteristic]/textProperties@longTextXLAvailable	iobj:TextProperties	raw	.extra.textProperties@longTextXLAvailable
+/infoObject[Characteristic]/textProperties@longTextXLAvailable	iobj:TextProperties	member	.text_properties.long_text_xl
 /infoObject[Characteristic]/textProperties@mediumTextAvailable	iobj:TextProperties	member	.text_properties.medium_text
 /infoObject[Characteristic]/textProperties@shortTextAvailable	iobj:TextProperties	member	.text_properties.short_text
 /infoObject[Characteristic]/textProperties@timeDependentTextAvailable	iobj:TextProperties	member	.text_properties.time_dependent
 /infoObject[Characteristic]/textProperties@withTexts	iobj:TextProperties	member	.text_properties.enabled
-/infoObject[Characteristic]/textProperties/textTable@name	iobj:DDICElement	lost	
-/infoObject[Characteristic]/textProperties/textTable@status	iobj:DDICElement	lost	
-/infoObject[Characteristic]/textProperties/textTable@uri	iobj:DDICElement	lost	
-/infoObject[Characteristic]/textProperties/textInboundTable@name	iobj:DDICElement	raw	.extra.textProperties.textInboundTable@name
-/infoObject[Characteristic]/textProperties/textInboundTable@status	iobj:DDICElement	raw	.extra.textProperties.textInboundTable@status
-/infoObject[Characteristic]/textProperties/textInboundTable@uri	iobj:DDICElement	raw	.extra.textProperties.textInboundTable@uri
-/infoObject[Characteristic]/textProperties/textOutboundTable@name	iobj:DDICElement	raw	.extra.textProperties.textOutboundTable@name
-/infoObject[Characteristic]/textProperties/textOutboundTable@status	iobj:DDICElement	raw	.extra.textProperties.textOutboundTable@status
-/infoObject[Characteristic]/textProperties/textOutboundTable@uri	iobj:DDICElement	raw	.extra.textProperties.textOutboundTable@uri
+/infoObject[Characteristic]/textProperties/textTable@name	iobj:DDICElement	member	.text_properties.text_table.name
+/infoObject[Characteristic]/textProperties/textTable@status	iobj:DDICElement	member	.text_properties.text_table.status
+/infoObject[Characteristic]/textProperties/textTable@uri	iobj:DDICElement	member	.text_properties.text_table.uri
+/infoObject[Characteristic]/textProperties/textInboundTable@name	iobj:DDICElement	member	.text_properties.text_inbound_table.name
+/infoObject[Characteristic]/textProperties/textInboundTable@status	iobj:DDICElement	member	.text_properties.text_inbound_table.status
+/infoObject[Characteristic]/textProperties/textInboundTable@uri	iobj:DDICElement	member	.text_properties.text_inbound_table.uri
+/infoObject[Characteristic]/textProperties/textOutboundTable@name	iobj:DDICElement	member	.text_properties.text_outbound_table.name
+/infoObject[Characteristic]/textProperties/textOutboundTable@status	iobj:DDICElement	member	.text_properties.text_outbound_table.status
+/infoObject[Characteristic]/textProperties/textOutboundTable@uri	iobj:DDICElement	member	.text_properties.text_outbound_table.uri
 /infoObject[Characteristic]/masterDataAccess@readClass	iobj:MasterDataReadAccess	member	.master_data_read_class
 /infoObject[Characteristic]/masterDataAccess@sapHanaPackage	iobj:MasterDataReadAccess	raw	.extra.masterDataAccess@sapHanaPackage
 /infoObject[Characteristic]/masterDataAccess@sapHanaView	iobj:MasterDataReadAccess	raw	.extra.masterDataAccess@sapHanaView
@@ -950,9 +950,9 @@
 /infoObject[Characteristic]/hanaAttributeMapping/sourceField[XXLAttribute]@shortDescription	iobj:InfoObjectReference	raw	.extra.hanaAttributeMapping.sourceField[18]@shortDescription
 /infoObject[Characteristic]/hanaAttributeMapping/sourceField[XXLAttribute]@dataType	iobj:XXLAttribute	raw	.extra.hanaAttributeMapping.sourceField[18]@dataType
 /infoObject[Characteristic]/hanaAttributeMapping/sourceField[XXLAttribute]@mimeType	iobj:XXLAttribute	raw	.extra.hanaAttributeMapping.sourceField[18]@mimeType
-/infoObject[Characteristic]/sidTable@name	iobj:DDICElement	lost	
-/infoObject[Characteristic]/sidTable@status	iobj:DDICElement	lost	
-/infoObject[Characteristic]/sidTable@uri	iobj:DDICElement	lost	
+/infoObject[Characteristic]/sidTable@name	iobj:DDICElement	member	.sid_table.name
+/infoObject[Characteristic]/sidTable@status	iobj:DDICElement	member	.sid_table.status
+/infoObject[Characteristic]/sidTable@uri	iobj:DDICElement	member	.sid_table.uri
 /infoObject[Characteristic]/numberRangeObject@id	iobj:NumberRangeObject	lost	
 /infoObject[Characteristic]/numberRangeObject@longDescription	iobj:NumberRangeObject	lost	
 /infoObject[Characteristic]/numberRangeObject@shortDescription	iobj:NumberRangeObject	lost	

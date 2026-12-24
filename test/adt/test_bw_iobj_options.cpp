@@ -79,3 +79,26 @@ TEST_CASE("BwInfoObjectLines: the important root options", "[adt][bw][iobj]") {
     CHECK(Says(d, "Authorization Relevant: yes"));
     CHECK(Says(d, "Transfer Routine: ID1"));
 }
+
+TEST_CASE("ParseBwInfoObject: text and master data properties", "[adt][bw][iobj]") {
+    const auto d = ParseIobj("", R"(
+        <masterDataProperties withMasterData="true">
+          <withXXLAttributes>true</withXXLAttributes>
+          <masterDataTable name="/BI0/PCH" status="A" uri="/t"/>
+        </masterDataProperties>
+        <textProperties withTexts="true" inputable="false" longTextXLAvailable="true">
+          <textTable name="/BI0/TCH"/>
+        </textProperties>
+        <sidTable name="/BI0/SCH" status="A"/>)");
+    const auto j = BwInfoObjectToJson(d);
+    CHECK(j.at("master_data").at("with_xxl_attributes") == true);
+    CHECK(j.at("master_data").at("master_data_table").at("name") == "/BI0/PCH");
+    CHECK(j.at("master_data").at("master_data_table").at("status") == "A");
+    CHECK(j.at("text_properties").at("long_text_xl") == true);
+    CHECK(j.at("text_properties").at("inputable") == false);
+    CHECK(j.at("text_properties").at("text_table").at("name") == "/BI0/TCH");
+    CHECK(j.at("sid_table").at("name") == "/BI0/SCH");
+    CHECK(Says(d, "Master Data Table: /BI0/PCH"));
+    CHECK(Says(d, "Text Table: /BI0/TCH"));
+    CHECK(Says(d, "SID Table: /BI0/SCH"));
+}

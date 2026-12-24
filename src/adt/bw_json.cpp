@@ -657,11 +657,15 @@ json BwInfoObjectToJson(const BwInfoObjectDetail& d) {
     if (d.stock_coverage.has_value()) {
         j["stock_coverage"] = BwStockCoverageToJson(*d.stock_coverage);
     }
-    if (d.iobj_type != "KYF") {
+    // A key figure has these only if its document does.
+    const bool characteristic = d.iobj_type != "KYF";
+    if (characteristic || d.options.master_data) {
         j["master_data"] = MasterDataToJson(d.master_data);
-        j["text_properties"] = TextPropertiesToJson(d.text_properties);
-        j["hierarchies"] = BwHierarchiesToJson(d.hierarchies);
     }
+    if (characteristic || d.options.text_properties) {
+        j["text_properties"] = TextPropertiesToJson(d.text_properties);
+    }
+    if (characteristic) j["hierarchies"] = BwHierarchiesToJson(d.hierarchies);
     Put(j, "master_data_access", d.master_data_access);
     Put(j, "master_data_read_class", d.master_data_read_class);
     if (!d.compounding.empty()) j["compounding"] = d.compounding;
