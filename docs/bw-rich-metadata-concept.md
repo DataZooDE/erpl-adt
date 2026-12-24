@@ -168,7 +168,7 @@ Everything captured must also be shown by the existing everyday commands. New fi
 | `bw read-query` / `bw_read_query_component` | structured exception aggregation, main-component definition, local members |
 | `bw read-trfn`, `read-dtp`, `read-rsds` | rule semantics, routine source (flag), DTP delta/filter, RSDS settings |
 | `bw export-area/-cube/-query` (catalog shape) | field role, key, aggregation, unit, exception aggregation; formulas kept |
-| `catalog get/search`, MCP `catalog_get`, web UI | corrected generic fields; `get` adds a `bw` block from the bw_* tables (not in the web UI, see §7) |
+| `catalog get/search`, MCP `catalog_get`, web UI | corrected generic fields; `get` adds a `bw` block from the bw_* tables; the web UI shows it on a BW tab (§8.6) |
 
 ### 3.6 Newer document formats (user requirement)
 
@@ -236,8 +236,6 @@ the fetching of routine ABAP source. CompositeProvider **join** nodes and consta
 
 Different from the plan above:
 
-- The web UI does not show the `bw` block yet (§3.5): it shows the corrected generic fields only. `catalog get`
-  and the MCP `catalog_get` tool return the block.
 - Temporary ADSOs are named `ZERM<5>` (ADSO names have at most 9 characters), in an InfoArea `ZERA<5>` the test
   creates, so `catalog build` covers exactly them.
 - Live catalog assertions use `0D_NW_DEMO` and `0RSFC_AE_DEMO`; only the latter has non-cumulative key figures,
@@ -269,7 +267,10 @@ Different from §8, as built:
 - §8.5, `changed` and `unchanged` compare the state before and after the run, so an object listed in two scopes is
   counted once. `unchanged` leaves out objects whose definition could not be read. A reference to an object that is
   already stored is not counted at all.
-- §8.5, the web UI part (`CatalogSyncRun.unchanged`) is slice W4 and not part of S1 to S3.
+- §8.6, the smoke script has no seeded catalog to read from, so it makes one: `scripts/ci/fake_bw_sap.py` answers
+  `catalog sync` from `test/testdata/bw`, and the script then asks `catalog_get` for an InfoObject.
+- §8.6, BW blocks without a card (query, DTP, DataSource, provider fields) are named on the BW tab only.
+- §8.6, the mapping table of a CompositeProvider draws at most 200 rows; the filter reaches the rest.
 
 ## 8. Follow-up: full parser coverage, sync unchanged count, web UI
 

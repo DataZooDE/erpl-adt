@@ -220,6 +220,9 @@ class CatalogSyncRun {
   final int added;
   final int changed;
   final int removed;
+
+  /// Read again and found equal; 0 from a server that does not count them.
+  final int unchanged;
   final String status;
 
   const CatalogSyncRun({
@@ -231,6 +234,7 @@ class CatalogSyncRun {
     required this.added,
     required this.changed,
     required this.removed,
+    this.unchanged = 0,
     required this.status,
   });
 
@@ -244,6 +248,7 @@ class CatalogSyncRun {
       added: (j['added'] as num?)?.toInt() ?? 0,
       changed: (j['changed'] as num?)?.toInt() ?? 0,
       removed: (j['removed'] as num?)?.toInt() ?? 0,
+      unchanged: (j['unchanged'] as num?)?.toInt() ?? 0,
       status: j['status'] as String? ?? '',
     );
   }

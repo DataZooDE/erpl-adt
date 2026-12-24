@@ -14,6 +14,8 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
   reference characteristics and stock-coverage time granularity), and dedicated `bw_*` tables (schema version 4, migrated in
   place). `--no-iobj-details`, `--with-routine-source`; `--include-raw-source` now stores BW definitions.
 - **[feature]** `catalog get <db> <id>`; `catalog_get` returns a `bw` block.
+- **[feature]** The web UI shows the `bw` block on a BW tab (InfoObject, ADSO, CompositeProvider, transformation),
+  marks incomplete definitions, and lists unchanged objects per sync run.
 - **[feature]** `bw read-iobj`, `bw read-hcpr` and richer ADSO, query, transformation, DTP and DataSource readers;
   newer BW media types are negotiated.
 - **[feature]** `catalog sync` removes InfoObjects that were only read because something referred to them, once
