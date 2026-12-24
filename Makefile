@@ -69,3 +69,10 @@ ui-dod:
 # Regenerate the checked-in payloads and expected values from the fixture.
 ui-dod-fixtures:
 	python3 scripts/ci/ui_dod/export_fixtures.py
+
+# The same tests in /usr/bin/chromium against dist/web (needs `npm ci` in
+# packages/erpl-adt-ui).
+.PHONY: ui-dod-browser
+
+ui-dod-browser:
+	UI_DOD_BROWSER=1 python3 -m pytest scripts/ci/ui_dod -m browser
