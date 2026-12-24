@@ -84,3 +84,24 @@ describe('leave guard of the shell', () => {
     expect(close()).toBe(true);
   });
 });
+
+describe('the discard question', () => {
+  const dialog = (shell: Element) => one<HTMLDialogElement>(shell, 'dialog');
+
+  it('is a modal dialog that starts on Keep editing and gives the focus back', async () => {
+    const shell = await curate();
+    await type(shell, 'Draft');
+    const cancel = button(shell, 'Cancel');
+    cancel.focus();
+    cancel.click();
+    await settle(shell);
+    expect(dialog(shell).open).toBe(true);
+    expect(shell.shadowRoot!.activeElement).toBe(button(shell, 'Keep editing'));
+    // Escape of a modal dialog arrives as `cancel`.
+    dialog(shell).dispatchEvent(new Event('cancel', { cancelable: true }));
+    await settle(shell);
+    expect(asked(shell)).toBe(false);
+    const curating = one(shell, 'erpl-curate');
+    expect(curating.shadowRoot!.activeElement).toBe(cancel);
+  });
+});

@@ -71,22 +71,82 @@ export function routePath(route: Route): string {
   }
 }
 
+/** Asked before Back or Forward leads away; true holds it until `proceed` is called. */
+export type Guard = (route: Route, proceed: () => void) => boolean;
+
+/** Where an entry stands in the history, so that a refused traversal can be undone. */
+const position = (state: unknown): number | undefined => {
+  const at = (state as { erpl?: unknown } | null)?.erpl;
+  return typeof at === 'number' ? at : undefined;
+};
+
 export class Router {
   private current: Route;
   private readonly listeners = new Set<(route: Route) => void>();
-  private readonly onPopState = () => this.show(this.address());
+  private blocks?: Guard;
+  private at: number;
+  /** The traversal being undone, and what to do once it is. */
+  private undoing?: { then?: () => void };
+  /** The next popstate was confirmed already. */
+  private confirmed = false;
 
   constructor(private readonly win: Window = window) {
     this.current = this.address();
+    const at = position(win.history.state);
+    this.at = at ?? 0;
+    if (at === undefined) this.write('replaceState', this.at);
     win.addEventListener('popstate', this.onPopState);
   }
+
+  guard(blocks: Guard): void {
+    this.blocks = blocks;
+  }
+
+  private write(how: 'pushState' | 'replaceState', at: number, path?: string): void {
+    const state = { ...(this.win.history.state as object | null), erpl: at };
+    this.win.history[how](state, '', path);
+  }
+
+  private readonly onPopState = (event: PopStateEvent) => {
+    const target = position(event.state);
+    if (this.undoing) {
+      const { then } = this.undoing;
+      this.undoing = undefined;
+      then?.();
+      return;
+    }
+    const route = this.address();
+    const delta = target === undefined ? 0 : target - this.at;
+    const confirmed = this.confirmed;
+    this.confirmed = false;
+    const travel = () => {
+      this.confirmed = true;
+      this.win.history.go(delta);
+    };
+    const held = !confirmed && this.blocks?.(route, () => {
+      // An entry of unknown position cannot be travelled to again.
+      if (!delta) this.navigate(route);
+      else if (this.undoing) this.undoing.then = travel;
+      else travel();
+    });
+    if (!held) {
+      this.at = target ?? this.at;
+      this.show(route);
+    } else if (delta) {
+      this.undoing = {};
+      this.win.history.go(-delta);
+    } else {
+      this.write('pushState', ++this.at, routePath(this.current));
+    }
+  };
 
   get route(): Route {
     return this.current;
   }
 
   navigate(route: Route, { replace = false } = {}): void {
-    this.win.history[replace ? 'replaceState' : 'pushState'](null, '', routePath(route));
+    if (!replace) this.at += 1;
+    this.write(replace ? 'replaceState' : 'pushState', this.at, routePath(route));
     this.show(route);
   }
 

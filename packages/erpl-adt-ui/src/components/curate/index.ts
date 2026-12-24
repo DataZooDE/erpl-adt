@@ -51,6 +51,8 @@ export class ErplCurate extends LitElement {
       :host { max-width: 720px; }
       form { margin-top: var(--space-lg); }
       .panel {
+        margin: 0;
+        min-width: 0;
         display: flex;
         flex-direction: column;
         gap: var(--space-md);
@@ -202,7 +204,7 @@ export class ErplCurate extends LitElement {
   private renderForm() {
     const dirty = Object.keys(this.changes()).length > 0;
     return html`<form @submit=${this.save}>
-      <div class="panel">
+      <fieldset class="panel" ?disabled=${this.saving}>
         <div>
           <label for="definition">Definition</label>
           <textarea
@@ -214,7 +216,7 @@ export class ErplCurate extends LitElement {
           ></textarea>
         </div>
         ${this.line('owner', 'Owner')} ${this.line('lob', 'Line of business')} ${this.renderSelect()}
-      </div>
+      </fieldset>
       <div class="actions">
         ${dirty ? html`<erpl-pill kind="warning">Unsaved changes</erpl-pill>` : nothing}
         <span class="spacer"></span>

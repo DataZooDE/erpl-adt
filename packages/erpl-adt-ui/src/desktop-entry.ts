@@ -10,6 +10,8 @@ import { ErplAppShell } from './components/shell';
 import { TauriTransport, type TauriInvoke } from './transport/tauri';
 
 const STATUS_EVENT = 'erpl-adt://status-changed';
+/** The tray's "Open catalog…": asked of the page, which may hold an unsaved edit. */
+const OPEN_EVENT = 'erpl-adt://open-catalog';
 
 /** `Status` of the app (apps/erpl-adt-desktop/src/main.rs). */
 interface DesktopStatus {
@@ -120,10 +122,14 @@ export class ErplDesktop extends LitElement {
     try {
       const { invoke, listen } = host();
       let changed = false;
-      this.unlisten = await listen?.(STATUS_EVENT, (event) => {
-        changed = true;
-        this.show(event.payload as DesktopStatus);
-      });
+      const stops = [
+        await listen?.(STATUS_EVENT, (event) => {
+          changed = true;
+          this.show(event.payload as DesktopStatus);
+        }),
+        await listen?.(OPEN_EVENT, () => void this.open()),
+      ];
+      this.unlisten = () => stops.forEach((stop) => stop?.());
       const status = (await invoke('get_status_cmd')) as DesktopStatus;
       if (!changed) this.show(status);
     } catch (error) {
@@ -151,6 +157,8 @@ export class ErplDesktop extends LitElement {
     try {
       const { invoke } = host();
       const chosen = path ?? ((await invoke('pick_catalog_cmd')) as string | null);
+      // Opening replaces the shell, and an unsaved edit with it.
+      if (chosen && this.shell && !(await this.shell.confirmLeave())) return;
       // The outcome arrives as status events; the answer is the last of them.
       if (chosen) this.show((await invoke('open_catalog_cmd', { path: chosen })) as DesktopStatus);
     } catch (error) {
