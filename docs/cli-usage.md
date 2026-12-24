@@ -587,8 +587,11 @@ The same data flow as `catalog_lineage`, upstream (negative `depth`) and downstr
 its `lane`. `uses` from a function module is a dependency and is left out. At most 150 nodes and 300 edges
 (`truncated`). The SVG is drawn by `anofox_plot_diagram` of the
 [anofox_visualization](https://duckdb.org/community_extensions/extensions/anofox_visualization) DuckDB extension
-(BSL-1.1; not part of erpl-adt). It is installed from the community repository on first use;
-`ERPL_ADT_NO_EXTENSION_INSTALL=1` only loads an installed one, `ERPL_ADT_DUCKDB_EXTENSION_DIR` says where. Without it
+(BSL-1.1; not part of erpl-adt). **By default erpl-adt downloads and loads it on first use**: if it is not on
+disk yet, the first diagram (CLI, web UI or MCP call) installs this third-party native code from the DuckDB
+community repository into the erpl-adt process. Set `ERPL_ADT_NO_EXTENSION_INSTALL=1` to only load an installed
+one (nothing is downloaded); `ERPL_ADT_DUCKDB_EXTENSION_DIR` says where. A server (`catalog webui`, `mcp --http`)
+installs without holding up other requests and remembers a failed attempt for 10 minutes. Without the extension
 `renderer` is `none`, `reason` says why, and nodes and edges are still answered. In the SVG every node box has
 `data-node="<entity id>"`, every edge `data-from` / `data-to`.
 

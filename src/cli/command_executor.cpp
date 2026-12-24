@@ -3788,8 +3788,7 @@ std::string InterruptText(const std::vector<std::string>& committed, int total) 
     return "\nInterrupted. Committed to the catalog: " + std::to_string(committed.size()) +
            " of " + std::to_string(total) + " packages/infoareas" +
            (names.empty() ? std::string() : " (" + names + ")") +
-           ".\nThe one in progress is not written: a package or infoarea is committed as a "
-           "whole.\n" +
+           ".\nThe one in progress is written as a whole or not at all, never in part.\n" +
            (committed.empty() ? std::string()
                               : "Repeat the command with --resume to continue behind them.\n");
 }
@@ -4020,8 +4019,13 @@ int HandleCatalogWebui(const CommandArgs& args) {
             const auto url = CatalogServerInfo{0, shown, port, "", ""}.Url() + "/";
             std::cerr << "erpl-adt catalog web UI listening on " << url << "\n";
             if (!security->auth_token.empty()) {
+                // A token from the environment is kept out of logs: it is
+                // printed only to a person at a terminal, or when it is on the
+                // command line anyway.
+                const bool show = !security_flags.auth_token.empty() || IsStderrTty();
                 std::cerr << "Open " << url << "#token="
-                          << UrlFragmentValue(security->auth_token)
+                          << (show ? UrlFragmentValue(security->auth_token)
+                                   : std::string("<your token, URL-encoded>"))
                           << "  (the page takes the token from the address and removes it)\n";
             }
             PrintHttpSecurityPosture(*security, std::cerr);
@@ -9727,8 +9731,8 @@ void RegisterAllCommands(CommandRouter& router) {
             "Draws the data flow around one entity (DataSource, transformation, provider, "
             "query) from the cache — no ADT/SAP round-trip. The picture is drawn by the "
             "optional anofox_visualization DuckDB extension (BSL-1.1, not part of erpl-adt), "
-            "installed from the DuckDB community repository on first use; set "
-            "ERPL_ADT_NO_EXTENSION_INSTALL=1 to only load an installed one. --format json "
+            "by default downloaded from the DuckDB community repository and loaded on first "
+            "use; set ERPL_ADT_NO_EXTENSION_INSTALL=1 to only load an installed one. --format json "
             "gives the nodes and edges too, with or without the extension.";
         help.flags = {
             {"id", "<id|name>", "Entity id or technical name", true},
