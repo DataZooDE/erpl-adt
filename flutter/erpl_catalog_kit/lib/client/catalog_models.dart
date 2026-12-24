@@ -2,6 +2,8 @@
 /// (see erpl-adt src/mcp/catalog_tool_handlers.cpp).
 library;
 
+import 'catalog_bw_models.dart';
+
 class CatalogEntity {
   final String id;
   final String domain;
@@ -21,6 +23,9 @@ class CatalogEntity {
   final String? sourceTable;
   final List<CatalogFieldRef> fields;
 
+  /// BW details from `catalog_get`; null for everything else.
+  final BwDetails? bw;
+
   const CatalogEntity({
     required this.id,
     required this.domain,
@@ -39,6 +44,7 @@ class CatalogEntity {
     this.changedAt,
     this.sourceTable,
     this.fields = const [],
+    this.bw,
   });
 
   /// True once a steward has curated this entity — derived from a real
@@ -67,6 +73,7 @@ class CatalogEntity {
       fields: (j['fields'] as List<dynamic>? ?? const [])
           .map((f) => CatalogFieldRef.fromJson(f as Map<String, dynamic>))
           .toList(),
+      bw: bwMap(j['bw']) == null ? null : BwDetails.fromJson(bwMap(j['bw'])!),
     );
   }
 }
@@ -86,6 +93,7 @@ class CatalogFieldRef {
   final List<dynamic>? fixedValues;  // [{low, high, text}, ...]
   final String? sourceExpression;
   final List<dynamic>? annotations;  // raw "@Foo.bar: value" lines
+  final Map<String, dynamic>? notes;  // BW fields: annotations as an object
 
   const CatalogFieldRef({
     required this.name,
@@ -102,7 +110,20 @@ class CatalogFieldRef {
     this.fixedValues,
     this.sourceExpression,
     this.annotations,
+    this.notes,
   });
+
+  /// "LAST by 0CALDAY", for a BW key figure with exception aggregation.
+  String? get exceptionAggregation {
+    final exception = bwMap(notes?['exception_aggregation']);
+    final type = bwText(exception?['type']);
+    if (type == null) return null;
+    final several = bwStrings(exception!['ref_characteristics']);
+    final by = several.isNotEmpty ? several.join(', ') : bwText(exception['ref_characteristic']);
+    return by == null ? type : '$type by $by';
+  }
+
+  bool get nonCumulative => notes?['non_cumulative'] == true;
 
   factory CatalogFieldRef.fromJson(Map<String, dynamic> j) {
     return CatalogFieldRef(
@@ -117,9 +138,10 @@ class CatalogFieldRef {
       formula: j['formula'] as String?,
       isKey: j['is_key'] as bool? ?? false,
       checkTable: j['check_table'] as String?,
-      fixedValues: j['fixed_values'] as List<dynamic>?,
+      fixedValues: j['fixed_values'] is List ? j['fixed_values'] as List<dynamic> : null,
       sourceExpression: j['source_expression'] as String?,
-      annotations: j['annotations'] as List<dynamic>?,
+      annotations: j['annotations'] is List ? j['annotations'] as List<dynamic> : null,
+      notes: bwMap(j['annotations']),
     );
   }
 }

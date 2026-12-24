@@ -1,0 +1,111 @@
+{
+ "bw": {
+  "infoobject": {
+   "conversion_routine": "ALPHA",
+   "data_element": "/BI0/OID_FC_CUST",
+   "data_type": "CHAR",
+   "field_name": "D_FC_CUST",
+   "has_hierarchies": true,
+   "has_master_data": true,
+   "has_texts": true,
+   "hierarchy_props": {
+    "intervals": true,
+    "reverse_sign": true,
+    "time_dependency": "TIME_DEPENDENT_STRUCTURE",
+    "version_dependent": true
+   },
+   "info_area": "NODESNOTCONNECTED",
+   "iobj_type": "CHA",
+   "length": 10,
+   "master_data_access": "GEN",
+   "master_data_tables": {
+    "attributeSIDTable": "/BI0/XD_FC_CUST",
+    "masterDataTable": "/BI0/PD_FC_CUST",
+    "masterDataView": "/BI0/MD_FC_CUST",
+    "timeDependentAttributeSIDTable": "/BI0/YD_FC_CUST",
+    "timeDependentMasterDataTable": "/BI0/QD_FC_CUST",
+    "xxlAttributeTable": "/BI0/CD_FC_CUST"
+   },
+   "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
+   "output_length": 10,
+   "subtype": "Characteristic",
+   "text_lengths": {
+    "long": true,
+    "medium": false,
+    "short": false
+   },
+   "texts_language_dependent": false,
+   "texts_time_dependent": false
+  },
+  "iobj_attributes": [
+   {
+    "attr_type": "NAV",
+    "attribute_iobj": "0D_FC_INDUS",
+    "f4_order": 1,
+    "nav_name": "0D_FC_CUST__0D_FC_INDUS",
+    "ordinal": 0,
+    "time_dependent": true
+   },
+   {
+    "attr_type": "NAV",
+    "attribute_iobj": "0D_FC_COUN",
+    "f4_order": 2,
+    "nav_name": "0D_FC_CUST__0D_FC_COUN",
+    "ordinal": 1,
+    "time_dependent": false
+   }
+  ],
+  "texts": [
+   {
+    "language": "D",
+    "long_text": "Kundennummer (Analytic Engine - DEMO)",
+    "short_text": "Kunde"
+   },
+   {
+    "language": "E",
+    "long_text": "Customer Number (Analytic Engine - DEMO)",
+    "short_text": "Customer"
+   }
+  ]
+ },
+ "cache_last_run": {
+  "finished_at": "2026-12-24 08:57:04",
+  "scope": "infoarea:ZFIXTURES",
+  "status": "ok"
+ },
+ "cache_synced_at": "2026-12-24 08:57:04",
+ "cache_synced_scope": "infoarea:ZFIXTURES",
+ "changed_at": "2017-07-13 09:37:12",
+ "display_name": "Customer Number (Analytic Engine - DEMO)",
+ "domain": "BW",
+ "extracted_at": "2026-12-24 08:57:04",
+ "fields": [
+  {
+   "annotations": {
+    "attribute_type": "NAV",
+    "info_object": "0D_FC_COUN",
+    "nav_attribute_of": "0D_FC_CUST",
+    "nav_name": "0D_FC_CUST__0D_FC_COUN"
+   },
+   "name": "0D_FC_COUN",
+   "role": "navigation_attribute"
+  },
+  {
+   "annotations": {
+    "attribute_type": "NAV",
+    "info_object": "0D_FC_INDUS",
+    "nav_attribute_of": "0D_FC_CUST",
+    "nav_name": "0D_FC_CUST__0D_FC_INDUS",
+    "time_dependent": true
+   },
+   "name": "0D_FC_INDUS",
+   "role": "navigation_attribute"
+  }
+ ],
+ "id": "5e49f94d1446776e753c30e2fcd2cda7e97d1b7dd52753feb8752d46ceb6364b",
+ "object_subtype": "CHA",
+ "object_type": "IOBJ",
+ "package_or_infoarea": "ZFIXTURES",
+ "schema_version": 4,
+ "technical_name": "0D_FC_CUST"
+}
