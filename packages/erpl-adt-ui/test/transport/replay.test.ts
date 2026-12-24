@@ -54,6 +54,6 @@ describe('ReplayTransport', () => {
       },
     ]);
     expect(await transport.getEntity('x')).toBeNull();
-    expect(transport.requests).toEqual([{ tool: 'catalog_get', arguments: { id: 'x' } }]);
+    expect(transport.requests).toEqual([{ tool: 'catalog_get', arguments: { id: 'x', sections: ['all'] } }]);
   });
 });

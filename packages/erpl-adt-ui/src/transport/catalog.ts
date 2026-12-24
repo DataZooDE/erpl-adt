@@ -86,7 +86,8 @@ export abstract class McpCatalogTransport implements CatalogTransport {
 
   async getEntity(id: string) {
     try {
-      return parseEntity(await this.callTool('catalog_get', { id }));
+      // All of it: the default answer is cut to what a model can read.
+      return parseEntity(await this.callTool('catalog_get', { id, sections: ['all'] }));
     } catch (error) {
       // catalog_get has no other way to say "not there".
       if (error instanceof CatalogError && error.message.startsWith('No entity with id')) {
