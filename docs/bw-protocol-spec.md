@@ -1359,12 +1359,29 @@ All BW object types use Eclipse Modeling Framework (EMF) for XML serialization. 
 | `group` | Group | 0..* | Transformation rule groups |
 
 **Structure Element Attributes:** `name`, `description`, `id` (int), `type`, `subType`, `objectStatus`
-**Structure Child:** `<segment>` (0..*) containing `<element>` (TransformationElement) entries
+**Structure Child:** `<segment>` (0..*), with `id`, `name`, `<element>` (TransformationElement) entries and
+`<dimension name="...">` entries that list their fields as `<child>` texts
 
-**TransformationElement Attributes:** `posit`, `intType`, `aggregationType`, `defaultAggregationType`, `key` (boolean), `transferRoutine`, `performMasterDataCheck` (boolean), `masterDataCheckObjectName`, `masterDataCheckObjectType`
+**TransformationElement Attributes:** `posit`, `intType`, `aggregationType`, `defaultAggregationType`, `key` (boolean), `transferRoutine`, `performMasterDataCheck` (boolean), `masterDataCheckObjectName`, `masterDataCheckObjectType`, `aggregationCanBeOverwritten` (boolean), `groupedExtraction` (boolean)
 
-**Group Attributes:** `id` (int), `description`, `type` (enum: `STANDARD`, `TECHNICAL`, `NEW`, `GLOBAL`)
+A TransformationElement also has the full body of the shared BW element (`BwElement`), as in ADSO and RSDS
+documents: the element attributes and children, `<localProperties>` (`LocalCharacteristicProperties`,
+`LocalKeyfigureProperties`, `LocalNavigationAttributeProperties`), `<navigationAttribute>` and
+`<fieldProperties>` (`rsds:FieldProperties`).
+
+**Group Attributes:** `id` (int), `description`, `type` (enum: `STANDARD`, `TECHNICAL`, `NEW`, `GLOBAL`),
+`sourceSegment`, `targetSegment`
 **Group Child:** `<rule>` (0..*) containing `<source>`, `<target>`, `<step>` elements
+
+**Rule Attributes:** `id` (int), `description`, `conversiontype` (e.g. `NO_CONVERSION`), `routinetype` (e.g. `START`),
+`readOnly` (boolean). **Rule Child:** `<refRule>` (text), a rule this one refers to.
+
+**Rule `<source>` (OutParameter):** `id`, `<input>` (the parameter it feeds, text), `<elementRef>` (the structure
+element). **Rule `<target>` (InParameter):** `id`, `<output>` (text), `<elementRef>`, `executeTransferRoutine`
+(boolean), `performConversionExit` (e.g. `YES`).
+
+**Step:** `id`, `rank` (e.g. `MAIN`), `type`, and `<input>`/`<output>` parameters, each with an `id`, the reference
+to the other end (`<output>` inside `<input>`, `<input>` inside `<output>`) and `<element>` entries.
 
 **Step Element Types (polymorphic, determined by type attribute):**
 
@@ -1372,15 +1389,15 @@ All BW object types use Eclipse Modeling Framework (EMF) for XML serialization. 
 |-----------|---------------|
 | `StepDirect` | (none -- direct mapping) |
 | `StepConstant` | `constant` |
-| `StepFormula` | `formula` |
+| `StepFormula` | `formula`, `hanaRuntime` |
 | `StepConversion` | `conversionTlogo`, `conversionType` |
 | `StepRoutine` | `classNameM`, `methodNameM`, `hanaRuntime` |
-| `StepRead` | `objectName`, `objectType`, `errorHandling`, `timeDependencyType` |
+| `StepRead` | `objectName`, `objectType`, `errorHandling`, `timeDependencyType`, `timeDependencyValue`, `constant` |
 | `StepTime` | (time-related) |
 | `StepHierarchySplit` | (hierarchy splitting) |
 | `StepInitial` | (initial value) |
 | `StepNoUpdate` | (skip update) |
-| `StepExpert` | (expert routine) |
+| `StepExpert` | (expert routine), `hanaRuntime` |
 | `StepODQMode` | (ODQ mode) |
 
 ### 21.5 DTPA (Data Transfer Process)
