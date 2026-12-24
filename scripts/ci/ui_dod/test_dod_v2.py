@@ -43,41 +43,20 @@ def test_search_puts_the_exact_name_first(sql, mcp):
     assert (top["id"], top["technical_name"]) == (want["id"], want["technical_name"])
 
 
-# The view in a page of its own, routed like in the shell, so this needs no shell.
-HARNESS = """
-import './src/components/discover';
-import { NAVIGATE_EVENT } from './src/components/shared/navigate';
-import { Router } from './src/shell/router';
-import { HttpTransport } from './src/transport/http';
-
-const view = document.createElement('erpl-discover');
-view.transport = new HttpTransport();
-const at = document.createElement('output');
-const router = new Router();
-const show = (route) => {
-  view.selectedId = route.name === 'entity' ? route.id : '';
-  at.textContent = 'at ' + location.pathname;
-};
-view.addEventListener(NAVIGATE_EVENT, (event) => router.navigate(event.detail.route));
-router.subscribe(show);
-show(router.route);
-document.body.append(at, view);
-"""
-
+# The web UI as `npm run build` would make it, but from today's sources and outside dist/.
 BUILD = """
 import * as esbuild from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
-const [out, source] = process.argv.slice(1);
+const [out] = process.argv.slice(1);
 await esbuild.build({
-  stdin: { contents: source, resolveDir: '.', loader: 'js' }, bundle: true, format: 'esm',
+  entryPoints: ['src/web-entry.ts'], bundle: true, format: 'esm',
   outfile: out + '/app.js', tsconfig: 'tsconfig.json', logLevel: 'error',
 });
 const css = ['tokens', 'base'].map((n) => readFileSync(`src/theme/${n}.css`, 'utf8')).join('');
 writeFileSync(out + '/app.css', css);
 writeFileSync(out + '/index.html', '<!doctype html><meta charset="utf-8">'
-  + '<link rel="stylesheet" href="/app.css"><style>body{display:flex;flex-direction:column}'
-  + 'output{font-size:10px}erpl-discover{flex:1}</style>'
-  + '<body><script type="module" src="/app.js"></script>');
+  + '<link rel="stylesheet" href="/app.css"><body><erpl-app-shell></erpl-app-shell>'
+  + '<script type="module" src="/app.js"></script>');
 """
 
 
@@ -86,7 +65,7 @@ def web(tmp_path_factory, mcp):
     if not shutil.which("node") or not (KIT / "node_modules" / "esbuild").is_dir():
         pytest.skip("needs node and `npm ci` in packages/erpl-adt-ui")
     out = tmp_path_factory.mktemp("v2-web")
-    built = subprocess.run(["node", "--input-type=module", "-e", BUILD, "--", str(out), HARNESS],
+    built = subprocess.run(["node", "--input-type=module", "-e", BUILD, "--", str(out)],
                            cwd=KIT, capture_output=True, text=True, timeout=120)
     assert built.returncode == 0, built.stderr[-3000:]
     with devserve.serving(mcp.base_url, web_dir=out) as url:
@@ -94,10 +73,15 @@ def web(tmp_path_factory, mcp):
 
 
 EXPLORER = "erpl-catalog-explorer"
+SELECTED = 'erpl-catalog-explorer [aria-current="page"]'
 
 
 def follows(lines, first, second):
     return any(a == first and b == second for a, b in zip(lines, lines[1:]))
+
+
+# From a tree node, up past the top of the list is the search box.
+TO_SEARCH = [{"click": "ADSO"}, {"press": "ArrowUp"}, {"press": "ArrowUp"}]
 
 
 @browser.browser_test
@@ -109,22 +93,31 @@ def test_browsing_from_bw_to_the_composite_provider(sql, web):
     row = sql("v2_rows_by_type", domain="BW", type="HCPR")[0]
     assert follows(lines, row["technical_name"], row["display_name"]), lines
 
-    selected = sql("v2_search_top", name="ZSDC01")[0]
-    page = browser.text(web, actions=[{"click": "HCPR"}, {"click": "ZSDC01"}])
-    assert f"at /entity/{selected['id']}" in page, page
+    opened = browser.text(web, SELECTED, actions=[{"click": "HCPR"}, {"click": "ZSDC01"}])
+    assert opened == [row["technical_name"], row["display_name"]], opened
 
 
 @browser.browser_test
 def test_searching_and_opening_with_the_keyboard(sql, web):
     """UC1: search 0D_FC_PRICE, Enter opens it, the explorer stays."""
     top = sql("v2_search_top", name=UC1)[0]
-    actions = [{"press": "Tab"}, {"type": UC1}, {"wait": top["display_name"]}]
+    actions = [*TO_SEARCH, {"type": UC1}, {"wait": top["display_name"]}]
     lines = browser.text(web, EXPLORER, actions=actions)
     # The box, then the hits.
     assert lines[:3] == [UC1, top["technical_name"], top["display_name"]], lines
 
-    page = browser.text(web, actions=[*actions, {"press": "Enter"}])
-    assert f"at /entity/{top['id']}" in page and top["display_name"] in page, page
+    opened = browser.text(web, SELECTED, actions=[*actions, {"press": "Enter"}])
+    assert opened == [top["technical_name"], top["display_name"]], opened
+
+
+@browser.browser_test
+def test_the_sidebar_domain_keeps_the_explorer_to_it(sql, web):
+    bw = sum(r["n"] for r in sql("v2_type_tree") if r["domain"] == "BW")
+    lines = browser.text(web, EXPLORER, actions=[{"click": "BW"}, {"wait": "All domains"}])
+    assert follows(lines, "BW", str(bw)) and "All domains" in lines, lines
+
+    empty = browser.text(web, EXPLORER, actions=[{"click": "ABAP"}])
+    assert "No ABAP objects" in empty, empty
 
 
 @browser.browser_test
@@ -133,6 +126,6 @@ def test_screenshots(sql, web, tmp_path_factory):
     top = sql("v2_search_top", name=UC1)[0]
     browser.screenshot(web, out / "discover-empty.png")
     browser.screenshot(web, out / "discover-search-0D_FC_PRICE.png", actions=[
-        {"press": "Tab"}, {"type": UC1}, {"wait": top["display_name"]}, {"press": "Enter"}])
+        *TO_SEARCH, {"type": UC1}, {"wait": top["display_name"]}, {"press": "Enter"}])
     browser.screenshot(web, out / "discover-bw-hcpr.png",
                        actions=[{"click": "HCPR"}, {"click": "ZSDC01"}])

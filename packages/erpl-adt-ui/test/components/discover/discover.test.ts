@@ -115,6 +115,18 @@ describe('erpl-discover', () => {
     expect(visibleText(other)).toContain('No ABAP objects');
   });
 
+  it('shows everything again when the shell drops the domain attribute', async () => {
+    const view = await open();
+    const tree = labels(view);
+    view.setAttribute('domain', 'ABAP');
+    await settle(view);
+    expect(labels(view)).toEqual([]);
+    view.removeAttribute('domain');
+    await settle(view);
+    expect(labels(view)).toEqual(tree);
+    expect(visibleText(view)).not.toContain('All domains');
+  });
+
   it('shows more rows of a long type on request', async () => {
     const hit = (name: string) => ({ id: name, technical_name: name, display_name: name, domain: 'BW', object_type: 'IOBJ' });
     const page = (cursor: number | undefined, name: string, more: boolean): RecordedCall => ({
