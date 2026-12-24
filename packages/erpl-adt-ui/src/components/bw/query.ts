@@ -1,7 +1,7 @@
 // The blocks of a BW query.
 import { html, nothing } from 'lit';
 
-import type { BwQuery, BwQueryVariable } from '../../models';
+import type { BwQuery, BwQueryAlert, BwQueryVariable } from '../../models';
 import '../shared/divided-table';
 import '../shared/kv-table';
 import type { DividedRow } from '../shared/divided-table';
@@ -31,6 +31,15 @@ const WORDS: Record<string, string> = {
 
 const words = (...values: (string | null)[]) =>
   values.filter(Boolean).map((v) => WORDS[v!] ?? v).join(' · ');
+
+// Styled inline: a cell is rendered inside the table, out of reach of the section's styles.
+const DOTS: Record<string, string> = { good: '--success-dot', critical: '--warning-dot', bad: '--danger' };
+
+const alert = ({ rank, severity, range }: BwQueryAlert) => html`<div>
+  <span aria-hidden="true" style="display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;
+    background:var(${DOTS[severity ?? ''] ?? '--ink-subtle'})"></span>Level ${rank ?? '?'}${severity
+    ? ` (${severity})`
+    : ''}: ${range}</div>`;
 
 const mono = (value: unknown) => html`<span class="mono">${value}</span>`;
 
@@ -83,10 +92,15 @@ export function queryBlocks(query: BwQuery, blocks: BwBlocks) {
             : k.definition),
         ],
       }))),
-    table('conditions', 'Conditions and exceptions', ['Name', 'Kind', 'Rule'], [3, 2, 4],
+    table('conditions', 'Conditions', ['Condition', 'Rule'], [3, 5],
       query.conditions.map((c, i) => ({
         id: `${i}/${c.name}`,
-        cells: [c.name, c.active ? c.kind : `${c.kind} (inactive)`, mono(c.rules.join('; '))],
+        cells: [c.active ? c.name : `${c.name} (inactive)`, mono(c.rules.join('; '))],
+      }))),
+    table('exceptions', 'Exceptions', ['Exception', 'Key figure', 'Alert levels'], [3, 3, 5],
+      query.exceptions.map((e, i) => ({
+        id: `${i}/${e.name}`,
+        cells: [e.active ? e.name : `${e.name} (inactive)`, e.keyFigures.join(', '), e.levels.map(alert)],
       }))),
   ];
 }

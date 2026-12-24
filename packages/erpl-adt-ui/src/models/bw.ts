@@ -2,7 +2,7 @@
 // one key per bw_* table).
 import { parseBwDtp, parseBwRsds, type BwDtp, type BwRsds } from './bw-flow';
 import { parseBwQuery, type BwQuery } from './bw-query';
-import { boolean, integer, isObject, object, rows, text, texts, type JsonObject } from './values';
+import { boolean, humanize, integer, isObject, object, rows, text, texts, yesNoText, type JsonObject } from './values';
 
 export interface BwStockCoverage {
   periods: number | null;
@@ -222,7 +222,7 @@ function parseAdso(bw: JsonObject): BwAdso | null {
   }
   for (const [key, other] of Object.entries(object(j.settings) ?? {})) {
     const value = text(other);
-    if (!shown.has(key) && value !== null) settings.push({ label: key, value });
+    if (!shown.has(key) && value !== null) settings.push({ label: humanize(key), value: yesNoText(value) });
   }
   return { modelType: text(j.model_type), rows: settings };
 }

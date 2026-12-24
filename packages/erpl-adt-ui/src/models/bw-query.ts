@@ -42,9 +42,23 @@ export interface BwQueryKeyFigure {
 
 export interface BwQueryCondition {
   name: string;
-  kind: 'condition' | 'exception';
   active: boolean;
   rules: string[];
+}
+
+export interface BwQueryAlert {
+  /** The BEx alert level 1-9: good 1-3, critical 4-6, bad 7-9. */
+  rank: number | null;
+  severity: string | null;
+  /** "5 to 30", "< 10". */
+  range: string;
+}
+
+export interface BwQueryException {
+  name: string;
+  active: boolean;
+  keyFigures: string[];
+  levels: BwQueryAlert[];
 }
 
 export interface BwQuery {
@@ -54,6 +68,7 @@ export interface BwQuery {
   variables: BwQueryVariable[];
   keyFigures: BwQueryKeyFigure[];
   conditions: BwQueryCondition[];
+  exceptions: BwQueryException[];
 }
 
 const AXES: BwAxis[] = ['rows', 'columns', 'free'];
@@ -102,13 +117,60 @@ function thresholdText(token: JsonObject, names: Map<string, string>): string {
 }
 
 function conditions(main: JsonObject, names: Map<string, string>): BwQueryCondition[] {
-  return (['condition', 'exception'] as const).flatMap((kind) =>
-    rows(main[`${kind}s`]).map((c, i) => ({
-      name: description(c) ?? `${kind === 'condition' ? 'Condition' : 'Exception'} ${i + 1}`,
-      kind,
-      active: boolean(c.active) ?? true,
-      rules: rows(c.tokens).map((t) => thresholdText(t, names)),
-    })));
+  return rows(main.conditions).map((c, i) => ({
+    name: description(c) ?? `Condition ${i + 1}`,
+    active: boolean(c.active) ?? true,
+    rules: rows(c.tokens).map((t) => thresholdText(t, names)),
+  }));
+}
+
+const SEVERITIES = ['good', 'critical', 'bad'];
+
+function range(operator: string | null, low: string | null, high: string | null): string {
+  // "#" stands for no bound.
+  const [from, to] = [low, high].map((v) => (v === '#' ? null : v));
+  if (operator === 'Between') return from && to ? `${from} to ${to}` : from ? `from ${from}` : `up to ${to ?? ''}`;
+  return `${OPERATORS[operator ?? 'Equal'] ?? operator} ${from ?? ''}`.trim();
+}
+
+/** "Critical1" of an older server; a number where the definition has one. */
+function alertLevel(value: unknown): { rank: number | null; severity: string | null } {
+  const word = /^([a-z]+)([1-3])$/i.exec(text(value) ?? '');
+  const band = word ? SEVERITIES.indexOf(word[1]!.toLowerCase()) : -1;
+  if (word && band >= 0) return { rank: band * 3 + Number(word[2]), severity: SEVERITIES[band]! };
+  const rank = integer(value);
+  return { rank, severity: rank === null ? null : (SEVERITIES[Math.floor((rank - 1) / 3)] ?? null) };
+}
+
+/** The server's structured exceptions; an older server only sends the raw definition. */
+function exceptions(definition: JsonObject, main: JsonObject, names: Map<string, string>): BwQueryException[] {
+  if (Array.isArray(definition.exceptions)) {
+    return rows(definition.exceptions).map((e, i) => ({
+      name: text(e.description) ?? `Exception ${i + 1}`,
+      active: boolean(e.active) ?? true,
+      keyFigures: rows(e.key_figures).map((k) => text(k.name) ?? text(k.key_figure) ?? text(k.id) ?? ''),
+      levels: rows(e.levels).map((l) => ({
+        rank: integer(l.rank),
+        severity: text(l.severity),
+        range: range(text(l.operator), text(l.low), text(l.high)),
+      })),
+    }));
+  }
+  return rows(main.exceptions).map((e, i) => {
+    const tokens = rows(e.tokens);
+    const members = [object(e.defined_cell_first_struc), ...tokens.map((t) => object(t.first_member))]
+      .map((cell) => names.get(text(cell?.member) ?? ''))
+      .filter((name): name is string => !!name);
+    return {
+      name: description(e) ?? `Exception ${i + 1}`,
+      active: boolean(e.active) ?? true,
+      keyFigures: [...new Set(members)],
+      levels: tokens.map((t) => ({
+        ...alertLevel(t.alert_level),
+        range: range(text(t.operator), text(object(t.from_value)?.value), text(object(t.to_value)?.value)),
+      })),
+    };
+  });
 }
 
 export function parseBwQuery(bw: JsonObject): BwQuery | null {
@@ -192,5 +254,6 @@ export function parseBwQuery(bw: JsonObject): BwQuery | null {
     variables,
     keyFigures,
     conditions: conditions(main, names),
+    exceptions: exceptions(definition, main, names),
   };
 }

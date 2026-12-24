@@ -22,6 +22,13 @@ import { loadReferences, noReferences, type BwReferences } from './references';
 /** Large views have thousands of mappings; a table that long stalls the page. */
 const MAX_MAPPINGS = 200;
 
+/** `a.b.c@d` as "Attribute d of a › b › c". */
+function partText(path: string): string {
+  const [element = '', attribute] = path.split('@');
+  const where = element.split('.').join(' › ');
+  return attribute ? `Attribute ${attribute} of ${where}` : `Element ${where}`;
+}
+
 const ATTRIBUTE_KINDS: Record<string, string> = { NAV: 'navigation', DIS: 'display' };
 
 @customElement('erpl-bw-section')
@@ -111,10 +118,22 @@ export class ErplBwSection extends LitElement {
         @click=${() => (this.showUnread = !this.showUnread)}
       >${text} ${this.showUnread ? '▾' : '▸'}</button>
       ${this.showUnread
-        ? html`<ul class="mono">${bw.unknownParts.map((part) => html`<li>${part}</li>`)}</ul>
+        ? html`<ul>${bw.unknownParts.map((part) => html`<li>${partText(part)} <span class="mono meta">${part}</span></li>`)}</ul>
             ${more > 0 ? html`<p class="meta">… and ${more} more</p>` : nothing}`
         : nothing}
     </div>`;
+  }
+
+  /** A definition the system could not give, or that was never read. */
+  private missing(bw: BwDetails) {
+    const type = this.entity?.objectType;
+    const flow = type === 'TRFN' || type === 'DTPA';
+    if (bw.detailsUnavailable === null && !(flow && !bw.trfn && !bw.dtp)) return nothing;
+    return this.block('unavailable', 'Definition', html`<p class="muted" role="note">
+      ${bw.detailsUnavailable === null
+        ? 'No definition of this object was read, so its fields and rules are not shown.'
+        : `Details not available from this system: ${bw.detailsUnavailable}`}
+    </p>`);
   }
 
   private infoObject(io: BwInfoObject) {
@@ -285,7 +304,8 @@ export class ErplBwSection extends LitElement {
   /** Blocks of a kind this kit has no view for. */
   private other(bw: BwDetails) {
     if (bw.infoObject || bw.adso || bw.hcpr || bw.trfn || bw.query || bw.dtp || bw.rsds) return nothing;
-    const keys = Object.keys(bw.raw).filter((k) => k !== 'schema_complete' && !k.startsWith('unknown_parts'));
+    const keys = Object.keys(bw.raw).filter(
+      (k) => k !== 'schema_complete' && k !== 'details_unavailable' && !k.startsWith('unknown_parts'));
     if (!keys.length) return nothing;
     return this.block('other', 'BW details', html`<p class="muted">
       No view for these blocks yet: ${keys.join(', ')}. <span class="mono">erpl-adt catalog get</span> shows them.
@@ -303,6 +323,7 @@ export class ErplBwSection extends LitElement {
       name: (n: string | null | undefined) => this.name(n),
     };
     return html`
+      ${this.missing(bw)}
       ${this.unread(bw)}
       ${bw.query ? queryBlocks(bw.query, blocks) : nothing}
       ${bw.dtp ? dtpBlocks(bw.dtp, blocks) : nothing}

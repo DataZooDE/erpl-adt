@@ -35,8 +35,7 @@ describe('query variables', () => {
 describe('query conditions', () => {
   it('compare with a variable by its name', async () => {
     const el = await show(captured('condition'));
-    expect(tableRows(el, 'conditions')[0]![2]).toContain('> 0D_FC_F01');
-    expect(tableRows(el, 'conditions')[0]![1]).toBe('condition');
+    expect(tableRows(el, 'conditions')[0]![1]).toContain('> 0D_FC_F01');
   });
 
   it('list exceptions with their alert levels', async () => {
@@ -52,8 +51,8 @@ describe('query conditions', () => {
       },
     };
     const el = await show(bwOnly({ query_components: [{ ordinal: 0, name: 'ZQ', component_type: 'QUERY', role: 'component', definition }] }));
-    expect(tableRows(el, 'conditions')).toEqual([['Low revenue', 'exception (inactive)', 'Revenue 1 – 9 (alert 3)']]);
-    expect(labels(el)).toEqual(['QUERY', 'CONDITIONS AND EXCEPTIONS']);
+    expect(tableRows(el, 'exceptions')).toEqual([['Low revenue (inactive)', 'Revenue', 'Level 3 (good): 1 to 9']]);
+    expect(labels(el)).toEqual(['QUERY', 'EXCEPTIONS']);
   });
 });
 
@@ -102,8 +101,8 @@ describe('DTP filters', () => {
     expect(facts(el, 'dtp')).toMatchObject({
       'Update mode': 'DELTA',
       'Semantic group': '0CALDAY, 0COMP_CODE',
-      packageSize: '50000',
-      errorDtp: 'ZDTP_ERROR',
+      'Package size': '50000',
+      'Error DTP': 'ZDTP_ERROR',
       'Program flow': 'DataSource → Target Node',
     });
     expect(tableRows(el, 'dtp-filters')).toEqual([

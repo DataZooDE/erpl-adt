@@ -1,5 +1,5 @@
 // The `bw` blocks of a data transfer process and of a DataSource.
-import { boolean, integer, object, rows, text, texts, type JsonObject } from './values';
+import { boolean, humanize, integer, object, rows, text, texts, yesNoText, type JsonObject } from './values';
 
 export interface BwDtpFilter {
   field: string;
@@ -85,7 +85,9 @@ export function parseBwDtp(bw: JsonObject): BwDtp | null {
     updateMode: text(j.request_selection_mode),
     semanticGroup: texts(j.semantic_groups),
     filterRoutine: text(j.filter_routine),
-    settings: [j.extraction, j.execution, j.runtime, j.error_handling, j.dtp_execution, j.settings].flatMap(scalars),
+    settings: [j.extraction, j.execution, j.runtime, j.error_handling, j.dtp_execution, j.settings]
+      .flatMap(scalars)
+      .map(([key, value]) => [humanize(key), yesNoText(value)]),
     flow: rows(object(j.definition)?.program_flow).map((n) => text(n.name) ?? text(n.id) ?? '').filter(Boolean),
     filters: rows(bw.dtp_filters)
       .sort((a, b) => (integer(a.ordinal) ?? 0) - (integer(b.ordinal) ?? 0))
@@ -122,7 +124,7 @@ export function parseBwRsds(bw: JsonObject): BwRsds | null {
       .flatMap(scalars)
       // The delta process has a line of its own.
       .filter(([key, value]) => !(key === 'delta' && value === j.delta_process))
-      .map(([key, value]) => [DELTA_LABELS[key] ?? key, YES_NO[value] ?? fieldName(value)]),
+      .map(([key, value]) => [DELTA_LABELS[key] ?? humanize(key), YES_NO[value] ?? fieldName(value)]),
     segments: rows(j.segments).map((s) => ({
       id: text(s.id) ?? '',
       description: text(s.description),

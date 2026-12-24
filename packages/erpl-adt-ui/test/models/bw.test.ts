@@ -125,7 +125,7 @@ describe('providers and transformations', () => {
     expect(adso.rows).toEqual([
       { label: 'Activate data', value: 'No' },
       { label: 'Non-cumulative time characteristic', value: '0CALDAY' },
-      { label: 'planningLevel', value: '2' },
+      { label: 'Planning level', value: '2' },
     ]);
   });
 

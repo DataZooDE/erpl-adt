@@ -114,7 +114,7 @@ describe('Transformation ZTRFN_COMPLEX', () => {
 
     deepQueryAll<HTMLButtonElement>(unread, 'button')[0]!.click();
     await settle(el);
-    expect(deepQueryAll(block(el, 'unread')!, 'li').map(visibleText)).toEqual(want.unknown.map((u: any) => u.path));
+    expect(deepQueryAll(block(el, 'unread')!, 'li span').map(visibleText)).toEqual(want.unknown.map((u: any) => u.path));
   });
 
   it('reads the recorded answer the same way through parseEntity', () => {

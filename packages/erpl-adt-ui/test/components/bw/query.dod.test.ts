@@ -69,7 +69,7 @@ describe.each(['x_query_overview', 'x_query_customer', 'x_query_stock'])('query 
     const rows = tableRows(el, 'conditions');
     expect(rows).toHaveLength(want.x_query_conditions.length);
     want.x_query_conditions.forEach((c: any, i: number) => {
-      expect(rows[i]![2]).toContain(`${OPERATORS[c.operator]} ${c.value}`);
+      expect(rows[i]![1]).toContain(`${OPERATORS[c.operator]} ${c.value}`);
     });
   });
 });

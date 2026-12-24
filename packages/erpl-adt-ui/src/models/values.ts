@@ -29,3 +29,16 @@ export const integer = (value: unknown): number | null =>
 
 export const boolean = (value: unknown): boolean | null =>
   typeof value === 'boolean' ? value : null;
+
+const ACRONYMS = new Set(['aq', 'id', 'sap', 'psa', 'dtp', 'ods', 'odp', 'sid', 'abap', 'hana', 'bw', 'ncum', 'url']);
+
+/** `checkDeltaConsistency` or `check_delta_consistency` as "Check delta consistency". */
+export function humanize(key: string): string {
+  const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[\s_]+/).filter(Boolean)
+    .map((word) => (ACRONYMS.has(word.toLowerCase()) ? word.toUpperCase() : word.toLowerCase()));
+  const text = words.join(' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** `true` and `false` as the reader says them. */
+export const yesNoText = (value: string): string => (value === 'true' ? 'Yes' : value === 'false' ? 'No' : value);
