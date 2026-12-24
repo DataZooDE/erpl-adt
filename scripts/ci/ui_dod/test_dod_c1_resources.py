@@ -13,6 +13,7 @@ TOOL_VIEWS = {
     "catalog_where_used": "ui://erpl-adt/lineage",
     "catalog_edges": "ui://erpl-adt/lineage",
     "catalog_lineage": "ui://erpl-adt/lineage",
+    "catalog_lineage_diagram": "ui://erpl-adt/lineage",
     "catalog_driver_tree": "ui://erpl-adt/lineage",
     "catalog_sync_status": "ui://erpl-adt/sync",
     "catalog_stats": "ui://erpl-adt/sync",

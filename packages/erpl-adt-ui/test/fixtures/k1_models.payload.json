@@ -23,7 +23,7 @@
       "object_subtype": "KYF",
       "object_type": "IOBJ",
       "package_or_infoarea": "ZFIXTURES",
-      "score": 2.1078202583174135,
+      "score": 2.107820258317413,
       "system_sid": "A4H",
       "technical_name": "0D_FC_PRICE"
      },
@@ -106,7 +106,7 @@
       "object_subtype": "KYF",
       "object_type": "IOBJ",
       "package_or_infoarea": "ZFIXTURES",
-      "score": 0.5305310490382363,
+      "score": 0.5305310490382364,
       "system_sid": "A4H",
       "technical_name": "0D_FC_N_STK"
      },
@@ -119,7 +119,7 @@
       "object_subtype": "CHA",
       "object_type": "IOBJ",
       "package_or_infoarea": "ZFIXTURES",
-      "score": 0.5305310490382363,
+      "score": 0.5305310490382364,
       "system_sid": "A4H",
       "technical_name": "0D_FC_CUST"
      }

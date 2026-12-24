@@ -89,11 +89,21 @@ def test_export_is_deterministic(pinned_db, erpl_binary, tmp_path):
     assert mismatch == [] and errors == []
 
 
+def _without_picture(path):
+    """A payload without what depends on the anofox_visualization version at hand."""
+    data = json.loads(path.read_text())
+    for call in data.get("calls", []):
+        if call["tool"] == "catalog_lineage_diagram":
+            for key in ("svg", "renderer", "reason"):
+                call.get("structuredContent", {}).pop(key, None)
+    return data
+
+
 def test_checked_in_fixtures_are_current(pinned_db, erpl_binary, tmp_path):
     export_fixtures.export(erpl_binary, pinned_db, tmp_path)
     for path in tmp_path.iterdir():
         checked_in = export_fixtures.FIXTURES_DIR / path.name
-        assert checked_in.is_file() and checked_in.read_bytes() == path.read_bytes(), (
+        assert checked_in.is_file() and _without_picture(checked_in) == _without_picture(path), (
             f"{checked_in} is stale: run `make ui-dod-fixtures`")
 
 
