@@ -592,15 +592,14 @@ void MapHcpr(Mapper& m, const BwHcprDetail& d) {
     const auto full = BwHcprToJson(d);
     json view = json::object();
     for (const auto& [name, value] : d.settings) view[name] = value;
-    if (!d.temporal_field_objects.empty()) view["temporal_field_objects"] = d.temporal_field_objects;
-    if (!d.temporal_join_providers.empty()) {
-        view["temporal_join_providers"] = d.temporal_join_providers;
+    for (const char* key :
+         {"temporal_field_objects", "temporal_join_providers", "temporal_operands",
+          "dimensions"}) {
+        if (full.contains(key)) view[key] = full.at(key);
     }
-    if (!d.temporal_operands.empty()) view["temporal_operands"] = d.temporal_operands;
     if (!d.global_temporal_elements.empty()) {
         view["global_temporal_elements"] = BwElementsToJson(d.global_temporal_elements);
     }
-    if (full.contains("dimensions")) view["dimensions"] = full.at("dimensions");
     Put(view, "extra", d.extra);
     json settings = {{"settings", view}};
     Put(settings, "default_node", d.default_node);
@@ -640,7 +639,10 @@ void MapHcpr(Mapper& m, const BwHcprDetail& d) {
             Put(input_row, "alias", input.alias);
             Put(input_row, "provider", input.provider);
             Put(input_row, "provider_type", input.provider_type);
-            Put(input_row, "runtime_properties", input.runtime_properties);
+            if (node_definition.at("inputs").at(i).contains("runtime_properties")) {
+                input_row["runtime_properties"] =
+                    node_definition.at("inputs").at(i).at("runtime_properties");
+            }
             if (!input.temporal_elements.empty()) {
                 input_row["temporal_elements"] = BwElementsToJson(input.temporal_elements);
             }

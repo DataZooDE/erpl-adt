@@ -731,31 +731,6 @@ json TlogoToJson(const BwTlogoProperties& t) {
     return j;
 }
 
-json RuntimeToJson(const BwHcprRuntimeProperties& p) {
-    json j = json::object();
-    Put(j, "cache_delay", p.cache_delay);
-    Put(j, "cache_mode", p.cache_mode);
-    Put(j, "cache_usage_mode", p.cache_usage_mode);
-    PutFlag(j, "calculate_with_high_precision", p.calculate_with_high_precision);
-    Put(j, "data_integrity", p.data_integrity);
-    Put(j, "delta_cache_class_name", p.delta_cache_class_name);
-    PutFlag(j, "force_cache_usage", p.force_cache_usage);
-    Put(j, "hana_optimizations", p.hana_optimizations);
-    Put(j, "info_provider_grouping", p.info_provider_grouping);
-    PutFlag(j, "materialize_intermediate_query_result", p.materialize_intermediate_query_result);
-    Put(j, "materialize_intermediate_query_result_enum_field",
-        p.materialize_intermediate_query_result_enum_field);
-    PutFlag(j, "force_db_push_down", p.force_db_push_down);
-    Put(j, "nls_usage", p.nls_usage);
-    PutFlag(j, "no_parallel_processing", p.no_parallel_processing);
-    Put(j, "read_mode", p.read_mode);
-    PutFlag(j, "update_cache_by_delta_process", p.update_cache_by_delta_process);
-    PutFlag(j, "use_selection_of_structure_elements", p.use_selection_of_structure_elements);
-    Put(j, "profile", p.profile);
-    PutFlag(j, "most_recent_master_data", p.most_recent_master_data);
-    return j;
-}
-
 json DimensionsToJson(const std::vector<BwHcprDimension>& dimensions) {
     json out = json::array();
     for (const auto& d : dimensions) {
@@ -788,6 +763,76 @@ json RequiredEntityToJson(const BwHcprRequiredEntity& r) {
     return j;
 }
 
+json RuntimeToJson(const BwHcprRuntimeProperties& p) {
+    json j = json::object();
+    Put(j, "cache_delay", p.cache_delay);
+    Put(j, "cache_mode", p.cache_mode);
+    Put(j, "cache_usage_mode", p.cache_usage_mode);
+    PutFlag(j, "calculate_with_high_precision", p.calculate_with_high_precision);
+    Put(j, "data_integrity", p.data_integrity);
+    Put(j, "delta_cache_class_name", p.delta_cache_class_name);
+    PutFlag(j, "force_cache_usage", p.force_cache_usage);
+    Put(j, "hana_optimizations", p.hana_optimizations);
+    Put(j, "info_provider_grouping", p.info_provider_grouping);
+    PutFlag(j, "materialize_intermediate_query_result", p.materialize_intermediate_query_result);
+    Put(j, "materialize_intermediate_query_result_enum_field",
+        p.materialize_intermediate_query_result_enum_field);
+    PutFlag(j, "force_db_push_down", p.force_db_push_down);
+    Put(j, "nls_usage", p.nls_usage);
+    PutFlag(j, "no_parallel_processing", p.no_parallel_processing);
+    Put(j, "read_mode", p.read_mode);
+    PutFlag(j, "update_cache_by_delta_process", p.update_cache_by_delta_process);
+    PutFlag(j, "use_selection_of_structure_elements", p.use_selection_of_structure_elements);
+    Put(j, "profile", p.profile);
+    PutFlag(j, "most_recent_master_data", p.most_recent_master_data);
+    return j;
+}
+
+json TemporalFieldObjectsToJson(const std::vector<BwHcprTemporalFieldObject>& objects) {
+    json out = json::array();
+    for (const auto& o : objects) {
+        json j = json::object();
+        Put(j, "name", o.name);
+        Put(j, "field", o.field);
+        Put(j, "input", o.input);
+        Put(j, "reference_object", o.reference_object);
+        Put(j, "reference_alias", o.reference_alias);
+        Put(j, "additional_field", o.additional_field);
+        out.push_back(std::move(j));
+    }
+    return out;
+}
+
+json TemporalJoinProvidersToJson(const std::vector<BwHcprTemporalJoinProvider>& providers) {
+    json out = json::array();
+    for (const auto& p : providers) {
+        json j = json::object();
+        Put(j, "input", p.input);
+        Put(j, "base_name", p.base_name);
+        out.push_back(std::move(j));
+    }
+    return out;
+}
+
+json TemporalOperandsToJson(const std::vector<BwHcprTemporalOperand>& operands) {
+    json out = json::array();
+    for (const auto& o : operands) {
+        json j = json::object();
+        Put(j, "input", o.input);
+        Put(j, "temporal_argument", o.temporal_argument);
+        Put(j, "compounded_temporal_argument", o.compounded_temporal_argument);
+        Put(j, "key_date_derivation_type", o.key_date_derivation_type);
+        if (o.shift) {
+            json shift = json::object();
+            Put(shift, "day", o.shift->day);
+            Put(shift, "to_special", o.shift->to_special);
+            j["shift"] = std::move(shift);
+        }
+        out.push_back(std::move(j));
+    }
+    return out;
+}
+
 json HcprInputToJson(const BwHcprInput& input) {
     json j = {{"name", input.name}, {"provider", input.provider}};
     Put(j, "alias", input.alias);
@@ -804,7 +849,12 @@ json HcprInputToJson(const BwHcprInput& input) {
     }
     j["mappings"] = std::move(mappings);
     if (!input.extra.empty()) j["extra"] = input.extra;
-    if (!input.runtime_properties.empty()) j["runtime_properties"] = input.runtime_properties;
+    PutFlag(j, "select_all", input.select_all);
+    Put(j, "last_modified", input.last_modified);
+    PutFlag(j, "hidden_temporal_fields", input.hidden_temporal_fields);
+    if (input.runtime_properties) {
+        j["runtime_properties"] = RuntimeToJson(*input.runtime_properties);
+    }
     if (!input.temporal_elements.empty()) {
         j["temporal_elements"] = BwElementsToJson(input.temporal_elements);
     }
@@ -861,13 +911,15 @@ json BwHcprToJson(const BwHcprDetail& d) {
     }
     j["nodes"] = std::move(nodes);
     j["fields"] = BwElementsToJson(d.fields);
-    const auto put_parts = [&j](const char* key,
-                                const std::vector<std::map<std::string, std::string>>& parts) {
-        if (!parts.empty()) j[key] = parts;
-    };
-    put_parts("temporal_field_objects", d.temporal_field_objects);
-    put_parts("temporal_join_providers", d.temporal_join_providers);
-    put_parts("temporal_operands", d.temporal_operands);
+    if (!d.temporal_field_objects.empty()) {
+        j["temporal_field_objects"] = TemporalFieldObjectsToJson(d.temporal_field_objects);
+    }
+    if (!d.temporal_join_providers.empty()) {
+        j["temporal_join_providers"] = TemporalJoinProvidersToJson(d.temporal_join_providers);
+    }
+    if (!d.temporal_operands.empty()) {
+        j["temporal_operands"] = TemporalOperandsToJson(d.temporal_operands);
+    }
     if (!d.dimensions.empty()) j["dimensions"] = DimensionsToJson(d.dimensions);
     Put(j, "schema_version", d.schema_version);
     Put(j, "name_qualifier", d.name_qualifier);
@@ -913,17 +965,15 @@ std::vector<std::string> ElementNamesOf(const std::vector<BwElementDetail>& elem
 BwLines BwHcprLines(const BwHcprDetail& d) {
     BwLines lines;
     for (const auto& [name, value] : d.settings) AddLine(lines, name, value);
-    const auto add_parts = [&lines](const std::string& label,
-                                    const std::vector<std::map<std::string, std::string>>& parts) {
-        for (const auto& part : parts) {
-            std::string text;
-            for (const auto& [name, value] : part) text += name + "=" + value + " ";
-            AddLine(lines, label, text);
-        }
-    };
-    add_parts("Temporal field", d.temporal_field_objects);
-    add_parts("Temporal join provider", d.temporal_join_providers);
-    add_parts("Temporal operand", d.temporal_operands);
+    for (const auto& o : d.temporal_field_objects) {
+        AddLine(lines, "Temporal field", o.name + " " + o.input + "." + o.field);
+    }
+    for (const auto& p : d.temporal_join_providers) {
+        AddLine(lines, "Temporal join provider", p.input);
+    }
+    for (const auto& o : d.temporal_operands) {
+        AddLine(lines, "Temporal operand", o.input + " " + o.key_date_derivation_type);
+    }
     for (const auto& dimension : d.dimensions) {
         AddLine(lines, "Dimension " + dimension.name, Join(dimension.child));
     }

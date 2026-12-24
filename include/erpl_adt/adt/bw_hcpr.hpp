@@ -26,33 +26,6 @@ struct BwHcprMapping {
     std::map<std::string, std::string> extra;
 };
 
-struct BwHcprInput {
-    std::string name;
-    std::string alias;          // e.g. U1.ADSO.1
-    std::string provider;       // part provider, or node name
-    std::string provider_type;  // from the alias, or NODE; empty if unknown
-    std::vector<BwHcprMapping> mappings;
-    std::map<std::string, std::string> extra;
-    std::map<std::string, std::string> runtime_properties;  // <partProviderRuntimeProperties>
-    std::vector<BwElementDetail> temporal_elements;  // of the input's temporal join
-    std::vector<BwElementDetail> technical_elements;
-};
-
-struct BwHcprJoin {
-    std::map<std::string, std::string> properties;  // joinType, cardinality, ...
-    std::vector<std::string> left_fields;
-    std::vector<std::string> right_fields;
-};
-
-struct BwHcprNode {
-    std::string name;
-    std::string type;  // union, join, or what SAP calls it
-    std::vector<BwHcprJoin> joins;
-    std::map<std::string, std::string> properties;
-    std::vector<BwElementDetail> elements;
-    std::vector<BwHcprInput> inputs;
-};
-
 // <runtimeProperties> of a view, <partProviderRuntimeProperties> of an input:
 // how queries on it are executed and cached.
 struct BwHcprRuntimeProperties {
@@ -75,6 +48,65 @@ struct BwHcprRuntimeProperties {
     std::optional<bool> use_selection_of_structure_elements;
     std::string profile;
     std::optional<bool> most_recent_master_data;
+};
+
+struct BwHcprInput {
+    std::string name;
+    std::string alias;          // e.g. U1.ADSO.1
+    std::string provider;       // part provider, or node name
+    std::string provider_type;  // from the alias, or NODE; empty if unknown
+    std::vector<BwHcprMapping> mappings;
+    std::map<std::string, std::string> extra;
+    std::optional<bool> select_all;
+    std::string last_modified;
+    std::optional<bool> hidden_temporal_fields;
+    std::optional<BwHcprRuntimeProperties> runtime_properties;  // <partProviderRuntimeProperties>
+    std::vector<BwElementDetail> temporal_elements;  // of the input's temporal join
+    std::vector<BwElementDetail> technical_elements;
+};
+
+struct BwHcprJoin {
+    std::map<std::string, std::string> properties;  // joinType, cardinality, ...
+    std::vector<std::string> left_fields;
+    std::vector<std::string> right_fields;
+};
+
+struct BwHcprNode {
+    std::string name;
+    std::string type;  // union, join, or what SAP calls it
+    std::vector<BwHcprJoin> joins;
+    std::map<std::string, std::string> properties;
+    std::vector<BwElementDetail> elements;
+    std::vector<BwHcprInput> inputs;
+};
+
+// The temporal join: which fields carry the validity of an input, which inputs
+// are time dependent, and how the key date is derived.
+struct BwHcprTemporalFieldObject {
+    std::string name;
+    std::string field;
+    std::string input;
+    std::string reference_object;
+    std::string reference_alias;
+    std::string additional_field;
+};
+
+struct BwHcprTemporalJoinProvider {
+    std::string input;
+    std::string base_name;
+};
+
+struct BwHcprShift {
+    std::string day;
+    std::string to_special;
+};
+
+struct BwHcprTemporalOperand {
+    std::string input;
+    std::string temporal_argument;
+    std::string compounded_temporal_argument;
+    std::string key_date_derivation_type;
+    std::optional<BwHcprShift> shift;
 };
 
 struct BwHcprDimension {
@@ -114,9 +146,9 @@ struct BwHcprDetail {
     std::string raw_xml;  // the document as served
     // Temporal join (RSO_COMPOSITE_VIEW_ST113): which fields carry the validity,
     // which inputs are time dependent, and how the key date is derived.
-    std::vector<std::map<std::string, std::string>> temporal_field_objects;
-    std::vector<std::map<std::string, std::string>> temporal_join_providers;
-    std::vector<std::map<std::string, std::string>> temporal_operands;
+    std::vector<BwHcprTemporalFieldObject> temporal_field_objects;
+    std::vector<BwHcprTemporalJoinProvider> temporal_join_providers;
+    std::vector<BwHcprTemporalOperand> temporal_operands;
     std::vector<BwHcprDimension> dimensions;
     std::vector<BwElementDetail> global_temporal_elements;
     // The root attributes, typed (`settings` holds them as written).

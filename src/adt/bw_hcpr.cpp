@@ -61,12 +61,85 @@ BwHcprMapping ParseMapping(const Element* element) {
     return mapping;
 }
 
+BwHcprRuntimeProperties ParseRuntimeProperties(const Element* element,
+                                               std::map<std::string, std::string>& extra) {
+    const auto text = [element](const char* name) { return Attr(element, name); };
+    const auto flag = [&](const char* name) {
+        return bw_element::OptBool(Attr(element, name), std::string("runtimeProperties@") + name,
+                                   extra);
+    };
+    BwHcprRuntimeProperties p;
+    p.cache_delay = text("cacheDelay");
+    p.cache_mode = text("cacheMode");
+    p.cache_usage_mode = text("cacheUsageMode");
+    p.calculate_with_high_precision = flag("calculateWithHighPrecision");
+    p.data_integrity = text("dataIntegrity");
+    p.delta_cache_class_name = text("deltaCacheClassName");
+    p.force_cache_usage = flag("forceCacheUsage");
+    p.hana_optimizations = text("hanaOptimizations");
+    p.info_provider_grouping = text("infoProviderGrouping");
+    p.materialize_intermediate_query_result = flag("materializeIntermediateQueryResult");
+    p.materialize_intermediate_query_result_enum_field =
+        text("materializeIntermediateQueryResultEnumField");
+    p.force_db_push_down = flag("forceDBPushDown");
+    p.nls_usage = text("nlsUsage");
+    p.no_parallel_processing = flag("noParallelProcessing");
+    p.read_mode = text("readMode");
+    p.update_cache_by_delta_process = flag("updateCacheByDeltaProcess");
+    p.use_selection_of_structure_elements = flag("useSelectionOfStructureElements");
+    p.profile = text("profile");
+    p.most_recent_master_data = flag("mostRecentMasterData");
+    return p;
+}
+
+BwHcprTemporalFieldObject ParseTemporalFieldObject(const Element* element) {
+    BwHcprTemporalFieldObject o;
+    o.name = Attr(element, "name");
+    o.field = Attr(element, "field");
+    o.input = Attr(element, "input");
+    o.reference_object = Attr(element, "referenceObject");
+    o.reference_alias = Attr(element, "referenceAlias");
+    o.additional_field = Attr(element, "additionalField");
+    return o;
+}
+
+BwHcprTemporalJoinProvider ParseTemporalJoinProvider(const Element* element) {
+    BwHcprTemporalJoinProvider p;
+    p.input = Attr(element, "input");
+    p.base_name = Attr(element, "baseName");
+    return p;
+}
+
+BwHcprTemporalOperand ParseTemporalOperand(const Element* element) {
+    BwHcprTemporalOperand o;
+    o.input = Attr(element, "input");
+    o.temporal_argument = Attr(element, "temporalArgument");
+    if (o.temporal_argument.empty()) {
+        o.temporal_argument = atom_parser::ChildTextByLocalName(element, "temporalArgument");
+    }
+    o.compounded_temporal_argument = Attr(element, "compoundedTemporalArgument");
+    o.key_date_derivation_type = Attr(element, "keyDateDerivationType");
+    if (const auto* shift = FirstChildByLocalName(element, "shift")) {
+        BwHcprShift s;
+        s.day = atom_parser::ChildTextByLocalName(shift, "day");
+        s.to_special = Attr(shift, "toSpecial");
+        o.shift = std::move(s);
+    }
+    return o;
+}
+
 BwHcprInput ParseInput(const Element* element, const Element* root, const std::string& node,
                        std::vector<std::string>& warnings) {
     BwHcprInput input;
     input.name = Attr(element, "name");
     input.alias = Attr(element, "alias");
-    bw_element::KeepUnknownAttributes(element, Names{"name", "alias"}, input.extra);
+    bw_element::KeepUnknownAttributes(
+        element, Names{"name", "alias", "selectAll", "lastModified", "hiddenTemporalFields"},
+        input.extra);
+    input.select_all = bw_element::OptBool(Attr(element, "selectAll"), "selectAll", input.extra);
+    input.last_modified = Attr(element, "lastModified");
+    input.hidden_temporal_fields = bw_element::OptBool(Attr(element, "hiddenTemporalFields"),
+                                                       "hiddenTemporalFields", input.extra);
 
     // <entity>ZSDR01.composite#//</entity> for a part provider; another node of
     // this document is <viewNode>#///J1</viewNode> (RSO_COMPOSITE_VIEW_ST113).
@@ -88,7 +161,7 @@ BwHcprInput ParseInput(const Element* element, const Element* root, const std::s
     for (auto* child = element->FirstChildElement(); child != nullptr;
          child = child->NextSiblingElement()) {
         if (HasLocalName(child, "partProviderRuntimeProperties")) {
-            bw_element::Flatten(child, "", input.runtime_properties);
+            input.runtime_properties = ParseRuntimeProperties(child, input.extra);
         } else if (HasLocalName(child, "temporalElement")) {
             input.temporal_elements.push_back(bw_element::ParseBwElement(child, root));
         } else if (HasLocalName(child, "technicalElement")) {
@@ -125,37 +198,6 @@ BwHcprJoin ParseJoin(const Element* element) {
         }
     }
     return join;
-}
-
-BwHcprRuntimeProperties ParseRuntimeProperties(const Element* element,
-                                               std::map<std::string, std::string>& extra) {
-    const auto text = [element](const char* name) { return Attr(element, name); };
-    const auto flag = [&](const char* name) {
-        return bw_element::OptBool(Attr(element, name), std::string("runtimeProperties@") + name,
-                                   extra);
-    };
-    BwHcprRuntimeProperties p;
-    p.cache_delay = text("cacheDelay");
-    p.cache_mode = text("cacheMode");
-    p.cache_usage_mode = text("cacheUsageMode");
-    p.calculate_with_high_precision = flag("calculateWithHighPrecision");
-    p.data_integrity = text("dataIntegrity");
-    p.delta_cache_class_name = text("deltaCacheClassName");
-    p.force_cache_usage = flag("forceCacheUsage");
-    p.hana_optimizations = text("hanaOptimizations");
-    p.info_provider_grouping = text("infoProviderGrouping");
-    p.materialize_intermediate_query_result = flag("materializeIntermediateQueryResult");
-    p.materialize_intermediate_query_result_enum_field =
-        text("materializeIntermediateQueryResultEnumField");
-    p.force_db_push_down = flag("forceDBPushDown");
-    p.nls_usage = text("nlsUsage");
-    p.no_parallel_processing = flag("noParallelProcessing");
-    p.read_mode = text("readMode");
-    p.update_cache_by_delta_process = flag("updateCacheByDeltaProcess");
-    p.use_selection_of_structure_elements = flag("useSelectionOfStructureElements");
-    p.profile = text("profile");
-    p.most_recent_master_data = flag("mostRecentMasterData");
-    return p;
 }
 
 std::vector<std::string> Texts(const Element* element, std::string_view tag) {
@@ -300,24 +342,14 @@ Result<BwHcprDetail, Error> ParseBwCompositeProvider(const std::string& xml,
 
     for (auto* child = root->FirstChildElement(); child != nullptr;
          child = child->NextSiblingElement()) {
-        const auto flattened = [child]() {
-            std::map<std::string, std::string> values;
-            bw_element::Flatten(child, "", values);
-            // "@name" reads better as "name" for the element's own attributes.
-            std::map<std::string, std::string> named;
-            for (auto& [key, value] : values) {
-                named[!key.empty() && key[0] == '@' ? key.substr(1) : key] = value;
-            }
-            return named;
-        };
         if (HasLocalName(child, "viewNode")) {
             d.nodes.push_back(ParseNode(child, root, d.warnings));
         } else if (HasLocalName(child, "temporalFieldObject")) {
-            d.temporal_field_objects.push_back(flattened());
+            d.temporal_field_objects.push_back(ParseTemporalFieldObject(child));
         } else if (HasLocalName(child, "temporalJoinProvider")) {
-            d.temporal_join_providers.push_back(flattened());
+            d.temporal_join_providers.push_back(ParseTemporalJoinProvider(child));
         } else if (HasLocalName(child, "temporalOperand")) {
-            d.temporal_operands.push_back(flattened());
+            d.temporal_operands.push_back(ParseTemporalOperand(child));
         } else if (HasLocalName(child, "dimension")) {
             d.dimensions.push_back(ParseDimension(child));
         } else if (HasLocalName(child, "runtimeProperties")) {

@@ -97,7 +97,7 @@ TEST_CASE("BwHcpr: inputs and mappings of the union", "[adt][bw][hcpr]") {
     CHECK(orders.alias == "U1.ADSO.1");
     CHECK(orders.provider == "ZSDR01");
     CHECK(orders.provider_type == "ADSO");
-    CHECK(orders.extra.at("selectAll") == "false");
+    CHECK(orders.select_all == false);
     CHECK(node.inputs[1].provider == "ZSDR02");
     CHECK(orders.mappings.size() + node.inputs[1].mappings.size() == 43);
     CHECK(orders.mappings[0].target == "0CALDAY");
@@ -221,21 +221,24 @@ TEST_CASE("HCPR: temporal join parts, dimensions and runtime properties are not 
       <viewNode xsi:type="View:Union" name="U1">
         <input alias="U1.ADSO.1" name="ZADSO">
           <entity>ZADSO.composite#/</entity>
-          <partProviderRuntimeProperties hint="x"/>
+          <partProviderRuntimeProperties readMode="H" hint="x"/>
         </input>
       </viewNode>
     </Composite:compositeView>)",
                          "ZTEMP");
 
     REQUIRE(d.temporal_field_objects.size() == 1);
-    CHECK(d.temporal_field_objects[0].at("name") == "DATEFROM");
+    CHECK(d.temporal_field_objects[0].name == "DATEFROM");
+    CHECK(d.temporal_operands[0].temporal_argument == "KEYDATE");
     CHECK(d.temporal_join_providers.size() == 1);
     CHECK(d.temporal_operands.size() == 1);
     CHECK(d.dimensions.size() == 1);
     CHECK_FALSE(d.extra.empty());
     REQUIRE(d.nodes.size() == 1);
     REQUIRE(d.nodes[0].inputs.size() == 1);
-    CHECK_FALSE(d.nodes[0].inputs[0].runtime_properties.empty());
+    REQUIRE(d.nodes[0].inputs[0].runtime_properties);
+    CHECK(d.nodes[0].inputs[0].runtime_properties->read_mode == "H");
+    CHECK(d.unknown_parts.count > 0);
 
     const auto j = BwHcprToJson(d);
     CHECK(j.at("temporal_field_objects").size() == 1);
