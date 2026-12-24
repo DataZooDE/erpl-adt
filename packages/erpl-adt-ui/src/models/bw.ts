@@ -138,6 +138,8 @@ export interface BwDetails {
   query: BwQuery | null;
   dtp: BwDtp | null;
   rsds: BwRsds | null;
+  /** Why the system could not deliver the definition; null when it did. */
+  detailsUnavailable: string | null;
   /** False when the definition has parts this erpl-adt version does not know. */
   schemaComplete: boolean;
   unknownParts: string[];
@@ -297,6 +299,11 @@ function parseTrfn(bw: JsonObject): BwTrfn | null {
   };
 }
 
+function unavailable(value: unknown): string | null {
+  const j = object(Array.isArray(value) ? value[0] : value);
+  return j ? (text(j.reason) ?? 'the system does not serve it') : null;
+}
+
 /** The `bw` block of an entity; null when there is none. */
 export function parseBwDetails(value: unknown): BwDetails | null {
   if (!isObject(value)) return null;
@@ -310,6 +317,7 @@ export function parseBwDetails(value: unknown): BwDetails | null {
     query: parseBwQuery(value),
     dtp: parseBwDtp(value),
     rsds: parseBwRsds(value),
+    detailsUnavailable: unavailable(value.details_unavailable),
     schemaComplete: boolean(value.schema_complete) ?? true,
     unknownParts,
     unknownPartsTotal: integer(value.unknown_parts_total) ?? unknownParts.length,

@@ -1,6 +1,6 @@
 // Result shapes of the other catalog_* tools.
 import { parseEntity, type CatalogEntity } from './entity';
-import { boolean, integer, object, rows, string, type JsonObject } from './values';
+import { boolean, integer, object, rows, string, texts, type JsonObject } from './values';
 
 export interface CatalogSearchHit {
   entity: CatalogEntity;
@@ -18,6 +18,10 @@ export interface CatalogEdgeRef {
   fromId: string;
   toId: string;
   kind: string;
+  /** Every kind that relates the two ends, from a server that merges rows; else just `kind`. */
+  kinds: string[];
+  fromSubtype: string | null;
+  toSubtype: string | null;
   resolution: string;
   /** e.g. association: {cardinality, on_condition} */
   detail: JsonObject | null;
@@ -64,6 +68,14 @@ export interface CatalogSyncRun {
   /** Read again and found equal; 0 from a server that does not count them. */
   unchanged: number;
   status: string;
+  /** What the run could not do; older servers send plain texts. */
+  warnings: SyncWarning[];
+  incompleteScopes: string[];
+}
+
+export interface SyncWarning {
+  message: string;
+  count: number;
 }
 
 export interface CatalogLastRun {
@@ -84,6 +96,8 @@ export interface CatalogStats {
   systemSids: string[];
   /** End of the last run that read its whole scope; null when there is none. */
   cacheSyncedAt: string | null;
+  /** What that run read, e.g. `infoarea:ZFIXTURES`. */
+  cacheSyncedScope: string | null;
   /** The last run, also a partial or interrupted one. */
   cacheLastRun: CatalogLastRun | null;
 }
@@ -98,10 +112,20 @@ export interface CatalogObjectSubtypeCount extends CatalogObjectTypeCount {
   objectSubtype: string;
 }
 
+/** A search hit: newer servers say `curated` and `subtype` themselves. */
+function parseHit(j: JsonObject): CatalogEntity {
+  const entity = parseEntity(j);
+  return {
+    ...entity,
+    objectSubtype: entity.objectSubtype ?? string(j.subtype),
+    isCurated: entity.isCurated || j.curated === true,
+  };
+}
+
 export function parseSearchPage(j: JsonObject): CatalogSearchPage {
   return {
     hits: rows(j.hits).map((hit) => ({
-      entity: parseEntity(hit),
+      entity: parseHit(hit),
       score: typeof hit.score === 'number' ? hit.score : 0,
     })),
     hasMore: boolean(j.has_more) ?? false,
@@ -115,6 +139,9 @@ export function parseEdge(j: JsonObject): CatalogEdgeRef {
     fromId: string(j.from_id) ?? '',
     toId: string(j.to_id) ?? '',
     kind: string(j.kind) ?? '',
+    kinds: texts(j.kinds).length ? texts(j.kinds) : [string(j.kind) ?? ''],
+    fromSubtype: string(j.from_subtype) ?? string(j.from_object_subtype),
+    toSubtype: string(j.to_subtype) ?? string(j.to_object_subtype),
     resolution: string(j.resolution) ?? '',
     detail: object(j.detail),
     depth: integer(j.depth),
@@ -162,7 +189,16 @@ export function parseSyncRun(j: JsonObject): CatalogSyncRun {
     removed: integer(j.removed) ?? 0,
     unchanged: integer(j.unchanged) ?? 0,
     status: string(j.status) ?? '',
+    warnings: (Array.isArray(j.warnings) ? j.warnings : []).flatMap(parseWarning),
+    incompleteScopes: texts(j.incomplete_scopes),
   };
+}
+
+function parseWarning(value: unknown): SyncWarning[] {
+  if (typeof value === 'string') return [{ message: value, count: 1 }];
+  const j = object(value);
+  const message = string(j?.message);
+  return message === null ? [] : [{ message, count: integer(j?.count) ?? 1 }];
 }
 
 export function parseSyncRuns(j: JsonObject): CatalogSyncRun[] {
@@ -181,6 +217,7 @@ export function parseStats(j: JsonObject): CatalogStats {
     systemSid: string(j.system_sid),
     systemSids: Array.isArray(j.system_sids) ? j.system_sids.map(String) : [],
     cacheSyncedAt: string(j.cache_synced_at),
+    cacheSyncedScope: string(j.cache_synced_scope),
     cacheLastRun: last && {
       finishedAt: string(last.finished_at) ?? '',
       scope: string(last.scope) ?? '',
