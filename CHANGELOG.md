@@ -5,6 +5,9 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 ## Unreleased
 
+- **[feature] !** The catalog is stored with DuckDB 2.0.1 (was 1.4.3). Existing catalog files open and keep their
+  storage format. Catalog files created by this version cannot be opened by older `erpl-adt` builds or by a `duckdb`
+  CLI older than 2.0 ("Trying to read a database file with version number 999").
 - **[fix] !** MCP `catalog_lineage` follows the BW data flow into CompositeProviders (`hcpr_input` edges), so the
   downstream of an ADSO now lists the CompositeProviders built on it and what they feed. Every client of the tool gets
   more edges than before for BW objects. Structural edges (`uses_iobj`, `attribute`, `unit_of`, `trfn_lookup`, ...) are

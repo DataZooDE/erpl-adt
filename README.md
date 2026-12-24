@@ -356,6 +356,8 @@ erpl-adt catalog sync catalog.duckdb --sid A4H --package ZMY_PACKAGE --resume
 
 Checkpoint/audit state (which items are done, whether the last attempt was interrupted) lives in the same DuckDB file as the catalog data — one artifact, no sidecar file to lose track of or leave behind.
 
+The catalog file is written with DuckDB 2.0.1. A file that an earlier release wrote opens as before and keeps its storage format, so that release can still read it. A file that this release creates cannot be opened by older `erpl-adt` builds, nor by a `duckdb` CLI older than 2.0.
+
 What a sync removes and keeps:
 
 - An entity is removed only if this run listed its package or infoarea completely and did not find it. That covers sub-packages. It never happens on a resumed run.
