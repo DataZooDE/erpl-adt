@@ -1093,7 +1093,7 @@ TEST_CASE("BwCreateObject: falls back to PUT when POST says the object does not 
     CHECK(mock.PutCalls()[0].path == mock.PostCalls()[0].path);
     CHECK(mock.PutCalls()[0].body == mock.PostCalls()[0].body);
     CHECK(mock.PutCalls()[0].content_type ==
-          "application/vnd.sap-bw-modeling.iobj-v2_1_0+xml");
+          "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml");
 }
 
 TEST_CASE("BwCreateObject: a POST that works is not retried with PUT",

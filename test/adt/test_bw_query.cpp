@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <erpl_adt/adt/bw_json.hpp>
 #include <erpl_adt/adt/bw_query.hpp>
 #include "../../test/mocks/mock_adt_session.hpp"
 
@@ -680,4 +681,117 @@ TEST_CASE("BwRenderQueryGraphMermaid: a partial diagram says so", "[adt][bw][que
     graph.warnings = {"Failed to resolve VARIABLE Z:\r\nHTTP 406"};
     const auto mmd = BwRenderQueryGraphMermaid(graph, options);
     CHECK(mmd.rfind("graph TD\n%% warning: Failed to resolve VARIABLE Z:  HTTP 406\n", 0) == 0);
+}
+
+// ---------------------------------------------------------------------------
+// Structured behaviour: exception aggregation, main definition, local members.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+BwQueryComponentDetail Component(const std::string& type, const std::string& fixture) {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, LoadFixture("bw/" + fixture)}));
+    auto result = BwReadQueryComponent(mock, type, "ZQ");
+    REQUIRE(result.IsOk());
+    return std::move(result).Value();
+}
+
+}  // namespace
+
+TEST_CASE("BwReadQueryComponent: the main key figure's own definition", "[adt][bw][query]") {
+    const auto d = Component("CKF", "bw_object_query_rkf.xml");
+    REQUIRE(d.definition.has_value());
+    CHECK(d.definition->name == "0TCT_CKF_Q0107_02");
+    CHECK(d.definition->kind == "formula");
+    CHECK(d.definition->formula == "0TCT_MCWS_RK101 [exception: CNT by 0TCTLPRNAME]");
+    REQUIRE(d.definition->exception_aggregation.has_value());
+    CHECK(d.definition->exception_aggregation->type == "CNT");
+    CHECK(d.definition->exception_aggregation->ref_characteristic == "0TCTLPRNAME");
+    CHECK_FALSE(d.definition->exception_aggregation->exclude);
+}
+
+TEST_CASE("BwReadQueryComponent: exception aggregation of subcomponents and reference 0",
+          "[adt][bw][query]") {
+    const auto d = Component("CKF", "bw_object_query_ckf.xml");
+    REQUIRE(d.definition.has_value());
+    CHECK(d.definition->exception_aggregation->type == "SUM");
+    CHECK(d.definition->exception_aggregation->ref_characteristic.empty());
+    const auto sub = std::find_if(d.references.begin(), d.references.end(), [](const auto& r) {
+        return r.name == "0TCTHP24_CK_109";
+    });
+    REQUIRE(sub != d.references.end());
+    REQUIRE(sub->exception_aggregation.has_value());
+    CHECK(sub->exception_aggregation->type == "SUM");
+    // The formula string keeps its suffix, as before.
+    CHECK(sub->attributes.at("formula") == "0TCTDURTION / 0TCTSTAUIK [exception: SUM]");
+}
+
+TEST_CASE("BwReadQueryComponent: a restricted subcomponent is structured",
+          "[adt][bw][query]") {
+    const auto d = Component("CKF", "bw_object_query_rkf.xml");
+    const auto sub = std::find_if(d.references.begin(), d.references.end(), [](const auto& r) {
+        return r.name == "0TCT_MCWS_RK101";
+    });
+    REQUIRE(sub != d.references.end());
+    CHECK(sub->key_figure == "0TCTLPROOCC");
+    REQUIRE(sub->restrictions.size() == 1);
+    CHECK(sub->restrictions[0].characteristic == "0TCTBWOTYPE");
+    REQUIRE(sub->restrictions[0].selections.size() == 1);
+    CHECK(sub->restrictions[0].selections[0].op == "Equal");
+    CHECK(sub->restrictions[0].selections[0].low == "AINX");
+    CHECK_FALSE(sub->restrictions[0].selections[0].exclude);
+    CHECK_FALSE(sub->exception_aggregation.has_value());
+}
+
+TEST_CASE("BwReadQueryComponent: local structure members keep their restrictions",
+          "[adt][bw][query]") {
+    const auto d = Component("QUERY", "live_query_0D_FC_NW_C01_Q0007.xml");
+    CHECK_FALSE(d.definition.has_value());  // a query is not a key figure
+    REQUIRE(d.members.size() == 1);
+    const auto& member = d.members[0];
+    CHECK(member.kind == "selection");
+    CHECK(member.name == "0D_NW_NETV");
+    CHECK(member.description == "Net Value stat curr");
+    CHECK(member.key_figure == "0D_NW_NETV");
+    CHECK(member.formula == "0D_NW_NETV WHERE 0D_NW_VERS = 0");
+    REQUIRE(member.restrictions.size() == 1);
+    CHECK(member.restrictions[0].characteristic == "0D_NW_VERS");
+    CHECK(member.restrictions[0].selections[0].low == "0");
+}
+
+TEST_CASE("BwReadQueryComponent: reports the served media type", "[adt][bw][query][mediatype]") {
+    const auto d = Component("CKF", "bw_object_query_rkf.xml");
+    CHECK(d.media_type == "application/vnd.sap.bw.modeling.ckf-v1_10_0+xml");
+}
+
+TEST_CASE("BwQueryGraph, JSON and lines show exception aggregation, definition and members",
+          "[adt][bw][query][json]") {
+    const auto rkf = Component("CKF", "bw_object_query_rkf.xml");
+    nlohmann::json j = {{"name", "kept"}};
+    BwAddQueryJson(rkf, j);
+    CHECK(j.at("name") == "kept");
+    CHECK(j.at("definition").at("exception_aggregation").at("type") == "CNT");
+    CHECK(j.at("definition").at("exception_aggregation").at("ref_characteristic") ==
+          "0TCTLPRNAME");
+    CHECK(j.at("exception_aggregation").at("type") == "CNT");
+    CHECK(j.at("components")[0].at("restrictions")[0].at("characteristic") == "0TCTBWOTYPE");
+    CHECK(j.contains("media_type"));
+
+    const auto query = Component("QUERY", "live_query_0D_FC_NW_C01_Q0007.xml");
+    nlohmann::json q = nlohmann::json::object();
+    BwAddQueryJson(query, q);
+    CHECK(q.at("members")[0].at("key_figure") == "0D_NW_NETV");
+
+    const auto lines = BwQueryLines(rkf);
+    CHECK(std::any_of(lines.begin(), lines.end(), [](const auto& line) {
+        return line.first == "Exception Aggregation" && line.second == "CNT by 0TCTLPRNAME";
+    }));
+
+    const auto ckf = Component("CKF", "bw_object_query_ckf.xml");
+    const auto graph = BwBuildQueryGraph(ckf);
+    CHECK(std::any_of(graph.nodes.begin(), graph.nodes.end(), [](const auto& n) {
+        return n.name == "0TCTHP24_CK_109" && n.attributes.count("exception_aggregation") > 0;
+    }));
+    CHECK(graph.nodes[0].attributes.at("exception_aggregation") == "SUM");
 }

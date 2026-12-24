@@ -1,21 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Hand-made from the backend's simple transformation RSO_RES_RSDS_ST10; the trial system has no DataSource to capture. -->
-<rsds:dataSource name="ZSRC_SALES" sourceSystemName="ECLCLNT100" type="TRAN"
+<!-- Hand-made from the backend's simple transformation RSO_RES_RSDS_ST10 (root attributes, deltaProperties,
+     adapter, segment languageField/dateFromField/dateToField, fieldProperties); the trial system has no
+     DataSource to capture. -->
+<rsds:dataSource name="ZSRC_SALES" sourceSystemName="ECLCLNT100" type="TRAN" applicationComponent="SD"
                  xmlns:rsds="http://www.sap.com/bw/modeling/DataSource.ecore"
                  xmlns:adtCore="http://www.sap.com/adt/core">
   <description textType="long" label="Sales DataSource"/>
-  <segment ID="0001">
+  <deltaProperties delta="AIMD" realTime="false"/>
+  <genericDeltaProperties genDeltaField="#///0001/MATNR" genDeltaType="D"/>
+  <conversionProperties decimalCharacter="."/>
+  <adapter name="ODP" category="E" currentlyUsed="true" xsi:type="rsds:OdpAdapter" semantics="F"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <genericProperty value="SAPI" attribute="CONTEXT"/>
+  </adapter>
+  <segment ID="0001" languageField="#///0001/SPRAS" dateFromField="#///0001/DATEFROM" dateToField="#///0001/$BIC$ZTO">
     <description label="Sales items"/>
     <technicalSegmentInfo psaVersion="001"/>
-    <field name="MATNR">
+    <field name="MATNR" conversionRoutine="MATN1">
       <inlineType name="CHAR" length="18"/>
       <description label="Material"/>
-      <fieldProperties position="0001" transfer="true"/>
+      <fieldProperties position="0001" transfer="true" outputLength="000018" conversionExitSource="ALPHA" selectionOptions="X" selectionType="P"/>
     </field>
     <field name="$BIC$ZPLANT">
       <inlineType name="CHAR" length="4"/>
       <description label="Plant"/>
-      <fieldProperties position="0002" transfer="true"/>
+      <fieldProperties position="0002" transfer="false" transferNotAllowed="true"/>
     </field>
     <field name="QUANTITY">
       <inlineType name="DEC" precision="13" scale="3"/>

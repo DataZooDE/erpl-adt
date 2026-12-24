@@ -3,8 +3,14 @@
 #include "atom_parser.hpp"
 #include "xml_utils.hpp"
 
+#include <erpl_adt/adt/bw_element_detail.hpp>
+
 #include <tinyxml2.h>
 
+#include <algorithm>
+#include <initializer_list>
+#include <iterator>
+#include <map>
 #include <string>
 #include <string_view>
 
@@ -43,13 +49,15 @@ void ReadInlineType(const tinyxml2::XMLElement* element, Field& field) {
 // <keyElement>#///DOCNO</keyElement>: is `name` among the references?
 inline bool IsReferenced(const tinyxml2::XMLElement* parent, std::string_view reference_tag,
                          const std::string& name) {
-    const std::string suffix = "/" + name;
+    std::string suffix = "/" + name;
+    std::replace(suffix.begin() + 1, suffix.end(), '$', '/');
     for (auto* child = parent->FirstChildElement(); child != nullptr;
          child = child->NextSiblingElement()) {
         if (!atom_parser::HasLocalName(child, reference_tag) || child->GetText() == nullptr) {
             continue;
         }
-        const std::string reference = child->GetText();
+        std::string reference = child->GetText();
+        std::replace(reference.begin(), reference.end(), '$', '/');
         if (reference.size() >= suffix.size() &&
             reference.compare(reference.size() - suffix.size(), suffix.size(), suffix) == 0) {
             return true;
@@ -68,5 +76,118 @@ inline std::string PackageName(const tinyxml2::XMLElement* root) {
 inline bool IsActiveVersion(const std::string& version) {
     return version == "a" || version == "A";
 }
+
+// References between parts of one BW document are fragments such as
+// "#///0CALDAY", with '/' inside the name written as '$'.
+inline std::string NameFromReference(std::string value) {
+    if (value.empty() || value[0] != '#') return value;
+    value.erase(0, value.rfind('/') + 1);
+    std::replace(value.begin(), value.end(), '$', '/');
+    return value;
+}
+
+inline BwObjectHeader ReadHeader(const tinyxml2::XMLElement* root) {
+    const auto* properties = atom_parser::FirstChildByLocalName(root, "tlogoProperties");
+    BwObjectHeader header;
+    header.created_by = atom_parser::AttrByLocalName(properties, "createdBy");
+    header.created_at = atom_parser::AttrByLocalName(properties, "createdAt");
+    header.changed_by = atom_parser::AttrByLocalName(properties, "changedBy");
+    header.changed_at = atom_parser::AttrByLocalName(properties, "changedAt");
+    return header;
+}
+
+// Everything below an element as "path" (text) and "path@attribute" entries, so
+// that parts without a member of their own are not lost. Repeated children are
+// numbered: "a.b", "a.b[2]".
+inline void Flatten(const tinyxml2::XMLElement* element, const std::string& path,
+                    std::map<std::string, std::string>& out) {
+    if (element == nullptr) return;
+    for (const auto* attr = element->FirstAttribute(); attr != nullptr; attr = attr->Next()) {
+        const std::string_view name = attr->Name();
+        if (name == "xmlns" || name.rfind("xmlns:", 0) == 0) continue;
+        out[path + "@" + std::string(atom_parser::LocalName(name))] = attr->Value();
+    }
+    if (element->GetText() != nullptr) out[path] = element->GetText();
+    std::map<std::string, int> seen;
+    for (auto* child = element->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        const std::string name(atom_parser::LocalName(child->Name()));
+        const int n = ++seen[name];
+        Flatten(child,
+                (path.empty() ? "" : path + ".") + name +
+                    (n > 1 ? "[" + std::to_string(n) + "]" : ""),
+                out);
+    }
+}
+
+// The child elements `handled` does not name, flattened under `prefix`, so that
+// what a newer release (or this reader) has no member for is not lost. The names
+// include what is left out on purpose, such as atom links.
+template <typename Handled>
+void KeepUnknownChildren(const tinyxml2::XMLElement* element, const Handled& handled,
+                         std::map<std::string, std::string>& extra,
+                         const std::string& prefix = "") {
+    if (element == nullptr) return;
+    std::map<std::string, int> seen;
+    for (auto* child = element->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        const std::string name(atom_parser::LocalName(child->Name()));
+        if (std::find(handled.begin(), handled.end(), name) != handled.end()) continue;
+        const int n = ++seen[name];
+        Flatten(child, prefix + name + (n > 1 ? "[" + std::to_string(n) + "]" : ""), extra);
+    }
+}
+
+// xsi:type without prefixes, whatever prefix the release binds to the schema
+// namespace: xsi:type="iobj:Keyfigure" -> "Keyfigure".
+inline std::string XsiType(const tinyxml2::XMLElement* element) {
+    if (element == nullptr) return "";
+    for (const auto* attr = element->FirstAttribute(); attr != nullptr; attr = attr->Next()) {
+        const std::string_view name = attr->Name();
+        if (name.find(':') != std::string_view::npos && atom_parser::LocalName(name) == "type") {
+            return std::string(atom_parser::LocalName(attr->Value()));
+        }
+    }
+    return "";
+}
+
+// Attributes that have no member of their own, so that nothing a newer release
+// adds is lost. Namespace declarations and prefixed attributes are left out.
+// Keys are "<prefix><attribute>".
+template <typename Known>
+void KeepUnknownAttributes(const tinyxml2::XMLElement* element, const Known& known,
+                           std::map<std::string, std::string>& extra,
+                           const std::string& prefix = "") {
+    if (element == nullptr) return;
+    for (const auto* attr = element->FirstAttribute(); attr != nullptr; attr = attr->Next()) {
+        const std::string_view name = attr->Name();
+        if (name.find(':') != std::string_view::npos || name == "xmlns") continue;
+        if (std::find(known.begin(), known.end(), name) != known.end()) continue;
+        extra[prefix + std::string(name)] = attr->Value();
+    }
+}
+
+// The attributes of the data, not of XML itself. Those in `known` are left out.
+inline std::map<std::string, std::string> DataAttributes(
+    const tinyxml2::XMLElement* element,
+    std::initializer_list<std::string_view> known = {}) {
+    std::map<std::string, std::string> attributes;
+    KeepUnknownAttributes(element, known, attributes);
+    return attributes;
+}
+
+// Drop namespace declarations and prefixed attributes from a map of attributes.
+inline void EraseXmlAttributes(std::map<std::string, std::string>& attributes) {
+    for (auto it = attributes.begin(); it != attributes.end();) {
+        const bool xml = it->first.rfind("xmlns", 0) == 0 ||
+                         it->first.find(':') != std::string::npos;
+        it = xml ? attributes.erase(it) : std::next(it);
+    }
+}
+
+// One <element> of an ADSO, InfoProvider or CompositeProvider document. `root`
+// holds the <keyElement> references.
+[[nodiscard]] BwElementDetail ParseBwElement(const tinyxml2::XMLElement* element,
+                                             const tinyxml2::XMLElement* root);
 
 }  // namespace erpl_adt::bw_element

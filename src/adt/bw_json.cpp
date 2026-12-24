@@ -1,0 +1,903 @@
+#include <erpl_adt/adt/bw_json.hpp>
+
+#include <cctype>
+#include <type_traits>
+
+namespace erpl_adt {
+
+namespace {
+
+using nlohmann::json;
+
+// Set `key` unless the value says nothing or the key is taken.
+void Put(json& j, const char* key, const std::string& value) {
+    if (!value.empty() && !j.contains(key)) j[key] = value;
+}
+void Put(json& j, const char* key, int value) {
+    if (value != 0 && !j.contains(key)) j[key] = value;
+}
+void Put(json& j, const char* key, bool value) {
+    if (value && !j.contains(key)) j[key] = value;
+}
+
+std::string Join(const std::vector<std::string>& parts) {
+    std::string joined;
+    for (const auto& part : parts) joined += (joined.empty() ? "" : ", ") + part;
+    return joined;
+}
+
+void AddLine(BwLines& lines, const std::string& label, const std::string& value) {
+    if (!value.empty()) lines.emplace_back(label, value);
+}
+
+json MasterDataToJson(const BwMasterDataProperties& master) {
+    json j = {{"enabled", master.enabled}};
+    if (!master.tables.empty()) j["tables"] = master.tables;
+    return j;
+}
+
+json TextPropertiesToJson(const BwTextProperties& text) {
+    return {{"enabled", text.enabled},
+            {"language_dependent", text.language_dependent},
+            {"time_dependent", text.time_dependent},
+            {"short_text", text.short_text},
+            {"medium_text", text.medium_text},
+            {"long_text", text.long_text}};
+}
+
+json MemberToJson(const BwQueryMember& m) {
+    json j = {{"name", m.name}, {"kind", m.kind}};
+    Put(j, "id", m.id);
+    Put(j, "description", m.description);
+    Put(j, "key_figure", m.key_figure);
+    if (!m.restrictions.empty()) j["restrictions"] = BwRestrictionsToJson(m.restrictions);
+    Put(j, "formula", m.formula);
+    if (m.exception_aggregation) {
+        j["exception_aggregation"] = BwExceptionAggregationToJson(*m.exception_aggregation);
+    }
+    if (!m.calculation.empty()) j["calculation"] = m.calculation;
+    if (!m.conversions.empty()) j["conversions"] = m.conversions;
+    return j;
+}
+
+std::string Describe(const BwExceptionAggregation& aggregation) {
+    auto text = aggregation.type;
+    if (!aggregation.ref_characteristics.empty()) {
+        text += " by " + Join(aggregation.ref_characteristics);
+    } else if (!aggregation.ref_characteristic.empty()) {
+        text += " by " + aggregation.ref_characteristic;
+    }
+    return text;
+}
+
+}  // namespace
+
+json BwHierarchiesToJson(const BwHierarchyProperties& hierarchies) {
+    json j = {{"enabled", hierarchies.enabled},
+              {"version_dependent", hierarchies.version_dependent},
+              {"intervals", hierarchies.intervals},
+              {"reverse_sign", hierarchies.reverse_sign}};
+    Put(j, "time_dependency", hierarchies.time_dependency);
+    return j;
+}
+
+json BwRestrictionsToJson(const std::vector<BwQueryRestriction>& restrictions) {
+    json j = json::array();
+    for (const auto& r : restrictions) {
+        json selections = json::array();
+        for (const auto& s : r.selections) {
+            json selection = {{"operator", s.op}, {"low", s.low}, {"exclude", s.exclude}};
+            Put(selection, "high", s.high);
+            Put(selection, "variable", s.variable);
+            selections.push_back(std::move(selection));
+        }
+        j.push_back({{"characteristic", r.characteristic},
+                     {"selections", std::move(selections)}});
+    }
+    return j;
+}
+
+json BwStockCoverageToJson(const BwStockCoverage& stock) {
+    json coverage = {{"periods", stock.periods}};
+    Put(coverage, "calculation_type", stock.calculation_type);
+    Put(coverage, "stock_keyfigure", stock.stock_keyfigure);
+    Put(coverage, "demand_keyfigure", stock.demand_keyfigure);
+    Put(coverage, "time_granularity", stock.time_granularity);
+    return coverage;
+}
+
+json BwExceptionAggregationToJson(const BwExceptionAggregation& aggregation) {
+    json j = {{"type", aggregation.type}};
+    Put(j, "ref_characteristic", aggregation.ref_characteristic);
+    if (aggregation.ref_characteristics.size() > 1) {
+        j["ref_characteristics"] = aggregation.ref_characteristics;
+    }
+    Put(j, "exclude", aggregation.exclude);
+    return j;
+}
+
+void BwAddQueryJson(const BwQueryComponentDetail& d, json& j) {
+    Put(j, "media_type", d.media_type);
+    if (d.definition) {
+        j["definition"] = MemberToJson(*d.definition);
+        if (d.definition->exception_aggregation) {
+            j["exception_aggregation"] =
+                BwExceptionAggregationToJson(*d.definition->exception_aggregation);
+        }
+    }
+    if (!d.members.empty()) {
+        json members = json::array();
+        for (const auto& m : d.members) members.push_back(MemberToJson(m));
+        j["members"] = std::move(members);
+    }
+    json components = json::array();
+    for (const auto& r : d.references) {
+        if (r.key_figure.empty() && r.restrictions.empty() && !r.exception_aggregation) {
+            continue;
+        }
+        json component = {{"name", r.name}, {"type", r.type}};
+        Put(component, "key_figure", r.key_figure);
+        if (!r.restrictions.empty()) {
+            component["restrictions"] = BwRestrictionsToJson(r.restrictions);
+        }
+        const auto formula = r.attributes.find("formula");
+        if (formula != r.attributes.end()) component["formula"] = formula->second;
+        if (r.exception_aggregation) {
+            component["exception_aggregation"] =
+                BwExceptionAggregationToJson(*r.exception_aggregation);
+        }
+        components.push_back(std::move(component));
+    }
+    if (!components.empty()) j["components"] = std::move(components);
+}
+
+BwLines BwQueryLines(const BwQueryComponentDetail& d) {
+    BwLines lines;
+    if (d.definition) {
+        AddLine(lines, "Definition", d.definition->formula);
+        if (d.definition->exception_aggregation) {
+            AddLine(lines, "Exception Aggregation",
+                    Describe(*d.definition->exception_aggregation));
+        }
+    }
+    for (const auto& m : d.members) {
+        AddLine(lines, "Member " + (m.description.empty() ? m.name : m.description),
+                m.formula);
+    }
+    for (const auto& r : d.references) {
+        if (r.key_figure.empty() && !r.exception_aggregation) continue;
+        const auto formula = r.attributes.find("formula");
+        if (formula != r.attributes.end()) {
+            AddLine(lines, "Component " + r.name, formula->second);
+        }
+    }
+    AddLine(lines, "Media Type", d.media_type);
+    return lines;
+}
+
+void BwAddElementJson(const BwElementDetail& e, json& field) {
+    Put(field, "info_object", e.info_object);
+    Put(field, "description", e.description);
+    Put(field, "role", e.role);
+    Put(field, "aggregation", e.aggregation);
+    Put(field, "unit_element", e.unit_element);
+    Put(field, "fixed_unit", e.fixed_unit);
+    Put(field, "fixed_currency", e.fixed_currency);
+    if (!e.compounding.empty()) field["compounding"] = e.compounding;
+    if (!e.nav_attributes.empty()) {
+        json attributes = json::array();
+        for (const auto& a : e.nav_attributes) {
+            json j = {{"info_object", a.info_object}};
+            Put(j, "alias", a.alias);
+            Put(j, "display", a.display);
+            Put(j, "description", a.description);
+            attributes.push_back(std::move(j));
+        }
+        field["nav_attributes"] = std::move(attributes);
+    }
+    Put(field, "base_iobj", e.base_iobj);
+    Put(field, "time_dependent", e.time_dependent);
+    Put(field, "conversion_routine", e.conversion_routine);
+    Put(field, "data_type", e.data_type);
+    Put(field, "precision", e.precision);
+    Put(field, "scale", e.scale);
+    if (e.decimals.has_value()) field["decimal_places"] = *e.decimals;
+    Put(field, "dimension", e.dimension);
+    Put(field, "non_cumulative", e.non_cumulative);
+    if (!e.extra.empty()) field["extra"] = e.extra;
+}
+
+json BwInfoObjectToJson(const BwInfoObjectDetail& d) {
+    json j = {{"name", d.name}, {"iobj_type", d.iobj_type}};
+    Put(j, "subtype", d.subtype);
+    Put(j, "description", d.description);
+    Put(j, "short_description", d.short_description);
+    Put(j, "data_type", d.data_type);
+    Put(j, "length", d.length);
+    Put(j, "precision", d.precision);
+    Put(j, "scale", d.scale);
+    Put(j, "output_length", d.output_length);
+    Put(j, "conversion_routine", d.conversion_routine);
+    Put(j, "field_name", d.field_name);
+    Put(j, "data_element", d.data_element);
+    if (!d.texts.empty()) {
+        json texts = json::array();
+        for (const auto& t : d.texts) {
+            texts.push_back({{"language", t.language},
+                             {"short", t.short_text},
+                             {"long", t.long_text}});
+        }
+        j["texts"] = std::move(texts);
+    }
+    Put(j, "info_area", d.info_area);
+    Put(j, "created_by", d.created_by);
+    Put(j, "created_at", d.created_at);
+    Put(j, "changed_by", d.changed_by);
+    Put(j, "changed_at", d.changed_at);
+
+    if (d.iobj_type == "KYF") {
+        Put(j, "keyfigure_type", d.keyfigure_type);
+        Put(j, "aggregation", d.aggregation);
+        if (!d.exception_aggregation.type.empty()) {
+            j["exception_aggregation"] = BwExceptionAggregationToJson(d.exception_aggregation);
+        }
+        Put(j, "unit_iobj", d.unit_iobj);
+        Put(j, "fixed_unit", d.fixed_unit);
+        Put(j, "fixed_currency", d.fixed_currency);
+        if (d.decimals.has_value()) j["decimals"] = *d.decimals;
+        Put(j, "inventory_type", d.inventory_type);
+        Put(j, "inventory", d.inventory);
+        Put(j, "inflow", d.inflow);
+        Put(j, "outflow", d.outflow);
+        Put(j, "value_change", d.value_change);
+        if (d.stock_coverage.has_value()) {
+            j["stock_coverage"] = BwStockCoverageToJson(*d.stock_coverage);
+        }
+    } else {
+        j["master_data"] = MasterDataToJson(d.master_data);
+        j["text_properties"] = TextPropertiesToJson(d.text_properties);
+        j["hierarchies"] = BwHierarchiesToJson(d.hierarchies);
+        Put(j, "master_data_access", d.master_data_access);
+        Put(j, "master_data_read_class", d.master_data_read_class);
+    }
+    if (!d.compounding.empty()) j["compounding"] = d.compounding;
+    Put(j, "reference_iobj", d.reference_iobj);
+    if (!d.attributes.empty()) {
+        json attributes = json::array();
+        for (const auto& a : d.attributes) {
+            json attribute = {{"name", a.name},
+                              {"type", a.type},
+                              {"time_dependent", a.time_dependent}};
+            Put(attribute, "nav_name", a.nav_name);
+            Put(attribute, "order", a.order);
+            if (!a.extra.empty()) attribute["extra"] = a.extra;
+            attributes.push_back(std::move(attribute));
+        }
+        j["attributes"] = std::move(attributes);
+    }
+    if (!d.extra.empty()) j["extra"] = d.extra;
+    Put(j, "media_type", d.media_type);
+    j["warnings"] = d.warnings;
+    return j;
+}
+
+BwLines BwInfoObjectLines(const BwInfoObjectDetail& d) {
+    BwLines lines;
+    AddLine(lines, "Type", d.iobj_type);
+    std::string type = d.data_type;
+    if (d.precision > 0) {
+        type += "(" + std::to_string(d.precision) + "," + std::to_string(d.scale) + ")";
+    } else if (d.length > 0) {
+        type += "(" + std::to_string(d.length) + ")";
+    }
+    AddLine(lines, "Data Type", type);
+    AddLine(lines, "Conversion Routine", d.conversion_routine);
+    AddLine(lines, "Aggregation", d.aggregation);
+    auto exception = d.exception_aggregation.type;
+    if (!exception.empty() && !d.exception_aggregation.ref_characteristic.empty()) {
+        exception += " by " + d.exception_aggregation.ref_characteristic;
+    }
+    AddLine(lines, "Exception Aggregation", exception);
+    AddLine(lines, "Unit", d.unit_iobj);
+    AddLine(lines, "Fixed Unit", d.fixed_unit);
+    AddLine(lines, "Fixed Currency", d.fixed_currency);
+    if (d.decimals.has_value()) AddLine(lines, "Decimals", std::to_string(*d.decimals));
+    if (d.inventory_type == "2") {
+        AddLine(lines, "Non-cumulative", "inflow " + d.inflow + ", outflow " + d.outflow);
+    } else if (d.inventory_type == "1") {
+        AddLine(lines, "Non-cumulative", d.value_change.empty()
+                                             ? std::string("value change")
+                                             : "value change " + d.value_change);
+    }
+    if (d.stock_coverage.has_value()) {
+        auto coverage = "stock " + d.stock_coverage->stock_keyfigure + ", demand " +
+                        d.stock_coverage->demand_keyfigure;
+        if (!d.stock_coverage->time_granularity.empty()) {
+            coverage += ", per " + d.stock_coverage->time_granularity;
+        }
+        AddLine(lines, "Stock Coverage", coverage);
+    }
+    AddLine(lines, "Compounding", Join(d.compounding));
+    AddLine(lines, "Reference InfoObject", d.reference_iobj);
+    std::vector<std::string> attributes;
+    for (const auto& a : d.attributes) attributes.push_back(a.name + " (" + a.type + ")");
+    AddLine(lines, "Attributes", Join(attributes));
+    if (d.iobj_type != "KYF") {
+        AddLine(lines, "Master Data", d.master_data.enabled ? "yes" : "no");
+        AddLine(lines, "Texts", d.text_properties.enabled ? "yes" : "no");
+        AddLine(lines, "Hierarchies", d.hierarchies.enabled ? "yes" : "no");
+        AddLine(lines, "Read Class", d.master_data_read_class);
+    }
+    AddLine(lines, "Media Type", d.media_type);
+    return lines;
+}
+
+json BwAdsoDetailToJson(const BwAdsoDetail& detail) {
+    json j;
+    j["name"] = detail.name;
+    j["description"] = detail.description;
+    j["package"] = detail.package_name;
+    json fields = json::array();
+    for (const auto& f : detail.fields) {
+        json field = {{"name", f.name},
+                      {"description", f.description},
+                      {"info_object", f.info_object},
+                      {"data_type", f.data_type},
+                      {"length", f.length},
+                      {"decimals", f.decimals},
+                      {"key", f.key}};
+        BwAddElementJson(f.element, field);
+        fields.push_back(std::move(field));
+    }
+    j["fields"] = std::move(fields);
+    j["settings"] = detail.settings;
+    Put(j, "model_type", detail.model_type);
+    Put(j, "media_type", detail.media_type);
+    j["warnings"] = detail.warnings;
+    return j;
+}
+
+BwTextTable BwAdsoFieldTable(const BwAdsoDetail& detail) {
+    BwTextTable table;
+    table.headers = {"Field", "Type", "Length", "Key", "InfoObject", "Role", "Aggr", "Unit"};
+    for (const auto& f : detail.fields) {
+        const auto& e = f.element;
+        const auto unit = !e.unit_element.empty() ? e.unit_element
+                          : !e.fixed_unit.empty() ? e.fixed_unit
+                                                  : e.fixed_currency;
+        table.rows.push_back({f.name, f.data_type,
+                              f.length > 0 ? std::to_string(f.length) : "", f.key ? "X" : "",
+                              f.info_object, e.role,
+                              e.aggregation == "NONE" ? "" : e.aggregation, unit});
+    }
+    return table;
+}
+
+BwLines BwAdsoLines(const BwAdsoDetail& detail) {
+    BwLines lines;
+    AddLine(lines, "Model Type", detail.model_type);
+    for (const auto& [name, value] : detail.settings) AddLine(lines, name, value);
+    for (const auto& f : detail.fields) {
+        AddLine(lines, f.name + " compounded to", Join(f.element.compounding));
+        std::vector<std::string> attributes;
+        for (const auto& a : f.element.nav_attributes) attributes.push_back(a.alias);
+        AddLine(lines, f.name + " navigation", Join(attributes));
+    }
+    AddLine(lines, "Media Type", detail.media_type);
+    return lines;
+}
+
+namespace {
+
+json HcprInputToJson(const BwHcprInput& input) {
+    json j = {{"name", input.name}, {"provider", input.provider}};
+    Put(j, "alias", input.alias);
+    Put(j, "provider_type", input.provider_type);
+    json mappings = json::array();
+    for (const auto& m : input.mappings) {
+        json mapping = {{"target", m.target}};
+        Put(mapping, "source", m.source);
+        if (m.constant.has_value()) mapping["constant"] = *m.constant;
+        if (m.is_null) mapping["null"] = true;
+        Put(mapping, "type", m.type);
+        if (!m.extra.empty()) mapping["extra"] = m.extra;
+        mappings.push_back(std::move(mapping));
+    }
+    j["mappings"] = std::move(mappings);
+    if (!input.extra.empty()) j["extra"] = input.extra;
+    if (!input.runtime_properties.empty()) j["runtime_properties"] = input.runtime_properties;
+    if (!input.temporal_elements.empty()) {
+        j["temporal_elements"] = BwElementsToJson(input.temporal_elements);
+    }
+    if (!input.technical_elements.empty()) {
+        j["technical_elements"] = BwElementsToJson(input.technical_elements);
+    }
+    return j;
+}
+
+std::string UnitOf(const BwElementDetail& e) {
+    if (!e.unit_element.empty()) return e.unit_element;
+    return !e.fixed_unit.empty() ? e.fixed_unit : e.fixed_currency;
+}
+
+}  // namespace
+
+json BwElementsToJson(const std::vector<BwElementDetail>& elements) {
+    json fields = json::array();
+    for (const auto& e : elements) {
+        json field = {{"name", e.name}, {"key", e.is_key}};
+        BwAddElementJson(e, field);
+        Put(field, "length", e.length);
+        fields.push_back(std::move(field));
+    }
+    return fields;
+}
+
+json BwHcprToJson(const BwHcprDetail& d) {
+    json j = {{"name", d.name}, {"description", d.description}, {"package", d.package_name}};
+    Put(j, "info_area", d.info_area);
+    json settings = json::object();
+    for (const auto& [name, value] : d.settings) settings[name] = value;
+    j["settings"] = std::move(settings);
+    Put(j, "default_node", d.default_node);
+    Put(j, "fields_node", d.fields_node);
+    json nodes = json::array();
+    for (const auto& n : d.nodes) {
+        json node = {{"name", n.name}, {"type", n.type}};
+        if (!n.properties.empty()) node["properties"] = n.properties;
+        if (!n.joins.empty()) {
+            json joins = json::array();
+            for (const auto& join : n.joins) {
+                joins.push_back({{"properties", join.properties},
+                                 {"left_fields", join.left_fields},
+                                 {"right_fields", join.right_fields}});
+            }
+            node["joins"] = std::move(joins);
+        }
+        node["elements"] = BwElementsToJson(n.elements);
+        json inputs = json::array();
+        for (const auto& input : n.inputs) inputs.push_back(HcprInputToJson(input));
+        node["inputs"] = std::move(inputs);
+        nodes.push_back(std::move(node));
+    }
+    j["nodes"] = std::move(nodes);
+    j["fields"] = BwElementsToJson(d.fields);
+    const auto put_parts = [&j](const char* key,
+                                const std::vector<std::map<std::string, std::string>>& parts) {
+        if (!parts.empty()) j[key] = parts;
+    };
+    put_parts("temporal_field_objects", d.temporal_field_objects);
+    put_parts("temporal_join_providers", d.temporal_join_providers);
+    put_parts("temporal_operands", d.temporal_operands);
+    put_parts("dimensions", d.dimensions);
+    if (!d.global_temporal_elements.empty()) {
+        j["global_temporal_elements"] = BwElementsToJson(d.global_temporal_elements);
+    }
+    if (!d.extra.empty()) j["extra"] = d.extra;
+    Put(j, "media_type", d.media_type);
+    j["warnings"] = d.warnings;
+    return j;
+}
+
+BwLines BwHcprLines(const BwHcprDetail& d) {
+    BwLines lines;
+    for (const auto& [name, value] : d.settings) AddLine(lines, name, value);
+    const auto add_parts = [&lines](const std::string& label,
+                                    const std::vector<std::map<std::string, std::string>>& parts) {
+        for (const auto& part : parts) {
+            std::string text;
+            for (const auto& [name, value] : part) text += name + "=" + value + " ";
+            AddLine(lines, label, text);
+        }
+    };
+    add_parts("Temporal field", d.temporal_field_objects);
+    add_parts("Temporal join provider", d.temporal_join_providers);
+    add_parts("Temporal operand", d.temporal_operands);
+    add_parts("Dimension", d.dimensions);
+    for (const auto& n : d.nodes) {
+        const auto node = n.name + " (" + n.type + ")";
+        for (const auto& input : n.inputs) {
+            const auto count = std::to_string(input.mappings.size()) + " mappings";
+            AddLine(lines, node + " input " + input.provider,
+                    input.provider_type.empty() ? count : input.provider_type + ", " + count);
+        }
+        for (const auto& join : n.joins) {
+            std::string condition;
+            for (const auto& [name, value] : join.properties) {
+                condition += name + "=" + value + " ";
+            }
+            condition += "on " + Join(join.left_fields) + " = " + Join(join.right_fields);
+            AddLine(lines, node + " join", condition);
+        }
+    }
+    for (const auto& f : d.fields) {
+        AddLine(lines, f.name + " compounded to", Join(f.compounding));
+        std::vector<std::string> attributes;
+        for (const auto& a : f.nav_attributes) attributes.push_back(a.alias);
+        AddLine(lines, f.name + " navigation", Join(attributes));
+    }
+    AddLine(lines, "Media Type", d.media_type);
+    return lines;
+}
+
+BwTextTable BwHcprMappingTable(const BwHcprDetail& d) {
+    BwTextTable table;
+    table.headers = {"Node", "Input", "Source", "Target"};
+    for (const auto& n : d.nodes) {
+        for (const auto& input : n.inputs) {
+            for (const auto& m : input.mappings) {
+                table.rows.push_back({n.name, input.provider,
+                                      m.constant ? "'" + *m.constant + "'"
+                                      : m.is_null ? std::string("null")
+                                                  : m.source,
+                                      m.target});
+            }
+        }
+    }
+    return table;
+}
+
+BwTextTable BwHcprFieldTable(const BwHcprDetail& d) {
+    BwTextTable table;
+    table.headers = {"Field", "Type", "InfoObject", "Role", "Aggr", "Unit", "Description"};
+    for (const auto& e : d.fields) {
+        table.rows.push_back({e.name, e.data_type, e.info_object, e.role,
+                              e.aggregation == "NONE" ? "" : e.aggregation, UnitOf(e),
+                              e.description});
+    }
+    return table;
+}
+
+namespace {
+
+json TrfnFieldsToJson(const std::vector<BwTransformationField>& fields) {
+    json out = json::array();
+    for (const auto& f : fields) {
+        json field = {{"name", f.name}, {"type", f.type},
+                      {"aggregation", f.aggregation}, {"key", f.key}};
+        Put(field, "posit", f.posit);
+        Put(field, "default_aggregation", f.default_aggregation);
+        if (!f.extra.empty()) field["extra"] = f.extra;
+        out.push_back(std::move(field));
+    }
+    return out;
+}
+
+json StepToJson(const BwTransformationStep& step) {
+    json j = {{"kind", step.kind}, {"type", step.type}};
+    Put(j, "formula", step.formula);
+    Put(j, "constant", step.constant);
+    Put(j, "lookup_object", step.lookup_object);
+    Put(j, "lookup_type", step.lookup_type);
+    Put(j, "error_handling", step.error_handling);
+    Put(j, "time_dependency", step.time_dependency);
+    Put(j, "routine_class", step.routine_class);
+    Put(j, "routine_method", step.routine_method);
+    Put(j, "conversion_tlogo", step.conversion_tlogo);
+    Put(j, "conversion_type", step.conversion_type);
+    return j;
+}
+
+std::string StepText(const BwTransformationStep& step) {
+    std::string text = step.kind;
+    const auto add = [&text](const std::string& label, const std::string& value) {
+        if (!value.empty()) text += " " + label + value;
+    };
+    add("= ", step.formula);
+    add("= ", step.constant);
+    add("from ", step.lookup_object);
+    add("(", step.lookup_type.empty() ? "" : step.lookup_type + ")");
+    add("", step.routine_class.empty() ? step.routine_method
+                                       : step.routine_class + "=>" + step.routine_method);
+    add("", step.conversion_type);
+    return text;
+}
+
+std::string Pairs(const std::map<std::string, std::string>& values) {
+    std::vector<std::string> parts;
+    for (const auto& [name, value] : values) parts.push_back(name + "=" + value);
+    return Join(parts);
+}
+
+}  // namespace
+
+json BwTransformationToJson(const BwTransformationDetail& d) {
+    json j = {{"name", d.name},
+              {"description", d.description},
+              {"start_routine", d.start_routine},
+              {"end_routine", d.end_routine},
+              {"expert_routine", d.expert_routine},
+              {"hana_runtime", d.hana_runtime},
+              {"source_name", d.source_name},
+              {"source_type", d.source_type},
+              {"target_name", d.target_name},
+              {"target_type", d.target_type}};
+    Put(j, "abap_program", d.abap_program);
+    Put(j, "class_name_a", d.class_name_a);
+    Put(j, "class_name_m", d.class_name_m);
+    json settings = json::object();
+    for (const auto& [name, value] : d.settings) settings[name] = value;
+    j["settings"] = std::move(settings);
+    j["source_fields"] = TrfnFieldsToJson(d.source_fields);
+    j["target_fields"] = TrfnFieldsToJson(d.target_fields);
+
+    json rules = json::array();
+    for (const auto& r : d.rules) {
+        json rule = {{"source_field", r.source_field},
+                     {"target_field", r.target_field},
+                     {"source_fields", r.source_fields},
+                     {"target_fields", r.target_fields},
+                     {"group_id", r.group_id},
+                     {"group_description", r.group_description},
+                     {"group_type", r.group_type},
+                     {"rule_type", r.rule_type},
+                     {"formula", r.formula},
+                     {"constant", r.constant},
+                     {"step_attributes", r.step_attributes}};
+        Put(rule, "id", r.id);
+        if (!r.step.type.empty()) rule["step"] = StepToJson(r.step);
+        if (!r.further_steps.empty()) {
+            json further = json::array();
+            for (const auto& step : r.further_steps) further.push_back(StepToJson(step));
+            rule["further_steps"] = std::move(further);
+        }
+        if (!r.extra.empty()) rule["extra"] = r.extra;
+        rules.push_back(std::move(rule));
+    }
+    j["rules"] = std::move(rules);
+
+    json routines = json::array();
+    for (const auto& r : d.routines) {
+        json routine = {{"kind", r.kind}, {"class", r.class_name}, {"method", r.method}};
+        Put(routine, "field", r.field);
+        Put(routine, "rule_id", r.rule_id);
+        if (!r.source.empty()) {
+            routine["source"] = r.source;
+            routine["extracted"] = r.extracted;
+        }
+        Put(routine, "source_uri", r.source_uri);
+        routines.push_back(std::move(routine));
+    }
+    j["routines"] = std::move(routines);
+    Put(j, "media_type", d.media_type);
+    j["warnings"] = d.warnings;
+    return j;
+}
+
+BwLines BwTransformationLines(const BwTransformationDetail& d) {
+    BwLines lines;
+    for (const auto& [name, value] : d.settings) {
+        if (name != "description") AddLine(lines, name, value);
+    }
+    for (std::size_t i = 0; i < d.rules.size(); ++i) {
+        const auto& r = d.rules[i];
+        std::string text = Join(r.source_fields) + " -> " + Join(r.target_fields) + ": " +
+                           StepText(r.step);
+        for (const auto& step : r.further_steps) text += "; " + StepText(step);
+        AddLine(lines, "Rule " + (r.id.empty() ? std::to_string(i + 1) : r.id), text);
+    }
+    for (const auto& r : d.routines) {
+        AddLine(lines, r.kind + " routine" + (r.field.empty() ? "" : " " + r.field),
+                (r.class_name.empty() ? std::string() : r.class_name + "=>") + r.method);
+        AddLine(lines, r.kind + " source", r.source.empty() ? "" : "\n" + r.source);
+    }
+    AddLine(lines, "Media Type", d.media_type);
+    return lines;
+}
+
+json BwDtpToJson(const BwDtpDetail& d) {
+    json j = {{"name", d.name},
+              {"description", d.description},
+              {"type", d.type},
+              {"source_name", d.source_name},
+              {"source_type", d.source_type},
+              {"target_name", d.target_name},
+              {"target_type", d.target_type},
+              {"source_system", d.source_system},
+              {"request_selection_mode", d.request_selection_mode},
+              {"extraction_settings", d.extraction_settings},
+              {"execution_settings", d.execution_settings},
+              {"runtime_properties", d.runtime_properties},
+              {"error_handling", d.error_handling},
+              {"dtp_execution", d.dtp_execution},
+              {"semantic_group_fields", d.semantic_group_fields},
+              {"request_selection", d.request_selection},
+              {"settings", d.settings}};
+    json filter = json::array();
+    for (const auto& f : d.filter_fields) {
+        json selections = json::array();
+        for (const auto& s : f.selections) {
+            selections.push_back({{"low", s.low},
+                                  {"high", s.high},
+                                  {"op", s.op},
+                                  {"excluding", s.excluding}});
+        }
+        json field = {{"name", f.name},
+                      {"field", f.field},
+                      {"selected", f.selected},
+                      {"filter_selection", f.filter_selection},
+                      {"selection_type", f.selection_type},
+                      {"selections", std::move(selections)}};
+        Put(field, "routine", f.routine);
+        if (!f.extra.empty()) field["extra"] = f.extra;
+        filter.push_back(std::move(field));
+    }
+    j["filter_fields"] = std::move(filter);
+    if (!d.filter_attributes.empty()) j["filter_attributes"] = d.filter_attributes;
+    Put(j, "filter_routine", d.filter_routine);
+    json flow = json::array();
+    for (const auto& p : d.program_flow) {
+        flow.push_back({{"id", p.id}, {"type", p.type}, {"name", p.name}, {"next", p.next}});
+    }
+    j["program_flow"] = std::move(flow);
+    Put(j, "media_type", d.media_type);
+    j["warnings"] = d.warnings;
+    return j;
+}
+
+BwLines BwDtpLines(const BwDtpDetail& d) {
+    BwLines lines;
+    AddLine(lines, "Type", d.type);
+    AddLine(lines, "Request selection", Pairs(d.request_selection));
+    AddLine(lines, "Extraction", Pairs(d.extraction_settings));
+    AddLine(lines, "Execution", Pairs(d.execution_settings));
+    AddLine(lines, "Runtime", Pairs(d.runtime_properties));
+    AddLine(lines, "Error handling", Pairs(d.error_handling));
+    AddLine(lines, "DTP execution", Pairs(d.dtp_execution));
+    AddLine(lines, "Semantic group", Join(d.semantic_group_fields));
+    for (const auto& f : d.filter_fields) {
+        std::vector<std::string> parts;
+        for (const auto& s : f.selections) {
+            parts.push_back(std::string(s.excluding ? "not " : "") + s.op + " " + s.low +
+                            (s.high.empty() ? "" : ".." + s.high));
+        }
+        if (!f.routine.empty()) parts.push_back("routine: " + f.routine);
+        AddLine(lines, "Filter " + (f.field.empty() ? f.name : f.field), Join(parts));
+    }
+    AddLine(lines, "Filter routine", d.filter_routine);
+    AddLine(lines, "Media Type", d.media_type);
+    return lines;
+}
+
+json BwRsdsToJson(const BwRsdsDetail& d) {
+    json j = {{"name", d.name},
+              {"source_system", d.source_system},
+              {"description", d.description},
+              {"package", d.package_name}};
+    Put(j, "source_system_name", d.source_system_name);
+    Put(j, "type", d.type);
+    Put(j, "application_component", d.application_component);
+    Put(j, "delta_process", d.delta_process);
+    json settings = json::object();
+    for (const auto& [name, value] : d.settings) settings[name] = value;
+    j["settings"] = std::move(settings);
+    const auto map = [&j](const char* key, const std::map<std::string, std::string>& values) {
+        if (!values.empty()) j[key] = values;
+    };
+    map("delta_properties", d.delta_properties);
+    map("generic_delta", d.generic_delta);
+    map("conversion_properties", d.conversion_properties);
+    map("adapter", d.adapter);
+    json segments = json::array();
+    for (const auto& s : d.segments) {
+        json segment = {{"id", s.id}};
+        Put(segment, "description", s.description);
+        Put(segment, "language_field", s.language_field);
+        Put(segment, "date_from_field", s.date_from_field);
+        Put(segment, "date_to_field", s.date_to_field);
+        if (!s.technical.empty()) segment["technical"] = s.technical;
+        segments.push_back(std::move(segment));
+    }
+    j["segments"] = std::move(segments);
+    json fields = json::array();
+    for (const auto& f : d.fields) {
+        json field = {{"segment_id", f.segment_id}, {"name", f.name},
+                      {"description", f.description}, {"data_type", f.data_type},
+                      {"length", f.length}, {"decimals", f.decimals}, {"key", f.key}};
+        Put(field, "position", f.position);
+        Put(field, "output_length", f.output_length);
+        if (f.transfer.has_value()) field["transfer"] = *f.transfer;
+        Put(field, "conversion_routine", f.conversion_routine);
+        if (!f.properties.empty()) field["properties"] = f.properties;
+        if (!f.extra.empty()) field["extra"] = f.extra;
+        fields.push_back(std::move(field));
+    }
+    j["fields"] = std::move(fields);
+    Put(j, "media_type", d.media_type);
+    j["warnings"] = d.warnings;
+    return j;
+}
+
+BwLines BwRsdsLines(const BwRsdsDetail& d) {
+    BwLines lines;
+    AddLine(lines, "Type", d.type);
+    AddLine(lines, "Delta process", d.delta_process);
+    AddLine(lines, "Application component", d.application_component);
+    AddLine(lines, "Generic delta", Pairs(d.generic_delta));
+    AddLine(lines, "Conversion", Pairs(d.conversion_properties));
+    AddLine(lines, "Adapter", Pairs(d.adapter));
+    for (const auto& s : d.segments) {
+        AddLine(lines, "Segment " + s.id, s.description);
+        AddLine(lines, "Segment " + s.id + " language field", s.language_field);
+        AddLine(lines, "Segment " + s.id + " date from", s.date_from_field);
+        AddLine(lines, "Segment " + s.id + " date to", s.date_to_field);
+    }
+    AddLine(lines, "Media Type", d.media_type);
+    return lines;
+}
+
+BwTextTable BwRsdsFieldTable(const BwRsdsDetail& d) {
+    BwTextTable table;
+    table.headers = {"Segment", "Pos", "Field", "Type", "Length", "Key", "Transfer",
+                     "Conversion", "Description"};
+    for (const auto& f : d.fields) {
+        table.rows.push_back(
+            {f.segment_id, f.position != 0 ? std::to_string(f.position) : "", f.name,
+             f.data_type, std::to_string(f.length), f.key ? "X" : "",
+             f.transfer.has_value() ? (*f.transfer ? "yes" : "no") : "",
+             f.conversion_routine, f.description});
+    }
+    return table;
+}
+
+BwStructuredDefinition BwReadStructuredDefinition(IAdtSession& session,
+                                                  const BwObjectMetadata& metadata,
+                                                  const BwStructuredOptions& options) {
+    BwStructuredDefinition out;
+    auto type = options.object_type.empty() ? metadata.type : options.object_type;
+    for (auto& c : type) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+
+    // Takes the parsed definition, or says why there is none.
+    const auto parsed = [&](auto result, const char* key, const char* title) {
+        using Detail = std::decay_t<decltype(result.Value())>;
+        if (result.IsErr()) {
+            out.warnings.push_back(type + " " + metadata.name +
+                                   ": the definition is not shown: " + result.Error().message);
+            return std::optional<Detail>{};
+        }
+        out.key = key;
+        out.title = title;
+        std::optional<Detail> detail = std::move(result).Value();
+        detail->media_type = metadata.media_type;
+        return detail;
+    };
+    const auto show = [&](const auto& detail, auto to_json, auto to_lines) {
+        out.json = to_json(detail);
+        out.lines = to_lines(detail);
+        out.warnings = detail.warnings;
+    };
+
+    const auto& xml = metadata.raw_xml;
+    const auto& name = metadata.name;
+    const auto& version = metadata.version;
+    if (type == "IOBJ") {
+        if (auto d = parsed(ParseBwInfoObject(xml, name, version), "infoobject", "InfoObject")) {
+            show(*d, BwInfoObjectToJson, BwInfoObjectLines);
+        }
+    } else if (type == "HCPR") {
+        if (auto d = parsed(ParseBwCompositeProvider(xml, name, version), "hcpr",
+                            "CompositeProvider")) {
+            show(*d, BwHcprToJson, BwHcprLines);
+            out.hcpr = std::move(d);
+        }
+    } else if (type == "TRFN") {
+        if (auto d = parsed(ParseBwTransformation(xml, name, version), "trfn",
+                            "Transformation")) {
+            if (options.routine_source) BwReadTrfnRoutineSources(session, *d);
+            show(*d, BwTransformationToJson, BwTransformationLines);
+        }
+    } else if (type == "DTPA") {
+        if (auto d = parsed(ParseBwDtp(xml, name, version), "dtp", "Data Transfer Process")) {
+            show(*d, BwDtpToJson, BwDtpLines);
+        }
+    } else if (type == "RSDS") {
+        if (auto d = parsed(ParseBwRsds(xml, name, options.source_system, version), "rsds",
+                            "DataSource")) {
+            show(*d, BwRsdsToJson, BwRsdsLines);
+            out.rsds = std::move(d);
+        }
+    }
+    return out;
+}
+
+}  // namespace erpl_adt

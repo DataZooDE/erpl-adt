@@ -15,6 +15,14 @@ namespace bw_read {
                              const std::string& kind, const std::string& name,
                              const std::string& body);
 
+// The media types to offer for an object type, best first: an explicit
+// override alone; else the newest one this backend announces in discovery
+// (read once per session), then the built-in ones. GetXml adds what a 406/415
+// answer names.
+std::vector<std::string> Accepts(IAdtSession& session, const std::string& tlogo,
+                                 const std::string& override_type,
+                                 std::vector<std::string> defaults);
+
 // GET one BW object definition. Tries the media types in `accepts` in turn
 // while the backend refuses them (406, 415). A refusal names the type the
 // backend serves; that one is tried next, so a version we do not know works.
@@ -23,7 +31,8 @@ namespace bw_read {
                                                 std::vector<std::string> accepts,
                                                 const std::string& operation,
                                                 const std::string& kind,
-                                                const std::string& name);
+                                                const std::string& name,
+                                  std::string* served = nullptr);
 
 } // namespace bw_read
 } // namespace erpl_adt

@@ -38,6 +38,7 @@ struct BwObjectMetadata {
     std::map<std::string, std::string> properties;
 
     std::string raw_xml;           // Full XML for save-back workflows
+    std::string media_type;        // the document format that was served
 };
 
 // ---------------------------------------------------------------------------

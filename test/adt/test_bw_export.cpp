@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <erpl_adt/adt/bw_export.hpp>
+#include <nlohmann/json.hpp>
 #include "../../test/mocks/mock_adt_session.hpp"
 
 #include <fstream>
@@ -399,6 +400,29 @@ TEST_CASE("BwExportCube: ADSO read fails, type falls back to CUBE stub",
     CHECK(exp.objects[0].name == "ZCP_SALES");
     // Fields are empty for a stub
     CHECK(exp.objects[0].fields.empty());
+}
+
+TEST_CASE("BwRenderExportCatalogJson: iobj_refs keep formula and exception aggregation",
+          "[adt][bw][export]") {
+    BwInfoareaExport exp;
+    BwExportedObject obj;
+    obj.name = "ZQ";
+    obj.type = "ELEM";
+    BwQueryIobjRef ref;
+    ref.name = "ZCKF";
+    ref.role = "calculated_key_figure";
+    ref.formula = "A / B [exception: AV0 by 0CALDAY]";
+    ref.exception_aggregation = BwExceptionAggregation{};
+    ref.exception_aggregation->type = "AV0";
+    ref.exception_aggregation->ref_characteristic = "0CALDAY";
+    obj.iobj_refs.push_back(ref);
+    exp.objects.push_back(std::move(obj));
+
+    const auto j = nlohmann::json::parse(BwRenderExportCatalogJson(exp));
+    const auto& out = j.at("objects")[0].at("iobj_refs")[0];
+    CHECK(out.at("formula") == "A / B [exception: AV0 by 0CALDAY]");
+    CHECK(out.at("exception_aggregation").at("type") == "AV0");
+    CHECK(out.at("exception_aggregation").at("ref_characteristic") == "0CALDAY");
 }
 
 // ---------------------------------------------------------------------------

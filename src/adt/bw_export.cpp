@@ -1,4 +1,5 @@
 #include <erpl_adt/adt/bw_export.hpp>
+#include <erpl_adt/adt/bw_json.hpp>
 
 #include <erpl_adt/adt/bw_lineage.hpp>
 #include <erpl_adt/adt/bw_lineage_graph.hpp>
@@ -80,13 +81,93 @@ bool TypeMatches(const std::string& type,
 }
 
 // Forward declarations — defined below, alongside their other query-component
-// helpers; CollectObjectDetail needs them for the ELEM/QUERY branch.
+// helpers; CollectIobjRefs needs them.
 std::string IobjRole(const BwQueryComponentRef& ref);
 std::optional<std::string> IobjFormula(const BwQueryComponentRef& ref);
 
-// A definition the reader warns about was not completely understood.
-BwDefinition Outcome(const std::vector<std::string>& reader_warnings) {
-    return reader_warnings.empty() ? BwDefinition::Read : BwDefinition::Failed;
+// A definition the reader warns about was not completely understood. It still is
+// the definition if its core content was recognised; otherwise it was not read.
+void SetOutcome(BwExportedObject& obj, const std::vector<std::string>& reader_warnings,
+                bool core_recognised) {
+    obj.incomplete = !reader_warnings.empty();
+    obj.definition =
+        obj.incomplete && !core_recognised ? BwDefinition::Failed : BwDefinition::Read;
+}
+
+// The InfoObjects a query refers to, one entry per name (not role+name):
+// MakeFieldId in catalog_build.cpp hashes only entity_id+name, so an InfoObject
+// used in two roles (a variable that is also a filter) would give two fields
+// with one ID and violate the PRIMARY KEY of the fields table on write.
+std::vector<BwQueryIobjRef> CollectIobjRefs(const BwQueryComponentDetail& detail) {
+    std::set<std::string> seen;
+    std::vector<BwQueryIobjRef> refs;
+    for (const auto& ref : detail.references) {
+        const auto role = IobjRole(ref);
+        if (role.empty() || !seen.insert(ref.name).second) continue;
+        BwQueryIobjRef iobj_ref;
+        iobj_ref.name = ref.name;
+        iobj_ref.role = role;
+        iobj_ref.formula = IobjFormula(ref);
+        iobj_ref.exception_aggregation = ref.exception_aggregation;
+        refs.push_back(std::move(iobj_ref));
+    }
+    return refs;
+}
+
+void SetOutcome(BwExportedObject& obj, const BwAdsoDetail& d) {
+    SetOutcome(obj, d.warnings, !d.fields.empty());
+}
+
+template <typename Fields>
+void AddFields(const Fields& source, BwExportedObject& obj) {
+    for (const auto& f : source) {
+        BwExportedField ef;
+        ef.name = f.name;
+        ef.description = f.description;
+        ef.info_object = f.info_object;
+        ef.data_type = f.data_type;
+        ef.length = f.length;
+        ef.decimals = f.decimals;
+        ef.key = f.key;
+        ef.element = f.element;
+        obj.fields.push_back(std::move(ef));
+    }
+}
+
+void AddElementFields(const std::vector<BwElementDetail>& elements, BwExportedObject& obj) {
+    for (const auto& e : elements) {
+        BwExportedField ef;
+        ef.name = e.name;
+        ef.description = e.description;
+        ef.info_object = e.info_object;
+        ef.data_type = e.data_type;
+        ef.length = e.length != 0 ? e.length : e.precision;
+        ef.decimals = e.scale;
+        ef.key = e.is_key;
+        ef.element = e;
+        obj.fields.push_back(std::move(ef));
+    }
+}
+
+// The document of a CompositeProvider: nodes, inputs, mappings and fields.
+// `unread` is set if SAP has one and it could not be read.
+bool ReadHcpr(IAdtSession& session, const std::string& name, const std::string& version,
+              BwExportedObject& obj, BwInfoareaExport& exp, bool& unread) {
+    auto res = BwReadCompositeProviderDetail(session, name, version);
+    exp.provenance.push_back({"BwReadCompositeProviderDetail",
+                              BwObjectPath("HCPR", name, version),
+                              res.IsOk() ? "ok" : "error"});
+    if (res.IsErr()) {
+        exp.warnings.push_back("HCPR " + name + ": " + res.Error().message);
+        unread = res.Error().category != ErrorCategory::NotFound;
+        return false;
+    }
+    obj.detail.hcpr = std::move(res).Value();
+    const auto& d = *obj.detail.hcpr;
+    exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
+    if (!d.description.empty()) obj.description = d.description;
+    if (!d.package_name.empty()) obj.package_name = d.package_name;
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -109,21 +190,12 @@ void CollectObjectDetail(IAdtSession& session,
             return;
         }
         const auto& d = res.Value();
-        obj.definition = Outcome(d.warnings);
+        SetOutcome(obj, d);
         exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
         obj.description = d.description;
         obj.package_name = d.package_name;
-        for (const auto& f : d.fields) {
-            BwExportedField ef;
-            ef.name = f.name;
-            ef.description = f.description;
-            ef.info_object = f.info_object;
-            ef.data_type = f.data_type;
-            ef.length = f.length;
-            ef.decimals = f.decimals;
-            ef.key = f.key;
-            obj.fields.push_back(std::move(ef));
-        }
+        AddFields(d.fields, obj);
+        obj.detail.adso = d;
         exp.provenance.push_back(
             {"BwReadAdsoDetail",
              BwObjectPath("ADSO", name, opts.version),
@@ -137,7 +209,7 @@ void CollectObjectDetail(IAdtSession& session,
             return;
         }
         const auto& d = res.Value();
-        obj.definition = Outcome(d.warnings);
+        SetOutcome(obj, d.warnings, !d.fields.empty());
         exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
         obj.description = d.description;
         obj.package_name = d.package_name;
@@ -152,6 +224,7 @@ void CollectObjectDetail(IAdtSession& session,
             ef.key = f.key;
             obj.fields.push_back(std::move(ef));
         }
+        obj.detail.rsds = d;
         exp.provenance.push_back(
             {"BwReadRsdsDetail",
              BwObjectPath("RSDS", name, opts.version, source_sys),
@@ -164,13 +237,24 @@ void CollectObjectDetail(IAdtSession& session,
             return;
         }
         const auto& d = res.Value();
-        obj.definition = Outcome(d.warnings);
+        SetOutcome(obj, d.warnings,
+                   !d.source_name.empty() && !d.target_name.empty() &&
+                       !d.source_fields.empty() && !d.target_fields.empty() && !d.rules.empty());
         exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
         obj.description = d.description;
         obj.trfn_source_name = d.source_name;
         obj.trfn_source_type = d.source_type;
         obj.trfn_target_name = d.target_name;
         obj.trfn_target_type = d.target_type;
+        obj.detail.trfn = d;
+        if (opts.include_routine_source) {
+            auto& trfn = *obj.detail.trfn;
+            const auto before = trfn.warnings.size();
+            BwReadTrfnRoutineSources(session, trfn);
+            exp.warnings.insert(exp.warnings.end(),
+                                trfn.warnings.begin() + static_cast<std::ptrdiff_t>(before),
+                                trfn.warnings.end());
+        }
         exp.provenance.push_back(
             {"BwReadTransformation",
              BwObjectPath("TRFN", name, opts.version),
@@ -183,7 +267,7 @@ void CollectObjectDetail(IAdtSession& session,
             return;
         }
         const auto& d = dres.Value();
-        obj.definition = Outcome(d.warnings);
+        SetOutcome(obj, d.warnings, !d.source_name.empty() && !d.target_name.empty());
         // With lineage the graph below repeats the DTP's own warnings.
         if (!opts.include_lineage) {
             exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
@@ -193,6 +277,7 @@ void CollectObjectDetail(IAdtSession& session,
         obj.dtp_source_type = d.source_type;
         obj.dtp_target_name = d.target_name;
         obj.dtp_target_type = d.target_type;
+        obj.detail.dtp = d;
         exp.provenance.push_back(
             {"BwReadDtpDetail",
              BwObjectPath("DTPA", name, opts.version),
@@ -237,6 +322,7 @@ void CollectObjectDetail(IAdtSession& session,
             // BwExportedField rows, since a query has no field list of its
             // own the way a table or InfoProvider does.
             auto cres = BwReadQueryComponent(session, "QUERY", name, opts.version, "");
+            if (cres.IsOk()) obj.detail.query = cres.Value();
             if (cres.IsErr()) {
                 exp.warnings.push_back(type + " " + name + " components: " +
                                        cres.Error().message);
@@ -244,24 +330,7 @@ void CollectObjectDetail(IAdtSession& session,
                 obj.definition = BwDefinition::Read;
                 if (obj.description.empty()) obj.description = cres.Value().description;
                 obj.query_info_provider = cres.Value().info_provider;
-                // Dedup by name alone (not role+name) — MakeFieldId in
-                // catalog_build.cpp only hashes entity_id+name, so the same
-                // InfoObject referenced under two roles (e.g. a variable
-                // that's also used as a filter) would otherwise produce two
-                // iobj_refs entries that collapse to the same field ID and
-                // violate the fields table's PRIMARY KEY on write.
-                std::set<std::string> seen_iobj;
-                for (const auto& ref : cres.Value().references) {
-                    const auto role = IobjRole(ref);
-                    if (role.empty()) continue;
-                    if (seen_iobj.insert(ref.name).second) {
-                        BwQueryIobjRef iobj_ref;
-                        iobj_ref.name = ref.name;
-                        iobj_ref.role = role;
-                        iobj_ref.formula = IobjFormula(ref);
-                        obj.iobj_refs.push_back(std::move(iobj_ref));
-                    }
-                }
+                obj.iobj_refs = CollectIobjRefs(cres.Value());
             }
         }
         exp.provenance.push_back(
@@ -275,27 +344,51 @@ void CollectObjectDetail(IAdtSession& session,
         // ADSO does, but /sap/bw/modeling/infoprov/{name} exposes the same
         // dimensional structure (characteristics + key figures) uniformly
         // across all of them.
+        bool unread = false;
+        if (type == "HCPR" && ReadHcpr(session, name, opts.version, obj, exp, unread)) {
+            SetOutcome(obj, obj.detail.hcpr->warnings, !obj.detail.hcpr->nodes.empty());
+            AddElementFields(obj.detail.hcpr->fields, obj);
+            return;
+        }
         auto ires = BwReadInfoProviderDetail(session, name, opts.version);
         if (ires.IsErr()) {
             exp.warnings.push_back(type + " " + name + ": " + ires.Error().message);
         } else {
             const auto& d = ires.Value();
-            obj.definition = BwDefinition::Read;
+            // The flat view does not stand in for a document that failed.
+            obj.definition = unread ? BwDefinition::Failed : BwDefinition::Read;
             if (!d.description.empty()) obj.description = d.description;
-            for (const auto& f : d.fields) {
-                BwExportedField ef;
-                ef.name = f.name;
-                ef.description = f.description;
-                ef.info_object = f.info_object;
-                ef.data_type = f.data_type;
-                ef.length = f.length;
-                obj.fields.push_back(std::move(ef));
-            }
+            AddFields(d.fields, obj);
+            obj.detail.provider = d;
         }
         exp.provenance.push_back(
             {"BwReadInfoProviderDetail",
              BwObjectPath("INFOPROV", name, opts.version),
              ires.IsOk() ? "ok" : "error"});
+
+    } else if (type == "IOBJ" && opts.include_iobj_details) {
+        const auto cached = opts.iobj_cache != nullptr && opts.iobj_cache->count(name) != 0 &&
+                            opts.iobj_cache->at(name).has_value();
+        if (cached) {
+            obj.detail.iobj = *opts.iobj_cache->at(name);
+        } else {
+            auto res = BwReadInfoObjectDetail(session, name, opts.version);
+            exp.provenance.push_back({"BwReadInfoObjectDetail",
+                                      BwObjectPath("IOBJ", name, opts.version),
+                                      res.IsOk() ? "ok" : "error"});
+            if (res.IsErr()) {
+                exp.warnings.push_back("IOBJ " + name + ": " + res.Error().message);
+                return;
+            }
+            obj.detail.iobj = std::move(res).Value();
+            if (opts.iobj_cache != nullptr) (*opts.iobj_cache)[name] = obj.detail.iobj;
+        }
+        const auto& d = *obj.detail.iobj;
+        SetOutcome(obj, d.warnings, BwInfoObjectRecognised(d));
+        exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
+        obj.description = d.description;
+        obj.package_name = d.package_name;
+        obj.subtype = d.iobj_type;
 
     } else {
         // Types with no known standalone ADT detail endpoint: metadata from
@@ -552,24 +645,10 @@ void CollectOrphanElemEdges(IAdtSession& session,
 
         const auto& detail = res.Value();
         exp.objects[obj_idx].definition = BwDefinition::Read;
+        exp.objects[obj_idx].detail.query = detail;
 
-        // --- Harvest iobj_refs from detail.references ---
-        // Dedup by name alone — see the matching comment above, in the
-        // ELEM/QUERY branch of CollectObjectDetail, for why role+name would
-        // produce colliding field IDs downstream.
-        std::set<std::string> seen_iobj;
-        std::vector<BwQueryIobjRef> iobj_refs;
-        for (const auto& ref : detail.references) {
-            const auto role = IobjRole(ref);
-            if (role.empty()) continue;
-            if (seen_iobj.insert(ref.name).second) {
-                BwQueryIobjRef iobj_ref;
-                iobj_ref.name = ref.name;
-                iobj_ref.role = role;
-                iobj_ref.formula = IobjFormula(ref);
-                iobj_refs.push_back(std::move(iobj_ref));
-            }
-        }
+        auto iobj_refs = CollectIobjRefs(detail);
+
         // Write back into the live exp.objects entry.
         if (!iobj_refs.empty()) {
             exp.objects[obj_idx].iobj_refs = std::move(iobj_refs);
@@ -616,22 +695,13 @@ std::optional<Error> ReadProvider(IAdtSession& session, const std::string& name,
     auto adso = BwReadAdsoDetail(session, name, version);
     if (adso.IsOk()) {
         const auto& d = adso.Value();
-        obj.definition = Outcome(d.warnings);
+        SetOutcome(obj, d);
         exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
         obj.type = "ADSO";
         obj.description = d.description;
         obj.package_name = d.package_name;
-        for (const auto& f : d.fields) {
-            BwExportedField ef;
-            ef.name = f.name;
-            ef.description = f.description;
-            ef.info_object = f.info_object;
-            ef.data_type = f.data_type;
-            ef.length = f.length;
-            ef.decimals = f.decimals;
-            ef.key = f.key;
-            obj.fields.push_back(std::move(ef));
-        }
+        AddFields(d.fields, obj);
+        obj.detail.adso = d;
         exp.provenance.push_back({"BwReadAdsoDetail", adso_endpoint, "ok"});
         return std::nullopt;
     }
@@ -663,16 +733,110 @@ std::optional<Error> ReadProvider(IAdtSession& session, const std::string& name,
     obj.definition = BwDefinition::Read;
     obj.type = d.type.empty() ? "CUBE" : d.type;
     obj.description = d.description;
-    for (const auto& f : d.fields) {
-        BwExportedField ef;
-        ef.name = f.name;
-        ef.description = f.description;
-        ef.info_object = f.info_object;
-        ef.data_type = f.data_type;
-        ef.length = f.length;
-        obj.fields.push_back(std::move(ef));
+    bool unread = false;
+    if (obj.type == "HCPR" && ReadHcpr(session, name, version, obj, exp, unread)) {
+        SetOutcome(obj, obj.detail.hcpr->warnings, !obj.detail.hcpr->nodes.empty());
+        AddElementFields(obj.detail.hcpr->fields, obj);
+        return std::nullopt;
     }
+    if (unread) obj.definition = BwDefinition::Failed;
+    AddFields(d.fields, obj);
+    obj.detail.provider = d;
     return std::nullopt;
+}
+
+// The InfoObjects an InfoObject refers to: its compounding parents, attributes
+// and reference InfoObject and, for a key figure, unit, flows and what
+// exception aggregation and stock coverage refer to.
+std::vector<std::string> ReferencedByIobj(const BwInfoObjectDetail& d) {
+    std::vector<std::string> names = d.compounding;
+    for (const auto& a : d.attributes) names.push_back(a.name);
+    names.insert(names.end(), {d.unit_iobj, d.inflow, d.outflow, d.value_change,
+                               d.reference_iobj, d.exception_aggregation.ref_characteristic});
+    if (d.stock_coverage) {
+        names.push_back(d.stock_coverage->stock_keyfigure);
+        names.push_back(d.stock_coverage->demand_keyfigure);
+        names.push_back(d.stock_coverage->time_granularity);
+    }
+    return names;
+}
+
+// Read the InfoObjects the objects of the export refer to, level by level.
+void DiscoverInfoObjects(IAdtSession& session, const BwExportOptions& opts,
+                         BwInfoareaExport& exp) {
+    if (!opts.include_iobj_details) return;
+    BwIobjCache own;
+    BwIobjCache& cache = opts.iobj_cache != nullptr ? *opts.iobj_cache : own;
+
+    std::queue<std::pair<std::string, int>> pending;
+    std::set<std::string> queued;
+    const auto add = [&](const std::string& name, int level) {
+        if (name.empty() || level > opts.max_depth) return;
+        // A navigation attribute X__Y is no InfoObject of its own: X and Y are.
+        const auto split = name.find("__");
+        const auto parts = split == std::string::npos
+                               ? std::vector<std::string>{name}
+                               : std::vector<std::string>{name.substr(0, split),
+                                                          name.substr(split + 2)};
+        for (const auto& part : parts) {
+            if (!part.empty() && queued.insert(part).second) pending.push({part, level});
+        }
+    };
+
+    // Listed InfoObjects are read; what they refer to is the first level.
+    for (const auto& obj : exp.objects) {
+        if (!obj.detail.iobj) continue;
+        queued.insert(obj.name);
+        exp.iobjects.emplace(obj.name, *obj.detail.iobj);
+    }
+    for (const auto& obj : exp.objects) {
+        for (const auto& field : obj.fields) {
+            add(field.info_object, 1);
+            if (!field.element) continue;
+            for (const auto& name : field.element->compounding) add(name, 1);
+            for (const auto& a : field.element->nav_attributes) add(a.info_object, 1);
+        }
+        if (obj.detail.iobj) {
+            for (const auto& name : ReferencedByIobj(*obj.detail.iobj)) add(name, 1);
+        }
+        if (obj.detail.trfn) {
+            for (const auto& rule : obj.detail.trfn->rules) {
+                if (rule.step.lookup_type == "IOBJ") add(rule.step.lookup_object, 1);
+            }
+        }
+    }
+
+    while (!pending.empty()) {
+        const auto [name, level] = pending.front();
+        pending.pop();
+        auto known = cache.find(name);
+        if (known == cache.end()) {
+            auto res = BwReadInfoObjectDetail(session, name, opts.version);
+            exp.provenance.push_back({"BwReadInfoObjectDetail",
+                                      BwObjectPath("IOBJ", name, opts.version),
+                                      res.IsOk() ? "ok" : "error"});
+            if (res.IsErr()) {
+                exp.warnings.push_back("IOBJ " + name + ": " + res.Error().message);
+                const auto category = res.Error().category;
+                if (category != ErrorCategory::NotFound) exp.iobj_read_failed = true;
+                // Nothing else can be read either.
+                if (category == ErrorCategory::Connection ||
+                    category == ErrorCategory::Authentication ||
+                    category == ErrorCategory::Authorization ||
+                    category == ErrorCategory::CsrfToken) {
+                    return;
+                }
+                cache[name] = std::nullopt;
+                continue;
+            }
+            const auto& d = res.Value();
+            exp.warnings.insert(exp.warnings.end(), d.warnings.begin(), d.warnings.end());
+            known = cache.emplace(name, std::move(res).Value()).first;
+        }
+        if (!known->second.has_value()) continue;
+        exp.iobjects.emplace(name, *known->second);
+        for (const auto& next : ReferencedByIobj(*known->second)) add(next, level + 1);
+    }
 }
 
 }  // namespace
@@ -797,6 +961,7 @@ Result<BwInfoareaExport, Error> BwExportInfoarea(
                                options.include_elem_provider_edges);
     }
     BuildDataflowGraph(exp);
+    DiscoverInfoObjects(session, options, exp);
     return Result<BwInfoareaExport, Error>::Ok(std::move(exp));
 }
 
@@ -833,21 +998,9 @@ Result<BwInfoareaExport, Error> BwExportQuery(
     query_obj.description = detail.description;
     query_obj.query_info_provider = detail.info_provider;
     query_obj.definition = BwDefinition::Read;
+    query_obj.detail.query = detail;
 
-    // Harvest iobj_refs. Dedup by name alone — see the matching comment in
-    // CollectObjectDetail's ELEM/QUERY branch for why role+name collides.
-    std::set<std::string> seen_iobj;
-    for (const auto& ref : detail.references) {
-        const auto role = IobjRole(ref);
-        if (role.empty()) continue;
-        if (seen_iobj.insert(ref.name).second) {
-            BwQueryIobjRef iobj_ref;
-            iobj_ref.name = ref.name;
-            iobj_ref.role = role;
-            iobj_ref.formula = IobjFormula(ref);
-            query_obj.iobj_refs.push_back(std::move(iobj_ref));
-        }
-    }
+    query_obj.iobj_refs = CollectIobjRefs(detail);
     exp.objects.push_back(std::move(query_obj));
 
     // Add the infoprovider as an object and connect it with an edge.
@@ -875,6 +1028,7 @@ Result<BwInfoareaExport, Error> BwExportQuery(
                                options.include_elem_provider_edges);
     }
     BuildDataflowGraph(exp);
+    DiscoverInfoObjects(session, options, exp);
     return Result<BwInfoareaExport, Error>::Ok(std::move(exp));
 }
 
@@ -924,6 +1078,7 @@ Result<BwInfoareaExport, Error> BwExportCube(
     }
 
     BuildDataflowGraph(exp);
+    DiscoverInfoObjects(session, options, exp);
     return Result<BwInfoareaExport, Error>::Ok(std::move(exp));
 }
 
@@ -944,6 +1099,7 @@ std::string BwRenderExportCatalogJson(const BwInfoareaExport& exp) {
         oj["type"] = obj.type;
         if (!obj.subtype.empty()) oj["subtype"] = obj.subtype;
         if (!obj.status.empty()) oj["status"] = obj.status;
+        if (obj.incomplete) oj["incomplete"] = true;
         if (!obj.description.empty()) oj["description"] = obj.description;
         if (!obj.package_name.empty()) oj["package_name"] = obj.package_name;
         if (!obj.uri.empty()) oj["uri"] = obj.uri;
@@ -961,6 +1117,22 @@ std::string BwRenderExportCatalogJson(const BwInfoareaExport& exp) {
                 if (f.length > 0) fj["length"] = f.length;
                 if (f.decimals > 0) fj["decimals"] = f.decimals;
                 fj["key"] = f.key;
+                if (f.element.has_value()) BwAddElementJson(*f.element, fj);
+                const auto iobj = exp.iobjects.find(f.info_object);
+                if (iobj != exp.iobjects.end()) {
+                    const auto& d = iobj->second;
+                    if (!fj.contains("aggregation") && !d.aggregation.empty()) {
+                        fj["aggregation"] = d.aggregation;
+                    }
+                    if (!d.exception_aggregation.type.empty()) {
+                        fj["exception_aggregation"] =
+                            BwExceptionAggregationToJson(d.exception_aggregation);
+                    }
+                    if (!d.unit_iobj.empty()) fj["unit_iobj"] = d.unit_iobj;
+                    if (!d.fixed_unit.empty() && !fj.contains("fixed_unit")) {
+                        fj["fixed_unit"] = d.fixed_unit;
+                    }
+                }
                 fields.push_back(std::move(fj));
             }
             oj["fields"] = std::move(fields);
@@ -1011,7 +1183,13 @@ std::string BwRenderExportCatalogJson(const BwInfoareaExport& exp) {
         if (!obj.iobj_refs.empty()) {
             nlohmann::json refs = nlohmann::json::array();
             for (const auto& r : obj.iobj_refs) {
-                refs.push_back({{"name", r.name}, {"role", r.role}});
+                nlohmann::json rj = {{"name", r.name}, {"role", r.role}};
+                if (r.formula.has_value()) rj["formula"] = *r.formula;
+                if (r.exception_aggregation.has_value()) {
+                    rj["exception_aggregation"] =
+                        BwExceptionAggregationToJson(*r.exception_aggregation);
+                }
+                refs.push_back(std::move(rj));
             }
             oj["iobj_refs"] = std::move(refs);
         }

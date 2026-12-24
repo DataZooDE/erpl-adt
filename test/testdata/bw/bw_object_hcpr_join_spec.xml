@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HAND-WRITTEN, NOT CAPTURED. No CompositeProvider with a join node exists on
+     the A4H trial. The shape is derived from the backend's simple transformation
+     RSO_COMPOSITE_VIEW_ST113 (templates view_nodes, inputs, mappings, joins) and
+     the constants of CL_HCPR_VIEW_NODE (View:JoinNode), CL_RSEM_MAPPING
+     (Type:ConstantElementMapping) and IF_HCPR_MODEL_TYPES (joinType, cardinality).
+     Replace by a capture when one exists. -->
+<Composite:compositeView schemaVersion="1.13" name="ZJOIN" defaultNode="#///U1" temporalJoin="true" leftOuterOnCondition="false" xmlns:Composite="http://www.sap.com/bw/modeling/CompositeModel.ecore" xmlns:View="http://www.sap.com/ndb/ViewModelView.ecore" xmlns:Type="http://www.sap.com/ndb/DataModelType.ecore" xmlns:BwCore="http://www.sap.com/bw/modeling/BwCore.ecore" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <endUserTexts label="Join of orders and customers"/>
+  <viewNode xsi:type="View:JoinNode" name="J1">
+    <element xsi:type="BwCore:BwElement" name="ZCUSTOMER" infoObjectName="ZCUSTOMER"/>
+    <input xsi:type="Composite:CompositeInput" name="ZSDR01" alias="J1.ADSO.1" selectAll="false">
+      <entity>ZSDR01.composite#//</entity>
+      <mapping xsi:type="Type:ElementMapping" targetName="ZCUSTOMER" sourceName="ZCUSTOMER"/>
+    </input>
+    <input xsi:type="Composite:CompositeInput" name="ZCUSTOMER" alias="J1.IOBJ.2" selectAll="true">
+      <entity>ZCUSTOMER.composite#//</entity>
+    </input>
+    <join joinType="leftOuter" cardinality="CN_1" leftInput="#///J1/J1.ADSO.1" rightInput="#///J1/J1.IOBJ.2">
+      <leftElementName>ZCUSTOMER</leftElementName>
+      <rightElementName>ZCUSTOMER</rightElementName>
+    </join>
+  </viewNode>
+  <viewNode xsi:type="View:Union" name="U1">
+    <element xsi:type="BwCore:BwElement" name="ZCUSTOMER" infoObjectName="ZCUSTOMER"/>
+    <element xsi:type="BwCore:BwElement" name="ZSOURCE">
+      <endUserTexts label="Source"/>
+      <inlineType name="CHAR" length="4"/>
+    </element>
+    <input xsi:type="Composite:CompositeInput" name="J1" alias="U1.VIEW.1">
+      <viewNode xsi:type="View:JoinNode">#///J1</viewNode>
+      <mapping xsi:type="Type:ElementMapping" targetName="ZCUSTOMER" sourceName="ZCUSTOMER"/>
+      <mapping xsi:type="Type:ConstantElementMapping" targetName="ZSOURCE" value="JOIN" intValue="JOIN"/>
+      <mapping xsi:type="Type:ElementMapping" targetName="ZEMPTY" null="true"/>
+      <mapping xsi:type="Type:SomethingNewMapping" targetName="ZCUSTOMER" expression="x"/>
+    </input>
+  </viewNode>
+  <tlogoProperties xmlns:adtcore="http://www.sap.com/adt/core" adtcore:name="ZJOIN">
+    <adtcore:packageRef adtcore:name="$TMP"/>
+    <infoArea>ZDEMO</infoArea>
+  </tlogoProperties>
+</Composite:compositeView>

@@ -2,6 +2,7 @@
 
 #include "mermaid_comment.hpp"
 #include "adt_utils.hpp"
+#include "bw_element.hpp"
 #include "bw_read.hpp"
 #include "xml_utils.hpp"
 #include <erpl_adt/adt/bw_object_path.hpp>
@@ -420,6 +421,154 @@ std::string RenderRestriction(const tinyxml2::XMLElement* member_selection,
     return out;
 }
 
+std::optional<BwExceptionAggregation> ReadExceptionAggregation(
+    const tinyxml2::XMLElement* member) {
+    const auto* element = FirstChildByLocalName(member, "exceptionAggregation");
+    if (element == nullptr) return std::nullopt;
+    BwExceptionAggregation aggregation;
+    aggregation.type = xml_utils::Attr(element, "type");
+    if (aggregation.type.empty()) return std::nullopt;
+    aggregation.exclude = xml_utils::Attr(element, "exclude") == "true";
+    for (auto* child = element->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        if (LocalName(child->Name()) != "referenceCharacteristic") continue;
+        const std::string name = child->GetText() != nullptr ? child->GetText() : "";
+        // "0" stands for no reference characteristic.
+        if (!name.empty() && name != "0") aggregation.ref_characteristics.push_back(name);
+    }
+    if (!aggregation.ref_characteristics.empty()) {
+        aggregation.ref_characteristic = aggregation.ref_characteristics.front();
+    }
+    return aggregation;
+}
+
+// The same conditions RenderSelections writes as text, as data.
+std::vector<BwQuerySelection> ReadSelections(
+    const tinyxml2::XMLElement* parent, const std::map<std::string, std::string>& id_index) {
+    std::vector<BwQuerySelection> selections;
+    for (auto* token = parent->FirstChildElement(); token != nullptr;
+         token = token->NextSiblingElement()) {
+        if (LocalName(token->Name()) != "tokens") continue;
+        if (xml_utils::Attr(token, "selectionType") == "keyFigure") continue;
+        BwQuerySelection selection;
+        selection.op = xml_utils::Attr(token, "operator");
+        if (selection.op.empty()) selection.op = "Equal";
+        selection.exclude = xml_utils::Attr(token, "exclude") == "true";
+        const auto variable_id = xml_utils::Attr(token, "variable");
+        if (!variable_id.empty()) {
+            const auto it = id_index.find(variable_id);
+            selection.low = it != id_index.end() ? it->second : "variable:" + variable_id;
+            selection.variable = true;
+        } else {
+            selection.low = TokenValue(token, "from", false, id_index);
+            selection.variable =
+                !ChildTextByLocalName(FirstChildByLocalName(token, "fromValue"), "variable")
+                     .empty();
+        }
+        if (selection.op == "Between") {
+            selection.high = TokenValue(token, "to", false, id_index);
+        }
+        selections.push_back(std::move(selection));
+    }
+    return selections;
+}
+
+// A Qry:member that defines a key figure: a formula or a restriction.
+BwQueryMember ReadMember(const tinyxml2::XMLElement* member,
+                         const std::map<std::string, std::string>& id_index) {
+    BwQueryMember result;
+    result.id = xml_utils::Attr(member, "id");
+    result.name = xml_utils::Attr(member, "technicalName");
+    if (result.name.empty()) {
+        result.name =
+            ChildTextByLocalName(FirstChildByLocalName(member, "defaultHint"), "value");
+    }
+    result.description = ChildAttrByLocalName(member, "description", "value");
+
+    const auto type = NormalizeTypeToken(AttrAny(member, "xsi:type", "type"));
+    if (type == "MEMBERFORMULA") {
+        result.kind = "formula";
+        if (auto* def = FirstChildByLocalName(member, "formulaDefinition")) {
+            if (auto* token = FirstChildByLocalName(def, "formulaToken")) {
+                result.formula = RenderFormulaToken(token, id_index);
+            }
+        }
+    } else if (type == "MEMBERSELECTION") {
+        result.kind = "selection";
+        result.formula = RenderRestriction(member, id_index);
+        for (auto* group = member->FirstChildElement(); group != nullptr;
+             group = group->NextSiblingElement()) {
+            if (LocalName(group->Name()) != "groups") continue;
+            auto* first = FirstChildByLocalName(group, "tokens");
+            if (first == nullptr) continue;
+            const auto component = xml_utils::Attr(first, "component");
+            if (!component.empty()) {
+                const auto it = id_index.find(component);
+                result.key_figure =
+                    it != id_index.end() ? it->second : "component:" + component;
+            } else if (xml_utils::Attr(first, "selectionType") == "keyFigure") {
+                result.key_figure = TokenValue(first, "from", false, id_index);
+            } else {
+                BwQueryRestriction restriction;
+                restriction.characteristic = xml_utils::Attr(group, "infoObject");
+                restriction.selections = ReadSelections(group, id_index);
+                if (!restriction.selections.empty()) {
+                    result.restrictions.push_back(std::move(restriction));
+                }
+            }
+        }
+    } else {
+        result.kind = ToLower(type);
+    }
+
+    if (const auto* calculation = FirstChildByLocalName(member, "calculation")) {
+        bw_element::Flatten(calculation, "calculation", result.calculation);
+    }
+    for (const char* name : {"currencyConversion", "unitConversion", "currency", "unit"}) {
+        if (const auto* conversion = FirstChildByLocalName(member, name)) {
+            bw_element::Flatten(conversion, name, result.conversions);
+        }
+    }
+
+    // Exception aggregation changes totals, so it is part of the readable form
+    // too, although it is not part of the formula.
+    result.exception_aggregation = ReadExceptionAggregation(member);
+    if (result.exception_aggregation) {
+        std::string suffix = " [exception: " + result.exception_aggregation->type;
+        if (!result.exception_aggregation->ref_characteristic.empty()) {
+            suffix += " by " + result.exception_aggregation->ref_characteristic;
+        }
+        result.formula += suffix + "]";
+    }
+    return result;
+}
+
+void AddExceptionAttributes(const std::optional<BwExceptionAggregation>& aggregation,
+                            std::map<std::string, std::string>& attributes) {
+    if (!aggregation) return;
+    attributes["exception_aggregation"] = aggregation->type;
+    if (!aggregation->ref_characteristic.empty()) {
+        attributes["exception_ref_characteristic"] = aggregation->ref_characteristic;
+    }
+}
+
+// Structure members defined in place, in document order.
+void CollectMembers(const tinyxml2::XMLElement* element,
+                    const std::map<std::string, std::string>& id_index,
+                    std::vector<BwQueryMember>& members) {
+    for (auto* child = element->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        if (LocalName(child->Name()) == "members") {
+            members.push_back(ReadMember(child, id_index));
+        }
+        CollectMembers(child, id_index, members);
+    }
+}
+
+bool IsKeyFigureComponent(const std::string& type) {
+    return type == "CALCULATEDMEASURE" || type == "RESTRICTEDMEASURE";
+}
+
 void CollectQueryResourceReferences(const tinyxml2::XMLElement* root,
                                     BwQueryComponentDetail& detail) {
     if (root == nullptr) return;
@@ -440,40 +589,18 @@ void CollectQueryResourceReferences(const tinyxml2::XMLElement* root,
         ref.type = NormalizeTypeToken(AttrAny(sub, "xsi:type", "type"));
         ref.role = "subcomponent";
         CollectAttributes(sub, ref.attributes);
-        if (ref.type == "CALCULATEDMEASURE" || ref.type == "RESTRICTEDMEASURE") {
+        if (IsKeyFigureComponent(ref.type)) {
             if (auto* member = FirstChildByLocalName(sub, "member")) {
-                const auto member_type = NormalizeTypeToken(AttrAny(member, "xsi:type", "type"));
-                std::string formula;
-                if (member_type == "MEMBERFORMULA") {
-                    if (auto* def = FirstChildByLocalName(member, "formulaDefinition")) {
-                        if (auto* token = FirstChildByLocalName(def, "formulaToken")) {
-                            formula = RenderFormulaToken(token, id_index);
-                        }
-                    }
-                } else if (member_type == "MEMBERSELECTION") {
-                    formula = RenderRestriction(member, id_index);
+                auto definition = ReadMember(member, id_index);
+                if (!definition.formula.empty()) {
+                    ref.attributes["formula"] = definition.formula;
                 }
-                // Exception aggregation: a different aggregation behavior
-                // than the query's own drill-down — silently getting this
-                // wrong (e.g. summing in SQL what SAP would exception-
-                // aggregate) changes result totals, so surface it even
-                // though it's sibling data to the formula/restriction, not
-                // part of it structurally.
-                if (auto* exc_agg = FirstChildByLocalName(member, "exceptionAggregation")) {
-                    auto agg_type = xml_utils::Attr(exc_agg, "type");
-                    if (!agg_type.empty()) {
-                        auto ref_char = ChildTextByLocalName(exc_agg, "referenceCharacteristic");
-                        std::string suffix = " [exception: " + agg_type;
-                        if (!ref_char.empty() && ref_char != "0") {
-                            suffix += " by " + ref_char;
-                        }
-                        suffix += "]";
-                        formula += suffix;
-                    }
-                }
-                if (!formula.empty()) {
-                    ref.attributes["formula"] = formula;
-                }
+                AddExceptionAttributes(definition.exception_aggregation, ref.attributes);
+                ref.key_figure = std::move(definition.key_figure);
+                ref.restrictions = std::move(definition.restrictions);
+                ref.exception_aggregation = std::move(definition.exception_aggregation);
+                ref.calculation = std::move(definition.calculation);
+                ref.conversions = std::move(definition.conversions);
             }
         } else if (ref.type.find("VARIABLE") != std::string::npos) {
             // Variable semantics (procType/inputType/represents/default) live
@@ -513,6 +640,16 @@ void CollectQueryResourceReferences(const tinyxml2::XMLElement* root,
 
     auto* main = FirstChildByLocalName(root, "mainComponent");
     if (!main) return;
+
+    if (IsKeyFigureComponent(NormalizeTypeToken(AttrAny(main, "xsi:type", "type")))) {
+        if (auto* member = FirstChildByLocalName(main, "member")) {
+            auto definition = ReadMember(member, id_index);
+            definition.name = detail.name;
+            AddExceptionAttributes(definition.exception_aggregation, detail.attributes);
+            detail.definition = std::move(definition);
+        }
+    }
+    CollectMembers(main, id_index, detail.members);
 
     // Dimension-style nodes on rows/columns/free.
     for (auto* child = main->FirstChildElement(); child != nullptr;
@@ -577,6 +714,27 @@ void CollectQueryResourceReferences(const tinyxml2::XMLElement* root,
 
 }  // namespace
 
+namespace {
+
+// The <entityProperties> that describe the component called `name`.
+const tinyxml2::XMLElement* FindEntityProperties(const tinyxml2::XMLElement* element,
+                                                 const std::string& name) {
+    const std::string_view qualified = element->Name();
+    const auto colon = qualified.rfind(':');
+    const auto local = colon == std::string_view::npos ? qualified : qualified.substr(colon + 1);
+    if (local == "entityProperties" &&
+        atom_parser::AttrByLocalName(element, "name") == name) {
+        return element;
+    }
+    for (const auto* child = element->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        if (const auto* found = FindEntityProperties(child, name)) return found;
+    }
+    return nullptr;
+}
+
+}  // namespace
+
 Result<BwQueryComponentDetail, Error> BwReadQueryComponent(
     IAdtSession& session,
     const std::string& component_type_raw,
@@ -606,9 +764,12 @@ Result<BwQueryComponentDetail, Error> BwReadQueryComponent(
     // Each component type has its own route (/ckf/, /rkf/, /variable/, ...) and
     // media type. /query/ refuses the types of the others with HTTP 415.
     const auto path = BwObjectPath(component_type, name, version);
-    auto xml = bw_read::GetXml(session, path, AcceptCandidates(component_type, content_type),
+    std::string media_type;
+    auto xml = bw_read::GetXml(session, path,
+                               bw_read::Accepts(session, component_type, content_type,
+                                                AcceptCandidates(component_type, "")),
                                "BwReadQueryComponent", "BW query component",
-                               component_type + " " + name);
+                               component_type + " " + name, &media_type);
     if (xml.IsErr()) {
         return Result<BwQueryComponentDetail, Error>::Err(std::move(xml).Error());
     }
@@ -629,7 +790,20 @@ Result<BwQueryComponentDetail, Error> BwReadQueryComponent(
 
     BwQueryComponentDetail detail;
     detail.component_type = component_type;
+    detail.media_type = media_type;
+    detail.raw_xml = xml.Value();
+    detail.header = bw_element::ReadHeader(root);
     detail.name = name;
+    // A query document has no tlogoProperties: the component's own entity
+    // properties say who created and changed it.
+    if (detail.header.changed_by.empty()) {
+        if (const auto* own = FindEntityProperties(root, name)) {
+            detail.header.created_by = atom_parser::AttrByLocalName(own, "createdBy");
+            detail.header.created_at = atom_parser::AttrByLocalName(own, "createdAt");
+            detail.header.changed_by = atom_parser::AttrByLocalName(own, "changedBy");
+            detail.header.changed_at = atom_parser::AttrByLocalName(own, "changedAt");
+        }
+    }
     detail.description = xml_utils::AttrAny(root, "description", "objectDesc");
     detail.info_provider = AttrAny(root, "infoProvider", "provider", "infoprovider");
     detail.info_provider_type = AttrAny(root, "infoProviderType", "providerType", "infoproviderType");

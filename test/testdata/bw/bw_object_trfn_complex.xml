@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Hand-made from docs/bw-protocol-spec.md 21.4. NetWeaver based BW serves no TRFN document, so there is no capture. -->
+<!-- Hand-made from docs/bw-protocol-spec.md 21.4. NetWeaver based BW serves no TRFN document, so there is no capture,
+     and the A4H backend has no simple transformation for it either (only CL_RSO_RES_TRFN_URI_BUILDER): unverified. -->
 <trfn:transformation xmlns:trfn="http://www.sap.com/bw/modeling/Trfn.ecore"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     name="ZTRFN_COMPLEX"
@@ -7,12 +8,16 @@
     startRoutine="START_FORM"
     endRoutine="END_FORM"
     expertRoutine="EXPERT_FORM"
-    HANARuntime="true">
+    HANARuntime="true"
+    abapProgram="GPZTRFN" classNameA="ZCL_TRFN_GEN" classNameM="ZCL_TRFN_ROUTINE"
+    sapHANAExecutionPossible="MUST_NOT" checkUnitsForConsistency="true"
+    enableErrorHandlingInRoutines="false" initializeNullValues="true" newerFlag="7">
   <source name="ZRSDS_ERP" type="RSDS" description="ERP Source">
     <segment>
-      <element name="MATNR" intType="C" key="true"/>
+      <element name="MATNR" posit="1" intType="C" key="true" transferRoutine="CONV" performMasterDataCheck="true"
+          masterDataCheckObjectName="0MATERIAL" masterDataCheckObjectType="IOBJ" newAttr="n"/>
       <element name="WERKS" intType="C" key="true"/>
-      <element name="AMOUNT" intType="P" aggregationType="SUM"/>
+      <element name="AMOUNT" posit="3" intType="P" aggregationType="SUM" defaultAggregationType="MAX"/>
       <element name="WAERS" intType="C"/>
     </segment>
   </source>

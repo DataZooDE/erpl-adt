@@ -1,10 +1,12 @@
 #pragma once
 
+#include <erpl_adt/adt/bw_element_detail.hpp>
 #include <erpl_adt/adt/i_adt_session.hpp>
 #include <erpl_adt/core/result.hpp>
 
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace erpl_adt {
@@ -18,6 +20,27 @@ struct BwTransformationField {
     std::string type;            // intType attribute (ABAP type)
     std::string aggregation;
     bool key = false;
+    int posit = 0;
+    std::string default_aggregation;
+    std::map<std::string, std::string> extra;  // the remaining attributes
+};
+
+// What a rule does with its source fields.
+struct BwTransformationStep {
+    std::string kind;  // direct, constant, formula, conversion, routine, read, time,
+                       // initial, noupdate, expert, ...; the step type in lower case
+    std::string type;  // as SAP names it, e.g. StepRead
+    std::string formula;
+    std::string constant;
+    std::string lookup_object;  // read
+    std::string lookup_type;
+    std::string error_handling;
+    std::string time_dependency;
+    std::string routine_class;  // routine
+    std::string routine_method;
+    std::string conversion_tlogo;  // conversion
+    std::string conversion_type;
+    std::map<std::string, std::string> attributes;  // everything, as sent
 };
 
 struct BwTransformationRule {
@@ -33,9 +56,26 @@ struct BwTransformationRule {
     std::vector<std::string> source_fields;
     std::vector<std::string> target_fields;
     std::map<std::string, std::string> step_attributes;
+    BwTransformationStep step;  // the first step
+    std::vector<BwTransformationStep> further_steps;
+    std::map<std::string, std::string> extra;
+};
+
+// A routine of a transformation and, if it was asked for, its ABAP source.
+struct BwTrfnRoutine {
+    std::string kind;        // start, end, expert, field
+    std::string class_name;  // empty if the document names none
+    std::string method;
+    std::string field;    // field routines: the target field
+    std::string rule_id;  // field routines
+    std::string source;
+    std::string source_uri;   // where the source was read from
+    bool extracted = false;  // true: `source` is just this routine
 };
 
 struct BwTransformationDetail {
+    BwObjectHeader header;
+    std::string raw_xml;  // the document as served
     std::string name;
     std::string description;
     std::string start_routine;
@@ -49,8 +89,23 @@ struct BwTransformationDetail {
     std::vector<BwTransformationField> source_fields;
     std::vector<BwTransformationField> target_fields;
     std::vector<BwTransformationRule> rules;
+    std::string media_type;  // the document format that was served
     std::vector<std::string> warnings;  // what the answer should have held but did not
+    // Every attribute of the root but the name, in document order.
+    std::vector<std::pair<std::string, std::string>> settings;
+    std::string abap_program;
+    std::string class_name_a;
+    std::string class_name_m;
+    std::vector<BwTrfnRoutine> routines;
 };
+
+// Parse a transformation document already read.
+[[nodiscard]] Result<BwTransformationDetail, Error> ParseBwTransformation(
+    const std::string& xml, const std::string& name, const std::string& version = "a");
+
+// Fetch the ABAP source of the routines in `detail.routines`. A source that
+// cannot be read leaves a warning; the others are still read.
+void BwReadTrfnRoutineSources(IAdtSession& session, BwTransformationDetail& detail);
 
 [[nodiscard]] Result<BwTransformationDetail, Error> BwReadTransformation(
     IAdtSession& session,
@@ -70,13 +125,19 @@ struct BwAdsoField {
     int length = 0;
     int decimals = 0;
     bool key = false;
+    BwElementDetail element;
 };
 
 struct BwAdsoDetail {
+    BwObjectHeader header;
+    std::string raw_xml;  // the document as served
     std::string name;
     std::string description;
     std::string package_name;
+    std::string media_type;      // the document format that was served
     std::vector<BwAdsoField> fields;
+    std::map<std::string, std::string> settings;  // the flags of <dataStore>
+    std::string model_type;  // standard, data_mart, staging, direct_update; empty if unclear
     std::vector<std::string> warnings;
 };
 
@@ -99,12 +160,20 @@ struct BwInfoProviderField {
     std::string info_object;   // Referenced InfoObject (characteristic/key figure)
     std::string data_type;     // CHAR, NUMC, CURR, etc. (from <inlineType name=...>)
     int length = 0;
+    int precision = 0;
+    int decimals = 0;          // scale
+    bool key = false;
+    BwElementDetail element;
 };
 
 struct BwInfoProviderDetail {
+    BwObjectHeader header;
+    std::string raw_xml;  // the document as served
     std::string type;          // CUBE, MPRO, HCPR, ODSO, ADSO, ...
     std::string description;   // from endUserTexts/@label
+    std::string media_type;    // the document format that was served
     std::vector<BwInfoProviderField> fields;
+    std::map<std::string, std::string> properties;  // the root's attributes
 };
 
 [[nodiscard]] Result<BwInfoProviderDetail, Error> BwReadInfoProviderDetail(
@@ -117,6 +186,8 @@ struct BwInfoProviderDetail {
 // ---------------------------------------------------------------------------
 
 struct BwDtpDetail {
+    BwObjectHeader header;
+    std::string raw_xml;  // the document as served
     std::string name;
     std::string description;
     std::string type;
@@ -145,6 +216,8 @@ struct BwDtpDetail {
         std::string filter_selection;
         std::string selection_type;
         std::vector<FilterSelection> selections;
+        std::string routine;  // code that determines the selection
+        std::map<std::string, std::string> extra;
     };
     struct ProgramFlowNode {
         std::string id;
@@ -154,8 +227,17 @@ struct BwDtpDetail {
     };
     std::vector<FilterField> filter_fields;
     std::vector<ProgramFlowNode> program_flow;
+    std::string media_type;  // the document format that was served
     std::vector<std::string> warnings;
+    std::map<std::string, std::string> settings;  // the root's attributes
+    std::map<std::string, std::string> request_selection;
+    std::map<std::string, std::string> filter_attributes;
+    std::string filter_routine;  // code that restricts the whole request
 };
+
+// Parse a DTP document already read.
+[[nodiscard]] Result<BwDtpDetail, Error> ParseBwDtp(
+    const std::string& xml, const std::string& name, const std::string& version = "a");
 
 [[nodiscard]] Result<BwDtpDetail, Error> BwReadDtpDetail(
     IAdtSession& session,
