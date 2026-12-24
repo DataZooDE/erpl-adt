@@ -21,6 +21,12 @@ export const GRAPH_STATE_EVENT = 'erpl-graph-state';
 
 const DARK = '(prefers-color-scheme: dark)';
 
+/** Fitting never shrinks a drawing below this: its labels stay readable and the canvas scrolls. */
+const MIN_FIT = 0.6;
+/** Fitting never blows a small drawing up further. */
+const MAX_FIT = 1.25;
+const STEP = 1.25;
+
 /** The colour scheme on screen: the one the host set (tokens.css), else the system's. */
 function variant(): 'light' | 'dark' {
   const set = document.documentElement.dataset.theme;
@@ -41,6 +47,14 @@ export class ErplLineageGraph extends LitElement {
   @state() private picture?: Picture;
   /** Why there is no picture; empty while there is, or may be, one. */
   @state() private unavailable = '';
+  /** Null: fitted to the width. */
+  @state() private zoom: number | null = null;
+
+  /** The drawing's own width. */
+  private natural = 0;
+  private resize?: ResizeObserver;
+  /** The current node is brought into view once per picture. */
+  private centred?: Picture;
 
   // Answers to an earlier question are dropped.
   private request = 0;
@@ -50,7 +64,13 @@ export class ErplLineageGraph extends LitElement {
   static override styles = [
     base,
     css`
-      .canvas { overflow: auto; }
+      .canvas { overflow: auto; max-height: 75vh; }
+      .tools { display: flex; justify-content: flex-end; gap: var(--space-xxs); margin-bottom: var(--space-xs); }
+      .tools button { min-width: 28px; height: 26px; border: 1px solid var(--line-strong);
+        border-radius: var(--radius-sm); background: var(--canvas-bg); color: var(--ink); font: inherit; cursor: pointer; }
+      .tools button:hover { background: var(--inset-bg); }
+      /* The renderer sizes a type pill by its own font metrics; a browser's run a little wider. */
+      .dp-node-badge { font-size: 10px; }
       .canvas > svg { display: block; height: auto; margin: 0 auto; }
       rect[data-node] { cursor: pointer; }
       rect[data-node]:hover { stroke: var(--primary); stroke-width: 2px; }
@@ -70,6 +90,8 @@ export class ErplLineageGraph extends LitElement {
 
   override disconnectedCallback(): void {
     this.scheme?.removeEventListener('change', this.onScheme);
+    this.resize?.disconnect();
+    this.resize = undefined;
     super.disconnectedCallback();
   }
 
@@ -77,17 +99,62 @@ export class ErplLineageGraph extends LitElement {
     if (['entityId', 'direction', 'depth', 'transport'].some((key) => changed.has(key))) {
       this.picture = undefined;
       this.unavailable = '';
+      this.zoom = null;
       void this.load();
     }
   }
 
   /** `data-state`: loading, ready, empty (a picture without any flow) or none. */
   protected override updated(): void {
+    this.size();
     const next = this.unavailable ? 'none' : !this.picture ? 'loading'
       : this.picture.diagram.edges.length ? 'ready' : 'empty';
     if (this.dataset.state === next) return;
     this.dataset.state = next;
     this.dispatchEvent(new CustomEvent(GRAPH_STATE_EVENT, { detail: next }));
+  }
+
+  /** Width of the drawing on screen, from its own width, the zoom and the room there is. */
+  private size(): void {
+    const canvas = this.renderRoot.querySelector<HTMLElement>('.canvas');
+    const svg = this.picture?.svg;
+    if (!canvas || !svg || this.thumbnail || !this.natural) return;
+    if (!this.resize && typeof ResizeObserver !== 'undefined') {
+      this.resize = new ResizeObserver(() => this.zoom === null && this.size());
+      this.resize.observe(this);
+    }
+    const room = canvas.clientWidth;
+    const scale = this.scale(room);
+    svg.style.width = `${Math.round(this.natural * scale)}px`;
+    if (room && this.centred !== this.picture) {
+      this.centred = this.picture;
+      this.centre(canvas);
+    }
+  }
+
+  private scale(room: number): number {
+    return this.zoom ?? (room ? Math.min(MAX_FIT, Math.max(MIN_FIT, room / this.natural)) : 1);
+  }
+
+  /** Scrolls the canvas, not the page, until the current node is in its middle. */
+  private centre(canvas: HTMLElement): void {
+    const node = canvas.querySelector('rect.current');
+    if (!node) return;
+    const at = node.getBoundingClientRect();
+    const box = canvas.getBoundingClientRect();
+    canvas.scrollLeft += at.left + at.width / 2 - (box.left + box.width / 2);
+    canvas.scrollTop += at.top + at.height / 2 - (box.top + box.height / 2);
+  }
+
+  private zoomBy(factor: number): void {
+    const canvas = this.renderRoot.querySelector<HTMLElement>('.canvas');
+    const scale = this.scale(canvas?.clientWidth ?? 0) * factor;
+    this.zoom = Math.min(4, Math.max(0.2, Math.round(scale * 100) / 100));
+  }
+
+  private fit(): void {
+    this.zoom = null;
+    this.centred = undefined;
   }
 
   /** The picture on screen stays until the next one is there (a change of the colour scheme). */
@@ -113,15 +180,11 @@ export class ErplLineageGraph extends LitElement {
     }
   }
 
-  /** Fits the drawing to the width (scrolling below its own size) and makes its nodes reachable. */
+  /** Makes the drawing sizeable and its nodes reachable; `size` sets the width of the full graph. */
   private prepare(svg: SVGSVGElement, diagram: LineageDiagram): SVGSVGElement {
-    const width = Number.parseFloat(svg.getAttribute('width') ?? '') || 0;
+    this.natural = Number.parseFloat(svg.getAttribute('width') ?? '') || 0;
     svg.removeAttribute('height');
     svg.setAttribute('width', '100%');
-    if (width && !this.thumbnail) {
-      svg.style.minWidth = `${width}px`;
-      svg.style.maxWidth = `${width * 1.25}px`;
-    }
     svg.setAttribute('role', 'group');
     svg.setAttribute('aria-label', svg.getAttribute('data-summary') ?? 'Lineage diagram');
 
@@ -152,6 +215,9 @@ export class ErplLineageGraph extends LitElement {
 
   private onKey(event: KeyboardEvent): void {
     if (event.key === 'Enter' || event.key === ' ') this.open(event);
+    else if (event.key === '+' || event.key === '=') this.zoomBy(STEP);
+    else if (event.key === '-') this.zoomBy(1 / STEP);
+    else if (event.key === '0') this.fit();
   }
 
   override render() {
@@ -166,9 +232,16 @@ export class ErplLineageGraph extends LitElement {
     if (this.thumbnail) {
       const route: Route = { name: 'relate', id: this.entityId, lens: 'lineage', view: 'graph' };
       return html`<a href=${routePath(route)} aria-label="Open the lineage graph"
-        @click=${(event: MouseEvent) => followLink(this, event, route)}><div class="canvas">${svg}</div></a>`;
+        @click=${(event: MouseEvent) => followLink(this, event, route)}><div class="canvas">${svg}</div>
+        ${diagram.truncated ? html`<span class="meta">Cut off: open the full graph</span>` : nothing}</a>`;
     }
-    return html`<div class="canvas" @click=${this.open} @keydown=${this.onKey}>${svg}</div>
+    return html`<div class="tools" role="group" aria-label="Zoom">
+        <button type="button" aria-label="Zoom out" title="Zoom out (-)" @click=${() => this.zoomBy(1 / STEP)}>−</button>
+        <button type="button" aria-label="Zoom in" title="Zoom in (+)" @click=${() => this.zoomBy(STEP)}>+</button>
+        <button type="button" aria-label="Fit to width" title="Fit to width (0)" @click=${() => this.fit()}>Fit</button>
+      </div>
+      <div class="canvas" tabindex="0" aria-label="Lineage graph; plus, minus and 0 zoom"
+        @click=${this.open} @keydown=${this.onKey}>${svg}</div>
       ${diagram.edges.length ? nothing : html`<p class="meta note">No data flow is recorded for this entity.</p>`}
       ${diagram.truncated
         ? html`<p class="meta note">Not everything is shown: the lineage goes on beyond this graph.</p>`
