@@ -243,6 +243,34 @@ void BuildIdIndex(const tinyxml2::XMLElement* element,
     }
 }
 
+// How tightly an infix operator binds. 0: an operator whose precedence is not
+// known (e.g. "%A"), which is always bracketed when nested.
+int Precedence(const std::string& code) {
+    static const std::map<std::string, int> kPrecedence = {
+        {"OR", 1}, {"XOR", 1}, {"AND", 2}, {"=", 3},  {"==", 3}, {"<>", 3},
+        {"<", 3},  {">", 3},   {"<=", 3},  {">=", 3}, {"+", 4},  {"-", 4},
+        {"*", 5},  {"/", 5},   {"**", 6}};
+    const auto it = kPrecedence.find(code);
+    return it == kPrecedence.end() ? 0 : it->second;
+}
+
+// Whether the infix operand `child` of the operator `parent` needs brackets to
+// keep the grouping of the tree.
+bool NeedsBrackets(const std::string& parent, const std::string& child, bool right) {
+    const int outer = Precedence(parent);
+    const int inner = Precedence(child);
+    if (outer == 0 || inner == 0 || inner < outer) return true;
+    if (inner > outer) return false;
+    if (parent == "**" || outer == Precedence("=")) return true;
+    // a - (b + c), a / (b * c); a + (b + c) reads the same without.
+    return right && !(parent == child && (parent == "+" || parent == "*" ||
+                                          parent == "AND" || parent == "OR"));
+}
+
+bool IsInfixToken(const tinyxml2::XMLElement* token) {
+    return NormalizeTypeToken(AttrAny(token, "xsi:type", "type")) == "FORMULAINFIXOPERATOR";
+}
+
 // Recursively renders a Qry:formulaToken/Qry:childToken operator tree (a
 // calculated key figure's definition) into a human-readable infix string,
 // e.g. "0TCTDURTION / 0TCTSTAUIK". Token vocabulary confirmed against real
@@ -276,12 +304,24 @@ std::string RenderFormulaToken(const tinyxml2::XMLElement* token,
     const auto code = xml_utils::Attr(token, "code");
 
     if (type == "FORMULAINFIXOPERATOR" && children.size() == 2) {
-        return RenderFormulaToken(children[0], id_index) + " " + code + " " +
-               RenderFormulaToken(children[1], id_index);
+        std::string operands[2];
+        for (size_t i = 0; i < 2; ++i) {
+            operands[i] = RenderFormulaToken(children[i], id_index);
+            if (IsInfixToken(children[i]) &&
+                NeedsBrackets(code, xml_utils::Attr(children[i], "code"), i == 1)) {
+                operands[i] = "(" + operands[i] + ")";
+            }
+        }
+        return operands[0] + " " + code + " " + operands[1];
     }
     if ((type == "FORMULAPREFIXOPERATOR" || type == "FORMULASIGNOPERATOR") &&
         !children.empty()) {
-        return code + "(" + RenderFormulaToken(children[0], id_index) + ")";
+        std::string arguments;
+        for (const auto* child : children) {
+            if (!arguments.empty()) arguments += ", ";
+            arguments += RenderFormulaToken(child, id_index);
+        }
+        return code + "(" + arguments + ")";
     }
     return type.empty() ? "?" : type;
 }
@@ -570,6 +610,84 @@ bool IsKeyFigureComponent(const std::string& type) {
     return type == "CALCULATEDMEASURE" || type == "RESTRICTEDMEASURE";
 }
 
+// The element below `element` with this id, or null.
+const tinyxml2::XMLElement* FindById(const tinyxml2::XMLElement* element,
+                                     const std::string& id) {
+    if (xml_utils::Attr(element, "id") == id) return element;
+    for (const auto* child = element->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        if (const auto* found = FindById(child, id)) return found;
+    }
+    return nullptr;
+}
+
+// A structure element an exception is defined on.
+BwQueryExceptionCell ReadExceptionCell(const tinyxml2::XMLElement* root, const std::string& id,
+                                       const std::map<std::string, std::string>& id_index) {
+    BwQueryExceptionCell cell;
+    cell.id = id;
+    if (const auto* element = FindById(root, id)) {
+        const auto member = ReadMember(element, id_index);
+        cell.name = member.description.empty() ? member.name : member.description;
+        cell.key_figure = member.key_figure;
+    }
+    if (cell.name.empty()) {
+        const auto it = id_index.find(id);
+        if (it != id_index.end()) cell.name = it->second;
+    }
+    return cell;
+}
+
+// "Critical1" -> critical, 1. The alert levels of BEx are numbered 1 to 9:
+// good 1-3, critical 4-6, bad 7-9.
+void ReadAlertLevel(const std::string& level, BwQueryAlert& alert) {
+    alert.level = level;
+    const auto digit = level.find_first_of("0123456789");
+    if (digit == std::string::npos || digit + 1 != level.size()) return;
+    const auto name = ToLower(level.substr(0, digit));
+    const int base = name == "good" ? 0 : name == "critical" ? 3 : name == "bad" ? 6 : -1;
+    const int grade = level[digit] - '0';
+    if (base < 0 || grade < 1 || grade > 3) return;
+    alert.severity = name;
+    alert.grade = grade;
+    alert.rank = base + grade;
+    alert.color = name == "good" ? "green" : name == "critical" ? "yellow" : "red";
+}
+
+BwQueryException ReadException(const tinyxml2::XMLElement* root,
+                               const tinyxml2::XMLElement* element,
+                               const std::map<std::string, std::string>& id_index) {
+    BwQueryException result;
+    result.id = xml_utils::Attr(element, "id");
+    result.description = ChildAttrByLocalName(element, "description", "value");
+    result.active = xml_utils::Attr(element, "active") != "false";
+    result.affects_data_cells = xml_utils::Attr(element, "affectsDataCells") == "true";
+    result.affects_characteristic_cells = xml_utils::Attr(element, "affectsChaCells") == "true";
+    result.other_characteristics = xml_utils::Attr(element, "affectsChasNotListed");
+    for (const auto* child = element->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        const auto name = LocalName(child->Name());
+        if (name.rfind("definedCell", 0) == 0) {
+            const auto id = ChildTextByLocalName(child, "member");
+            if (!id.empty()) result.key_figures.push_back(ReadExceptionCell(root, id, id_index));
+        } else if (name == "tokens") {
+            BwQueryAlert alert;
+            ReadAlertLevel(xml_utils::Attr(child, "alertLevel"), alert);
+            alert.op = xml_utils::Attr(child, "operator");
+            if (alert.op.empty()) alert.op = "Equal";
+            alert.low = TokenValue(child, "from", false, id_index);
+            // "#" stands for no bound.
+            if (alert.op == "Between") {
+                alert.high = TokenValue(child, "to", false, id_index);
+                if (alert.high == "#") alert.high.clear();
+            }
+            if (alert.low == "#") alert.low.clear();
+            result.levels.push_back(std::move(alert));
+        }
+    }
+    return result;
+}
+
 void CollectQueryResourceReferences(const tinyxml2::XMLElement* root,
                                     BwQueryComponentDetail& detail) {
     if (root == nullptr) return;
@@ -651,6 +769,11 @@ void CollectQueryResourceReferences(const tinyxml2::XMLElement* root,
         }
     }
     CollectMembers(main, id_index, detail.members);
+    for (auto* child = main->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        if (LocalName(child->Name()) != "exceptions") continue;
+        detail.exceptions.push_back(ReadException(root, child, id_index));
+    }
 
     // Dimension-style nodes on rows/columns/free.
     for (auto* child = main->FirstChildElement(); child != nullptr;
@@ -788,6 +911,9 @@ Result<BwQueryComponentDetail, Error> BwReadQueryComponent(
             "BwReadQueryComponent", path, std::nullopt,
             "Empty query component response", std::nullopt, ErrorCategory::NotFound});
     }
+
+    // After raw_xml is taken: SAP escapes the line breaks of its labels twice.
+    adt_utils::DecodeEscapedReferences(root);
 
     BwQueryComponentDetail detail;
     detail.component_type = component_type;
