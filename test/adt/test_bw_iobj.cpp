@@ -81,7 +81,7 @@ TEST_CASE("BwReadInfoObjectDetail: exception aggregation and currency of a key f
     CHECK(d.inventory == "cumulative");
     CHECK_FALSE(d.stock_coverage.has_value());
     // Attributes without a member of their own are not lost.
-    CHECK(d.extra.at("keyFigureSemantic") == "_");
+    CHECK(d.options.root.keyfigure_semantic == "_");
 }
 
 TEST_CASE("BwReadInfoObjectDetail: non-cumulative key figures", "[adt][bw][iobj]") {
@@ -223,20 +223,18 @@ TEST_CASE("BwReadInfoObjectDetail: the class that reads the master data", "[adt]
 
 TEST_CASE("BwReadInfoObjectDetail: elements without a member are kept", "[adt][bw][iobj]") {
     const auto d = Read("0CALMONTH");
-    CHECK(d.extra.at("queryFilterValue@forQueryExecution") == "Q");
-    CHECK(d.extra.count("hanaAttributeMapping[2].sourceField@name") == 1);
-    CHECK(d.extra.count("hanaAttributeMapping@type") == 1);
-    CHECK(d.extra.count("hanaAttributeMapping[9]@type") == 1);
-    CHECK(d.extra.at("displayProperties.bexDescription") == "0");
-    CHECK(d.extra.at("hierarchyProperties.hierarchyCharacteristic@name") == "0CALMONTH");
-    // Links, and the names of generated tables, say nothing about the behaviour.
-    for (const auto& [key, value] : d.extra) {
-        INFO(key);
-        CHECK(key.find("sidTable") == std::string::npos);
-        CHECK(key.find("numberRangeObject") == std::string::npos);
-        CHECK(key.find("Table@") == std::string::npos);
-        CHECK(key.find("link") == std::string::npos);
-    }
+    REQUIRE(d.options.query_filter_value);
+    CHECK(d.options.query_filter_value->for_query_execution == "Q");
+    // One element per mapped source field: all of them, not only the first.
+    REQUIRE(d.options.hana_attribute_mapping.size() == 9);
+    CHECK(d.options.hana_attribute_mapping[2].source_field.at(0).name == "0CALMONTH2");
+    CHECK(d.options.hana_attribute_mapping[8].type == "03");
+    REQUIRE(d.options.display_properties);
+    CHECK(d.options.display_properties->bex_description == "0");
+    REQUIRE(d.options.hierarchy_properties);
+    CHECK(d.options.hierarchy_properties->hierarchy_characteristic.at(0).name == "0CALMONTH");
+    // All of it is read, so nothing is left for `extra`.
+    CHECK(d.extra.empty());
 }
 
 // 1CUDIM and other meta InfoObjects are generated on each read: SAP puts the

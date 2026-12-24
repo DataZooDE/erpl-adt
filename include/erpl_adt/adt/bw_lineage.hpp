@@ -1,10 +1,14 @@
 #pragma once
 
+#include <erpl_adt/adt/bw_adso_detail.hpp>
 #include <erpl_adt/adt/bw_element_detail.hpp>
+#include <erpl_adt/adt/bw_tlogo.hpp>
 #include <erpl_adt/adt/i_adt_session.hpp>
 #include <erpl_adt/core/result.hpp>
+#include <nlohmann/json.hpp>
 
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,6 +30,29 @@ struct BwTransformationField {
     BwElementDetail element;                   // the field as a BW element
 };
 
+// <input>/<output> of a step: a parameter and the end it is wired to.
+struct BwTransformationParameter {
+    std::string id;
+    std::string reference;  // <output> of an input, <input> of an output
+};
+
+// <source>/<target> of a rule: a parameter bound to a structure element.
+struct BwTransformationRuleEnd {
+    std::string id;
+    std::string reference;  // <input> of a source, <output> of a target
+    std::string element_ref;
+    std::optional<bool> execute_transfer_routine;  // targets
+    std::string perform_conversion_exit;           // targets
+};
+
+struct BwTransformationGroup {
+    std::string id;
+    std::string description;
+    std::string type;
+    std::string source_segment;
+    std::string target_segment;
+};
+
 // What a rule does with its source fields.
 struct BwTransformationStep {
     std::string kind;  // direct, constant, formula, conversion, routine, read, time,
@@ -44,6 +71,13 @@ struct BwTransformationStep {
     std::map<std::string, std::string> attributes;  // everything, as sent
     std::vector<BwElementDetail> input_elements;    // <input><element>
     std::vector<BwElementDetail> output_elements;
+    std::string id;
+    std::string rank;
+    std::string step_type;  // @type
+    std::string time_dependency_value;
+    std::optional<bool> hana_runtime;
+    std::vector<BwTransformationParameter> inputs;
+    std::vector<BwTransformationParameter> outputs;
 };
 
 struct BwTransformationRule {
@@ -62,6 +96,13 @@ struct BwTransformationRule {
     BwTransformationStep step;  // the first step
     std::vector<BwTransformationStep> further_steps;
     std::map<std::string, std::string> extra;
+    std::string description;
+    std::string conversion_type;
+    std::string routine_type;
+    std::optional<bool> read_only;
+    std::string ref_rule;
+    std::vector<BwTransformationRuleEnd> sources;
+    std::vector<BwTransformationRuleEnd> targets;
 };
 
 // A routine of a transformation and, if it was asked for, its ABAP source.
@@ -74,6 +115,29 @@ struct BwTrfnRoutine {
     std::string source;
     std::string source_uri;   // where the source was read from
     bool extracted = false;  // true: `source` is just this routine
+};
+
+struct BwTransformationDimension {
+    std::string name;
+    std::vector<std::string> child;  // the fields of the dimension
+};
+
+struct BwTransformationSegment {
+    std::string id;
+    std::string name;
+    std::vector<BwTransformationDimension> dimensions;
+};
+
+// <source>/<target>: the structure on one side. Its elements are the detail's
+// source_fields and target_fields.
+struct BwTransformationStructure {
+    std::string name;
+    std::string type;
+    std::string description;
+    std::string id;
+    std::string object_status;
+    std::string sub_type;
+    std::vector<BwTransformationSegment> segments;
 };
 
 struct BwTransformationDetail {
@@ -91,6 +155,7 @@ struct BwTransformationDetail {
     std::string target_type;
     std::vector<BwTransformationField> source_fields;
     std::vector<BwTransformationField> target_fields;
+    std::vector<BwTransformationGroup> groups;
     std::vector<BwTransformationRule> rules;
     std::string media_type;  // the document format that was served
     std::vector<std::string> warnings;  // what the answer should have held but did not
@@ -100,6 +165,20 @@ struct BwTransformationDetail {
     std::string class_name_a;
     std::string class_name_m;
     std::vector<BwTrfnRoutine> routines;
+    std::optional<BwTransformationStructure> source;
+    std::optional<BwTransformationStructure> target;
+    std::optional<BwTlogoProperties> tlogo_properties;
+    // Root flags, typed (`settings` holds every root attribute as written).
+    std::optional<bool> abap_endroutine_disabled;
+    std::optional<bool> allow_currency_and_unit_conversion;
+    std::optional<bool> check_units_for_consistency;
+    std::optional<bool> enable_currency_and_unit_conversion;
+    std::optional<bool> enable_error_handling_in_routines;
+    std::optional<bool> enable_inverse_routines;
+    std::optional<bool> initialize_null_values;
+    std::optional<bool> unsupported_transformation;
+    std::string hap_program;
+    std::string sap_hana_execution_possible;  // MUST_BE, MUST_NOT, COULD, INVALID
     BwUnknownParts unknown_parts;
     std::map<std::string, std::string> extra;  // unknown parts and their values
 };
@@ -146,6 +225,7 @@ struct BwAdsoDetail {
     std::vector<std::string> warnings;
     BwUnknownParts unknown_parts;
     std::map<std::string, std::string> extra;  // unknown parts and their values
+    BwAdsoOptions options;
 };
 
 [[nodiscard]] Result<BwAdsoDetail, Error> BwReadAdsoDetail(
@@ -234,6 +314,8 @@ struct BwDtpDetail {
     };
     std::vector<FilterField> filter_fields;
     std::vector<ProgramFlowNode> program_flow;
+    // The whole document element by element, see bw_tree::ElementToJson.
+    nlohmann::json document;
     std::string media_type;  // the document format that was served
     std::vector<std::string> warnings;
     std::map<std::string, std::string> settings;  // the root's attributes

@@ -3,6 +3,7 @@
 #include "adt_utils.hpp"
 #include "atom_parser.hpp"
 #include "bw_element.hpp"
+#include "bw_iobj_options.hpp"
 #include "bw_read.hpp"
 #include "xml_utils.hpp"
 #include <erpl_adt/adt/bw_media_types.hpp>
@@ -76,7 +77,14 @@ BwIobjAttribute ParseAttribute(const Element* element) {
     attribute.nav_name = Attr(element, "navigationAttributeName");
     attribute.order = xml_utils::AttrIntOr(element, "f4HelpOrder", 0);
     bw_element::KeepUnknownAttributes(
-        element, Names{"name", "type", "timeDependent", "navigationAttributeName", "f4HelpOrder"},
+        element,
+        Names{"name", "type", "timeDependent", "navigationAttributeName", "f4HelpOrder",
+              "description", "shortDescription", "infoObjectType", "ref", "dataType", "length",
+              "authorizationRelevant", "calculationScenarioNavigationAttribute", "derivedPath",
+              "displayInQuery", "hasAttributes", "hasNavigationAttributes",
+              "navigationAttributeDescription", "navigationAttributeShortDescription",
+              "partOfIndex", "shortDescriptionSet", "sidKeyFigure",
+              "useTextOfOriginalCharacteristic"},
         attribute.extra);
     return attribute;
 }
@@ -126,8 +134,6 @@ void ParseCharacteristic(const Element* root, BwInfoObjectDetail& d) {
             }
         }
     }
-    bw_element::KeepUnknownAttributes(master, Names{"withMasterData"}, d.extra,
-                                      "masterDataProperties@");
 
     const auto* text = FirstChildByLocalName(root, "textProperties");
     d.text_properties.enabled = Flag(text, "withTexts");
@@ -136,11 +142,6 @@ void ParseCharacteristic(const Element* root, BwInfoObjectDetail& d) {
     d.text_properties.short_text = Flag(text, "shortTextAvailable");
     d.text_properties.medium_text = Flag(text, "mediumTextAvailable");
     d.text_properties.long_text = Flag(text, "longTextAvailable");
-    bw_element::KeepUnknownAttributes(
-        text,
-        Names{"withTexts", "languageDependentTextAvailable", "timeDependentTextAvailable",
-              "shortTextAvailable", "mediumTextAvailable", "longTextAvailable"},
-        d.extra, "textProperties@");
 
     const auto* hierarchy = FirstChildByLocalName(root, "hierarchyProperties");
     d.hierarchies.enabled = Flag(hierarchy, "withHierarchies");
@@ -150,47 +151,10 @@ void ParseCharacteristic(const Element* root, BwInfoObjectDetail& d) {
     d.hierarchies.intervals = Flag(hierarchy, "invervalsPermitted") ||
                               Flag(hierarchy, "intervalsPermitted");
     d.hierarchies.reverse_sign = Flag(hierarchy, "reverseSignForNodes");
-    bw_element::KeepUnknownAttributes(
-        hierarchy,
-        Names{"withHierarchies", "versionDependent", "timeDependency", "invervalsPermitted",
-              "intervalsPermitted", "reverseSignForNodes"},
-        d.extra, "hierarchyProperties@");
 
     const auto* access = FirstChildByLocalName(root, "masterDataAccess");
     d.master_data_access = Attr(access, "type");
     d.master_data_read_class = Attr(access, "readClass");
-    bw_element::KeepUnknownAttributes(access, Names{"type", "readClass"}, d.extra,
-                                      "masterDataAccess@");
-}
-
-// The child elements without a member. Left out on purpose: links, and the names
-// of the tables SAP generates for the object, which say nothing about how it
-// behaves and differ from system to system.
-void KeepUnhandled(const Element* root, BwInfoObjectDetail& d) {
-    bw_element::KeepUnknownChildren(
-        root,
-        Names{// read into members
-              "infoObjectType", "dataElement", "dataType", "longDescription",
-              "shortDescription", "texts", "tlogoProperties", "length", "precision", "scale",
-              "attributeN", "compoundInfoObject", "compoundInfoObjects", "compounding",
-              "compoundParent", "aggregationType", "exceptionAggregation",
-              "unitCurrencyInfoObjectRef", "fixedUnit", "fixedCurrency", "inventoryContext",
-              "stockCoverageProperties", "masterDataAccess",
-              // read in part, the rest is kept below
-              "displayProperties", "masterDataProperties", "textProperties",
-              "hierarchyProperties",
-              // generated or navigation only
-              "sidTable", "numberRangeObject", "link"},
-        d.extra);
-    bw_element::KeepUnknownChildren(FirstChildByLocalName(root, "displayProperties"),
-                                    Names{"decimalPlaces"}, d.extra, "displayProperties.");
-    bw_element::KeepUnknownChildren(FirstChildByLocalName(root, "textProperties"),
-                                    Names{"textTable"}, d.extra, "textProperties.");
-    bw_element::KeepUnknownChildren(
-        FirstChildByLocalName(root, "hierarchyProperties"),
-        Names{"hierarchyTable", "hierarchySidTable", "sidHierarchyStructureTable",
-              "hierarchyIntervalTable"},
-        d.extra, "hierarchyProperties.");
 }
 
 }  // namespace
@@ -259,13 +223,7 @@ Result<BwInfoObjectDetail, Error> ParseBwInfoObject(const std::string& xml,
 
     ParseKeyFigure(root, d);
     ParseCharacteristic(root, d);
-    KeepUnhandled(root, d);
-
-    bw_element::KeepUnknownAttributes(
-        root,
-        Names{"name", "fieldName", "conversionRoutine", "outputLength", "keyfigureType",
-              "inventoryType", "baseInfoObjectName"},
-        d.extra);
+    bw_iobj::ReadOptions(root, d);
 
     bw_element::FindUnknownParts(root, bw_element::BwDocument::InfoObject, d.unknown_parts,
                                  d.extra);

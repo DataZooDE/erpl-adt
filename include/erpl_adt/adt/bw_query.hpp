@@ -4,6 +4,7 @@
 #include <erpl_adt/adt/bw_lineage_graph.hpp>
 #include <erpl_adt/adt/i_adt_session.hpp>
 #include <erpl_adt/core/result.hpp>
+#include <nlohmann/json.hpp>
 
 #include <cstddef>
 #include <map>
@@ -66,6 +67,10 @@ struct BwQueryComponentDetail {
     std::vector<BwQueryComponentRef> references;
     std::optional<BwQueryMember> definition;  // of a CKF or RKF itself
     std::vector<BwQueryMember> members;       // local structure members
+    std::string schema_version;
+    // The component document element by element, see bw_tree::ElementToJson.
+    nlohmann::json main_component;
+    nlohmann::json sub_components;
     std::string media_type;                   // the document format served
     BwObjectHeader header;
     std::string raw_xml;  // the document as served

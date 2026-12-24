@@ -4,6 +4,7 @@
 #include "xml_utils.hpp"
 
 #include <erpl_adt/adt/bw_element_detail.hpp>
+#include <erpl_adt/adt/bw_tlogo.hpp>
 
 #include <tinyxml2.h>
 
@@ -11,6 +12,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -183,6 +185,34 @@ inline void EraseXmlAttributes(std::map<std::string, std::string>& attributes) {
                          it->first.find(':') != std::string::npos;
         it = xml ? attributes.erase(it) : std::next(it);
     }
+}
+
+// A value that is not a boolean or a number stays in `extra` under `key`.
+[[nodiscard]] std::optional<bool> OptBool(const std::string& value, const std::string& key,
+                                          std::map<std::string, std::string>& extra);
+[[nodiscard]] std::optional<int> OptInt(const std::string& value, const std::string& key,
+                                        std::map<std::string, std::string>& extra);
+
+// <descriptions>, <endUserTexts>, <description> below `parent`.
+[[nodiscard]] std::optional<BwLocalizedText> LocalizedText(const tinyxml2::XMLElement* parent,
+                                                           std::string_view tag);
+
+[[nodiscard]] BwAtomLink ParseAtomLink(const tinyxml2::XMLElement* element);
+
+// The <tlogoProperties> below `parent`.
+[[nodiscard]] std::optional<BwTlogoProperties> ParseTlogo(const tinyxml2::XMLElement* parent);
+
+// The same, without the timestamps of an object no user has touched: a generated
+// object is stamped with the time of the request, and kept, it would differ on
+// every read.
+[[nodiscard]] inline std::optional<BwTlogoProperties> ParseStoredTlogo(
+    const tinyxml2::XMLElement* parent) {
+    auto tlogo = ParseTlogo(parent);
+    if (tlogo && tlogo->created_by.empty() && tlogo->changed_by.empty()) {
+        tlogo->created_at.clear();
+        tlogo->changed_at.clear();
+    }
+    return tlogo;
 }
 
 // One <element> of an ADSO, InfoProvider or CompositeProvider document. `root`

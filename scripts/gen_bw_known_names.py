@@ -41,7 +41,6 @@ ALIASES = [
 # Elements whose content is not checked: not part of the definition, or (the
 # older compounding lists) read whatever they hold.
 NOT_CHECKED = {
-    "CompositeProvider": ["requiredEntity"],
     "InfoObject": ["compoundInfoObjects", "compounding"],
 }
 

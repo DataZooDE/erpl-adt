@@ -35,53 +35,53 @@ namespace {
 
 // The number of `member` rows each file had when a slice last raised it.
 const std::map<std::string, std::size_t> kMinMember = {
-    {"adso", 92},
-    {"adso_st", 99},
-    {"dtpa", 9},
-    {"hcpr", 481},
-    {"iobj_characteristic", 34},
-    {"iobj_keyfigure", 31},
-    {"iobj_st_cha", 32},
-    {"iobj_st_kyf", 30},
-    {"iobj_st_tim", 32},
-    {"iobj_st_uni", 32},
-    {"iobj_timecharacteristic", 34},
-    {"iobj_unit", 23},
-    {"iobj_xxlinfoobject", 11},
-    {"query_ckf", 9},
-    {"query_filter", 8},
-    {"query_query", 25},
-    {"query_rkf", 5},
-    {"query_structure", 14},
-    {"query_variable", 8},
-    {"rsds", 113},
-    {"trfn", 434},
+    {"adso", 188},
+    {"adso_st", 200},
+    {"dtpa", 766},
+    {"hcpr", 651},
+    {"iobj_characteristic", 974},
+    {"iobj_keyfigure", 102},
+    {"iobj_st_cha", 338},
+    {"iobj_st_kyf", 338},
+    {"iobj_st_tim", 338},
+    {"iobj_st_uni", 338},
+    {"iobj_timecharacteristic", 959},
+    {"iobj_unit", 84},
+    {"iobj_xxlinfoobject", 31},
+    {"query_ckf", 658},
+    {"query_filter", 698},
+    {"query_query", 1660},
+    {"query_rkf", 764},
+    {"query_structure", 720},
+    {"query_variable", 737},
+    {"rsds", 255},
+    {"trfn", 585},
 };
 
 // The number of `lost` rows each file had: a slice lowers it, nothing raises it.
 // Without it a `raw` row could turn `lost` unnoticed.
 const std::map<std::string, std::size_t> kMaxLost = {
-    {"adso", 50},
-    {"adso_st", 75},
-    {"dtpa", 728},
-    {"hcpr", 92},
-    {"iobj_characteristic", 56},
-    {"iobj_keyfigure", 42},
-    {"iobj_st_cha", 140},
-    {"iobj_st_kyf", 148},
-    {"iobj_st_tim", 140},
-    {"iobj_st_uni", 140},
-    {"iobj_timecharacteristic", 56},
-    {"iobj_unit", 25},
-    {"iobj_xxlinfoobject", 7},
-    {"query_ckf", 625},
-    {"query_filter", 572},
-    {"query_query", 1423},
-    {"query_rkf", 735},
-    {"query_structure", 678},
-    {"query_variable", 611},
-    {"rsds", 89},
-    {"trfn", 135},
+    {"adso", 0},
+    {"adso_st", 0},
+    {"dtpa", 0},
+    {"hcpr", 1},
+    {"iobj_characteristic", 0},
+    {"iobj_keyfigure", 0},
+    {"iobj_st_cha", 0},
+    {"iobj_st_kyf", 0},
+    {"iobj_st_tim", 0},
+    {"iobj_st_uni", 0},
+    {"iobj_timecharacteristic", 0},
+    {"iobj_unit", 0},
+    {"iobj_xxlinfoobject", 0},
+    {"query_ckf", 0},
+    {"query_filter", 0},
+    {"query_query", 0},
+    {"query_rkf", 0},
+    {"query_structure", 0},
+    {"query_variable", 0},
+    {"rsds", 1},
+    {"trfn", 1},
 };
 
 std::string SchemaDir() {
@@ -369,6 +369,8 @@ std::string Mutated(const std::string& xml, const XmlPath& path, const char* val
             continue;
         }
         for (auto* a = element->FirstAttribute(); a != nullptr; a = a->Next()) {
+            // xsi:type names the class; a row "@type" is the attribute of that name.
+            if (std::string_view(a->Name()).rfind("xsi:", 0) == 0) continue;
             if (Local(a->Name()) != path.attribute) continue;
             const std::string name = a->Name();
             if (value != nullptr) {

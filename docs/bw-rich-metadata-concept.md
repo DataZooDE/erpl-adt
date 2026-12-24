@@ -294,6 +294,29 @@ Different from §8, as built:
   compares each table with its document. Of several `<localProperties>` variants in a generated document only the
   one a row names is left in for that check, and `localProperties` is removed for the fallback row
   `navigationAttribute/display`.
+- Slices H, R and T replaced the raw maps of the readers by typed members, so some JSON keys changed: an input's
+  `runtime_properties`, the `temporal_*` parts and `dimensions` of a CompositeProvider, and a DataSource's
+  `delta_properties`, `generic_delta_properties` (was `generic_delta`), `conversion_properties`, `adapter` and
+  `segments[].technical_segment_info` (was `technical`) now have `snake_case` keys.
+- §8.4 paths as built: HCPR `nodes[]` and `dimensions[]` (not `view_node`, `dimension`); TRFN `groups[]` beside the
+  flat `rules[]`, `source`/`target` with their `segments[]`; DataSource `@sourceSystem` is
+  `document_source_system` and `<description>` is `description_text`. The root `@name` stays `lost`: the name is
+  the one asked for.
+- The ST names no types. Which attributes are booleans or numbers follows the captured documents and the models;
+  a value that does not fit stays in `extra`.
+
+- Slices Q1–Q6 and D1–D3: query elements and DTPs have no struct per schema class. Their only schema is the EMF
+  model, so one converter (`bw_tree.cpp`) turns each element into JSON (snake_case keys, typed booleans and numbers,
+  `xsi:type` as `kind`, repeatable elements as arrays). A query component has it as `main_component` and
+  `sub_components`; a DTP has its blocks under the §8.4 paths. DTP keys that shipped before (`request_selection`,
+  `dtp_execution`, ...) keep their camelCase text values beside the typed ones, `program_flow` stays the list it was,
+  and the document's `name` attribute is `document_name`.
+- §8.4 InfoObject and ADSO rows (slices I1–I6, A1–A3): `hanaAttributeMapping` and `numberRangeObject` repeat in real
+  documents and are arrays. The `masterDataAccess` element block is `master_data_access_properties`
+  (`master_data_access` stays the attribute string), and `data_element_status`/`data_element_uri` sit beside the
+  `data_element` string. Key figure documents emit `master_data`, `text_properties` and `hierarchies` only when
+  the element is present. The ADSO `settings` map stays beside the typed members. The coverage test does not
+  mutate `xsi:` attributes, so an `@type` row changes the data type and not the schema type.
 
 ## 8. Follow-up: full parser coverage, sync unchanged count, web UI
 

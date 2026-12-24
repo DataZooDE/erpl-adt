@@ -4,6 +4,7 @@
 #include "adt_utils.hpp"
 #include "bw_element.hpp"
 #include "bw_read.hpp"
+#include "bw_tree.hpp"
 #include "xml_utils.hpp"
 #include <erpl_adt/adt/bw_object_path.hpp>
 #include <tinyxml2.h>
@@ -828,6 +829,15 @@ Result<BwQueryComponentDetail, Error> BwReadQueryComponent(
             }
         }
         CollectQueryResourceReferences(root, detail);
+        detail.schema_version = ChildTextByLocalName(root, "schemaVersion");
+        if (main != nullptr) {
+            detail.main_component = bw_tree::ElementToJson(main);
+        }
+        for (auto* sub = root->FirstChildElement(); sub != nullptr;
+             sub = sub->NextSiblingElement()) {
+            if (LocalName(sub->Name()) != "subComponents") continue;
+            detail.sub_components.push_back(bw_tree::ElementToJson(sub));
+        }
     }
     bw_element::FindUnknownParts(root, bw_element::BwDocument::Query, detail.unknown_parts,
                                  detail.extra);

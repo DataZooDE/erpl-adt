@@ -601,14 +601,14 @@ void MapHcpr(Mapper& m, const BwHcprDetail& d) {
     m.Unknown(d.unknown_parts);
     const auto self = m.entity().id;
 
+    const auto full = BwHcprToJson(d);
     json view = json::object();
     for (const auto& [name, value] : d.settings) view[name] = value;
-    if (!d.temporal_field_objects.empty()) view["temporal_field_objects"] = d.temporal_field_objects;
-    if (!d.temporal_join_providers.empty()) {
-        view["temporal_join_providers"] = d.temporal_join_providers;
+    for (const char* key :
+         {"temporal_field_objects", "temporal_join_providers", "temporal_operands",
+          "dimensions"}) {
+        if (full.contains(key)) view[key] = full.at(key);
     }
-    if (!d.temporal_operands.empty()) view["temporal_operands"] = d.temporal_operands;
-    if (!d.dimensions.empty()) view["dimensions"] = d.dimensions;
     if (!d.global_temporal_elements.empty()) {
         view["global_temporal_elements"] = BwElementsToJson(d.global_temporal_elements);
     }
@@ -617,7 +617,6 @@ void MapHcpr(Mapper& m, const BwHcprDetail& d) {
     Put(settings, "default_node", d.default_node);
     Put(settings, "fields_node", d.fields_node);
     Put(settings, "media_type", d.media_type);
-    const auto full = BwHcprToJson(d);
     settings["definition"] = full;
     m.Add("bw_hcpr_settings", std::move(settings));
 
@@ -629,6 +628,8 @@ void MapHcpr(Mapper& m, const BwHcprDetail& d) {
             for (const auto& [name, value] : join.properties) j[name] = value;
             j["left_fields"] = join.left_fields;
             j["right_fields"] = join.right_fields;
+            Put(j, "join_type", join.join_type);
+            Put(j, "cardinality", join.cardinality);
             joins.push_back(std::move(j));
         }
         const bool is_default = node.name == d.fields_node;
@@ -652,7 +653,10 @@ void MapHcpr(Mapper& m, const BwHcprDetail& d) {
             Put(input_row, "alias", input.alias);
             Put(input_row, "provider", input.provider);
             Put(input_row, "provider_type", input.provider_type);
-            Put(input_row, "runtime_properties", input.runtime_properties);
+            if (node_definition.at("inputs").at(i).contains("runtime_properties")) {
+                input_row["runtime_properties"] =
+                    node_definition.at("inputs").at(i).at("runtime_properties");
+            }
             if (!input.temporal_elements.empty()) {
                 input_row["temporal_elements"] = BwElementsToJson(input.temporal_elements);
             }
@@ -1008,11 +1012,14 @@ void MapRsds(Mapper& m, const BwRsdsDetail& d) {
     Put(row, "delta_process", d.delta_process);
     Put(row, "application_component", d.application_component);
     json delta = json::object();
-    Put(delta, "properties", d.delta_properties);
-    Put(delta, "generic_delta", d.generic_delta);
-    Put(delta, "conversion", d.conversion_properties);
+    for (const auto& [key, part] :
+         {std::pair<const char*, const char*>{"delta_properties", "properties"},
+          {"generic_delta_properties", "generic_delta"},
+          {"conversion_properties", "conversion"}}) {
+        if (as_json.contains(key)) delta[part] = as_json.at(key);
+    }
     if (!delta.empty()) row["delta"] = delta;
-    Put(row, "adapter", d.adapter);
+    if (as_json.contains("adapter")) row["adapter"] = as_json.at("adapter");
     Put(row, "media_type", d.media_type);
     m.Add("bw_rsds_settings", std::move(row));
     m.Raw(d.media_type, d.raw_xml);

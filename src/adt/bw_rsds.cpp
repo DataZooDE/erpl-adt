@@ -4,6 +4,7 @@
 #include "atom_parser.hpp"
 #include "bw_element.hpp"
 #include "bw_read.hpp"
+#include "bw_rsds_tables.hpp"
 #include "xml_utils.hpp"
 #include <erpl_adt/adt/bw_media_types.hpp>
 #include <erpl_adt/core/url.hpp>
@@ -38,16 +39,134 @@ std::string FieldName(std::string value) {
     return value;
 }
 
-std::map<std::string, std::string> Adapter(const Element* element) {
-    auto adapter = DataAttributes(element);
-    if (element == nullptr) return adapter;
+std::vector<BwAtomLink> Links(const Element* element) {
+    std::vector<BwAtomLink> links;
+    for (auto* child = element->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        if (HasLocalName(child, "adtLink")) links.push_back(bw_element::ParseAtomLink(child));
+    }
+    return links;
+}
+
+std::vector<BwRsdsGenericProperty> GenericProperties(const Element* element) {
+    std::vector<BwRsdsGenericProperty> properties;
     for (auto* child = element->FirstChildElement(); child != nullptr;
          child = child->NextSiblingElement()) {
         if (!HasLocalName(child, "genericProperty")) continue;
-        const auto key = Attr(child, "attribute");
-        if (!key.empty()) adapter.emplace(key, Attr(child, "value"));
+        properties.push_back({Attr(child, "attribute"), Attr(child, "value")});
+    }
+    return properties;
+}
+
+template <typename Owner, typename Texts>
+void ReadTexts(const Element* element, const Texts& texts, Owner& out) {
+    for (const auto& a : texts) out.*(a.member) = Attr(element, a.xml);
+}
+
+template <typename Owner, typename Flags>
+void ReadFlags(const Element* element, const std::string& path, const Flags& flags, Owner& out,
+               std::map<std::string, std::string>& extra) {
+    for (const auto& a : flags) {
+        out.*(a.member) = bw_element::OptBool(Attr(element, a.xml), path + "@" + a.xml, extra);
+    }
+}
+
+BwRsdsSegmentMapping ParseSegmentMapping(const Element* element,
+                                         std::map<std::string, std::string>& extra) {
+    BwRsdsSegmentMapping mapping;
+    mapping.id = Attr(element, "ID");
+    mapping.external_id = Attr(element, "externalID");
+    mapping.generic_property = GenericProperties(element);
+    for (auto* child = element->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        if (HasLocalName(child, "artefactHANA")) {
+            mapping.artefact_hana = BwRsdsArtefactHana{Attr(child, "semantics"),
+                                                       Attr(child, "category"),
+                                                       Attr(child, "name"), Attr(child, "status")};
+        }
+        if (!HasLocalName(child, "fieldMapping")) continue;
+        const std::string path = "adapter.segmentMapping.fieldMapping";
+        BwRsdsFieldMapping field;
+        ReadTexts(child, bw_rsds::kFieldMappingTexts, field);
+        ReadFlags(child, path, bw_rsds::kFieldMappingFlags, field, extra);
+        for (const auto& a : bw_rsds::kFieldMappingInts) {
+            field.*(a.member) = bw_element::OptInt(Attr(child, a.xml), path + "@" + a.xml, extra);
+        }
+        field.generic_property = GenericProperties(child);
+        mapping.field_mapping.push_back(std::move(field));
+    }
+    return mapping;
+}
+
+std::optional<BwRsdsAdapter> ParseAdapter(const Element* element,
+                                          std::map<std::string, std::string>& extra) {
+    if (element == nullptr) return std::nullopt;
+    BwRsdsAdapter adapter;
+    adapter.kind = bw_element::XsiType(element);
+    ReadTexts(element, bw_rsds::kAdapterTexts, adapter);
+    ReadFlags(element, "adapter", bw_rsds::kAdapterFlags, adapter, extra);
+    adapter.generic_property = GenericProperties(element);
+    for (auto* child = element->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        if (HasLocalName(child, "segmentMapping")) {
+            adapter.segment_mapping.push_back(ParseSegmentMapping(child, extra));
+        }
+        if (!HasLocalName(child, "admissibleAttributes")) continue;
+        for (auto* a = child->FirstChildElement(); a != nullptr; a = a->NextSiblingElement()) {
+            adapter.admissible_attributes[std::string(atom_parser::LocalName(a->Name()))] =
+                a->GetText() != nullptr ? a->GetText() : "";
+        }
     }
     return adapter;
+}
+
+// The root attributes and the blocks below the root, apart from the segments
+// and the adapter.
+void ReadRoot(const Element* root, BwRsdsDetail& d) {
+    const auto flag = [&](const Element* element, const char* name, const char* key) {
+        return bw_element::OptBool(Attr(element, name), key, d.extra);
+    };
+    d.document_source_system = Attr(root, "sourceSystem");
+    d.data_reconciliation = Attr(root, "dataReconciliation");
+    d.duplicate_records = Attr(root, "duplicateRecords");
+    d.hybrid_access = Attr(root, "hybridAccess");
+    d.direct_access = Attr(root, "directAccess");
+    d.opening_balance = Attr(root, "openingBalance");
+    d.extended_table = flag(root, "extendedTable", "extendedTable");
+    d.psa_in_char_format = flag(root, "psaInCharFormat", "psaInCharFormat");
+    d.description_text = bw_element::LocalizedText(root, "description");
+    d.tlogo_properties = bw_element::ParseTlogo(root);
+    d.generic_property = GenericProperties(root);
+
+    if (const auto* e = FirstChildByLocalName(root, "deltaProperties")) {
+        BwRsdsDeltaProperties p;
+        p.delta = Attr(e, "delta");
+        p.zero_downtime = flag(e, "zeroDowntime", "deltaProperties@zeroDowntime");
+        p.init_without_data = flag(e, "initWithoutData", "deltaProperties@initWithoutData");
+        p.real_time = flag(e, "realTime", "deltaProperties@realTime");
+        d.delta_process = p.delta;
+        d.delta_properties = std::move(p);
+    }
+    if (const auto* e = FirstChildByLocalName(root, "genericDeltaProperties")) {
+        d.generic_delta_properties = BwRsdsGenericDeltaProperties{
+            Attr(e, "genDeltaField"), Attr(e, "genDeltaType"), Attr(e, "timeZone"),
+            Attr(e, "upperBound"), Attr(e, "lowerBound")};
+    }
+    if (const auto* e = FirstChildByLocalName(root, "conversionProperties")) {
+        d.conversion_properties = BwRsdsConversionProperties{
+            Attr(e, "thousandSeparator"), Attr(e, "decimalCharacter"),
+            Attr(e, "conversionLanguage")};
+    }
+    if (const auto* e = FirstChildByLocalName(root, "contentInfo")) {
+        d.content_info = BwRsdsContentInfo{Attr(e, "contentVersion"), Attr(e, "contentType")};
+    }
+    if (const auto* e = FirstChildByLocalName(root, "technicalHeaderInfo")) {
+        d.technical_header_info = BwRsdsTechnicalHeaderInfo{
+            Attr(e, "sizeCategoryPsa"),      Attr(e, "dataClassPsa"),
+            Attr(e, "applicationStructure"), Attr(e, "characterStructure"),
+            Attr(e, "generatedProgram"),     Attr(e, "primarySegmentID"),
+            Links(e)};
+    }
 }
 
 BwRsdsField ParseField(const Element* el, const Element* segment) {
@@ -116,14 +235,8 @@ Result<BwRsdsDetail, Error> ParseBwRsds(const std::string& xml, const std::strin
     detail.description = bw_element::Label(root, "description");
     detail.package_name = bw_element::PackageName(root);
     detail.header = bw_element::ReadHeader(root);
-    detail.delta_properties = DataAttributes(FirstChildByLocalName(root, "deltaProperties"));
-    const auto delta = detail.delta_properties.find("delta");
-    if (delta != detail.delta_properties.end()) detail.delta_process = delta->second;
-    detail.generic_delta =
-        DataAttributes(FirstChildByLocalName(root, "genericDeltaProperties"));
-    detail.conversion_properties =
-        DataAttributes(FirstChildByLocalName(root, "conversionProperties"));
-    detail.adapter = Adapter(FirstChildByLocalName(root, "adapter"));
+    ReadRoot(root, detail);
+    detail.adapter = ParseAdapter(FirstChildByLocalName(root, "adapter"), detail.extra);
 
     for (auto* element = root->FirstChildElement(); element;
          element = element->NextSiblingElement()) {
@@ -134,8 +247,13 @@ Result<BwRsdsDetail, Error> ParseBwRsds(const std::string& xml, const std::strin
         segment.language_field = FieldName(Attr(element, "languageField"));
         segment.date_from_field = FieldName(Attr(element, "dateFromField"));
         segment.date_to_field = FieldName(Attr(element, "dateToField"));
-        segment.technical =
-            DataAttributes(FirstChildByLocalName(element, "technicalSegmentInfo"));
+        segment.description_text = bw_element::LocalizedText(element, "description");
+        if (const auto* e = FirstChildByLocalName(element, "technicalSegmentInfo")) {
+            segment.technical_segment_info = BwRsdsTechnicalSegmentInfo{
+                Attr(e, "psaVersion"),         Attr(e, "psaName"),
+                Attr(e, "psaTechnicalName"),   Attr(e, "characterStructure"),
+                Attr(e, "applicationStructure"), Links(e)};
+        }
         detail.segments.push_back(std::move(segment));
         for (auto* el = element->FirstChildElement(); el; el = el->NextSiblingElement()) {
             if (!HasLocalName(el, "field") || Attr(el, "name").empty()) continue;

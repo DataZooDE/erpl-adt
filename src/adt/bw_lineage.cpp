@@ -2,7 +2,9 @@
 
 #include "adt_utils.hpp"
 #include "atom_parser.hpp"
+#include "bw_adso_options.hpp"
 #include "bw_element.hpp"
+#include "bw_tree.hpp"
 #include "bw_read.hpp"
 #include "xml_utils.hpp"
 #include <erpl_adt/adt/bw_media_types.hpp>
@@ -108,10 +110,22 @@ BwTransformationStep ParseStep(const tinyxml2::XMLElement* element) {
                                     child->GetText());
         }
     }
+    step.id = xml_utils::Attr(element, "id");
+    step.rank = xml_utils::Attr(element, "rank");
+    step.step_type = xml_utils::Attr(element, "type");
+    step.time_dependency_value = AttrOrChild(element, "timeDependencyValue");
+    if (const auto value = AttrOrChild(element, "hanaRuntime"); !value.empty()) {
+        std::map<std::string, std::string> invalid;
+        step.hana_runtime = bw_element::OptBool(value, "hanaRuntime", invalid);
+    }
     for (auto* child = element->FirstChildElement(); child != nullptr;
          child = child->NextSiblingElement()) {
         const bool input = atom_parser::HasLocalName(child, "input");
         if (!input && !atom_parser::HasLocalName(child, "output")) continue;
+        auto& parameters = input ? step.inputs : step.outputs;
+        parameters.push_back({xml_utils::Attr(child, "id"),
+                              atom_parser::ChildTextByLocalName(child, input ? "output"
+                                                                             : "input")});
         auto& elements = input ? step.input_elements : step.output_elements;
         for (auto* el = child->FirstChildElement(); el != nullptr; el = el->NextSiblingElement()) {
             if (atom_parser::HasLocalName(el, "element")) {
@@ -204,6 +218,67 @@ std::vector<BwTransformationField> ParseStructureFields(
     return fields;
 }
 
+std::optional<BwTransformationStructure> ParseStructure(const tinyxml2::XMLElement* element) {
+    if (element == nullptr) return std::nullopt;
+    BwTransformationStructure structure;
+    structure.name = xml_utils::Attr(element, "name");
+    structure.type = xml_utils::Attr(element, "type");
+    structure.description = xml_utils::Attr(element, "description");
+    structure.id = xml_utils::Attr(element, "id");
+    structure.object_status = xml_utils::Attr(element, "objectStatus");
+    structure.sub_type = xml_utils::Attr(element, "subType");
+    for (auto* segment = element->FirstChildElement(); segment != nullptr;
+         segment = segment->NextSiblingElement()) {
+        if (!atom_parser::HasLocalName(segment, "segment")) continue;
+        BwTransformationSegment parsed;
+        parsed.id = xml_utils::Attr(segment, "id");
+        parsed.name = xml_utils::Attr(segment, "name");
+        for (auto* child = segment->FirstChildElement(); child != nullptr;
+             child = child->NextSiblingElement()) {
+            if (!atom_parser::HasLocalName(child, "dimension")) continue;
+            BwTransformationDimension dimension;
+            dimension.name = xml_utils::Attr(child, "name");
+            for (auto* field = child->FirstChildElement(); field != nullptr;
+                 field = field->NextSiblingElement()) {
+                if (atom_parser::HasLocalName(field, "child") && field->GetText() != nullptr) {
+                    dimension.child.push_back(bw_element::NameFromReference(field->GetText()));
+                }
+            }
+            parsed.dimensions.push_back(std::move(dimension));
+        }
+        structure.segments.push_back(std::move(parsed));
+    }
+    return structure;
+}
+
+void ReadRootFlags(const tinyxml2::XMLElement* root, BwTransformationDetail& d) {
+    const auto flag = [&](const char* name) {
+        return bw_element::OptBool(xml_utils::Attr(root, name), name, d.extra);
+    };
+    d.abap_endroutine_disabled = flag("ABAPEndroutineDisabled");
+    d.allow_currency_and_unit_conversion = flag("allowCurrencyAndUnitConversion");
+    d.check_units_for_consistency = flag("checkUnitsForConsistency");
+    d.enable_currency_and_unit_conversion = flag("enableCurrencyAndUnitConversion");
+    d.enable_error_handling_in_routines = flag("enableErrorHandlingInRoutines");
+    d.enable_inverse_routines = flag("enableInverseRoutines");
+    d.initialize_null_values = flag("initializeNullValues");
+    d.unsupported_transformation = flag("unsupportedTransformation");
+    d.hap_program = xml_utils::Attr(root, "hapProgram");
+    d.sap_hana_execution_possible = xml_utils::Attr(root, "sapHANAExecutionPossible");
+}
+
+BwTransformationRuleEnd ParseRuleEnd(const tinyxml2::XMLElement* element, const char* reference,
+                                     std::map<std::string, std::string>& extra) {
+    BwTransformationRuleEnd end;
+    end.id = xml_utils::Attr(element, "id");
+    end.reference = atom_parser::ChildTextByLocalName(element, reference);
+    end.element_ref = atom_parser::ChildTextByLocalName(element, "elementRef");
+    end.execute_transfer_routine = bw_element::OptBool(
+        xml_utils::Attr(element, "executeTransferRoutine"), "executeTransferRoutine", extra);
+    end.perform_conversion_exit = xml_utils::Attr(element, "performConversionExit");
+    return end;
+}
+
 BwTransformationRule ParseTrfnRule(const tinyxml2::XMLElement* rule_el,
                                    const tinyxml2::XMLElement* group_el) {
     BwTransformationRule rule;
@@ -217,9 +292,11 @@ BwTransformationRule ParseTrfnRule(const tinyxml2::XMLElement* rule_el,
         if (atom_parser::HasLocalName(child, "source")) {
             auto field = ExtractFieldRef(child);
             if (!field.empty()) rule.source_fields.push_back(std::move(field));
+            rule.sources.push_back(ParseRuleEnd(child, "input", rule.extra));
         } else if (atom_parser::HasLocalName(child, "target")) {
             auto field = ExtractFieldRef(child);
             if (!field.empty()) rule.target_fields.push_back(std::move(field));
+            rule.targets.push_back(ParseRuleEnd(child, "output", rule.extra));
         } else if (atom_parser::HasLocalName(child, "step")) {
             auto step = ParseStep(child);
             if (rule.step.type.empty()) {
@@ -233,7 +310,16 @@ BwTransformationRule ParseTrfnRule(const tinyxml2::XMLElement* rule_el,
             }
         }
     }
-    rule.extra = DataAttributes(rule_el, {"id"});
+    rule.description = xml_utils::Attr(rule_el, "description");
+    rule.conversion_type = xml_utils::Attr(rule_el, "conversiontype");
+    rule.routine_type = xml_utils::Attr(rule_el, "routinetype");
+    rule.read_only = bw_element::OptBool(xml_utils::Attr(rule_el, "readOnly"), "readOnly",
+                                         rule.extra);
+    rule.ref_rule = atom_parser::ChildTextByLocalName(rule_el, "refRule");
+    for (auto& [key, value] : DataAttributes(
+             rule_el, {"id", "description", "conversiontype", "routinetype", "readOnly"})) {
+        rule.extra.emplace(key, value);
+    }
 
     if (!rule.source_fields.empty()) rule.source_field = rule.source_fields.front();
     if (!rule.target_fields.empty()) rule.target_field = rule.target_fields.front();
@@ -246,7 +332,12 @@ void ReadDtpEndpoint(const tinyxml2::XMLElement* root, const char* tag,
                      std::string& name, std::string& type, std::string* source_system) {
     const auto* endpoint = atom_parser::FirstChildByLocalName(root, tag);
     const auto* object = endpoint != nullptr ? endpoint->FirstChildElement() : nullptr;
-    if (object == nullptr) return;
+    if (object == nullptr) {
+        // The client model names the object on <source> and <target> itself.
+        name = xml_utils::Attr(endpoint, "name");
+        type = AttrAny(endpoint, "tlogo", "type");
+        return;
+    }
     static const std::map<std::string, std::string> kTypes = {
         {"dataSource", "RSDS"},           {"compositeProvider", "HCPR"},
         {"dataStoreObject", "ADSO"},      {"hanaAnalysisProcess", "HAAP"},
@@ -331,19 +422,28 @@ Result<BwTransformationDetail, Error> ParseBwTransformation(const std::string& x
     detail.end_routine = xml_utils::Attr(root, "endRoutine");
     detail.expert_routine = xml_utils::Attr(root, "expertRoutine");
     detail.hana_runtime = IsTruthy(xml_utils::Attr(root, "HANARuntime"));
+    ReadRootFlags(root, detail);
+    detail.tlogo_properties = bw_element::ParseTlogo(root);
 
     const auto* source_el = atom_parser::FirstChildByLocalName(root, "source");
     detail.source_name = xml_utils::Attr(source_el, "name");
     detail.source_type = xml_utils::Attr(source_el, "type");
     detail.source_fields = ParseStructureFields(source_el);
+    detail.source = ParseStructure(source_el);
     const auto* target_el = atom_parser::FirstChildByLocalName(root, "target");
     detail.target_name = xml_utils::Attr(target_el, "name");
     detail.target_type = xml_utils::Attr(target_el, "type");
     detail.target_fields = ParseStructureFields(target_el);
+    detail.target = ParseStructure(target_el);
 
     for (auto* group = root->FirstChildElement(); group != nullptr;
          group = group->NextSiblingElement()) {
         if (!atom_parser::HasLocalName(group, "group")) continue;
+        detail.groups.push_back({xml_utils::Attr(group, "id"),
+                                 xml_utils::Attr(group, "description"),
+                                 xml_utils::Attr(group, "type"),
+                                 xml_utils::Attr(group, "sourceSegment"),
+                                 xml_utils::Attr(group, "targetSegment")});
         for (auto* rule = group->FirstChildElement(); rule != nullptr;
              rule = rule->NextSiblingElement()) {
             if (!atom_parser::HasLocalName(rule, "rule")) continue;
@@ -450,6 +550,8 @@ Result<BwAdsoDetail, Error> BwReadAdsoDetail(
         field.key = field.element.is_key;
         detail.fields.push_back(std::move(field));
     }
+
+    bw_adso::ReadOptions(root, detail);
 
     bw_element::FindUnknownParts(root, bw_element::BwDocument::Adso, detail.unknown_parts,
                                  detail.extra);
@@ -603,6 +705,9 @@ Result<BwDtpDetail, Error> ParseBwDtp(const std::string& xml,
     const auto* filter = child("filter");
     detail.filter_attributes = DataAttributes(filter);
     detail.filter_routine = atom_parser::ChildTextByLocalName(filter, "routine");
+    if (detail.filter_routine.empty()) {
+        detail.filter_routine = atom_parser::ChildTextByLocalName(filter, "globalRoutineCode");
+    }
     each(filter, "fields", [&detail, &each](const tinyxml2::XMLElement* el) {
         BwDtpDetail::FilterField field;
         field.name = xml_utils::Attr(el, "name");
@@ -611,6 +716,10 @@ Result<BwDtpDetail, Error> ParseBwDtp(const std::string& xml,
         field.filter_selection = xml_utils::Attr(el, "filterSelection");
         field.selection_type = xml_utils::Attr(el, "selectionType");
         field.routine = AttrOrChild(el, "routine");
+        if (field.routine.empty()) {
+            field.routine = atom_parser::ChildTextByLocalName(
+                atom_parser::FirstChildByLocalName(el, "routine"), "code");
+        }
         field.extra = DataAttributes(el, {"name", "field", "selected", "filterSelection",
                                           "selectionType", "routine"});
         each(el, "selection", [&field](const tinyxml2::XMLElement* sel) {
@@ -634,6 +743,7 @@ Result<BwDtpDetail, Error> ParseBwDtp(const std::string& xml,
     });
 
     detail.header = bw_element::ReadHeader(root);
+    detail.document = bw_tree::ElementToJson(root);
     bw_element::FindUnknownParts(root, bw_element::BwDocument::Dtp, detail.unknown_parts,
                                  detail.extra);
     return Result<BwDtpDetail, Error>::Ok(std::move(detail));
