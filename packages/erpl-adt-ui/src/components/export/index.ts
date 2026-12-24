@@ -13,6 +13,21 @@ import { transportContext } from '../shared/transport-context';
 import { buildCommand, FORMATS, hitsPage, scopesOf, type Format, type Scope } from './command';
 
 const PAGE = 500;
+const KINDS: Record<Scope['kind'], string> = {
+  infoarea: 'InfoArea',
+  package: 'Package',
+  all: 'all objects, also those without package or InfoArea',
+};
+
+function download(name: string, text: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  // The browser has taken its copy by the next turn.
+  setTimeout(() => URL.revokeObjectURL(url));
+}
 
 @customElement('erpl-feed-export')
 export class ErplFeedExport extends LitElement {
@@ -27,6 +42,8 @@ export class ErplFeedExport extends LitElement {
   @state() private outcome?: { ok: boolean; text: string };
   @state() private scopes?: Scope[];
   @state() private error = '';
+  /** The server can export one system's part of a scope. */
+  private bySystem = false;
   @state() private selected = '';
   @state() private format: Format = 'json';
   /** Typed by the user, for a server that does not name the system. */
@@ -119,7 +136,10 @@ export class ErplFeedExport extends LitElement {
         cursor = page.next ?? undefined;
       } while (cursor !== undefined && transport === this.transport);
       if (transport !== this.transport) return;
-      const scopes = scopesOf(hits);
+      // Before the rows are made: it decides whether two systems share one.
+      const takes = await transport.toolArguments?.('catalog_export').catch((): string[] => []);
+      this.bySystem = !!takes?.includes('system_sid');
+      const scopes = scopesOf(hits, this.bySystem);
       await this.preselect(transport, scopes);
       this.scopes = scopes;
     } catch (error) {
@@ -131,8 +151,8 @@ export class ErplFeedExport extends LitElement {
     if (!this.entityId) return;
     try {
       const entity = await transport.getEntity(this.entityId);
-      const own = entity && scopes.find(
-        (s) => s.name === entity.packageOrInfoarea && s.infoarea === (entity.domain === 'BW'));
+      const kind = entity?.domain === 'BW' ? 'infoarea' : 'package';
+      const own = entity && scopes.find((s) => s.name === entity.packageOrInfoarea && s.kind === kind);
       if (own) this.selected = own.key;
     } catch {
       // The first scope stays selected.
@@ -146,21 +166,27 @@ export class ErplFeedExport extends LitElement {
     this.outcome = undefined;
     try {
       const result = await transport.callTool('catalog_export', {
-        scope: scope.infoarea ? { infoarea: scope.name } : { package: scope.name },
+        ...(scope.kind !== 'all' && { scope: { [scope.kind]: scope.name } }),
+        ...(this.bySystem && scope.kind !== 'all' && scope.sid && { system_sid: scope.sid }),
         format: this.format,
         include_curation: this.curation,
+        // All of it: by default the server cuts the text to what a model can read.
+        max_chars: 0,
       });
-      const name = String(result.filename ?? `catalog-${scope.name}.${this.format}`);
-      const url = URL.createObjectURL(
-        new Blob([String(result.text ?? '')], { type: String(result.mime_type ?? 'text/plain') }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = name;
-      link.click();
-      // The browser has taken its copy by the next turn.
-      setTimeout(() => URL.revokeObjectURL(url));
       const count = typeof result.entity_count === 'number' ? result.entity_count : undefined;
-      this.outcome = { ok: true, text: `Saved ${name}${count === undefined ? '' : ` with ${count} objects`}` };
+      if (result.truncated === true) {
+        throw new Error(`the server sent only ${count} of ${result.total_entities} objects; narrow the scope`);
+      }
+      const stem = scope.kind === 'all' ? 'catalog' : `catalog-${scope.name}`;
+      const name = String(result.filename ?? `${stem}.${this.format}`);
+      const text = String(result.text ?? '');
+      let saved: string | null = name;
+      if (transport.saveFile) saved = await transport.saveFile(name, text);
+      else download(name, text, String(result.mime_type ?? 'text/plain'));
+      const holds = count === undefined ? '' : ` with ${count} ${count === 1 ? 'object' : 'objects'}`;
+      this.outcome = saved === null
+        ? { ok: true, text: 'Not saved' }
+        : { ok: true, text: `Saved ${saved}${holds}` };
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
       this.outcome = {
@@ -185,12 +211,12 @@ export class ErplFeedExport extends LitElement {
   }
 
   private renderScopes(scopes: Scope[], current: Scope) {
-    const systems = new Set(scopes.map((s) => s.sid)).size > 1;
+    const systems = new Set(scopes.flatMap((s) => s.sids)).size > 1;
     return html`<section>
       <erpl-section-label text="Scope"></erpl-section-label>
       <div class="scopes" role="radiogroup" aria-label="Scope">
         ${scopes.map(
-          (s) => html`<label class="scope">
+          (s) => html`<label class="scope ${s.kind === 'all' ? 'whole' : ''}">
             <input
               type="radio"
               name="scope"
@@ -202,11 +228,13 @@ export class ErplFeedExport extends LitElement {
                 this.outcome = undefined;
               }}
             />
-            <span class="name mono">${s.name}</span>
-            <span class="meta">${s.infoarea ? 'InfoArea' : 'Package'}</span>
+            <span class="name ${s.kind === 'all' ? '' : 'mono'}">${s.name}</span>
+            <span class="meta">${KINDS[s.kind]}</span>
             <span class="meta">${s.domains.join(', ')}</span>
             <span class="meta">${s.count} ${s.count === 1 ? 'object' : 'objects'}</span>
-            ${systems ? html`<span class="meta mono">${s.sid}</span>` : nothing}
+            ${systems
+              ? html`<span class="meta mono">${s.sid || (s.sids.length > 1 ? 'all systems' : '')}</span>`
+              : nothing}
           </label>`,
         )}
       </div>
@@ -266,7 +294,8 @@ export class ErplFeedExport extends LitElement {
   }
 
   private renderCommand(scope: Scope) {
-    if (this.format === 'csv') return nothing;
+    // No command builds a CSV, and `catalog build` needs a package or InfoArea.
+    if (this.format === 'csv' || scope.kind === 'all') return nothing;
     const sid = scope.sid || this.typedSid;
     const command = buildCommand(scope, sid, this.format);
     return html`<section>

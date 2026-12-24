@@ -28,7 +28,7 @@ describe('erpl-feed-export against SQL', () => {
     const { scopes } = expected('v8_export');
     expect(scopes).toEqual([{ domain: 'BW', scope: 'ZFIXTURES', n: 11 }]);
     const el = await view();
-    expect(deepQueryAll(el, '.scope').map(visibleText)).toEqual(
+    expect(deepQueryAll(el, '.scope:not(.whole)').map(visibleText)).toEqual(
       scopes.map((s: { domain: string; scope: string; n: number }) => `${s.scope} InfoArea ${s.domain} ${s.n} objects`),
     );
   });

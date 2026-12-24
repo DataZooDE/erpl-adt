@@ -4,6 +4,7 @@ import type { CatalogEdgeRef } from '../../models';
 import type { CatalogTransport } from '../../transport/types';
 import type { Neighbor, Side } from './edges';
 import { kindLabel } from './format';
+import { order } from './order';
 import { entityLabel, subtypesOf, typeCode } from './types';
 
 /** Types whose subtype is what a reader means. */
@@ -62,8 +63,6 @@ export const kindsText = (row: Related): string =>
 
 export const nameOf = (row: Related): string =>
   row.name === null ? row.id : entityLabel(row.name, row.title).title;
-
-const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** By type, then name. */
 export function byType(rows: Related[], subtypes: Map<string, string>): Related[] {

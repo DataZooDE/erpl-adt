@@ -40,7 +40,7 @@ describe('export download', () => {
     const blobs: Blob[] = [];
     vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => (blobs.push(blob as Blob), 'blob:x'));
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
-    const el = await view({}, exported({ scope: { infoarea: 'ZAREA' }, format: 'csv', include_curation: false }));
+    const el = await view({}, exported({ scope: { infoarea: 'ZAREA' }, format: 'csv', include_curation: false, max_chars: 0 }));
     await choose(el, radio(el, 'format', 'csv'));
     await choose(el, deepQueryAll<HTMLInputElement>(el, 'input[type="checkbox"]')[0]!);
     download(el).click();
@@ -67,7 +67,7 @@ describe('export download', () => {
   });
 
   it('says so when the server cannot export', async () => {
-    const el = await view({}, { tool: 'catalog_export', arguments: { scope: { infoarea: 'ZAREA' }, format: 'json', include_curation: true },
+    const el = await view({}, { tool: 'catalog_export', arguments: { scope: { infoarea: 'ZAREA' }, format: 'json', include_curation: true, max_chars: 0 },
       isError: true, text: 'Unknown tool: catalog_export' });
     download(el).click();
     await settle(el);

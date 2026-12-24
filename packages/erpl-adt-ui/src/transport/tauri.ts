@@ -30,12 +30,22 @@ export class TauriTransport extends McpCatalogTransport {
     this.invoke = options.invoke ?? windowInvoke();
   }
 
-  protected async toolsCall(name: string, args: JsonObject): Promise<unknown> {
+  protected toolsCall(name: string, args: JsonObject): Promise<unknown> {
+    return this.rpc('tools/call', { name, arguments: args });
+  }
+
+  protected override async rpc(method: string, params: JsonObject): Promise<unknown> {
     try {
-      return await this.invoke('mcp_call_cmd', {
-        method: 'tools/call',
-        params: { name, arguments: args },
-      });
+      return await this.invoke('mcp_call_cmd', { method, params });
+    } catch (error) {
+      throw toCatalogError(error);
+    }
+  }
+
+  /** The webview cancels downloads, so the app writes the file. */
+  async saveFile(name: string, text: string): Promise<string | null> {
+    try {
+      return (await this.invoke('save_export_cmd', { name, text })) as string | null;
     } catch (error) {
       throw toCatalogError(error);
     }

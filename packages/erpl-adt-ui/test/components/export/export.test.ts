@@ -47,6 +47,7 @@ describe('erpl-feed-export', () => {
       'ZFIXTURES InfoArea BW 1 object',
       'ZSALES Package CDS, DDIC 2 objects',
       '$TMP Package DDIC 1 object',
+      'Whole catalog all objects, also those without package or InfoArea BW, CDS, DDIC 5 objects',
     ]);
   });
 
@@ -60,7 +61,7 @@ describe('erpl-feed-export', () => {
 
   it('reads all pages of the catalog', async () => {
     const el = await view(page([hit('BW', 'ZONE', sap)], undefined, 500), page([hit('BW', 'ZTWO', sap)], 500));
-    expect(rows(el)).toEqual(['ZONE InfoArea BW 1 object', 'ZTWO InfoArea BW 1 object']);
+    expect(rows(el).slice(0, -1)).toEqual(['ZONE InfoArea BW 1 object', 'ZTWO InfoArea BW 1 object']);
   });
 
   it('copies the command and says so', async () => {
@@ -85,7 +86,7 @@ describe('erpl-feed-export', () => {
 
   it('asks for the system id the catalog answers do not name, and copies only then', async () => {
     const el = await view(page([hit('BW', 'ZFIXTURES')]));
-    expect(command(el)).toBe('erpl-adt catalog build --sid <SID> --infoarea ZFIXTURES --format json');
+    expect(command(el)).toBe('erpl-adt catalog build --sid \'<SID>\' --infoarea ZFIXTURES --format json');
     expect(copy(el).disabled).toBe(true);
     const input = deepQueryAll<HTMLInputElement>(el, 'input.sid')[0]!;
     input.value = ' a4h ';
@@ -101,11 +102,10 @@ describe('erpl-feed-export', () => {
     expect(copy(el).disabled).toBe(false);
   });
 
-  it('keeps the same package of two systems apart', async () => {
+  it('takes the system for the command from the reader where one scope holds two', async () => {
     const el = await view(page([hit('DDIC', 'ZSALES', sap), hit('DDIC', 'ZSALES', { system_sid: 'B4H' })]));
-    expect(rows(el)).toEqual(['ZSALES Package DDIC 1 object A4H', 'ZSALES Package DDIC 1 object B4H']);
-    await choose(el, 'scope', 'B4H ZSALES');
-    expect(command(el)).toBe('erpl-adt catalog build --sid B4H --package ZSALES --format json');
+    expect(rows(el)[0]).toBe('ZSALES Package DDIC 2 objects all systems');
+    expect(command(el)).toBe('erpl-adt catalog build --sid \'<SID>\' --package ZSALES --format json');
   });
 
   it('warns that OpenMetadata holds no tables of an InfoArea', async () => {

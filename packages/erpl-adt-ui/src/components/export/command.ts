@@ -1,5 +1,6 @@
 // The formats and scopes of an export, and the `catalog build` call that reproduces one from SAP.
 import { rows, string, type JsonObject } from '../../models/values';
+import { order } from '../shared/order';
 
 export const FORMATS = [
   { key: 'json', title: 'JSON feed', badge: 'full feed', text: 'Entities, fields and edges as catalog.feed.v1.' },
@@ -10,38 +11,52 @@ export const FORMATS = [
 
 export type Format = (typeof FORMATS)[number]['key'];
 
-/** A package or InfoArea of one SAP system, with what the catalog holds of it. */
+/** What an export can be limited to: a package or InfoArea, or nothing. */
 export interface Scope {
   key: string;
   name: string;
   /** BW objects are scoped by InfoArea, everything else by package. */
-  infoarea: boolean;
-  /** Empty when the server does not name the system. */
+  kind: 'infoarea' | 'package' | 'all';
+  /** The system it is limited to; empty when it holds several, or the server names none. */
   sid: string;
+  /** Every system its objects are from. */
+  sids: string[];
   domains: string[];
   count: number;
 }
 
-const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const add = (list: string[], item: string) => (list.includes(item) ? list : [...list, item].sort(order));
 
-/** The scopes of catalog_search hits, in the order of their first domain, then name. */
-export function scopesOf(hits: JsonObject[]): Scope[] {
+/**
+ * The scopes of catalog_search hits, in the order of their first domain, then name, and the whole
+ * catalog after them. `bySystem`: the server can export one system's part of a name; without that
+ * the same name of two systems is one scope.
+ */
+export function scopesOf(hits: JsonObject[], bySystem: boolean): Scope[] {
   const scopes = new Map<string, Scope>();
+  const all: Scope = { key: 'all', name: 'Whole catalog', kind: 'all', sid: '', sids: [], domains: [], count: 0 };
+  const count = (scope: Scope, domain: string, sid: string) => {
+    scope.domains = add(scope.domains, domain);
+    if (sid) scope.sids = add(scope.sids, sid);
+    scope.sid = scope.sids.length === 1 ? scope.sids[0]! : '';
+    scope.count += 1;
+  };
   for (const hit of hits) {
+    const domain = string(hit.domain) ?? '';
+    const sid = string(hit.system_sid) ?? '';
+    count(all, domain, sid);
     const name = string(hit.package_or_infoarea);
     if (!name) continue;
-    const domain = string(hit.domain) ?? '';
-    const infoarea = domain === 'BW';
-    const sid = string(hit.system_sid) ?? '';
-    const key = `${infoarea ? 'infoarea' : 'package'} ${sid} ${name}`;
-    const scope = scopes.get(key) ?? { key, name, infoarea, sid, domains: [], count: 0 };
-    if (!scope.domains.includes(domain)) scope.domains = [...scope.domains, domain].sort(order);
-    scope.count += 1;
-    scopes.set(key, scope);
+    const kind = domain === 'BW' ? 'infoarea' : 'package';
+    const key = `${kind} ${bySystem ? sid : ''} ${name}`;
+    let scope = scopes.get(key);
+    if (!scope) scopes.set(key, (scope = { key, name, kind, sid: '', sids: [], domains: [], count: 0 }));
+    count(scope, domain, sid);
   }
-  return [...scopes.values()].sort(
+  const named = [...scopes.values()].sort(
     (a, b) => order(a.domains[0]!, b.domains[0]!) || order(a.name, b.name) || order(a.sid, b.sid),
   );
+  return all.count ? [...named, all] : named;
 }
 
 /** One page of catalog_search: its hits and where the next one starts. */
@@ -51,9 +66,9 @@ export function hitsPage(result: JsonObject): { hits: JsonObject[]; next: number
 }
 
 // Package names such as $TMP would be expanded by the shell.
-const word = (text: string) => (/^[\w./<>-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`);
+const word = (text: string) => (/^[\w./-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`);
 
 export function buildCommand(scope: Scope, sid: string, format: Format): string {
-  const flag = scope.infoarea ? '--infoarea' : '--package';
+  const flag = scope.kind === 'infoarea' ? '--infoarea' : '--package';
   return `erpl-adt catalog build --sid ${word(sid || '<SID>')} ${flag} ${word(scope.name)} --format ${format}`;
 }

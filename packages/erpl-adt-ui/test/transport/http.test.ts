@@ -58,3 +58,20 @@ describe('HttpTransport', () => {
     await expect(down.stats()).rejects.toMatchObject({ kind: 'transport' });
   });
 });
+
+describe('HttpTransport for export', () => {
+  it('gives catalog_export far longer than a read, and lists the arguments of a tool', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const fetch = respond({ result: ok({}) });
+    const transport = new HttpTransport({ fetch });
+    await transport.callTool('catalog_stats');
+    await transport.callTool('catalog_export', {});
+    expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([30_000, 300_000]);
+    timeout.mockRestore();
+
+    const tools = [{ name: 'catalog_export', inputSchema: { properties: { format: {}, system_sid: {} } } }];
+    const listing = respond({ result: { tools } });
+    expect(await new HttpTransport({ fetch: listing }).toolArguments('catalog_export')).toEqual(['format', 'system_sid']);
+    expect(JSON.parse(String(listing.mock.calls[0]![1]!.body)).method).toBe('tools/list');
+  });
+});

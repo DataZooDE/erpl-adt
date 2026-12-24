@@ -12,7 +12,7 @@ import {
   parseStats,
   parseSyncRuns,
 } from '../models';
-import { isObject, type JsonObject } from '../models/values';
+import { isObject, object, rows, type JsonObject } from '../models/values';
 import { CatalogError } from './errors';
 import type {
   Annotation,
@@ -64,6 +64,15 @@ export function unwrapToolResult(result: unknown): JsonObject {
 export abstract class McpCatalogTransport implements CatalogTransport {
   /** Sends tools/call and returns its result object. */
   protected abstract toolsCall(name: string, args: JsonObject): Promise<unknown>;
+
+  /** Sends another MCP request, where the host lets the page do that. */
+  protected rpc?(method: string, params: JsonObject): Promise<unknown>;
+
+  async toolArguments(name: string): Promise<string[]> {
+    const listed = await this.rpc?.('tools/list', {});
+    const tool = rows(isObject(listed) ? listed.tools : undefined).find((t) => t.name === name);
+    return Object.keys(object(object(tool?.inputSchema)?.properties) ?? {});
+  }
 
   async callTool(name: string, args: JsonObject = {}): Promise<JsonObject> {
     return unwrapToolResult(await this.toolsCall(name, given(args)));

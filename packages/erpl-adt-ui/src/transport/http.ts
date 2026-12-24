@@ -14,6 +14,8 @@ export interface HttpTransportOptions {
   tokens?: TokenSource;
 }
 
+export const EXPORT_TIMEOUT_MS = 300_000;
+
 export class HttpTransport extends McpCatalogTransport {
   private readonly url: string;
   private readonly fetch: typeof fetch;
@@ -31,7 +33,7 @@ export class HttpTransport extends McpCatalogTransport {
       (!options.baseUrl && !options.fetch && typeof window !== 'undefined' ? new PageTokenSource() : undefined);
   }
 
-  private async post(name: string, args: JsonObject, token: string) {
+  private async post(method: string, params: JsonObject, timeoutMs: number, token: string) {
     try {
       const response = await this.fetch(this.url, {
         method: 'POST',
@@ -42,10 +44,10 @@ export class HttpTransport extends McpCatalogTransport {
         body: JSON.stringify({
           jsonrpc: '2.0',
           id: this.nextId++,
-          method: 'tools/call',
-          params: { name, arguments: args },
+          method,
+          params,
         }),
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       return { response, body: await response.text() };
     } catch (error) {
@@ -53,14 +55,24 @@ export class HttpTransport extends McpCatalogTransport {
     }
   }
 
-  protected async toolsCall(name: string, args: JsonObject): Promise<unknown> {
+  protected toolsCall(name: string, args: JsonObject): Promise<unknown> {
+    // A whole catalog takes the server far longer than one read.
+    const timeout = name === 'catalog_export' ? Math.max(this.timeoutMs, EXPORT_TIMEOUT_MS) : this.timeoutMs;
+    return this.send('tools/call', { name, arguments: args }, timeout);
+  }
+
+  protected override rpc(method: string, params: JsonObject): Promise<unknown> {
+    return this.send(method, params, this.timeoutMs);
+  }
+
+  private async send(method: string, params: JsonObject, timeout: number): Promise<unknown> {
     let token = this.tokens?.get() ?? '';
-    let { response, body } = await this.post(name, args, token);
+    let { response, body } = await this.post(method, params, timeout, token);
     while (response.status === 401 && this.tokens) {
       const next = await this.tokens.ask(token);
       if (next === null) break;
       token = next;
-      ({ response, body } = await this.post(name, args, token));
+      ({ response, body } = await this.post(method, params, timeout, token));
     }
     if (response.status === 401 && this.tokens) {
       throw new CatalogError('transport', 'The catalog server needs an access token');

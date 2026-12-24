@@ -68,4 +68,11 @@ export interface CatalogTransport {
   annotate(id: string, annotation: Annotation): Promise<void>;
   /** The structured content of any tool. */
   callTool(name: string, args?: JsonObject): Promise<JsonObject>;
+  /** The arguments a tool takes on this server; empty when the host cannot say. */
+  toolArguments?(name: string): Promise<string[]>;
+  /**
+   * Saves a file where the reader says, in hosts whose page cannot download. The path written, or
+   * null when they dismissed the dialog. Absent: the page downloads it itself.
+   */
+  saveFile?(name: string, text: string): Promise<string | null>;
 }
