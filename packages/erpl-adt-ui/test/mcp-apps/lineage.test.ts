@@ -42,8 +42,8 @@ describe('lineage app', () => {
     const host = await start('m3_downstream');
     await host.call('catalog_lineage', { id: want.id });
     expect(selectedTab(host.root)).toEqual(['Downstream', 'Graph']);
-    expect(cells(host.root).map((row) => [row[0], row.at(-1)])).toEqual(
-      want.rows.map((r: Row) => [r.technical_name, String(r.depth)]),
+    expect(cells(host.root).map((row) => `${row[0]} ${row.at(-1)}`).sort()).toEqual(
+      want.rows.map((r: Row) => `${r.technical_name} ${r.depth}`).sort(),
     );
   });
 

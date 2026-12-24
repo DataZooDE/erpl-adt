@@ -15,11 +15,26 @@ import { neighbors, type Neighbor, type Relation } from '../shared/edges';
 import { emitNavigate, followLink } from '../shared/navigate';
 import '../shared/page-header';
 import { transportContext } from '../shared/transport-context';
-import { downstreamTable, driverTable, edgeTable, lineageTable, type Table } from './rows';
+import { emit, TITLE_EVENT } from '../shared/events';
+import { missingSubtypes } from '../shared/related';
+import {
+  driverTable,
+  listedDownstream,
+  listedEdges,
+  listedLineage,
+  listedUpstream,
+  relatedTable,
+  type Listed,
+  type Table,
+} from './rows';
+
+/** Longer lists get a filter box. */
+const FILTERED = 8;
 
 const TABS: Record<RelationLens, { label: string; empty: string }> = {
   'used-by': { label: 'Used by', empty: 'Nothing uses this entity' },
   'depends-on': { label: 'Depends on', empty: 'This entity depends on nothing' },
+  upstream: { label: 'Upstream', empty: 'Nothing upstream of this entity' },
   downstream: { label: 'Downstream', empty: 'Nothing downstream of this entity' },
   lineage: { label: 'Lineage', empty: 'No data flow is recorded for this entity' },
   drivers: { label: 'Drivers', empty: 'No calculated fields' },
@@ -36,7 +51,7 @@ const more = (next: Cursors) => next.out !== null || next.in !== null;
 /** What one lens has loaded. */
 type Data =
   | { lens: Relation; neighbors: Neighbor[]; next: Cursors }
-  | { lens: 'downstream'; lineage: CatalogLineage }
+  | { lens: 'upstream' | 'downstream'; lineage: CatalogLineage }
   | { lens: 'lineage'; up: CatalogLineage | null; down: CatalogLineage | null }
   | { lens: 'drivers'; fields: DriverTreeField[] };
 
@@ -62,6 +77,10 @@ export class ErplRelationships extends LitElement {
   @state() private failure = '';
   @state() private moreFailure = '';
   @state() private loadingMore = false;
+  @state() private subtypes = new Map<string, string>();
+  @state() private needle = '';
+  /** How many use the entity, when nothing flows on from it. */
+  @state() private users = 0;
 
   // Answers to an earlier question are dropped.
   private headerRequest = 0;
@@ -84,6 +103,10 @@ export class ErplRelationships extends LitElement {
         gap: var(--space-sm); }
       .note { color: var(--ink-muted); }
       .error { color: var(--danger); }
+      input { width: 100%; max-width: 320px; margin-bottom: var(--space-xs); padding: 4px 8px;
+        border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--canvas-bg);
+        color: var(--ink); font: inherit; }
+      .link { height: auto; padding: 0; border: 0; color: var(--primary); }
     `,
   ];
 
@@ -92,7 +115,7 @@ export class ErplRelationships extends LitElement {
   }
 
   private get isFlow(): boolean {
-    return this.current === 'downstream' || this.current === 'lineage';
+    return this.current === 'upstream' || this.current === 'downstream' || this.current === 'lineage';
   }
 
   private get shownAs(): RelationView {
@@ -111,7 +134,9 @@ export class ErplRelationships extends LitElement {
     if (!this.transport || !this.entityId) return;
     try {
       const entity = await this.transport.getEntity(this.entityId);
-      if (request === this.headerRequest) this.entity = entity;
+      if (request !== this.headerRequest) return;
+      this.entity = entity;
+      if (entity) emit(this, TITLE_EVENT, { title: entity.technicalName });
     } catch {
       // The lens reports what is wrong with the server; only the header stays away.
     }
@@ -123,6 +148,8 @@ export class ErplRelationships extends LitElement {
       case 'used-by':
       case 'depends-on':
         return { lens, ...(await this.page(transport, lens)) };
+      case 'upstream':
+        return { lens, lineage: await transport.lineage(id, { maxDepth: this.depth, direction: 'up' }) };
       case 'downstream':
         return { lens, lineage: await transport.lineage(id, { maxDepth: this.depth }) };
       case 'lineage': {
@@ -171,12 +198,45 @@ export class ErplRelationships extends LitElement {
     this.failure = '';
     this.moreFailure = '';
     this.loadingMore = false;
+    this.needle = '';
+    this.users = 0;
     if (!this.transport || !this.entityId) return;
     try {
       const data = await this.fetch(this.transport, this.current);
-      if (request === this.request) this.data = data;
+      if (request !== this.request) return;
+      this.data = data;
+      void this.complete(this.transport, data, request);
     } catch (error) {
       if (request === this.request) this.failure = message(error);
+    }
+  }
+
+  private listed(data: Data): Listed | null {
+    switch (data.lens) {
+      case 'used-by':
+      case 'depends-on':
+        return listedEdges(data.neighbors);
+      case 'upstream':
+        return listedUpstream(data.lineage.chain);
+      case 'downstream':
+        return listedDownstream(data.lineage.chain);
+      case 'lineage':
+        return listedLineage(data.up?.chain ?? [], data.down?.chain ?? []);
+      case 'drivers':
+        return null;
+    }
+  }
+
+  /** What the rows arrive without: subtypes, and for an end of the flow who uses it. */
+  private async complete(transport: CatalogTransport, data: Data, request: number): Promise<void> {
+    const found = await missingSubtypes(transport, this.listed(data)?.rows ?? []);
+    if (request === this.request && found.size) this.subtypes = new Map([...this.subtypes, ...found]);
+    if (data.lens !== 'downstream' || data.lineage.chain.length) return;
+    try {
+      const { neighbors: users } = await this.page(transport, 'used-by');
+      if (request === this.request) this.users = listedEdges(users).rows.length;
+    } catch {
+      // Only the pointer to Used by is missing then.
     }
   }
 
@@ -190,6 +250,7 @@ export class ErplRelationships extends LitElement {
       const page = await this.page(this.transport, data.lens, data.next);
       if (request !== this.request) return;
       this.data = { lens: data.lens, neighbors: [...data.neighbors, ...page.neighbors], next: page.next };
+      void this.complete(this.transport, this.data, request);
     } catch (error) {
       if (request === this.request) this.moreFailure = message(error);
     }
@@ -235,18 +296,9 @@ export class ErplRelationships extends LitElement {
   }
 
   private table(data: Data): Table {
+    if (data.lens === 'drivers') return driverTable(data.fields);
     const open = (id: string) => emitNavigate(this, { name: 'entity', id });
-    switch (data.lens) {
-      case 'used-by':
-      case 'depends-on':
-        return edgeTable(data.neighbors, open);
-      case 'downstream':
-        return downstreamTable(data.lineage.chain, open);
-      case 'lineage':
-        return lineageTable(data.up?.chain ?? [], data.down?.chain ?? [], open);
-      case 'drivers':
-        return driverTable(data.fields);
-    }
+    return relatedTable(this.listed(data)!, this.subtypes, this.needle, open);
   }
 
   private renderLens() {
@@ -259,14 +311,24 @@ export class ErplRelationships extends LitElement {
     const data = this.data;
     if (!data) return this.transport ? html`<p class="meta">Loading…</p>` : nothing;
     const table = this.table(data);
+    const listed = this.listed(data);
+    const count = listed?.rows.length ?? 0;
     // keyed: each lens has its own columns, and no row state carries over.
     return html`
+      ${count > FILTERED
+        ? html`<input type="search" aria-label="Filter the list" placeholder="Filter ${count} by name or type"
+            .value=${this.needle} @input=${(e: Event) => (this.needle = (e.target as HTMLInputElement).value)} />`
+        : nothing}
       ${keyed(
         data.lens,
         html`<erpl-divided-table .header=${table.header} .columns=${table.columns} .rows=${table.rows}
-          empty-text=${TABS[data.lens].empty}></erpl-divided-table>`,
+          empty-text=${this.needle ? 'No match' : TABS[data.lens].empty}></erpl-divided-table>`,
       )}
-      ${(data.lens === 'downstream' && data.lineage.truncated) ||
+      ${this.users
+        ? html`<p class="after">No data flows on from here.
+            <button type="button" class="link" @click=${() => this.show('used-by')}>See Used by (${this.users})</button></p>`
+        : nothing}
+      ${((data.lens === 'upstream' || data.lens === 'downstream') && data.lineage.truncated) ||
       (data.lens === 'lineage' && (data.up?.truncated || data.down?.truncated))
         ? html`<p class="after meta">The flow goes on beyond what is shown.</p>`
         : nothing}
@@ -296,7 +358,7 @@ export class ErplRelationships extends LitElement {
   private renderPanel() {
     if (!this.isFlow || this.shownAs === 'table') return this.renderLens();
     return html`<erpl-lineage-graph entity-id=${this.entityId} depth=${this.depth}
-      direction=${this.current === 'downstream' ? 'down' : this.direction} .transport=${this.transport}>
+      direction=${this.current === 'downstream' ? 'down' : this.current === 'upstream' ? 'up' : this.direction} .transport=${this.transport}>
       <div slot="fallback">${this.renderLens()}</div>
     </erpl-lineage-graph>`;
   }

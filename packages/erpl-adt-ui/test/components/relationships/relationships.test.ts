@@ -62,10 +62,10 @@ async function routes(run: () => unknown): Promise<unknown[]> {
 }
 
 describe('erpl-relationships', () => {
-  it('has the five lenses as toolbar tabs and marks the current one', async () => {
+  it('has the six lenses as toolbar tabs and marks the current one', async () => {
     const view = await open('used-by', transport(usedBy([])));
-    expect(tabs(view).map(visibleText)).toEqual(['Used by', 'Depends on', 'Downstream', 'Lineage', 'Drivers']);
-    expect(tabs(view).map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false', 'false']);
+    expect(tabs(view).map(visibleText)).toEqual(['Used by', 'Depends on', 'Upstream', 'Downstream', 'Lineage', 'Drivers']);
+    expect(tabs(view).map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false', 'false', 'false']);
   });
 
   it('switches the lens, asks the router for its address and loads it', async () => {
@@ -76,12 +76,12 @@ describe('erpl-relationships', () => {
     });
     const view = await open('used-by', replayed);
     const seen = await routes(async () => {
-      tabs(view)[4]!.click();
+      tabs(view)[5]!.click();
       await settle(view);
     });
     expect(seen).toEqual([{ name: 'relate', id: 'e1', lens: 'drivers' }]);
     expect(rows(view).map(visibleText)).toEqual(['MARGIN REVENUE - COST']);
-    expect(tabs(view)[4]!.getAttribute('aria-selected')).toBe('true');
+    expect(tabs(view)[5]!.getAttribute('aria-selected')).toBe('true');
   });
 
   it('moves between the tabs with the arrow keys', async () => {
@@ -112,7 +112,8 @@ describe('erpl-relationships', () => {
       from_display_name: null,
     };
     const view = await open('used-by', transport(usedBy([edge(1), edge(2, gone)])));
-    const [resolved, unresolved] = rows(view);
+    // The end without a type sorts before the ADSO.
+    const [unresolved, resolved] = rows(view);
     expect(visibleText(unresolved!)).toBe('f2 Not in the catalog uses · unresolved');
     const spans = [...unresolved!.querySelectorAll<HTMLElement>('.cell > *')];
     expect(spans.length).toBeGreaterThan(0);
@@ -164,7 +165,7 @@ describe('erpl-relationships', () => {
     expect(seen).toEqual([{ name: 'entity', id: 't2' }]);
   });
 
-  it('lists the data flow before plain uses, also when it arrives with a later page', async () => {
+  it('keeps the rows in type and name order, also when they arrive with a later page', async () => {
     const mine = edge(1, { from_id: 'e1', to_id: 't1', to_technical_name: 'ZUSED' });
     const view = await open(
       'depends-on',
@@ -181,7 +182,8 @@ describe('erpl-relationships', () => {
     expect(names()).toEqual(['ZUSED']);
     button(view, 'Load more')!.click();
     await settle(view);
-    expect(names()).toEqual(['ZOBJ2', 'ZUSED']);
+    // By type, then name: the end that names no type comes first.
+    expect(names()).toEqual(['ZUSED', 'ZOBJ2']);
   });
 
   it('reads on past a page that holds nothing for the lens', async () => {

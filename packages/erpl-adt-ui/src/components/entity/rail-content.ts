@@ -1,9 +1,10 @@
 // What the entity rail says about an entity, as plain functions of the tool answers.
 import type { CatalogEdgePage, CatalogEdgeRef } from '../../models';
 import { string, type JsonObject } from '../../models/values';
-import { flowRank, type Neighbor, type Side } from '../shared/edges';
-import { kindLabel, localTime } from '../shared/format';
+import { localTime } from '../shared/format';
 import type { KvEntry } from '../shared/kv-table';
+import { byType, codeOf, relationText, nameOf, related, type Related } from '../shared/related';
+import { entityLabel } from '../shared/types';
 
 /** One row of a rail section. */
 export interface RailRow {
@@ -12,6 +13,8 @@ export interface RailRow {
   name: string;
   /** The edge kind, the hops or the formula. */
   what: string;
+  /** The type code of the other end. */
+  code?: string;
   /** The display name, when it says more than the technical name. */
   title?: string;
   mono?: boolean;
@@ -40,45 +43,44 @@ export async function allEdges(page: (cursor?: number) => Promise<CatalogEdgePag
   return edges;
 }
 
-const byName = (a: RailRow, b: RailRow) =>
-  a.name < b.name ? -1 : a.name > b.name ? 1 : a.what < b.what ? -1 : a.what > b.what ? 1 : 0;
+/** One row per other entity, by type and name, with every relation it has. */
+export function edgeRows(rows: Related[], subtypes: Map<string, string>): RailRow[] {
+  return byType(rows, subtypes).map((row) => endRow(row, relationText(row), subtypes));
+}
 
-/** The far end of an edge as a row; `end` is the side that is not the entity of the rail. */
-function endRow(edge: CatalogEdgeRef, end: Side, what: string): RailRow {
-  const id = end === 'from' ? edge.fromId : edge.toId;
-  const name = end === 'from' ? edge.fromTechnicalName : edge.toTechnicalName;
-  const title = end === 'from' ? edge.fromDisplayName : edge.toDisplayName;
+function endRow(row: Related, what: string, subtypes: Map<string, string>): RailRow {
+  const title = row.name === null ? 'Not in the catalog'
+    : entityLabel(row.name, row.title).detail || undefined;
   return {
-    id: name === null ? null : id,
-    name: name ?? id,
+    id: row.name === null ? null : row.id,
+    name: nameOf(row),
     what,
-    title: name === null ? 'Not in the catalog' : title && title !== name ? title : undefined,
-    unsure: name === null,
+    code: codeOf(row, subtypes),
+    title,
+    unsure: row.name === null,
   };
 }
 
-/** One row per other entity and kind: the data flow first, then the rest, each in name order. */
-export function edgeRows(neighbors: Neighbor[]): RailRow[] {
-  const rows = new Map(
-    neighbors.map(({ edge, side }) => [
-      `${side === 'from' ? edge.fromId : edge.toId} ${edge.kind}`,
-      { rank: flowRank(edge), row: endRow(edge, side, kindLabel(edge.kind)) },
-    ]),
-  );
-  return [...rows.values()].sort((a, b) => a.rank - b.rank || byName(a.row, b.row)).map(({ row }) => row);
-}
-
-/** Every entity the chain reaches, once, with the fewest hops; nearest first. */
-export function downstreamRows(chain: CatalogEdgeRef[], start: string): RailRow[] {
+/** Every entity the chain reaches, once, with the fewest hops. */
+export function downstream(chain: CatalogEdgeRef[], start: string): { rows: Related[]; hops: Map<string, number> } {
+  const hops = new Map<string, number>();
   const nearest = new Map<string, CatalogEdgeRef>();
   for (const edge of chain) {
     const depth = edge.depth ?? 1;
-    const seen = nearest.get(edge.toId);
-    if (edge.toId !== start && (!seen || depth < (seen.depth ?? 1))) nearest.set(edge.toId, edge);
+    if (edge.toId !== start && (!nearest.has(edge.toId) || depth < hops.get(edge.toId)!)) {
+      nearest.set(edge.toId, edge);
+      hops.set(edge.toId, depth);
+    }
   }
-  return [...nearest.values()]
-    .map((edge) => ({ edge, depth: edge.depth ?? 1 }))
-    .map(({ edge, depth }) => ({ depth, row: endRow(edge, 'to', `${depth} ${depth === 1 ? 'hop' : 'hops'}`) }))
-    .sort((a, b) => a.depth - b.depth || byName(a.row, b.row))
-    .map(({ row }) => row);
+  return { rows: related([...nearest.values()].map((edge) => ({ edge, side: 'to' as const }))), hops };
+}
+
+export function downstreamRows(
+  { rows, hops }: ReturnType<typeof downstream>,
+  subtypes: Map<string, string>,
+): RailRow[] {
+  return byType(rows, subtypes).map((row) => {
+    const depth = hops.get(row.id)!;
+    return endRow(row, `${depth} ${depth === 1 ? 'hop' : 'hops'}`, subtypes);
+  });
 }

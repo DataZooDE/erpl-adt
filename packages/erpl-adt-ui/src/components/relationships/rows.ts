@@ -3,8 +3,10 @@ import { html } from 'lit';
 
 import type { CatalogEdgeRef, DriverTreeField } from '../../models';
 import type { DividedRow } from '../shared/divided-table';
-import { flowRank, type Neighbor, type Side } from '../shared/edges';
-import { kindLabel } from '../shared/format';
+import type { Neighbor } from '../shared/edges';
+import { byType, codeOf, kindsText, matches, nameOf, related, type Related } from '../shared/related';
+import '../shared/type-badge';
+
 
 export interface Table {
   header: string[];
@@ -15,84 +17,67 @@ export interface Table {
 type Open = (id: string) => void;
 
 // Styled inline: a cell is rendered inside the table, out of reach of this element's styles.
-const cell = (value: string, unsure: boolean, mono = false) =>
+const cell = (value: unknown, unsure: boolean, mono = false) =>
   unsure
     ? html`<span class="muted ${mono ? 'mono' : ''}" style="font-style:italic">${value}</span>`
     : html`<span class=${mono ? 'mono' : ''}>${value}</span>`;
 
-function end(edge: CatalogEdgeRef, side: Side) {
-  return side === 'from'
-    ? { id: edge.fromId, name: edge.fromTechnicalName, type: edge.fromObjectType, label: edge.fromDisplayName }
-    : { id: edge.toId, name: edge.toTechnicalName, type: edge.toObjectType, label: edge.toDisplayName };
+/** What a lens of related objects shows, and what a filter narrows it by. */
+export interface Listed {
+  rows: Related[];
+  /** The last column of a row. */
+  last(row: Related): string;
+  lastHeader: string;
 }
 
-/** An edge the server could not pin to one object in the catalog. */
-const isUnsure = (edge: CatalogEdgeRef, side: Side) =>
-  (edge.resolution !== '' && edge.resolution !== 'resolved') || end(edge, side).name === null;
-
-/** A row about the `side` end of `edge`, with `last` as its own last column. */
-function edgeRow(edge: CatalogEdgeRef, side: Side, unsure: boolean, last: string, open: Open): DividedRow {
-  const other = end(edge, side);
-  return {
-    id: edge.id,
-    cells: [
-      cell(other.name ?? other.id, unsure, other.name !== null),
-      cell(other.type ?? '', unsure),
-      cell(other.name === null ? 'Not in the catalog' : (other.label ?? ''), unsure),
-      cell(last, unsure),
-    ],
-    ...(other.name === null ? {} : { onClick: () => open(other.id) }),
-  };
-}
-
-/** Used by and Depends on: one row per edge, the data flow first. */
-export function edgeTable(neighbors: Neighbor[], open: Open): Table {
-  return {
-    header: ['Name', 'Type', 'Description', 'Relationship'],
-    columns: [3, 1, 4, 2],
-    rows: [...neighbors].sort((a, b) => flowRank(a.edge) - flowRank(b.edge)).map(({ edge, side }) => {
-      const unsure = isUnsure(edge, side);
-      const resolution = edge.resolution !== '' && edge.resolution !== 'resolved' ? ` · ${edge.resolution}` : '';
-      return edgeRow(edge, side, unsure, `${kindLabel(edge.kind)}${resolution}`, open);
-    }),
-  };
-}
+/** Used by and Depends on: one row per object, with every relation it has. */
+export const listedEdges = (neighbors: Neighbor[]): Listed =>
+  ({ rows: related(neighbors), last: kindsText, lastHeader: 'Relationship' });
 
 /** Every object a chain reaches on its `side` end, once, at its nearest hop. */
-function flowRows(chain: CatalogEdgeRef[], side: Side, hops: (depth: number) => string, open: Open): DividedRow[] {
-  const id = (edge: CatalogEdgeRef) => end(edge, side).id;
-  const nearest = new Map<string, CatalogEdgeRef>();
-  const sure = new Set<string>();
+function reached(chain: CatalogEdgeRef[], side: 'from' | 'to', hops: (depth: number) => string) {
+  const nearest = new Map<string, number>();
   for (const edge of chain) {
-    const seen = nearest.get(id(edge));
-    if (!seen || (edge.depth ?? 0) < (seen.depth ?? 0)) nearest.set(id(edge), edge);
-    if (!isUnsure(edge, side)) sure.add(id(edge));
+    const id = side === 'from' ? edge.fromId : edge.toId;
+    nearest.set(id, Math.min(nearest.get(id) ?? Infinity, edge.depth ?? 0));
   }
-  return [...nearest.values()]
-    .sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0))
-    .map((edge) => ({
-      ...edgeRow(edge, side, !sure.has(id(edge)), hops(edge.depth ?? 0), open),
-      id: `${side} ${id(edge)}`,
-    }));
+  return related(chain.map((edge) => ({ edge, side }))).map((row) => ({ row, hops: hops(nearest.get(row.id)!) }));
 }
 
-const flowTable = (rows: DividedRow[]): Table => ({
-  header: ['Name', 'Type', 'Description', 'Hops'],
-  columns: [3, 1, 4, 2],
-  rows,
-});
-
-/** Downstream: every object the data flows into. */
-export function downstreamTable(chain: CatalogEdgeRef[], open: Open): Table {
-  return flowTable(flowRows(chain, 'to', String, open));
+function listedFlow(found: { row: Related; hops: string }[]): Listed {
+  const hops = new Map(found.map(({ row, hops }) => [row, hops]));
+  return { rows: [...hops.keys()], last: (row) => hops.get(row)!, lastHeader: 'Hops' };
 }
 
-/** Lineage: what feeds the entity, then what it feeds. */
-export function lineageTable(up: CatalogEdgeRef[], down: CatalogEdgeRef[], open: Open): Table {
-  return flowTable([
-    ...flowRows(up, 'from', (depth) => `${depth} up`, open),
-    ...flowRows(down, 'to', (depth) => `${depth} down`, open),
-  ]);
+/** Upstream and Downstream: every object the data comes from, or flows into. */
+export const listedUpstream = (chain: CatalogEdgeRef[]): Listed => listedFlow(reached(chain, 'from', String));
+export const listedDownstream = (chain: CatalogEdgeRef[]): Listed => listedFlow(reached(chain, 'to', String));
+
+/** Lineage: what feeds the entity and what it feeds. */
+export const listedLineage = (up: CatalogEdgeRef[], down: CatalogEdgeRef[]): Listed =>
+  listedFlow([...reached(up, 'from', (d) => `${d} up`), ...reached(down, 'to', (d) => `${d} down`)]);
+
+/** The table of a list, by type and name, narrowed to what was typed into the filter. */
+export function relatedTable(listed: Listed, subtypes: Map<string, string>, needle: string, open: Open): Table {
+  const rows = needle ? listed.rows.filter((row) => matches(row, subtypes, needle)) : listed.rows;
+  return {
+    header: ['Name', 'Type', 'Description', listed.lastHeader],
+    columns: [3, 1, 4, 2],
+    rows: byType(rows, subtypes).map((row) => {
+      const description = row.name === null ? 'Not in the catalog'
+        : nameOf(row) === row.name ? (row.title ?? '') : row.name;
+      return {
+        id: `${row.side} ${row.id}`,
+        cells: [
+          cell(nameOf(row), row.unsure, row.name !== null),
+          html`<erpl-type-badge code=${codeOf(row, subtypes)}></erpl-type-badge>`,
+          cell(description, row.unsure),
+          cell(listed.last(row), row.unsure),
+        ],
+        ...(row.name === null ? {} : { onClick: () => open(row.id) }),
+      };
+    }),
+  };
 }
 
 /** Drivers: the formulas of the calculated fields. */

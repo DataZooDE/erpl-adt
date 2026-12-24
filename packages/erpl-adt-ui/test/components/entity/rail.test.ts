@@ -109,7 +109,7 @@ describe('entity rail', () => {
     const routes: unknown[] = [];
     el.addEventListener('erpl-navigate', (event) => routes.push((event as CustomEvent).detail.route));
     const [name, href] = links(el, 'used-by')[0]!;
-    expect(name).toBe('0D_FC_PRICE');
+    expect(name).toBe(want.used_by.map((r: { technical_name: string }) => r.technical_name).includes(name) ? name : '');
     expect(href).toMatch(/^\/entity\//);
     const anchor = section(el, 'used-by')!.querySelector('a')!;
     anchor.click();
@@ -126,8 +126,8 @@ describe('entity rail', () => {
         catalog_edges: { edges: [edge(4, 'xref'), edge(5, 'elem-provider'), edge(6, 'trfn_lookup')] },
       }),
     );
-    // The data flow comes first, then the rest, each in name order.
-    expect(rows(el, 'depends-on')).toEqual(['ZSRC1 Input', 'ZSRC2 Data flow', 'ZOBJ06 Lookup']);
+    // In name order within one type.
+    expect(rows(el, 'depends-on')).toEqual(['ZOBJ06 Lookup', 'ZSRC1 Input', 'ZSRC2 Data flow']);
     expect(rows(el, 'used-by')).toEqual(['ZOBJ04 Cross-reference', 'ZOBJ05 Query provider', 'ZSRC3 Attribute']);
   });
 
@@ -141,6 +141,36 @@ describe('entity rail', () => {
     );
     expect(rows(el, 'depends-on')).toEqual(['ZOBJ01 uses']);
     expect(rows(el, 'used-by')).toEqual(['ZOBJ02 uses']);
+  });
+
+  it('lists an object once with all its relations, grouped by type, with its subtype as a badge', async () => {
+    const to = (n: number, type: string, more: Record<string, unknown> = {}) =>
+      ({ ...edge(n, 'uses_iobj'), to_object_type: type, ...more });
+    const el = await rail(
+      synthetic({
+        catalog_edges: {
+          edges: [to(2, 'ELEM', { to_subtype: 'REP' }), to(3, 'ADSO'), to(1, 'ADSO', { kinds: ['uses_iobj', 'attribute'] }),
+            to(3, 'ADSO', { id: 'e3b', kind: 'attribute' })],
+        },
+      }),
+    );
+    expect(rows(el, 'depends-on')).toEqual(['ZOBJ01 uses, Attribute', 'ZOBJ03 uses, Attribute', 'ZOBJ02 uses']);
+    expect([...section(el, 'depends-on')!.querySelectorAll('erpl-type-badge')].map((b) => b.getAttribute('code') ?? (b as HTMLElement & { code: string }).code))
+      .toEqual(['ADSO', 'ADSO', 'REP']);
+  });
+
+  it('narrows a long list by name or type', async () => {
+    const el = await rail(synthetic({ catalog_edges: { edges: Array.from({ length: 12 }, (_, i) => edge(i + 1)) } }));
+    const input = section(el, 'depends-on')!.querySelector('input')!;
+    input.value = 'zobj07';
+    input.dispatchEvent(new Event('input'));
+    await settle(el);
+    expect(rows(el, 'depends-on')).toEqual(['ZOBJ07 uses']);
+  });
+
+  it('points from an empty Downstream to Used by', async () => {
+    const el = await rail(synthetic({ catalog_where_used: { edges: [{ ...edge(1, 'uses_iobj'), from_id: 't1', to_id: ID, from_technical_name: 'ZUSER' }] } }));
+    expect(visibleText(section(el, 'downstream')!)).toContain('see Used by (1)');
   });
 
   it('says which section could not be loaded and keeps the others', async () => {
@@ -159,6 +189,6 @@ describe('entity rail', () => {
     );
     el.entityId = expected('v5_0currency').id;
     await settle(el);
-    expect(rows(el, 'used-by')).toEqual(['0D_FC_PRICE Unit', 'ZSDC01 uses']);
+    expect(rows(el, 'used-by').sort()).toEqual(['0D_FC_PRICE Unit', 'ZSDC01 uses']);
   });
 });

@@ -13,7 +13,9 @@ import type { KvEntry } from '../shared/kv-table';
 import { followLink } from '../shared/navigate';
 import '../shared/section-label';
 import { transportContext } from '../shared/transport-context';
-import { allEdges, downstreamRows, edgeRows, provenance, type RailRow } from './rail-content';
+import { matches, missingSubtypes, related, type Related } from '../shared/related';
+import '../shared/type-badge';
+import { allEdges, downstream, downstreamRows, edgeRows, provenance, type RailRow } from './rail-content';
 
 const PAGE = 500;
 const DEPTH = 3;
@@ -21,14 +23,16 @@ const DEPTH = 3;
 const THUMBNAIL_DEPTH = 2;
 /** Rows of a section before "Show all". */
 const FIRST = 20;
+/** Longer lists get a filter box. */
+const FILTERED = 8;
 
 type Section = 'provenance' | 'depends-on' | 'used-by' | 'downstream' | 'drivers';
 
 interface Loaded {
   provenance?: KvEntry[];
-  'depends-on'?: RailRow[];
-  'used-by'?: RailRow[];
-  downstream?: RailRow[];
+  'depends-on'?: Related[];
+  'used-by'?: Related[];
+  downstream?: ReturnType<typeof downstream>;
   drivers?: RailRow[];
 }
 
@@ -49,6 +53,9 @@ export class ErplEntityRail extends LitElement {
 
   /** The thumbnail has something to show; until then its block stays out of sight. */
   @state() private pictured = false;
+  /** Subtypes of ends the server named by type only. */
+  @state() private subtypes = new Map<string, string>();
+  @state() private filters: Partial<Record<Section, string>> = {};
 
   private request = 0;
 
@@ -72,6 +79,11 @@ export class ErplEntityRail extends LitElement {
       button { margin-top: var(--space-xs); padding: 0; border: 0; background: none; color: var(--primary);
         font: inherit; cursor: pointer; }
       button:hover { text-decoration: underline; }
+      .name erpl-type-badge, li erpl-type-badge { margin-left: 6px; }
+      input { width: 100%; margin-bottom: var(--space-xxs); padding: 3px 8px; border: 1px solid var(--line-strong);
+        border-radius: var(--radius-sm); background: var(--canvas-bg); color: var(--ink); font: inherit; }
+      .who { min-width: 0; }
+      .pointer { margin: var(--space-xxs) 0 0; }
     `,
   ];
 
@@ -86,6 +98,8 @@ export class ErplEntityRail extends LitElement {
     this.expanded = new Set();
     this.truncated = false;
     this.pictured = false;
+    this.filters = {};
+    this.subtypes = new Map();
     const { transport, entityId: id } = this;
     if (!transport || !id) return;
 
@@ -105,13 +119,23 @@ export class ErplEntityRail extends LitElement {
       allEdges((cursor) => transport.edgesFrom(id, { maxResults: PAGE, cursor })),
       allEdges((cursor) => transport.whereUsed(id, { maxResults: PAGE, cursor })),
     ]);
-    const related = async (relation: Relation) => edgeRows(neighbors(relation, ...(await edges)));
-    void fetch('depends-on', () => related('depends-on'));
-    void fetch('used-by', () => related('used-by'));
+    const typed = async (rows: Related[]) => {
+      const found = await missingSubtypes(transport, rows);
+      if (request === this.request && found.size) this.subtypes = new Map([...this.subtypes, ...found]);
+    };
+    const listed = async (relation: Relation) => {
+      const rows = related(neighbors(relation, ...(await edges)));
+      void typed(rows);
+      return rows;
+    };
+    void fetch('depends-on', () => listed('depends-on'));
+    void fetch('used-by', () => listed('used-by'));
     void fetch('downstream', async () => {
       const lineage = await transport.lineage(id, { maxDepth: DEPTH });
       if (request === this.request) this.truncated = lineage.truncated;
-      return downstreamRows(lineage.chain, id);
+      const found = downstream(lineage.chain, id);
+      void typed(found.rows);
+      return found;
     });
     void fetch('drivers', async () =>
       (await transport.driverTree(id))
@@ -126,7 +150,9 @@ export class ErplEntityRail extends LitElement {
           @click=${(event: MouseEvent) => followLink(this, event, route)}>${row.name}</a>`
       : html`<span class="name mono ${row.mono ? '' : 'muted'} ${row.unsure ? 'unsure' : ''}">${row.name}</span>`;
     return html`<li class=${row.mono ? 'formula' : ''}>
-      <div class="line">${name}<span class="what">${row.what}</span></div>
+      <div class="line"><span class="who">${name}${row.code
+        ? html`<erpl-type-badge code=${row.code}></erpl-type-badge>`
+        : nothing}</span><span class="what">${row.what}</span></div>
       ${row.title ? html`<div class="meta">${row.title}</div>` : nothing}
     </li>`;
   }
@@ -141,6 +167,18 @@ export class ErplEntityRail extends LitElement {
             Show all ${rows.length}</button>`}`;
   }
 
+  /** A list of related objects, with a filter box when it is long. */
+  private renderRelated(section: Section, label: string, list: Related[], rows: (of: Related[]) => RailRow[]) {
+    const needle = this.filters[section] ?? '';
+    const found = needle ? list.filter((row) => matches(row, this.subtypes, needle)) : list;
+    return html`${list.length > FILTERED
+        ? html`<input type="search" aria-label="Filter ${label}" placeholder="Filter ${list.length} by name or type"
+            .value=${needle} @input=${(event: Event) =>
+              (this.filters = { ...this.filters, [section]: (event.target as HTMLInputElement).value })} />`
+        : nothing}
+      ${list.length && !found.length ? html`<p class="muted">No match</p>` : this.renderList(section, rows(found))}`;
+  }
+
   private renderSection<T>(section: Section, label: string, value: T | undefined, body: (value: T) => unknown) {
     const failure = this.failures[section];
     return html`<section data-section=${section}>
@@ -153,8 +191,20 @@ export class ErplEntityRail extends LitElement {
     </section>`;
   }
 
-  private renderRows(section: Exclude<Section, 'provenance'>, label: string): TemplateResult {
-    return this.renderSection(section, label, this.loaded[section], (rows) => this.renderList(section, rows));
+  private renderEdges(section: 'depends-on' | 'used-by', label: string): TemplateResult {
+    return this.renderSection(section, label, this.loaded[section], (list) =>
+      this.renderRelated(section, label, list, (of) => edgeRows(of, this.subtypes)));
+  }
+
+  private renderDownstream() {
+    const users = this.loaded['used-by']?.length ?? 0;
+    return this.renderSection('downstream', 'Downstream', this.loaded.downstream, (found) =>
+      html`${this.renderRelated('downstream', 'Downstream', found.rows, (rows) =>
+        downstreamRows({ rows, hops: found.hops }, this.subtypes))}
+      ${this.truncated ? html`<p class="meta">The data flow continues beyond ${DEPTH} hops.</p>` : nothing}
+      ${!found.rows.length && users
+        ? html`<p class="meta pointer">No data flows on from here; see Used by (${users}) above.</p>`
+        : nothing}`);
   }
 
   override render() {
@@ -171,10 +221,10 @@ export class ErplEntityRail extends LitElement {
               @erpl-graph-state=${(event: CustomEvent<string>) => (this.pictured = event.detail === 'ready')}
             ></erpl-lineage-graph>
           </section>`}
-      ${this.renderRows('depends-on', 'Depends on')} ${this.renderRows('used-by', 'Used by')}
-      ${this.renderSection('downstream', 'Downstream', this.loaded.downstream, (rows) =>
-        html`${this.renderList('downstream', rows)}
-          ${this.truncated ? html`<p class="meta">The data flow continues beyond ${DEPTH} hops.</p>` : nothing}`)}
-      ${drivers ? this.renderRows('drivers', 'Drivers') : nothing}`;
+      ${this.renderEdges('depends-on', 'Depends on')} ${this.renderEdges('used-by', 'Used by')}
+      ${this.renderDownstream()}
+      ${drivers
+        ? this.renderSection('drivers', 'Drivers', this.loaded.drivers, (rows) => this.renderList('drivers', rows))
+        : nothing}`;
   }
 }

@@ -55,8 +55,8 @@ describe('erpl-relationships against SQL', () => {
   it('downstream of ZSDR01 is ZSDC01', async () => {
     const want = expected('v7_downstream');
     const view = await open('v7_downstream', 'downstream');
-    expect(cells(view).map((row) => [row[0], row.at(-1)])).toEqual(
-      want.rows.map((r: Row) => [r.technical_name, String(r.depth)]),
+    expect(cells(view).map((row) => `${row[0]} ${row.at(-1)}`).sort()).toEqual(
+      want.rows.map((r: Row) => `${r.technical_name} ${r.depth}`).sort(),
     );
   });
 
