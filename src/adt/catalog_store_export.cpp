@@ -141,17 +141,35 @@ Result<CatalogStoreExport, Error> ExportCatalogStore(ICatalogStore& store,
         auto fields = store.GetFields(id.Value());
         if (fields.IsErr()) return R::Err(std::move(fields).Error());
         for (auto& field : std::move(fields).Value()) feed.fields.push_back(std::move(field));
-        if (format == "json" && entity.domain == CatalogDomain::Bw) {
-            auto rows = store.GetBwRows(id.Value());
-            if (rows.IsErr()) return R::Err(std::move(rows).Error());
-            if (!rows.Value().empty()) entity.bw = CatalogBwDetail{std::move(rows).Value()};
-        }
         if (format == "json" || format == "mermaid") {
             auto edges = store.GetEdgesFrom(id.Value(), std::numeric_limits<int>::max() - 1);
             if (edges.IsErr()) return R::Err(std::move(edges).Error());
             for (auto& edge : std::move(edges).Value()) feed.edges.push_back(std::move(edge));
         }
         feed.entities.push_back(std::move(entity));
+    }
+
+    if (format == "json") {
+        // In batches: one query per bw table and batch, not per object.
+        constexpr std::size_t kBatch = 500;
+        std::vector<std::size_t> bw;
+        for (std::size_t i = 0; i < feed.entities.size(); ++i) {
+            if (feed.entities[i].domain == CatalogDomain::Bw) bw.push_back(i);
+        }
+        for (std::size_t first = 0; first < bw.size(); first += kBatch) {
+            const auto last = std::min(bw.size(), first + kBatch);
+            std::vector<EntityId> ids;
+            for (std::size_t i = first; i < last; ++i) ids.push_back(feed.entities[bw[i]].id);
+            auto read = store.GetBwRowsOf(ids);
+            if (read.IsErr()) return R::Err(std::move(read).Error());
+            auto rows = std::move(read).Value();
+            for (std::size_t i = first; i < last; ++i) {
+                auto found = rows.find(feed.entities[bw[i]].id.Value());
+                if (found != rows.end()) {
+                    feed.entities[bw[i]].bw = CatalogBwDetail{std::move(found->second)};
+                }
+            }
+        }
     }
 
     CatalogStoreExport result;

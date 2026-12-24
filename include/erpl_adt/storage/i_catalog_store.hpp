@@ -3,6 +3,7 @@
 #include <erpl_adt/adt/catalog_model.hpp>
 #include <erpl_adt/core/result.hpp>
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -54,6 +55,13 @@ class ICatalogStore {
 public:
     virtual ~ICatalogStore() = default;
 
+    // Runs `write`: everything it writes to this store is committed together,
+    // or, if it returns an error or one of its writes fails, not at all. The
+    // search index is rebuilt once, after the commit. A batch inside a batch
+    // is part of the outer one.
+    [[nodiscard]] virtual Result<void, Error> InBatch(
+        const std::function<Result<void, Error>()>& write) = 0;
+
     // Writes every entity/field/edge in `feed` (upsert by primary key) and
     // rebuilds the derived search text/FTS index. Does not touch sync_runs.
     [[nodiscard]] virtual Result<void, Error> WriteFeed(const CatalogFeed& feed) = 0;
@@ -74,13 +82,21 @@ public:
     [[nodiscard]] virtual Result<std::vector<CatalogBwRow>, Error> GetBwRows(
         const EntityId& entity_id) = 0;
 
+    // GetBwRows of many entities, with one query per bw table. An entity
+    // without rows is left out.
+    [[nodiscard]] virtual Result<std::map<std::string, std::vector<CatalogBwRow>>, Error>
+        GetBwRowsOf(const std::vector<EntityId>& ids) = 0;
+
+    // The SAP systems the stored entities come from.
+    [[nodiscard]] virtual Result<std::set<std::string>, Error> ListSystemIds() = 0;
+
     // Edges pointing AT `id` (catalog-wide where-used) and edges pointing
     // FROM `id` (outgoing lineage/uses), ordered by edge id and each capped at
     // `max_results`. `offset` continues where a former call stopped.
     [[nodiscard]] virtual Result<std::vector<CatalogEdge>, Error> GetEdgesTo(
         const EntityId& id, int max_results, int offset = 0) = 0;
     [[nodiscard]] virtual Result<std::vector<CatalogEdge>, Error> GetEdgesFrom(
-        const EntityId& id, int max_results) = 0;
+        const EntityId& id, int max_results, int offset = 0) = 0;
 
     // Latest first. With `status`, only the runs that ended like that.
     [[nodiscard]] virtual Result<std::vector<CatalogSyncRunSummary>, Error> RecentSyncRuns(
@@ -161,7 +177,8 @@ public:
 
     // BW InfoObjects that no scope lists (no package_or_infoarea) and that no
     // other object leads to, directly or through other InfoObjects. They were
-    // read because something referred to them, and nothing does any more.
+    // read because something referred to them, and nothing does any more. One
+    // that was curated is never among them: its text cannot be read again.
     [[nodiscard]] virtual Result<std::vector<std::string>, Error>
         ListUnreferencedInfoObjects() = 0;
 

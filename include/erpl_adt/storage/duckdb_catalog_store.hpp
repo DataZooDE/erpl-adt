@@ -4,6 +4,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace erpl_adt {
 
@@ -18,12 +19,20 @@ class DuckDbCatalogStore : public ICatalogStore {
 public:
     // `path` == ":memory:" (or empty) opens an ephemeral in-memory database;
     // any other value opens/creates a DuckDB file at that path.
+    // When the file is locked, `lock_holders` gets the process ids DuckDB
+    // names as holding it (none where the system does not tell).
     [[nodiscard]] static Result<std::unique_ptr<DuckDbCatalogStore>, Error> Open(
-        const std::string& path, bool read_only = false);
+        const std::string& path, bool read_only = false,
+        std::vector<long>* lock_holders = nullptr);
 
     ~DuckDbCatalogStore() override;
 
+    [[nodiscard]] Result<void, Error> InBatch(
+        const std::function<Result<void, Error>()>& write) override;
     [[nodiscard]] Result<void, Error> WriteFeed(const CatalogFeed& feed) override;
+    [[nodiscard]] Result<std::map<std::string, std::vector<CatalogBwRow>>, Error> GetBwRowsOf(
+        const std::vector<EntityId>& ids) override;
+    [[nodiscard]] Result<std::set<std::string>, Error> ListSystemIds() override;
     [[nodiscard]] Result<std::optional<CatalogEntity>, Error> GetEntity(
         const EntityId& id) override;
     [[nodiscard]] Result<std::vector<EntityId>, Error> FindEntitiesByName(
@@ -35,7 +44,7 @@ public:
     [[nodiscard]] Result<std::vector<CatalogEdge>, Error> GetEdgesTo(
         const EntityId& id, int max_results, int offset = 0) override;
     [[nodiscard]] Result<std::vector<CatalogEdge>, Error> GetEdgesFrom(
-        const EntityId& id, int max_results) override;
+        const EntityId& id, int max_results, int offset = 0) override;
     [[nodiscard]] Result<std::vector<CatalogSyncRunSummary>, Error> RecentSyncRuns(
         int max_results, const std::string& status = "") override;
     [[nodiscard]] Result<CatalogStats, Error> Stats() override;

@@ -90,7 +90,7 @@ struct CatalogScopeRead {
     bool listed_nothing = false;
     // Referenced InfoObjects whose definition was not read. They do not make
     // the scope one to resume, but the run is not complete.
-    std::size_t unread = 0;
+    std::set<std::string> unread;
 };
 
 // ---------------------------------------------------------------------------

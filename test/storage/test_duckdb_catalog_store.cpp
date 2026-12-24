@@ -1287,3 +1287,22 @@ TEST_CASE("DuckDbCatalogStore: a file of schema version 3 gets the new columns a
     }
     std::filesystem::remove(path);
 }
+
+TEST_CASE("DuckDbCatalogStore: a file of a newer version is refused and left alone",
+          "[storage][duckdb]") {
+    const auto path = std::filesystem::temp_directory_path() / "erpl_adt_newer_schema.duckdb";
+    std::filesystem::remove(path);
+    REQUIRE(DuckDbCatalogStore::Open(path.string()).IsOk());
+    {
+        duckdb::DuckDB raw(path.string());
+        duckdb::Connection con(raw);
+        REQUIRE_FALSE(con.Query("INSERT INTO schema_version VALUES (99, now())")->HasError());
+    }
+    for (const bool read_only : {false, true}) {
+        auto opened = DuckDbCatalogStore::Open(path.string(), read_only);
+        REQUIRE(opened.IsErr());
+        CHECK(opened.Error().message.find("newer version of erpl-adt") != std::string::npos);
+        CHECK(opened.Error().message.find("99") != std::string::npos);
+    }
+    std::filesystem::remove(path);
+}

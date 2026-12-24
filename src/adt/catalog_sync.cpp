@@ -219,12 +219,26 @@ std::string DescribeDifferences(const std::string& before, const std::string& no
 class SyncDelta {
 public:
     SyncDelta(ICatalogStore& store, std::set<std::string> stored_ids)
-        : store_(store), stored_ids_(std::move(stored_ids)) {}
+        : store_(store) {
+        state_.stored_ids = std::move(stored_ids);
+    }
 
-    [[nodiscard]] const std::set<std::string>& StoredIds() const { return stored_ids_; }
+    struct State {
+        std::set<std::string> stored_ids;
+        std::set<std::string> added;
+        std::set<std::string> read;
+        std::set<std::string> edges_changed;
+        std::map<std::string, std::string> before;  // hash before the run
+        std::map<std::string, std::string> after;
+    };
+    // What was counted so far, to go back to when a scope is not written.
+    [[nodiscard]] State Snapshot() const { return state_; }
+    void Restore(State state) { state_ = std::move(state); }
+
+    [[nodiscard]] const std::set<std::string>& StoredIds() const { return state_.stored_ids; }
 
     // The run met this object, whether or not it had anything to write for it.
-    void Met(const EntityId& id) { read_.insert(id.Value()); }
+    void Met(const EntityId& id) { state_.read.insert(id.Value()); }
 
     // Writes the entities of one scope that differ from the stored ones, with
     // their fields, and says of the others that they were read.
@@ -243,8 +257,8 @@ public:
         std::set<std::string> unwritten;
         for (const auto& entity : entities) {
             const auto id = entity.id.Value();
-            if (stored_ids_.count(id) == 0) {
-                added_.insert(id);
+            if (state_.stored_ids.count(id) == 0) {
+                state_.added.insert(id);
                 to_write.push_back(entity);
                 continue;
             }
@@ -258,10 +272,10 @@ public:
                 KeepStoredRoutineSource(*as_stored.bw, rows.Value());
             }
             const auto now = CatalogContentHash(as_stored, fields_of[id], stored);
-            before_.emplace(id, stored);
-            after_[id] = now;
+            state_.before.emplace(id, stored);
+            state_.after[id] = now;
             const bool read = entity.detail != CatalogDetail::None;
-            if (read) read_.insert(id);
+            if (read) state_.read.insert(id);
             if (now != stored) {
                 to_write.push_back(entity);
                 continue;
@@ -277,7 +291,7 @@ public:
             }
             auto written = store_.UpsertEntitiesAndFields(to_write, their_fields);
             if (written.IsErr()) return written;
-            for (const auto& entity : to_write) stored_ids_.insert(entity.id.Value());
+            for (const auto& entity : to_write) state_.stored_ids.insert(entity.id.Value());
         }
         for (const auto& [extracted_at, unchanged] : read_again) {
             auto refreshed = store_.RefreshExtractedAt(unchanged, extracted_at);
@@ -343,7 +357,7 @@ public:
         return store_.UpsertEdges(written, replaced);
     }
 
-    [[nodiscard]] int Added() const { return static_cast<int>(added_.size()); }
+    [[nodiscard]] int Added() const { return static_cast<int>(state_.added.size()); }
 
     [[nodiscard]] int Changed() const { return static_cast<int>(ChangedIds().size()); }
 
@@ -351,34 +365,29 @@ public:
     // referred to. What could not be read is not counted.
     [[nodiscard]] int Unchanged() const {
         const auto changed = ChangedIds();
-        return static_cast<int>(std::count_if(read_.begin(), read_.end(), [&](const auto& id) {
-            return added_.count(id) == 0 && changed.count(id) == 0;
+        return static_cast<int>(std::count_if(state_.read.begin(), state_.read.end(), [&](const auto& id) {
+            return state_.added.count(id) == 0 && changed.count(id) == 0;
         }));
     }
 
 private:
     // Stored before the run, and different now.
     [[nodiscard]] std::set<std::string> ChangedIds() const {
-        auto changed = edges_changed_;
-        for (const auto& [id, hash] : after_) {
-            if (before_.at(id) != hash) changed.insert(id);
+        auto changed = state_.edges_changed;
+        for (const auto& [id, hash] : state_.after) {
+            if (state_.before.at(id) != hash) changed.insert(id);
         }
-        for (const auto& id : added_) changed.erase(id);
+        for (const auto& id : state_.added) changed.erase(id);
         return changed;
     }
 
     void ChangedEdgeOf(const std::string& owner) {
         const auto id = owner.substr(0, owner.find('#'));
-        if (stored_ids_.count(id) != 0) edges_changed_.insert(id);
+        if (state_.stored_ids.count(id) != 0) state_.edges_changed.insert(id);
     }
 
     ICatalogStore& store_;
-    std::set<std::string> stored_ids_;
-    std::set<std::string> added_;
-    std::set<std::string> read_;
-    std::set<std::string> edges_changed_;
-    std::map<std::string, std::string> before_;  // hash before the run
-    std::map<std::string, std::string> after_;
+    State state_;
 };
 
 // True if SAP does not know this query any more. Queries are found in the
@@ -479,7 +488,7 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
     std::set<std::string> not_listed_packages;
     bool interrupted = false;
     int items_done = 0;  // whose objects were written
-    std::size_t unread_items = 0;
+    std::set<std::string> unread_items;  // InfoObjects
     std::map<std::string, std::set<std::string>> unknown_parts;
     Error interrupt_error{"CatalogSync", "", std::nullopt, "", std::nullopt};
 
@@ -541,12 +550,7 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
         not_listed_packages.insert(read.not_listed.begin(), read.not_listed.end());
         if (read.failed) summary.incomplete_scopes.push_back(kind + ":" + name);
 
-        auto stop_on = [&](auto written) {
-            if (written.IsOk()) return false;
-            interrupted = true;
-            interrupt_error = std::move(written).Error();
-            return true;
-        };
+        const auto counted = delta.Snapshot();
         RemoveDuplicates(item_feed);
         for (const auto& entity : item_feed.entities) {
             present_ids.insert(entity.id.Value());
@@ -554,7 +558,7 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
             // for it. What failed to read is not: nothing was compared.
             if (entity.detail == CatalogDetail::Reference) delta.Met(entity.id);
         }
-        unread_items += read.unread;
+        unread_items.insert(read.unread.begin(), read.unread.end());
         auto& entities = item_feed.entities;
         entities.erase(std::remove_if(entities.begin(), entities.end(),
                                       [&](const CatalogEntity& entity) {
@@ -562,17 +566,24 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
                                                  delta.StoredIds().count(entity.id.Value()) != 0;
                                       }),
                        entities.end());
-        if (stop_on(KeepStoredDetails(store, delta.StoredIds(), item_feed))) return false;
-        // Edges first: whether an edge of a new object is a change depends on
-        // the object not being stored yet.
-        if (stop_on(delta.WriteEdges(item_feed.edges,
-                                     {read.edges_read.begin(), read.edges_read.end()}))) {
-            return false;
-        }
-        if (stop_on(delta.WriteEntities(entities, item_feed.fields))) return false;
-        if (!read.failed &&
-            stop_on(store.RecordSyncCheckpointItem(kind, name, static_cast<int>(entities.size()),
-                                                   static_cast<int>(item_feed.fields.size())))) {
+        // The scope and its checkpoint are written together or not at all.
+        auto written = store.InBatch([&]() -> Result<void, Error> {
+            auto kept = KeepStoredDetails(store, delta.StoredIds(), item_feed);
+            if (kept.IsErr()) return kept;
+            // Edges first: whether an edge of a new object is a change depends
+            // on the object not being stored yet.
+            auto edges = delta.WriteEdges(item_feed.edges,
+                                          {read.edges_read.begin(), read.edges_read.end()});
+            if (edges.IsErr()) return edges;
+            auto entities_written = delta.WriteEntities(entities, item_feed.fields);
+            if (entities_written.IsErr() || read.failed) return entities_written;
+            return store.RecordSyncCheckpointItem(kind, name, static_cast<int>(entities.size()),
+                                                  static_cast<int>(item_feed.fields.size()));
+        });
+        if (written.IsErr()) {
+            delta.Restore(counted);
+            interrupted = true;
+            interrupt_error = std::move(written).Error();
             return false;
         }
 
@@ -691,8 +702,8 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
     summary.unchanged = delta.Unchanged();
     summary.removed = removed_total;
     const bool unread = !summary.incomplete_scopes.empty() || !summary.missing_scopes.empty();
-    if (unread_items != 0) {
-        summary.warnings.push_back(std::to_string(unread_items) +
+    if (!unread_items.empty()) {
+        summary.warnings.push_back(std::to_string(unread_items.size()) +
                                    " referenced InfoObjects could not be read; they are in the "
                                    "catalog without their definition");
     }
@@ -702,7 +713,7 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
                               summary.incomplete_scopes.empty() &&
                               !summary.missing_scopes.empty();
     summary.status = nothing_read                   ? "failed"
-                     : unread || unread_items != 0 ? "partial"
+                     : unread || !unread_items.empty() ? "partial"
                                                    : "ok";
     // A missing scope is one that was not completely read.
     summary.incomplete_scopes.insert(summary.incomplete_scopes.end(),

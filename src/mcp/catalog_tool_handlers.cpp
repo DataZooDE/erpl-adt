@@ -187,22 +187,6 @@ std::vector<MergedEdge> MergeEdges(const std::vector<CatalogEdge>& edges) {
     return merged;
 }
 
-// The SAP systems the cached entities come from, sorted. The store has no query
-// for them, so this reads the header row of every entity.
-Result<std::set<std::string>, Error> SystemSids(ICatalogStore& store) {
-    ICatalogStore::SearchOptions options;
-    options.max_results = std::numeric_limits<int>::max() - 1;  // the store adds one
-    auto page = store.SearchFtsPage("", options);  // "" lists, it does not search
-    if (page.IsErr()) {
-        return Result<std::set<std::string>, Error>::Err(std::move(page).Error());
-    }
-    std::set<std::string> sids;
-    for (const auto& hit : page.Value().hits) {
-        if (!hit.entity.system_sid.empty()) sids.insert(hit.entity.system_sid);
-    }
-    return Result<std::set<std::string>, Error>::Ok(std::move(sids));
-}
-
 // EdgeToJson plus the technical name, object type and display name of both
 // ends, null for an end that is not in the catalog. One instance per tool call:
 // it looks every distinct id up once.
@@ -397,11 +381,17 @@ Result<nlohmann::json, std::string> ShapeCatalogEntity(const nlohmann::json& ful
     const auto offset = static_cast<std::size_t>(std::max(0, cursor));
     std::size_t page = static_cast<std::size_t>(max_items > 0 ? max_items : kGetPageSize);
     bool drop_bw = false;
+    // What every answer starts with, copied once without the large parts.
+    nlohmann::json header = nlohmann::json::object();
+    for (const auto& [key, value] : full.items()) {
+        if (key == "fields" || key == "bw") continue;
+        if (key == "raw_source" && wanted.count("raw_source") == 0) continue;
+        header[key] = value;
+    }
+    static const nlohmann::json kNone = nlohmann::json::array();
+    const auto& fields = full.contains("fields") ? full.at("fields") : kNone;
     for (;;) {
-        nlohmann::json out = full;
-        out.erase("fields");
-        out.erase("bw");
-        if (wanted.count("raw_source") == 0) out.erase("raw_source");
+        nlohmann::json out = header;
         nlohmann::json counts = nlohmann::json::object();
         nlohmann::json pages = nlohmann::json::array();
         nlohmann::json omitted = nlohmann::json::array();
@@ -424,7 +414,6 @@ Result<nlohmann::json, std::string> ShapeCatalogEntity(const nlohmann::json& ful
             }
             into[key] = std::move(shown);
         };
-        const auto fields = full.value("fields", nlohmann::json::array());
         counts["fields"] = fields.size();
         if (selected("fields")) {
             put(out, "fields", "fields", fields);
@@ -978,7 +967,7 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             j["edge_count"] = stats.edge_count;
             j["unresolved_edge_count"] = stats.unresolved_edge_count;
             j["curated_entity_count"] = stats.curated_entity_count;
-            auto sids = SystemSids(*store);
+            auto sids = store->ListSystemIds();
             if (sids.IsErr()) return MakeErrorResult(sids.Error());
             j["system_sids"] = sids.Value();
             j["system_sid"] = sids.Value().size() == 1 ? nlohmann::json(*sids.Value().begin())
@@ -1162,6 +1151,8 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             result.content = nlohmann::json::array({{{"type", "text"}, {"text", value.text}}});
             return result;
         });
+
+    registry.SetPrepare("catalog_lineage_diagram", [renderer] { renderer->Prepare(); });
 
     // Same reviewed table as the ADT tools — see mcp/tool_metadata.hpp.
     ApplyToolMetadata(registry);

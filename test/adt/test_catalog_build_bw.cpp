@@ -11,8 +11,12 @@
 
 #include "../../test/mocks/mock_adt_session.hpp"
 
+#include <duckdb.hpp>
+
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -1201,4 +1205,95 @@ TEST_CASE("CatalogBuild BW: a provider in its own where-used list is no data flo
         return e.from_id.Value() == self && e.to_id.Value() == self;
     }));
     CHECK(Edge(feed, "xref", Id("ADSO", "ZADSO"), Id("HCPR", "ZCP")).has_value());
+}
+
+TEST_CASE("CatalogSync BW: an InfoObject curated here is kept when nothing refers to it",
+          "[adt][catalog][sync][bw]") {
+    BwStub sap;
+    AdsoArea(sap);
+    auto opened = DuckDbCatalogStore::Open(":memory:");
+    REQUIRE(opened.IsOk());
+    auto& store = *opened.Value();
+    REQUIRE(CatalogSync(sap, store, Options(), "").IsOk());
+    ICatalogStore::OverlayFields fields;
+    fields.definition = "The customer we bill";
+    REQUIRE(store.ApplyOverlay(Id("IOBJ", "0D_FC_CUST"), fields, "steward").IsOk());
+
+    BwStub rest;
+    WithoutZadso(rest);
+    REQUIRE(CatalogSync(rest, store, Options(), "").IsOk());
+
+    const auto curated = store.GetEntity(Id("IOBJ", "0D_FC_CUST")).Value();
+    REQUIRE(curated.has_value());
+    CHECK(curated->biz_definition == "The customer we bill");
+    // What it leads to stays with it; the other orphans go.
+    CHECK(store.GetEntity(Id("IOBJ", "0D_FC_INDUS")).Value().has_value());
+    CHECK_FALSE(store.GetEntity(Id("IOBJ", "0D_FC_PRICE")).Value().has_value());
+}
+
+TEST_CASE("CatalogSync BW: a failed InfoObject read counts for every infoarea that needs it",
+          "[adt][catalog][sync][bw][resume]") {
+    BwStub sap;
+    AdsoArea(sap);
+    sap.Route("infoproviderstructure/area/0other", Nodes({{"ADSO", "ZADSO2"}}));
+    sap.Route("/modeling/adso/zadso2/", kAdso);
+    sap.Break("/modeling/iobj/0d_fc_price/");
+    auto opened = DuckDbCatalogStore::Open(":memory:");
+    REQUIRE(opened.IsOk());
+    auto& store = *opened.Value();
+
+    const auto run = CatalogSync(sap, store, Options({"0AREA", "0OTHER"}), "").Value();
+    CHECK(run.status == "partial");
+    CHECK(run.incomplete_scopes ==
+          std::vector<std::string>{"infoarea:0AREA", "infoarea:0OTHER"});
+    CHECK(store.LoadSyncCheckpoint().Value().completed_infoareas.empty());
+
+    // SAP answers again: --resume reads both.
+    BwStub back;
+    AdsoArea(back);
+    back.Route("infoproviderstructure/area/0other", Nodes({{"ADSO", "ZADSO2"}}));
+    back.Route("/modeling/adso/zadso2/", kAdso);
+    CatalogSyncPipelineOptions pipeline;
+    pipeline.resume = true;
+    const auto again = CatalogSync(back, store, Options({"0AREA", "0OTHER"}), "", pipeline);
+    REQUIRE(again.IsOk());
+    CHECK(back.Count("/modeling/adso/zadso2/") == 1);
+    CHECK(store.LoadSyncCheckpoint().Value().completed_infoareas ==
+          std::set<std::string>{"0AREA", "0OTHER"});
+}
+
+TEST_CASE("CatalogSync BW: a scope is written as a whole or not at all",
+          "[adt][catalog][sync][bw]") {
+    const auto dir = std::filesystem::temp_directory_path() /
+                     ("erpl-scope-atomic-" +
+                      std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(dir);
+    const auto db = (dir / "catalog.duckdb").string();
+    REQUIRE(DuckDbCatalogStore::Open(db).IsOk());
+    {
+        // The last write of a scope, its checkpoint, fails.
+        duckdb::DuckDB raw(db);
+        duckdb::Connection con(raw);
+        REQUIRE_FALSE(con.Query("DROP TABLE sync_checkpoint_items; "
+                                "CREATE TABLE sync_checkpoint_items(kind VARCHAR, name VARCHAR, "
+                                "entities INTEGER CHECK (entities < 0), fields INTEGER, "
+                                "completed_at TIMESTAMP, PRIMARY KEY (kind, name))")
+                          ->HasError());
+    }
+    BwStub sap;
+    AdsoArea(sap);
+    {
+        auto opened = DuckDbCatalogStore::Open(db);
+        REQUIRE(opened.IsOk());
+        auto& store = *opened.Value();
+        CHECK(CatalogSync(sap, store, Options(), "").IsErr());
+        CHECK(store.EntityCount().Value() == 0);
+        CHECK(store.GetEdgesFrom(Id("ADSO", "ZADSO"), 100).Value().empty());
+        CHECK(store.GetFields(Id("ADSO", "ZADSO")).Value().empty());
+        CHECK(store.GetBwRows(Id("ADSO", "ZADSO")).Value().empty());
+        const auto runs = store.RecentSyncRuns(1).Value();
+        REQUIRE(runs.size() == 1);
+        CHECK(runs[0].added == 0);
+    }
+    std::filesystem::remove_all(dir);
 }

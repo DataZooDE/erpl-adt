@@ -378,3 +378,63 @@ TEST_CASE("DuckDbCatalogStore: a version 3 file is migrated to version 4",
     }
     std::filesystem::remove(path);
 }
+
+TEST_CASE("DuckDbCatalogStore: a batch keeps all of its writes or none",
+          "[storage][duckdb][batch]") {
+    auto store = DuckDbCatalogStore::Open(":memory:").Value();
+    CatalogEntity entity(DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", "ZONE"));
+    entity.system_sid = "A4H";
+    entity.domain = CatalogDomain::Bw;
+    entity.object_type = "ADSO";
+    entity.technical_name = "ZONE";
+    entity.extracted_at = "2026-07-19T10:00:00Z";
+
+    const auto failed = store->InBatch([&]() -> Result<void, Error> {
+        REQUIRE(store->UpsertEntitiesAndFields({entity}, {}).IsOk());
+        return Result<void, Error>::Err(Error{"test", "", std::nullopt, "no", std::nullopt});
+    });
+    CHECK(failed.IsErr());
+    CHECK(store->EntityCount().Value() == 0);
+    CHECK(store->ListSystemIds().Value().empty());
+
+    REQUIRE(store->InBatch([&] { return store->UpsertEntitiesAndFields({entity}, {}); }).IsOk());
+    CHECK(store->EntityCount().Value() == 1);
+    CHECK(store->ListSystemIds().Value() == std::set<std::string>{"A4H"});
+}
+
+TEST_CASE("DuckDbCatalogStore: the bw rows of many entities are read at once",
+          "[storage][duckdb][bw]") {
+    auto store = DuckDbCatalogStore::Open(":memory:").Value();
+    std::vector<CatalogEntity> entities;
+    std::vector<EntityId> ids;
+    for (const char* name : {"ZA", "ZB", "ZC"}) {
+        CatalogEntity entity(DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", name));
+        entity.system_sid = "A4H";
+        entity.domain = CatalogDomain::Bw;
+        entity.object_type = "ADSO";
+        entity.technical_name = name;
+        entity.extracted_at = "2026-07-19T10:00:00Z";
+        if (std::string(name) != "ZC") {
+            entity.bw = CatalogBwDetail{{{"bw_iobj_compounding",
+                                          {{"ordinal", 2}, {"compound_iobj", std::string(name) + "2"}}},
+                                         {"bw_iobj_compounding",
+                                          {{"ordinal", 1}, {"compound_iobj", std::string(name) + "1"}}}}};
+        }
+        ids.push_back(entity.id);
+        entities.push_back(std::move(entity));
+    }
+    REQUIRE(store->UpsertEntitiesAndFields(entities, {}).IsOk());
+
+    const auto rows = store->GetBwRowsOf(ids).Value();
+    REQUIRE(rows.size() == 2);
+    for (std::size_t i = 0; i < 2; ++i) {
+        const auto& found = rows.at(ids[i].Value());
+        const auto one = store->GetBwRows(ids[i]).Value();
+        REQUIRE(found.size() == 2);
+        REQUIRE(one.size() == 2);
+        CHECK(found[0].values == one[0].values);
+        CHECK(found[0].values.at("ordinal") == 1);
+    }
+    REQUIRE(store->DeleteEntities(ids).IsOk());
+    CHECK(store->GetBwRowsOf(ids).Value().empty());
+}
