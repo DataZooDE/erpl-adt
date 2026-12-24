@@ -926,3 +926,29 @@ TEST_CASE("catalog_stats: an empty catalog has no system", "[mcp][catalog][syste
     CHECK(j["system_sid"].is_null());
     CHECK(j.value("system_sids", nlohmann::json()) == nlohmann::json::array());
 }
+
+TEST_CASE("catalog_get names who last changed an entity in SAP", "[mcp][catalog][system]") {
+    auto store = MakeNamedGraphStore();
+    CatalogEntity entity(Id("CHANGED"));
+    entity.system_sid = "A4H";
+    entity.domain = CatalogDomain::Bw;
+    entity.object_type = "ADSO";
+    entity.technical_name = "CHANGED";
+    entity.display_name = "Changed object";
+    entity.changed_by = "DEVELOPER";
+    entity.extracted_at = "2026-07-19T10:00:00Z";
+    REQUIRE(store->UpsertEntitiesAndFields({entity}, {}).IsOk());
+
+    CHECK(Call(store, "catalog_get", {{"id", Id("CHANGED").Value()}})
+              .value("changed_by", "") == "DEVELOPER");
+    // Unknown is left out, like the other optional fields.
+    CHECK_FALSE(Call(store, "catalog_get", {{"id", Id("KF").Value()}}).contains("changed_by"));
+
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+    for (const auto& tool : registry.Tools()) {
+        if (tool.name != "catalog_search") continue;
+        CHECK(tool.output_schema["properties"]["hits"]["items"]["properties"].contains(
+            "changed_by"));
+    }
+}
