@@ -42,7 +42,8 @@ export class ErplFeedExport extends LitElement {
       .scope { display: flex; align-items: center; gap: var(--space-sm); min-height: 34px; padding: 5px var(--space-sm); }
       .scope + .scope { border-top: 1px solid var(--line); }
       .scope:hover { background: var(--inset-bg); }
-      .scope:has(:checked) { box-shadow: inset 2px 0 0 var(--primary); }
+      .scope:has(:checked) { background: var(--primary-soft); box-shadow: inset 2px 0 0 var(--primary); }
+      .scope:has(:checked) .meta { color: var(--ink-muted); }
       .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
       .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-sm); }
       .tile { display: block; padding: var(--space-md); border: 1px solid var(--line-strong); border-radius: var(--radius-md); }
@@ -71,7 +72,7 @@ export class ErplFeedExport extends LitElement {
         font-weight: 600;
         cursor: pointer;
       }
-      button:hover { background: var(--primary-hover); }
+      button:hover:not(:disabled) { background: var(--primary-hover); }
       button:disabled { opacity: 0.5; cursor: default; }
       .system { display: flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-xs); }
       .system label { cursor: text; }
@@ -205,7 +206,7 @@ export class ErplFeedExport extends LitElement {
           </div>`}
       <div class="command">
         <code class="mono">${command}</code>
-        <button type="button" ?disabled=${!sid} @click=${() => this.copy(command)}>
+        <button type="button" class="primary" ?disabled=${!sid} @click=${() => this.copy(command)}>
           ${this.copied === 'yes' ? 'Copied' : 'Copy'}
         </button>
       </div>

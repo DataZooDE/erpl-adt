@@ -82,7 +82,8 @@ export class ErplCurate extends LitElement {
         cursor: pointer;
       }
       button.primary { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
-      button.primary:hover { background: var(--primary-hover); }
+      button:hover:not(:disabled) { background: var(--inset-bg); }
+      button.primary:hover:not(:disabled) { background: var(--primary-hover); }
       button:disabled { opacity: 0.5; cursor: default; }
       .error { margin-top: var(--space-md); color: var(--danger); }
     `,

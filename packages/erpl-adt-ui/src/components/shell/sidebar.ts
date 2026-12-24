@@ -74,6 +74,9 @@ export class ErplSidebar extends LitElement {
       a:hover { background: var(--line); text-decoration: none; }
       a[aria-current="page"] { background: var(--primary-nav); color: var(--primary); font-weight: 600; }
       a.empty { color: var(--ink-subtle-on-sidebar); }
+      /* Subtle ink is too faint on the hover tint. */
+      a:hover, a:hover .count { color: var(--ink-muted); }
+      a:not(.empty):hover { color: var(--ink); }
       .icon {
         width: 16px;
         height: 16px;
@@ -90,6 +93,7 @@ export class ErplSidebar extends LitElement {
         font-variant-numeric: tabular-nums;
         color: var(--ink-subtle-on-sidebar);
       }
+      a[aria-current="page"], a[aria-current="page"]:hover { color: var(--primary); }
       a[aria-current="page"] .count { color: inherit; }
       .alert { width: 7px; height: 7px; border-radius: 50%; background: var(--warning-dot); }
       footer {

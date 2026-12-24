@@ -87,6 +87,8 @@ export class ErplCatalogExplorer extends LitElement {
       .row { display: block; overflow: hidden; }
       .row > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .row[aria-current='page'] { background: var(--primary-nav); }
+      .row[aria-current='page'] .mono { color: var(--primary); font-weight: 600; }
+      .row[aria-current='page'] .meta { color: var(--ink-muted); }
       .more { color: var(--primary); }
       .level-1 { padding-left: 20px; }
       .level-2 { padding-left: 32px; }

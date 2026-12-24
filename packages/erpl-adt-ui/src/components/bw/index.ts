@@ -50,6 +50,7 @@ export class ErplBwSection extends LitElement {
         color: var(--ink-muted);
         cursor: pointer;
       }
+      button:hover { text-decoration: underline; }
       ul { margin: var(--space-xxs) 0 0; padding-left: var(--space-md); color: var(--ink-muted); }
       input {
         width: 100%;

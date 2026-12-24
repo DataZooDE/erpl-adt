@@ -103,7 +103,7 @@ export class ErplSyncStatus extends LitElement {
     return html`<erpl-section-label text="Runs"></erpl-section-label>
       <erpl-divided-table
         .header=${['Finished', 'Scope', 'Mode', 'Result']}
-        .columns=${[2, 3, 2, 4]}
+        .columns=${[3, 3, 2, 4]}
         .rows=${rows}
         empty-text="No sync runs yet"
       ></erpl-divided-table>`;

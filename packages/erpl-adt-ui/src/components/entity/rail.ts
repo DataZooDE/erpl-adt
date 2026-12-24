@@ -56,7 +56,7 @@ export class ErplEntityRail extends LitElement {
     base,
     css`
       :host { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
-      section { --kv-key-width: 88px; padding: var(--space-sm); border: 1px solid var(--line);
+      section { --kv-key-width: 80px; padding: var(--space-sm); border: 1px solid var(--line);
         border-radius: var(--radius-md); }
       erpl-section-label { margin-bottom: var(--space-xs); }
       ul { margin: 0; padding: 0; list-style: none; }

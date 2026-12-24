@@ -17,6 +17,8 @@ export const base = css`
   a { color: var(--primary); text-decoration: none; }
   a:hover { text-decoration: underline; }
   :focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  /* Inside an accent fill an accent ring would not show. */
+  .primary:focus-visible { outline-offset: 2px; }
   .mono { font-family: var(--font-mono); font-size: var(--text-mono-size); }
   .muted { color: var(--ink-muted); }
   .meta { font-size: var(--text-meta-size); color: var(--ink-subtle); }
