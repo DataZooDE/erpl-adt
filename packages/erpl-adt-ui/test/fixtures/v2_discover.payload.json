@@ -109,6 +109,7 @@
     "has_more": false,
     "hits": [
      {
+      "curated": false,
       "display_name": "ZSDR01",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -119,6 +120,7 @@
       "technical_name": "ZSDR01"
      },
      {
+      "curated": false,
       "display_name": "ZSDR02",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -130,6 +132,7 @@
      },
      {
       "changed_at": "2026-12-02 08:34:24",
+      "curated": false,
       "display_name": "erpl-adt field reader test",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -165,6 +168,7 @@
     "hits": [
      {
       "changed_at": "2026-12-23 09:41:45",
+      "curated": false,
       "display_name": "Sales: orders and billing",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -199,6 +203,7 @@
     "has_more": false,
     "hits": [
      {
+      "curated": false,
       "display_name": "0CALDAY",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -210,6 +215,7 @@
      },
      {
       "changed_at": "2017-07-13 09:27:01",
+      "curated": false,
       "display_name": "Calendar Year/Month",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -221,6 +227,7 @@
       "technical_name": "0CALMONTH"
      },
      {
+      "curated": false,
       "display_name": "0CALMONTH2",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -231,6 +238,7 @@
       "technical_name": "0CALMONTH2"
      },
      {
+      "curated": false,
       "display_name": "0CALYEAR",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -242,6 +250,7 @@
      },
      {
       "changed_at": "2017-07-13 09:25:40",
+      "curated": false,
       "display_name": "Currency Key",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -253,6 +262,7 @@
       "technical_name": "0CURRENCY"
      },
      {
+      "curated": false,
       "display_name": "0DATEFROM",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -263,6 +273,7 @@
       "technical_name": "0DATEFROM"
      },
      {
+      "curated": false,
       "display_name": "0DATETO",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -273,6 +284,7 @@
       "technical_name": "0DATETO"
      },
      {
+      "curated": false,
       "display_name": "0D_FC_COUN",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -284,6 +296,7 @@
      },
      {
       "changed_at": "2017-07-13 09:37:12",
+      "curated": false,
       "display_name": "Customer Number (Analytic Engine - DEMO)",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -296,6 +309,7 @@
       "technical_name": "0D_FC_CUST"
      },
      {
+      "curated": false,
       "display_name": "0D_FC_DAREA",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -306,6 +320,7 @@
       "technical_name": "0D_FC_DAREA"
      },
      {
+      "curated": false,
       "display_name": "0D_FC_DREG",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -316,6 +331,7 @@
       "technical_name": "0D_FC_DREG"
      },
      {
+      "curated": false,
       "display_name": "0D_FC_INDUS",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -326,6 +342,7 @@
       "technical_name": "0D_FC_INDUS"
      },
      {
+      "curated": false,
       "display_name": "0D_FC_K_IN",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -336,6 +353,7 @@
       "technical_name": "0D_FC_K_IN"
      },
      {
+      "curated": false,
       "display_name": "0D_FC_K_OUT",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -346,6 +364,7 @@
       "technical_name": "0D_FC_K_OUT"
      },
      {
+      "curated": false,
       "display_name": "0D_FC_NETSA",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -357,6 +376,7 @@
      },
      {
       "changed_at": "2017-07-13 09:39:21",
+      "curated": false,
       "display_name": "Stock Balance (Analytic Engine - Demo)",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -370,6 +390,7 @@
      },
      {
       "changed_at": "2017-07-13 09:37:15",
+      "curated": false,
       "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -382,6 +403,7 @@
       "technical_name": "0D_FC_PRICE"
      },
      {
+      "curated": false,
       "display_name": "0D_NW_NETV",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -392,6 +414,7 @@
       "technical_name": "0D_NW_NETV"
      },
      {
+      "curated": false,
       "display_name": "0MATERIAL",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -402,6 +425,7 @@
       "technical_name": "0MATERIAL"
      },
      {
+      "curated": false,
       "display_name": "0NUMDAY",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -412,6 +436,7 @@
       "technical_name": "0NUMDAY"
      },
      {
+      "curated": false,
       "display_name": "0NUMWDAY",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -422,6 +447,7 @@
       "technical_name": "0NUMWDAY"
      },
      {
+      "curated": false,
       "display_name": "0UNIT",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -432,6 +458,7 @@
       "technical_name": "0UNIT"
      },
      {
+      "curated": false,
       "display_name": "ZBILCOST",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -442,6 +469,7 @@
       "technical_name": "ZBILCOST"
      },
      {
+      "curated": false,
       "display_name": "ZBILQTY",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -452,6 +480,7 @@
       "technical_name": "ZBILQTY"
      },
      {
+      "curated": false,
       "display_name": "ZBILUSD",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -462,6 +491,7 @@
       "technical_name": "ZBILUSD"
      },
      {
+      "curated": false,
       "display_name": "ZBILVAL",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -472,6 +502,7 @@
       "technical_name": "ZBILVAL"
      },
      {
+      "curated": false,
       "display_name": "ZCOUNTER",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -482,6 +513,7 @@
       "technical_name": "ZCOUNTER"
      },
      {
+      "curated": false,
       "display_name": "ZCOUNTRY",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -492,6 +524,7 @@
       "technical_name": "ZCOUNTRY"
      },
      {
+      "curated": false,
       "display_name": "ZCUSTGRP",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -502,6 +535,7 @@
       "technical_name": "ZCUSTGRP"
      },
      {
+      "curated": false,
       "display_name": "ZCUSTOMER",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -512,6 +546,7 @@
       "technical_name": "ZCUSTOMER"
      },
      {
+      "curated": false,
       "display_name": "ZCUSTSALE",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -522,6 +557,7 @@
       "technical_name": "ZCUSTSALE"
      },
      {
+      "curated": false,
       "display_name": "ZDISTRCH",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -532,6 +568,7 @@
       "technical_name": "ZDISTRCH"
      },
      {
+      "curated": false,
       "display_name": "ZDIVISION",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -542,6 +579,7 @@
       "technical_name": "ZDIVISION"
      },
      {
+      "curated": false,
       "display_name": "ZDOCTYPE",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -552,6 +590,7 @@
       "technical_name": "ZDOCTYPE"
      },
      {
+      "curated": false,
       "display_name": "ZMARGIN",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -562,6 +601,7 @@
       "technical_name": "ZMARGIN"
      },
      {
+      "curated": false,
       "display_name": "ZMATERIAL",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -572,6 +612,7 @@
       "technical_name": "ZMATERIAL"
      },
      {
+      "curated": false,
       "display_name": "ZMATLGRP",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -582,6 +623,7 @@
       "technical_name": "ZMATLGRP"
      },
      {
+      "curated": false,
       "display_name": "ZMATLTYPE",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -592,6 +634,7 @@
       "technical_name": "ZMATLTYPE"
      },
      {
+      "curated": false,
       "display_name": "ZORDCOST",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -602,6 +645,7 @@
       "technical_name": "ZORDCOST"
      },
      {
+      "curated": false,
       "display_name": "ZORDQTY",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -612,6 +656,7 @@
       "technical_name": "ZORDQTY"
      },
      {
+      "curated": false,
       "display_name": "ZORDVAL",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -622,6 +667,7 @@
       "technical_name": "ZORDVAL"
      },
      {
+      "curated": false,
       "display_name": "ZPLANT",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -632,6 +678,7 @@
       "technical_name": "ZPLANT"
      },
      {
+      "curated": false,
       "display_name": "ZPRODH",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -642,6 +689,7 @@
       "technical_name": "ZPRODH"
      },
      {
+      "curated": false,
       "display_name": "ZREGION",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -652,6 +700,7 @@
       "technical_name": "ZREGION"
      },
      {
+      "curated": false,
       "display_name": "ZREJREAS",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -662,6 +711,7 @@
       "technical_name": "ZREJREAS"
      },
      {
+      "curated": false,
       "display_name": "ZREJVAL",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -672,6 +722,7 @@
       "technical_name": "ZREJVAL"
      },
      {
+      "curated": false,
       "display_name": "ZSALESDST",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -682,6 +733,7 @@
       "technical_name": "ZSALESDST"
      },
      {
+      "curated": false,
       "display_name": "ZSALESOFF",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -692,6 +744,7 @@
       "technical_name": "ZSALESOFF"
      },
      {
+      "curated": false,
       "display_name": "ZSALESORG",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -725,6 +778,7 @@
     "has_more": false,
     "hits": [
      {
+      "curated": false,
       "display_name": "Complex Transformation",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -761,6 +815,7 @@
     "hits": [
      {
       "changed_at": "2017-07-13 09:37:12",
+      "curated": false,
       "display_name": "Customer Number (Analytic Engine - DEMO)",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -798,6 +853,7 @@
     "hits": [
      {
       "changed_at": "2017-07-13 09:39:21",
+      "curated": false,
       "display_name": "Stock Balance (Analytic Engine - Demo)",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -811,6 +867,7 @@
      },
      {
       "changed_at": "2017-07-13 09:37:15",
+      "curated": false,
       "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -848,6 +905,7 @@
     "hits": [
      {
       "changed_at": "2017-07-13 09:27:01",
+      "curated": false,
       "display_name": "Calendar Year/Month",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -884,6 +942,7 @@
     "hits": [
      {
       "changed_at": "2017-07-13 09:25:40",
+      "curated": false,
       "display_name": "Currency Key",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -917,6 +976,7 @@
     "hits": [
      {
       "changed_at": "2017-07-13 09:37:15",
+      "curated": false,
       "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -924,105 +984,9 @@
       "object_subtype": "KYF",
       "object_type": "IOBJ",
       "package_or_infoarea": "ZFIXTURES",
-      "score": 2.107820258317413,
+      "score": 1000.0,
       "system_sid": "A4H",
       "technical_name": "0D_FC_PRICE"
-     },
-     {
-      "display_name": "0D_FC_K_OUT",
-      "domain": "BW",
-      "extracted_at": "2026-12-24 09:00:00",
-      "id": "5bb359e234f87a3c38c800765a91d76e41d719053feb5a4fcc4e3f9db49a3ac0",
-      "object_type": "IOBJ",
-      "score": 1.1140691099265139,
-      "system_sid": "A4H",
-      "technical_name": "0D_FC_K_OUT"
-     },
-     {
-      "display_name": "0D_FC_K_IN",
-      "domain": "BW",
-      "extracted_at": "2026-12-24 09:00:00",
-      "id": "9f33c698b310c7afa6d56bfd2c2272921792923f1a1906a9221a10363bb21443",
-      "object_type": "IOBJ",
-      "score": 1.1140691099265139,
-      "system_sid": "A4H",
-      "technical_name": "0D_FC_K_IN"
-     },
-     {
-      "display_name": "0D_FC_COUN",
-      "domain": "BW",
-      "extracted_at": "2026-12-24 09:00:00",
-      "id": "1b48b3595cabb2c9349446c302a2e235557d240bbf68669073230737c346dd1b",
-      "object_type": "IOBJ",
-      "score": 0.9655824891004648,
-      "system_sid": "A4H",
-      "technical_name": "0D_FC_COUN"
-     },
-     {
-      "display_name": "0D_FC_NETSA",
-      "domain": "BW",
-      "extracted_at": "2026-12-24 09:00:00",
-      "id": "8cfb3fb393e4db89c62aae8055495b494f8b097534eee1f239dbe77a1b54ade1",
-      "object_type": "IOBJ",
-      "score": 0.9655824891004648,
-      "system_sid": "A4H",
-      "technical_name": "0D_FC_NETSA"
-     },
-     {
-      "display_name": "0D_FC_INDUS",
-      "domain": "BW",
-      "extracted_at": "2026-12-24 09:00:00",
-      "id": "dda8b563f3d5963e843258213df4a5fae82d731ef413efb8428203372fcd3f26",
-      "object_type": "IOBJ",
-      "score": 0.9655824891004648,
-      "system_sid": "A4H",
-      "technical_name": "0D_FC_INDUS"
-     },
-     {
-      "display_name": "0D_FC_DREG",
-      "domain": "BW",
-      "extracted_at": "2026-12-24 09:00:00",
-      "id": "e6f171193d1f5e980d3baa9fd9f4840a12f9ef4cd24d4695be5dc2afc9524aeb",
-      "object_type": "IOBJ",
-      "score": 0.9655824891004648,
-      "system_sid": "A4H",
-      "technical_name": "0D_FC_DREG"
-     },
-     {
-      "display_name": "0D_FC_DAREA",
-      "domain": "BW",
-      "extracted_at": "2026-12-24 09:00:00",
-      "id": "d110460186feeb0bd10eb66ea6b72b91464c2a03d55da46bb6e8227d44bdfb09",
-      "object_type": "IOBJ",
-      "score": 0.9655824891004648,
-      "system_sid": "A4H",
-      "technical_name": "0D_FC_DAREA"
-     },
-     {
-      "changed_at": "2017-07-13 09:39:21",
-      "display_name": "Stock Balance (Analytic Engine - Demo)",
-      "domain": "BW",
-      "extracted_at": "2026-12-24 09:00:00",
-      "id": "c9cd651f3f769e3df609049ad081ef94a487141f21e35db42210f87d88cb743a",
-      "object_subtype": "KYF",
-      "object_type": "IOBJ",
-      "package_or_infoarea": "ZFIXTURES",
-      "score": 0.5305310490382364,
-      "system_sid": "A4H",
-      "technical_name": "0D_FC_N_STK"
-     },
-     {
-      "changed_at": "2017-07-13 09:37:12",
-      "display_name": "Customer Number (Analytic Engine - DEMO)",
-      "domain": "BW",
-      "extracted_at": "2026-12-24 09:00:00",
-      "id": "5e49f94d1446776e753c30e2fcd2cda7e97d1b7dd52753feb8752d46ceb6364b",
-      "object_subtype": "CHA",
-      "object_type": "IOBJ",
-      "package_or_infoarea": "ZFIXTURES",
-      "score": 0.5305310490382364,
-      "system_sid": "A4H",
-      "technical_name": "0D_FC_CUST"
      }
     ],
     "next_cursor": null,
@@ -1048,6 +1012,7 @@
     "hits": [
      {
       "changed_at": "2017-07-13 09:37:15",
+      "curated": false,
       "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -1055,95 +1020,45 @@
       "object_subtype": "KYF",
       "object_type": "IOBJ",
       "package_or_infoarea": "ZFIXTURES",
-      "score": 2.107820258317413,
+      "score": 1000.0,
       "system_sid": "A4H",
       "technical_name": "0D_FC_PRICE"
-     },
+     }
+    ],
+    "next_cursor": null,
+    "schema_version": 4
+   },
+   "tool": "catalog_search"
+  },
+  {
+   "arguments": {
+    "max_results": 50,
+    "query": "0D_FC"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "has_more": false,
+    "hits": [
      {
-      "display_name": "0D_FC_K_OUT",
-      "domain": "BW",
-      "extracted_at": "2026-12-24 09:00:00",
-      "id": "5bb359e234f87a3c38c800765a91d76e41d719053feb5a4fcc4e3f9db49a3ac0",
-      "object_type": "IOBJ",
-      "score": 1.1140691099265139,
-      "system_sid": "A4H",
-      "technical_name": "0D_FC_K_OUT"
-     },
-     {
-      "display_name": "0D_FC_K_IN",
-      "domain": "BW",
-      "extracted_at": "2026-12-24 09:00:00",
-      "id": "9f33c698b310c7afa6d56bfd2c2272921792923f1a1906a9221a10363bb21443",
-      "object_type": "IOBJ",
-      "score": 1.1140691099265139,
-      "system_sid": "A4H",
-      "technical_name": "0D_FC_K_IN"
-     },
-     {
+      "curated": false,
       "display_name": "0D_FC_COUN",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
       "id": "1b48b3595cabb2c9349446c302a2e235557d240bbf68669073230737c346dd1b",
       "object_type": "IOBJ",
-      "score": 0.9655824891004648,
+      "score": 800.0,
       "system_sid": "A4H",
       "technical_name": "0D_FC_COUN"
      },
      {
-      "display_name": "0D_FC_NETSA",
-      "domain": "BW",
-      "extracted_at": "2026-12-24 09:00:00",
-      "id": "8cfb3fb393e4db89c62aae8055495b494f8b097534eee1f239dbe77a1b54ade1",
-      "object_type": "IOBJ",
-      "score": 0.9655824891004648,
-      "system_sid": "A4H",
-      "technical_name": "0D_FC_NETSA"
-     },
-     {
-      "display_name": "0D_FC_INDUS",
-      "domain": "BW",
-      "extracted_at": "2026-12-24 09:00:00",
-      "id": "dda8b563f3d5963e843258213df4a5fae82d731ef413efb8428203372fcd3f26",
-      "object_type": "IOBJ",
-      "score": 0.9655824891004648,
-      "system_sid": "A4H",
-      "technical_name": "0D_FC_INDUS"
-     },
-     {
-      "display_name": "0D_FC_DREG",
-      "domain": "BW",
-      "extracted_at": "2026-12-24 09:00:00",
-      "id": "e6f171193d1f5e980d3baa9fd9f4840a12f9ef4cd24d4695be5dc2afc9524aeb",
-      "object_type": "IOBJ",
-      "score": 0.9655824891004648,
-      "system_sid": "A4H",
-      "technical_name": "0D_FC_DREG"
-     },
-     {
-      "display_name": "0D_FC_DAREA",
-      "domain": "BW",
-      "extracted_at": "2026-12-24 09:00:00",
-      "id": "d110460186feeb0bd10eb66ea6b72b91464c2a03d55da46bb6e8227d44bdfb09",
-      "object_type": "IOBJ",
-      "score": 0.9655824891004648,
-      "system_sid": "A4H",
-      "technical_name": "0D_FC_DAREA"
-     },
-     {
-      "changed_at": "2017-07-13 09:39:21",
-      "display_name": "Stock Balance (Analytic Engine - Demo)",
-      "domain": "BW",
-      "extracted_at": "2026-12-24 09:00:00",
-      "id": "c9cd651f3f769e3df609049ad081ef94a487141f21e35db42210f87d88cb743a",
-      "object_subtype": "KYF",
-      "object_type": "IOBJ",
-      "package_or_infoarea": "ZFIXTURES",
-      "score": 0.5305310490382364,
-      "system_sid": "A4H",
-      "technical_name": "0D_FC_N_STK"
-     },
-     {
       "changed_at": "2017-07-13 09:37:12",
+      "curated": false,
       "display_name": "Customer Number (Analytic Engine - DEMO)",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -1151,9 +1066,142 @@
       "object_subtype": "CHA",
       "object_type": "IOBJ",
       "package_or_infoarea": "ZFIXTURES",
-      "score": 0.5305310490382364,
+      "score": 800.0,
       "system_sid": "A4H",
       "technical_name": "0D_FC_CUST"
+     },
+     {
+      "curated": false,
+      "display_name": "0D_FC_DAREA",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "d110460186feeb0bd10eb66ea6b72b91464c2a03d55da46bb6e8227d44bdfb09",
+      "object_type": "IOBJ",
+      "score": 800.0,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_DAREA"
+     },
+     {
+      "curated": false,
+      "display_name": "0D_FC_DREG",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "e6f171193d1f5e980d3baa9fd9f4840a12f9ef4cd24d4695be5dc2afc9524aeb",
+      "object_type": "IOBJ",
+      "score": 800.0,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_DREG"
+     },
+     {
+      "curated": false,
+      "display_name": "0D_FC_INDUS",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "dda8b563f3d5963e843258213df4a5fae82d731ef413efb8428203372fcd3f26",
+      "object_type": "IOBJ",
+      "score": 800.0,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_INDUS"
+     },
+     {
+      "curated": false,
+      "display_name": "0D_FC_K_IN",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "9f33c698b310c7afa6d56bfd2c2272921792923f1a1906a9221a10363bb21443",
+      "object_type": "IOBJ",
+      "score": 800.0,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_K_IN"
+     },
+     {
+      "curated": false,
+      "display_name": "0D_FC_K_OUT",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "5bb359e234f87a3c38c800765a91d76e41d719053feb5a4fcc4e3f9db49a3ac0",
+      "object_type": "IOBJ",
+      "score": 800.0,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_K_OUT"
+     },
+     {
+      "curated": false,
+      "display_name": "0D_FC_NETSA",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "8cfb3fb393e4db89c62aae8055495b494f8b097534eee1f239dbe77a1b54ade1",
+      "object_type": "IOBJ",
+      "score": 800.0,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_NETSA"
+     },
+     {
+      "changed_at": "2017-07-13 09:39:21",
+      "curated": false,
+      "display_name": "Stock Balance (Analytic Engine - Demo)",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "c9cd651f3f769e3df609049ad081ef94a487141f21e35db42210f87d88cb743a",
+      "object_subtype": "KYF",
+      "object_type": "IOBJ",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 800.0,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_N_STK"
+     },
+     {
+      "changed_at": "2017-07-13 09:37:15",
+      "curated": false,
+      "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+      "object_subtype": "KYF",
+      "object_type": "IOBJ",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 800.0,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_PRICE"
+     },
+     {
+      "changed_at": "2017-07-13 09:38:44",
+      "curated": false,
+      "display_name": "Sales by customer",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
+      "object_type": "ELEM",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 201.45514037938074,
+      "system_sid": "A4H",
+      "technical_name": "ZQ_SALES_BY_CUSTOMER"
+     },
+     {
+      "changed_at": "2017-07-13 09:43:13",
+      "curated": false,
+      "display_name": "Sales overview",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
+      "object_type": "ELEM",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 201.41873301219294,
+      "system_sid": "A4H",
+      "technical_name": "ZQ_SALES_OVERVIEW"
+     },
+     {
+      "changed_at": "2017-07-13 09:38:50",
+      "curated": false,
+      "display_name": "Stock by period",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2",
+      "object_type": "ELEM",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 200.85640004253867,
+      "system_sid": "A4H",
+      "technical_name": "ZQ_STOCK_BY_PERIOD"
      }
     ],
     "next_cursor": null,

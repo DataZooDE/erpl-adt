@@ -1587,6 +1587,7 @@
     "cache_synced_scope": "infoarea:ZFIXTURES",
     "changed_at": "2017-07-13 09:43:13",
     "changed_by": "SAP",
+    "curated": false,
     "display_name": "Sales overview",
     "domain": "BW",
     "extracted_at": "2026-12-24 09:00:00",

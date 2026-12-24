@@ -468,6 +468,7 @@
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
+    "curated": false,
     "display_name": "ERP Source",
     "domain": "BW",
     "extracted_at": "2026-12-24 09:00:00",
