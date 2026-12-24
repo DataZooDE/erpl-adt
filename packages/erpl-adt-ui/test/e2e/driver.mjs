@@ -229,6 +229,16 @@ async function handle(request) {
       }, action.route);
     }
     else if (action.press !== undefined) await page.keyboard.press(action.press);
+    else if (action.drag !== undefined) {
+      // Real pointer events, from the middle of the element.
+      const box = await page.locator(action.drag).first().boundingBox();
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + action.by[0], y + action.by[1], { steps: 8 });
+      await page.mouse.up();
+    }
+    else if (action.dblclick !== undefined) await page.locator(action.dblclick).first().dblclick();
     else if (action.tap !== undefined) await page.locator(action.tap).first().click();
     else if (action.hover !== undefined) await page.locator(action.hover).first().hover();
     else if (action.focus !== undefined) await page.locator(action.focus).first().focus();
@@ -249,7 +259,9 @@ async function handle(request) {
     const [selector, name] = request.attribute;
     for (const frame of page.frames()) {
       for (const element of await frame.locator(selector).elementHandles()) {
-        attributes.push(name.startsWith("style:")
+        attributes.push(name === "rect"
+          ? await element.evaluate((node) => node.getBoundingClientRect().toJSON())
+          : name.startsWith("style:")
           ? await element.evaluate((node, property) => getComputedStyle(node)[property], name.slice(6))
           : await element.getAttribute(name));
       }

@@ -9,6 +9,8 @@ Actions run in order before the text is read:
   {"route": "/entity/x"}  navigate inside the app, as a link does
   {"press": "Enter"}   press a key
   {"scroll": 600}      mouse wheel, in pixels
+  {"drag": "css", "by": [dx, dy]}  press the mouse on the element, move and let go
+  {"dblclick": "css"}
   {"tap": "css"}       click the first element matching the selector (pierces shadow roots)
   {"focus": "css"}     focus it
   {"hover": "css"}     move the mouse over it
@@ -98,7 +100,7 @@ class Session:
              screenshot: Path | None = None) -> dict:
         """As `read`, with "errors" (of the page since the last read), "focused", "stops" and
         "backgrounds" (of the body of every frame). An attribute "style:x" reads a computed
-        style."""
+        style, "rect" the box on screen."""
         if screenshot:
             Path(screenshot).parent.mkdir(parents=True, exist_ok=True)
         request = {"url": url, "actions": actions or [], "selector": selector,
