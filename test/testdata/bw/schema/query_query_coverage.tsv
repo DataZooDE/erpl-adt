@@ -1552,84 +1552,84 @@
 /queryResource/mainComponent[Query]/free[Dimension]@skip	query:Dimension	member	.main_component.free[1].skip
 /queryResource/mainComponent[Query]/free[Dimension]@top	query:Dimension	member	.main_component.free[1].top
 /queryResource/mainComponent[Query]/free[Dimension]/mapName	query:QueryElement	member	.main_component.free[1].map_name
-/queryResource/mainComponent[Query]/helpCells[FormulaCell]@drillStateExec	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/helpCells[FormulaCell]@flatPosition	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/helpCells[FormulaCell]@id	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/helpCells[FormulaCell]@formulaCollision	query:Formula	lost	
-/queryResource/mainComponent[Query]/helpCells[FormulaCell]@calcNote	query:MemberFormula	lost	
-/queryResource/mainComponent[Query]/helpCells[FormulaCell]/mapName	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/helpCells[FormulaCell]/nodeExpanded	query:Member	lost	
-/queryResource/mainComponent[Query]/helpCells[FormulaCell]/coordinateMember1	query:Cell	lost	
-/queryResource/mainComponent[Query]/helpCells[FormulaCell]/coordinateMember2	query:Cell	lost	
-/queryResource/mainComponent[Query]/helpCells[ReferenceCell]@drillStateExec	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/helpCells[ReferenceCell]@flatPosition	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/helpCells[ReferenceCell]@id	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/helpCells[ReferenceCell]/mapName	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/helpCells[ReferenceCell]/nodeExpanded	query:Member	lost	
-/queryResource/mainComponent[Query]/helpCells[ReferenceCell]/coordinateMember1	query:Cell	lost	
-/queryResource/mainComponent[Query]/helpCells[ReferenceCell]/coordinateMember2	query:Cell	lost	
-/queryResource/mainComponent[Query]/helpCells[SelectionCell]@drillStateExec	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/helpCells[SelectionCell]@flatPosition	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/helpCells[SelectionCell]@id	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/helpCells[SelectionCell]@constSelection	query:MemberSelection	lost	
-/queryResource/mainComponent[Query]/helpCells[SelectionCell]/mapName	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/helpCells[SelectionCell]/constantSelection	query:Selection	lost	
-/queryResource/mainComponent[Query]/helpCells[SelectionCell]/nodeExpanded	query:Member	lost	
-/queryResource/mainComponent[Query]/helpCells[SelectionCell]/coordinateMember1	query:Cell	lost	
-/queryResource/mainComponent[Query]/helpCells[SelectionCell]/coordinateMember2	query:Cell	lost	
-/queryResource/mainComponent[Query]/gridCells[FormulaCell]@drillStateExec	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/gridCells[FormulaCell]@flatPosition	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/gridCells[FormulaCell]@id	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/gridCells[FormulaCell]@formulaCollision	query:Formula	lost	
-/queryResource/mainComponent[Query]/gridCells[FormulaCell]@calcNote	query:MemberFormula	lost	
-/queryResource/mainComponent[Query]/gridCells[FormulaCell]/mapName	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/gridCells[FormulaCell]/nodeExpanded	query:Member	lost	
-/queryResource/mainComponent[Query]/gridCells[FormulaCell]/coordinateMember1	query:Cell	lost	
-/queryResource/mainComponent[Query]/gridCells[FormulaCell]/coordinateMember2	query:Cell	lost	
-/queryResource/mainComponent[Query]/gridCells[ReferenceCell]@drillStateExec	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/gridCells[ReferenceCell]@flatPosition	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/gridCells[ReferenceCell]@id	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/gridCells[ReferenceCell]/mapName	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/gridCells[ReferenceCell]/nodeExpanded	query:Member	lost	
-/queryResource/mainComponent[Query]/gridCells[ReferenceCell]/coordinateMember1	query:Cell	lost	
-/queryResource/mainComponent[Query]/gridCells[ReferenceCell]/coordinateMember2	query:Cell	lost	
-/queryResource/mainComponent[Query]/gridCells[SelectionCell]@drillStateExec	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/gridCells[SelectionCell]@flatPosition	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/gridCells[SelectionCell]@id	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/gridCells[SelectionCell]@constSelection	query:MemberSelection	lost	
-/queryResource/mainComponent[Query]/gridCells[SelectionCell]/mapName	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/gridCells[SelectionCell]/constantSelection	query:Selection	lost	
-/queryResource/mainComponent[Query]/gridCells[SelectionCell]/nodeExpanded	query:Member	lost	
-/queryResource/mainComponent[Query]/gridCells[SelectionCell]/coordinateMember1	query:Cell	lost	
-/queryResource/mainComponent[Query]/gridCells[SelectionCell]/coordinateMember2	query:Cell	lost	
-/queryResource/mainComponent[Query]/conditions@drillStateExec	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/conditions@flatPosition	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/conditions@id	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/conditions@dimension	query:FilterSelection	lost	
-/queryResource/mainComponent[Query]/conditions@infoObject	query:FilterSelection	lost	
-/queryResource/mainComponent[Query]/conditions@paramSelectionType	query:FilterSelection	lost	
-/queryResource/mainComponent[Query]/conditions@usageType	query:FilterSelection	lost	
-/queryResource/mainComponent[Query]/conditions@active	query:Condition	lost	
-/queryResource/mainComponent[Query]/conditions@assignment	query:Condition	lost	
-/queryResource/mainComponent[Query]/conditions@ignoreNulls	query:Condition	lost	
-/queryResource/mainComponent[Query]/conditions/mapName	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/conditions/constantSelection	query:Selection	lost	
-/queryResource/mainComponent[Query]/conditions/assignedCharacteristics	query:Condition	lost	
-/queryResource/mainComponent[Query]/exceptions@drillStateExec	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/exceptions@flatPosition	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/exceptions@id	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/exceptions@dimension	query:FilterSelection	lost	
-/queryResource/mainComponent[Query]/exceptions@infoObject	query:FilterSelection	lost	
-/queryResource/mainComponent[Query]/exceptions@paramSelectionType	query:FilterSelection	lost	
-/queryResource/mainComponent[Query]/exceptions@usageType	query:FilterSelection	lost	
-/queryResource/mainComponent[Query]/exceptions@active	query:Exceptional	lost	
-/queryResource/mainComponent[Query]/exceptions@affectsChaCells	query:Exceptional	lost	
-/queryResource/mainComponent[Query]/exceptions@affectsChasNotListed	query:Exceptional	lost	
-/queryResource/mainComponent[Query]/exceptions@affectsDataCells	query:Exceptional	lost	
-/queryResource/mainComponent[Query]/exceptions@evaluateBeforeListCalc	query:Exceptional	lost	
-/queryResource/mainComponent[Query]/exceptions/mapName	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/exceptions/constantSelection	query:Selection	lost	
-/queryResource/mainComponent[Query]/exceptions/chaCell	query:Exceptional	lost	
+/queryResource/mainComponent[Query]/helpCells[FormulaCell]@drillStateExec	query:QueryElement	member	.main_component.help_cells[0].drill_state_exec
+/queryResource/mainComponent[Query]/helpCells[FormulaCell]@flatPosition	query:QueryElement	member	.main_component.help_cells[0].flat_position
+/queryResource/mainComponent[Query]/helpCells[FormulaCell]@id	query:QueryElement	member	.main_component.help_cells[0].id
+/queryResource/mainComponent[Query]/helpCells[FormulaCell]@formulaCollision	query:Formula	member	.main_component.help_cells[0].formula_collision
+/queryResource/mainComponent[Query]/helpCells[FormulaCell]@calcNote	query:MemberFormula	member	.main_component.help_cells[0].calc_note
+/queryResource/mainComponent[Query]/helpCells[FormulaCell]/mapName	query:QueryElement	member	.main_component.help_cells[0].map_name[0]
+/queryResource/mainComponent[Query]/helpCells[FormulaCell]/nodeExpanded	query:Member	member	.main_component.help_cells[0].node_expanded[0]
+/queryResource/mainComponent[Query]/helpCells[FormulaCell]/coordinateMember1	query:Cell	member	.main_component.help_cells[0].coordinate_member1
+/queryResource/mainComponent[Query]/helpCells[FormulaCell]/coordinateMember2	query:Cell	member	.main_component.help_cells[0].coordinate_member2
+/queryResource/mainComponent[Query]/helpCells[ReferenceCell]@drillStateExec	query:QueryElement	member	.main_component.help_cells[1].drill_state_exec
+/queryResource/mainComponent[Query]/helpCells[ReferenceCell]@flatPosition	query:QueryElement	member	.main_component.help_cells[1].flat_position
+/queryResource/mainComponent[Query]/helpCells[ReferenceCell]@id	query:QueryElement	member	.main_component.help_cells[1].id
+/queryResource/mainComponent[Query]/helpCells[ReferenceCell]/mapName	query:QueryElement	member	.main_component.help_cells[1].map_name[0]
+/queryResource/mainComponent[Query]/helpCells[ReferenceCell]/nodeExpanded	query:Member	member	.main_component.help_cells[1].node_expanded[0]
+/queryResource/mainComponent[Query]/helpCells[ReferenceCell]/coordinateMember1	query:Cell	member	.main_component.help_cells[1].coordinate_member1
+/queryResource/mainComponent[Query]/helpCells[ReferenceCell]/coordinateMember2	query:Cell	member	.main_component.help_cells[1].coordinate_member2
+/queryResource/mainComponent[Query]/helpCells[SelectionCell]@drillStateExec	query:QueryElement	member	.main_component.help_cells[2].drill_state_exec
+/queryResource/mainComponent[Query]/helpCells[SelectionCell]@flatPosition	query:QueryElement	member	.main_component.help_cells[2].flat_position
+/queryResource/mainComponent[Query]/helpCells[SelectionCell]@id	query:QueryElement	member	.main_component.help_cells[2].id
+/queryResource/mainComponent[Query]/helpCells[SelectionCell]@constSelection	query:MemberSelection	member	.main_component.help_cells[2].const_selection
+/queryResource/mainComponent[Query]/helpCells[SelectionCell]/mapName	query:QueryElement	member	.main_component.help_cells[2].map_name[0]
+/queryResource/mainComponent[Query]/helpCells[SelectionCell]/constantSelection	query:Selection	member	.main_component.help_cells[2].constant_selection
+/queryResource/mainComponent[Query]/helpCells[SelectionCell]/nodeExpanded	query:Member	member	.main_component.help_cells[2].node_expanded[0]
+/queryResource/mainComponent[Query]/helpCells[SelectionCell]/coordinateMember1	query:Cell	member	.main_component.help_cells[2].coordinate_member1
+/queryResource/mainComponent[Query]/helpCells[SelectionCell]/coordinateMember2	query:Cell	member	.main_component.help_cells[2].coordinate_member2
+/queryResource/mainComponent[Query]/gridCells[FormulaCell]@drillStateExec	query:QueryElement	member	.main_component.grid_cells[0].drill_state_exec
+/queryResource/mainComponent[Query]/gridCells[FormulaCell]@flatPosition	query:QueryElement	member	.main_component.grid_cells[0].flat_position
+/queryResource/mainComponent[Query]/gridCells[FormulaCell]@id	query:QueryElement	member	.main_component.grid_cells[0].id
+/queryResource/mainComponent[Query]/gridCells[FormulaCell]@formulaCollision	query:Formula	member	.main_component.grid_cells[0].formula_collision
+/queryResource/mainComponent[Query]/gridCells[FormulaCell]@calcNote	query:MemberFormula	member	.main_component.grid_cells[0].calc_note
+/queryResource/mainComponent[Query]/gridCells[FormulaCell]/mapName	query:QueryElement	member	.main_component.grid_cells[0].map_name[0]
+/queryResource/mainComponent[Query]/gridCells[FormulaCell]/nodeExpanded	query:Member	member	.main_component.grid_cells[0].node_expanded[0]
+/queryResource/mainComponent[Query]/gridCells[FormulaCell]/coordinateMember1	query:Cell	member	.main_component.grid_cells[0].coordinate_member1
+/queryResource/mainComponent[Query]/gridCells[FormulaCell]/coordinateMember2	query:Cell	member	.main_component.grid_cells[0].coordinate_member2
+/queryResource/mainComponent[Query]/gridCells[ReferenceCell]@drillStateExec	query:QueryElement	member	.main_component.grid_cells[1].drill_state_exec
+/queryResource/mainComponent[Query]/gridCells[ReferenceCell]@flatPosition	query:QueryElement	member	.main_component.grid_cells[1].flat_position
+/queryResource/mainComponent[Query]/gridCells[ReferenceCell]@id	query:QueryElement	member	.main_component.grid_cells[1].id
+/queryResource/mainComponent[Query]/gridCells[ReferenceCell]/mapName	query:QueryElement	member	.main_component.grid_cells[1].map_name[0]
+/queryResource/mainComponent[Query]/gridCells[ReferenceCell]/nodeExpanded	query:Member	member	.main_component.grid_cells[1].node_expanded[0]
+/queryResource/mainComponent[Query]/gridCells[ReferenceCell]/coordinateMember1	query:Cell	member	.main_component.grid_cells[1].coordinate_member1
+/queryResource/mainComponent[Query]/gridCells[ReferenceCell]/coordinateMember2	query:Cell	member	.main_component.grid_cells[1].coordinate_member2
+/queryResource/mainComponent[Query]/gridCells[SelectionCell]@drillStateExec	query:QueryElement	member	.main_component.grid_cells[2].drill_state_exec
+/queryResource/mainComponent[Query]/gridCells[SelectionCell]@flatPosition	query:QueryElement	member	.main_component.grid_cells[2].flat_position
+/queryResource/mainComponent[Query]/gridCells[SelectionCell]@id	query:QueryElement	member	.main_component.grid_cells[2].id
+/queryResource/mainComponent[Query]/gridCells[SelectionCell]@constSelection	query:MemberSelection	member	.main_component.grid_cells[2].const_selection
+/queryResource/mainComponent[Query]/gridCells[SelectionCell]/mapName	query:QueryElement	member	.main_component.grid_cells[2].map_name[0]
+/queryResource/mainComponent[Query]/gridCells[SelectionCell]/constantSelection	query:Selection	member	.main_component.grid_cells[2].constant_selection
+/queryResource/mainComponent[Query]/gridCells[SelectionCell]/nodeExpanded	query:Member	member	.main_component.grid_cells[2].node_expanded[0]
+/queryResource/mainComponent[Query]/gridCells[SelectionCell]/coordinateMember1	query:Cell	member	.main_component.grid_cells[2].coordinate_member1
+/queryResource/mainComponent[Query]/gridCells[SelectionCell]/coordinateMember2	query:Cell	member	.main_component.grid_cells[2].coordinate_member2
+/queryResource/mainComponent[Query]/conditions@drillStateExec	query:QueryElement	member	.main_component.conditions[0].drill_state_exec
+/queryResource/mainComponent[Query]/conditions@flatPosition	query:QueryElement	member	.main_component.conditions[0].flat_position
+/queryResource/mainComponent[Query]/conditions@id	query:QueryElement	member	.main_component.conditions[0].id
+/queryResource/mainComponent[Query]/conditions@dimension	query:FilterSelection	member	.main_component.conditions[0].dimension
+/queryResource/mainComponent[Query]/conditions@infoObject	query:FilterSelection	member	.main_component.conditions[0].info_object
+/queryResource/mainComponent[Query]/conditions@paramSelectionType	query:FilterSelection	member	.main_component.conditions[0].param_selection_type
+/queryResource/mainComponent[Query]/conditions@usageType	query:FilterSelection	member	.main_component.conditions[0].usage_type
+/queryResource/mainComponent[Query]/conditions@active	query:Condition	member	.main_component.conditions[0].active
+/queryResource/mainComponent[Query]/conditions@assignment	query:Condition	member	.main_component.conditions[0].assignment
+/queryResource/mainComponent[Query]/conditions@ignoreNulls	query:Condition	member	.main_component.conditions[0].ignore_nulls
+/queryResource/mainComponent[Query]/conditions/mapName	query:QueryElement	member	.main_component.conditions[0].map_name
+/queryResource/mainComponent[Query]/conditions/constantSelection	query:Selection	member	.main_component.conditions[0].constant_selection
+/queryResource/mainComponent[Query]/conditions/assignedCharacteristics	query:Condition	member	.main_component.conditions[0].assigned_characteristics[0]
+/queryResource/mainComponent[Query]/exceptions@drillStateExec	query:QueryElement	member	.main_component.exceptions[0].drill_state_exec
+/queryResource/mainComponent[Query]/exceptions@flatPosition	query:QueryElement	member	.main_component.exceptions[0].flat_position
+/queryResource/mainComponent[Query]/exceptions@id	query:QueryElement	member	.main_component.exceptions[0].id
+/queryResource/mainComponent[Query]/exceptions@dimension	query:FilterSelection	member	.main_component.exceptions[0].dimension
+/queryResource/mainComponent[Query]/exceptions@infoObject	query:FilterSelection	member	.main_component.exceptions[0].info_object
+/queryResource/mainComponent[Query]/exceptions@paramSelectionType	query:FilterSelection	member	.main_component.exceptions[0].param_selection_type
+/queryResource/mainComponent[Query]/exceptions@usageType	query:FilterSelection	member	.main_component.exceptions[0].usage_type
+/queryResource/mainComponent[Query]/exceptions@active	query:Exceptional	member	.main_component.exceptions[0].active
+/queryResource/mainComponent[Query]/exceptions@affectsChaCells	query:Exceptional	member	.main_component.exceptions[0].affects_cha_cells
+/queryResource/mainComponent[Query]/exceptions@affectsChasNotListed	query:Exceptional	member	.main_component.exceptions[0].affects_chas_not_listed
+/queryResource/mainComponent[Query]/exceptions@affectsDataCells	query:Exceptional	member	.main_component.exceptions[0].affects_data_cells
+/queryResource/mainComponent[Query]/exceptions@evaluateBeforeListCalc	query:Exceptional	member	.main_component.exceptions[0].evaluate_before_list_calc
+/queryResource/mainComponent[Query]/exceptions/mapName	query:QueryElement	member	.main_component.exceptions[0].map_name
+/queryResource/mainComponent[Query]/exceptions/constantSelection	query:Selection	member	.main_component.exceptions[0].constant_selection
+/queryResource/mainComponent[Query]/exceptions/chaCell	query:Exceptional	member	.main_component.exceptions[0].cha_cell
 /queryResource/mainComponent[Query]/runtimeProperties@cacheDelay	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.cache_delay
 /queryResource/mainComponent[Query]/runtimeProperties@cacheMode	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.cache_mode
 /queryResource/mainComponent[Query]/runtimeProperties@cacheUsageMode	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.cache_usage_mode

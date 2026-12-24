@@ -229,11 +229,28 @@ std::string Names(const json& elements) {
     return Join(names);
 }
 
+// Conditions and exceptions by their texts, saying which are switched off.
+std::string Rules(const json& elements) {
+    std::vector<std::string> names;
+    if (elements.is_array()) {
+        for (const auto& element : elements) {
+            auto name = TextAt(At(element, "description"), "value");
+            if (name.empty()) name = TextAt(element, "technical_name");
+            if (name.empty()) name = TextAt(element, "id");
+            if (At(element, "active") == false) name += " (inactive)";
+            names.push_back(std::move(name));
+        }
+    }
+    return Join(names);
+}
+
 // What of the main component is worth a line of its own.
 void AddComponentLines(BwLines& lines, const json& main) {
     AddLine(lines, "Rows", Names(At(main, "rows")));
     AddLine(lines, "Columns", Names(At(main, "columns")));
     AddLine(lines, "Free Characteristics", Names(At(main, "free")));
+    AddLine(lines, "Conditions", Rules(At(main, "conditions")));
+    AddLine(lines, "Exceptions", Rules(At(main, "exceptions")));
     AddLine(lines, "Zero Suppression", TextAt(At(main, "zero_suppression"), "mode"));
 }
 

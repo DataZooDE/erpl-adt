@@ -124,3 +124,21 @@ TEST_CASE("BwQuery: members keep their formula, calculation and conversion", "[a
     CHECK(member.at("calculation").at("default") == false);
     CHECK(member.at("calculation").at("apply_to_result") == true);
 }
+
+TEST_CASE("BwQuery: cells, conditions and exceptions are typed", "[adt][bw][query]") {
+    const auto d = ReadComponent("QUERY", Document(
+        "<Qry:mainComponent xsi:type=\"Qry:Query\" technicalName=\"ZQ\">"
+        "<Qry:gridCells xsi:type=\"Qry:FormulaCell\" id=\"C1\"/>"
+        "<Qry:conditions id=\"K1\" active=\"true\"><Qry:description value=\"Top five\"/>"
+        "</Qry:conditions>"
+        "<Qry:exceptions id=\"E1\" active=\"false\" evaluateBeforeListCalc=\"true\">"
+        "<Qry:description value=\"Low stock\"/></Qry:exceptions>"
+        "</Qry:mainComponent>"));
+    const auto main = BwQueryComponentToJson(d).at("main_component");
+    CHECK(main.at("grid_cells").at(0).at("kind") == "FormulaCell");
+    CHECK(main.at("conditions").at(0).at("active") == true);
+    CHECK(main.at("exceptions").at(0).at("evaluate_before_list_calc") == true);
+    const auto text = Lines(d);
+    CHECK(text.find("Conditions: Top five\n") != std::string::npos);
+    CHECK(text.find("Exceptions: Low stock (inactive)\n") != std::string::npos);
+}
