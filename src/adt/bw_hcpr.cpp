@@ -127,6 +127,116 @@ BwHcprJoin ParseJoin(const Element* element) {
     return join;
 }
 
+BwHcprRuntimeProperties ParseRuntimeProperties(const Element* element,
+                                               std::map<std::string, std::string>& extra) {
+    const auto text = [element](const char* name) { return Attr(element, name); };
+    const auto flag = [&](const char* name) {
+        return bw_element::OptBool(Attr(element, name), std::string("runtimeProperties@") + name,
+                                   extra);
+    };
+    BwHcprRuntimeProperties p;
+    p.cache_delay = text("cacheDelay");
+    p.cache_mode = text("cacheMode");
+    p.cache_usage_mode = text("cacheUsageMode");
+    p.calculate_with_high_precision = flag("calculateWithHighPrecision");
+    p.data_integrity = text("dataIntegrity");
+    p.delta_cache_class_name = text("deltaCacheClassName");
+    p.force_cache_usage = flag("forceCacheUsage");
+    p.hana_optimizations = text("hanaOptimizations");
+    p.info_provider_grouping = text("infoProviderGrouping");
+    p.materialize_intermediate_query_result = flag("materializeIntermediateQueryResult");
+    p.materialize_intermediate_query_result_enum_field =
+        text("materializeIntermediateQueryResultEnumField");
+    p.force_db_push_down = flag("forceDBPushDown");
+    p.nls_usage = text("nlsUsage");
+    p.no_parallel_processing = flag("noParallelProcessing");
+    p.read_mode = text("readMode");
+    p.update_cache_by_delta_process = flag("updateCacheByDeltaProcess");
+    p.use_selection_of_structure_elements = flag("useSelectionOfStructureElements");
+    p.profile = text("profile");
+    p.most_recent_master_data = flag("mostRecentMasterData");
+    return p;
+}
+
+std::vector<std::string> Texts(const Element* element, std::string_view tag) {
+    std::vector<std::string> texts;
+    for (auto* child = element->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        if (HasLocalName(child, tag) && child->GetText() != nullptr) {
+            texts.push_back(bw_element::NameFromReference(child->GetText()));
+        }
+    }
+    return texts;
+}
+
+BwHcprDimension ParseDimension(const Element* element) {
+    BwHcprDimension dimension;
+    dimension.name = Attr(element, "name");
+    dimension.descriptions = bw_element::LocalizedText(element, "descriptions");
+    dimension.end_user_texts = bw_element::LocalizedText(element, "endUserTexts");
+    dimension.child = Texts(element, "child");
+    return dimension;
+}
+
+BwHcprRequiredEntity ParseRequiredEntity(const Element* element,
+                                         std::map<std::string, std::string>& extra) {
+    const auto text = [element](const char* name) { return Attr(element, name); };
+    const auto flag = [&](const char* name) {
+        return bw_element::OptBool(Attr(element, name), std::string("requiredEntity@") + name,
+                                   extra);
+    };
+    BwHcprRequiredEntity r;
+    r.schema_version = text("schemaVersion");
+    r.name = text("name");
+    r.physical_schema_name = text("physicalSchemaName");
+    r.read_only = flag("readOnly");
+    r.with_hana_model = flag("withHanaModel");
+    r.with_column_view = flag("withColumnView");
+    r.planning_enabled = flag("planningEnabled");
+    r.field_name_prefix = text("fieldNamePrefix");
+    r.virtual_navigation_attributes = text("virtualNavigationAttributes");
+    r.setable_runtime_properties = text("setableRuntimeProperties");
+    r.end_user_texts = bw_element::LocalizedText(element, "endUserTexts");
+    r.key_element = Texts(element, "keyElement");
+    r.tlogo_properties = bw_element::ParseTlogo(element);
+    for (auto* child = element->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        if (HasLocalName(child, "element")) {
+            r.elements.push_back(bw_element::ParseBwElement(child, element));
+        } else if (HasLocalName(child, "dimension")) {
+            r.dimensions.push_back(ParseDimension(child));
+        }
+    }
+    return r;
+}
+
+// The root attributes as members.
+void ReadRootAttributes(const Element* root, BwHcprDetail& d) {
+    const auto text = [root](const char* name) { return Attr(root, name); };
+    const auto flag = [&](const char* name) {
+        return bw_element::OptBool(Attr(root, name), name, d.extra);
+    };
+    d.schema_version = text("schemaVersion");
+    d.name_qualifier = text("nameQualifier");
+    d.object_type = text("objectType");
+    d.data_category = text("dataCategory");
+    d.deployment_schema_name = text("deploymentSchemaName");
+    d.physical_schema_name = text("physicalSchemaName");
+    d.field_name_prefix = text("fieldNamePrefix");
+    d.read_only = flag("readOnly");
+    d.with_hana_model = flag("withHanaModel");
+    d.client_dependent = flag("clientDependent");
+    d.stackable = flag("stackable");
+    d.temporal_join = flag("temporalJoin");
+    d.left_outer_on_condition = flag("leftOuterOnCondition");
+    d.additional_grouping_before_join = flag("additionalGroupingBeforeJoin");
+    d.visible_audit_characteristics = flag("visibleAuditCharacteristics");
+    d.mpro_compatibility_mode = flag("mproCompatibilityMode");
+    d.descriptions = bw_element::LocalizedText(root, "descriptions");
+    d.end_user_texts = bw_element::LocalizedText(root, "endUserTexts");
+    d.tlogo_properties = bw_element::ParseTlogo(root);
+}
+
 BwHcprNode ParseNode(const Element* element, const Element* root,
                      std::vector<std::string>& warnings) {
     BwHcprNode node;
@@ -186,6 +296,7 @@ Result<BwHcprDetail, Error> ParseBwCompositeProvider(const std::string& xml,
         d.settings.emplace_back(std::string(key), attr->Value());
     }
     d.default_node = bw_element::NameFromReference(Attr(root, "defaultNode"));
+    ReadRootAttributes(root, d);
 
     for (auto* child = root->FirstChildElement(); child != nullptr;
          child = child->NextSiblingElement()) {
@@ -208,18 +319,15 @@ Result<BwHcprDetail, Error> ParseBwCompositeProvider(const std::string& xml,
         } else if (HasLocalName(child, "temporalOperand")) {
             d.temporal_operands.push_back(flattened());
         } else if (HasLocalName(child, "dimension")) {
-            d.dimensions.push_back(flattened());
+            d.dimensions.push_back(ParseDimension(child));
+        } else if (HasLocalName(child, "runtimeProperties")) {
+            d.runtime_properties = ParseRuntimeProperties(child, d.extra);
         } else if (HasLocalName(child, "globalTemporalElement")) {
             d.global_temporal_elements.push_back(bw_element::ParseBwElement(child, root));
         } else if (HasLocalName(child, "requiredEntity")) {
-            for (auto* el = child->FirstChildElement(); el != nullptr;
-                 el = el->NextSiblingElement()) {
-                if (HasLocalName(el, "element")) {
-                    d.required_entity_elements.push_back(
-                        bw_element::ParseBwElement(el, child));
-                }
-            }
+            d.required_entity = ParseRequiredEntity(child, d.extra);
         } else if (!HasLocalName(child, "endUserTexts") &&
+                   !HasLocalName(child, "descriptions") &&
                    !HasLocalName(child, "tlogoProperties")) {
             bw_element::Flatten(child, std::string(atom_parser::LocalName(child->Name())),
                                 d.extra);

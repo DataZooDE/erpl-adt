@@ -589,6 +589,7 @@ void MapHcpr(Mapper& m, const BwHcprDetail& d) {
     m.Unknown(d.unknown_parts);
     const auto self = m.entity().id;
 
+    const auto full = BwHcprToJson(d);
     json view = json::object();
     for (const auto& [name, value] : d.settings) view[name] = value;
     if (!d.temporal_field_objects.empty()) view["temporal_field_objects"] = d.temporal_field_objects;
@@ -596,16 +597,15 @@ void MapHcpr(Mapper& m, const BwHcprDetail& d) {
         view["temporal_join_providers"] = d.temporal_join_providers;
     }
     if (!d.temporal_operands.empty()) view["temporal_operands"] = d.temporal_operands;
-    if (!d.dimensions.empty()) view["dimensions"] = d.dimensions;
     if (!d.global_temporal_elements.empty()) {
         view["global_temporal_elements"] = BwElementsToJson(d.global_temporal_elements);
     }
+    if (full.contains("dimensions")) view["dimensions"] = full.at("dimensions");
     Put(view, "extra", d.extra);
     json settings = {{"settings", view}};
     Put(settings, "default_node", d.default_node);
     Put(settings, "fields_node", d.fields_node);
     Put(settings, "media_type", d.media_type);
-    const auto full = BwHcprToJson(d);
     settings["definition"] = full;
     m.Add("bw_hcpr_settings", std::move(settings));
 

@@ -342,6 +342,16 @@ json FieldPropertiesToJson(const BwElementFieldProperties& p) {
     return j;
 }
 
+json LinkToJson(const BwAtomLink& link) {
+    json j = json::object();
+    Put(j, "href", link.href);
+    Put(j, "rel", link.rel);
+    Put(j, "hreflang", link.hreflang);
+    Put(j, "title", link.title);
+    Put(j, "length", link.length);
+    return j;
+}
+
 // The options of an element that have no place in the generic field.
 void AddElementOptionsJson(const BwElementDetail& e, json& field) {
     if (e.inline_type) field["inline_type"] = InlineTypeToJson(*e.inline_type);
@@ -362,15 +372,7 @@ void AddElementOptionsJson(const BwElementDetail& e, json& field) {
     }
     if (!e.links.empty()) {
         json links = json::array();
-        for (const auto& l : e.links) {
-            json link = json::object();
-            Put(link, "href", l.href);
-            Put(link, "rel", l.rel);
-            Put(link, "hreflang", l.hreflang);
-            Put(link, "title", l.title);
-            Put(link, "length", l.length);
-            links.push_back(std::move(link));
-        }
+        for (const auto& l : e.links) links.push_back(LinkToJson(l));
         field["link"] = std::move(links);
     }
     Put(field, "conversion_type", e.conversion_type);
@@ -675,6 +677,117 @@ BwLines BwAdsoLines(const BwAdsoDetail& detail) {
 
 namespace {
 
+json ObjectRefToJson(const BwAdtObjectRef& ref) {
+    json j = json::object();
+    Put(j, "uri", ref.uri);
+    Put(j, "type", ref.type);
+    Put(j, "name", ref.name);
+    Put(j, "parent_uri", ref.parent_uri);
+    Put(j, "package_name", ref.package_name);
+    Put(j, "description", ref.description);
+    return j;
+}
+
+json TlogoToJson(const BwTlogoProperties& t) {
+    json j = json::object();
+    Put(j, "responsible", t.responsible);
+    Put(j, "master_language", t.master_language);
+    Put(j, "master_system", t.master_system);
+    Put(j, "abap_language_version", t.abap_language_version);
+    Put(j, "name", t.name);
+    Put(j, "changed_at", t.changed_at);
+    Put(j, "version", t.version);
+    Put(j, "created_at", t.created_at);
+    Put(j, "changed_by", t.changed_by);
+    Put(j, "created_by", t.created_by);
+    Put(j, "description", t.description);
+    Put(j, "description_text_limit", t.description_text_limit);
+    Put(j, "language", t.language);
+    Put(j, "info_area", t.info_area);
+    Put(j, "application_component", t.application_component);
+    Put(j, "object_version", t.object_version);
+    Put(j, "object_status", t.object_status);
+    Put(j, "content_state", t.content_state);
+    if (t.container_ref) j["container_ref"] = ObjectRefToJson(*t.container_ref);
+    if (t.package_ref) j["package_ref"] = ObjectRefToJson(*t.package_ref);
+    if (!t.links.empty()) {
+        json links = json::array();
+        for (const auto& link : t.links) links.push_back(LinkToJson(link));
+        j["link"] = std::move(links);
+    }
+    if (t.adt_template) {
+        json tmpl = json::object();
+        Put(tmpl, "name", t.adt_template->name);
+        json properties = json::array();
+        for (const auto& p : t.adt_template->properties) {
+            json property = json::object();
+            Put(property, "key", p.key);
+            Put(property, "value", p.value);
+            properties.push_back(std::move(property));
+        }
+        if (!properties.empty()) tmpl["adt_property"] = std::move(properties);
+        j["adt_template"] = std::move(tmpl);
+    }
+    return j;
+}
+
+json RuntimeToJson(const BwHcprRuntimeProperties& p) {
+    json j = json::object();
+    Put(j, "cache_delay", p.cache_delay);
+    Put(j, "cache_mode", p.cache_mode);
+    Put(j, "cache_usage_mode", p.cache_usage_mode);
+    PutFlag(j, "calculate_with_high_precision", p.calculate_with_high_precision);
+    Put(j, "data_integrity", p.data_integrity);
+    Put(j, "delta_cache_class_name", p.delta_cache_class_name);
+    PutFlag(j, "force_cache_usage", p.force_cache_usage);
+    Put(j, "hana_optimizations", p.hana_optimizations);
+    Put(j, "info_provider_grouping", p.info_provider_grouping);
+    PutFlag(j, "materialize_intermediate_query_result", p.materialize_intermediate_query_result);
+    Put(j, "materialize_intermediate_query_result_enum_field",
+        p.materialize_intermediate_query_result_enum_field);
+    PutFlag(j, "force_db_push_down", p.force_db_push_down);
+    Put(j, "nls_usage", p.nls_usage);
+    PutFlag(j, "no_parallel_processing", p.no_parallel_processing);
+    Put(j, "read_mode", p.read_mode);
+    PutFlag(j, "update_cache_by_delta_process", p.update_cache_by_delta_process);
+    PutFlag(j, "use_selection_of_structure_elements", p.use_selection_of_structure_elements);
+    Put(j, "profile", p.profile);
+    PutFlag(j, "most_recent_master_data", p.most_recent_master_data);
+    return j;
+}
+
+json DimensionsToJson(const std::vector<BwHcprDimension>& dimensions) {
+    json out = json::array();
+    for (const auto& d : dimensions) {
+        json j = {{"name", d.name}};
+        PutText(j, "descriptions", d.descriptions);
+        PutText(j, "end_user_texts", d.end_user_texts);
+        if (!d.child.empty()) j["child"] = d.child;
+        out.push_back(std::move(j));
+    }
+    return out;
+}
+
+json RequiredEntityToJson(const BwHcprRequiredEntity& r) {
+    json j = json::object();
+    Put(j, "schema_version", r.schema_version);
+    Put(j, "name", r.name);
+    Put(j, "physical_schema_name", r.physical_schema_name);
+    PutFlag(j, "read_only", r.read_only);
+    PutFlag(j, "with_hana_model", r.with_hana_model);
+    PutFlag(j, "with_column_view", r.with_column_view);
+    PutFlag(j, "planning_enabled", r.planning_enabled);
+    Put(j, "field_name_prefix", r.field_name_prefix);
+    Put(j, "virtual_navigation_attributes", r.virtual_navigation_attributes);
+    Put(j, "setable_runtime_properties", r.setable_runtime_properties);
+    PutText(j, "end_user_texts", r.end_user_texts);
+    if (!r.key_element.empty()) j["key_element"] = r.key_element;
+    if (!r.dimensions.empty()) j["dimensions"] = DimensionsToJson(r.dimensions);
+    if (!r.elements.empty()) j["elements"] = BwElementsToJson(r.elements);
+    if (r.tlogo_properties) j["tlogo_properties"] = TlogoToJson(*r.tlogo_properties);
+    return j;
+}
+
 json HcprInputToJson(const BwHcprInput& input) {
     json j = {{"name", input.name}, {"provider", input.provider}};
     Put(j, "alias", input.alias);
@@ -755,10 +868,28 @@ json BwHcprToJson(const BwHcprDetail& d) {
     put_parts("temporal_field_objects", d.temporal_field_objects);
     put_parts("temporal_join_providers", d.temporal_join_providers);
     put_parts("temporal_operands", d.temporal_operands);
-    put_parts("dimensions", d.dimensions);
-    if (!d.required_entity_elements.empty()) {
-        j["required_entity"]["elements"] = BwElementsToJson(d.required_entity_elements);
-    }
+    if (!d.dimensions.empty()) j["dimensions"] = DimensionsToJson(d.dimensions);
+    Put(j, "schema_version", d.schema_version);
+    Put(j, "name_qualifier", d.name_qualifier);
+    Put(j, "object_type", d.object_type);
+    Put(j, "data_category", d.data_category);
+    Put(j, "deployment_schema_name", d.deployment_schema_name);
+    Put(j, "physical_schema_name", d.physical_schema_name);
+    Put(j, "field_name_prefix", d.field_name_prefix);
+    PutFlag(j, "read_only", d.read_only);
+    PutFlag(j, "with_hana_model", d.with_hana_model);
+    PutFlag(j, "client_dependent", d.client_dependent);
+    PutFlag(j, "stackable", d.stackable);
+    PutFlag(j, "temporal_join", d.temporal_join);
+    PutFlag(j, "left_outer_on_condition", d.left_outer_on_condition);
+    PutFlag(j, "additional_grouping_before_join", d.additional_grouping_before_join);
+    PutFlag(j, "visible_audit_characteristics", d.visible_audit_characteristics);
+    PutFlag(j, "mpro_compatibility_mode", d.mpro_compatibility_mode);
+    PutText(j, "descriptions", d.descriptions);
+    PutText(j, "end_user_texts", d.end_user_texts);
+    if (d.runtime_properties) j["runtime_properties"] = RuntimeToJson(*d.runtime_properties);
+    if (d.tlogo_properties) j["tlogo_properties"] = TlogoToJson(*d.tlogo_properties);
+    if (d.required_entity) j["required_entity"] = RequiredEntityToJson(*d.required_entity);
     if (!d.global_temporal_elements.empty()) {
         j["global_temporal_elements"] = BwElementsToJson(d.global_temporal_elements);
     }
@@ -768,6 +899,16 @@ json BwHcprToJson(const BwHcprDetail& d) {
     PutUnknownParts(j, d.unknown_parts, d.extra);
     return j;
 }
+
+namespace {
+
+std::vector<std::string> ElementNamesOf(const std::vector<BwElementDetail>& elements) {
+    std::vector<std::string> names;
+    for (const auto& e : elements) names.push_back(e.name);
+    return names;
+}
+
+}  // namespace
 
 BwLines BwHcprLines(const BwHcprDetail& d) {
     BwLines lines;
@@ -783,7 +924,21 @@ BwLines BwHcprLines(const BwHcprDetail& d) {
     add_parts("Temporal field", d.temporal_field_objects);
     add_parts("Temporal join provider", d.temporal_join_providers);
     add_parts("Temporal operand", d.temporal_operands);
-    add_parts("Dimension", d.dimensions);
+    for (const auto& dimension : d.dimensions) {
+        AddLine(lines, "Dimension " + dimension.name, Join(dimension.child));
+    }
+    if (d.tlogo_properties) {
+        AddLine(lines, "Responsible", d.tlogo_properties->responsible);
+        AddLine(lines, "Changed by", d.tlogo_properties->changed_by);
+        AddLine(lines, "Changed at", d.tlogo_properties->changed_at);
+    }
+    if (d.runtime_properties) {
+        AddLine(lines, "Read mode", d.runtime_properties->read_mode);
+        AddLine(lines, "Cache mode", d.runtime_properties->cache_mode);
+    }
+    if (d.required_entity) {
+        AddLine(lines, "Required fields", Join(ElementNamesOf(d.required_entity->elements)));
+    }
     for (const auto& n : d.nodes) {
         const auto node = n.name + " (" + n.type + ")";
         for (const auto& input : n.inputs) {

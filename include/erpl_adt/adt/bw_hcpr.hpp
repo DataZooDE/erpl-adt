@@ -1,6 +1,7 @@
 #pragma once
 
 #include <erpl_adt/adt/bw_element_detail.hpp>
+#include <erpl_adt/adt/bw_tlogo.hpp>
 #include <erpl_adt/adt/i_adt_session.hpp>
 #include <erpl_adt/core/result.hpp>
 
@@ -52,6 +53,56 @@ struct BwHcprNode {
     std::vector<BwHcprInput> inputs;
 };
 
+// <runtimeProperties> of a view, <partProviderRuntimeProperties> of an input:
+// how queries on it are executed and cached.
+struct BwHcprRuntimeProperties {
+    std::string cache_delay;
+    std::string cache_mode;
+    std::string cache_usage_mode;
+    std::optional<bool> calculate_with_high_precision;
+    std::string data_integrity;
+    std::string delta_cache_class_name;
+    std::optional<bool> force_cache_usage;
+    std::string hana_optimizations;
+    std::string info_provider_grouping;
+    std::optional<bool> materialize_intermediate_query_result;
+    std::string materialize_intermediate_query_result_enum_field;
+    std::optional<bool> force_db_push_down;
+    std::string nls_usage;
+    std::optional<bool> no_parallel_processing;
+    std::string read_mode;
+    std::optional<bool> update_cache_by_delta_process;
+    std::optional<bool> use_selection_of_structure_elements;
+    std::string profile;
+    std::optional<bool> most_recent_master_data;
+};
+
+struct BwHcprDimension {
+    std::string name;
+    std::optional<BwLocalizedText> descriptions;
+    std::optional<BwLocalizedText> end_user_texts;
+    std::vector<std::string> child;  // the fields of the dimension
+};
+
+// <requiredEntity>: what the view needs of its parts, field by field.
+struct BwHcprRequiredEntity {
+    std::string schema_version;
+    std::string name;
+    std::string physical_schema_name;
+    std::optional<bool> read_only;
+    std::optional<bool> with_hana_model;
+    std::optional<bool> with_column_view;
+    std::optional<bool> planning_enabled;
+    std::string field_name_prefix;
+    std::string virtual_navigation_attributes;
+    std::string setable_runtime_properties;
+    std::optional<BwLocalizedText> end_user_texts;
+    std::vector<std::string> key_element;
+    std::vector<BwHcprDimension> dimensions;
+    std::vector<BwElementDetail> elements;
+    std::optional<BwTlogoProperties> tlogo_properties;
+};
+
 struct BwHcprDetail {
     std::string name;
     std::string description;
@@ -66,10 +117,30 @@ struct BwHcprDetail {
     std::vector<std::map<std::string, std::string>> temporal_field_objects;
     std::vector<std::map<std::string, std::string>> temporal_join_providers;
     std::vector<std::map<std::string, std::string>> temporal_operands;
-    std::vector<std::map<std::string, std::string>> dimensions;
+    std::vector<BwHcprDimension> dimensions;
     std::vector<BwElementDetail> global_temporal_elements;
-    // <requiredEntity>: what the view needs of its parts, field by field.
-    std::vector<BwElementDetail> required_entity_elements;
+    // The root attributes, typed (`settings` holds them as written).
+    std::string schema_version;
+    std::string name_qualifier;
+    std::string object_type;
+    std::string data_category;
+    std::string deployment_schema_name;
+    std::string physical_schema_name;
+    std::string field_name_prefix;
+    std::optional<bool> read_only;
+    std::optional<bool> with_hana_model;
+    std::optional<bool> client_dependent;
+    std::optional<bool> stackable;
+    std::optional<bool> temporal_join;
+    std::optional<bool> left_outer_on_condition;
+    std::optional<bool> additional_grouping_before_join;
+    std::optional<bool> visible_audit_characteristics;
+    std::optional<bool> mpro_compatibility_mode;
+    std::optional<BwLocalizedText> descriptions;
+    std::optional<BwLocalizedText> end_user_texts;
+    std::optional<BwHcprRuntimeProperties> runtime_properties;
+    std::optional<BwTlogoProperties> tlogo_properties;
+    std::optional<BwHcprRequiredEntity> required_entity;
     std::map<std::string, std::string> extra;  // whatever else the view holds
     std::string default_node;  // as the document names it
     std::string fields_node;   // the default node, or the last one if there is no such node

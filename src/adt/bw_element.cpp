@@ -16,25 +16,6 @@ std::string Text(const Element* parent, std::string_view child) {
     return atom_parser::ChildTextByLocalName(parent, child);
 }
 
-// A value that is not a boolean or a number stays in `extra` under `key`.
-std::optional<bool> Bool(const std::string& value, const std::string& key,
-                         std::map<std::string, std::string>& extra) {
-    if (value == "true") return true;
-    if (value == "false") return false;
-    if (!value.empty()) extra[key] = value;
-    return std::nullopt;
-}
-
-std::optional<int> Int(const std::string& value, const std::string& key,
-                       std::map<std::string, std::string>& extra) {
-    int number = 0;
-    const char* end = value.data() + value.size();
-    const auto result = std::from_chars(value.data(), end, number);
-    if (result.ec == std::errc() && result.ptr == end) return number;
-    if (!value.empty()) extra[key] = value;
-    return std::nullopt;
-}
-
 std::optional<BwInlineType> InlineType(const Element* parent, const std::string& prefix,
                                        std::map<std::string, std::string>& extra) {
     const auto* type = FirstChildByLocalName(parent, "inlineType");
@@ -45,20 +26,10 @@ std::optional<BwInlineType> InlineType(const Element* parent, const std::string&
     t.primitive_type = Attr(type, "primitiveType");
     t.global_element_name = Attr(type, "globalElementName");
     t.semantic_type = Attr(type, "semanticType");
-    t.length = Int(Attr(type, "length"), prefix + "inlineType@length", extra);
-    t.precision = Int(Attr(type, "precision"), prefix + "inlineType@precision", extra);
-    t.scale = Int(Attr(type, "scale"), prefix + "inlineType@scale", extra);
+    t.length = OptInt(Attr(type, "length"), prefix + "inlineType@length", extra);
+    t.precision = OptInt(Attr(type, "precision"), prefix + "inlineType@precision", extra);
+    t.scale = OptInt(Attr(type, "scale"), prefix + "inlineType@scale", extra);
     return t;
-}
-
-std::optional<BwLocalizedText> LocalizedText(const Element* parent, std::string_view tag) {
-    const auto* element = FirstChildByLocalName(parent, tag);
-    if (element == nullptr) return std::nullopt;
-    BwLocalizedText text;
-    text.text_type = Attr(element, "textType");
-    text.label = Attr(element, "label");
-    text.quick_info = Attr(element, "quickInfo");
-    return text;
 }
 
 // The <localProperties> of an element. A document holds one; should there be
@@ -84,11 +55,11 @@ std::optional<BwLocalProperties> LocalProperties(const Element* parent,
         text("selection", p.selection);
         text("filterValueSelectionMode", p.filter_value_selection_mode);
         text("authorizationRelevant", p.authorization_relevant);
-        const auto integrity = Bool(Text(child, "referentialIntegrity"),
+        const auto integrity = OptBool(Text(child, "referentialIntegrity"),
                                     "localProperties.referentialIntegrity", extra);
-        const auto digits = Int(Text(child, "digitsToDisplay"),
+        const auto digits = OptInt(Text(child, "digitsToDisplay"),
                                 "localProperties.digitsToDisplay", extra);
-        const auto places = Int(Text(child, "decimalPlaces"),
+        const auto places = OptInt(Text(child, "decimalPlaces"),
                                 "localProperties.decimalPlaces", extra);
         if (integrity) p.referential_integrity = integrity;
         if (digits) p.digits_to_display = digits;
@@ -111,9 +82,9 @@ std::optional<BwElementParameter> Parameter(const Element* parent,
     const auto* element = FirstChildByLocalName(parent, "Parameter");
     if (element == nullptr) return std::nullopt;
     BwElementParameter parameter;
-    parameter.mandatory = Bool(Attr(element, "mandatory"), "Parameter@mandatory", extra);
+    parameter.mandatory = OptBool(Attr(element, "mandatory"), "Parameter@mandatory", extra);
     parameter.multiple_selections =
-        Bool(Attr(element, "multipleSelections"), "Parameter@multipleSelections", extra);
+        OptBool(Attr(element, "multipleSelections"), "Parameter@multipleSelections", extra);
     if (const auto* value = FirstChildByLocalName(element, "defaultValue")) {
         BwParameterValue v;
         v.value = value->GetText() != nullptr ? value->GetText() : "";
@@ -122,7 +93,7 @@ std::optional<BwElementParameter> Parameter(const Element* parent,
     }
     if (const auto* expression = FirstChildByLocalName(element, "defaultExpression")) {
         BwDefaultExpression x;
-        x.nil = Bool(atom_parser::AttrByLocalName(expression, "nil"),
+        x.nil = OptBool(atom_parser::AttrByLocalName(expression, "nil"),
                      "Parameter.defaultExpression@nil", extra);
         x.language = Attr(expression, "language");
         x.formula = Text(expression, "formula");
@@ -158,10 +129,10 @@ std::optional<BwConsumptionViewProperties> ConsumptionView(
     view.meta_object = Attr(element, "metaObject");
     view.field_name = Attr(element, "fieldName");
     view.sid_conversion_type = Attr(element, "sidConversionType");
-    view.ods_only = Bool(Attr(element, "odsOnly"), prefix + "odsOnly", extra);
-    view.non_cumulative = Bool(Attr(element, "nonCumulative"), prefix + "nonCumulative", extra);
+    view.ods_only = OptBool(Attr(element, "odsOnly"), prefix + "odsOnly", extra);
+    view.non_cumulative = OptBool(Attr(element, "nonCumulative"), prefix + "nonCumulative", extra);
     view.high_cardinality =
-        Bool(Attr(element, "highCardinality"), prefix + "highCardinality", extra);
+        OptBool(Attr(element, "highCardinality"), prefix + "highCardinality", extra);
     KeepUnknownAttributes(element,
                           std::initializer_list<std::string_view>{
                               "objectType", "metaObject", "fieldName", "sidConversionType",
@@ -176,10 +147,10 @@ std::optional<BwElementFieldProperties> FieldProperties(
     if (element == nullptr) return std::nullopt;
     const std::string prefix = "fieldProperties@";
     const auto flag = [&](const char* name) {
-        return Bool(Attr(element, name), prefix + name, extra);
+        return OptBool(Attr(element, name), prefix + name, extra);
     };
     const auto number = [&](const char* name) {
-        return Int(Attr(element, name), prefix + name, extra);
+        return OptInt(Attr(element, name), prefix + name, extra);
     };
     BwElementFieldProperties p;
     p.conversion_exit_source = Attr(element, "conversionExitSource");
@@ -191,16 +162,6 @@ std::optional<BwElementFieldProperties> FieldProperties(
     p.transfer = flag("transfer");
     p.transfer_not_allowed = flag("transferNotAllowed");
     return p;
-}
-
-BwAtomLink Link(const Element* element) {
-    BwAtomLink link;
-    link.href = Attr(element, "href");
-    link.rel = Attr(element, "rel");
-    link.hreflang = Attr(element, "hreflang");
-    link.title = Attr(element, "title");
-    link.length = Attr(element, "length");
-    return link;
 }
 
 // Cubes name the attribute alone ("Y", with an <alias> "X__Y"),
@@ -230,8 +191,8 @@ BwNavigationAttribute NavigationAttribute(const Element* element, const std::str
 // The attributes and simple children of the element itself.
 void ReadElementOptions(const Element* element, BwElementDetail& d) {
     const auto attr = [element](const char* name) { return Attr(element, name); };
-    const auto flag = [&](const char* name) { return Bool(Attr(element, name), name, d.extra); };
-    const auto number = [&](const char* name) { return Int(Attr(element, name), name, d.extra); };
+    const auto flag = [&](const char* name) { return OptBool(Attr(element, name), name, d.extra); };
+    const auto number = [&](const char* name) { return OptInt(Attr(element, name), name, d.extra); };
     d.conversion_type = attr("conversionType");
     d.sid_determination_mode = attr("sidDeterminationMode");
     d.sid_keyfigure = attr("sidKeyfigure");
@@ -258,7 +219,7 @@ void ReadElementOptions(const Element* element, BwElementDetail& d) {
     d.posit = number("posit");
 
     d.association_type = Text(element, "associationType");
-    d.association_valid = Bool(Text(element, "associationValid"), "associationValid", d.extra);
+    d.association_valid = OptBool(Text(element, "associationValid"), "associationValid", d.extra);
     d.semantics = Text(element, "semantics");
     d.temporal_join_field = Text(element, "temporalJoinField");
     d.fixed_unit_int_value = Attr(FirstChildByLocalName(element, "fixedUnit"), "intValue");
@@ -386,6 +347,111 @@ private:
 
 }  // namespace
 
+std::optional<bool> OptBool(const std::string& value, const std::string& key,
+                            std::map<std::string, std::string>& extra) {
+    if (value == "true") return true;
+    if (value == "false") return false;
+    if (!value.empty()) extra[key] = value;
+    return std::nullopt;
+}
+
+std::optional<int> OptInt(const std::string& value, const std::string& key,
+                          std::map<std::string, std::string>& extra) {
+    int number = 0;
+    const char* end = value.data() + value.size();
+    const auto result = std::from_chars(value.data(), end, number);
+    if (result.ec == std::errc() && result.ptr == end) return number;
+    if (!value.empty()) extra[key] = value;
+    return std::nullopt;
+}
+
+std::optional<BwLocalizedText> LocalizedText(const tinyxml2::XMLElement* parent,
+                                             std::string_view tag) {
+    const auto* element = FirstChildByLocalName(parent, tag);
+    if (element == nullptr) return std::nullopt;
+    BwLocalizedText text;
+    text.text_type = Attr(element, "textType");
+    text.label = Attr(element, "label");
+    text.quick_info = Attr(element, "quickInfo");
+    return text;
+}
+
+BwAtomLink ParseAtomLink(const tinyxml2::XMLElement* element) {
+    BwAtomLink link;
+    link.href = Attr(element, "href");
+    link.rel = Attr(element, "rel");
+    link.hreflang = Attr(element, "hreflang");
+    link.title = Attr(element, "title");
+    link.length = Attr(element, "length");
+    return link;
+}
+
+namespace {
+
+std::optional<BwAdtObjectRef> ObjectRef(const Element* parent, std::string_view tag) {
+    const auto* element = FirstChildByLocalName(parent, tag);
+    if (element == nullptr) return std::nullopt;
+    const auto attr = [element](const char* name) {
+        return atom_parser::AttrByLocalName(element, name);
+    };
+    BwAdtObjectRef ref;
+    ref.uri = attr("uri");
+    ref.type = attr("type");
+    ref.name = attr("name");
+    ref.parent_uri = attr("parentUri");
+    ref.package_name = attr("packageName");
+    ref.description = attr("description");
+    return ref;
+}
+
+}  // namespace
+
+std::optional<BwTlogoProperties> ParseTlogo(const tinyxml2::XMLElement* parent) {
+    const auto* element = FirstChildByLocalName(parent, "tlogoProperties");
+    if (element == nullptr) return std::nullopt;
+    const auto attr = [element](const char* name) {
+        return atom_parser::AttrByLocalName(element, name);
+    };
+    BwTlogoProperties t;
+    t.responsible = attr("responsible");
+    t.master_language = attr("masterLanguage");
+    t.master_system = attr("masterSystem");
+    t.abap_language_version = attr("abapLanguageVersion");
+    t.name = attr("name");
+    t.changed_at = attr("changedAt");
+    t.version = attr("version");
+    t.created_at = attr("createdAt");
+    t.changed_by = attr("changedBy");
+    t.created_by = attr("createdBy");
+    t.description = attr("description");
+    t.description_text_limit = attr("descriptionTextLimit");
+    t.language = attr("language");
+    t.info_area = Text(element, "infoArea");
+    t.application_component = Text(element, "applicationComponent");
+    t.object_version = Text(element, "objectVersion");
+    t.object_status = Text(element, "objectStatus");
+    t.content_state = Text(element, "contentState");
+    t.container_ref = ObjectRef(element, "containerRef");
+    t.package_ref = ObjectRef(element, "packageRef");
+    for (auto* child = element->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        if (atom_parser::HasLocalName(child, "link")) t.links.push_back(ParseAtomLink(child));
+    }
+    if (const auto* tmpl = FirstChildByLocalName(element, "adtTemplate")) {
+        BwAdtTemplate out;
+        out.name = atom_parser::AttrByLocalName(tmpl, "name");
+        for (auto* child = tmpl->FirstChildElement(); child != nullptr;
+             child = child->NextSiblingElement()) {
+            if (!atom_parser::HasLocalName(child, "adtProperty")) continue;
+            out.properties.push_back(
+                {atom_parser::AttrByLocalName(child, "key"),
+                 child->GetText() != nullptr ? child->GetText() : ""});
+        }
+        t.adt_template = std::move(out);
+    }
+    return t;
+}
+
 void FindUnknownParts(const tinyxml2::XMLElement* root, BwDocument document,
                       BwUnknownParts& unknown, std::map<std::string, std::string>& extra) {
     if (root == nullptr) return;
@@ -422,7 +488,7 @@ BwElementDetail ParseBwElement(const tinyxml2::XMLElement* element,
                 d.compounding.push_back(NameFromReference(child->GetText()));
             }
         } else if (atom_parser::HasLocalName(child, "link")) {
-            d.links.push_back(Link(child));
+            d.links.push_back(ParseAtomLink(child));
         } else if (atom_parser::HasLocalName(child, "navigationAttribute")) {
             d.nav_attributes.push_back(NavigationAttribute(child, d.name, d.extra));
         }
