@@ -27,7 +27,9 @@ describe('entity page equals SQL', () => {
       header.incomplete ? ['Incomplete'] : header.curated ? ['Curated'] : [],
     );
 
-    const rows = deepQueryAll(page, '.row').map((row) =>
+    // The page's own fields table, not the tables of the BW section inside the page.
+    const table = page.shadowRoot!.querySelector('erpl-divided-table');
+    const rows = (table ? deepQueryAll(table, '.row') : []).map((row) =>
       [...row.querySelectorAll('.cell')].map((cell) => visibleText(cell)),
     );
     const cells = want.fields.map((f: Record<string, string | boolean>) => [

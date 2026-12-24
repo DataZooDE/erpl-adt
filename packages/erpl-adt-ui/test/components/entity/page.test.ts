@@ -29,6 +29,10 @@ function open(name: string, changes: Record<string, unknown> = {}, now = SAME_DA
 
 const pills = (el: Element) => deepQueryAll(el, 'erpl-pill').map(visibleText);
 const one = (el: Element, selector: string) => deepQueryAll<HTMLElement>(el, selector)[0];
+// The page's own fields section: the BW section inside the page has tables and labels of its own.
+const fieldsTable = (page: Element) => page.shadowRoot!.querySelector<HTMLElement>('erpl-divided-table');
+const sectionLabels = (page: Element) =>
+  [...page.shadowRoot!.querySelectorAll('erpl-section-label')].map(visibleText);
 
 describe('erpl-entity-page', () => {
   it('is one page without tabs: title, subtitle, business context, BW section, fields', async () => {
@@ -153,12 +157,13 @@ describe('erpl-entity-page', () => {
       annotations: ["@EndUserText.label: 'Status'"],
     };
     const page = await open('v3_zsdc01', { fields: [field, { name: 'PLAIN' }] });
-    const rows = deepQueryAll<HTMLElement>(page, '.row');
+    const table = fieldsTable(page)!;
+    const rows = deepQueryAll<HTMLElement>(table, '.row');
     expect(rows.map((row) => row.getAttribute('aria-expanded'))).toEqual(['false', null]);
-    expect(visibleText(page)).not.toContain('ZSTATUS');
+    expect(visibleText(table)).not.toContain('ZSTATUS');
     rows[0]!.click();
     await settle(page);
-    const text = visibleText(page);
+    const text = visibleText(table);
     expect(text).toContain('Check table ZSTATUS');
     expect(text).toContain('A Active');
     expect(text).toContain('1 – 9 Numbered');
@@ -167,9 +172,10 @@ describe('erpl-entity-page', () => {
 
   it('expands a BW key figure to its aggregation, unit and exception aggregation', async () => {
     const page = await open('v3_0d_fc_price');
-    deepQueryAll<HTMLElement>(page, '.row')[0]!.click();
+    const table = fieldsTable(page)!;
+    deepQueryAll<HTMLElement>(table, '.row')[0]!.click();
     await settle(page);
-    const text = visibleText(page);
+    const text = visibleText(table);
     expect(text).toContain('Aggregation SUM');
     expect(text).toContain('Unit 0CURRENCY');
     expect(text).toContain('Exception aggregation AV0 by 0CALDAY');
@@ -177,7 +183,9 @@ describe('erpl-entity-page', () => {
   });
 
   it('leaves the fields section out when there are none', async () => {
-    expect(visibleText(await open('v3_ztrfn_complex'))).not.toContain('FIELDS');
+    const page = await open('v3_ztrfn_complex');
+    expect(sectionLabels(page)).toEqual(['BUSINESS CONTEXT']);
+    expect(fieldsTable(page)).toBeNull();
   });
 
   it('loads the next entity when the id changes, and drops a late answer', async () => {
