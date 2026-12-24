@@ -86,6 +86,69 @@ async function settle(page) {
   }
 }
 
+// The desktop app's side of the page: a `__ERPL_MOCK_TAURI__` whose commands are answered here, in
+// Node, so that the page itself never talks to a catalog server. `request.tauri` is
+// {catalogs: {path: baseUrl}, open: path | null, pick: path | null}.
+async function mockTauri(page, { catalogs, open = null, pick = null }) {
+  const calls = [];
+  let current = open;
+
+  const rpc = async (method, params) => {
+    const response = await fetch(`${catalogs[current]}/mcp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+    const answer = await response.json();
+    if (answer.error) throw new Error(answer.error.message);
+    return answer.result;
+  };
+  const status = async (state) => {
+    const value = {
+      state: state ?? (current ? "running" : "stopped"), mode: "spawn",
+      catalog_path: current, catalog_name: current?.split("/").pop() ?? null,
+      sid: null, object_count: null, error: null,
+    };
+    if (value.state === "running") {
+      const stats = await rpc("tools/call", { name: "catalog_stats", arguments: {} });
+      value.object_count = stats.structuredContent.entity_count;
+    }
+    return value;
+  };
+
+  await page.exposeFunction("__erplHost", async (command, args) => {
+    calls.push(command);
+    if (command === "mcp_call_cmd") return { result: await rpc(args.method, args.params) };
+    if (command === "get_status_cmd") return { result: await status() };
+    if (command === "pick_catalog_cmd") return { result: pick };
+    if (command === "open_catalog_cmd") {
+      current = args.path;
+      const events = [await status("starting"), await status()];
+      return { result: events[1], events };
+    }
+    if (command === "copy_claude_config_cmd") return { result: "{}" };
+    throw new Error(`unknown command ${command}`);
+  });
+  await page.addInitScript(() => {
+    const listeners = [];
+    window.__cspViolations = [];
+    document.addEventListener("securitypolicyviolation", (event) =>
+      window.__cspViolations.push(`${event.violatedDirective} ${event.blockedURI}`));
+    window.__ERPL_MOCK_TAURI__ = {
+      async invoke(command, args) {
+        const { result, events = [] } = await window.__erplHost(command, args ?? null);
+        for (const payload of events) listeners.forEach((listener) => listener({ payload }));
+        return result;
+      },
+      async listen(_name, listener) {
+        listeners.push(listener);
+        return () => listeners.splice(listeners.indexOf(listener), 1);
+      },
+    };
+  });
+  return calls;
+}
+
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
 });
@@ -93,6 +156,9 @@ try {
   const page = await browser.newPage({
     viewport: { width, height }, deviceScaleFactor: 1, colorScheme: request.colorScheme ?? "light",
   });
+  const requests = [];
+  page.on("request", (sent) => requests.push(sent.url()));
+  const calls = request.tauri ? await mockTauri(page, request.tauri) : [];
   await page.goto(request.url, { waitUntil: "networkidle", timeout: TIMEOUT });
   const ready = () => settle(page);
   await ready();
@@ -100,6 +166,13 @@ try {
     if (action.wait !== undefined) await waitFor(page, action.wait);
     else if (action.click !== undefined) await click(page, action.click, action.exact ?? true);
     else if (action.type !== undefined) await page.keyboard.type(action.type, { delay: 20 });
+    else if (action.route !== undefined) {
+      // What the app's own links do; the desktop page has no address to type into.
+      await page.evaluate((path) => {
+        history.pushState(null, "", path);
+        dispatchEvent(new PopStateEvent("popstate"));
+      }, action.route);
+    }
     else if (action.press !== undefined) await page.keyboard.press(action.press);
     else if (action.tap !== undefined) await page.locator(action.tap).first().click();
     else if (action.focus !== undefined) await page.locator(action.focus).first().focus();
@@ -123,7 +196,9 @@ try {
       }
     }
   }
-  process.stdout.write(JSON.stringify({ texts: answer, attributes, url: page.url() }));
+  const violations = await page.evaluate(() => window.__cspViolations ?? []);
+  process.stdout.write(JSON.stringify(
+    { texts: answer, attributes, url: page.url(), requests, calls, violations }));
 } finally {
   await browser.close();
 }

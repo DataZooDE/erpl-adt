@@ -6,6 +6,7 @@ Actions run in order before the text is read:
   {"wait": "text"}     until the text is on the page
   {"click": "text"}    click the element that shows the text ("exact": false for a part)
   {"type": "text"}     type into the focused element
+  {"route": "/entity/x"}  navigate inside the app, as a link does
   {"press": "Enter"}   press a key
   {"scroll": 600}      mouse wheel, in pixels
   {"tap": "css"}       click the first element matching the selector (pierces shadow roots)
@@ -65,9 +66,15 @@ def screenshot(url: str, path: Path, viewport=DESKTOP, actions: list | None = No
 
 
 def read(url: str, attribute: tuple[str, str] | None = None, actions: list | None = None,
-         viewport=DESKTOP, color_scheme: str = "light") -> dict:
+         viewport=DESKTOP, color_scheme: str = "light", tauri: dict | None = None,
+         screenshot_to: Path | None = None) -> dict:
     """After the actions: {"texts", "attributes" of the elements matching attribute[0],
-    "url"}."""
+    "url", "requests" the page made, "calls" to the mock host, CSP "violations"}.
+
+    `tauri` installs the desktop app's mock host, see mockTauri in the driver."""
+    if screenshot_to:
+        Path(screenshot_to).parent.mkdir(parents=True, exist_ok=True)
     return _drive({"url": url, "attribute": list(attribute) if attribute else None,
                    "actions": actions or [], "viewport": list(viewport),
-                   "colorScheme": color_scheme})
+                   "colorScheme": color_scheme, "tauri": tauri,
+                   "screenshot": str(screenshot_to) if screenshot_to else None})

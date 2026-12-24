@@ -1,8 +1,8 @@
 // Stands in for the component kit while ui/vendor is not built.
-if (!customElements.get('erpl-app-shell')) {
+if (!customElements.get('erpl-desktop')) {
   const { core, event } = window.__TAURI__;
   const line = document.getElementById('status');
-  document.querySelector('erpl-app-shell').remove();
+  document.querySelector('erpl-desktop').remove();
   document.getElementById('placeholder').hidden = false;
 
   const show = (s) => {

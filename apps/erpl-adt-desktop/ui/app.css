@@ -2,13 +2,13 @@ html,
 body {
   height: 100%;
   margin: 0;
-  background: #fff;
-  color: #1a2433;
+  background: var(--canvas-bg, #fff);
+  color: var(--ink, #1a2433);
   font: 13px/1.5 system-ui, sans-serif;
 }
 
-erpl-app-shell {
-  display: block;
+erpl-desktop {
+  display: grid;
   height: 100%;
 }
 
