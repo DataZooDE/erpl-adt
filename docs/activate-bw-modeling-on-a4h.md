@@ -115,3 +115,38 @@ authentication rather than at the inactive service.)
   (`test/integration_py/bw_activation.py`), so you rarely need to run them by hand. It
   only does so for a system it can identify as the local throwaway trial; set
   `SAP_BW_AUTOACTIVATE=never` to turn that off.
+
+## A demo data flow (lineage)
+
+The trial ships queries but no DataSource, transformation or DTP of its own. This script builds one flow so that the
+catalog's lineage can be seen and tested end to end:
+
+```
+DataSource ZERPL_DS_SALES (file source system ZERPL_FILE)
+  -> transformation + DTP -> ADSO ZERPL_SAL -> CompositeProvider ZERPL_HCPR -> query ZERPL_Q_SALES
+```
+
+All in InfoArea `ZERPL_LINEAGE`; the ADSO uses the InfoObjects `0D_NW_SOLD`, `0D_NW_PROD`, `0CALDAY`, `0CURRENCY`
+and `0D_NW_NETV` of the NetWeaver demo content, which have to be active.
+
+```bash
+export SAP_PASSWORD=...          # or run it where an .adt.creds lies
+ERPL_ADT_BINARY=build/erpl-adt scripts/a4h/create_lineage_flow.py create    # keeps what exists
+ERPL_ADT_BINARY=build/erpl-adt scripts/a4h/create_lineage_flow.py cleanup   # removes all of it
+erpl-adt catalog sync flow.duckdb --sid A4H --infoarea ZERPL_LINEAGE
+```
+
+No data is loaded. The connection is `SAP_HOST`, `SAP_PORT`, `SAP_USER`, `SAP_CLIENT`, `SAP_PASSWORD`. The script stops
+at the first refused logon.
+
+**How the objects are made, and why.** BW Modeling REST on this release (SAP_BW 816) has no resources for
+transformations and DTPs, and refuses to save source systems. So a console class
+(`scripts/a4h/zcl_erpl_lineage_flow.clas.abap`, written to `$TMP`, run and deleted again by the script) creates the
+InfoArea, source system, ADSO, DataSource, transformation, DTP and CompositeProvider with SAP-internal BW classes.
+Those have no release contract: the class is verified on this trial only. The query is saved through
+`/sap/bw/modeling/query`, which checks and activates it.
+
+**What the catalog reads.** There is no TRFN or DTPA document to read on this release. The catalog takes the direction
+of the data flow from the where-used service: `association=005` (receives data from) and `association=004` (sends data
+to). The plain where-used list of an ADSO also names the transformation that writes into it, so it says nothing about
+direction.
