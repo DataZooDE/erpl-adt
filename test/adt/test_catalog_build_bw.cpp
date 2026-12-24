@@ -444,6 +444,50 @@ TEST_CASE("CatalogBuild BW: transformation rules, routines and lookups, DTP filt
     }
 }
 
+TEST_CASE("CatalogBuild BW: a transformation is a data flow from source to target",
+          "[adt][catalog][bw]") {
+    BwStub sap;
+    sap.Route("infoproviderstructure/area/0area", Nodes({{"TRFN", "ZTRFN_COMPLEX"}}));
+    sap.Route("/modeling/trfn/ztrfn_complex/", Fixture("bw_object_trfn_complex.xml"));
+    const auto feed = Build(sap, Options());
+
+    const auto source = Id("RSDS", "ZRSDS_ERP");
+    const auto trfn = Id("TRFN", "ZTRFN_COMPLEX");
+    const auto target = Id("ADSO", "ZADSO_STAGE");
+    CHECK(Edge(feed, "lineage", source, trfn).has_value());
+    CHECK(Edge(feed, "lineage", trfn, target).has_value());
+    CHECK(Entity(feed, "RSDS", "ZRSDS_ERP") != nullptr);
+    CHECK(Entity(feed, "ADSO", "ZADSO_STAGE") != nullptr);
+    for (const auto& e : feed.edges) {
+        if (e.kind == "lineage") CHECK(e.resolution == "resolved");
+    }
+}
+
+TEST_CASE("CatalogBuild BW: a transformation and its DTP give each data flow edge once",
+          "[adt][catalog][bw]") {
+    BwStub sap;
+    sap.Route("infoproviderstructure/area/0area",
+              Nodes({{"DTPA", "ZDTP_COMPLEX"}, {"TRFN", "ZTRFN_COMPLEX"}}));
+    sap.Route("/modeling/trfn/ztrfn_complex/", Fixture("bw_object_trfn_complex.xml"));
+    sap.Route("/modeling/dtpa/zdtp_complex/", Fixture("bw_object_dtp_complex.xml"));
+    sap.Route("associatedobjecttype=trfn", Nodes({{"TRFN", "ZTRFN_COMPLEX"}}));
+    const auto feed = Build(sap, Options());
+
+    const auto count = [&](const EntityId& from, const EntityId& to) {
+        int n = 0;
+        for (const auto& e : feed.edges) {
+            if (e.from_id.Value() == from.Value() && e.to_id.Value() == to.Value() &&
+                e.kind == "lineage") {
+                ++n;
+            }
+        }
+        return n;
+    };
+    const auto trfn = Id("TRFN", "ZTRFN_COMPLEX");
+    CHECK(count(Id("RSDS", "ZRSDS_ERP"), trfn) == 1);
+    CHECK(count(trfn, Id("ADSO", "ZADSO_STAGE")) == 1);
+}
+
 TEST_CASE("CatalogBwToJson groups the rows per table", "[adt][catalog][bw]") {
     BwStub sap;
     AdsoArea(sap);

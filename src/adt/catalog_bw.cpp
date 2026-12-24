@@ -155,6 +155,18 @@ public:
         feed_.edges.push_back(std::move(edge));
     }
 
+    // Data flows from `from` to `to`. The id carries no kind, so that the same
+    // edge of a DTP's lineage graph (catalog_lineage.cpp) is the same edge.
+    void DataFlow(const EntityId& from, const EntityId& to) {
+        CatalogEdge edge(from, to);
+        edge.id = from.Value() + "->" + to.Value();
+        if (!edges_.insert(edge.id).second) return;
+        edge.kind = "lineage";
+        edge.extracted_at = context_.extracted_at;
+        edge.owner_id = DefinitionOwnerId(entity_.id);
+        feed_.edges.push_back(std::move(edge));
+    }
+
     void UsesIobj(const std::string& name) {
         if (name.empty()) return;
         const auto split = name.find("__");
@@ -794,6 +806,18 @@ json StepJson(const BwTransformationStep& step) {
     return j;
 }
 
+// The object a transformation reads or writes. A DataSource's name may be
+// followed by its source system; a type SAP leaves out is looked up.
+std::optional<EntityId> TrfnEnd(Mapper& m, const std::string& type, const std::string& name) {
+    const auto plain = name.substr(0, name.find(' '));
+    if (plain.empty()) return std::nullopt;
+    const auto known = m.context().name_to_type.find(plain);
+    return m.Target(!type.empty() ? Upper(type)
+                    : known != m.context().name_to_type.end() ? known->second
+                                                              : "unknown",
+                    plain);
+}
+
 // The source or target structure of a transformation.
 void MapTrfnStructure(Mapper& m, const char* side,
                       const std::vector<BwTransformationField>& fields, const json& definitions) {
@@ -827,6 +851,12 @@ void MapTrfn(Mapper& m, const BwTransformationDetail& d) {
     Put(settings, "target_type", d.target_type);
     Put(settings, "media_type", d.media_type);
     m.Add("bw_trfn_settings", std::move(settings));
+    if (const auto source = TrfnEnd(m, d.source_type, d.source_name)) {
+        m.DataFlow(*source, m.entity().id);
+    }
+    if (const auto target = TrfnEnd(m, d.target_type, d.target_name)) {
+        m.DataFlow(m.entity().id, *target);
+    }
     MapTrfnStructure(m, "source", d.source_fields, full.at("source_fields"));
     MapTrfnStructure(m, "target", d.target_fields, full.at("target_fields"));
 
