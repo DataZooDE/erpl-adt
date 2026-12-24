@@ -32,9 +32,13 @@ tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 ureq = { version = "3", default-features = false, features = ["json", "rustls"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 tempfile = "3"
 
 [lints.rust]
-unsafe_code = "forbid"
+# Denied, not forbidden: catalog_server allows the one prctl call it needs.
+unsafe_code = "deny"
 unused_must_use = "deny"

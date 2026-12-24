@@ -103,6 +103,60 @@ pub fn server_command(binary: &Path, db: &Path, port: u16, token: &str) -> Comma
     command
 }
 
+/// Ask the kernel to kill the child when its parent dies, so that a server does
+/// not outlive an app that was killed outright.
+#[cfg(target_os = "linux")]
+#[allow(unsafe_code)]
+fn die_with_parent(command: &mut Command) {
+    use std::os::unix::process::CommandExt as _;
+    let parent = std::process::id();
+    // SAFETY: between fork and exec only prctl and getppid run; both are
+    // async-signal-safe and neither allocates.
+    unsafe {
+        command.pre_exec(move || {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            // The parent may have died before the request was in place.
+            if libc::getppid() as u32 != parent {
+                return Err(std::io::ErrorKind::Interrupted.into());
+            }
+            Ok(())
+        });
+    }
+}
+
+/// `PR_SET_PDEATHSIG` fires when the spawning *thread* ends, so every server is
+/// started by one thread that lives as long as the process.
+#[cfg(target_os = "linux")]
+fn launch(command: Command) -> std::io::Result<Child> {
+    use std::sync::OnceLock;
+    use std::sync::mpsc::{Sender, channel};
+
+    type Job = (Command, Sender<std::io::Result<Child>>);
+    static LAUNCHER: OnceLock<Sender<Job>> = OnceLock::new();
+    let gone = || std::io::Error::other("the launcher thread is gone");
+    let jobs = LAUNCHER.get_or_init(|| {
+        let (jobs, queue) = channel::<Job>();
+        std::thread::spawn(move || {
+            for (mut command, answer) in queue {
+                die_with_parent(&mut command);
+                let _ = answer.send(command.spawn());
+            }
+        });
+        jobs
+    });
+    let (answer, child) = channel();
+    jobs.send((command, answer)).map_err(|_| gone())?;
+    child.recv().map_err(|_| gone())?
+}
+
+/// Elsewhere only a clean exit stops the server.
+#[cfg(not(target_os = "linux"))]
+fn launch(mut command: Command) -> std::io::Result<Child> {
+    command.spawn()
+}
+
 #[derive(Default)]
 struct Slot {
     child: Option<Child>,
@@ -110,7 +164,8 @@ struct Slot {
 }
 
 /// Owns at most one server process. It is killed by [`Supervisor::stop`], by
-/// [`Supervisor::shutdown`] and on drop.
+/// [`Supervisor::shutdown`] and on drop; on Linux also by the kernel when this
+/// process dies without running any of those.
 #[derive(Default)]
 pub struct Supervisor {
     slot: Mutex<Slot>,
@@ -196,12 +251,9 @@ impl Supervisor {
             return Err("shutting down".to_owned());
         }
         kill(&mut slot.child);
-        let child = server_command(binary, db, port, token)
-            .stdin(Stdio::null())
-            .stdout(out)
-            .stderr(err)
-            .spawn()
-            .map_err(|e| format!("cannot run {}: {e}", binary.display()))?;
+        let mut command = server_command(binary, db, port, token);
+        command.stdin(Stdio::null()).stdout(out).stderr(err);
+        let child = launch(command).map_err(|e| format!("cannot run {}: {e}", binary.display()))?;
         slot.child = Some(child);
         Ok(())
     }
@@ -416,5 +468,25 @@ mod tests {
                 .start(&binary, Path::new("c"), &log, Duration::from_secs(1))
                 .is_err()
         );
+    }
+
+    /// The server dies with the process, not with the thread that happened to
+    /// start it: the app starts servers on short-lived threads.
+    #[cfg(unix)]
+    #[test]
+    fn a_server_survives_the_thread_that_started_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let binary = script(tmp.path(), "exec sleep 60");
+        let supervisor = std::sync::Arc::new(Supervisor::default());
+        let spawner = supervisor.clone();
+        let log = tmp.path().join("server.log");
+        std::thread::spawn(move || spawner.spawn(&binary, Path::new("c"), 1, "t", &log))
+            .join()
+            .unwrap()
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(supervisor.is_running());
+        supervisor.shutdown();
+        assert!(!supervisor.is_running());
     }
 }

@@ -73,12 +73,26 @@ pub fn catalog_file(path: &Path) -> Result<PathBuf, String> {
     std::path::absolute(path).map_err(|e| format!("cannot resolve {}: {e}", path.display()))
 }
 
+/// The server's name in the config, `erpl-adt-<file name of the catalog>`, so
+/// that the snippets of two catalogs can live next to each other.
+fn server_name(db: &Path) -> String {
+    let stem = db.file_stem().unwrap_or_default().to_string_lossy();
+    let words = stem
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .filter(|word| !word.is_empty());
+    std::iter::once("erpl-adt")
+        .chain(words)
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
 /// What goes into Claude Desktop's config to serve `db` over stdio MCP.
 pub fn claude_config(binary: &Path, db: &Path) -> Value {
-    json!({"mcpServers": {"erpl-adt": {
+    let server = json!({
         "command": binary.to_string_lossy(),
         "args": ["mcp", "--catalog-db", db.to_string_lossy()],
-    }}})
+    });
+    json!({"mcpServers": {server_name(db): server}})
 }
 
 #[cfg(test)]
@@ -126,13 +140,19 @@ mod tests {
     }
 
     #[test]
-    fn claude_config_starts_stdio_mcp_on_the_open_catalog() {
+    fn claude_config_starts_stdio_mcp_on_the_open_catalog_and_names_it() {
         assert_eq!(
-            claude_config(Path::new("/opt/erpl-adt"), Path::new("/data/c.duckdb")),
-            json!({"mcpServers": {"erpl-adt": {
+            claude_config(
+                Path::new("/opt/erpl-adt"),
+                Path::new("/data/Sales Q4.duckdb")
+            ),
+            json!({"mcpServers": {"erpl-adt-Sales-Q4": {
                 "command": "/opt/erpl-adt",
-                "args": ["mcp", "--catalog-db", "/data/c.duckdb"],
+                "args": ["mcp", "--catalog-db", "/data/Sales Q4.duckdb"],
             }}})
         );
+        // Nothing usable in the file name: still a server name.
+        let config = claude_config(Path::new("e"), Path::new("/data/ .duckdb"));
+        assert!(config["mcpServers"]["erpl-adt"].is_object(), "{config}");
     }
 }

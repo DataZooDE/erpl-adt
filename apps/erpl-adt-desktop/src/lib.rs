@@ -1,4 +1,4 @@
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 //! Tauri-free logic of the desktop shell, so that it can be tested without a window.
 
 pub mod catalog_server;
