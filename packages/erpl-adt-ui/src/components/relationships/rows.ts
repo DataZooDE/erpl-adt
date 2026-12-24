@@ -70,7 +70,7 @@ export function relatedTable(listed: Listed, subtypes: Map<string, string>, need
         id: `${row.side} ${row.id}`,
         cells: [
           cell(nameOf(row), row.unsure, row.name !== null),
-          html`<erpl-type-badge code=${codeOf(row, subtypes)}></erpl-type-badge>`,
+          cell(html`<erpl-type-badge code=${codeOf(row, subtypes)}></erpl-type-badge>`, row.unsure),
           cell(description, row.unsure),
           cell(listed.last(row), row.unsure),
         ],
