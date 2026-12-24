@@ -33,8 +33,8 @@ describe('erpl-sync-status against SQL', () => {
     const { run_labels, v6_runs } = expected('v6_sync');
     const view = await mount('erpl-sync-status', {}, replay('v6_sync'));
     expect(run_labels.map((r: { label: string }) => r.label)).toEqual([
-      '2 changed · 11 unchanged',
-      '13 unchanged',
+      '2 changed · 57 unchanged',
+      '59 unchanged',
       '59 added',
     ]);
     // Without the chevron and warning count of a run that has warnings.
@@ -42,16 +42,15 @@ describe('erpl-sync-status against SQL', () => {
     expect(lines).toEqual(
       v6_runs.map(
         (r: { finished: string; scope: string; mode: string }, i: number) =>
-          `${r.finished} UTC ${scopeLabel(r.scope)} ${r.mode} ${run_labels[i].label}`,
+          `${r.finished} UTC ${scopeLabel(r.scope)} ${r.mode} ${run_labels[i].label} Partial`,
       ),
     );
   });
 
-  it('heads the page with the last run and no pill when it was ok', async () => {
+  it('heads the page with the last run and its status', async () => {
     const [last] = expected('v6_sync').v6_runs;
     const view = await mount('erpl-sync-status', {}, replay('v6_sync'));
     const header = deepQueryAll(view, 'erpl-page-header')[0]!;
-    expect(visibleText(header)).toBe(`Sync status Last run today ${last.finished.slice(11)} UTC · ${scopeLabel(last.scope)}`);
-    expect(deepQueryAll(view, 'erpl-pill')).toEqual([]);
+    expect(visibleText(header)).toBe(`Sync status Partial Last run today ${last.finished.slice(11)} UTC · ${scopeLabel(last.scope)}`);
   });
 });

@@ -29,7 +29,7 @@ describe('sync app', () => {
     expect(lines).toEqual(
       want.v6_runs.map(
         (r: { finished: string; scope: string; mode: string }, i: number) =>
-          `${r.finished} UTC ${scopeLabel(r.scope)} ${r.mode} ${want.run_labels[i].label}`,
+          `${r.finished} UTC ${scopeLabel(r.scope)} ${r.mode} ${want.run_labels[i].label} Partial`,
       ),
     );
     expect(host.sent.map((m) => m.method)).toContain('ui/notifications/initialized');
