@@ -136,12 +136,13 @@ export class ErplLineageGraph extends LitElement {
     return this.zoom ?? (room ? Math.min(MAX_FIT, Math.max(MIN_FIT, room / this.natural)) : 1);
   }
 
-  /** Scrolls the canvas, not the page, until the current node is in its middle. */
+  /** Scrolls the canvas, not the page, to put a current node that is out of sight in its middle. */
   private centre(canvas: HTMLElement): void {
     const node = canvas.querySelector('rect.current');
     if (!node) return;
     const at = node.getBoundingClientRect();
     const box = canvas.getBoundingClientRect();
+    if (at.left >= box.left && at.right <= box.right && at.top >= box.top && at.bottom <= box.bottom) return;
     canvas.scrollLeft += at.left + at.width / 2 - (box.left + box.width / 2);
     canvas.scrollTop += at.top + at.height / 2 - (box.top + box.height / 2);
   }
