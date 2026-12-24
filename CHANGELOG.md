@@ -37,6 +37,9 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 - **[feature]** Elements and attributes a newer BW release adds are kept under `extra` and named: `bw read` and
   `catalog get` say `"schema_complete": false` with `unknown_parts`, and `catalog build`/`sync` warn once per type.
   This concerns names unknown to the BW schemas only: parts the schemas know and no reader keeps yet are not flagged.
+- **[feature]** MCP tool `catalog_edges` lists the direct edges of one entity, outgoing or incoming, with an
+  optional kind filter and paging. It, `catalog_where_used` and `catalog_lineage` now give the technical name, object
+  type and display name of both ends of every edge (`from_*`, `to_*`; `null` for an end not in the catalog).
 
 ## v2026.12.05
 

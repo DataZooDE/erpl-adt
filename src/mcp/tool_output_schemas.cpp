@@ -216,22 +216,52 @@ json CatalogSearchSchema() {
         {"hits", "has_more"});
 }
 
-// -- catalog_lineage --------------------------------------------------------
+// -- catalog edges ----------------------------------------------------------
+// One edge as catalog_lineage and catalog_edges emit it; `extra` adds the
+// fields only one of them has.
+json CatalogEdgeSchema(json extra = json::object()) {
+    json properties = {
+        {"id", Str("Edge id")},
+        {"from_id", Str("Source entity id")},
+        {"to_id", Str("Target entity id")},
+        {"kind", Str("Relationship kind")},
+        {"resolution", Str("How the edge was resolved")},
+        // Stored JSON, passed through: arrays or objects.
+        {"field_mapping", {{"description", "Field-level mapping, when known"}}},
+        {"detail", {{"description", "Kind-specific detail"}}},
+    };
+    for (const std::string side : {"from", "to"}) {
+        const std::string end = side == "from" ? "source" : "target";
+        for (const auto& [field, what] :
+             {std::pair{"_technical_name", "Technical name"},
+              std::pair{"_object_type", "Object type"},
+              std::pair{"_display_name", "Display name"}}) {
+            properties[side + field] = {
+                {"type", json::array({"string", "null"})},
+                {"description",
+                 std::string(what) + " of the " + end + ", null when not in the catalog"}};
+        }
+    }
+    properties.update(extra);
+    return Obj(std::move(properties), {"from_id", "to_id", "kind"});
+}
+
 json CatalogLineageSchema() {
-    const json edge = Obj({{"id", Str("Edge id")},
-                           {"from_id", Str("Source entity id")},
-                           {"to_id", Str("Target entity id")},
-                           {"kind", Str("Relationship kind")},
-                           {"resolution", Str("How the edge was resolved")},
-                           // Stored JSON, passed through: arrays or objects.
-                           {"field_mapping", {{"description", "Field-level mapping, when known"}}},
-                           {"detail", {{"description", "Kind-specific detail"}}},
-                           {"depth", Int("Hops from the start entity, 1 is a direct edge")}},
-                          {"from_id", "to_id", "kind"});
+    const json edge =
+        CatalogEdgeSchema({{"depth", Int("Hops from the start entity, 1 is a direct edge")}});
     return Obj({{"chain", ArrayOf(edge, "Lineage edges of all branches, nearest first")},
                 {"truncated", Bool("True when the flow goes on behind the last edges shown")},
                 {"truncated_by", Str("max_depth or max_edges, when truncated")}},
                {"chain", "truncated"});
+}
+
+json CatalogEdgesSchema() {
+    return Obj(
+        {{"edges", ArrayOf(CatalogEdgeSchema(), "Direct edges of the entity, by edge id")},
+         {"has_more", Bool("True when more edges follow this page")},
+         {"next_cursor", {{"type", json::array({"integer", "null"})},
+                          {"description", "Cursor for the next page, or null"}}}},
+        {"edges", "has_more"});
 }
 
 // -- abapgit_* ----------------------------------------------------------------
@@ -459,6 +489,7 @@ size_t ApplyToolOutputSchemas(ToolRegistry& registry) {
         {"adt_unpublish_service", ServicePublishSchema()},
         {"catalog_search", CatalogSearchSchema()},
         {"catalog_lineage", CatalogLineageSchema()},
+        {"catalog_edges", CatalogEdgesSchema()},
         {"abapgit_status", AbapGitReportSchema()},
         {"abapgit_deploy", AbapGitReportSchema()},
         {"abapgit_export", AbapGitReportSchema()},

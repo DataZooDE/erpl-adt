@@ -536,6 +536,17 @@ Exports (`bw export-area/-cube/-query`) read the InfoObjects their fields
 refer to; `--no-iobj-details` skips that. A release that serves no document of
 a type (NetWeaver BW: TRFN, DTP, RSDS) answers exit 2 with `route_missing`.
 
+### catalog -- edges (MCP tools `catalog_edges`, `catalog_where_used`, `catalog_lineage`)
+
+`catalog_edges {id, direction, kinds, max_results, cursor}` (served by `erpl-adt mcp --catalog-db` and
+`catalog webui`) lists the direct edges of one entity, of every kind. `direction` is `out` (default: what the entity
+depends on or refers to) or `in` (what points at it), `kinds` keeps only these edge kinds, `max_results` defaults
+to 50, and `next_cursor` continues while `has_more` is true. It is read-only and calls no SAP system.
+
+Every edge these three tools return names both ends: `from_technical_name`, `from_object_type`,
+`from_display_name`, `to_technical_name`, `to_object_type` and `to_display_name`. The three fields of an end that
+is not in the catalog are `null`; `from_id` and `to_id` are always there.
+
 ### catalog -- BW detail
 
 ```bash

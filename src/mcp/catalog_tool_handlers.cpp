@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cstddef>
 #include <limits>
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -155,6 +156,47 @@ nlohmann::json EdgeToJson(const CatalogEdge& e) {
     }
     return ej;
 }
+
+// EdgeToJson plus the technical name, object type and display name of both
+// ends, null for an end that is not in the catalog. One instance per tool call:
+// it looks every distinct id up once.
+class NamedEdges {
+public:
+    explicit NamedEdges(ICatalogStore& store) : store_(store) {}
+
+    Result<nlohmann::json, Error> ToJson(const CatalogEdge& e) {
+        nlohmann::json ej = EdgeToJson(e);
+        for (const auto& [side, id] : {std::pair{std::string("from"), &e.from_id},
+                                       std::pair{std::string("to"), &e.to_id}}) {
+            auto found = names_.find(id->Value());
+            if (found == names_.end()) {
+                auto entity = store_.GetEntity(*id);
+                if (entity.IsErr()) {
+                    return Result<nlohmann::json, Error>::Err(std::move(entity).Error());
+                }
+                Names names;
+                if (const auto& value = entity.Value()) {
+                    names = {value->technical_name, value->object_type, value->display_name};
+                }
+                found = names_.emplace(id->Value(), std::move(names)).first;
+            }
+            ej[side + "_technical_name"] = found->second.technical_name;
+            ej[side + "_object_type"] = found->second.object_type;
+            ej[side + "_display_name"] = found->second.display_name;
+        }
+        return Result<nlohmann::json, Error>::Ok(std::move(ej));
+    }
+
+private:
+    // JSON values: null until the entity is found.
+    struct Names {
+        nlohmann::json technical_name;
+        nlohmann::json object_type;
+        nlohmann::json display_name;
+    };
+    ICatalogStore& store_;
+    std::map<std::string, Names> names_;
+};
 
 } // anonymous namespace
 
@@ -325,9 +367,89 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
 
             nlohmann::json j;
             j["edges"] = nlohmann::json::array();
+            NamedEdges named(*store);
             for (const auto& edge : edges) {
-                j["edges"].push_back(EdgeToJson(edge));
+                auto ej = named.ToJson(edge);
+                if (ej.IsErr()) return MakeErrorResult(ej.Error());
+                j["edges"].push_back(std::move(ej).Value());
             }
+            j["has_more"] = has_more;
+            j["next_cursor"] =
+                has_more ? nlohmann::json(offset + max_results) : nlohmann::json(nullptr);
+            AttachCacheMeta(*store, j);
+            return MakeOkResult(j);
+        });
+
+    registry.Register(
+        "catalog_edges",
+        "The direct edges of one cached entity, all kinds (uses_iobj, unit_of, exception_ref, "
+        "fk, ...), with the names of both ends — no ADT/SAP call. direction \"out\" (default) "
+        "gives what this entity depends on or refers to, \"in\" what points at it. One hop "
+        "only; use catalog_lineage for the data flow over several hops. When has_more is true "
+        "pass next_cursor.",
+        MakeSchema(
+            {{"id", StringProp("Entity ID")},
+             {"direction",
+              {{"type", "string"},
+               {"enum", {"out", "in"}},
+               {"description", "out (default): edges from the entity; in: edges to it"}}},
+             {"kinds",
+              {{"type", "array"},
+               {"items", {{"type", "string"}}},
+               {"description", "Only these edge kinds; empty or absent: all"}}},
+             {"max_results", IntProp("Maximum results per page (default: 50)")},
+             {"cursor", IntProp("Opaque pagination cursor from a prior response's next_cursor "
+                                "(default: 0, first page)")}},
+            {"id"}),
+        [store](const nlohmann::json& params) -> ToolResult {
+            ToolResult err;
+            auto id_str = RequireString(params, "id", err);
+            if (!id_str) return err;
+            auto id = EntityId::Create(*id_str);
+            if (id.IsErr()) return MakeParamError(id.Error());
+
+            const auto direction = params.value("direction", nlohmann::json("out"));
+            if (direction != "out" && direction != "in") {
+                return MakeParamError("direction must be \"out\" or \"in\"");
+            }
+            std::set<std::string> kinds;
+            if (params.contains("kinds")) {
+                const auto& wanted = params["kinds"];
+                if (!wanted.is_array() ||
+                    !std::all_of(wanted.begin(), wanted.end(),
+                                 [](const nlohmann::json& kind) { return kind.is_string(); })) {
+                    return MakeParamError("kinds must be an array of strings");
+                }
+                for (const auto& kind : wanted) kinds.insert(kind.get<std::string>());
+            }
+            const auto max_results =
+                static_cast<size_t>(std::max(1, OptInt(params, "max_results", 50)));
+            const auto offset = static_cast<size_t>(std::max(0, OptInt(params, "cursor", 0)));
+
+            auto t0 = std::chrono::steady_clock::now();
+            // All of them: the store cannot filter by kind, nor skip outgoing ones.
+            constexpr int kAll = std::numeric_limits<int>::max();
+            auto edges = direction == "out" ? store->GetEdgesFrom(id.Value(), kAll)
+                                            : store->GetEdgesTo(id.Value(), kAll);
+            if (edges.IsErr()) return MakeErrorResult(edges.Error());
+
+            nlohmann::json j;
+            j["edges"] = nlohmann::json::array();
+            NamedEdges named(*store);
+            size_t matched = 0;
+            bool has_more = false;
+            for (const auto& edge : edges.Value()) {
+                if (!kinds.empty() && kinds.count(edge.kind) == 0) continue;
+                if (matched++ < offset) continue;
+                if (j["edges"].size() == max_results) {
+                    has_more = true;
+                    break;
+                }
+                auto ej = named.ToJson(edge);
+                if (ej.IsErr()) return MakeErrorResult(ej.Error());
+                j["edges"].push_back(std::move(ej).Value());
+            }
+            LogToolLatency("catalog_edges", t0, j["edges"].size());
             j["has_more"] = has_more;
             j["next_cursor"] =
                 has_more ? nlohmann::json(offset + max_results) : nlohmann::json(nullptr);
@@ -361,6 +483,7 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             constexpr size_t kMaxEdges = 1000;
 
             nlohmann::json chain = nlohmann::json::array();
+            NamedEdges named(*store);
             std::string truncated_by;
             std::set<std::string> visited = {start_id.Value().Value()};
             std::vector<EntityId> level = {start_id.Value()};
@@ -376,7 +499,9 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                             truncated_by = depth > max_depth ? "max_depth" : "max_edges";
                             break;
                         }
-                        auto ej = EdgeToJson(edge);
+                        auto converted = named.ToJson(edge);
+                        if (converted.IsErr()) return MakeErrorResult(converted.Error());
+                        auto ej = std::move(converted).Value();
                         ej["depth"] = depth;
                         chain.push_back(std::move(ej));
                         if (visited.insert(edge.to_id.Value()).second) {
