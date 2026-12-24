@@ -42,6 +42,7 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
   type and display name of both ends of every edge (`from_*`, `to_*`; `null` for an end not in the catalog).
 - **[feature]** MCP `catalog_get` and `catalog_search` name the SAP system of an entity (`system_sid`), and
   `catalog_stats` the system or systems in the catalog (`system_sid`, `system_sids`).
+- **[feature]** MCP `catalog_get` says who last changed an entity in SAP (`changed_by`), when the catalog knows it.
 
 ## v2026.12.05
 

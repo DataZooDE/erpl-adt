@@ -136,6 +136,7 @@ nlohmann::json EntityToJson(const CatalogEntity& e) {
     if (e.biz_curated_by.has_value()) ej["biz_curated_by"] = *e.biz_curated_by;
     if (e.biz_curated_at.has_value()) ej["biz_curated_at"] = *e.biz_curated_at;
     if (!e.extracted_at.empty()) ej["extracted_at"] = e.extracted_at;
+    if (e.changed_by.has_value()) ej["changed_by"] = *e.changed_by;
     if (e.changed_at.has_value()) ej["changed_at"] = *e.changed_at;
     if (e.source_table.has_value()) ej["source_table"] = *e.source_table;
     if (!e.raw_json.empty()) ej["raw_source"] = e.raw_json;

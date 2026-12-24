@@ -198,6 +198,7 @@ json CatalogEntitySchema(bool with_score) {
         {"biz_curated_by", Str("Who last curated this entity")},
         {"biz_curated_at", Str("When it was last curated, ISO 8601")},
         {"extracted_at", Str("When it was last extracted from SAP, ISO 8601")},
+        {"changed_by", Str("Who last changed it in SAP; search hits do not carry it")},
         {"changed_at", Str("Last change timestamp in SAP, ISO 8601")},
         {"source_table", Str("Source table the row came from")},
     };
