@@ -64,7 +64,7 @@ export class ErplLineageGraph extends LitElement {
   static override styles = [
     base,
     css`
-      .canvas { overflow: auto; max-height: 75vh; }
+      .canvas { overflow: auto; max-height: var(--erpl-graph-max-height, 75vh); }
       .tools { display: flex; justify-content: flex-end; gap: var(--space-xxs); margin-bottom: var(--space-xs); }
       .tools button { min-width: 28px; height: 26px; border: 1px solid var(--line-strong);
         border-radius: var(--radius-sm); background: var(--canvas-bg); color: var(--ink); font: inherit; cursor: pointer; }

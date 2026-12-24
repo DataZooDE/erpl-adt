@@ -45,6 +45,9 @@ export async function connectView(
   name: string,
   root: HTMLElement,
 ): Promise<McpAppInitResult> {
+  // The frame is as tall as its content, so a graph capped by the frame's height (vh) would
+  // chase its own size.
+  root.style.setProperty('--erpl-graph-max-height', '640px');
   const stop = transport.onHostContext((context) => {
     applyTheme(context.theme);
     const limit = maxHeight(context);
