@@ -29,12 +29,27 @@
   {
    "domain": "BW",
    "n": 1,
+   "object_type": "DTPA"
+  },
+  {
+   "domain": "BW",
+   "n": 3,
+   "object_type": "ELEM"
+  },
+  {
+   "domain": "BW",
+   "n": 1,
    "object_type": "HCPR"
   },
   {
    "domain": "BW",
-   "n": 45,
+   "n": 49,
    "object_type": "IOBJ"
+  },
+  {
+   "domain": "BW",
+   "n": 1,
+   "object_type": "RSDS"
   },
   {
    "domain": "BW",

@@ -20,12 +20,27 @@
      {
       "count": 1,
       "domain": "BW",
+      "object_type": "DTPA"
+     },
+     {
+      "count": 3,
+      "domain": "BW",
+      "object_type": "ELEM"
+     },
+     {
+      "count": 1,
+      "domain": "BW",
       "object_type": "HCPR"
      },
      {
-      "count": 45,
+      "count": 49,
       "domain": "BW",
       "object_type": "IOBJ"
+     },
+     {
+      "count": 1,
+      "domain": "BW",
+      "object_type": "RSDS"
      },
      {
       "count": 1,
@@ -100,7 +115,7 @@
       "object_subtype": "KYF",
       "object_type": "IOBJ",
       "package_or_infoarea": "ZFIXTURES",
-      "score": 1.4850478625745185,
+      "score": 1.6134896702197197,
       "system_sid": "A4H",
       "technical_name": "0D_FC_PRICE"
      }
@@ -376,6 +391,7 @@
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
     "chain": [],
+    "direction": "down",
     "schema_version": 4,
     "truncated": false
    },

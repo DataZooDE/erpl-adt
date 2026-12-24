@@ -1,6 +1,12 @@
 {
  "depends_on": [
   {
+   "kind": "lineage",
+   "to_display_name": "ZSDR01",
+   "to_object_type": "ADSO",
+   "to_technical_name": "ZSDR01"
+  },
+  {
    "kind": "trfn_lookup",
    "to_display_name": "0MATERIAL",
    "to_object_type": "IOBJ",
@@ -22,13 +28,26 @@
  "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
  "rail_depends_on": [
   {
+   "display_name": "ERP Source",
+   "flow": true,
+   "kind": "lineage",
+   "technical_name": "ZRSDS_ERP"
+  },
+  {
    "display_name": "0MATERIAL",
    "flow": false,
    "kind": "trfn_lookup",
    "technical_name": "0MATERIAL"
   }
  ],
- "rail_used_by": [],
+ "rail_used_by": [
+  {
+   "display_name": "ZSDR01",
+   "flow": true,
+   "kind": "lineage",
+   "technical_name": "ZSDR01"
+  }
+ ],
  "unknown": [
   {
    "path": "newerFlag",
@@ -39,5 +58,12 @@
    "total": 2
   }
  ],
- "used_by": []
+ "used_by": [
+  {
+   "from_display_name": "ERP Source",
+   "from_object_type": "RSDS",
+   "from_technical_name": "ZRSDS_ERP",
+   "kind": "lineage"
+  }
+ ]
 }

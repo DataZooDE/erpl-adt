@@ -225,6 +225,7 @@
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
     "chain": [],
+    "direction": "down",
     "schema_version": 4,
     "truncated": false
    },

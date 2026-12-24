@@ -39,7 +39,7 @@ def test_downstream_payload_equals_sql(sql, mcp):
     want = [r["technical_name"] for r in sql("downstream", id=start, max_depth=5)]
     chain = mcp.tool("catalog_lineage", {"id": start})["chain"]
     assert sorted({e["to_technical_name"] for e in chain}) == sorted(want)
-    assert want == ["ZSDC01"]
+    assert want[0] == "ZSDC01" and {"ZQ_SALES_BY_CUSTOMER", "ZQ_SALES_OVERVIEW"} <= set(want)
 
 
 def _show(url, path):

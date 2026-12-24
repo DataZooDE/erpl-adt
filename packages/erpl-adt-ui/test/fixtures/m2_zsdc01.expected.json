@@ -1,6 +1,12 @@
 {
  "depends_on": [
   {
+   "kind": "elem-provider",
+   "to_display_name": "Sales by customer",
+   "to_object_type": "ELEM",
+   "to_technical_name": "ZQ_SALES_BY_CUSTOMER"
+  },
+  {
    "kind": "uses_iobj",
    "to_display_name": "0CALDAY",
    "to_object_type": "IOBJ",
@@ -185,6 +191,12 @@
    "to_display_name": "ZSALESORG",
    "to_object_type": "IOBJ",
    "to_technical_name": "ZSALESORG"
+  },
+  {
+   "kind": "xref",
+   "to_display_name": "Sales overview",
+   "to_object_type": "ELEM",
+   "to_technical_name": "ZQ_SALES_OVERVIEW"
   }
  ],
  "hcpr_mapping_counts": [
@@ -412,7 +424,20 @@
    "technical_name": "ZSALESORG"
   }
  ],
- "rail_used_by": [],
+ "rail_used_by": [
+  {
+   "display_name": "Sales by customer",
+   "flow": true,
+   "kind": "elem-provider",
+   "technical_name": "ZQ_SALES_BY_CUSTOMER"
+  },
+  {
+   "display_name": "Sales overview",
+   "flow": true,
+   "kind": "xref",
+   "technical_name": "ZQ_SALES_OVERVIEW"
+  }
+ ],
  "used_by": [
   {
    "from_display_name": "ZSDR01",
