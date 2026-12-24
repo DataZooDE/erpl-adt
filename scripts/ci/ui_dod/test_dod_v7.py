@@ -13,6 +13,7 @@ import pytest
 import browser
 import devserve
 import export_fixtures
+from dod_case import dependency_edges
 
 KIT = export_fixtures.REPO / "packages" / "erpl-adt-ui"
 
@@ -43,8 +44,9 @@ def _paged(mcp, tool, entity_id):
 def test_paging_adds_up_to_the_edge_count(sql, mcp, name):
     entity_id = sql.id_of(name)
     counts = sql("v7_counts", id=entity_id)[0]
-    assert len(_paged(mcp, "catalog_where_used", entity_id)) == counts["used_by"]
-    assert len(_paged(mcp, "catalog_edges", entity_id)) == counts["depends_on"]
+    out, into = (_paged(mcp, tool, entity_id) for tool in ("catalog_edges", "catalog_where_used"))
+    assert len(dependency_edges("used-by", out, into)) == counts["used_by"]
+    assert len(dependency_edges("depends-on", out, into)) == counts["depends_on"]
 
 
 def test_there_are_no_drivers_on_the_fixture(sql, mcp):
@@ -72,8 +74,12 @@ def test_the_lenses_in_the_browser_equal_sql(sql, mcp, app_dir):
         downstream = browser.text(f"{url}/entity/{adso}/relate?lens=used-by",
                                   actions=[{"wait": "Downstream"}, {"click": "Downstream"},
                                            {"wait": "ZSDC01"}])
-    for row in sql("c3_used_by", name="0CALDAY"):
-        assert row["from_technical_name"] in used_by
-        assert row["from_display_name"] in used_by
+        inputs = browser.text(f"{url}/entity/{sql.id_of('ZSDC01')}/relate?lens=depends-on",
+                              actions=[{"wait": "ZSDR02"}])
+    for row in sql("v7_used_by", name="0CALDAY"):
+        assert row["other_technical_name"] in used_by
+        assert row["other_display_name"] in used_by
+    for name in ("ZSDR01", "ZSDR02"):
+        assert name in inputs
     for row in sql("downstream", id=adso, max_depth=5):
         assert row["technical_name"] in downstream

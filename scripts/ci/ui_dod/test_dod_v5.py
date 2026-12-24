@@ -10,10 +10,12 @@ import pytest
 
 import browser
 import devserve
+from dod_case import dependency_edges
 
 ENTITIES = ["0CALDAY", "0CURRENCY", "0D_FC_PRICE", "ZSDR01", "ZSDC01"]
 # What the rail writes for a kind (components/shared/format.ts).
-KINDS = {"uses_iobj": "uses", "hcpr_input": "input", "unit_of": "unit of", "exception_ref": "exception ref"}
+KINDS = {"uses_iobj": "uses", "hcpr_input": "Input", "unit_of": "Unit",
+         "exception_ref": "Exception aggregation reference"}
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -22,9 +24,11 @@ def edges_tool(mcp):
         pytest.skip("this erpl-adt has no catalog_edges")
 
 
-def _edges(mcp, tool, entity_id, end):
-    got = mcp.tool(tool, {"id": entity_id, "max_results": 500})["edges"]
-    return sorted({(e[f"{end}_technical_name"], e["kind"]) for e in got})
+def _edges(mcp, relation, entity_id):
+    out, into = (mcp.tool(tool, {"id": entity_id, "max_results": 500})["edges"]
+                 for tool in ("catalog_edges", "catalog_where_used"))
+    return sorted({(e[f"{end}_technical_name"], e["kind"])
+                   for e, end in dependency_edges(relation, out, into)})
 
 
 def _rows(rows):
@@ -34,8 +38,14 @@ def _rows(rows):
 @pytest.mark.parametrize("name", ENTITIES)
 def test_edge_payloads(sql, mcp, name):
     entity = sql.id_of(name)
-    assert _edges(mcp, "catalog_edges", entity, "to") == sorted(_rows(sql("v5_depends_on", name=name)))
-    assert _edges(mcp, "catalog_where_used", entity, "from") == sorted(_rows(sql("v5_used_by", name=name)))
+    assert _edges(mcp, "depends-on", entity) == sorted(_rows(sql("v5_depends_on", name=name)))
+    assert _edges(mcp, "used-by", entity) == sorted(_rows(sql("v5_used_by", name=name)))
+
+
+def test_a_composite_provider_depends_on_its_inputs(sql):
+    inputs = [("ZSDR01", "hcpr_input"), ("ZSDR02", "hcpr_input")]
+    assert [r for r in _rows(sql("v5_depends_on", name="ZSDC01")) if r[1] == "hcpr_input"] == inputs
+    assert _rows(sql("v5_used_by", name="ZSDR01")) == [("ZSDC01", "hcpr_input")]
 
 
 @pytest.mark.parametrize("name", ENTITIES)
@@ -98,6 +108,15 @@ def test_used_by_on_screen(sql, web):
 @browser.browser_test
 def test_depends_on_on_screen(sql, web):
     _shown(_section(sql, web, "0D_FC_PRICE", "depends-on"), sql("v5_depends_on", name="0D_FC_PRICE"))
+
+
+@browser.browser_test
+def test_the_inputs_of_a_composite_provider_on_screen(sql, web):
+    inputs = [r for r in sql("v5_depends_on", name="ZSDC01") if r["kind"] == "hcpr_input"]
+    assert inputs
+    _shown(_section(sql, web, "ZSDC01", "depends-on",
+                    actions=[{"wait": "Show all"}, {"click": "Show all", "exact": False}]), inputs)
+    _shown(_section(sql, web, "ZSDR01", "used-by"), sql("v5_used_by", name="ZSDR01"))
 
 
 @browser.browser_test

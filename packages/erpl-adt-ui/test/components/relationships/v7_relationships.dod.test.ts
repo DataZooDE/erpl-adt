@@ -18,23 +18,31 @@ const sorted = (rows: string[][]) => rows.map((row) => row.join(' | ')).sort();
 
 describe('erpl-relationships against SQL', () => {
   it.each([
-    ['v7_used_by', 'used-by', 'from'],
-    ['v7_depends_on', 'depends-on', 'to'],
-  ] as const)('%s', async (name, lens, side) => {
+    ['v7_used_by', 'used-by'],
+    ['v7_depends_on', 'depends-on'],
+    ['v7_hcpr_depends_on', 'depends-on'],
+    ['v7_input_used_by', 'used-by'],
+  ] as const)('%s', async (name, lens) => {
     const want = expected(name);
     const view = await open(name, lens);
     expect(sorted(cells(view))).toEqual(
       sorted(
         want.rows.map((r: Row) => [
-          r[`${side}_technical_name`],
-          r[`${side}_object_type`],
-          r[`${side}_display_name`],
+          r.other_technical_name,
+          r.other_object_type,
+          r.other_display_name,
           kindLabel(String(r.kind)),
         ]),
       ),
     );
     // Every edge of the catalog is there (paging adds nothing on the fixture).
     expect(cells(view)).toHaveLength(want.counts[0][lens === 'used-by' ? 'used_by' : 'depends_on']);
+  });
+
+  it('a CompositeProvider depends on its inputs', () => {
+    const inputs = expected('v7_hcpr_depends_on').rows.filter((r: Row) => r.kind === 'hcpr_input');
+    expect(inputs.map((r: Row) => r.other_technical_name)).toEqual(['ZSDR01', 'ZSDR02']);
+    expect(expected('v7_input_used_by').rows.map((r: Row) => r.other_technical_name)).toEqual(['ZSDC01']);
   });
 
   it('downstream of ZSDR01 is ZSDC01', async () => {

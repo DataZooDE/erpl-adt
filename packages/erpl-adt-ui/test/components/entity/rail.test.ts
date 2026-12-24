@@ -79,6 +79,8 @@ describe('entity rail', () => {
     const el = await rail(synthetic({ catalog_edges: { edges: [lost] } }));
     expect(rows(el, 'depends-on')).toEqual(['t1 uses']);
     expect(links(el, 'depends-on')).toEqual([]);
+    expect(section(el, 'depends-on')!.querySelector('.name.muted.unsure')).not.toBeNull();
+    expect(visibleText(section(el, 'depends-on')!)).toContain('Not in the catalog');
   });
 
   it('shows the first 20 and then all of a long list', async () => {
@@ -106,11 +108,37 @@ describe('entity rail', () => {
     expect(routes).toEqual([{ name: 'entity', id: decodeURIComponent(href.split('/')[2]!) }]);
   });
 
+  it('reads a data flow edge the other way: its target depends on its source', async () => {
+    const flow = (n: number, kind: string) => ({
+      ...edge(n, kind), from_id: `s${n}`, to_id: ID, from_technical_name: `ZSRC${n}`,
+    });
+    const el = await rail(
+      synthetic({
+        catalog_where_used: { edges: [flow(1, 'hcpr_input'), flow(2, 'lineage'), flow(3, 'attribute')] },
+        catalog_edges: { edges: [edge(4, 'xref'), edge(5, 'elem-provider'), edge(6, 'trfn_lookup')] },
+      }),
+    );
+    expect(rows(el, 'depends-on')).toEqual(['ZOBJ06 Lookup', 'ZSRC1 Input', 'ZSRC2 Data flow']);
+    expect(rows(el, 'used-by')).toEqual(['ZOBJ04 Cross-reference', 'ZOBJ05 Query provider', 'ZSRC3 Attribute']);
+  });
+
+  it('takes "uses" as a dependency of a function module, else as a data flow', async () => {
+    const el = await rail(
+      synthetic({
+        catalog_edges: {
+          edges: [{ ...edge(1, 'uses'), from_object_type: 'FUGR/FF' }, { ...edge(2, 'uses'), from_object_type: 'ADSO' }],
+        },
+      }),
+    );
+    expect(rows(el, 'depends-on')).toEqual(['ZOBJ01 uses']);
+    expect(rows(el, 'used-by')).toEqual(['ZOBJ02 uses']);
+  });
+
   it('says which section could not be loaded and keeps the others', async () => {
     const transport = synthetic({ catalog_edges: { edges: [edge(1)] } });
-    transport.whereUsed = () => Promise.reject(new Error('boom'));
+    transport.lineage = () => Promise.reject(new Error('boom'));
     const el = await rail(transport);
-    expect(visibleText(section(el, 'used-by')!)).toContain('Could not load: boom');
+    expect(visibleText(section(el, 'downstream')!)).toContain('Could not load: boom');
     expect(rows(el, 'depends-on')).toEqual(['ZOBJ01 uses']);
   });
 
@@ -122,6 +150,6 @@ describe('entity rail', () => {
     );
     el.entityId = expected('v5_0currency').id;
     await settle(el);
-    expect(rows(el, 'used-by')).toEqual(['0D_FC_PRICE unit of', 'ZSDC01 uses']);
+    expect(rows(el, 'used-by')).toEqual(['0D_FC_PRICE Unit', 'ZSDC01 uses']);
   });
 });

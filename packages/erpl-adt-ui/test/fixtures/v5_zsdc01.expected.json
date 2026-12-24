@@ -154,6 +154,16 @@
    "display_name": "ZSALESORG",
    "kind": "uses_iobj",
    "technical_name": "ZSALESORG"
+  },
+  {
+   "display_name": "ZSDR01",
+   "kind": "hcpr_input",
+   "technical_name": "ZSDR01"
+  },
+  {
+   "display_name": "ZSDR02",
+   "kind": "hcpr_input",
+   "technical_name": "ZSDR02"
   }
  ],
  "downstream": [],
@@ -169,16 +179,5 @@
    "system_sid": "A4H"
   }
  ],
- "used_by": [
-  {
-   "display_name": "ZSDR01",
-   "kind": "hcpr_input",
-   "technical_name": "ZSDR01"
-  },
-  {
-   "display_name": "ZSDR02",
-   "kind": "hcpr_input",
-   "technical_name": "ZSDR02"
-  }
- ]
+ "used_by": []
 }

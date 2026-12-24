@@ -57,5 +57,9 @@ describe('entity rail equals SQL', () => {
   it('covers the use cases', () => {
     expect(expected('v5_0calday').used_by.map((r: Row) => r.technical_name)).toEqual(['0D_FC_PRICE', 'ZSDC01', 'ZT133E1']);
     expect(expected('v5_zsdr01').downstream).toEqual([{ technical_name: 'ZSDC01', depth: 1 }]);
+    // A CompositeProvider depends on its inputs, and they are used by it.
+    const inputs = expected('v5_zsdc01').depends_on.filter((r: Row) => r.kind === 'hcpr_input');
+    expect(inputs.map((r: Row) => r.technical_name)).toEqual(['ZSDR01', 'ZSDR02']);
+    expect(expected('v5_zsdr01').used_by.map((r: Row) => r.technical_name)).toEqual(['ZSDC01']);
   });
 });

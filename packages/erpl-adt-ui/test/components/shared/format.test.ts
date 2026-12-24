@@ -40,14 +40,23 @@ describe('kindLabel', () => {
   it('words the edge kinds and falls back to the name without separators', () => {
     const table = {
       uses_iobj: 'uses',
-      unit_of: 'unit of',
-      exception_ref: 'exception ref',
-      hcpr_input: 'input',
-      attribute: 'attribute',
-      noncumulative_flow: 'non-cumulative flow',
-      trfn_lookup: 'lookup',
-      field_mapping: 'field mapping',
-      'elem-provider': 'elem provider',
+      uses: 'uses',
+      unit_of: 'Unit',
+      exception_ref: 'Exception aggregation reference',
+      hcpr_input: 'Input',
+      attribute: 'Attribute',
+      compounding: 'Compounding',
+      reference: 'Reference characteristic',
+      noncumulative_flow: 'Non-cumulative flow',
+      stock_coverage: 'Stock coverage',
+      trfn_lookup: 'Lookup',
+      lineage: 'Data flow',
+      field_mapping: 'Field mapping',
+      xref: 'Cross-reference',
+      'elem-provider': 'Query provider',
+      fk: 'Foreign key',
+      association: 'Association',
+      some_new_kind: 'Some new kind',
     };
     for (const [kind, label] of Object.entries(table)) expect(kindLabel(kind), kind).toBe(label);
   });

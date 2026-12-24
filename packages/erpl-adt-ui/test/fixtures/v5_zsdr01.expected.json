@@ -1,11 +1,5 @@
 {
- "depends_on": [
-  {
-   "display_name": "Sales: orders and billing",
-   "kind": "hcpr_input",
-   "technical_name": "ZSDC01"
-  }
- ],
+ "depends_on": [],
  "downstream": [
   {
    "depth": 1,
@@ -24,5 +18,11 @@
    "system_sid": "A4H"
   }
  ],
- "used_by": []
+ "used_by": [
+  {
+   "display_name": "Sales: orders and billing",
+   "kind": "hcpr_input",
+   "technical_name": "ZSDC01"
+  }
+ ]
 }

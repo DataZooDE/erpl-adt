@@ -35,7 +35,14 @@ const usedBy = (edges: unknown[], next: number | null = null, cursor?: number): 
   structuredContent: { edges, has_more: next !== null, next_cursor: next },
 });
 
-const transport = (...calls: RecordedCall[]) => new ReplayTransport({ calls: [get, ...calls] });
+/** The entity's own edges (catalog_edges). */
+const outgoing = (edges: unknown[], next: number | null = null, cursor?: number): RecordedCall => ({
+  ...usedBy(edges, next, cursor),
+  tool: 'catalog_edges',
+});
+
+// A lens reads both directions: unless a test says otherwise, the entity has no edges of its own.
+const transport = (...calls: RecordedCall[]) => new ReplayTransport({ calls: [get, outgoing([]), ...calls] });
 
 const open = (lens: string, replayed: ReplayTransport) =>
   mount<View>('erpl-relationships', { entityId: 'e1', lens }, replayed);
@@ -106,7 +113,7 @@ describe('erpl-relationships', () => {
     };
     const view = await open('used-by', transport(usedBy([edge(1), edge(2, gone)])));
     const [resolved, unresolved] = rows(view);
-    expect(visibleText(unresolved!)).toBe('Not in the catalog uses · unresolved');
+    expect(visibleText(unresolved!)).toBe('f2 Not in the catalog uses · unresolved');
     const spans = [...unresolved!.querySelectorAll<HTMLElement>('.cell > *')];
     expect(spans.length).toBeGreaterThan(0);
     for (const span of spans) {
@@ -145,6 +152,27 @@ describe('erpl-relationships', () => {
     expect(button(view, 'Load more')).toBeDefined();
   });
 
+  it('puts a data flow edge on the side that depends: the CompositeProvider on its input', async () => {
+    const input = edge(1, { kind: 'hcpr_input' });
+    const consumer = edge(2, { kind: 'xref', from_id: 'e1', to_id: 't2', to_technical_name: 'ZQUERY' });
+    const replayed = () => new ReplayTransport({ calls: [get, usedBy([input]), outgoing([consumer])] });
+    const depends = await open('depends-on', replayed());
+    expect(rows(depends).map(visibleText)).toEqual(['ZOBJ1 ADSO Object 1 Input']);
+    const used = await open('used-by', replayed());
+    expect(rows(used).map(visibleText)).toEqual(['ZQUERY Cross-reference']);
+    const seen = await routes(() => rows(used)[0]!.click());
+    expect(seen).toEqual([{ name: 'entity', id: 't2' }]);
+  });
+
+  it('reads on past a page that holds nothing for the lens', async () => {
+    const view = await open(
+      'used-by',
+      transport(usedBy([edge(1, { kind: 'hcpr_input' })], 1), usedBy([edge(2)], null, 1)),
+    );
+    expect(rows(view).map(visibleText)).toEqual(['ZOBJ2 ADSO Object 2 uses']);
+    expect(button(view, 'Load more')).toBeUndefined();
+  });
+
   it('lists each downstream object once, at its nearest hop, and says when the flow goes on', async () => {
     const hop = (to: string, depth: number, from: string) => ({
       ...edge(depth, { from_id: from, to_id: to, kind: 'hcpr_input', depth }),
@@ -174,7 +202,7 @@ describe('erpl-relationships', () => {
   });
 
   it('shows an error with a retry', async () => {
-    const view = await open('depends-on', transport());
+    const view = await open('depends-on', new ReplayTransport({ calls: [get] }));
     expect(deepQueryAll(view, '[role="alert"]')).toHaveLength(1);
     expect(button(view, 'Retry')).toBeDefined();
   });

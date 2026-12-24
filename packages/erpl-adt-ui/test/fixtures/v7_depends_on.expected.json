@@ -17,15 +17,15 @@
  "rows": [
   {
    "kind": "exception_ref",
-   "to_display_name": "0CALDAY",
-   "to_object_type": "IOBJ",
-   "to_technical_name": "0CALDAY"
+   "other_display_name": "0CALDAY",
+   "other_object_type": "IOBJ",
+   "other_technical_name": "0CALDAY"
   },
   {
    "kind": "unit_of",
-   "to_display_name": "Currency Key",
-   "to_object_type": "IOBJ",
-   "to_technical_name": "0CURRENCY"
+   "other_display_name": "Currency Key",
+   "other_object_type": "IOBJ",
+   "other_technical_name": "0CURRENCY"
   }
  ]
 }
