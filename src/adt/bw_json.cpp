@@ -140,6 +140,9 @@ json BwExceptionAggregationToJson(const BwExceptionAggregation& aggregation) {
 
 void BwAddQueryJson(const BwQueryComponentDetail& d, json& j) {
     Put(j, "media_type", d.media_type);
+    Put(j, "schema_version", d.schema_version);
+    if (!d.main_component.is_null()) j["main_component"] = d.main_component;
+    if (!d.sub_components.is_null()) j["sub_components"] = d.sub_components;
     if (d.definition) {
         j["definition"] = MemberToJson(*d.definition);
         if (d.definition->exception_aggregation) {
@@ -195,6 +198,31 @@ json BwQueryComponentToJson(const BwQueryComponentDetail& d) {
     return j;
 }
 
+namespace {
+
+// The text at `key` of a typed element, empty if it holds none.
+std::string TextAt(const json& element, const char* key) {
+    if (!element.is_object()) return "";
+    const auto it = element.find(key);
+    if (it == element.end()) return "";
+    return it->is_string() ? it->get<std::string>() : it->dump();
+}
+
+// The child element at `key` of a typed element, null if there is none.
+const json& At(const json& element, const char* key) {
+    static const json none;
+    if (!element.is_object()) return none;
+    const auto it = element.find(key);
+    return it == element.end() ? none : *it;
+}
+
+// What of the main component is worth a line of its own.
+void AddComponentLines(BwLines& lines, const json& main) {
+    AddLine(lines, "Zero Suppression", TextAt(At(main, "zero_suppression"), "mode"));
+}
+
+}  // namespace
+
 BwLines BwQueryLines(const BwQueryComponentDetail& d) {
     BwLines lines;
     if (d.definition) {
@@ -215,6 +243,7 @@ BwLines BwQueryLines(const BwQueryComponentDetail& d) {
             AddLine(lines, "Component " + r.name, formula->second);
         }
     }
+    AddComponentLines(lines, d.main_component);
     AddUnknownParts(lines, d.unknown_parts);
     AddLine(lines, "Media Type", d.media_type);
     return lines;

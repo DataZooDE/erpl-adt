@@ -1,46 +1,46 @@
 # path	schema_class	status_today	json_today
-/queryResource/schemaVersion		lost	
-/queryResource/mainComponent[RestrictedMeasure]@drillStateExec	query:QueryElement	lost	
-/queryResource/mainComponent[RestrictedMeasure]@flatPosition	query:QueryElement	lost	
-/queryResource/mainComponent[RestrictedMeasure]@id	query:QueryElement	lost	
-/queryResource/mainComponent[RestrictedMeasure]@authoringTool	query:Component	lost	
-/queryResource/mainComponent[RestrictedMeasure]@componentVersion	query:Component	lost	
-/queryResource/mainComponent[RestrictedMeasure]@contentRelease	query:Component	lost	
-/queryResource/mainComponent[RestrictedMeasure]@contentTimestamp	query:Component	lost	
-/queryResource/mainComponent[RestrictedMeasure]@folder	query:Component	lost	
-/queryResource/mainComponent[RestrictedMeasure]@genTimeStamp	query:Component	lost	
-/queryResource/mainComponent[RestrictedMeasure]@genUniID	query:Component	lost	
+/queryResource/schemaVersion		member	.schema_version
+/queryResource/mainComponent[RestrictedMeasure]@drillStateExec	query:QueryElement	member	.main_component.drill_state_exec
+/queryResource/mainComponent[RestrictedMeasure]@flatPosition	query:QueryElement	member	.main_component.flat_position
+/queryResource/mainComponent[RestrictedMeasure]@id	query:QueryElement	member	.main_component.id
+/queryResource/mainComponent[RestrictedMeasure]@authoringTool	query:Component	member	.main_component.authoring_tool
+/queryResource/mainComponent[RestrictedMeasure]@componentVersion	query:Component	member	.main_component.component_version
+/queryResource/mainComponent[RestrictedMeasure]@contentRelease	query:Component	member	.main_component.content_release
+/queryResource/mainComponent[RestrictedMeasure]@contentTimestamp	query:Component	member	.main_component.content_timestamp
+/queryResource/mainComponent[RestrictedMeasure]@folder	query:Component	member	.main_component.folder
+/queryResource/mainComponent[RestrictedMeasure]@genTimeStamp	query:Component	member	.main_component.gen_time_stamp
+/queryResource/mainComponent[RestrictedMeasure]@genUniID	query:Component	member	.main_component.gen_uni_id
 /queryResource/mainComponent[RestrictedMeasure]@providerName	query:Component	member	.info_provider
-/queryResource/mainComponent[RestrictedMeasure]@reusable	query:Component	lost	
-/queryResource/mainComponent[RestrictedMeasure]@switchId	query:Component	lost	
+/queryResource/mainComponent[RestrictedMeasure]@reusable	query:Component	member	.main_component.reusable
+/queryResource/mainComponent[RestrictedMeasure]@switchId	query:Component	member	.main_component.switch_id
 /queryResource/mainComponent[RestrictedMeasure]@technicalName	query:Component	member	.definition.name
-/queryResource/mainComponent[RestrictedMeasure]@timestamp	query:Component	lost	
-/queryResource/mainComponent[RestrictedMeasure]/mapName	query:QueryElement	lost	
-/queryResource/mainComponent[RestrictedMeasure]/description@default	query:Defaultable	lost	
-/queryResource/mainComponent[RestrictedMeasure]/description@shortValue	query:DefaultableString	lost	
+/queryResource/mainComponent[RestrictedMeasure]@timestamp	query:Component	member	.main_component.timestamp
+/queryResource/mainComponent[RestrictedMeasure]/mapName	query:QueryElement	member	.main_component.map_name
+/queryResource/mainComponent[RestrictedMeasure]/description@default	query:Defaultable	member	.main_component.description.default
+/queryResource/mainComponent[RestrictedMeasure]/description@shortValue	query:DefaultableString	member	.main_component.description.short_value
 /queryResource/mainComponent[RestrictedMeasure]/description@value	query:DefaultableString	member	.description
-/queryResource/mainComponent[RestrictedMeasure]/description/variables	query:DefaultableString	lost	
-/queryResource/mainComponent[RestrictedMeasure]/description/languageToText@key	query:StringToStringMapEntry	lost	
-/queryResource/mainComponent[RestrictedMeasure]/description/languageToText@value	query:StringToStringMapEntry	lost	
-/queryResource/mainComponent[RestrictedMeasure]/defaultHint@internalValue	query:ParameterizableValue	lost	
-/queryResource/mainComponent[RestrictedMeasure]/defaultHint/type	query:ParameterizableValue	lost	
-/queryResource/mainComponent[RestrictedMeasure]/defaultHint/value	query:ParameterizableValue	lost	
-/queryResource/mainComponent[RestrictedMeasure]/defaultHint/variable	query:ParameterizableValue	lost	
-/queryResource/mainComponent[RestrictedMeasure]/additionalInfo/keyValuePairs@key	query:KeyValuePair	lost	
-/queryResource/mainComponent[RestrictedMeasure]/additionalInfo/keyValuePairs@value	query:KeyValuePair	lost	
-/queryResource/mainComponent[RestrictedMeasure]/quickInfos@language	query:QuickInfo	lost	
-/queryResource/mainComponent[RestrictedMeasure]/quickInfos@mimeType	query:QuickInfo	lost	
-/queryResource/mainComponent[RestrictedMeasure]/quickInfos@value	query:QuickInfo	lost	
-/queryResource/mainComponent[RestrictedMeasure]/entityProperties/infoArea	bwcore:BwEntityProperties	lost	
-/queryResource/mainComponent[RestrictedMeasure]/entityProperties/applicationComponent	bwcore:BwEntityProperties	lost	
-/queryResource/mainComponent[RestrictedMeasure]/entityProperties/objectVersion	bwcore:BwEntityProperties	lost	
-/queryResource/mainComponent[RestrictedMeasure]/entityProperties/objectStatus	bwcore:BwEntityProperties	lost	
-/queryResource/mainComponent[RestrictedMeasure]/entityProperties/contentState	bwcore:BwEntityProperties	lost	
-/queryResource/mainComponent[RestrictedMeasure]/priorities/scaling/tokens@id	query:PriorityToken	lost	
-/queryResource/mainComponent[RestrictedMeasure]/priorities/scaling/tokens@priority	query:PriorityToken	lost	
-/queryResource/mainComponent[RestrictedMeasure]/sourceComponent@description	query:ComponentReference	lost	
-/queryResource/mainComponent[RestrictedMeasure]/sourceComponent@id	query:ComponentReference	lost	
-/queryResource/mainComponent[RestrictedMeasure]/sourceComponent@technicalName	query:ComponentReference	lost	
+/queryResource/mainComponent[RestrictedMeasure]/description/variables	query:DefaultableString	member	.main_component.description.variables[0]
+/queryResource/mainComponent[RestrictedMeasure]/description/languageToText@key	query:StringToStringMapEntry	member	.main_component.description.language_to_text[0].key
+/queryResource/mainComponent[RestrictedMeasure]/description/languageToText@value	query:StringToStringMapEntry	member	.main_component.description.language_to_text[0].value
+/queryResource/mainComponent[RestrictedMeasure]/defaultHint@internalValue	query:ParameterizableValue	member	.main_component.default_hint.internal_value
+/queryResource/mainComponent[RestrictedMeasure]/defaultHint/type	query:ParameterizableValue	member	.main_component.default_hint.type
+/queryResource/mainComponent[RestrictedMeasure]/defaultHint/value	query:ParameterizableValue	member	.main_component.default_hint.value
+/queryResource/mainComponent[RestrictedMeasure]/defaultHint/variable	query:ParameterizableValue	member	.main_component.default_hint.variable
+/queryResource/mainComponent[RestrictedMeasure]/additionalInfo/keyValuePairs@key	query:KeyValuePair	member	.main_component.additional_info.key_value_pairs[0].key
+/queryResource/mainComponent[RestrictedMeasure]/additionalInfo/keyValuePairs@value	query:KeyValuePair	member	.main_component.additional_info.key_value_pairs[0].value
+/queryResource/mainComponent[RestrictedMeasure]/quickInfos@language	query:QuickInfo	member	.main_component.quick_infos.language
+/queryResource/mainComponent[RestrictedMeasure]/quickInfos@mimeType	query:QuickInfo	member	.main_component.quick_infos.mime_type
+/queryResource/mainComponent[RestrictedMeasure]/quickInfos@value	query:QuickInfo	member	.main_component.quick_infos.value
+/queryResource/mainComponent[RestrictedMeasure]/entityProperties/infoArea	bwcore:BwEntityProperties	member	.main_component.entity_properties.info_area
+/queryResource/mainComponent[RestrictedMeasure]/entityProperties/applicationComponent	bwcore:BwEntityProperties	member	.main_component.entity_properties.application_component
+/queryResource/mainComponent[RestrictedMeasure]/entityProperties/objectVersion	bwcore:BwEntityProperties	member	.main_component.entity_properties.object_version
+/queryResource/mainComponent[RestrictedMeasure]/entityProperties/objectStatus	bwcore:BwEntityProperties	member	.main_component.entity_properties.object_status
+/queryResource/mainComponent[RestrictedMeasure]/entityProperties/contentState	bwcore:BwEntityProperties	member	.main_component.entity_properties.content_state
+/queryResource/mainComponent[RestrictedMeasure]/priorities/scaling/tokens@id	query:PriorityToken	member	.main_component.priorities.scaling.tokens[0].id
+/queryResource/mainComponent[RestrictedMeasure]/priorities/scaling/tokens@priority	query:PriorityToken	member	.main_component.priorities.scaling.tokens[0].priority
+/queryResource/mainComponent[RestrictedMeasure]/sourceComponent@description	query:ComponentReference	member	.main_component.source_component.description
+/queryResource/mainComponent[RestrictedMeasure]/sourceComponent@id	query:ComponentReference	member	.main_component.source_component.id
+/queryResource/mainComponent[RestrictedMeasure]/sourceComponent@technicalName	query:ComponentReference	member	.main_component.source_component.technical_name
 /queryResource/mainComponent[RestrictedMeasure]/member[MemberSelection]@drillStateExec	query:QueryElement	lost	
 /queryResource/mainComponent[RestrictedMeasure]/member[MemberSelection]@flatPosition	query:QueryElement	lost	
 /queryResource/mainComponent[RestrictedMeasure]/member[MemberSelection]@id	query:QueryElement	member	.definition.id

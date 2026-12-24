@@ -4,6 +4,7 @@
 #include "adt_utils.hpp"
 #include "bw_element.hpp"
 #include "bw_read.hpp"
+#include "bw_tree.hpp"
 #include "xml_utils.hpp"
 #include <erpl_adt/adt/bw_object_path.hpp>
 #include <tinyxml2.h>
@@ -716,6 +717,30 @@ void CollectQueryResourceReferences(const tinyxml2::XMLElement* root,
 
 namespace {
 
+// Parts of a component document that are not read into the definition yet.
+const std::set<std::string> kNotYet = {
+    "rows", "columns", "free", "members", "child_members", "member", "grid_cells",
+    "help_cells", "conditions", "exceptions", "filter", "selections", "brf_plus_function",
+    "replacement_path", "default_selection", "default_values", "currency", "unit"};
+const std::set<std::string> kNotYetOfMain = {
+    "type", "hierarchy_name", "date_to", "version", "personalization_name", "proc_type",
+    "represents", "input_type", "variable", "visibility"};
+
+// Only elements go: an attribute may have the name of a list (zeroSuppression@rows).
+void Prune(nlohmann::json& node, const std::set<std::string>& keys) {
+    if (node.is_object()) {
+        for (const auto& key : keys) {
+            const auto it = node.find(key);
+            if (it != node.end() && (it->is_structured() || &keys == &kNotYetOfMain)) {
+                node.erase(it);
+            }
+        }
+    }
+    if (node.is_structured()) {
+        for (auto& child : node) Prune(child, kNotYet);
+    }
+}
+
 // The <entityProperties> that describe the component called `name`.
 const tinyxml2::XMLElement* FindEntityProperties(const tinyxml2::XMLElement* element,
                                                  const std::string& name) {
@@ -828,6 +853,12 @@ Result<BwQueryComponentDetail, Error> BwReadQueryComponent(
             }
         }
         CollectQueryResourceReferences(root, detail);
+        detail.schema_version = ChildTextByLocalName(root, "schemaVersion");
+        if (main != nullptr) {
+            detail.main_component = bw_tree::ElementToJson(main);
+            Prune(detail.main_component, kNotYetOfMain);
+            Prune(detail.main_component, kNotYet);
+        }
     }
     bw_element::FindUnknownParts(root, bw_element::BwDocument::Query, detail.unknown_parts,
                                  detail.extra);

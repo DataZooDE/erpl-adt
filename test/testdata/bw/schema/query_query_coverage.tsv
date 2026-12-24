@@ -1,89 +1,89 @@
 # path	schema_class	status_today	json_today
-/queryResource/schemaVersion		lost	
-/queryResource/mainComponent[Query]@drillStateExec	query:QueryElement	lost	
-/queryResource/mainComponent[Query]@flatPosition	query:QueryElement	lost	
-/queryResource/mainComponent[Query]@id	query:QueryElement	lost	
-/queryResource/mainComponent[Query]@authoringTool	query:Component	lost	
-/queryResource/mainComponent[Query]@componentVersion	query:Component	lost	
-/queryResource/mainComponent[Query]@contentRelease	query:Component	lost	
-/queryResource/mainComponent[Query]@contentTimestamp	query:Component	lost	
-/queryResource/mainComponent[Query]@folder	query:Component	lost	
-/queryResource/mainComponent[Query]@genTimeStamp	query:Component	lost	
-/queryResource/mainComponent[Query]@genUniID	query:Component	lost	
+/queryResource/schemaVersion		member	.schema_version
+/queryResource/mainComponent[Query]@drillStateExec	query:QueryElement	member	.main_component.drill_state_exec
+/queryResource/mainComponent[Query]@flatPosition	query:QueryElement	member	.main_component.flat_position
+/queryResource/mainComponent[Query]@id	query:QueryElement	member	.main_component.id
+/queryResource/mainComponent[Query]@authoringTool	query:Component	member	.main_component.authoring_tool
+/queryResource/mainComponent[Query]@componentVersion	query:Component	member	.main_component.component_version
+/queryResource/mainComponent[Query]@contentRelease	query:Component	member	.main_component.content_release
+/queryResource/mainComponent[Query]@contentTimestamp	query:Component	member	.main_component.content_timestamp
+/queryResource/mainComponent[Query]@folder	query:Component	member	.main_component.folder
+/queryResource/mainComponent[Query]@genTimeStamp	query:Component	member	.main_component.gen_time_stamp
+/queryResource/mainComponent[Query]@genUniID	query:Component	member	.main_component.gen_uni_id
 /queryResource/mainComponent[Query]@providerName	query:Component	member	.info_provider
-/queryResource/mainComponent[Query]@reusable	query:Component	lost	
-/queryResource/mainComponent[Query]@switchId	query:Component	lost	
+/queryResource/mainComponent[Query]@reusable	query:Component	member	.main_component.reusable
+/queryResource/mainComponent[Query]@switchId	query:Component	member	.main_component.switch_id
 /queryResource/mainComponent[Query]@technicalName	query:Component	member	.name
-/queryResource/mainComponent[Query]@timestamp	query:Component	lost	
-/queryResource/mainComponent[Query]@adjustFormatting	query:Query	lost	
-/queryResource/mainComponent[Query]@easyQuery	query:Query	lost	
-/queryResource/mainComponent[Query]@firstCustomDimension	query:Query	lost	
-/queryResource/mainComponent[Query]@hanaView	query:Query	lost	
-/queryResource/mainComponent[Query]@odataSupport	query:Query	lost	
-/queryResource/mainComponent[Query]@odataUri	query:Query	lost	
-/queryResource/mainComponent[Query]@rfcEnabled	query:Query	lost	
-/queryResource/mainComponent[Query]@sheetId	query:Query	lost	
-/queryResource/mainComponent[Query]@showScalingFactor	query:Query	lost	
-/queryResource/mainComponent[Query]@signPresentation	query:Query	lost	
-/queryResource/mainComponent[Query]@suppressRepeatedKeyValues	query:Query	lost	
-/queryResource/mainComponent[Query]@zeroSuppressionMode	query:Query	lost	
-/queryResource/mainComponent[Query]/mapName	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/supportFormulaMode	query:Query	lost	
-/queryResource/mainComponent[Query]/description@default	query:Defaultable	lost	
-/queryResource/mainComponent[Query]/description@shortValue	query:DefaultableString	lost	
+/queryResource/mainComponent[Query]@timestamp	query:Component	member	.main_component.timestamp
+/queryResource/mainComponent[Query]@adjustFormatting	query:Query	member	.main_component.adjust_formatting
+/queryResource/mainComponent[Query]@easyQuery	query:Query	member	.main_component.easy_query
+/queryResource/mainComponent[Query]@firstCustomDimension	query:Query	member	.main_component.first_custom_dimension
+/queryResource/mainComponent[Query]@hanaView	query:Query	member	.main_component.hana_view
+/queryResource/mainComponent[Query]@odataSupport	query:Query	member	.main_component.odata_support
+/queryResource/mainComponent[Query]@odataUri	query:Query	member	.main_component.odata_uri
+/queryResource/mainComponent[Query]@rfcEnabled	query:Query	member	.main_component.rfc_enabled
+/queryResource/mainComponent[Query]@sheetId	query:Query	member	.main_component.sheet_id
+/queryResource/mainComponent[Query]@showScalingFactor	query:Query	member	.main_component.show_scaling_factor
+/queryResource/mainComponent[Query]@signPresentation	query:Query	member	.main_component.sign_presentation
+/queryResource/mainComponent[Query]@suppressRepeatedKeyValues	query:Query	member	.main_component.suppress_repeated_key_values
+/queryResource/mainComponent[Query]@zeroSuppressionMode	query:Query	member	.main_component.zero_suppression_mode
+/queryResource/mainComponent[Query]/mapName	query:QueryElement	member	.main_component.map_name
+/queryResource/mainComponent[Query]/supportFormulaMode	query:Query	member	.main_component.support_formula_mode
+/queryResource/mainComponent[Query]/description@default	query:Defaultable	member	.main_component.description.default
+/queryResource/mainComponent[Query]/description@shortValue	query:DefaultableString	member	.main_component.description.short_value
 /queryResource/mainComponent[Query]/description@value	query:DefaultableString	member	.description
-/queryResource/mainComponent[Query]/description/variables	query:DefaultableString	lost	
-/queryResource/mainComponent[Query]/description/languageToText@key	query:StringToStringMapEntry	lost	
-/queryResource/mainComponent[Query]/description/languageToText@value	query:StringToStringMapEntry	lost	
-/queryResource/mainComponent[Query]/defaultHint@internalValue	query:ParameterizableValue	lost	
-/queryResource/mainComponent[Query]/defaultHint/type	query:ParameterizableValue	lost	
-/queryResource/mainComponent[Query]/defaultHint/value	query:ParameterizableValue	lost	
-/queryResource/mainComponent[Query]/defaultHint/variable	query:ParameterizableValue	lost	
-/queryResource/mainComponent[Query]/additionalInfo/keyValuePairs@key	query:KeyValuePair	lost	
-/queryResource/mainComponent[Query]/additionalInfo/keyValuePairs@value	query:KeyValuePair	lost	
-/queryResource/mainComponent[Query]/quickInfos@language	query:QuickInfo	lost	
-/queryResource/mainComponent[Query]/quickInfos@mimeType	query:QuickInfo	lost	
-/queryResource/mainComponent[Query]/quickInfos@value	query:QuickInfo	lost	
-/queryResource/mainComponent[Query]/entityProperties/infoArea	bwcore:BwEntityProperties	lost	
-/queryResource/mainComponent[Query]/entityProperties/applicationComponent	bwcore:BwEntityProperties	lost	
-/queryResource/mainComponent[Query]/entityProperties/objectVersion	bwcore:BwEntityProperties	lost	
-/queryResource/mainComponent[Query]/entityProperties/objectStatus	bwcore:BwEntityProperties	lost	
-/queryResource/mainComponent[Query]/entityProperties/contentState	bwcore:BwEntityProperties	lost	
-/queryResource/mainComponent[Query]/priorities/scaling/tokens@id	query:PriorityToken	lost	
-/queryResource/mainComponent[Query]/priorities/scaling/tokens@priority	query:PriorityToken	lost	
-/queryResource/mainComponent[Query]/sourceComponent@description	query:ComponentReference	lost	
-/queryResource/mainComponent[Query]/sourceComponent@id	query:ComponentReference	lost	
-/queryResource/mainComponent[Query]/sourceComponent@technicalName	query:ComponentReference	lost	
-/queryResource/mainComponent[Query]/documentLinks@infoProvider	query:DocumentLinks	lost	
-/queryResource/mainComponent[Query]/documentLinks@masterData	query:DocumentLinks	lost	
-/queryResource/mainComponent[Query]/documentLinks@metaData	query:DocumentLinks	lost	
-/queryResource/mainComponent[Query]/resultPosition@onLeft	query:ResultPosition	lost	
-/queryResource/mainComponent[Query]/resultPosition@onTop	query:ResultPosition	lost	
-/queryResource/mainComponent[Query]/zeroPresentation@customValue	query:ZeroPresentation	lost	
-/queryResource/mainComponent[Query]/zeroPresentation@kind	query:ZeroPresentation	lost	
-/queryResource/mainComponent[Query]/zeroSuppression@columns	query:ZeroSuppression	lost	
-/queryResource/mainComponent[Query]/zeroSuppression@mode	query:ZeroSuppression	lost	
-/queryResource/mainComponent[Query]/zeroSuppression@rows	query:ZeroSuppression	lost	
-/queryResource/mainComponent[Query]/keyDate@default	query:Defaultable	lost	
-/queryResource/mainComponent[Query]/keyDate/type	query:DefaultableParameterizableValue	lost	
-/queryResource/mainComponent[Query]/keyDate/value	query:DefaultableParameterizableValue	lost	
-/queryResource/mainComponent[Query]/keyDate/variable	query:DefaultableParameterizableValue	lost	
-/queryResource/mainComponent[Query]/planning@inputMode	query:Planning	lost	
-/queryResource/mainComponent[Query]/planning@newLines	query:Planning	lost	
-/queryResource/mainComponent[Query]/planning@readPosted	query:Planning	lost	
-/queryResource/mainComponent[Query]/planning@symmetrical	query:Planning	lost	
-/queryResource/mainComponent[Query]/uniDispHierRows@active	query:UniversalDispHier	lost	
-/queryResource/mainComponent[Query]/uniDispHierRows@level	query:UniversalDispHier	lost	
-/queryResource/mainComponent[Query]/uniDispHierCols@active	query:UniversalDispHier	lost	
-/queryResource/mainComponent[Query]/uniDispHierCols@level	query:UniversalDispHier	lost	
-/queryResource/mainComponent[Query]/requestStatus@default	query:Defaultable	lost	
-/queryResource/mainComponent[Query]/requestStatus/type	query:DefaultableParameterizableValue	lost	
-/queryResource/mainComponent[Query]/requestStatus/value	query:DefaultableParameterizableValue	lost	
-/queryResource/mainComponent[Query]/requestStatus/variable	query:DefaultableParameterizableValue	lost	
-/queryResource/mainComponent[Query]/nearlineStorage@default	query:Defaultable	lost	
-/queryResource/mainComponent[Query]/nearlineStorage/type	query:DefaultableParameterizableValue	lost	
-/queryResource/mainComponent[Query]/nearlineStorage/value	query:DefaultableParameterizableValue	lost	
-/queryResource/mainComponent[Query]/nearlineStorage/variable	query:DefaultableParameterizableValue	lost	
+/queryResource/mainComponent[Query]/description/variables	query:DefaultableString	member	.main_component.description.variables[0]
+/queryResource/mainComponent[Query]/description/languageToText@key	query:StringToStringMapEntry	member	.main_component.description.language_to_text[0].key
+/queryResource/mainComponent[Query]/description/languageToText@value	query:StringToStringMapEntry	member	.main_component.description.language_to_text[0].value
+/queryResource/mainComponent[Query]/defaultHint@internalValue	query:ParameterizableValue	member	.main_component.default_hint.internal_value
+/queryResource/mainComponent[Query]/defaultHint/type	query:ParameterizableValue	member	.main_component.default_hint.type
+/queryResource/mainComponent[Query]/defaultHint/value	query:ParameterizableValue	member	.main_component.default_hint.value
+/queryResource/mainComponent[Query]/defaultHint/variable	query:ParameterizableValue	member	.main_component.default_hint.variable
+/queryResource/mainComponent[Query]/additionalInfo/keyValuePairs@key	query:KeyValuePair	member	.main_component.additional_info.key_value_pairs[0].key
+/queryResource/mainComponent[Query]/additionalInfo/keyValuePairs@value	query:KeyValuePair	member	.main_component.additional_info.key_value_pairs[0].value
+/queryResource/mainComponent[Query]/quickInfos@language	query:QuickInfo	member	.main_component.quick_infos.language
+/queryResource/mainComponent[Query]/quickInfos@mimeType	query:QuickInfo	member	.main_component.quick_infos.mime_type
+/queryResource/mainComponent[Query]/quickInfos@value	query:QuickInfo	member	.main_component.quick_infos.value
+/queryResource/mainComponent[Query]/entityProperties/infoArea	bwcore:BwEntityProperties	member	.main_component.entity_properties.info_area
+/queryResource/mainComponent[Query]/entityProperties/applicationComponent	bwcore:BwEntityProperties	member	.main_component.entity_properties.application_component
+/queryResource/mainComponent[Query]/entityProperties/objectVersion	bwcore:BwEntityProperties	member	.main_component.entity_properties.object_version
+/queryResource/mainComponent[Query]/entityProperties/objectStatus	bwcore:BwEntityProperties	member	.main_component.entity_properties.object_status
+/queryResource/mainComponent[Query]/entityProperties/contentState	bwcore:BwEntityProperties	member	.main_component.entity_properties.content_state
+/queryResource/mainComponent[Query]/priorities/scaling/tokens@id	query:PriorityToken	member	.main_component.priorities.scaling.tokens[0].id
+/queryResource/mainComponent[Query]/priorities/scaling/tokens@priority	query:PriorityToken	member	.main_component.priorities.scaling.tokens[0].priority
+/queryResource/mainComponent[Query]/sourceComponent@description	query:ComponentReference	member	.main_component.source_component.description
+/queryResource/mainComponent[Query]/sourceComponent@id	query:ComponentReference	member	.main_component.source_component.id
+/queryResource/mainComponent[Query]/sourceComponent@technicalName	query:ComponentReference	member	.main_component.source_component.technical_name
+/queryResource/mainComponent[Query]/documentLinks@infoProvider	query:DocumentLinks	member	.main_component.document_links.info_provider
+/queryResource/mainComponent[Query]/documentLinks@masterData	query:DocumentLinks	member	.main_component.document_links.master_data
+/queryResource/mainComponent[Query]/documentLinks@metaData	query:DocumentLinks	member	.main_component.document_links.meta_data
+/queryResource/mainComponent[Query]/resultPosition@onLeft	query:ResultPosition	member	.main_component.result_position.on_left
+/queryResource/mainComponent[Query]/resultPosition@onTop	query:ResultPosition	member	.main_component.result_position.on_top
+/queryResource/mainComponent[Query]/zeroPresentation@customValue	query:ZeroPresentation	member	.main_component.zero_presentation.custom_value
+/queryResource/mainComponent[Query]/zeroPresentation@kind	query:ZeroPresentation	member	.main_component.zero_presentation.kind
+/queryResource/mainComponent[Query]/zeroSuppression@columns	query:ZeroSuppression	member	.main_component.zero_suppression.columns
+/queryResource/mainComponent[Query]/zeroSuppression@mode	query:ZeroSuppression	member	.main_component.zero_suppression.mode
+/queryResource/mainComponent[Query]/zeroSuppression@rows	query:ZeroSuppression	member	.main_component.zero_suppression.rows
+/queryResource/mainComponent[Query]/keyDate@default	query:Defaultable	member	.main_component.key_date.default
+/queryResource/mainComponent[Query]/keyDate/type	query:DefaultableParameterizableValue	member	.main_component.key_date.type
+/queryResource/mainComponent[Query]/keyDate/value	query:DefaultableParameterizableValue	member	.main_component.key_date.value
+/queryResource/mainComponent[Query]/keyDate/variable	query:DefaultableParameterizableValue	member	.main_component.key_date.variable
+/queryResource/mainComponent[Query]/planning@inputMode	query:Planning	member	.main_component.planning.input_mode
+/queryResource/mainComponent[Query]/planning@newLines	query:Planning	member	.main_component.planning.new_lines
+/queryResource/mainComponent[Query]/planning@readPosted	query:Planning	member	.main_component.planning.read_posted
+/queryResource/mainComponent[Query]/planning@symmetrical	query:Planning	member	.main_component.planning.symmetrical
+/queryResource/mainComponent[Query]/uniDispHierRows@active	query:UniversalDispHier	member	.main_component.uni_disp_hier_rows.active
+/queryResource/mainComponent[Query]/uniDispHierRows@level	query:UniversalDispHier	member	.main_component.uni_disp_hier_rows.level
+/queryResource/mainComponent[Query]/uniDispHierCols@active	query:UniversalDispHier	member	.main_component.uni_disp_hier_cols.active
+/queryResource/mainComponent[Query]/uniDispHierCols@level	query:UniversalDispHier	member	.main_component.uni_disp_hier_cols.level
+/queryResource/mainComponent[Query]/requestStatus@default	query:Defaultable	member	.main_component.request_status.default
+/queryResource/mainComponent[Query]/requestStatus/type	query:DefaultableParameterizableValue	member	.main_component.request_status.type
+/queryResource/mainComponent[Query]/requestStatus/value	query:DefaultableParameterizableValue	member	.main_component.request_status.value
+/queryResource/mainComponent[Query]/requestStatus/variable	query:DefaultableParameterizableValue	member	.main_component.request_status.variable
+/queryResource/mainComponent[Query]/nearlineStorage@default	query:Defaultable	member	.main_component.nearline_storage.default
+/queryResource/mainComponent[Query]/nearlineStorage/type	query:DefaultableParameterizableValue	member	.main_component.nearline_storage.type
+/queryResource/mainComponent[Query]/nearlineStorage/value	query:DefaultableParameterizableValue	member	.main_component.nearline_storage.value
+/queryResource/mainComponent[Query]/nearlineStorage/variable	query:DefaultableParameterizableValue	member	.main_component.nearline_storage.variable
 /queryResource/mainComponent[Query]/filter@drillStateExec	query:QueryElement	lost	
 /queryResource/mainComponent[Query]/filter@flatPosition	query:QueryElement	lost	
 /queryResource/mainComponent[Query]/filter@id	query:QueryElement	lost	
@@ -1630,32 +1630,32 @@
 /queryResource/mainComponent[Query]/exceptions/mapName	query:QueryElement	lost	
 /queryResource/mainComponent[Query]/exceptions/constantSelection	query:Selection	lost	
 /queryResource/mainComponent[Query]/exceptions/chaCell	query:Exceptional	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@cacheDelay	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@cacheMode	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@cacheUsageMode	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@calculateWithHighPrecision	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@dataIntegrity	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@deltaCacheClassName	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@documentApplicationID	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@documentSupport	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@forceCacheUsage	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@forceDBPushDown	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@formulaCalcAfterAggregation	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@generationLog	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@hanaOptimizations	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@infoProviderGrouping	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@infoProviderSupport	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@materializeIntermediateQueryResult	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@materializeIntermediateQueryResultEnumField	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@nlsUsage	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@noParallelProcessing	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@olapEffort	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@optimizationMode	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@optimizationPeriods	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@profile	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@propertiesVersion	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@readChildMembers	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@readMode	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@statisticDetails	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@updateCacheByDeltaProcess	bwcore:InfoproviderRuntimeProperties	lost	
-/queryResource/mainComponent[Query]/runtimeProperties@useSelectionOfStructureElements	bwcore:InfoproviderRuntimeProperties	lost	
+/queryResource/mainComponent[Query]/runtimeProperties@cacheDelay	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.cache_delay
+/queryResource/mainComponent[Query]/runtimeProperties@cacheMode	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.cache_mode
+/queryResource/mainComponent[Query]/runtimeProperties@cacheUsageMode	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.cache_usage_mode
+/queryResource/mainComponent[Query]/runtimeProperties@calculateWithHighPrecision	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.calculate_with_high_precision
+/queryResource/mainComponent[Query]/runtimeProperties@dataIntegrity	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.data_integrity
+/queryResource/mainComponent[Query]/runtimeProperties@deltaCacheClassName	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.delta_cache_class_name
+/queryResource/mainComponent[Query]/runtimeProperties@documentApplicationID	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.document_application_id
+/queryResource/mainComponent[Query]/runtimeProperties@documentSupport	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.document_support
+/queryResource/mainComponent[Query]/runtimeProperties@forceCacheUsage	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.force_cache_usage
+/queryResource/mainComponent[Query]/runtimeProperties@forceDBPushDown	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.force_dbpush_down
+/queryResource/mainComponent[Query]/runtimeProperties@formulaCalcAfterAggregation	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.formula_calc_after_aggregation
+/queryResource/mainComponent[Query]/runtimeProperties@generationLog	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.generation_log
+/queryResource/mainComponent[Query]/runtimeProperties@hanaOptimizations	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.hana_optimizations
+/queryResource/mainComponent[Query]/runtimeProperties@infoProviderGrouping	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.info_provider_grouping
+/queryResource/mainComponent[Query]/runtimeProperties@infoProviderSupport	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.info_provider_support
+/queryResource/mainComponent[Query]/runtimeProperties@materializeIntermediateQueryResult	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.materialize_intermediate_query_result
+/queryResource/mainComponent[Query]/runtimeProperties@materializeIntermediateQueryResultEnumField	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.materialize_intermediate_query_result_enum_field
+/queryResource/mainComponent[Query]/runtimeProperties@nlsUsage	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.nls_usage
+/queryResource/mainComponent[Query]/runtimeProperties@noParallelProcessing	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.no_parallel_processing
+/queryResource/mainComponent[Query]/runtimeProperties@olapEffort	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.olap_effort
+/queryResource/mainComponent[Query]/runtimeProperties@optimizationMode	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.optimization_mode
+/queryResource/mainComponent[Query]/runtimeProperties@optimizationPeriods	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.optimization_periods
+/queryResource/mainComponent[Query]/runtimeProperties@profile	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.profile
+/queryResource/mainComponent[Query]/runtimeProperties@propertiesVersion	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.properties_version
+/queryResource/mainComponent[Query]/runtimeProperties@readChildMembers	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.read_child_members
+/queryResource/mainComponent[Query]/runtimeProperties@readMode	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.read_mode
+/queryResource/mainComponent[Query]/runtimeProperties@statisticDetails	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.statistic_details
+/queryResource/mainComponent[Query]/runtimeProperties@updateCacheByDeltaProcess	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.update_cache_by_delta_process
+/queryResource/mainComponent[Query]/runtimeProperties@useSelectionOfStructureElements	bwcore:InfoproviderRuntimeProperties	member	.main_component.runtime_properties.use_selection_of_structure_elements

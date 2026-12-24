@@ -1,0 +1,87 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <erpl_adt/adt/bw_json.hpp>
+#include <erpl_adt/adt/bw_query.hpp>
+#include "../../test/mocks/mock_adt_session.hpp"
+
+#include <fstream>
+#include <sstream>
+#include <string>
+
+// The typed main component and subcomponents of the query element documents
+// (docs/bw-rich-metadata-concept.md §8.4).
+
+using namespace erpl_adt;
+using namespace erpl_adt::testing;
+using nlohmann::json;
+
+namespace {
+
+std::string Fixture(const std::string& name) {
+    const std::string this_file = __FILE__;
+    std::ifstream in(this_file.substr(0, this_file.find_last_of("/\\")) + "/../testdata/bw/" + name,
+                     std::ios::binary);
+    REQUIRE(in.good());
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+BwQueryComponentDetail ReadComponent(const std::string& type, const std::string& xml) {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, xml}));
+    auto result = BwReadQueryComponent(mock, type, "Z");
+    REQUIRE(result.IsOk());
+    return std::move(result).Value();
+}
+
+std::string Document(const std::string& main) {
+    return "<Qry:queryResource xmlns:Qry=\"http://www.sap.com/bw/Query.ecore\" "
+           "xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">"
+           "<Qry:schemaVersion>1.0</Qry:schemaVersion>" +
+           main + "</Qry:queryResource>";
+}
+
+std::string Lines(const BwQueryComponentDetail& d) {
+    std::string text;
+    for (const auto& [label, value] : BwQueryLines(d)) text += label + ": " + value + "\n";
+    return text;
+}
+
+}  // namespace
+
+TEST_CASE("BwQuery: the component header is typed", "[adt][bw][query]") {
+    const auto d = ReadComponent("QUERY", Document(
+        "<Qry:mainComponent xsi:type=\"Qry:Query\" technicalName=\"ZQ\" reusable=\"true\" "
+        "componentVersion=\"12\" genUniID=\"007\" providerName=\"ZCP\">"
+        "<Qry:zeroSuppression rows=\"true\" columns=\"false\" mode=\"allRows\"/>"
+        "<Qry:entityProperties><Qry:infoArea>ZAREA</Qry:infoArea></Qry:entityProperties>"
+        "</Qry:mainComponent>"));
+    const auto j = BwQueryComponentToJson(d);
+    CHECK(j.at("schema_version") == "1.0");
+    const auto& main = j.at("main_component");
+    CHECK(main.at("kind") == "Query");
+    CHECK(main.at("reusable") == true);
+    CHECK(main.at("component_version") == 12);
+    CHECK(main.at("gen_uni_id") == "007");
+    CHECK(main.at("zero_suppression") ==
+          json({{"rows", true}, {"columns", false}, {"mode", "allRows"}}));
+    CHECK(main.at("entity_properties").at("info_area") == "ZAREA");
+    CHECK_FALSE(j.contains("unknown_parts"));
+    CHECK(Lines(d).find("Zero Suppression: allRows") != std::string::npos);
+}
+
+TEST_CASE("BwQuery: captured documents stay completely understood", "[adt][bw][query]") {
+    for (const auto* file :
+         {"bw_object_query.xml", "live_query_0D_FC_NW_C01_Q0007.xml",
+          "live_query_0D_FC_AE_CONDITION_Q0002.xml", "live_query_0D_FC_AE_VAR_Q01.xml",
+          "live_query_0TCT_MC01_Q0201_trimmed.xml"}) {
+        INFO(file);
+        const auto d = ReadComponent("QUERY", Fixture(file));
+        CHECK(d.unknown_parts.count == 0);
+        // The older <query:query> shape has no main component.
+        if (std::string(file) != "bw_object_query.xml") {
+            CHECK(BwQueryComponentToJson(d).at("main_component").is_object());
+        }
+    }
+}
