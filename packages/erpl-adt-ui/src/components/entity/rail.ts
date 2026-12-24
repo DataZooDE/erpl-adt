@@ -6,6 +6,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { routePath, type Route } from '../../shell/router';
 import { base } from '../../theme/shared';
 import type { CatalogTransport } from '../../transport/types';
+import '../lineage';
 import { neighbors, type Relation } from '../shared/edges';
 import '../shared/kv-table';
 import type { KvEntry } from '../shared/kv-table';
@@ -16,6 +17,8 @@ import { allEdges, downstreamRows, edgeRows, provenance, type RailRow } from './
 
 const PAGE = 500;
 const DEPTH = 3;
+/** Hops of the lineage thumbnail. */
+const THUMBNAIL_DEPTH = 2;
 /** Rows of a section before "Show all". */
 const FIRST = 20;
 
@@ -32,6 +35,8 @@ interface Loaded {
 @customElement('erpl-entity-rail')
 export class ErplEntityRail extends LitElement {
   @property({ attribute: 'entity-id' }) entityId: string = '';
+  /** Without the thumbnail: an MCP app has nowhere to lead from it. */
+  @property({ type: Boolean, attribute: 'no-lineage' }) noLineage = false;
   @consume({ context: transportContext, subscribe: true })
   @property({ attribute: false }) transport?: CatalogTransport;
 
@@ -41,6 +46,9 @@ export class ErplEntityRail extends LitElement {
   @state() private expanded = new Set<Section>();
   /** The data flow goes on behind what DOWNSTREAM shows. */
   @state() private truncated = false;
+
+  /** The thumbnail has something to show; until then its block stays out of sight. */
+  @state() private pictured = false;
 
   private request = 0;
 
@@ -77,6 +85,7 @@ export class ErplEntityRail extends LitElement {
     this.failures = {};
     this.expanded = new Set();
     this.truncated = false;
+    this.pictured = false;
     const { transport, entityId: id } = this;
     if (!transport || !id) return;
 
@@ -153,6 +162,15 @@ export class ErplEntityRail extends LitElement {
     const drivers = this.loaded.drivers?.length || this.failures.drivers !== undefined;
     return html`${this.renderSection('provenance', 'Provenance', this.loaded.provenance, (entries) =>
         html`<erpl-kv-table .entries=${entries}></erpl-kv-table>`)}
+      ${this.noLineage
+        ? nothing
+        : html`<section data-section="lineage" ?hidden=${!this.pictured}>
+            ${this.pictured ? html`<erpl-section-label text="Lineage"></erpl-section-label>` : nothing}
+            <erpl-lineage-graph thumbnail entity-id=${this.entityId} direction="both" depth=${THUMBNAIL_DEPTH}
+              .transport=${this.transport}
+              @erpl-graph-state=${(event: CustomEvent<string>) => (this.pictured = event.detail === 'ready')}
+            ></erpl-lineage-graph>
+          </section>`}
       ${this.renderRows('depends-on', 'Depends on')} ${this.renderRows('used-by', 'Used by')}
       ${this.renderSection('downstream', 'Downstream', this.loaded.downstream, (rows) =>
         html`${this.renderList('downstream', rows)}
