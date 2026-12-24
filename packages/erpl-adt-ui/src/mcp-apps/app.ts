@@ -89,7 +89,7 @@ export class ErplMcpApp extends LitElement {
 
   private renderEntity(id: string) {
     return html`<erpl-entity-page read-only entity-id=${id} .transport=${this.transport}></erpl-entity-page>
-      <erpl-entity-rail entity-id=${id} .transport=${this.transport}></erpl-entity-rail>`;
+      <erpl-entity-rail no-lineage entity-id=${id} .transport=${this.transport}></erpl-entity-rail>`;
   }
 
   override render() {

@@ -41,7 +41,7 @@ describe('lineage app', () => {
     const want = expected('m3_downstream');
     const host = await start('m3_downstream');
     await host.call('catalog_lineage', { id: want.id });
-    expect(selectedTab(host.root)).toEqual(['Downstream']);
+    expect(selectedTab(host.root)).toEqual(['Downstream', 'Graph']);
     expect(cells(host.root).map((row) => [row[0], row.at(-1)])).toEqual(
       want.rows.map((r: Row) => [r.technical_name, String(r.depth)]),
     );
@@ -85,6 +85,29 @@ describe('lineage app', () => {
     await host.call('catalog_lineage', { id: want.id, max_depth: 9 }, { structuredContent: { chain: [] } });
     const calls = host.sent.filter((m) => m.params?.name === 'catalog_lineage');
     expect(calls.map((m) => m.params!.arguments)).toEqual([{ id: want.id, max_depth: 9 }]);
+  });
+
+  it.each([
+    ['down', 'x_graph_down_zsdr01', 'Downstream'],
+    ['both', 'x_graph_both_zsdr01', 'Lineage'],
+    ['up', 'x_graph_up_zsdc01', 'Lineage'],
+  ])('draws the graph for catalog_lineage_diagram, direction %s', async (direction, name, tab) => {
+    const { id, nodes } = expected(name);
+    const host = await start(name);
+    await host.call('catalog_lineage_diagram', { id, direction, max_depth: 5, variant: 'light' });
+    expect(selectedTab(host.root)).toEqual([tab, 'Graph']);
+    expect(deepQueryAll(host.root, 'rect[data-node]').map((n) => n.getAttribute('data-node')).sort()).toEqual(
+      nodes.map((n: { id: string }) => n.id).sort(),
+    );
+    const asked = host.sent.filter((m) => m.params?.name === 'catalog_lineage_diagram').at(-1)!.params!.arguments;
+    expect(asked).toEqual({ id, direction, max_depth: 5, variant: 'light' });
+  });
+
+  it('draws the graph for catalog_lineage when the server can', async () => {
+    const { id, nodes } = expected('x_graph_down_zsdr01');
+    const host = await start('x_graph_down_zsdr01');
+    await host.call('catalog_lineage', { id }, { structuredContent: { chain: [] } });
+    expect(deepQueryAll(host.root, 'rect[data-node]')).toHaveLength(nodes.length);
   });
 
   it('reports the error of the tool call', async () => {
