@@ -28,6 +28,8 @@ export class ErplCatalogExplorer extends LitElement {
   @property({ attribute: 'selected-id' }) selectedId: string = '';
   /** Only this domain; empty: all. */
   @property() domain: string = '';
+  /** A search to start with; what the user types afterwards is their own. */
+  @property() query: string = '';
   @consume({ context: transportContext, subscribe: true })
   @property({ attribute: false }) transport?: CatalogTransport;
 
@@ -100,7 +102,10 @@ export class ErplCatalogExplorer extends LitElement {
       this.listings = new Map();
       void this.loadTree();
     }
-    if ((changed.has('transport') || changed.has('domain')) && this.text) void this.runSearch();
+    if (changed.has('query') && this.query) this.text = this.query.trim();
+    if ((changed.has('transport') || changed.has('domain') || changed.has('query')) && this.text) {
+      void this.runSearch();
+    }
   }
 
   override disconnectedCallback(): void {
@@ -298,6 +303,7 @@ export class ErplCatalogExplorer extends LitElement {
     return html`<div class="top">
         <input
           type="search"
+          .value=${this.query}
           placeholder="Search catalog…"
           aria-label="Search catalog"
           autocomplete="off"

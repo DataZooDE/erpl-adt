@@ -24,6 +24,8 @@ export class ErplEntityPage extends LitElement {
   @property({ attribute: 'entity-id' }) entityId: string = '';
   @consume({ context: transportContext, subscribe: true })
   @property({ attribute: false }) transport?: CatalogTransport;
+  /** Hides what only the web and desktop shell can do: curating, export, relationships. */
+  @property({ attribute: 'read-only', type: Boolean }) readOnly = false;
   /** The time "extracted today" is measured from; the clock when unset. */
   @property({ attribute: false }) now?: Date;
 
@@ -115,7 +117,7 @@ export class ErplEntityPage extends LitElement {
     return html`<header>
       <erpl-page-header entity title=${entity.displayName || entity.technicalName}>
         ${pill ? html`<erpl-pill slot="pill" kind=${pill.kind}>${pill.label}</erpl-pill>` : nothing}
-        <div slot="actions" class="actions">
+        ${this.readOnly ? nothing : html`<div slot="actions" class="actions">
           ${this.link({ name: 'curate', id: entity.id }, 'Curate', 'primary')}
           <div class="more" @keydown=${this.closeMenu}>
             <button aria-label="More actions" aria-haspopup="menu" aria-expanded=${String(this.menuOpen)}
@@ -127,7 +129,7 @@ export class ErplEntityPage extends LitElement {
                 </div>`
               : nothing}
           </div>
-        </div>
+        </div>`}
       </erpl-page-header>
       <div class="subtitle mono">${subtitle(entity, now)}</div>
     </header>`;
@@ -139,8 +141,9 @@ export class ErplEntityPage extends LitElement {
       <erpl-section-label text="Business context"></erpl-section-label>
       ${entries.length
         ? html`<erpl-kv-table .entries=${entries}></erpl-kv-table>`
-        : html`<p class="muted">Not curated yet ·
-            ${this.link({ name: 'curate', id: entity.id }, 'Add business context')}</p>`}
+        : html`<p class="muted">Not curated yet${this.readOnly
+            ? nothing
+            : html` · ${this.link({ name: 'curate', id: entity.id }, 'Add business context')}`}</p>`}
     </section>`;
   }
 
