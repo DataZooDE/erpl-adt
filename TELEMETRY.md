@@ -22,6 +22,8 @@ server — nothing leaves your machine:
 | `DO_NOT_TRACK=1` | honours <https://consoledonottrack.com/> |
 | `ERPL_ADT_NO_TELEMETRY=1` | product-local |
 
+Nothing is sent when a CI environment is detected, unless `DATAZOO_TELEMETRY_IN_CI=1` is set.
+
 On the first run with telemetry enabled, erpl-adt prints a one-line notice to
 stderr pointing here.
 
