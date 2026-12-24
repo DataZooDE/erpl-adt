@@ -3287,6 +3287,64 @@ int HandleCatalogSearch(const CommandArgs& args) {
 // ---------------------------------------------------------------------------
 // catalog get
 // ---------------------------------------------------------------------------
+// What people have said about an entity.
+void PrintCuration(const nlohmann::json& entity) {
+    static const std::pair<const char*, const char*> kFields[] = {
+        {"biz_definition", "definition"},
+        {"biz_owner", "owner"},
+        {"biz_lob", "line of business"},
+        {"biz_confidentiality", "confidentiality"},
+        {"biz_curated_by", "curated by"},
+        {"biz_curated_at", "curated at"}};
+    for (const auto& [key, label] : kFields) {
+        const auto text = entity.value(key, "");
+        if (!text.empty()) std::cout << label << ": " << text << "\n";
+    }
+}
+
+// One row of a bw block as "name value, name value". Long texts and the
+// definition columns, which repeat the row, are only in --json.
+std::string BwRowText(const nlohmann::json& row, bool& left_out) {
+    if (!row.is_object()) return row.is_string() ? row.get<std::string>() : row.dump();
+    std::string line;
+    for (const auto& [key, value] : row.items()) {
+        if (value.is_null() || (value.is_string() && value.get<std::string>().empty())) continue;
+        if (key == "definition" || value.is_structured()) {
+            left_out = true;
+            continue;
+        }
+        auto text = value.is_string() ? value.get<std::string>() : value.dump();
+        if (text.size() > 80) {
+            left_out = true;
+            continue;
+        }
+        line += (line.empty() ? "" : ", ") + key + " " + text;
+    }
+    return line;
+}
+
+void PrintBwSummary(const nlohmann::json& bw) {
+    constexpr std::size_t kRows = 20;
+    bool left_out = false;
+    for (const auto& [section, value] : bw.items()) {
+        if (section == "raw") {
+            std::cout << "  bw.raw: stored (--json shows it)\n";
+        } else if (value.is_array()) {
+            std::cout << "  bw." << section << ": " << value.size() << " rows\n";
+            for (std::size_t i = 0; i < value.size() && i < kRows; ++i) {
+                std::cout << "    " << BwRowText(value[i], left_out) << "\n";
+            }
+            if (value.size() > kRows) {
+                left_out = true;
+                std::cout << "    ... " << value.size() - kRows << " more\n";
+            }
+        } else {
+            std::cout << "  bw." << section << ": " << BwRowText(value, left_out) << "\n";
+        }
+    }
+    if (left_out) std::cout << "  (shortened; --json shows everything)\n";
+}
+
 int HandleCatalogGet(const CommandArgs& args) {
     OutputFormatter fmt(JsonMode(args), ColorMode(args));
 
@@ -3349,40 +3407,10 @@ int HandleCatalogGet(const CommandArgs& args) {
         }
         std::cout << "\n";
     }
-    if (entity.contains("bw")) {
-        // A definition repeats its row as one long JSON line; --json has it.
-        bool left_out = false;
-        const auto shown = [&left_out](nlohmann::json value) {
-            if (value.is_object() && value.erase("definition") > 0) left_out = true;
-            return value;
-        };
-        const auto text = [](const nlohmann::json& value) {
-            return value.is_string() ? value.get<std::string>() : value.dump();
-        };
-        for (const auto& [section, value] : entity.at("bw").items()) {
-            if (section == "raw") {
-                std::cout << "  bw.raw: stored (--json shows it)\n";
-            } else if (value.is_array()) {
-                std::cout << "  bw." << section << ": " << value.size() << " rows\n";
-                for (const auto& row : value) std::cout << "    " << shown(row).dump() << "\n";
-            } else if (value.is_object()) {
-                std::cout << "  bw." << section << ":\n";
-                const auto object = shown(value);
-                for (const auto& [key, item] : object.items()) {
-                    std::cout << "    " << key << ": " << text(item) << "\n";
-                }
-            } else {
-                std::cout << "  bw." << section << ": " << text(value) << "\n";
-            }
-        }
-        if (left_out) std::cout << "  (definition columns left out; --json shows them)\n";
-    }
+    PrintCuration(entity);
+    if (entity.contains("bw")) PrintBwSummary(entity.at("bw"));
     return 0;
 }
-
-// ---------------------------------------------------------------------------
-// catalog lineage
-// ---------------------------------------------------------------------------
 int HandleCatalogLineage(const CommandArgs& args) {
     OutputFormatter fmt(JsonMode(args), ColorMode(args));
     const auto format = GetFlag(args, "format", fmt.IsJsonMode() ? "json" : "svg");
@@ -3397,10 +3425,13 @@ int HandleCatalogLineage(const CommandArgs& args) {
     const bool depth_ok = parsed.ec == std::errc{} &&
                           parsed.ptr == depth_text.data() + depth_text.size() && depth >= 1 &&
                           depth <= kMaxDiagramDepth;
-    if (args.positional.empty() || !HasFlag(args, "id") || !direction || !variant || !depth_ok ||
+    const auto wanted = HasFlag(args, "id")          ? GetFlag(args, "id")
+                        : args.positional.size() > 1 ? args.positional[1]
+                                                     : std::string();
+    if (args.positional.empty() || wanted.empty() || !direction || !variant || !depth_ok ||
         (format != "svg" && format != "json")) {
         fmt.PrintError(MakeValidationError(
-            "Usage: erpl-adt catalog lineage <path.duckdb> --id <id|technical name> "
+            "Usage: erpl-adt catalog lineage <path.duckdb> <id|technical name> "
             "[--format svg|json] [--direction down|up|both] [--depth 1..8] "
             "[--variant light|dark]"));
         return 99;
@@ -3415,7 +3446,7 @@ int HandleCatalogLineage(const CommandArgs& args) {
     nlohmann::json json;
     if (access.remote) {
         auto answer = access.remote->CallTool("catalog_lineage_diagram",
-                                              {{"id", GetFlag(args, "id")},
+                                              {{"id", wanted},
                                                {"direction", direction_text},
                                                {"max_depth", depth},
                                                {"variant", variant_text}});
@@ -3425,7 +3456,7 @@ int HandleCatalogLineage(const CommandArgs& args) {
         }
         json = std::move(answer).Value();
     } else {
-        auto entity = ResolveCatalogEntity(*access.store, GetFlag(args, "id"));
+        auto entity = ResolveCatalogEntity(*access.store, wanted);
         if (entity.IsErr()) {
             fmt.PrintError(entity.Error());
             return entity.Error().ExitCode();
@@ -3692,6 +3723,13 @@ int HandleCatalogExport(const CommandArgs& args) {
     options.format = GetFlag(args, "format", "json");
     if (HasFlag(args, "infoarea")) options.infoarea = GetFlag(args, "infoarea");
     if (HasFlag(args, "package")) options.package = GetFlag(args, "package");
+    for (const auto& scope : {options.infoarea, options.package}) {
+        if (scope && scope->find(',') != std::string::npos) {
+            fmt.PrintError(MakeValidationError(
+                "An export of the stored catalog takes one --infoarea or one --package."));
+            return 99;
+        }
+    }
     options.include_curation = !HasFlag(args, "no-curation");
 
     auto opened = OpenCatalogAccess(db, /*read_only=*/true);
@@ -3707,6 +3745,7 @@ int HandleCatalogExport(const CommandArgs& args) {
                                     {"include_curation", options.include_curation}};
         if (options.infoarea) arguments["scope"]["infoarea"] = *options.infoarea;
         if (options.package) arguments["scope"]["package"] = *options.package;
+        arguments["max_chars"] = 0;  // the whole file
         auto answer = access.remote->CallTool("catalog_export", arguments);
         if (answer.IsErr()) {
             fmt.PrintError(answer.Error());
@@ -3863,8 +3902,12 @@ int HandleCatalogSync(const CommandArgs& args) {
         g_interrupt_remove[1][0] = '\0';
         SetInterruptText(InterruptText(committed, total));
     };
-    options->on_object = [](std::size_t done) {
-        if (done % 25 == 0) std::cerr << "  read " << done << " objects\n";
+    options->on_object = [progress = ProgressThrottle(std::chrono::seconds(5),
+                                                      std::chrono::steady_clock::now())](
+                             std::size_t done) mutable {
+        if (progress.Due(done, std::chrono::steady_clock::now())) {
+            std::cerr << "  read " << done << " objects\n";
+        }
     };
 
     auto result = CatalogSync(*session, *store, *options, scope_label, pipeline);
@@ -9723,7 +9766,7 @@ void RegisterAllCommands(CommandRouter& router) {
     // -----------------------------------------------------------------------
     {
         CommandHelp help;
-        help.usage = "erpl-adt catalog lineage <path.duckdb> --id <id|technical name> "
+        help.usage = "erpl-adt catalog lineage <path.duckdb> <id|technical name> "
                      "[--format svg|json] [--direction down|up|both] [--depth <n>] "
                      "[--variant light|dark]";
         help.args_description = "<path.duckdb>    Path to a DuckDB file written by `catalog build --db`";

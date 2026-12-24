@@ -323,6 +323,22 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
     return it->second.handler(args);
 }
 
+namespace {
+
+// The scope of `catalog` commands can be given more than once and adds up;
+// every other flag keeps the last value.
+void SetFlag(CommandArgs& args, const std::string& key, const std::string& value) {
+    const auto before = args.flags.find(key);
+    if (args.group == "catalog" && (key == "package" || key == "infoarea") &&
+        before != args.flags.end()) {
+        before->second += "," + value;
+        return;
+    }
+    args.flags[key] = value;
+}
+
+}  // namespace
+
 Result<CommandArgs, std::string> CommandRouter::Parse(
     int argc, const char* const* argv) {
     CommandArgs args;
@@ -390,19 +406,19 @@ Result<CommandArgs, std::string> CommandRouter::Parse(
             if (eq != std::string_view::npos) {
                 auto key = std::string(arg.substr(2, eq - 2));
                 auto val = std::string(arg.substr(eq + 1));
-                args.flags[key] = val;
+                SetFlag(args, key, val);
                 ++i;
             } else {
                 auto key = std::string(arg.substr(2));
                 if (CommandRouter::IsBooleanFlag(arg)) {
-                    args.flags[key] = "true";
+                    SetFlag(args, key, "true");
                     ++i;
                 } else if (i + 1 < argc &&
                            std::string_view{argv[i + 1]}.substr(0, 2) != "--") {
-                    args.flags[key] = argv[i + 1];
+                    SetFlag(args, key, argv[i + 1]);
                     i += 2;
                 } else {
-                    args.flags[key] = "true";
+                    SetFlag(args, key, "true");
                     ++i;
                 }
             }

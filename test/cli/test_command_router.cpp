@@ -645,3 +645,15 @@ TEST_CASE("CommandRouter: an unknown flag without a close match gets no hint",
     CHECK(r.code == 2);
     CHECK(r.err.find("did you mean") == std::string::npos);
 }
+
+TEST_CASE("CommandRouter::Parse: repeated scope flags of catalog add up", "[cli][router]") {
+    const char* argv[] = {"erpl-adt", "catalog", "sync", "c.duckdb", "--infoarea", "ZA",
+                          "--package", "ZP", "--infoarea=ZB", "--package", "ZQ,ZR"};
+    auto result = CommandRouter::Parse(11, argv);
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().flags.at("infoarea") == "ZA,ZB");
+    CHECK(result.Value().flags.at("package") == "ZP,ZQ,ZR");
+
+    const char* other[] = {"erpl-adt", "bw", "search", "x", "--infoarea", "ZA", "--infoarea", "ZB"};
+    CHECK(CommandRouter::Parse(8, other).Value().flags.at("infoarea") == "ZB");
+}

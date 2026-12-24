@@ -1297,3 +1297,14 @@ TEST_CASE("CatalogSync BW: a scope is written as a whole or not at all",
     }
     std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("Progress is due every 25 objects and every few seconds", "[adt][catalog_build]") {
+    const auto start = std::chrono::steady_clock::time_point{};
+    ProgressThrottle throttle(std::chrono::seconds(5), start);
+    CHECK_FALSE(throttle.Due(1, start + std::chrono::seconds(4)));
+    CHECK(throttle.Due(2, start + std::chrono::seconds(5)));
+    CHECK_FALSE(throttle.Due(3, start + std::chrono::seconds(9)));
+    CHECK(throttle.Due(25, start + std::chrono::seconds(9)));
+    CHECK_FALSE(throttle.Due(26, start + std::chrono::seconds(13)));
+    CHECK(throttle.Due(27, start + std::chrono::seconds(14)));
+}
