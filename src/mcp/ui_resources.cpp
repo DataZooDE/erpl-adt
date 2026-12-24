@@ -37,12 +37,13 @@ constexpr std::array<UiResource, 4> kResources{{
      "See what the last catalog syncs changed.", "sync.html"},
 }};
 
-constexpr std::array<std::pair<std::string_view, std::string_view>, 9> kToolViews{{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 10> kToolViews{{
     {"catalog_search", kSearchUri},
     {"catalog_object_types", kSearchUri},
     {"catalog_object_subtypes", kSearchUri},
     {"catalog_get", kEntityUri},
     {"catalog_where_used", kLineageUri},
+    {"catalog_edges", kLineageUri},
     {"catalog_lineage", kLineageUri},
     {"catalog_driver_tree", kLineageUri},
     {"catalog_sync_status", kSyncUri},

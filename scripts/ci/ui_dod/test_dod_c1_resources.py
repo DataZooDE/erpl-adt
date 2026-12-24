@@ -11,6 +11,7 @@ TOOL_VIEWS = {
     "catalog_object_subtypes": "ui://erpl-adt/search",
     "catalog_get": "ui://erpl-adt/entity",
     "catalog_where_used": "ui://erpl-adt/lineage",
+    "catalog_edges": "ui://erpl-adt/lineage",
     "catalog_lineage": "ui://erpl-adt/lineage",
     "catalog_driver_tree": "ui://erpl-adt/lineage",
     "catalog_sync_status": "ui://erpl-adt/sync",

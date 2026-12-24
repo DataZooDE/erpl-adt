@@ -23,7 +23,8 @@ ToolRegistry CatalogRegistry() {
     ToolRegistry registry;
     for (const auto* name :
          {"catalog_search", "catalog_object_types", "catalog_object_subtypes", "catalog_get",
-          "catalog_where_used", "catalog_lineage", "catalog_driver_tree", "catalog_sync_status",
+          "catalog_where_used", "catalog_edges", "catalog_lineage", "catalog_driver_tree",
+          "catalog_sync_status",
           "catalog_stats", "catalog_annotate", "adt_search"}) {
         AddTool(registry, name);
     }
@@ -154,6 +155,7 @@ TEST_CASE("MCP UI: tools/list links tools to their view", "[mcp][ui]") {
         {"catalog_object_subtypes", "ui://erpl-adt/search"},
         {"catalog_get", "ui://erpl-adt/entity"},
         {"catalog_where_used", "ui://erpl-adt/lineage"},
+        {"catalog_edges", "ui://erpl-adt/lineage"},
         {"catalog_lineage", "ui://erpl-adt/lineage"},
         {"catalog_driver_tree", "ui://erpl-adt/lineage"},
         {"catalog_sync_status", "ui://erpl-adt/sync"},
