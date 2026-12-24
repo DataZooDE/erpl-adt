@@ -9,6 +9,7 @@ import '../theme/catalog_theme.dart';
 import '../theme/catalog_tokens.dart';
 import '../widgets/catalog_widgets.dart';
 import '../widgets/relationship_lens_view.dart';
+import 'bw/bw_incomplete.dart';
 import 'bw/bw_tab.dart';
 
 /// S3 Entity Detail — 4 tabs (Overview / Fields / Business context /
@@ -100,6 +101,10 @@ class _Header extends StatelessWidget {
                   ],
                 ),
               ),
+              if (entity.bw?.schemaComplete == false) ...[
+                const BwIncompleteBadge(),
+                const SizedBox(width: 8),
+              ],
               ConfidentialityBadge(level: entity.bizConfidentiality),
               const SizedBox(width: 8),
               ProvenanceBadge(curated: entity.isCurated),
