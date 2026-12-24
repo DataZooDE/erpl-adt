@@ -5,7 +5,7 @@ For each Case in cases/*.py:
   <name>.payload.json   {"case", "calls": [{"tool", "arguments", "structuredContent"}]}
                         (a tool error has "isError": true and "text" instead)
   <name>.expected.json  {<query key>: rows, <id key>: entity id}
-both written to mcp-apps/test/fixtures (--out for elsewhere).
+both written to packages/erpl-adt-ui/test/fixtures (--out for elsewhere).
 
 Usage: export_fixtures.py [--binary build/erpl-adt] [--out <dir>] [--only <case> ...]
 """
@@ -27,7 +27,7 @@ import fixture_catalog  # noqa: E402
 import mcp_client  # noqa: E402
 import sqlq  # noqa: E402
 
-FIXTURES_DIR = REPO / "mcp-apps" / "test" / "fixtures"
+FIXTURES_DIR = REPO / "packages" / "erpl-adt-ui" / "test" / "fixtures"
 
 
 def default_binary() -> Path:
