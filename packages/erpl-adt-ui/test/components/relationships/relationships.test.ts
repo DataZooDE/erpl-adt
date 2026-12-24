@@ -164,6 +164,26 @@ describe('erpl-relationships', () => {
     expect(seen).toEqual([{ name: 'entity', id: 't2' }]);
   });
 
+  it('lists the data flow before plain uses, also when it arrives with a later page', async () => {
+    const mine = edge(1, { from_id: 'e1', to_id: 't1', to_technical_name: 'ZUSED' });
+    const view = await open(
+      'depends-on',
+      new ReplayTransport({
+        calls: [
+          get,
+          outgoing([mine]),
+          usedBy([edge(9)], 1),
+          usedBy([edge(2, { kind: 'hcpr_input' })], null, 1),
+        ],
+      }),
+    );
+    const names = () => rows(view).map((row) => visibleText(row).split(' ')[0]);
+    expect(names()).toEqual(['ZUSED']);
+    button(view, 'Load more')!.click();
+    await settle(view);
+    expect(names()).toEqual(['ZOBJ2', 'ZUSED']);
+  });
+
   it('reads on past a page that holds nothing for the lens', async () => {
     const view = await open(
       'used-by',

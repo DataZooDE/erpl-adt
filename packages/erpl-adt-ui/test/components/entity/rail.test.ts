@@ -118,7 +118,8 @@ describe('entity rail', () => {
         catalog_edges: { edges: [edge(4, 'xref'), edge(5, 'elem-provider'), edge(6, 'trfn_lookup')] },
       }),
     );
-    expect(rows(el, 'depends-on')).toEqual(['ZOBJ06 Lookup', 'ZSRC1 Input', 'ZSRC2 Data flow']);
+    // The data flow comes first, then the rest, each in name order.
+    expect(rows(el, 'depends-on')).toEqual(['ZSRC1 Input', 'ZSRC2 Data flow', 'ZOBJ06 Lookup']);
     expect(rows(el, 'used-by')).toEqual(['ZOBJ04 Cross-reference', 'ZOBJ05 Query provider', 'ZSRC3 Attribute']);
   });
 

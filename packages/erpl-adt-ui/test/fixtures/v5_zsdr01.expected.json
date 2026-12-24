@@ -21,6 +21,7 @@
  "used_by": [
   {
    "display_name": "Sales: orders and billing",
+   "flow": true,
    "kind": "hcpr_input",
    "technical_name": "ZSDC01"
   }

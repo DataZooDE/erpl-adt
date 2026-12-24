@@ -16,6 +16,7 @@
  "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
  "rows": [
   {
+   "flow": true,
    "kind": "hcpr_input",
    "other_display_name": "Sales: orders and billing",
    "other_object_type": "HCPR",

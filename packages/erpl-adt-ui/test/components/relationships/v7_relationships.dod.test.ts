@@ -42,7 +42,14 @@ describe('erpl-relationships against SQL', () => {
   it('a CompositeProvider depends on its inputs', () => {
     const inputs = expected('v7_hcpr_depends_on').rows.filter((r: Row) => r.kind === 'hcpr_input');
     expect(inputs.map((r: Row) => r.other_technical_name)).toEqual(['ZSDR01', 'ZSDR02']);
+    expect(expected('v7_hcpr_depends_on').rows.slice(0, 2)).toEqual(inputs);
     expect(expected('v7_input_used_by').rows.map((r: Row) => r.other_technical_name)).toEqual(['ZSDC01']);
+  });
+
+  it('shows the inputs of a CompositeProvider first', async () => {
+    const view = await open('v7_hcpr_depends_on', 'depends-on');
+    const first = cells(view).slice(0, 2).map((row) => [row[0], row.at(-1)]);
+    expect(first.sort()).toEqual([['ZSDR01', 'Input'], ['ZSDR02', 'Input']]);
   });
 
   it('downstream of ZSDR01 is ZSDC01', async () => {

@@ -7,12 +7,13 @@ WITH directed AS (
          OR (e.kind = 'uses' AND coalesce(o.object_type, '') <> 'FUGR/FF') AS flow
   FROM edges e LEFT JOIN entities o ON o.id = e.from_id),
 dependency AS (  -- user_id depends on used_id
-  SELECT kind, if(flow, to_id, from_id) AS user_id, if(flow, from_id, to_id) AS used_id
+  SELECT kind, flow, if(flow, to_id, from_id) AS user_id, if(flow, from_id, to_id) AS used_id
   FROM directed)
-SELECT DISTINCT d.kind, o.technical_name AS other_technical_name, o.object_type AS other_object_type,
+SELECT DISTINCT d.flow, d.kind, o.technical_name AS other_technical_name, o.object_type AS other_object_type,
        o.display_name AS other_display_name
 FROM dependency d
 JOIN entities s ON s.id = d.used_id
 LEFT JOIN entities o ON o.id = d.user_id
 WHERE s.technical_name = $name
-ORDER BY d.kind, other_technical_name;
+-- The data flow comes first.
+ORDER BY d.flow DESC, other_technical_name, d.kind;

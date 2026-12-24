@@ -2,11 +2,13 @@
  "depends_on": [
   {
    "display_name": "0CALDAY",
+   "flow": false,
    "kind": "exception_ref",
    "technical_name": "0CALDAY"
   },
   {
    "display_name": "Currency Key",
+   "flow": false,
    "kind": "unit_of",
    "technical_name": "0CURRENCY"
   }

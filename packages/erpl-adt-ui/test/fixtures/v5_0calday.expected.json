@@ -16,16 +16,19 @@
  "used_by": [
   {
    "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+   "flow": false,
    "kind": "exception_ref",
    "technical_name": "0D_FC_PRICE"
   },
   {
    "display_name": "Sales: orders and billing",
+   "flow": false,
    "kind": "uses_iobj",
    "technical_name": "ZSDC01"
   },
   {
    "display_name": "erpl-adt field reader test",
+   "flow": false,
    "kind": "uses_iobj",
    "technical_name": "ZT133E1"
   }

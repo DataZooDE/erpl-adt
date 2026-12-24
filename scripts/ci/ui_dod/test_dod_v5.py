@@ -46,6 +46,7 @@ def test_a_composite_provider_depends_on_its_inputs(sql):
     inputs = [("ZSDR01", "hcpr_input"), ("ZSDR02", "hcpr_input")]
     assert [r for r in _rows(sql("v5_depends_on", name="ZSDC01")) if r[1] == "hcpr_input"] == inputs
     assert _rows(sql("v5_used_by", name="ZSDR01")) == [("ZSDC01", "hcpr_input")]
+    assert _rows(sql("v5_depends_on", name="ZSDC01"))[:2] == inputs
 
 
 @pytest.mark.parametrize("name", ENTITIES)
@@ -114,8 +115,8 @@ def test_depends_on_on_screen(sql, web):
 def test_the_inputs_of_a_composite_provider_on_screen(sql, web):
     inputs = [r for r in sql("v5_depends_on", name="ZSDC01") if r["kind"] == "hcpr_input"]
     assert inputs
-    _shown(_section(sql, web, "ZSDC01", "depends-on",
-                    actions=[{"wait": "Show all"}, {"click": "Show all", "exact": False}]), inputs)
+    # Among the rows shown before "Show all".
+    _shown(_section(sql, web, "ZSDC01", "depends-on"), inputs)
     _shown(_section(sql, web, "ZSDR01", "used-by"), sql("v5_used_by", name="ZSDR01"))
 
 
