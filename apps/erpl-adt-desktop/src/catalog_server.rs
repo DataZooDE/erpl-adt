@@ -1,0 +1,420 @@
+//! The `erpl-adt catalog webui` child process.
+
+use std::ffi::OsString;
+use std::fs::File;
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use crate::mcp_bridge::{Endpoint, healthz};
+
+/// The token travels in this variable of the child's environment, never in argv.
+pub const TOKEN_ENV: &str = "ERPL_ADT_DESKTOP_TOKEN";
+
+/// erpl-adt takes a token from these before it looks at `--auth-token-env`.
+const OVERRIDING_ENV: [&str; 4] = [
+    "ERPL_ADT_AUTH_TOKEN",
+    "SAP_AUTH_TOKEN",
+    "ERPL_ADT_AUTH_TOKEN_ENV",
+    "SAP_AUTH_TOKEN_ENV",
+];
+
+const BINARY_NAME: &str = if cfg!(windows) {
+    "erpl-adt.exe"
+} else {
+    "erpl-adt"
+};
+
+/// Another process can take the port between choosing and binding it.
+const START_ATTEMPTS: usize = 3;
+
+/// The places the `erpl-adt` binary is looked for, in this order.
+#[derive(Default)]
+pub struct BinarySources {
+    pub settings: Option<PathBuf>,
+    pub env_bin: Option<PathBuf>,
+    pub exe_dir: Option<PathBuf>,
+    pub path_var: Option<OsString>,
+}
+
+impl BinarySources {
+    /// The sources of this process; `settings` is the configured path.
+    pub fn from_process(settings: Option<PathBuf>) -> Self {
+        Self {
+            settings,
+            env_bin: std::env::var_os("ERPL_ADT_BIN").map(PathBuf::from),
+            exe_dir: std::env::current_exe()
+                .ok()
+                .and_then(|exe| exe.parent().map(Path::to_path_buf)),
+            path_var: std::env::var_os("PATH"),
+        }
+    }
+}
+
+pub fn find_binary(sources: &BinarySources) -> Option<PathBuf> {
+    let on_path = sources.path_var.iter().flat_map(|path| {
+        std::env::split_paths(path)
+            .filter(|dir| dir.is_absolute())
+            .map(|dir| dir.join(BINARY_NAME))
+    });
+    sources
+        .settings
+        .clone()
+        .into_iter()
+        .chain(sources.env_bin.clone())
+        .chain(sources.exe_dir.iter().map(|dir| dir.join(BINARY_NAME)))
+        .chain(on_path)
+        .find(|candidate| candidate.is_file())
+}
+
+/// 32 random bytes, hex.
+pub fn generate_token() -> Result<String, String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|e| format!("no random numbers: {e}"))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn free_port() -> Result<u16, String> {
+    TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .map(|address| address.port())
+        .map_err(|e| format!("no free loopback port: {e}"))
+}
+
+pub fn server_command(binary: &Path, db: &Path, port: u16, token: &str) -> Command {
+    let mut command = Command::new(binary);
+    command
+        .args(["catalog", "webui"])
+        .arg(db)
+        .args(["--host", "127.0.0.1", "--port"])
+        .arg(port.to_string())
+        .args(["--auth-token-env", TOKEN_ENV]);
+    for name in OVERRIDING_ENV {
+        command.env_remove(name);
+    }
+    command.env(TOKEN_ENV, token);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    command
+}
+
+#[derive(Default)]
+struct Slot {
+    child: Option<Child>,
+    closed: bool,
+}
+
+/// Owns at most one server process. It is killed by [`Supervisor::stop`], by
+/// [`Supervisor::shutdown`] and on drop.
+#[derive(Default)]
+pub struct Supervisor {
+    slot: Mutex<Slot>,
+}
+
+fn kill(child: &mut Option<Child>) {
+    if let Some(mut child) = child.take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+fn log_tail(log: &Path) -> String {
+    let text = std::fs::read(log).unwrap_or_default();
+    let tail = &text[text.len().saturating_sub(2000)..];
+    String::from_utf8_lossy(tail).trim().to_owned()
+}
+
+impl Supervisor {
+    fn slot(&self) -> MutexGuard<'_, Slot> {
+        self.slot.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Stop what is running, start a server on `db` and wait until it answers.
+    /// The server's output goes to `log`. Callers must not start concurrently.
+    pub fn start(
+        &self,
+        binary: &Path,
+        db: &Path,
+        log: &Path,
+        timeout: Duration,
+    ) -> Result<Endpoint, String> {
+        let deadline = Instant::now() + timeout;
+        let mut error = String::new();
+        for _ in 0..START_ATTEMPTS {
+            let port = free_port()?;
+            let token = generate_token()?;
+            self.spawn(binary, db, port, &token, log)?;
+            let base_url = format!("http://127.0.0.1:{port}");
+            match self.wait_until_healthy(&base_url, deadline) {
+                Ok(()) => {
+                    return Ok(Endpoint {
+                        base_url,
+                        token: Some(token),
+                    });
+                }
+                Err(Some(exit)) => {
+                    error = format!("catalog server stopped ({exit}): {}", log_tail(log))
+                }
+                Err(None) => {
+                    self.stop();
+                    return Err(format!(
+                        "catalog server did not answer in time: {}",
+                        log_tail(log)
+                    ));
+                }
+            }
+            if !error.contains("Failed to bind") {
+                break;
+            }
+        }
+        Err(error)
+    }
+
+    fn spawn(
+        &self,
+        binary: &Path,
+        db: &Path,
+        port: u16,
+        token: &str,
+        log: &Path,
+    ) -> Result<(), String> {
+        if let Some(dir) = log.parent() {
+            std::fs::create_dir_all(dir)
+                .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        }
+        let out = File::create(log).map_err(|e| format!("cannot write {}: {e}", log.display()))?;
+        let err = out
+            .try_clone()
+            .map_err(|e| format!("cannot write the log: {e}"))?;
+        let mut slot = self.slot();
+        if slot.closed {
+            return Err("shutting down".to_owned());
+        }
+        kill(&mut slot.child);
+        let child = server_command(binary, db, port, token)
+            .stdin(Stdio::null())
+            .stdout(out)
+            .stderr(err)
+            .spawn()
+            .map_err(|e| format!("cannot run {}: {e}", binary.display()))?;
+        slot.child = Some(child);
+        Ok(())
+    }
+
+    /// `Err(Some(_))`: the process is gone. `Err(None)`: it never answered.
+    fn wait_until_healthy(&self, base_url: &str, deadline: Instant) -> Result<(), Option<String>> {
+        loop {
+            let healthy = healthz(base_url);
+            // An answer alone does not prove it is ours: a process that lost the
+            // port race exits at once, so give it that moment before checking.
+            if healthy {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            match self.slot().child.as_mut().map(Child::try_wait) {
+                Some(Ok(None)) if healthy => return Ok(()),
+                Some(Ok(None)) => {}
+                Some(Ok(Some(status))) => return Err(Some(status.to_string())),
+                _ => return Err(Some("killed".to_owned())),
+            }
+            if Instant::now() >= deadline {
+                return Err(None);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.slot()
+            .child
+            .as_mut()
+            .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+    }
+
+    pub fn stop(&self) {
+        kill(&mut self.slot().child);
+    }
+
+    /// Stop for good: nothing can be started afterwards, not even by a start
+    /// that is already under way.
+    pub fn shutdown(&self) {
+        let mut slot = self.slot();
+        slot.closed = true;
+        kill(&mut slot.child);
+    }
+}
+
+impl Drop for Supervisor {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn touch(dir: &Path, name: &str) -> PathBuf {
+        std::fs::create_dir_all(dir).unwrap();
+        let file = dir.join(name);
+        std::fs::write(&file, "").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        file
+    }
+
+    #[test]
+    fn binary_discovery_order_is_settings_env_sibling_path() {
+        let tmp = tempfile::tempdir().unwrap();
+        let name = if cfg!(windows) {
+            "erpl-adt.exe"
+        } else {
+            "erpl-adt"
+        };
+        let settings = touch(&tmp.path().join("s"), name);
+        let env_bin = touch(&tmp.path().join("e"), name);
+        let sibling = touch(&tmp.path().join("x"), name);
+        let on_path = touch(&tmp.path().join("p"), name);
+        let mut sources = BinarySources {
+            settings: Some(settings.clone()),
+            env_bin: Some(env_bin.clone()),
+            exe_dir: Some(tmp.path().join("x")),
+            path_var: Some(
+                std::env::join_paths([tmp.path().join("none"), tmp.path().join("p")]).unwrap(),
+            ),
+        };
+        assert_eq!(find_binary(&sources), Some(settings.clone()));
+        std::fs::remove_file(&settings).unwrap(); // a stale setting falls through
+        assert_eq!(find_binary(&sources), Some(env_bin));
+        sources.env_bin = None;
+        assert_eq!(find_binary(&sources), Some(sibling.clone()));
+        std::fs::remove_file(&sibling).unwrap();
+        assert_eq!(find_binary(&sources), Some(on_path));
+        sources.path_var = None;
+        assert_eq!(find_binary(&sources), None);
+    }
+
+    #[test]
+    fn the_token_is_in_the_environment_and_not_in_argv() {
+        let command = server_command(
+            Path::new("/opt/erpl-adt"),
+            Path::new("/data/c.duckdb"),
+            4242,
+            "s3cret",
+        );
+        let args: Vec<_> = command
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            args,
+            [
+                "catalog",
+                "webui",
+                "/data/c.duckdb",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "4242",
+                "--auth-token-env",
+                TOKEN_ENV
+            ]
+        );
+        assert!(args.iter().all(|a| !a.contains("s3cret")));
+        let envs: std::collections::HashMap<_, _> = command.get_envs().collect();
+        assert_eq!(
+            envs[TOKEN_ENV.as_ref() as &std::ffi::OsStr],
+            Some("s3cret".as_ref())
+        );
+        // erpl-adt prefers these over --auth-token-env; they would replace our token.
+        for name in ["ERPL_ADT_AUTH_TOKEN", "SAP_AUTH_TOKEN"] {
+            assert_eq!(
+                envs[name.as_ref() as &std::ffi::OsStr],
+                None,
+                "{name} must be removed"
+            );
+        }
+    }
+
+    #[test]
+    fn tokens_are_32_random_bytes_in_hex() {
+        let a = generate_token().unwrap();
+        assert_eq!(a.len(), 64);
+        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(a, generate_token().unwrap());
+    }
+
+    #[cfg(unix)]
+    fn script(dir: &Path, body: &str) -> PathBuf {
+        let file = touch(dir, "erpl-adt");
+        std::fs::write(&file, format!("#!/bin/sh\n{body}\n")).unwrap();
+        file
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_server_that_exits_reports_its_output() {
+        let tmp = tempfile::tempdir().unwrap();
+        let binary = script(tmp.path(), "echo 'Error: cannot open catalog' >&2; exit 3");
+        let supervisor = Supervisor::default();
+        let error = supervisor
+            .start(
+                &binary,
+                Path::new("c.duckdb"),
+                &tmp.path().join("server.log"),
+                Duration::from_secs(5),
+            )
+            .err()
+            .unwrap();
+        assert!(error.contains("cannot open catalog"), "{error}");
+        assert!(!supervisor.is_running());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn shutdown_kills_a_starting_server_and_refuses_later_starts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let pid_file = tmp.path().join("pid");
+        let binary = script(
+            tmp.path(),
+            &format!("echo $$ > {}; exec sleep 60", pid_file.display()),
+        );
+        let log = tmp.path().join("server.log");
+        let supervisor = std::sync::Arc::new(Supervisor::default());
+        let starting = {
+            let (supervisor, binary, log) = (supervisor.clone(), binary.clone(), log.clone());
+            std::thread::spawn(move || {
+                supervisor
+                    .start(&binary, Path::new("c"), &log, Duration::from_secs(30))
+                    .is_err()
+            })
+        };
+        let began = std::time::Instant::now();
+        while std::fs::read_to_string(&pid_file).map_or(true, |s| !s.ends_with('\n')) {
+            assert!(
+                began.elapsed() < Duration::from_secs(5),
+                "server never started"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let pid = std::fs::read_to_string(&pid_file)
+            .unwrap()
+            .trim()
+            .to_owned();
+        supervisor.shutdown();
+        assert!(starting.join().unwrap());
+        assert!(!Path::new(&format!("/proc/{pid}")).exists() || cfg!(not(target_os = "linux")));
+        assert!(
+            supervisor
+                .start(&binary, Path::new("c"), &log, Duration::from_secs(1))
+                .is_err()
+        );
+    }
+}

@@ -1,0 +1,19 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: #fff;
+  color: #1a2433;
+  font: 13px/1.5 system-ui, sans-serif;
+}
+
+erpl-app-shell {
+  display: block;
+  height: 100%;
+}
+
+#placeholder {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 4rem 1.5rem;
+}
