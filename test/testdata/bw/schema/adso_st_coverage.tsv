@@ -69,8 +69,8 @@
 /dataStore/tlogoProperties/objectVersion	ST	member	.tlogo_properties.object_version
 /dataStore/tlogoProperties/objectStatus	ST	member	.tlogo_properties.object_status
 /dataStore/tlogoProperties/contentState	ST	member	.tlogo_properties.content_state
-/dataStore/template@objectName	ST	lost	
-/dataStore/template@tlogo	ST	lost	
+/dataStore/template@objectName	ST	member	.template.object_name
+/dataStore/template@tlogo	ST	member	.template.tlogo
 /dataStore/element@navigationalAttribute	ST	member	.fields[0].navigational_attribute
 /dataStore/element@name	ST	member	.fields[0].name
 /dataStore/element@aggregationBehavior	ST	member	.fields[0].aggregation
@@ -187,15 +187,15 @@
 /dataStore/partitioningCriteria@rangeHigh	ST	member	.partitioning_criteria[0].range_high
 /dataStore/partitioningCriteria@intHighValue	ST	member	.partitioning_criteria[0].int_high_value
 /dataStore/partitioningCriteria@temperature	ST	member	.partitioning_criteria[0].temperature
-/dataStore/chaConst@field	ST	lost	
-/dataStore/chaConst@options	ST	lost	
-/dataStore/chaConst@rangeLow	ST	lost	
-/dataStore/chaConst@intLowValue	ST	lost	
-/dataStore/chaConst@rangeHigh	ST	lost	
-/dataStore/chaConst@intHighValue	ST	lost	
-/dataStore/referencedSemanticGroup@name	ST	lost	
+/dataStore/chaConst@field	ST	member	.cha_const[0].field
+/dataStore/chaConst@options	ST	member	.cha_const[0].options
+/dataStore/chaConst@rangeLow	ST	member	.cha_const[0].range_low
+/dataStore/chaConst@intLowValue	ST	member	.cha_const[0].int_low_value
+/dataStore/chaConst@rangeHigh	ST	member	.cha_const[0].range_high
+/dataStore/chaConst@intHighValue	ST	member	.cha_const[0].int_high_value
+/dataStore/referencedSemanticGroup@name	ST	member	.referenced_semantic_group[0].name
 /dataStore/tables@tableName	ST	member	.tables[0].table_name
 /dataStore/tables@tableType	ST	member	.tables[0].table_type
 /dataStore/tables@ddicStatus	ST	member	.tables[0].ddic_status
-/dataStore/semanticGroup@groupName	ST	lost	
-/dataStore/semanticGroup@groupField	ST	lost	
+/dataStore/semanticGroup@groupName	ST	member	.semantic_group[0].group_name
+/dataStore/semanticGroup@groupField	ST	member	.semantic_group[0].group_field

@@ -78,3 +78,27 @@ TEST_CASE("BwReadAdsoDetail: tables, dimensions, indexes and partitions", "[adt]
     CHECK(Says(d, "Partitions: F1 1..9"));
     CHECK(Says(d, "Dimensions: D1"));
 }
+
+TEST_CASE("BwReadAdsoDetail: semantic groups, template and initialisation", "[adt][bw][adso]") {
+    const auto d = ReadAdso("", R"(
+        <semanticGroup groupName="G" groupField="F1"/>
+        <referencedSemanticGroup name="RG"/>
+        <template objectName="ZTPL" tlogo="ADSO"/>
+        <elementInitialization elementName="F1" mode="replace" remodelingVersion="3"
+            elementIsInfoObject="true"/>
+        <chaConst field="F1" options="EQ" rangeLow="A"/>
+        <pushURI URI="/push" method="POST"/>
+        <anonymizationRule name="R" ruleType="FORMULA"/>
+        <unknownThing a="1"/>)");
+    const auto j = BwAdsoDetailToJson(d);
+    CHECK(j.at("semantic_group").at(0).at("group_field") == "F1");
+    CHECK(j.at("referenced_semantic_group").at(0).at("name") == "RG");
+    CHECK(j.at("template").at("object_name") == "ZTPL");
+    CHECK(j.at("element_initialization").at(0).at("remodeling_version") == 3);
+    CHECK(j.at("cha_const").at(0).at("range_low") == "A");
+    CHECK(j.at("push_uri").at(0).at("uri") == "/push");
+    CHECK(j.at("anonymization_rule").at(0).at("rule_type") == "FORMULA");
+    CHECK(d.extra.size() == 1);
+    CHECK(Says(d, "Semantic Groups: G (F1)"));
+    CHECK(Says(d, "Template: ZTPL"));
+}

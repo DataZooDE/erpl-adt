@@ -191,6 +191,62 @@ void PutMany(json& j, const char* key, const std::vector<T>& many, const Fields&
     for (const auto& one : many) j[key].push_back(OneToJson(one, fields));
 }
 
+using Sg = BwAdsoSemanticGroup;
+const Field<Sg> kSemanticGroup[] = {
+    {"@groupName", "group_name", &Sg::group_name},
+    {"@groupField", "group_field", &Sg::group_field},
+};
+
+using Sr = BwAdsoSemanticGroupRef;
+const Field<Sr> kSemanticGroupRef[] = {{"@name", "name", &Sr::name}};
+
+using Tp = BwAdsoTemplate;
+const Field<Tp> kTemplate[] = {
+    {"@objectName", "object_name", &Tp::object_name},
+    {"@tlogo", "tlogo", &Tp::tlogo},
+};
+
+using Ei = BwAdsoElementInitialization;
+const Field<Ei> kInitialization[] = {
+    {"@elementName", "element_name", &Ei::element_name},
+    {"@sourceElement", "source_element", &Ei::source_element},
+    {"@mode", "mode", &Ei::mode},
+    {"@value", "value", &Ei::value},
+    {"@intValue", "int_value", &Ei::int_value},
+    {"@json", "json", &Ei::json},
+    {"@elementIsInfoObject", "element_is_info_object", &Ei::element_is_info_object},
+    {"@srcElementIsInfoObject", "src_element_is_info_object", &Ei::src_element_is_info_object},
+    {"@remodelingVersion", "remodeling_version", &Ei::remodeling_version},
+};
+
+using Cc = BwAdsoChaConst;
+const Field<Cc> kChaConst[] = {
+    {"@field", "field", &Cc::field},
+    {"@options", "options", &Cc::options},
+    {"@rangeLow", "range_low", &Cc::range_low},
+    {"@rangeHigh", "range_high", &Cc::range_high},
+    {"@intLowValue", "int_low_value", &Cc::int_low_value},
+    {"@intHighValue", "int_high_value", &Cc::int_high_value},
+};
+
+using Pu = BwAdsoPushUri;
+const Field<Pu> kPushUri[] = {
+    {"@URI", "uri", &Pu::uri},
+    {"@description", "description", &Pu::description},
+    {"@method", "method", &Pu::method},
+    {"@relation", "relation", &Pu::relation},
+};
+
+using An = BwAnonymizationRule;
+const Field<An> kAnonymization[] = {
+    {"@name", "name", &An::name},
+    {"@nameType", "name_type", &An::name_type},
+    {"@ruleContentType", "rule_content_type", &An::rule_content_type},
+    {"@ruleDef", "rule_def", &An::rule_def},
+    {"@ruleSubType", "rule_sub_type", &An::rule_sub_type},
+    {"@ruleType", "rule_type", &An::rule_type},
+};
+
 // TABLES
 
 }  // namespace
@@ -222,6 +278,20 @@ void ReadOptions(const Element* root, BwAdsoDetail& d) {
         Many<BwAdsoPartition>(root, "partitioningCriteria", kPartition, d.extra);
     o.validity_elements = Texts(root, "validityElements");
     o.hash_elements = Texts(root, "hashElements");
+    o.semantic_group = Many<BwAdsoSemanticGroup>(root, "semanticGroup", kSemanticGroup, d.extra);
+    o.referenced_semantic_group = Many<BwAdsoSemanticGroupRef>(
+        root, "referencedSemanticGroup", kSemanticGroupRef, d.extra);
+    if (const auto* element = FirstChildByLocalName(root, "template")) {
+        BwAdsoTemplate t;
+        bw_typed::Read(element, t, kTemplate, d.extra, "template");
+        o.template_object = std::move(t);
+    }
+    o.element_initialization = Many<BwAdsoElementInitialization>(
+        root, "elementInitialization", kInitialization, d.extra);
+    o.cha_const = Many<BwAdsoChaConst>(root, "chaConst", kChaConst, d.extra);
+    o.push_uri = Many<BwAdsoPushUri>(root, "pushURI", kPushUri, d.extra);
+    o.anonymization_rule =
+        Many<BwAnonymizationRule>(root, "anonymizationRule", kAnonymization, d.extra);
     // READ
 }
 
@@ -255,6 +325,13 @@ void AddOptionsJson(const BwAdsoDetail& d, json& j) {
     PutMany(j, "partitioning_criteria", o.partitioning_criteria, kPartition);
     if (!o.validity_elements.empty()) j["validity_elements"] = o.validity_elements;
     if (!o.hash_elements.empty()) j["hash_elements"] = o.hash_elements;
+    PutMany(j, "semantic_group", o.semantic_group, kSemanticGroup);
+    PutMany(j, "referenced_semantic_group", o.referenced_semantic_group, kSemanticGroupRef);
+    if (o.template_object) j["template"] = OneToJson(*o.template_object, kTemplate);
+    PutMany(j, "element_initialization", o.element_initialization, kInitialization);
+    PutMany(j, "cha_const", o.cha_const, kChaConst);
+    PutMany(j, "push_uri", o.push_uri, kPushUri);
+    PutMany(j, "anonymization_rule", o.anonymization_rule, kAnonymization);
     // JSON
 }
 
@@ -283,6 +360,12 @@ void AddOptionsLines(const BwAdsoDetail& d, BwLines& lines) {
         dimensions += (dimensions.empty() ? "" : ", ") + dimension.name;
     }
     add("Dimensions", dimensions);
+    std::string groups;
+    for (const auto& g : o.semantic_group) {
+        groups += (groups.empty() ? "" : ", ") + g.group_name + " (" + g.group_field + ")";
+    }
+    add("Semantic Groups", groups);
+    if (o.template_object) add("Template", o.template_object->object_name);
     // LINES
 }
 

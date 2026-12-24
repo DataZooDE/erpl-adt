@@ -1,5 +1,6 @@
 #pragma once
 
+#include <erpl_adt/adt/bw_anonymization_rule.hpp>
 #include <erpl_adt/adt/bw_element_detail.hpp>
 #include <erpl_adt/adt/bw_tlogo_properties.hpp>
 
@@ -98,6 +99,48 @@ struct BwAdsoPartition {
     std::optional<int> partition_number;
 };
 
+struct BwAdsoSemanticGroup {
+    std::string group_name;
+    std::string group_field;
+};
+
+struct BwAdsoSemanticGroupRef {
+    std::string name;
+};
+
+struct BwAdsoTemplate {
+    std::string object_name;
+    std::string tlogo;
+};
+
+struct BwAdsoElementInitialization {
+    std::string element_name;
+    std::string source_element;
+    std::string mode;
+    std::string value;
+    std::string int_value;
+    std::string json;
+    std::optional<bool> element_is_info_object;
+    std::optional<bool> src_element_is_info_object;
+    std::optional<int> remodeling_version;
+};
+
+struct BwAdsoChaConst {
+    std::string field;
+    std::string options;
+    std::string range_low;
+    std::string range_high;
+    std::string int_low_value;
+    std::string int_high_value;
+};
+
+struct BwAdsoPushUri {
+    std::string uri;
+    std::string description;
+    std::string method;
+    std::string relation;
+};
+
 struct BwAdsoOptions {
     BwAdsoProperties properties;
     std::optional<BwLocalizedText> descriptions;
@@ -110,6 +153,13 @@ struct BwAdsoOptions {
     std::vector<BwAdsoPartition> partitioning_criteria;
     std::vector<std::string> validity_elements;
     std::vector<std::string> hash_elements;
+    std::vector<BwAdsoSemanticGroup> semantic_group;
+    std::vector<BwAdsoSemanticGroupRef> referenced_semantic_group;
+    std::optional<BwAdsoTemplate> template_object;  // <template>
+    std::vector<BwAdsoElementInitialization> element_initialization;
+    std::vector<BwAdsoChaConst> cha_const;
+    std::vector<BwAdsoPushUri> push_uri;
+    std::vector<BwAnonymizationRule> anonymization_rule;
 };
 
 }  // namespace erpl_adt
