@@ -1,0 +1,1069 @@
+{
+ "bw": {
+  "query_components": [
+   {
+    "calculation": {
+     "calculation.applyToResult": "false",
+     "calculation.cumulation": "false",
+     "calculation@default": "false",
+     "calculation@resultAs": "blank",
+     "calculation@singleValuesAs": "blank"
+    },
+    "component_type": "selection",
+    "conversions": {
+     "currencyConversion@default": "true",
+     "unitConversion@default": "true"
+    },
+    "formula": "0D_FC_INVQT",
+    "key_figure": "0D_FC_INVQT",
+    "name": "Billed Quantity (Analytic Engine - Demo)",
+    "ordinal": 0,
+    "role": "member"
+   },
+   {
+    "calculation": {
+     "calculation.applyToResult": "false",
+     "calculation.cumulation": "false",
+     "calculation@default": "false",
+     "calculation@resultAs": "blank",
+     "calculation@singleValuesAs": "blank"
+    },
+    "component_type": "selection",
+    "conversions": {
+     "currencyConversion@default": "true",
+     "unitConversion@default": "true"
+    },
+    "name": "2",
+    "ordinal": 1,
+    "restrictions": [
+     {
+      "characteristic": "0CALYEAR",
+      "selections": [
+       {
+        "exclude": false,
+        "low": "0D_FC_P02",
+        "operator": "Equal",
+        "variable": true
+       }
+      ]
+     }
+    ],
+    "role": "member"
+   },
+   {
+    "calculation": {
+     "calculation.applyToResult": "false",
+     "calculation.cumulation": "false",
+     "calculation@default": "false",
+     "calculation@resultAs": "blank",
+     "calculation@singleValuesAs": "blank"
+    },
+    "component_type": "selection",
+    "conversions": {
+     "currencyConversion@default": "true",
+     "unitConversion@default": "true"
+    },
+    "name": "3",
+    "ordinal": 2,
+    "restrictions": [
+     {
+      "characteristic": "0CALYEAR",
+      "selections": [
+       {
+        "exclude": false,
+        "low": "0D_FC_P02",
+        "operator": "Equal",
+        "variable": true
+       }
+      ]
+     }
+    ],
+    "role": "member"
+   },
+   {
+    "attributes": {
+     "authoringTool": "C",
+     "componentVersion": "100",
+     "contentRelease": "",
+     "contentTimestamp": "0",
+     "dynamic": "false",
+     "formula": "ReplacementPath, optional, SingleValue, default: 2",
+     "id": "488AJMFK82Z4XC56UR0SJJ8C0",
+     "infoObject": "0D_FC_PH2",
+     "readyForInput": "false",
+     "reusable": "true",
+     "technicalName": "0D_FC_TR23",
+     "timestamp": "20170713093953",
+     "xsi:type": "Qry:Variable"
+    },
+    "component_type": "VARIABLE",
+    "formula": "ReplacementPath, optional, SingleValue, default: 2",
+    "name": "0D_FC_TR23",
+    "ordinal": 3,
+    "role": "subcomponent"
+   },
+   {
+    "attributes": {
+     "authoringTool": "C",
+     "componentVersion": "100",
+     "contentRelease": "",
+     "contentTimestamp": "0",
+     "dynamic": "false",
+     "formula": "ReplacementPath, optional, SingleValue, default: 7",
+     "id": "48G3KZB0A6STE993SIWDDR567",
+     "infoObject": "0CALYEAR",
+     "readyForInput": "false",
+     "reusable": "true",
+     "technicalName": "0D_FC_TR25",
+     "timestamp": "20170713093953",
+     "xsi:type": "Qry:Variable"
+    },
+    "component_type": "VARIABLE",
+    "formula": "ReplacementPath, optional, SingleValue, default: 7",
+    "name": "0D_FC_TR25",
+    "ordinal": 4,
+    "role": "subcomponent"
+   },
+   {
+    "attributes": {
+     "authoringTool": "C",
+     "componentVersion": "100",
+     "contentRelease": "",
+     "contentTimestamp": "0",
+     "dynamic": "false",
+     "formula": "UserEntry, mandatorywithinitial, SingleValue, default: 1",
+     "id": "44SL6M9HXPT84PZ6GNN37RSYF",
+     "infoObject": "0CALYEAR",
+     "readyForInput": "true",
+     "reusable": "true",
+     "technicalName": "0D_FC_P02",
+     "timestamp": "20170713093953",
+     "xsi:type": "Qry:Variable"
+    },
+    "component_type": "VARIABLE",
+    "formula": "UserEntry, mandatorywithinitial, SingleValue, default: 1",
+    "name": "0D_FC_P02",
+    "ordinal": 5,
+    "role": "subcomponent"
+   },
+   {
+    "attributes": {
+     "authoringTool": "C",
+     "componentVersion": "100",
+     "contentRelease": "",
+     "contentTimestamp": "0",
+     "dynamic": "false",
+     "formula": "UserEntry, mandatorywithinitial, SingleValue, default: 3",
+     "id": "4889D49LT1LIYU1PBHSH2V5KG",
+     "infoObject": "0D_FC_PH2",
+     "readyForInput": "true",
+     "reusable": "true",
+     "technicalName": "0D_FC_P21",
+     "timestamp": "20170713093953",
+     "xsi:type": "Qry:Variable"
+    },
+    "component_type": "VARIABLE",
+    "formula": "UserEntry, mandatorywithinitial, SingleValue, default: 3",
+    "name": "0D_FC_P21",
+    "ordinal": 6,
+    "role": "subcomponent"
+   },
+   {
+    "attributes": {
+     "drillStateExec": "Blank",
+     "flatPosition": "0",
+     "id": "48G3L3SBCDGP9ELJ729J8WE7J",
+     "infoObjectName": "1KYFNM",
+     "providerName": "0D_FC_C03",
+     "reusable": "false",
+     "suppressZeros": "true",
+     "xsi:type": "Qry:CustomDimension"
+    },
+    "axis": "rows",
+    "component_type": "DIMENSION",
+    "name": "1KYFNM",
+    "ordinal": 7,
+    "role": "rows"
+   },
+   {
+    "attributes": {
+     "drillStateExec": "Blank",
+     "flatPosition": "0",
+     "id": "48G3L359RHNKPIZ6PK2IEQI27",
+     "infoObjectName": "1STRUC",
+     "providerName": "0D_FC_C03",
+     "reusable": "false",
+     "suppressZeros": "true",
+     "xsi:type": "Qry:CustomDimension"
+    },
+    "axis": "columns",
+    "component_type": "DIMENSION",
+    "name": "1STRUC",
+    "ordinal": 8,
+    "role": "columns"
+   },
+   {
+    "attributes": {
+     "dimension": "48ELC9RF4SM7M21I831H3811Z",
+     "flatPosition": "0",
+     "formula": "0D_FC_P21",
+     "infoObject": "0D_FC_PH2",
+     "usageType": "asFilter",
+     "xsi:type": "Qry:StandardFilterSelection"
+    },
+    "component_type": "FILTER_FIELD",
+    "formula": "0D_FC_P21",
+    "name": "0D_FC_PH2",
+    "ordinal": 9,
+    "role": "filter"
+   },
+   {
+    "attributes": {
+     "dimension": "48G3L2PWPKG5O9WADVXTUMKMN",
+     "flatPosition": "0",
+     "formula": "BETWEEN 0D_FC_P02 AND 0D_FC_P02+2",
+     "infoObject": "0CALYEAR",
+     "usageType": "asFilter",
+     "xsi:type": "Qry:StandardFilterSelection"
+    },
+    "component_type": "FILTER_FIELD",
+    "formula": "BETWEEN 0D_FC_P02 AND 0D_FC_P02+2",
+    "name": "0CALYEAR",
+    "ordinal": 10,
+    "role": "filter"
+   },
+   {
+    "attributes": {
+     "constSelection": "false",
+     "drillStateExec": "Blank",
+     "flatPosition": "0",
+     "id": "48G3L3ZZVC2ES14ZCWBVIYCXB",
+     "xsi:type": "Qry:MemberSelection"
+    },
+    "component_type": "MEMBER",
+    "name": "0D_FC_INVQT",
+    "ordinal": 11,
+    "role": "member"
+   },
+   {
+    "attributes": {
+     "exclude": "false",
+     "fromValueDesc": "Billed Quantity (Analytic Engine - Demo)",
+     "operator": "Equal",
+     "selectionType": "keyFigure",
+     "usageType": "asFilter",
+     "xsi:type": "Qry:SelectionRange"
+    },
+    "component_type": "KEY_FIGURE",
+    "name": "0D_FC_INVQT",
+    "ordinal": 12,
+    "role": "key_figure"
+   },
+   {
+    "attributes": {
+     "constSelection": "false",
+     "drillStateExec": "Blank",
+     "flatPosition": "1",
+     "id": "48G3L3CYAG9A85IMVE4UOSGRZ",
+     "xsi:type": "Qry:MemberSelection"
+    },
+    "component_type": "MEMBER",
+    "name": "2",
+    "ordinal": 13,
+    "role": "member"
+   },
+   {
+    "attributes": {
+     "constSelection": "false",
+     "drillStateExec": "Blank",
+     "flatPosition": "2",
+     "id": "48G3L3KMTEUZQS231876YUFHR",
+     "xsi:type": "Qry:MemberSelection"
+    },
+    "component_type": "MEMBER",
+    "name": "3",
+    "ordinal": 14,
+    "role": "member"
+   },
+   {
+    "component_type": "QUERY",
+    "definition": {
+     "attributes": {},
+     "component_type": "QUERY",
+     "description": "",
+     "info_provider": "0D_FC_C03",
+     "info_provider_type": "",
+     "main_component": {
+      "adjust_formatting": true,
+      "authoring_tool": "C",
+      "columns": [
+       {
+        "default_hint": {
+         "type": "Constant",
+         "value": "3"
+        },
+        "description": {
+         "default": true,
+         "value": "Structure 3"
+        },
+        "drill_state_exec": "Blank",
+        "flat_position": 0,
+        "id": "48G3L359RHNKPIZ6PK2IEQI27",
+        "info_object_name": "1STRUC",
+        "kind": "CustomDimension",
+        "members": [
+         {
+          "calculation": {
+           "apply_to_result": false,
+           "cumulation": "false",
+           "default": false,
+           "result_as": "blank",
+           "single_values_as": "blank"
+          },
+          "const_selection": false,
+          "currency_conversion": {
+           "default": true
+          },
+          "decimals": {
+           "default": true
+          },
+          "default_hint": {
+           "type": "Constant",
+           "value": "2"
+          },
+          "description": {
+           "default": false,
+           "value": "",
+           "variables": [
+            "48G3KZB0A6STE993SIWDDR567",
+            "488AJMFK82Z4XC56UR0SJJ8C0"
+           ]
+          },
+          "drill_state_exec": "Blank",
+          "emphasize": {
+           "default": false,
+           "emphasize": false
+          },
+          "flat_position": 1,
+          "groups": [
+           {
+            "constant_selection": false,
+            "description": "Calendar Year",
+            "info_object": "0CALYEAR",
+            "kind": "SelectionGroup",
+            "short_description": "Calendar Year",
+            "tokens": [
+             {
+              "exclude": false,
+              "kind": "SelectionVariable",
+              "operator": "Equal",
+              "selection_type": "areaSelection",
+              "shift": 2,
+              "usage_type": "asFilter",
+              "variable": "44SL6M9HXPT84PZ6GNN37RSYF"
+             }
+            ]
+           }
+          ],
+          "hidden": {
+           "default": false,
+           "type": "showAlways"
+          },
+          "id": "48G3L3CYAG9A85IMVE4UOSGRZ",
+          "kind": "MemberSelection",
+          "node_expanded": false,
+          "scaling": {
+           "default": true
+          },
+          "sign_inversion": {
+           "default": false,
+           "invert": false
+          },
+          "unit_conversion": {
+           "default": true
+          }
+         },
+         {
+          "calculation": {
+           "apply_to_result": false,
+           "cumulation": "false",
+           "default": false,
+           "result_as": "blank",
+           "single_values_as": "blank"
+          },
+          "const_selection": false,
+          "currency_conversion": {
+           "default": true
+          },
+          "decimals": {
+           "default": true
+          },
+          "default_hint": {
+           "type": "Constant",
+           "value": "3"
+          },
+          "description": {
+           "default": false,
+           "value": "",
+           "variables": [
+            "488AJMFK82Z4XC56UR0SJJ8C0",
+            "48G3KZB0A6STE993SIWDDR567"
+           ]
+          },
+          "drill_state_exec": "Blank",
+          "emphasize": {
+           "default": false,
+           "emphasize": false
+          },
+          "flat_position": 2,
+          "groups": [
+           {
+            "constant_selection": false,
+            "description": "Calendar Year",
+            "info_object": "0CALYEAR",
+            "kind": "SelectionGroup",
+            "short_description": "Calendar Year",
+            "tokens": [
+             {
+              "exclude": false,
+              "kind": "SelectionVariable",
+              "operator": "Equal",
+              "selection_type": "areaSelection",
+              "usage_type": "asFilter",
+              "variable": "44SL6M9HXPT84PZ6GNN37RSYF"
+             }
+            ]
+           }
+          ],
+          "hidden": {
+           "default": false,
+           "type": "showAlways"
+          },
+          "id": "48G3L3KMTEUZQS231876YUFHR",
+          "kind": "MemberSelection",
+          "node_expanded": false,
+          "scaling": {
+           "default": true
+          },
+          "sign_inversion": {
+           "default": false,
+           "invert": false
+          },
+          "unit_conversion": {
+           "default": true
+          }
+         }
+        ],
+        "provider_name": "0D_FC_C03",
+        "reusable": false,
+        "suppress_zeros": true,
+        "visibility": "Standard"
+       }
+      ],
+      "component_version": 101,
+      "content_release": "",
+      "content_timestamp": "0",
+      "default_hint": "",
+      "description": {
+       "default": false,
+       "value": ""
+      },
+      "document_links": {
+       "info_provider": "false",
+       "master_data": false,
+       "meta_data": false
+      },
+      "drill_state_exec": "Blank",
+      "easy_query": false,
+      "filter": {
+       "id": "48G3L2I86LUG5NCU81VHKKLWV",
+       "reusable": false,
+       "selections": [
+        {
+         "default_hint": {
+          "type": "InfoObject",
+          "value": "0D_FC_PH2"
+         },
+         "dimension": "48ELC9RF4SM7M21I831H3811Z",
+         "flat_position": 0,
+         "info_object": "0D_FC_PH2",
+         "kind": "StandardFilterSelection",
+         "local_dimension": {
+          "additional_info": {
+           "key_value_pairs": [
+            {
+             "key": "infoObjectType",
+             "value": "CHA"
+            }
+           ]
+          },
+          "attribute_selection": {
+           "id": "48ELC9RF4SM7M21I831H3811Z",
+           "kind": "AttributeSelection"
+          },
+          "cumulation": {
+           "default": true
+          },
+          "default_hint": {
+           "type": "InfoObject",
+           "value": "0D_FC_PH2"
+          },
+          "description": {
+           "default": true,
+           "short_value": "Product",
+           "value": "Product (Analytic Engine - Demo)"
+          },
+          "display_level": {
+           "default": true
+          },
+          "drill_state_exec": "Blank",
+          "f4access_navigation": {
+           "default": true
+          },
+          "f4access_variables": {
+           "default": true
+          },
+          "flat_position": 0,
+          "hierarchy": {
+           "active": false,
+           "expand_to_level": {
+            "default": true
+           },
+           "name": "",
+           "position_of_child_nodes": {
+            "default": true
+           },
+           "sorting": {
+            "default": true
+           },
+           "suppress_nodes": {
+            "default": true,
+            "suppress": true
+           },
+           "values_of_postable_nodes": {
+            "default": false,
+            "show": true
+           }
+          },
+          "id": "48ELC9RF4SM7M21I831H3811Z",
+          "info_object_name": "0D_FC_PH2",
+          "kind": "Dimension",
+          "planning": {
+           "default": true
+          },
+          "read_mode": {
+           "default": true,
+           "type": "masterdata"
+          },
+          "refresh_variables": {
+           "default": true
+          },
+          "result_presentation": {
+           "default": true
+          },
+          "sorting": {
+           "default": true
+          },
+          "value_presentation": {
+           "default": true
+          }
+         },
+         "tokens": [
+          {
+           "exclude": false,
+           "kind": "SelectionVariable",
+           "operator": "Equal",
+           "selection_type": "areaSelection",
+           "usage_type": "asFilter",
+           "variable": "4889D49LT1LIYU1PBHSH2V5KG"
+          }
+         ],
+         "usage_type": "asFilter"
+        },
+        {
+         "default_hint": {
+          "type": "InfoObject",
+          "value": "0CALYEAR"
+         },
+         "dimension": "48G3L2PWPKG5O9WADVXTUMKMN",
+         "flat_position": 0,
+         "info_object": "0CALYEAR",
+         "kind": "StandardFilterSelection",
+         "local_dimension": {
+          "additional_info": {
+           "key_value_pairs": [
+            {
+             "key": "infoObjectType",
+             "value": "TIM"
+            }
+           ]
+          },
+          "attribute_selection": {
+           "id": "48G3L2PWPKG5O9WADVXTUMKMN",
+           "kind": "AttributeSelection"
+          },
+          "cumulation": {
+           "default": true
+          },
+          "default_hint": {
+           "type": "InfoObject",
+           "value": "0CALYEAR"
+          },
+          "description": {
+           "default": true,
+           "short_value": "Calendar Year",
+           "value": "Calendar Year"
+          },
+          "display_level": {
+           "default": true
+          },
+          "drill_state_exec": "Blank",
+          "f4access_navigation": {
+           "default": true
+          },
+          "f4access_variables": {
+           "default": true
+          },
+          "flat_position": 0,
+          "hierarchy": {
+           "active": false,
+           "expand_to_level": {
+            "default": true
+           },
+           "name": "",
+           "position_of_child_nodes": {
+            "default": false,
+            "up": false
+           },
+           "sorting": {
+            "default": true
+           },
+           "suppress_nodes": {
+            "default": false,
+            "suppress": false
+           },
+           "values_of_postable_nodes": {
+            "default": false,
+            "show": true
+           }
+          },
+          "id": "48G3L2PWPKG5O9WADVXTUMKMN",
+          "info_object_name": "0CALYEAR",
+          "kind": "Dimension",
+          "planning": {
+           "default": true
+          },
+          "read_mode": {
+           "default": true,
+           "type": "masterdata"
+          },
+          "refresh_variables": {
+           "default": true
+          },
+          "result_presentation": {
+           "default": true
+          },
+          "sorting": {
+           "default": true
+          },
+          "value_presentation": {
+           "default": true
+          }
+         },
+         "tokens": [
+          {
+           "exclude": false,
+           "from_value": {
+            "type": "VariableCIN",
+            "value": "0D_FC_P02",
+            "variable": "44SL6M9HXPT84PZ6GNN37RSYF"
+           },
+           "from_value_desc": "",
+           "kind": "SelectionRange",
+           "operator": "Between",
+           "selection_type": "areaSelection",
+           "to_shift": 2,
+           "to_value": {
+            "type": "VariableCIN",
+            "value": "0D_FC_P02",
+            "variable": "44SL6M9HXPT84PZ6GNN37RSYF"
+           },
+           "to_value_desc": "",
+           "usage_type": "asFilter"
+          }
+         ],
+         "usage_type": "asFilter"
+        }
+       ]
+      },
+      "first_custom_dimension": "48G3L359RHNKPIZ6PK2IEQI27",
+      "gen_time_stamp": "2008-01-14T11:33:08Z",
+      "gen_uni_id": "48G3L4FCX99TTA7VOKGK32ACV",
+      "hana_view": false,
+      "id": "48G3L2AJNN8QN0TE27T5AIN73",
+      "key_date": {
+       "default": true
+      },
+      "kind": "Query",
+      "modified": "false",
+      "nearline_storage": {
+       "default": false,
+       "type": "Value",
+       "value": "#"
+      },
+      "odata_support": false,
+      "planning": {
+       "input_mode": false,
+       "new_lines": false,
+       "read_posted": false,
+       "symmetrical": false
+      },
+      "provider_name": "0D_FC_C03",
+      "request_status": {
+       "default": false,
+       "type": "Value",
+       "value": "#"
+      },
+      "result_position": {
+       "on_left": false,
+       "on_top": false
+      },
+      "reusable": true,
+      "rfc_enabled": false,
+      "rows": [
+       {
+        "default_hint": {
+         "type": "InfoObject",
+         "value": "1KYFNM"
+        },
+        "description": {
+         "default": true,
+         "value": "Key Figures"
+        },
+        "drill_state_exec": "Blank",
+        "flat_position": 0,
+        "id": "48G3L3SBCDGP9ELJ729J8WE7J",
+        "info_object_name": "1KYFNM",
+        "kind": "CustomDimension",
+        "members": [
+         {
+          "calculation": {
+           "apply_to_result": false,
+           "cumulation": "false",
+           "default": false,
+           "result_as": "blank",
+           "single_values_as": "blank"
+          },
+          "const_selection": false,
+          "currency_conversion": {
+           "default": true
+          },
+          "decimals": {
+           "default": true
+          },
+          "default_hint": {
+           "type": "InfoObject",
+           "value": "0D_FC_INVQT"
+          },
+          "description": {
+           "default": true,
+           "short_value": "Billed Quantity",
+           "value": "Billed Quantity (Analytic Engine - Demo)"
+          },
+          "drill_state_exec": "Blank",
+          "emphasize": {
+           "default": false,
+           "emphasize": false
+          },
+          "flat_position": 0,
+          "groups": [
+           {
+            "constant_selection": false,
+            "description": "Key Figures",
+            "info_object": "1KYFNM",
+            "kind": "SelectionGroup",
+            "tokens": [
+             {
+              "exclude": false,
+              "from_value": {
+               "type": "Value",
+               "value": "0D_FC_INVQT"
+              },
+              "from_value_desc": "Billed Quantity (Analytic Engine - Demo)",
+              "kind": "SelectionRange",
+              "operator": "Equal",
+              "selection_type": "keyFigure",
+              "usage_type": "asFilter"
+             }
+            ]
+           }
+          ],
+          "hidden": {
+           "default": false,
+           "type": "showAlways"
+          },
+          "id": "48G3L3ZZVC2ES14ZCWBVIYCXB",
+          "kind": "MemberSelection",
+          "node_expanded": false,
+          "scaling": {
+           "default": true
+          },
+          "sign_inversion": {
+           "default": false,
+           "invert": false
+          },
+          "unit_conversion": {
+           "default": true
+          }
+         }
+        ],
+        "provider_name": "0D_FC_C03",
+        "reusable": false,
+        "suppress_zeros": true,
+        "visibility": "Standard"
+       }
+      ],
+      "runtime_properties": {
+       "cache_mode": "D",
+       "calculate_with_high_precision": false,
+       "force_cache_usage": false,
+       "force_dbpush_down": 0,
+       "hana_optimizations": 0,
+       "info_provider_grouping": 0,
+       "materialize_intermediate_query_result_enum_field": "0",
+       "no_parallel_processing": false,
+       "read_child_members": false,
+       "read_mode": "H",
+       "update_cache_by_delta_process": true,
+       "use_selection_of_structure_elements": false
+      },
+      "sheet_id": "48G3L2XL8J1V6WFQJQ064OJCF",
+      "show_scaling_factor": false,
+      "sign_presentation": "inFrontOf",
+      "support_formula_mode": false,
+      "suppress_repeated_key_values": true,
+      "technical_name": "0D_FC_AE_VAR_Q02",
+      "timestamp": "20170713093953",
+      "uni_disp_hier_cols": {
+       "active": false,
+       "level": "00"
+      },
+      "uni_disp_hier_rows": {
+       "active": false,
+       "level": "00"
+      },
+      "zero_presentation": {
+       "custom_value": "",
+       "kind": "withCurrency"
+      },
+      "zero_suppression": {
+       "columns": false,
+       "rows": false
+      }
+     },
+     "media_type": "application/vnd.sap.bw.modeling.query-v1_11_0+xml",
+     "name": "0D_FC_AE_VAR_Q02",
+     "schema_version": "1.0",
+     "sub_components": [
+      {
+       "authoring_tool": "C",
+       "component_version": 100,
+       "content_release": "",
+       "content_timestamp": "0",
+       "currency": "",
+       "date_to": "00000000",
+       "default_hint": {
+        "type": "Constant",
+        "value": "2"
+       },
+       "default_selection": "",
+       "description": {
+        "default": false,
+        "value": ""
+       },
+       "dynamic": false,
+       "hierarchy_name": "",
+       "id": "488AJMFK82Z4XC56UR0SJJ8C0",
+       "info_object": "0D_FC_PH2",
+       "input_type": "Optional",
+       "kind": "Variable",
+       "proc_type": "ReplacementPath",
+       "ready_for_input": false,
+       "replacement_path": {
+        "as_boolean": false,
+        "calculate_before_non_cum": false,
+        "description": "",
+        "id": "4889D49LT1LIYU1PBHSH2V5KG",
+        "interval": "FromValue",
+        "name": "0D_FC_P21",
+        "offset_length": "0000",
+        "offset_start": "0000",
+        "type": "Name"
+       },
+       "represents": "SingleValue",
+       "reusable": true,
+       "technical_name": "0D_FC_TR23",
+       "timestamp": "20170713093953",
+       "type": "Text",
+       "unit": "",
+       "version": ""
+      },
+      {
+       "authoring_tool": "C",
+       "component_version": 100,
+       "content_release": "",
+       "content_timestamp": "0",
+       "currency": "",
+       "date_to": "00000000",
+       "default_hint": {
+        "type": "Constant",
+        "value": "7"
+       },
+       "default_selection": "",
+       "description": {
+        "default": false,
+        "value": ""
+       },
+       "dynamic": false,
+       "hierarchy_name": "",
+       "id": "48G3KZB0A6STE993SIWDDR567",
+       "info_object": "0CALYEAR",
+       "input_type": "Optional",
+       "kind": "Variable",
+       "proc_type": "ReplacementPath",
+       "ready_for_input": false,
+       "replacement_path": {
+        "as_boolean": false,
+        "calculate_before_non_cum": false,
+        "interval": "FromValue",
+        "offset_length": "0002",
+        "offset_start": "0002",
+        "type": "Key"
+       },
+       "represents": "SingleValue",
+       "reusable": true,
+       "technical_name": "0D_FC_TR25",
+       "timestamp": "20170713093953",
+       "type": "Text",
+       "unit": "",
+       "version": ""
+      },
+      {
+       "authoring_tool": "C",
+       "component_version": 100,
+       "content_release": "",
+       "content_timestamp": "0",
+       "currency": "",
+       "date_to": "00000000",
+       "default_hint": {
+        "type": "Constant",
+        "value": "1"
+       },
+       "default_selection": "",
+       "default_values": {
+        "selections": [
+         {
+          "info_object": "0CALYEAR",
+          "param_selection_type": "Default",
+          "usage_type": "asFilter"
+         }
+        ]
+       },
+       "description": {
+        "default": false,
+        "value": ""
+       },
+       "dynamic": false,
+       "hierarchy_name": "",
+       "id": "44SL6M9HXPT84PZ6GNN37RSYF",
+       "info_object": "0CALYEAR",
+       "input_type": "MandatoryWithInitial",
+       "kind": "Variable",
+       "proc_type": "UserEntry",
+       "ready_for_input": true,
+       "replacement_path": {
+        "interval": "FromValue"
+       },
+       "represents": "SingleValue",
+       "reusable": true,
+       "technical_name": "0D_FC_P02",
+       "timestamp": "20170713093953",
+       "type": "CharacteristicValue",
+       "unit": "",
+       "version": ""
+      },
+      {
+       "authoring_tool": "C",
+       "component_version": 100,
+       "content_release": "",
+       "content_timestamp": "0",
+       "currency": "",
+       "date_to": "00000000",
+       "default_hint": {
+        "type": "Constant",
+        "value": "3"
+       },
+       "default_selection": {
+        "exclude": false,
+        "from_value": "FC014",
+        "operator": "Equal"
+       },
+       "default_values": {
+        "selections": [
+         {
+          "info_object": "0D_FC_PH2",
+          "param_selection_type": "Default",
+          "tokens": [
+           {
+            "exclude": false,
+            "from_value": {
+             "type": "Value",
+             "value": "FC014"
+            },
+            "from_value_desc": "Pressure Cooker",
+            "kind": "SelectionRange",
+            "operator": "Equal",
+            "selection_type": "areaSelection",
+            "usage_type": "asFilter"
+           }
+          ],
+          "usage_type": "asFilter"
+         }
+        ]
+       },
+       "description": {
+        "default": false,
+        "value": ""
+       },
+       "dynamic": false,
+       "hierarchy_name": "",
+       "id": "4889D49LT1LIYU1PBHSH2V5KG",
+       "info_object": "0D_FC_PH2",
+       "input_type": "MandatoryWithInitial",
+       "kind": "Variable",
+       "proc_type": "UserEntry",
+       "ready_for_input": true,
+       "replacement_path": {
+        "interval": "FromValue"
+       },
+       "represents": "SingleValue",
+       "reusable": true,
+       "technical_name": "0D_FC_P21",
+       "timestamp": "20170713093953",
+       "type": "CharacteristicValue",
+       "unit": "",
+       "version": ""
+      }
+     ]
+    },
+    "name": "0D_FC_AE_VAR_Q02",
+    "ordinal": 15,
+    "role": "component"
+   }
+  ]
+ },
+ "domain": "BW",
+ "id": "E1",
+ "object_type": "ELEM",
+ "technical_name": "variables"
+}

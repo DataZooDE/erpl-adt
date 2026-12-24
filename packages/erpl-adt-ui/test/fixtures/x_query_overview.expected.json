@@ -1,0 +1,59 @@
+{
+ "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
+ "x_query_axes": [
+  {
+   "axis": "rows",
+   "name": "0D_FC_CUST__0D_FC_DREG"
+  },
+  {
+   "axis": "columns",
+   "name": "1KYFNM"
+  },
+  {
+   "axis": "free",
+   "name": "0D_FC_CUST__0D_FC_DAREA"
+  },
+  {
+   "axis": "columns",
+   "name": "0CALMONTH"
+  },
+  {
+   "axis": "free",
+   "name": "0D_FC_CUST"
+  }
+ ],
+ "x_query_conditions": [],
+ "x_query_filters": [
+  {
+   "formula": "BETWEEN 0D_NW_ACTCMON-6 AND 0D_NW_ACTCMON-1",
+   "kind": "Default",
+   "name": "0CALMONTH"
+  },
+  {
+   "formula": "IN (Berlin, London, Paris, New York, San Francisco)",
+   "kind": "Fixed",
+   "name": "0D_FC_DREG"
+  }
+ ],
+ "x_query_keyfigures": [
+  {
+   "component_type": "selection",
+   "formula": "0D_NW_NETV WHERE 0D_FC_DAREA = 0",
+   "name": "Net Value stat curr"
+  }
+ ],
+ "x_query_provider": [
+  {
+   "provider": "ZSDC01"
+  }
+ ],
+ "x_query_variables": [
+  {
+   "description": "Current month (NW Demo Model)",
+   "info_object": "0CALMONTH",
+   "input_type": "Optional",
+   "name": "0D_NW_ACTCMON",
+   "proc_type": "SAPExit"
+  }
+ ]
+}

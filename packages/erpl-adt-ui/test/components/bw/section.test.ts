@@ -121,8 +121,8 @@ describe('erpl-bw-section', () => {
   });
 
   it('names the blocks it has no view for', async () => {
-    const el = await show(bwOnly({ dtp_settings: { dtp_type: 'S' } }));
-    expect(visibleText(el)).toContain('dtp_settings');
+    const el = await show(bwOnly({ openhub_settings: { kind: 'S' } }));
+    expect(visibleText(el)).toContain('openhub_settings');
   });
 });
 

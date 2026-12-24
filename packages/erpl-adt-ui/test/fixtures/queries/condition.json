@@ -1,0 +1,702 @@
+{
+ "bw": {
+  "query_components": [
+   {
+    "calculation": {
+     "calculation.applyToResult": "false",
+     "calculation.cumulation": "false",
+     "calculation@default": "false",
+     "calculation@resultAs": "blank",
+     "calculation@singleValuesAs": "blank"
+    },
+    "component_type": "selection",
+    "conversions": {
+     "currencyConversion@default": "true",
+     "unitConversion@default": "true"
+    },
+    "formula": "0D_FC_NETSA",
+    "key_figure": "0D_FC_NETSA",
+    "name": "Net Sales (Analytic Engine - Demo)",
+    "ordinal": 0,
+    "role": "member"
+   },
+   {
+    "attributes": {
+     "authoringTool": "C",
+     "componentVersion": "100",
+     "contentRelease": "",
+     "contentTimestamp": "0",
+     "dimIndicator": "Number",
+     "dynamic": "false",
+     "formula": "UserEntry, optional, SingleValue, default: 65",
+     "id": "487CEPVBJK22UHRY85VYD5VJK",
+     "infoObject": "1FORMULA",
+     "inputLength": "0032",
+     "readyForInput": "true",
+     "reusable": "true",
+     "technicalName": "0D_FC_F01",
+     "timestamp": "20170713093849",
+     "xsi:type": "Qry:Variable"
+    },
+    "component_type": "VARIABLE",
+    "formula": "UserEntry, optional, SingleValue, default: 65",
+    "name": "0D_FC_F01",
+    "ordinal": 1,
+    "role": "subcomponent"
+   },
+   {
+    "attributes": {
+     "drillStateExec": "NodeCollapsed",
+     "flatPosition": "1",
+     "id": "4879KNV6ABJN00UDUDN6QU4FK",
+     "infoObjectName": "0D_FC_CUST",
+     "xsi:type": "Qry:Dimension"
+    },
+    "axis": "rows",
+    "component_type": "DIMENSION",
+    "name": "0D_FC_CUST",
+    "ordinal": 2,
+    "role": "rows"
+   },
+   {
+    "attributes": {
+     "drillStateExec": "NodeCollapsed",
+     "flatPosition": "0",
+     "id": "4879KOI7V7CRJWGQBVU7L00KW",
+     "infoObjectName": "1KYFNM",
+     "providerName": "0D_FC_C01",
+     "reusable": "false",
+     "suppressZeros": "true",
+     "xsi:type": "Qry:CustomDimension"
+    },
+    "axis": "columns",
+    "component_type": "DIMENSION",
+    "name": "1KYFNM",
+    "ordinal": 3,
+    "role": "columns"
+   },
+   {
+    "attributes": {
+     "drillStateExec": "NodeCollapsed",
+     "flatPosition": "2",
+     "id": "4879KO2UTA5CINDU07PJ0W35C",
+     "infoObjectName": "0D_FC_PH2",
+     "xsi:type": "Qry:Dimension"
+    },
+    "axis": "rows",
+    "component_type": "DIMENSION",
+    "name": "0D_FC_PH2",
+    "ordinal": 4,
+    "role": "rows"
+   },
+   {
+    "attributes": {
+     "dimension": "4879KO2UTA5CINDU07PJ0W35C",
+     "flatPosition": "2",
+     "infoObject": "0D_FC_PH2",
+     "usageType": "asStartValue",
+     "xsi:type": "Qry:StandardFilterSelection"
+    },
+    "component_type": "FILTER_FIELD",
+    "name": "0D_FC_PH2",
+    "ordinal": 5,
+    "role": "filter"
+   },
+   {
+    "attributes": {
+     "dimension": "4879KNV6ABJN00UDUDN6QU4FK",
+     "flatPosition": "1",
+     "formula": "IN (Heraklion Hotels Ltd, Grapes, Friends Feed Group Inc, Banquetes Bennati Ltd, Sushi Train Restaurant, Anchor Inn)",
+     "infoObject": "0D_FC_CUST",
+     "usageType": "asStartValueAndFilter",
+     "xsi:type": "Qry:StandardFilterSelection"
+    },
+    "component_type": "FILTER_FIELD",
+    "formula": "IN (Heraklion Hotels Ltd, Grapes, Friends Feed Group Inc, Banquetes Bennati Ltd, Sushi Train Restaurant, Anchor Inn)",
+    "name": "0D_FC_CUST",
+    "ordinal": 6,
+    "role": "filter"
+   },
+   {
+    "attributes": {
+     "constSelection": "false",
+     "drillStateExec": "EndNode",
+     "flatPosition": "3",
+     "id": "4879KOXKX4K6L5JMNJYW53Y0G",
+     "xsi:type": "Qry:MemberSelection"
+    },
+    "component_type": "MEMBER",
+    "name": "0D_FC_NETSA",
+    "ordinal": 7,
+    "role": "member"
+   },
+   {
+    "attributes": {
+     "exclude": "false",
+     "fromValueDesc": "Net Sales (Analytic Engine - Demo)",
+     "operator": "Equal",
+     "selectionType": "keyFigure",
+     "usageType": "asFilter",
+     "xsi:type": "Qry:SelectionRange"
+    },
+    "component_type": "KEY_FIGURE",
+    "name": "0D_FC_NETSA",
+    "ordinal": 8,
+    "role": "key_figure"
+   },
+   {
+    "component_type": "QUERY",
+    "definition": {
+     "attributes": {},
+     "component_type": "QUERY",
+     "description": "",
+     "info_provider": "0D_FC_C01",
+     "info_provider_type": "",
+     "main_component": {
+      "adjust_formatting": true,
+      "authoring_tool": "C",
+      "columns": [
+       {
+        "default_hint": {
+         "type": "InfoObject",
+         "value": "1KYFNM"
+        },
+        "description": {
+         "default": true,
+         "value": "Key Figures"
+        },
+        "drill_state_exec": "NodeCollapsed",
+        "flat_position": 0,
+        "id": "4879KOI7V7CRJWGQBVU7L00KW",
+        "info_object_name": "1KYFNM",
+        "kind": "CustomDimension",
+        "members": [
+         {
+          "calculation": {
+           "apply_to_result": false,
+           "cumulation": "false",
+           "default": false,
+           "result_as": "blank",
+           "single_values_as": "blank"
+          },
+          "const_selection": false,
+          "currency_conversion": {
+           "default": true
+          },
+          "decimals": {
+           "default": true
+          },
+          "default_hint": {
+           "type": "InfoObject",
+           "value": "0D_FC_NETSA"
+          },
+          "description": {
+           "default": true,
+           "short_value": "Net Sales",
+           "value": "Net Sales (Analytic Engine - Demo)"
+          },
+          "drill_state_exec": "EndNode",
+          "emphasize": {
+           "default": false,
+           "emphasize": false
+          },
+          "flat_position": 3,
+          "groups": [
+           {
+            "constant_selection": false,
+            "description": "Key Figures",
+            "info_object": "1KYFNM",
+            "kind": "SelectionGroup",
+            "tokens": [
+             {
+              "exclude": false,
+              "from_value": {
+               "type": "Value",
+               "value": "0D_FC_NETSA"
+              },
+              "from_value_desc": "Net Sales (Analytic Engine - Demo)",
+              "kind": "SelectionRange",
+              "operator": "Equal",
+              "selection_type": "keyFigure",
+              "usage_type": "asFilter"
+             }
+            ]
+           }
+          ],
+          "hidden": {
+           "default": false,
+           "type": "showAlways"
+          },
+          "id": "4879KOXKX4K6L5JMNJYW53Y0G",
+          "kind": "MemberSelection",
+          "node_expanded": false,
+          "scaling": {
+           "default": true
+          },
+          "sign_inversion": {
+           "default": false,
+           "invert": false
+          },
+          "unit_conversion": {
+           "default": true
+          }
+         }
+        ],
+        "provider_name": "0D_FC_C01",
+        "reusable": false,
+        "suppress_zeros": true,
+        "visibility": "Standard"
+       }
+      ],
+      "component_version": 101,
+      "conditions": [
+       {
+        "active": true,
+        "assignment": "allIndependently",
+        "default_hint": {
+         "type": "Constant",
+         "value": "3"
+        },
+        "description": {
+         "default": false,
+         "value": ""
+        },
+        "id": "487CDXHPHPUT17X8O38L7WMB4",
+        "info_object": "1CONDITION",
+        "tokens": [
+         {
+          "first_member": {
+           "custom_dimension": "4879KOI7V7CRJWGQBVU7L00KW",
+           "member": "4879KOXKX4K6L5JMNJYW53Y0G"
+          },
+          "from_value": {
+           "type": "VariableCIN",
+           "value": "0D_FC_F01",
+           "variable": "487CEPVBJK22UHRY85VYD5VJK"
+          },
+          "from_value_desc": "",
+          "kind": "SelectionTokenForCondition",
+          "operator": "GreaterThan"
+         }
+        ]
+       }
+      ],
+      "content_release": "",
+      "content_timestamp": "0",
+      "default_hint": "",
+      "description": {
+       "default": false,
+       "value": ""
+      },
+      "document_links": {
+       "info_provider": "false",
+       "master_data": false,
+       "meta_data": false
+      },
+      "drill_state_exec": "NodeCollapsed",
+      "easy_query": false,
+      "filter": {
+       "id": "4879KNNHRCXXHEAXOJKUGS5PS",
+       "reusable": false,
+       "selections": [
+        {
+         "default_hint": {
+          "type": "InfoObject",
+          "value": "0D_FC_PH2"
+         },
+         "dimension": "4879KO2UTA5CINDU07PJ0W35C",
+         "flat_position": 2,
+         "info_object": "0D_FC_PH2",
+         "kind": "StandardFilterSelection",
+         "usage_type": "asStartValue"
+        },
+        {
+         "default_hint": {
+          "type": "InfoObject",
+          "value": "0D_FC_CUST"
+         },
+         "dimension": "4879KNV6ABJN00UDUDN6QU4FK",
+         "flat_position": 1,
+         "info_object": "0D_FC_CUST",
+         "kind": "StandardFilterSelection",
+         "tokens": [
+          {
+           "exclude": false,
+           "from_value": {
+            "internal_value": "FC008",
+            "type": "Value",
+            "value": "FC008"
+           },
+           "from_value_desc": "Heraklion Hotels Ltd",
+           "kind": "SelectionRange",
+           "operator": "Equal",
+           "selection_type": "areaSelection",
+           "usage_type": "asFilter"
+          },
+          {
+           "exclude": false,
+           "from_value": {
+            "internal_value": "FC007",
+            "type": "Value",
+            "value": "FC007"
+           },
+           "from_value_desc": "Grapes",
+           "kind": "SelectionRange",
+           "operator": "Equal",
+           "selection_type": "areaSelection",
+           "usage_type": "asFilter"
+          },
+          {
+           "exclude": false,
+           "from_value": {
+            "internal_value": "FC006",
+            "type": "Value",
+            "value": "FC006"
+           },
+           "from_value_desc": "Friends Feed Group Inc",
+           "kind": "SelectionRange",
+           "operator": "Equal",
+           "selection_type": "areaSelection",
+           "usage_type": "asFilter"
+          },
+          {
+           "exclude": false,
+           "from_value": {
+            "internal_value": "FC002",
+            "type": "Value",
+            "value": "FC002"
+           },
+           "from_value_desc": "Banquetes Bennati Ltd",
+           "kind": "SelectionRange",
+           "operator": "Equal",
+           "selection_type": "areaSelection",
+           "usage_type": "asFilter"
+          },
+          {
+           "exclude": false,
+           "from_value": {
+            "internal_value": "FC019",
+            "type": "Value",
+            "value": "FC019"
+           },
+           "from_value_desc": "Sushi Train Restaurant",
+           "kind": "SelectionRange",
+           "operator": "Equal",
+           "selection_type": "areaSelection",
+           "usage_type": "asFilter"
+          },
+          {
+           "exclude": false,
+           "from_value": {
+            "internal_value": "FC001",
+            "type": "Value",
+            "value": "FC001"
+           },
+           "from_value_desc": "Anchor Inn",
+           "kind": "SelectionRange",
+           "operator": "Equal",
+           "selection_type": "areaSelection",
+           "usage_type": "asFilter"
+          }
+         ],
+         "usage_type": "asStartValueAndFilter"
+        }
+       ]
+      },
+      "first_custom_dimension": "4879KOI7V7CRJWGQBVU7L00KW",
+      "gen_time_stamp": "2008-01-15T09:36:20Z",
+      "gen_uni_id": "4879KPSB0YZ0NNPFAW899BSVK",
+      "hana_view": false,
+      "id": "4879KNFT8EC7YRRHIPII6Q700",
+      "key_date": {
+       "default": true
+      },
+      "kind": "Query",
+      "modified": "false",
+      "nearline_storage": {
+       "default": false,
+       "type": "Value",
+       "value": "#"
+      },
+      "odata_support": false,
+      "planning": {
+       "input_mode": false,
+       "new_lines": false,
+       "read_posted": false,
+       "symmetrical": false
+      },
+      "provider_name": "0D_FC_C01",
+      "request_status": {
+       "default": false,
+       "type": "Value",
+       "value": "#"
+      },
+      "result_position": {
+       "on_left": false,
+       "on_top": false
+      },
+      "reusable": true,
+      "rfc_enabled": false,
+      "rows": [
+       {
+        "additional_info": {
+         "key_value_pairs": [
+          {
+           "key": "infoObjectType",
+           "value": "CHA"
+          }
+         ]
+        },
+        "attribute_selection": {
+         "id": "4879KNV6ABJN00UDUDN6QU4FK",
+         "kind": "AttributeSelection"
+        },
+        "cumulation": {
+         "default": true
+        },
+        "default_hint": {
+         "type": "InfoObject",
+         "value": "0D_FC_CUST"
+        },
+        "description": {
+         "default": true,
+         "short_value": "Customer",
+         "value": "Customer Number (Analytic Engine - DEMO)"
+        },
+        "display_level": {
+         "default": true
+        },
+        "drill_state_exec": "NodeCollapsed",
+        "f4access_navigation": {
+         "default": true
+        },
+        "f4access_variables": {
+         "default": true
+        },
+        "flat_position": 1,
+        "hierarchy": {
+         "active": false,
+         "expand_to_level": {
+          "default": true
+         },
+         "name": "",
+         "position_of_child_nodes": {
+          "default": false,
+          "up": false
+         },
+         "sorting": {
+          "default": true
+         },
+         "suppress_nodes": {
+          "default": false,
+          "suppress": false
+         },
+         "values_of_postable_nodes": {
+          "default": false,
+          "show": true
+         }
+        },
+        "id": "4879KNV6ABJN00UDUDN6QU4FK",
+        "info_object_name": "0D_FC_CUST",
+        "kind": "Dimension",
+        "planning": {
+         "default": true
+        },
+        "read_mode": {
+         "default": true,
+         "type": "masterdata"
+        },
+        "refresh_variables": {
+         "default": true
+        },
+        "result_presentation": {
+         "default": true
+        },
+        "sorting": {
+         "default": true
+        },
+        "value_presentation": {
+         "default": false,
+         "present_as": "Text",
+         "text_presentation": "standard"
+        }
+       },
+       {
+        "additional_info": {
+         "key_value_pairs": [
+          {
+           "key": "infoObjectType",
+           "value": "CHA"
+          }
+         ]
+        },
+        "attribute_selection": {
+         "id": "4879KO2UTA5CINDU07PJ0W35C",
+         "kind": "AttributeSelection"
+        },
+        "cumulation": {
+         "default": true
+        },
+        "default_hint": {
+         "type": "InfoObject",
+         "value": "0D_FC_PH2"
+        },
+        "description": {
+         "default": true,
+         "short_value": "Product",
+         "value": "Product (Analytic Engine - Demo)"
+        },
+        "display_level": {
+         "default": true
+        },
+        "drill_state_exec": "NodeCollapsed",
+        "f4access_navigation": {
+         "default": true
+        },
+        "f4access_variables": {
+         "default": true
+        },
+        "flat_position": 2,
+        "hierarchy": {
+         "active": false,
+         "expand_to_level": {
+          "default": true
+         },
+         "name": "",
+         "position_of_child_nodes": {
+          "default": false,
+          "up": false
+         },
+         "sorting": {
+          "default": true
+         },
+         "suppress_nodes": {
+          "default": false,
+          "suppress": false
+         },
+         "values_of_postable_nodes": {
+          "default": false,
+          "show": true
+         }
+        },
+        "id": "4879KO2UTA5CINDU07PJ0W35C",
+        "info_object_name": "0D_FC_PH2",
+        "kind": "Dimension",
+        "planning": {
+         "default": true
+        },
+        "read_mode": {
+         "default": true,
+         "type": "masterdata"
+        },
+        "refresh_variables": {
+         "default": true
+        },
+        "result_presentation": {
+         "default": true
+        },
+        "sorting": {
+         "default": true
+        },
+        "value_presentation": {
+         "default": true
+        }
+       }
+      ],
+      "runtime_properties": {
+       "cache_mode": "D",
+       "calculate_with_high_precision": false,
+       "force_cache_usage": false,
+       "force_dbpush_down": 0,
+       "hana_optimizations": 0,
+       "info_provider_grouping": 0,
+       "materialize_intermediate_query_result_enum_field": "0",
+       "no_parallel_processing": false,
+       "read_child_members": false,
+       "read_mode": "H",
+       "update_cache_by_delta_process": true,
+       "use_selection_of_structure_elements": false
+      },
+      "sheet_id": "4879KOAJC8R219XA61RVAY1V4",
+      "show_scaling_factor": false,
+      "sign_presentation": "inFrontOf",
+      "support_formula_mode": false,
+      "suppress_repeated_key_values": true,
+      "technical_name": "0D_FC_AE_CONDITION_Q0015",
+      "timestamp": "20170713093849",
+      "uni_disp_hier_cols": {
+       "active": false,
+       "level": "00"
+      },
+      "uni_disp_hier_rows": {
+       "active": false,
+       "level": "00"
+      },
+      "zero_presentation": {
+       "custom_value": "",
+       "kind": "withCurrency"
+      },
+      "zero_suppression": {
+       "columns": false,
+       "rows": false
+      }
+     },
+     "media_type": "application/vnd.sap.bw.modeling.query-v1_11_0+xml",
+     "name": "0D_FC_AE_CONDITION_Q0015",
+     "schema_version": "1.0",
+     "sub_components": [
+      {
+       "authoring_tool": "C",
+       "component_version": 100,
+       "content_release": "",
+       "content_timestamp": "0",
+       "currency": "",
+       "date_to": "00000000",
+       "default_hint": {
+        "type": "Constant",
+        "value": "65"
+       },
+       "default_selection": "",
+       "description": {
+        "default": false,
+        "value": ""
+       },
+       "dim_indicator": "Number",
+       "dynamic": false,
+       "hierarchy_name": "",
+       "id": "487CEPVBJK22UHRY85VYD5VJK",
+       "info_object": "1FORMULA",
+       "input_length": "0032",
+       "input_type": "Optional",
+       "kind": "Variable",
+       "proc_type": "UserEntry",
+       "ready_for_input": true,
+       "replacement_path": {
+        "as_boolean": false,
+        "calculate_before_non_cum": false,
+        "interval": "FromValue",
+        "offset_length": "0000",
+        "offset_start": "0000",
+        "type": "Key"
+       },
+       "represents": "SingleValue",
+       "reusable": true,
+       "technical_name": "0D_FC_F01",
+       "timestamp": "20170713093849",
+       "type": "Formula",
+       "unit": "",
+       "version": ""
+      }
+     ]
+    },
+    "name": "0D_FC_AE_CONDITION_Q0015",
+    "ordinal": 9,
+    "role": "component"
+   }
+  ]
+ },
+ "domain": "BW",
+ "id": "E1",
+ "object_type": "ELEM",
+ "technical_name": "condition"
+}

@@ -1,0 +1,39 @@
+{
+ "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+ "x_rsds_fields": [
+  {
+   "conversion_routine": "MATN1",
+   "data_type": "CHAR",
+   "name": "MATNR",
+   "transfer": true
+  },
+  {
+   "conversion_routine": null,
+   "data_type": "CHAR",
+   "name": "WERKS",
+   "transfer": false
+  },
+  {
+   "conversion_routine": null,
+   "data_type": "DEC",
+   "name": "AMOUNT",
+   "transfer": true
+  },
+  {
+   "conversion_routine": null,
+   "data_type": "CHAR",
+   "name": "WAERS",
+   "transfer": true
+  }
+ ],
+ "x_rsds_settings": [
+  {
+   "adapter": "ODP",
+   "application_component": "SD",
+   "delta_process": "AIMD",
+   "psa_version": "001",
+   "rsds_type": "TRAN",
+   "source_system": "ERPCLNT100"
+  }
+ ]
+}

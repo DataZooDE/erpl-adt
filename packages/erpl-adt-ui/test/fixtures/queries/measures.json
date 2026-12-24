@@ -1,0 +1,314 @@
+{
+ "bw": {
+  "query_components": [
+   {
+    "attributes": {
+     "authoringTool": "C",
+     "componentVersion": "11",
+     "contentRelease": "7.3/20",
+     "contentTimestamp": "20011214145506",
+     "dynamic": "false",
+     "formula": "SAPExit, optional, SingleValue",
+     "id": "4T23JCVG9Z4JPGIFX0WFR1GK9",
+     "infoObject": "0CALDAY",
+     "readyForInput": "false",
+     "reusable": "true",
+     "technicalName": "0DAT",
+     "timestamp": "20020606111453",
+     "xsi:type": "Qry:Variable"
+    },
+    "component_type": "VARIABLE",
+    "formula": "SAPExit, optional, SingleValue",
+    "name": "0DAT",
+    "ordinal": 0,
+    "role": "subcomponent"
+   },
+   {
+    "attributes": {
+     "authoringTool": "C",
+     "componentVersion": "11",
+     "contentRelease": "7.3/00",
+     "contentTimestamp": "20100127101438",
+     "formula": "0TCT_MCA1_CK310 WHERE 0CALDAY BETWEEN 0DAT-2 AND 0DAT",
+     "id": "7MODTUOAGKW6IGOYRTW2Z9XTC",
+     "providerName": "0TCT_MCA1",
+     "reusable": "true",
+     "technicalName": "0TCT_MCA1_RK323",
+     "timestamp": "20170713093849",
+     "xsi:type": "Qry:RestrictedMeasure"
+    },
+    "component_type": "RESTRICTEDMEASURE",
+    "formula": "0TCT_MCA1_CK310 WHERE 0CALDAY BETWEEN 0DAT-2 AND 0DAT",
+    "key_figure": "0TCT_MCA1_CK310",
+    "name": "0TCT_MCA1_RK323",
+    "ordinal": 1,
+    "restrictions": [
+     {
+      "characteristic": "0CALDAY",
+      "selections": [
+       {
+        "exclude": false,
+        "high": "0DAT",
+        "low": "0DAT-2",
+        "operator": "Between",
+        "variable": true
+       }
+      ]
+     }
+    ],
+    "role": "subcomponent"
+   },
+   {
+    "attributes": {
+     "authoringTool": "C",
+     "componentVersion": "11",
+     "contentRelease": "7.3/00",
+     "contentTimestamp": "20080219053735",
+     "exception_aggregation": "SUM",
+     "formula": "0TCTTIMEALL / 0TCTQUCOUNT [exception: SUM]",
+     "id": "471TSWU02T12GE7H9BPVZ5QTB",
+     "providerName": "0TCT_MCA1",
+     "reusable": "true",
+     "technicalName": "0TCT_MCA1_CK310",
+     "timestamp": "20170713093849",
+     "xsi:type": "Qry:CalculatedMeasure"
+    },
+    "component_type": "CALCULATEDMEASURE",
+    "exception_aggregation": "SUM",
+    "formula": "0TCTTIMEALL / 0TCTQUCOUNT [exception: SUM]",
+    "name": "0TCT_MCA1_CK310",
+    "ordinal": 2,
+    "role": "subcomponent"
+   },
+   {
+    "component_type": "QUERY",
+    "definition": {
+     "attributes": {},
+     "component_type": "QUERY",
+     "components": [
+      {
+       "formula": "0TCT_MCA1_CK310 WHERE 0CALDAY BETWEEN 0DAT-2 AND 0DAT",
+       "key_figure": "0TCT_MCA1_CK310",
+       "name": "0TCT_MCA1_RK323",
+       "restrictions": [
+        {
+         "characteristic": "0CALDAY",
+         "selections": [
+          {
+           "exclude": false,
+           "high": "0DAT",
+           "low": "0DAT-2",
+           "operator": "Between",
+           "variable": true
+          }
+         ]
+        }
+       ],
+       "type": "RESTRICTEDMEASURE"
+      },
+      {
+       "exception_aggregation": {
+        "type": "SUM"
+       },
+       "formula": "0TCTTIMEALL / 0TCTQUCOUNT [exception: SUM]",
+       "name": "0TCT_MCA1_CK310",
+       "type": "CALCULATEDMEASURE"
+      }
+     ],
+     "description": "",
+     "info_provider": "0TCT_MCA1",
+     "info_provider_type": "",
+     "main_component": {
+      "adjust_formatting": true,
+      "authoring_tool": "C",
+      "component_version": 101,
+      "content_release": "7.3/00",
+      "content_timestamp": "20100429073226",
+      "drill_state_exec": "NodeCollapsed",
+      "easy_query": false,
+      "filter": {
+       "id": "7MODTUOAGKW6FINNWUZ5CDTBQ",
+       "reusable": false
+      },
+      "first_custom_dimension": "7MODTUOAGKW4P89FGE0J3UU5M",
+      "gen_time_stamp": "2010-04-27T08:45:12Z",
+      "gen_uni_id": "7MODTUOAGKW6FINNX666R5EGN",
+      "hana_view": false,
+      "id": "7MODTUOAGKW4P89FGE0E5N1YL",
+      "kind": "Query",
+      "modified": "false",
+      "odata_support": false,
+      "provider_name": "0TCT_MCA1",
+      "reusable": true,
+      "rfc_enabled": false,
+      "sheet_id": "7MODTUOAGKW6FINNWUZE9ETFY",
+      "show_scaling_factor": false,
+      "sign_presentation": "inFrontOf",
+      "suppress_repeated_key_values": true,
+      "technical_name": "0TCT_MCA1_Q0111_XLCS",
+      "timestamp": "20170713093848"
+     },
+     "media_type": "application/vnd.sap.bw.modeling.query-v1_11_0+xml",
+     "name": "0TCT_MCA1_Q0111_XLCS",
+     "schema_version": "1.0",
+     "sub_components": [
+      {
+       "authoring_tool": "C",
+       "component_version": 11,
+       "content_release": "7.3/20",
+       "content_timestamp": "20011214145506",
+       "date_to": "00000000",
+       "default_selection": "",
+       "description": {
+        "default": false,
+        "value": "Current Calendar Day (SAP Exit)"
+       },
+       "dynamic": false,
+       "hierarchy_name": "",
+       "id": "4T23JCVG9Z4JPGIFX0WFR1GK9",
+       "info_object": "0CALDAY",
+       "input_type": "Optional",
+       "kind": "Variable",
+       "proc_type": "SAPExit",
+       "ready_for_input": false,
+       "represents": "SingleValue",
+       "reusable": true,
+       "technical_name": "0DAT",
+       "timestamp": "20020606111453",
+       "type": "CharacteristicValue",
+       "version": ""
+      },
+      {
+       "authoring_tool": "C",
+       "component_version": 11,
+       "content_release": "7.3/00",
+       "content_timestamp": "20100127101438",
+       "description": {
+        "default": false,
+        "value": "Runtime in 48 hours"
+       },
+       "id": "7MODTUOAGKW6IGOYRTW2Z9XTC",
+       "kind": "RestrictedMeasure",
+       "member": {
+        "const_selection": false,
+        "description": {
+         "default": false,
+         "value": "Runtime in 48 hours"
+        },
+        "drill_state_exec": "NodeCollapsed",
+        "flat_position": 0,
+        "groups": [
+         {
+          "constant_selection": false,
+          "description": "Calendar Day",
+          "info_object": "0CALDAY",
+          "kind": "SelectionGroup",
+          "short_description": "Calendar Day",
+          "tokens": [
+           {
+            "exclude": false,
+            "from_shift": -2,
+            "from_value": {
+             "type": "VariableCIN",
+             "value": "0DAT",
+             "variable": "4T23JCVG9Z4JPGIFX0WFR1GK9"
+            },
+            "from_value_desc": "",
+            "kind": "SelectionRange",
+            "operator": "Between",
+            "selection_type": "areaSelection",
+            "to_value": {
+             "type": "VariableCIN",
+             "value": "0DAT",
+             "variable": "4T23JCVG9Z4JPGIFX0WFR1GK9"
+            },
+            "to_value_desc": "",
+            "usage_type": "asFilter"
+           }
+          ]
+         },
+         {
+          "constant_selection": false,
+          "description": "Key Figures",
+          "info_object": "1KYFNM",
+          "kind": "SelectionGroup",
+          "short_description": "Calendar Day",
+          "tokens": [
+           {
+            "component": "471TSWU02T12GE7H9BPVZ5QTB",
+            "kind": "SelectionTokenForComponent",
+            "usage_type": "asFilter"
+           }
+          ]
+         }
+        ],
+        "id": "7MODTUOAGKW6IGOYRTW2Z9XTCself",
+        "kind": "MemberSelection",
+        "map_name": "0TCT_MCA1_RK323"
+       },
+       "provider_name": "0TCT_MCA1",
+       "reusable": true,
+       "technical_name": "0TCT_MCA1_RK323",
+       "timestamp": "20170713093849"
+      },
+      {
+       "authoring_tool": "C",
+       "component_version": 11,
+       "content_release": "7.3/00",
+       "content_timestamp": "20080219053735",
+       "description": {
+        "default": false,
+        "value": "Average Total Time per BI Application Object"
+       },
+       "id": "471TSWU02T12GE7H9BPVZ5QTB",
+       "kind": "CalculatedMeasure",
+       "member": {
+        "description": {
+         "default": false,
+         "value": "Average Total Time per BI Application Object"
+        },
+        "drill_state_exec": "NodeCollapsed",
+        "exception_aggregation": {
+         "exclude": false,
+         "type": "SUM"
+        },
+        "flat_position": 0,
+        "formula_collision": "none",
+        "formula_definition": {
+         "formula_token": {
+          "child_token": [
+           {
+            "info_object": "0TCTTIMEALL",
+            "kind": "FormulaIObjectOperand"
+           },
+           {
+            "info_object": "0TCTQUCOUNT",
+            "kind": "FormulaIObjectOperand"
+           }
+          ],
+          "code": "/",
+          "kind": "FormulaInfixOperator"
+         }
+        },
+        "id": "471TSWU02T12GE7H9BPVZ5QTBself",
+        "kind": "MemberFormula",
+        "map_name": "0TCT_MCA1_CK310"
+       },
+       "provider_name": "0TCT_MCA1",
+       "reusable": true,
+       "technical_name": "0TCT_MCA1_CK310",
+       "timestamp": "20170713093849"
+      }
+     ]
+    },
+    "name": "0TCT_MCA1_Q0111_XLCS",
+    "ordinal": 3,
+    "role": "component"
+   }
+  ]
+ },
+ "domain": "BW",
+ "id": "E1",
+ "object_type": "ELEM",
+ "technical_name": "measures"
+}

@@ -1,0 +1,1407 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2"
+   },
+   "structuredContent": {
+    "bw": {
+     "query_components": [
+      {
+       "calculation": {
+        "calculation.applyToResult": "false",
+        "calculation.cumulation": "false",
+        "calculation@default": "false",
+        "calculation@resultAs": "blank",
+        "calculation@singleValuesAs": "blank"
+       },
+       "component_type": "selection",
+       "conversions": {
+        "currencyConversion@default": "true",
+        "unitConversion@default": "true"
+       },
+       "definition": {
+        "calculation": {
+         "calculation.applyToResult": "false",
+         "calculation.cumulation": "false",
+         "calculation@default": "false",
+         "calculation@resultAs": "blank",
+         "calculation@singleValuesAs": "blank"
+        },
+        "conversions": {
+         "currencyConversion@default": "true",
+         "unitConversion@default": "true"
+        },
+        "description": "Net Sales (Analytic Engine - Demo)",
+        "formula": "0D_FC_NETSA",
+        "id": "0008I83HW93E011J04SLR2POE",
+        "key_figure": "0D_FC_NETSA",
+        "kind": "selection",
+        "name": "0D_FC_NETSA"
+       },
+       "formula": "0D_FC_NETSA",
+       "key_figure": "0D_FC_NETSA",
+       "name": "Net Sales (Analytic Engine - Demo)",
+       "ordinal": 0,
+       "role": "member"
+      },
+      {
+       "calculation": {
+        "calculation.applyToResult": "false",
+        "calculation.cumulation": "false",
+        "calculation@default": "false",
+        "calculation@resultAs": "blank",
+        "calculation@singleValuesAs": "blank"
+       },
+       "component_type": "selection",
+       "conversions": {
+        "currencyConversion@default": "true",
+        "unitConversion@default": "true"
+       },
+       "definition": {
+        "calculation": {
+         "calculation.applyToResult": "false",
+         "calculation.cumulation": "false",
+         "calculation@default": "false",
+         "calculation@resultAs": "blank",
+         "calculation@singleValuesAs": "blank"
+        },
+        "conversions": {
+         "currencyConversion@default": "true",
+         "unitConversion@default": "true"
+        },
+        "description": "Previous",
+        "formula": "0D_FC_NETSA WHERE 0CALMONTH = 0CURMEM_CALMONTH",
+        "id": "0008I83HW93E011J04SLR2VZY",
+        "key_figure": "0D_FC_NETSA",
+        "kind": "selection",
+        "name": "0D_FC_NETSA",
+        "restrictions": [
+         {
+          "characteristic": "0CALMONTH",
+          "selections": [
+           {
+            "exclude": false,
+            "low": "0CURMEM_CALMONTH",
+            "operator": "Equal",
+            "variable": true
+           }
+          ]
+         }
+        ]
+       },
+       "formula": "0D_FC_NETSA WHERE 0CALMONTH = 0CURMEM_CALMONTH",
+       "key_figure": "0D_FC_NETSA",
+       "name": "Previous",
+       "ordinal": 1,
+       "restrictions": [
+        {
+         "characteristic": "0CALMONTH",
+         "selections": [
+          {
+           "exclude": false,
+           "low": "0CURMEM_CALMONTH",
+           "operator": "Equal",
+           "variable": true
+          }
+         ]
+        }
+       ],
+       "role": "member"
+      },
+      {
+       "calculation": {
+        "calculation.applyToResult": "false",
+        "calculation.cumulation": "false",
+        "calculation@default": "false",
+        "calculation@resultAs": "blank",
+        "calculation@singleValuesAs": "blank"
+       },
+       "component_type": "formula",
+       "definition": {
+        "calculation": {
+         "calculation.applyToResult": "false",
+         "calculation.cumulation": "false",
+         "calculation@default": "false",
+         "calculation@resultAs": "blank",
+         "calculation@singleValuesAs": "blank"
+        },
+        "description": "Difference",
+        "formula": "Net Sales (Analytic Engine - Demo) - Previous",
+        "id": "0008I83HW93E011J04SLR32BI",
+        "kind": "formula",
+        "name": "1"
+       },
+       "formula": "Net Sales (Analytic Engine - Demo) - Previous",
+       "name": "Difference",
+       "ordinal": 2,
+       "role": "member"
+      },
+      {
+       "attributes": {
+        "authoringTool": "C",
+        "componentVersion": "126",
+        "contentRelease": "7.4/00",
+        "contentTimestamp": "20130909135205",
+        "dynamic": "false",
+        "formula": "ReplacementPath, optional, SingleValue, default: 1",
+        "id": "0008I83HW93C9Q68H3LPVZIVO",
+        "infoObject": "0CALMONTH",
+        "readyForInput": "false",
+        "reusable": "true",
+        "technicalName": "0CURMEM_CALMONTH",
+        "timestamp": "20130909135205",
+        "xsi:type": "Qry:Variable"
+       },
+       "component_type": "VARIABLE",
+       "definition": {
+        "attributes": {
+         "authoringTool": "C",
+         "componentVersion": "126",
+         "contentRelease": "7.4/00",
+         "contentTimestamp": "20130909135205",
+         "dynamic": "false",
+         "formula": "ReplacementPath, optional, SingleValue, default: 1",
+         "id": "0008I83HW93C9Q68H3LPVZIVO",
+         "infoObject": "0CALMONTH",
+         "readyForInput": "false",
+         "reusable": "true",
+         "technicalName": "0CURMEM_CALMONTH",
+         "timestamp": "20130909135205",
+         "xsi:type": "Qry:Variable"
+        },
+        "name": "0CURMEM_CALMONTH",
+        "role": "subcomponent",
+        "type": "VARIABLE"
+       },
+       "formula": "ReplacementPath, optional, SingleValue, default: 1",
+       "name": "0CURMEM_CALMONTH",
+       "ordinal": 3,
+       "role": "subcomponent"
+      },
+      {
+       "attributes": {
+        "drillStateExec": "NodeCollapsed",
+        "flatPosition": "1",
+        "id": "0008I83HW93E011J04SLR3EYM",
+        "infoObjectName": "0CALMONTH",
+        "xsi:type": "Qry:Dimension"
+       },
+       "axis": "rows",
+       "component_type": "DIMENSION",
+       "definition": {
+        "attributes": {
+         "drillStateExec": "NodeCollapsed",
+         "flatPosition": "1",
+         "id": "0008I83HW93E011J04SLR3EYM",
+         "infoObjectName": "0CALMONTH",
+         "xsi:type": "Qry:Dimension"
+        },
+        "name": "0CALMONTH",
+        "role": "rows",
+        "type": "DIMENSION"
+       },
+       "name": "0CALMONTH",
+       "ordinal": 4,
+       "role": "rows"
+      },
+      {
+       "attributes": {
+        "drillStateExec": "NodeCollapsed",
+        "flatPosition": "0",
+        "id": "0008I83HW93E011J04SLR2JCU",
+        "infoObjectName": "1KYFNM",
+        "providerName": "ZT133E1",
+        "reusable": "false",
+        "suppressZeros": "true",
+        "xsi:type": "Qry:CustomDimension"
+       },
+       "axis": "columns",
+       "component_type": "DIMENSION",
+       "definition": {
+        "attributes": {
+         "drillStateExec": "NodeCollapsed",
+         "flatPosition": "0",
+         "id": "0008I83HW93E011J04SLR2JCU",
+         "infoObjectName": "1KYFNM",
+         "providerName": "ZT133E1",
+         "reusable": "false",
+         "suppressZeros": "true",
+         "xsi:type": "Qry:CustomDimension"
+        },
+        "name": "1KYFNM",
+        "role": "columns",
+        "type": "DIMENSION"
+       },
+       "name": "1KYFNM",
+       "ordinal": 5,
+       "role": "columns"
+      },
+      {
+       "attributes": {
+        "dimension": "0008I83HW93E011J04SLR3EYM",
+        "flatPosition": "2",
+        "infoObject": "0CALMONTH",
+        "usageType": "asStartValue",
+        "xsi:type": "Qry:StandardFilterSelection"
+       },
+       "component_type": "FILTER_FIELD",
+       "definition": {
+        "attributes": {
+         "dimension": "0008I83HW93E011J04SLR3EYM",
+         "flatPosition": "2",
+         "infoObject": "0CALMONTH",
+         "usageType": "asStartValue",
+         "xsi:type": "Qry:StandardFilterSelection"
+        },
+        "name": "0CALMONTH",
+        "role": "filter",
+        "type": "FILTER_FIELD"
+       },
+       "name": "0CALMONTH",
+       "ordinal": 6,
+       "role": "filter"
+      },
+      {
+       "attributes": {
+        "dimension": "0008I83HW93E011J04SLR2JCU",
+        "flatPosition": "1",
+        "infoObject": "1KYFNM",
+        "usageType": "asStartValue",
+        "xsi:type": "Qry:StandardFilterSelection"
+       },
+       "component_type": "FILTER_FIELD",
+       "definition": {
+        "attributes": {
+         "dimension": "0008I83HW93E011J04SLR2JCU",
+         "flatPosition": "1",
+         "infoObject": "1KYFNM",
+         "usageType": "asStartValue",
+         "xsi:type": "Qry:StandardFilterSelection"
+        },
+        "name": "1KYFNM",
+        "role": "filter",
+        "type": "FILTER_FIELD"
+       },
+       "name": "1KYFNM",
+       "ordinal": 7,
+       "role": "filter"
+      },
+      {
+       "attributes": {
+        "dimension": "0008I83HW93E011J04SLR2D1A",
+        "flatPosition": "0",
+        "formula": "2007",
+        "infoObject": "0CALYEAR",
+        "usageType": "asFilter",
+        "xsi:type": "Qry:StandardFilterSelection"
+       },
+       "component_type": "FILTER_FIELD",
+       "definition": {
+        "attributes": {
+         "dimension": "0008I83HW93E011J04SLR2D1A",
+         "flatPosition": "0",
+         "formula": "2007",
+         "infoObject": "0CALYEAR",
+         "usageType": "asFilter",
+         "xsi:type": "Qry:StandardFilterSelection"
+        },
+        "name": "0CALYEAR",
+        "role": "filter",
+        "type": "FILTER_FIELD"
+       },
+       "formula": "2007",
+       "name": "0CALYEAR",
+       "ordinal": 8,
+       "role": "filter"
+      },
+      {
+       "attributes": {
+        "constSelection": "false",
+        "drillStateExec": "EndNode",
+        "flatPosition": "2",
+        "id": "0008I83HW93E011J04SLR2POE",
+        "xsi:type": "Qry:MemberSelection"
+       },
+       "component_type": "MEMBER",
+       "definition": {
+        "attributes": {
+         "constSelection": "false",
+         "drillStateExec": "EndNode",
+         "flatPosition": "2",
+         "id": "0008I83HW93E011J04SLR2POE",
+         "xsi:type": "Qry:MemberSelection"
+        },
+        "name": "0D_FC_NETSA",
+        "role": "member",
+        "type": "MEMBER"
+       },
+       "name": "0D_FC_NETSA",
+       "ordinal": 9,
+       "role": "member"
+      },
+      {
+       "attributes": {
+        "exclude": "false",
+        "fromValueDesc": "Net Sales (Analytic Engine - Demo)",
+        "operator": "Equal",
+        "selectionType": "keyFigure",
+        "usageType": "asFilter",
+        "xsi:type": "Qry:SelectionRange"
+       },
+       "component_type": "KEY_FIGURE",
+       "definition": {
+        "attributes": {
+         "exclude": "false",
+         "fromValueDesc": "Net Sales (Analytic Engine - Demo)",
+         "operator": "Equal",
+         "selectionType": "keyFigure",
+         "usageType": "asFilter",
+         "xsi:type": "Qry:SelectionRange"
+        },
+        "name": "0D_FC_NETSA",
+        "role": "key_figure",
+        "type": "KEY_FIGURE"
+       },
+       "name": "0D_FC_NETSA",
+       "ordinal": 10,
+       "role": "key_figure"
+      },
+      {
+       "attributes": {
+        "drillStateExec": "EndNode",
+        "flatPosition": "4",
+        "formulaCollision": "none",
+        "id": "0008I83HW93E011J04SLR32BI",
+        "xsi:type": "Qry:MemberFormula"
+       },
+       "component_type": "MEMBER",
+       "definition": {
+        "attributes": {
+         "drillStateExec": "EndNode",
+         "flatPosition": "4",
+         "formulaCollision": "none",
+         "id": "0008I83HW93E011J04SLR32BI",
+         "xsi:type": "Qry:MemberFormula"
+        },
+        "name": "1",
+        "role": "member",
+        "type": "MEMBER"
+       },
+       "name": "1",
+       "ordinal": 11,
+       "role": "member"
+      },
+      {
+       "component_type": "QUERY",
+       "definition": {
+        "attributes": {
+         "xmlns:Qry": "http://www.sap.com/bw/Query.ecore",
+         "xmlns:adtCore": "http://www.sap.com/adt/core",
+         "xmlns:bwCore": "http://www.sap.com/bw/modeling/BwCore.ecore",
+         "xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance"
+        },
+        "component_type": "QUERY",
+        "description": "ZQ_STOCK_BY_PERIOD",
+        "info_provider": "ZT133E1",
+        "info_provider_type": "",
+        "main_component": {
+         "adjust_formatting": true,
+         "authoring_tool": "C",
+         "columns": [
+          {
+           "default_hint": {
+            "type": "InfoObject",
+            "value": "1KYFNM"
+           },
+           "description": {
+            "default": true,
+            "value": "Key Figures"
+           },
+           "drill_state_exec": "NodeCollapsed",
+           "flat_position": 0,
+           "id": "0008I83HW93E011J04SLR2JCU",
+           "info_object_name": "1KYFNM",
+           "kind": "CustomDimension",
+           "members": [
+            {
+             "calculation": {
+              "apply_to_result": false,
+              "cumulation": "false",
+              "default": false,
+              "result_as": "blank",
+              "single_values_as": "blank"
+             },
+             "const_selection": false,
+             "currency_conversion": {
+              "default": true
+             },
+             "decimals": {
+              "default": true
+             },
+             "default_hint": {
+              "type": "InfoObject",
+              "value": "0D_FC_NETSA"
+             },
+             "description": {
+              "default": true,
+              "short_value": "Net Sales",
+              "value": "Net Sales (Analytic Engine - Demo)"
+             },
+             "drill_state_exec": "EndNode",
+             "emphasize": {
+              "default": true
+             },
+             "flat_position": 2,
+             "groups": [
+              {
+               "constant_selection": false,
+               "description": "Key Figures",
+               "info_object": "1KYFNM",
+               "kind": "SelectionGroup",
+               "tokens": [
+                {
+                 "exclude": false,
+                 "from_value": {
+                  "type": "Value",
+                  "value": "0D_FC_NETSA"
+                 },
+                 "from_value_desc": "Net Sales (Analytic Engine - Demo)",
+                 "kind": "SelectionRange",
+                 "operator": "Equal",
+                 "selection_type": "keyFigure",
+                 "usage_type": "asFilter"
+                }
+               ]
+              }
+             ],
+             "hidden": {
+              "default": true
+             },
+             "id": "0008I83HW93E011J04SLR2POE",
+             "kind": "MemberSelection",
+             "node_expanded": false,
+             "scaling": {
+              "default": true
+             },
+             "sign_inversion": {
+              "default": true
+             },
+             "unit_conversion": {
+              "default": true
+             }
+            },
+            {
+             "calculation": {
+              "apply_to_result": false,
+              "cumulation": "false",
+              "default": false,
+              "result_as": "blank",
+              "single_values_as": "blank"
+             },
+             "const_selection": false,
+             "currency_conversion": {
+              "default": true
+             },
+             "decimals": {
+              "default": true
+             },
+             "default_hint": {
+              "type": "Value",
+              "value": "0D_FC_NETSA"
+             },
+             "description": {
+              "default": false,
+              "value": "Previous"
+             },
+             "drill_state_exec": "EndNode",
+             "emphasize": {
+              "default": true
+             },
+             "flat_position": 3,
+             "groups": [
+              {
+               "constant_selection": false,
+               "description": "Key Figures",
+               "info_object": "1KYFNM",
+               "kind": "SelectionGroup",
+               "tokens": [
+                {
+                 "exclude": false,
+                 "from_value": {
+                  "type": "Value",
+                  "value": "0D_FC_NETSA"
+                 },
+                 "from_value_desc": "Net Sales (Analytic Engine - Demo)",
+                 "kind": "SelectionRange",
+                 "operator": "Equal",
+                 "selection_type": "keyFigure",
+                 "usage_type": "asFilter"
+                }
+               ]
+              },
+              {
+               "constant_selection": false,
+               "description": "Calendar Year/Month",
+               "info_object": "0CALMONTH",
+               "kind": "SelectionGroup",
+               "short_description": "Calendar Year/Month",
+               "tokens": [
+                {
+                 "exclude": false,
+                 "kind": "SelectionVariable",
+                 "operator": "Equal",
+                 "selection_type": "areaSelection",
+                 "shift": -1,
+                 "usage_type": "asFilter",
+                 "variable": "0008I83HW93C9Q68H3LPVZIVO"
+                }
+               ]
+              }
+             ],
+             "hidden": {
+              "default": true
+             },
+             "id": "0008I83HW93E011J04SLR2VZY",
+             "kind": "MemberSelection",
+             "node_expanded": false,
+             "scaling": {
+              "default": true
+             },
+             "sign_inversion": {
+              "default": true
+             },
+             "unit_conversion": {
+              "default": true
+             }
+            },
+            {
+             "calculation": {
+              "apply_to_result": false,
+              "cumulation": "false",
+              "default": false,
+              "result_as": "blank",
+              "single_values_as": "blank"
+             },
+             "decimals": {
+              "default": true
+             },
+             "default_hint": {
+              "type": "Constant",
+              "value": "1"
+             },
+             "description": {
+              "default": false,
+              "value": "Difference"
+             },
+             "drill_state_exec": "EndNode",
+             "emphasize": {
+              "default": true
+             },
+             "flat_position": 4,
+             "formula_collision": "none",
+             "formula_definition": {
+              "formula_token": {
+               "child_token": [
+                {
+                 "kind": "FormulaMemberOperand",
+                 "member": "0008I83HW93E011J04SLR2POE",
+                 "operand_type": "Member"
+                },
+                {
+                 "kind": "FormulaMemberOperand",
+                 "member": "0008I83HW93E011J04SLR2VZY",
+                 "operand_type": "Member"
+                }
+               ],
+               "code": "-",
+               "kind": "FormulaInfixOperator"
+              }
+             },
+             "hidden": {
+              "default": true
+             },
+             "id": "0008I83HW93E011J04SLR32BI",
+             "kind": "MemberFormula",
+             "node_expanded": false,
+             "scaling": {
+              "default": true
+             },
+             "sign_inversion": {
+              "default": true
+             }
+            }
+           ],
+           "provider_name": "ZT133E1",
+           "reusable": false,
+           "suppress_zeros": true,
+           "visibility": "Standard"
+          }
+         ],
+         "component_version": 110,
+         "content_release": "7.4/00",
+         "content_timestamp": "20130913085611",
+         "default_hint": "",
+         "description": {
+          "default": false,
+          "value": "ZQ_STOCK_BY_PERIOD"
+         },
+         "document_links": {
+          "info_provider": "false",
+          "master_data": false,
+          "meta_data": false
+         },
+         "drill_state_exec": "NodeCollapsed",
+         "easy_query": false,
+         "entity_properties": {
+          "changed_at": "2017-07-13T09:38:50Z",
+          "changed_by": "SAP",
+          "created_at": "2013-09-13T07:10:12Z",
+          "created_by": "SAP",
+          "description": "Stock by period",
+          "info_area": "0RSFC_AE_DEMO",
+          "language": "EN",
+          "link": [
+           {
+            "href": "/sap/bw/modeling/query/ZQ_STOCK_BY_PERIOD/A?compuid=0008I83HW93E011J04SLR20E6",
+            "rel": "self",
+            "title": "ZQ_STOCK_BY_PERIOD",
+            "type": "application/vnd.sap-bw-modeling.query+xml"
+           },
+           {
+            "href": "/sap/bw/modeling/query/ZQ_STOCK_BY_PERIOD/A",
+            "rel": "edit",
+            "title": "ZQ_STOCK_BY_PERIOD",
+            "type": "application/vnd.sap-bw-modeling.query+xml"
+           },
+           {
+            "href": "/sap/bw/modeling/cube/zt133e1",
+            "rel": "related",
+            "title": "CUBE",
+            "type": "application/vnd.sap-bw-modeling.sapgui"
+           }
+          ],
+          "master_language": "EN",
+          "master_system": "",
+          "name": "ZQ_STOCK_BY_PERIOD",
+          "object_status": "inactive",
+          "package_ref": {
+           "name": ""
+          },
+          "responsible": "SAP",
+          "type": ""
+         },
+         "filter": {
+          "id": "0008I83HW93E011J04SLR26PQ",
+          "reusable": false,
+          "selections": [
+           {
+            "default_hint": {
+             "type": "InfoObject",
+             "value": "0CALMONTH"
+            },
+            "dimension": "0008I83HW93E011J04SLR3EYM",
+            "flat_position": 2,
+            "info_object": "0CALMONTH",
+            "kind": "StandardFilterSelection",
+            "usage_type": "asStartValue"
+           },
+           {
+            "default_hint": {
+             "type": "InfoObject",
+             "value": "1KYFNM"
+            },
+            "dimension": "0008I83HW93E011J04SLR2JCU",
+            "flat_position": 1,
+            "info_object": "1KYFNM",
+            "kind": "StandardFilterSelection",
+            "usage_type": "asStartValue"
+           },
+           {
+            "default_hint": {
+             "type": "InfoObject",
+             "value": "0CALYEAR"
+            },
+            "dimension": "0008I83HW93E011J04SLR2D1A",
+            "flat_position": 0,
+            "info_object": "0CALYEAR",
+            "kind": "StandardFilterSelection",
+            "local_dimension": {
+             "additional_info": {
+              "key_value_pairs": [
+               {
+                "key": "infoObjectType",
+                "value": "TIM"
+               }
+              ]
+             },
+             "attribute_selection": {
+              "id": "0008I83HW93E011J04SLR2D1A",
+              "kind": "AttributeSelection"
+             },
+             "cumulation": {
+              "default": true
+             },
+             "default_hint": {
+              "type": "InfoObject",
+              "value": "0CALYEAR"
+             },
+             "description": {
+              "default": true,
+              "short_value": "Calendar Year",
+              "value": "Calendar Year"
+             },
+             "display_level": {
+              "default": false,
+              "type": "Normal"
+             },
+             "drill_state_exec": "NodeCollapsed",
+             "f4access_navigation": {
+              "default": true
+             },
+             "f4access_variables": {
+              "default": true
+             },
+             "flat_position": 0,
+             "hierarchy": {
+              "active": false,
+              "expand_to_level": {
+               "default": true
+              },
+              "name": "",
+              "position_of_child_nodes": {
+               "default": true
+              },
+              "sorting": {
+               "default": true
+              },
+              "suppress_nodes": {
+               "default": false,
+               "suppress": false
+              },
+              "values_of_postable_nodes": {
+               "default": false,
+               "show": true
+              }
+             },
+             "id": "0008I83HW93E011J04SLR2D1A",
+             "info_object_name": "0CALYEAR",
+             "kind": "Dimension",
+             "planning": {
+              "default": true
+             },
+             "read_mode": {
+              "default": true,
+              "type": "masterdata"
+             },
+             "refresh_variables": {
+              "default": true
+             },
+             "result_presentation": {
+              "default": true
+             },
+             "sorting": {
+              "default": true
+             },
+             "value_presentation": {
+              "default": true
+             }
+            },
+            "tokens": [
+             {
+              "exclude": false,
+              "from_value": {
+               "internal_value": "2007",
+               "type": "Value",
+               "value": "2007"
+              },
+              "from_value_desc": "2007",
+              "kind": "SelectionRange",
+              "operator": "Equal",
+              "selection_type": "areaSelection",
+              "usage_type": "asFilter"
+             }
+            ],
+            "usage_type": "asFilter"
+           }
+          ]
+         },
+         "first_custom_dimension": "0008I83HW93E011J04SLR2JCU",
+         "gen_time_stamp": "2013-09-13T08:45:48Z",
+         "gen_uni_id": "0008I83HW93E011J16D8KYDNZ",
+         "hana_view": false,
+         "id": "0008I83HW93E011J04SLR20E6",
+         "key_date": {
+          "default": true
+         },
+         "kind": "Query",
+         "modified": "false",
+         "odata_support": false,
+         "planning": {
+          "input_mode": false,
+          "new_lines": false,
+          "read_posted": false,
+          "symmetrical": false
+         },
+         "priorities": {
+          "local_aggregation": {
+           "tokens": [
+            {
+             "id": "0008I83HW93E011J04SLR32BI",
+             "priority": "3 "
+            }
+           ]
+          },
+          "show_cumulated": {
+           "tokens": [
+            {
+             "id": "0008I83HW93E011J04SLR32BI",
+             "priority": "1 "
+            }
+           ]
+          }
+         },
+         "provider_name": "ZT133E1",
+         "result_position": {
+          "on_left": false,
+          "on_top": false
+         },
+         "reusable": true,
+         "rfc_enabled": false,
+         "rows": [
+          {
+           "additional_info": {
+            "key_value_pairs": [
+             {
+              "key": "infoObjectType",
+              "value": "TIM"
+             }
+            ]
+           },
+           "attribute_selection": {
+            "id": "0008I83HW93E011J04SLR3EYM",
+            "kind": "AttributeSelection"
+           },
+           "cumulation": {
+            "default": true
+           },
+           "default_hint": {
+            "type": "InfoObject",
+            "value": "0CALMONTH"
+           },
+           "description": {
+            "default": true,
+            "short_value": "Calendar Year/Month",
+            "value": "Calendar Year/Month"
+           },
+           "display_level": {
+            "default": false,
+            "type": "Normal"
+           },
+           "drill_state_exec": "NodeCollapsed",
+           "f4access_navigation": {
+            "default": true
+           },
+           "f4access_variables": {
+            "default": true
+           },
+           "flat_position": 1,
+           "hierarchy": {
+            "active": false,
+            "expand_to_level": {
+             "default": true
+            },
+            "name": "",
+            "position_of_child_nodes": {
+             "default": true
+            },
+            "sorting": {
+             "default": true
+            },
+            "suppress_nodes": {
+             "default": false,
+             "suppress": false
+            },
+            "values_of_postable_nodes": {
+             "default": false,
+             "show": true
+            }
+           },
+           "id": "0008I83HW93E011J04SLR3EYM",
+           "info_object_name": "0CALMONTH",
+           "kind": "Dimension",
+           "planning": {
+            "default": true
+           },
+           "read_mode": {
+            "default": true,
+            "type": "masterdata"
+           },
+           "refresh_variables": {
+            "default": true
+           },
+           "result_presentation": {
+            "default": true
+           },
+           "sorting": {
+            "default": true
+           },
+           "value_presentation": {
+            "default": true
+           }
+          }
+         ],
+         "runtime_properties": {
+          "force_cache_usage": false,
+          "force_dbpush_down": 0,
+          "materialize_intermediate_query_result_enum_field": "0",
+          "read_child_members": false
+         },
+         "sheet_id": "0008I83HW93E011J04SLR3LA6",
+         "show_scaling_factor": false,
+         "sign_presentation": "inFrontOf",
+         "support_formula_mode": false,
+         "suppress_repeated_key_values": true,
+         "technical_name": "ZQ_STOCK_BY_PERIOD",
+         "timestamp": "20170713093850",
+         "uni_disp_hier_cols": {
+          "active": false,
+          "level": "00"
+         },
+         "uni_disp_hier_rows": {
+          "active": false,
+          "level": "00"
+         },
+         "zero_presentation": {
+          "custom_value": "",
+          "kind": "withCurrency"
+         },
+         "zero_suppression": {
+          "columns": false,
+          "rows": false
+         }
+        },
+        "media_type": "application/vnd.sap.bw.modeling.query-v1_11_0+xml",
+        "members": [
+         {
+          "calculation": {
+           "calculation.applyToResult": "false",
+           "calculation.cumulation": "false",
+           "calculation@default": "false",
+           "calculation@resultAs": "blank",
+           "calculation@singleValuesAs": "blank"
+          },
+          "conversions": {
+           "currencyConversion@default": "true",
+           "unitConversion@default": "true"
+          },
+          "description": "Net Sales (Analytic Engine - Demo)",
+          "formula": "0D_FC_NETSA",
+          "id": "0008I83HW93E011J04SLR2POE",
+          "key_figure": "0D_FC_NETSA",
+          "kind": "selection",
+          "name": "0D_FC_NETSA"
+         },
+         {
+          "calculation": {
+           "calculation.applyToResult": "false",
+           "calculation.cumulation": "false",
+           "calculation@default": "false",
+           "calculation@resultAs": "blank",
+           "calculation@singleValuesAs": "blank"
+          },
+          "conversions": {
+           "currencyConversion@default": "true",
+           "unitConversion@default": "true"
+          },
+          "description": "Previous",
+          "formula": "0D_FC_NETSA WHERE 0CALMONTH = 0CURMEM_CALMONTH",
+          "id": "0008I83HW93E011J04SLR2VZY",
+          "key_figure": "0D_FC_NETSA",
+          "kind": "selection",
+          "name": "0D_FC_NETSA",
+          "restrictions": [
+           {
+            "characteristic": "0CALMONTH",
+            "selections": [
+             {
+              "exclude": false,
+              "low": "0CURMEM_CALMONTH",
+              "operator": "Equal",
+              "variable": true
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "calculation": {
+           "calculation.applyToResult": "false",
+           "calculation.cumulation": "false",
+           "calculation@default": "false",
+           "calculation@resultAs": "blank",
+           "calculation@singleValuesAs": "blank"
+          },
+          "description": "Difference",
+          "formula": "Net Sales (Analytic Engine - Demo) - Previous",
+          "id": "0008I83HW93E011J04SLR32BI",
+          "kind": "formula",
+          "name": "1"
+         }
+        ],
+        "name": "ZQ_STOCK_BY_PERIOD",
+        "references": [
+         {
+          "attributes": {
+           "authoringTool": "C",
+           "componentVersion": "126",
+           "contentRelease": "7.4/00",
+           "contentTimestamp": "20130909135205",
+           "dynamic": "false",
+           "formula": "ReplacementPath, optional, SingleValue, default: 1",
+           "id": "0008I83HW93C9Q68H3LPVZIVO",
+           "infoObject": "0CALMONTH",
+           "readyForInput": "false",
+           "reusable": "true",
+           "technicalName": "0CURMEM_CALMONTH",
+           "timestamp": "20130909135205",
+           "xsi:type": "Qry:Variable"
+          },
+          "name": "0CURMEM_CALMONTH",
+          "role": "subcomponent",
+          "type": "VARIABLE"
+         },
+         {
+          "attributes": {
+           "drillStateExec": "NodeCollapsed",
+           "flatPosition": "1",
+           "id": "0008I83HW93E011J04SLR3EYM",
+           "infoObjectName": "0CALMONTH",
+           "xsi:type": "Qry:Dimension"
+          },
+          "name": "0CALMONTH",
+          "role": "rows",
+          "type": "DIMENSION"
+         },
+         {
+          "attributes": {
+           "drillStateExec": "NodeCollapsed",
+           "flatPosition": "0",
+           "id": "0008I83HW93E011J04SLR2JCU",
+           "infoObjectName": "1KYFNM",
+           "providerName": "ZT133E1",
+           "reusable": "false",
+           "suppressZeros": "true",
+           "xsi:type": "Qry:CustomDimension"
+          },
+          "name": "1KYFNM",
+          "role": "columns",
+          "type": "DIMENSION"
+         },
+         {
+          "attributes": {
+           "dimension": "0008I83HW93E011J04SLR3EYM",
+           "flatPosition": "2",
+           "infoObject": "0CALMONTH",
+           "usageType": "asStartValue",
+           "xsi:type": "Qry:StandardFilterSelection"
+          },
+          "name": "0CALMONTH",
+          "role": "filter",
+          "type": "FILTER_FIELD"
+         },
+         {
+          "attributes": {
+           "dimension": "0008I83HW93E011J04SLR2JCU",
+           "flatPosition": "1",
+           "infoObject": "1KYFNM",
+           "usageType": "asStartValue",
+           "xsi:type": "Qry:StandardFilterSelection"
+          },
+          "name": "1KYFNM",
+          "role": "filter",
+          "type": "FILTER_FIELD"
+         },
+         {
+          "attributes": {
+           "dimension": "0008I83HW93E011J04SLR2D1A",
+           "flatPosition": "0",
+           "formula": "2007",
+           "infoObject": "0CALYEAR",
+           "usageType": "asFilter",
+           "xsi:type": "Qry:StandardFilterSelection"
+          },
+          "name": "0CALYEAR",
+          "role": "filter",
+          "type": "FILTER_FIELD"
+         },
+         {
+          "attributes": {
+           "constSelection": "false",
+           "drillStateExec": "EndNode",
+           "flatPosition": "2",
+           "id": "0008I83HW93E011J04SLR2POE",
+           "xsi:type": "Qry:MemberSelection"
+          },
+          "name": "0D_FC_NETSA",
+          "role": "member",
+          "type": "MEMBER"
+         },
+         {
+          "attributes": {
+           "exclude": "false",
+           "fromValueDesc": "Net Sales (Analytic Engine - Demo)",
+           "operator": "Equal",
+           "selectionType": "keyFigure",
+           "usageType": "asFilter",
+           "xsi:type": "Qry:SelectionRange"
+          },
+          "name": "0D_FC_NETSA",
+          "role": "key_figure",
+          "type": "KEY_FIGURE"
+         },
+         {
+          "attributes": {
+           "drillStateExec": "EndNode",
+           "flatPosition": "4",
+           "formulaCollision": "none",
+           "id": "0008I83HW93E011J04SLR32BI",
+           "xsi:type": "Qry:MemberFormula"
+          },
+          "name": "1",
+          "role": "member",
+          "type": "MEMBER"
+         }
+        ],
+        "schema_version": "1.0",
+        "sub_components": [
+         {
+          "authoring_tool": "C",
+          "component_version": 126,
+          "content_release": "7.4/00",
+          "content_timestamp": "20130909135205",
+          "currency": "",
+          "date_to": "00000000",
+          "default_hint": {
+           "type": "Constant",
+           "value": "1"
+          },
+          "default_selection": "",
+          "default_values": {
+           "selections": [
+            {
+             "info_object": "0CALMONTH",
+             "param_selection_type": "Default",
+             "usage_type": "asFilter"
+            }
+           ]
+          },
+          "description": {
+           "default": false,
+           "value": "CURRENT MEMBER (0CALMONTH)"
+          },
+          "dynamic": false,
+          "entity_properties": {
+           "changed_at": "2013-09-09T13:52:05Z",
+           "changed_by": "SAP",
+           "created_at": "2013-09-09T13:52:05Z",
+           "created_by": "SAP",
+           "description": "CURRENT MEMBER (0CALMONTH)",
+           "info_area": "NODESNOTCONNECTED",
+           "language": "EN",
+           "link": [
+            {
+             "href": "/sap/bw/modeling/variable/0curmem_calmonth/a?compuid=0008I83HW93C9Q68H3LPVZIVO",
+             "rel": "self",
+             "title": "CURRENT MEMBER (0CALMONTH)",
+             "type": "application/vnd.sap-bw-modeling.variable+xml"
+            },
+            {
+             "href": "/sap/bw/modeling/variable/0curmem_calmonth/a",
+             "rel": "edit",
+             "title": "CURRENT MEMBER (0CALMONTH)",
+             "type": "application/vnd.sap-bw-modeling.variable+xml"
+            }
+           ],
+           "master_language": "EN",
+           "master_system": "",
+           "name": "0CURMEM_CALMONTH",
+           "object_status": "inactive",
+           "package_ref": {
+            "name": ""
+           },
+           "responsible": "SAP",
+           "type": ""
+          },
+          "hierarchy_name": "",
+          "id": "0008I83HW93C9Q68H3LPVZIVO",
+          "info_object": "0CALMONTH",
+          "input_type": "Optional",
+          "kind": "Variable",
+          "proc_type": "ReplacementPath",
+          "ready_for_input": false,
+          "replacement_path": {
+           "as_boolean": false,
+           "calculate_before_non_cum": false,
+           "offset_length": "0000",
+           "offset_start": "0000",
+           "type": "CurrentMember"
+          },
+          "represents": "SingleValue",
+          "reusable": true,
+          "technical_name": "0CURMEM_CALMONTH",
+          "timestamp": "20130909135205",
+          "type": "CharacteristicValue",
+          "unit": "",
+          "version": ""
+         }
+        ]
+       },
+       "name": "ZQ_STOCK_BY_PERIOD",
+       "ordinal": 12,
+       "role": "component"
+      }
+     ]
+    },
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "changed_at": "2017-07-13 09:38:50",
+    "changed_by": "SAP",
+    "display_name": "Stock by period",
+    "domain": "BW",
+    "extracted_at": "2026-12-24 09:00:00",
+    "fields": [
+     {
+      "name": "0CALMONTH",
+      "role": "row"
+     },
+     {
+      "formula": "2007",
+      "name": "0CALYEAR",
+      "role": "filter"
+     },
+     {
+      "formula": "ReplacementPath, optional, SingleValue, default: 1",
+      "name": "0CURMEM_CALMONTH",
+      "role": "variable"
+     },
+     {
+      "name": "0D_FC_NETSA",
+      "role": "key_figure"
+     },
+     {
+      "name": "1KYFNM",
+      "role": "column"
+     }
+    ],
+    "id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2",
+    "object_type": "ELEM",
+    "package_or_infoarea": "ZFIXTURES",
+    "schema_version": 4,
+    "system_sid": "A4H",
+    "technical_name": "ZQ_STOCK_BY_PERIOD"
+   },
+   "tool": "catalog_get"
+  },
+  {
+   "arguments": {
+    "id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2",
+    "max_results": 500
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "edges": [
+     {
+      "from_display_name": "Stock by period",
+      "from_id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2",
+      "from_object_type": "ELEM",
+      "from_technical_name": "ZQ_STOCK_BY_PERIOD",
+      "id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2->07038f03616a8f0301f3a80ba86a357eef418e17e8ce0b33d49929fc851b381b#uses_iobj",
+      "kind": "uses_iobj",
+      "resolution": "resolved",
+      "to_display_name": "Calendar Year/Month",
+      "to_id": "07038f03616a8f0301f3a80ba86a357eef418e17e8ce0b33d49929fc851b381b",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0CALMONTH"
+     },
+     {
+      "from_display_name": "Stock by period",
+      "from_id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2",
+      "from_object_type": "ELEM",
+      "from_technical_name": "ZQ_STOCK_BY_PERIOD",
+      "id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2->24407c5894a393779589cb694ea6e875569b25017db3cb9fdb33eaba22499da5#uses_iobj",
+      "kind": "uses_iobj",
+      "resolution": "resolved",
+      "to_display_name": "0CALYEAR",
+      "to_id": "24407c5894a393779589cb694ea6e875569b25017db3cb9fdb33eaba22499da5",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0CALYEAR"
+     },
+     {
+      "from_display_name": "Stock by period",
+      "from_id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2",
+      "from_object_type": "ELEM",
+      "from_technical_name": "ZQ_STOCK_BY_PERIOD",
+      "id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2->8cfb3fb393e4db89c62aae8055495b494f8b097534eee1f239dbe77a1b54ade1#uses_iobj",
+      "kind": "uses_iobj",
+      "resolution": "resolved",
+      "to_display_name": "0D_FC_NETSA",
+      "to_id": "8cfb3fb393e4db89c62aae8055495b494f8b097534eee1f239dbe77a1b54ade1",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0D_FC_NETSA"
+     }
+    ],
+    "has_more": false,
+    "next_cursor": null,
+    "schema_version": 4
+   },
+   "tool": "catalog_edges"
+  },
+  {
+   "arguments": {
+    "id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2",
+    "max_results": 500
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "edges": [
+     {
+      "from_display_name": "erpl-adt field reader test",
+      "from_id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137",
+      "from_object_type": "ADSO",
+      "from_technical_name": "ZT133E1",
+      "id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137->1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2",
+      "kind": "xref",
+      "resolution": "resolved",
+      "to_display_name": "Stock by period",
+      "to_id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2",
+      "to_object_type": "ELEM",
+      "to_technical_name": "ZQ_STOCK_BY_PERIOD"
+     }
+    ],
+    "has_more": false,
+    "next_cursor": null,
+    "schema_version": 4
+   },
+   "tool": "catalog_where_used"
+  }
+ ],
+ "case": "x_query_stock"
+}
