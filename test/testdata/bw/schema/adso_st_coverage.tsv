@@ -1,0 +1,201 @@
+# path	schema_class	status_today	json_today
+/dataStore@schemaVersion	ST	raw	.settings.schemaVersion
+/dataStore@name	ST	lost	
+/dataStore@nameQualifier	ST	raw	.settings.nameQualifier
+/dataStore@objectType	ST	raw	.settings.objectType
+/dataStore@dataCategory	ST	raw	.settings.dataCategory
+/dataStore@deploymentSchemaName	ST	raw	.settings.deploymentSchemaName
+/dataStore@physicalSchemaName	ST	raw	.settings.physicalSchemaName
+/dataStore@readOnly	ST	raw	.settings.readOnly
+/dataStore@withHanaModel	ST	raw	.settings.withHanaModel
+/dataStore@fieldNamePrefix	ST	raw	.settings.fieldNamePrefix
+/dataStore@activateData	ST	raw	.settings.activateData
+/dataStore@writeChangelog	ST	raw	.settings.writeChangelog
+/dataStore@uniqueDataRecords	ST	raw	.settings.uniqueDataRecords
+/dataStore@ncumtim	ST	raw	.settings.ncumtim
+/dataStore@cubeDeltaOnly	ST	raw	.settings.cubeDeltaOnly
+/dataStore@noAqDeletion	ST	raw	.settings.noAqDeletion
+/dataStore@checkDeltaConsistency	ST	raw	.settings.checkDeltaConsistency
+/dataStore@planningMode	ST	raw	.settings.planningMode
+/dataStore@conversionNecessary	ST	raw	.settings.conversionNecessary
+/dataStore@extendedAqTable	ST	raw	.settings.extendedAqTable
+/dataStore@dynamicTieringPerPartition	ST	raw	.settings.dynamicTieringPerPartition
+/dataStore@directUpdate	ST	member	.model_type
+/dataStore@uomObject	ST	raw	.settings.uomObject
+/dataStore@snapShotScenario	ST	raw	.settings.snapShotScenario
+/dataStore@isNcum	ST	raw	.settings.isNcum
+/dataStore@forceNoConcat	ST	raw	.settings.forceNoConcat
+/dataStore@compatibilityViews	ST	raw	.settings.compatibilityViews
+/dataStore@autorefresh	ST	raw	.settings.autorefresh
+/dataStore/descriptions@textType	ST	lost	
+/dataStore/descriptions@label	ST	lost	
+/dataStore/descriptions@quickInfo	ST	lost	
+/dataStore/endUserTexts@textType	ST	lost	
+/dataStore/endUserTexts@label	ST	member	.description
+/dataStore/endUserTexts@quickInfo	ST	lost	
+/dataStore/tlogoProperties@responsible	ST	lost	
+/dataStore/tlogoProperties@masterLanguage	ST	lost	
+/dataStore/tlogoProperties@masterSystem	ST	lost	
+/dataStore/tlogoProperties@abapLanguageVersion	ST	lost	
+/dataStore/tlogoProperties@name	ST	lost	
+/dataStore/tlogoProperties@changedAt	ST	lost	
+/dataStore/tlogoProperties@version	ST	lost	
+/dataStore/tlogoProperties@createdAt	ST	lost	
+/dataStore/tlogoProperties@changedBy	ST	lost	
+/dataStore/tlogoProperties@createdBy	ST	lost	
+/dataStore/tlogoProperties@description	ST	lost	
+/dataStore/tlogoProperties@descriptionTextLimit	ST	lost	
+/dataStore/tlogoProperties@language	ST	lost	
+/dataStore/tlogoProperties/containerRef@uri	ST	lost	
+/dataStore/tlogoProperties/containerRef@name	ST	lost	
+/dataStore/tlogoProperties/containerRef@parentUri	ST	lost	
+/dataStore/tlogoProperties/containerRef@packageName	ST	lost	
+/dataStore/tlogoProperties/containerRef@description	ST	lost	
+/dataStore/tlogoProperties/link@href	ST	lost	
+/dataStore/tlogoProperties/link@rel	ST	lost	
+/dataStore/tlogoProperties/link@hreflang	ST	lost	
+/dataStore/tlogoProperties/link@title	ST	lost	
+/dataStore/tlogoProperties/link@length	ST	lost	
+/dataStore/tlogoProperties/adtTemplate@name	ST	lost	
+/dataStore/tlogoProperties/adtTemplate/adtProperty@key	ST	lost	
+/dataStore/tlogoProperties/adtTemplate/adtProperty	ST	lost	
+/dataStore/tlogoProperties/packageRef@uri	ST	lost	
+/dataStore/tlogoProperties/packageRef@name	ST	lost	
+/dataStore/tlogoProperties/packageRef@parentUri	ST	lost	
+/dataStore/tlogoProperties/packageRef@packageName	ST	lost	
+/dataStore/tlogoProperties/packageRef@description	ST	lost	
+/dataStore/tlogoProperties/infoArea	ST	lost	
+/dataStore/tlogoProperties/applicationComponent	ST	lost	
+/dataStore/tlogoProperties/objectVersion	ST	lost	
+/dataStore/tlogoProperties/objectStatus	ST	lost	
+/dataStore/tlogoProperties/contentState	ST	lost	
+/dataStore/template@objectName	ST	lost	
+/dataStore/template@tlogo	ST	lost	
+/dataStore/element@navigationalAttribute	ST	raw	.fields[0].extra.navigationalAttribute
+/dataStore/element@name	ST	member	.fields[0].key
+/dataStore/element@aggregationBehavior	ST	member	.fields[0].aggregation
+/dataStore/element@infoObjectName	ST	member	.fields[0].info_object
+/dataStore/element@dimension	ST	member	.fields[0].dimension
+/dataStore/element@baseInfoObjectName	ST	member	.fields[0].base_iobj
+/dataStore/element@sidDeterminationMode	ST	raw	.fields[0].extra.sidDeterminationMode
+/dataStore/element@sidKeyfigure	ST	raw	.fields[0].extra.sidKeyfigure
+/dataStore/element@conversionRoutine	ST	member	.fields[0].conversion_routine
+/dataStore/element@conversionType	ST	raw	.fields[0].extra.conversionType
+/dataStore/element@lowerCase	ST	raw	.fields[0].extra.lowerCase
+/dataStore/element@timeDependent	ST	member	.fields[0].time_dependent
+/dataStore/element@hidden	ST	raw	.fields[0].extra.hidden
+/dataStore/element@uuid	ST	raw	.fields[0].extra.uuid
+/dataStore/element@associationLastChanged	ST	raw	.fields[0].extra.associationLastChanged
+/dataStore/element/descriptions@textType	ST	raw	.fields[0].extra.descriptions@textType
+/dataStore/element/descriptions@label	ST	raw	.fields[0].extra.descriptions@label
+/dataStore/element/descriptions@quickInfo	ST	raw	.fields[0].extra.descriptions@quickInfo
+/dataStore/element/endUserTexts@textType	ST	lost	
+/dataStore/element/endUserTexts@label	ST	lost	
+/dataStore/element/endUserTexts@quickInfo	ST	lost	
+/dataStore/element/inlineType@name	ST	member	.fields[0].data_type
+/dataStore/element/inlineType@primitiveType	ST	lost	
+/dataStore/element/inlineType@length	ST	member	.fields[0].length
+/dataStore/element/inlineType@globalElementName	ST	lost	
+/dataStore/element/inlineType@precision	ST	member	.fields[0].length
+/dataStore/element/inlineType@scale	ST	member	.fields[0].decimals
+/dataStore/element/inlineType@semanticType	ST	lost	
+/dataStore/element/inlineType/dataElementName	ST	lost	
+/dataStore/element/fixedUnit@intValue	ST	lost	
+/dataStore/element/fixedUnit	ST	member	.fields[0].fixed_unit
+/dataStore/element/restriction@element	ST	raw	.fields[0].extra.restriction@element
+/dataStore/element/restriction/valueFilter@value	ST	raw	.fields[0].extra.restriction.valueFilter@value
+/dataStore/element/restriction/valueFilter@valueInt	ST	raw	.fields[0].extra.restriction.valueFilter@valueInt
+/dataStore/element/localProperties/descriptions@textType	ST	lost	
+/dataStore/element/localProperties/descriptions@label	ST	member	.fields[0].description
+/dataStore/element/localProperties/descriptions@quickInfo	ST	lost	
+/dataStore/element/localProperties/endUserTexts@textType	ST	raw	.fields[0].extra.localProperties.endUserTexts@textType
+/dataStore/element/localProperties/endUserTexts@label	ST	raw	.fields[0].extra.localProperties.endUserTexts@label
+/dataStore/element/localProperties/endUserTexts@quickInfo	ST	raw	.fields[0].extra.localProperties.endUserTexts@quickInfo
+/dataStore/element/localProperties/inlineType@name	ST	raw	.fields[0].extra.localProperties.inlineType@name
+/dataStore/element/localProperties/inlineType@primitiveType	ST	raw	.fields[0].extra.localProperties.inlineType@primitiveType
+/dataStore/element/localProperties/inlineType@length	ST	raw	.fields[0].extra.localProperties.inlineType@length
+/dataStore/element/localProperties/inlineType@globalElementName	ST	raw	.fields[0].extra.localProperties.inlineType@globalElementName
+/dataStore/element/localProperties/inlineType@precision	ST	raw	.fields[0].extra.localProperties.inlineType@precision
+/dataStore/element/localProperties/inlineType@scale	ST	raw	.fields[0].extra.localProperties.inlineType@scale
+/dataStore/element/localProperties/inlineType@semanticType	ST	raw	.fields[0].extra.localProperties.inlineType@semanticType
+/dataStore/element/localProperties/inlineType/dataElementName	ST	raw	.fields[0].extra.localProperties.inlineType.dataElementName
+/dataStore/element/localProperties/documentProperty	ST	raw	.fields[0].extra.localProperties.documentProperty
+/dataStore/element/localProperties/display	ST	raw	.fields[0].extra.localProperties.display
+/dataStore/element/localProperties/selection	ST	raw	.fields[0].extra.localProperties.selection
+/dataStore/element/localProperties/filterValueSelectionMode	ST	raw	.fields[0].extra.localProperties.filterValueSelectionMode
+/dataStore/element/localProperties/referentialIntegrity	ST	raw	.fields[0].extra.localProperties.referentialIntegrity
+/dataStore/element/localProperties/authorizationRelevant	ST	raw	.fields[0].extra.localProperties.authorizationRelevant
+/dataStore/element/localProperties/digitsToDisplay	ST	raw	.fields[0].extra.localProperties.digitsToDisplay
+/dataStore/element/localProperties/decimalPlaces	ST	member	.fields[0].decimal_places
+/dataStore/element/navigationAttribute@infoObjectName	ST	member	.fields[0].nav_attributes[0].info_object
+/dataStore/element/navigationAttribute@infoObjectType	ST	lost	
+/dataStore/element/navigationAttribute/descriptions@textType	ST	lost	
+/dataStore/element/navigationAttribute/descriptions@label	ST	member	.fields[0].nav_attributes[0].description
+/dataStore/element/navigationAttribute/descriptions@quickInfo	ST	lost	
+/dataStore/element/navigationAttribute/endUserTexts@textType	ST	lost	
+/dataStore/element/navigationAttribute/endUserTexts@label	ST	lost	
+/dataStore/element/navigationAttribute/endUserTexts@quickInfo	ST	lost	
+/dataStore/element/navigationAttribute/alias	ST	member	.fields[0].nav_attributes[0].alias
+/dataStore/element/navigationAttribute/localProperties/descriptions@textType	ST	lost	
+/dataStore/element/navigationAttribute/localProperties/descriptions@label	ST	lost	
+/dataStore/element/navigationAttribute/localProperties/descriptions@quickInfo	ST	lost	
+/dataStore/element/navigationAttribute/localProperties/endUserTexts@textType	ST	lost	
+/dataStore/element/navigationAttribute/localProperties/endUserTexts@label	ST	lost	
+/dataStore/element/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	lost	
+/dataStore/element/navigationAttribute/localProperties/display	ST	member	.fields[0].nav_attributes[0].display
+/dataStore/element/navigationAttribute/localProperties/filterValueSelectionMode	ST	lost	
+/dataStore/element/compoundInfoObject	ST	member	.fields[0].compounding[0]
+/dataStore/element/link@href	ST	lost	
+/dataStore/element/link@rel	ST	lost	
+/dataStore/element/link@hreflang	ST	lost	
+/dataStore/element/link@title	ST	lost	
+/dataStore/element/link@length	ST	lost	
+/dataStore/element/associationType	ST	raw	.fields[0].extra.associationType
+/dataStore/element/associationValid	ST	raw	.fields[0].extra.associationValid
+/dataStore/element/consumptionViewProperties@objectType	ST	member	.fields[0].non_cumulative
+/dataStore/element/consumptionViewProperties@metaObject	ST	raw	.fields[0].extra.consumptionViewProperties@metaObject
+/dataStore/element/consumptionViewProperties@odsOnly	ST	raw	.fields[0].extra.consumptionViewProperties@odsOnly
+/dataStore/element/consumptionViewProperties@nonCumulative	ST	member	.fields[0].non_cumulative
+/dataStore/element/consumptionViewProperties@highCardinality	ST	raw	.fields[0].extra.consumptionViewProperties@highCardinality
+/dataStore/element/consumptionViewProperties@fieldName	ST	raw	.fields[0].extra.consumptionViewProperties@fieldName
+/dataStore/element/consumptionViewProperties@sidConversionType	ST	raw	.fields[0].extra.consumptionViewProperties@sidConversionType
+/dataStore/element/consumptionViewProperties	ST	lost	
+/dataStore/element/Parameter@mandatory	ST	raw	.fields[0].extra.Parameter@mandatory
+/dataStore/element/Parameter@multipleSelections	ST	raw	.fields[0].extra.Parameter@multipleSelections
+/dataStore/element/Parameter/defaultValue@valueInt	ST	raw	.fields[0].extra.Parameter.defaultValue@valueInt
+/dataStore/element/Parameter/defaultValue	ST	raw	.fields[0].extra.Parameter.defaultValue
+/dataStore/element/Parameter/defaultExpression@nil	ST	raw	.fields[0].extra.Parameter.defaultExpression@nil
+/dataStore/element/Parameter/defaultExpression@language	ST	raw	.fields[0].extra.Parameter.defaultExpression@language
+/dataStore/element/Parameter/defaultExpression/formula	ST	raw	.fields[0].extra.Parameter.defaultExpression.formula
+/dataStore/keyElement	ST	member	.fields[0].key
+/dataStore/dimension@name	ST	lost	
+/dataStore/dimension/descriptions@textType	ST	lost	
+/dataStore/dimension/descriptions@label	ST	lost	
+/dataStore/dimension/descriptions@quickInfo	ST	lost	
+/dataStore/dimension/endUserTexts@textType	ST	lost	
+/dataStore/dimension/endUserTexts@label	ST	lost	
+/dataStore/dimension/endUserTexts@quickInfo	ST	lost	
+/dataStore/dimension/child	ST	lost	
+/dataStore/index@name	ST	lost	
+/dataStore/index@order	ST	lost	
+/dataStore/index@unique	ST	lost	
+/dataStore/index@tableType	ST	lost	
+/dataStore/partitioningCriteria@field	ST	lost	
+/dataStore/partitioningCriteria@partitionNumber	ST	lost	
+/dataStore/partitioningCriteria@rangeLow	ST	lost	
+/dataStore/partitioningCriteria@intLowValue	ST	lost	
+/dataStore/partitioningCriteria@rangeHigh	ST	lost	
+/dataStore/partitioningCriteria@intHighValue	ST	lost	
+/dataStore/partitioningCriteria@temperature	ST	lost	
+/dataStore/chaConst@field	ST	lost	
+/dataStore/chaConst@options	ST	lost	
+/dataStore/chaConst@rangeLow	ST	lost	
+/dataStore/chaConst@intLowValue	ST	lost	
+/dataStore/chaConst@rangeHigh	ST	lost	
+/dataStore/chaConst@intHighValue	ST	lost	
+/dataStore/referencedSemanticGroup@name	ST	lost	
+/dataStore/tables@tableName	ST	lost	
+/dataStore/tables@tableType	ST	lost	
+/dataStore/tables@ddicStatus	ST	lost	
+/dataStore/semanticGroup@groupName	ST	lost	
+/dataStore/semanticGroup@groupField	ST	lost	

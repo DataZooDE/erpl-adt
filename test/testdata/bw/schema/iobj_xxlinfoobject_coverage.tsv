@@ -1,0 +1,32 @@
+# path	schema_class	status_today	json_today
+/infoObject[XXLInfoObject]@attributeOnly	iobj:InfoObject	raw	.extra.attributeOnly
+/infoObject[XXLInfoObject]@baseInfoObjectName	iobj:InfoObject	member	.reference_iobj
+/infoObject[XXLInfoObject]@name	iobj:InfoObject	lost	
+/infoObject[XXLInfoObject]@readAccessLoggingEnabled	iobj:InfoObject	raw	.extra.readAccessLoggingEnabled
+/infoObject[XXLInfoObject]@shortDescriptionSet	iobj:InfoObject	raw	.extra.shortDescriptionSet
+/infoObject[XXLInfoObject]@version	iobj:InfoObject	raw	.extra.version
+/infoObject[XXLInfoObject]@mimeType	iobj:XXLInfoObject	raw	.extra.mimeType
+/infoObject[XXLInfoObject]@objectSpecificDataType	iobj:XXLInfoObject	raw	.extra.objectSpecificDataType
+/infoObject[XXLInfoObject]/infoObjectType	iobj:InfoObject	member	.iobj_type
+/infoObject[XXLInfoObject]/dataType	iobj:InfoObject	member	.data_type
+/infoObject[XXLInfoObject]/longDescription	iobj:InfoObject	member	.description
+/infoObject[XXLInfoObject]/shortDescription	iobj:InfoObject	member	.short_description
+/infoObject[XXLInfoObject]/compoundInfoObject	iobj:InfoObject	member	.compounding[0]
+/infoObject[XXLInfoObject]/dataElement@name	iobj:DDICElement	member	.data_element
+/infoObject[XXLInfoObject]/dataElement@status	iobj:DDICElement	lost	
+/infoObject[XXLInfoObject]/dataElement@uri	iobj:DDICElement	lost	
+/infoObject[XXLInfoObject]/texts@language	iobj:Texts	member	.texts[0].language
+/infoObject[XXLInfoObject]/texts@longText	iobj:Texts	member	.texts[0].long
+/infoObject[XXLInfoObject]/texts@shortText	iobj:Texts	member	.texts[0].short
+/infoObject[XXLInfoObject]/tlogoProperties/infoArea	bwcore:BwEntityProperties	member	.info_area
+/infoObject[XXLInfoObject]/tlogoProperties/applicationComponent	bwcore:BwEntityProperties	lost	
+/infoObject[XXLInfoObject]/tlogoProperties/objectVersion	bwcore:BwEntityProperties	lost	
+/infoObject[XXLInfoObject]/tlogoProperties/objectStatus	bwcore:BwEntityProperties	lost	
+/infoObject[XXLInfoObject]/tlogoProperties/contentState	bwcore:BwEntityProperties	lost	
+/infoObject[XXLInfoObject]/referencedInfoObject@description	iobj:InfoObjectReference	raw	.extra.referencedInfoObject@description
+/infoObject[XXLInfoObject]/referencedInfoObject@infoObjectType	iobj:InfoObjectReference	raw	.extra.referencedInfoObject@infoObjectType
+/infoObject[XXLInfoObject]/referencedInfoObject@name	iobj:InfoObjectReference	raw	.extra.referencedInfoObject@name
+/infoObject[XXLInfoObject]/referencedInfoObject@ref	iobj:InfoObjectReference	raw	.extra.referencedInfoObject@ref
+/infoObject[XXLInfoObject]/referencedInfoObject@shortDescription	iobj:InfoObjectReference	raw	.extra.referencedInfoObject@shortDescription
+/infoObject[XXLInfoObject]/ralDomainBusinessArea@businessArea	iobj:RalDomainBusinessArea	raw	.extra.ralDomainBusinessArea@businessArea
+/infoObject[XXLInfoObject]/ralDomainBusinessArea@domain	iobj:RalDomainBusinessArea	raw	.extra.ralDomainBusinessArea@domain

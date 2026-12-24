@@ -1,0 +1,738 @@
+# path	schema_class	status_today	json_today
+/queryResource/schemaVersion		lost	
+/queryResource/mainComponent[Variable]@drillStateExec	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]@flatPosition	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]@id	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]@authoringTool	query:Component	lost	
+/queryResource/mainComponent[Variable]@componentVersion	query:Component	lost	
+/queryResource/mainComponent[Variable]@contentRelease	query:Component	lost	
+/queryResource/mainComponent[Variable]@contentTimestamp	query:Component	lost	
+/queryResource/mainComponent[Variable]@folder	query:Component	lost	
+/queryResource/mainComponent[Variable]@genTimeStamp	query:Component	lost	
+/queryResource/mainComponent[Variable]@genUniID	query:Component	lost	
+/queryResource/mainComponent[Variable]@providerName	query:Component	member	.info_provider
+/queryResource/mainComponent[Variable]@reusable	query:Component	lost	
+/queryResource/mainComponent[Variable]@switchId	query:Component	lost	
+/queryResource/mainComponent[Variable]@technicalName	query:Component	member	.name
+/queryResource/mainComponent[Variable]@timestamp	query:Component	lost	
+/queryResource/mainComponent[Variable]@attribute	query:Variable	lost	
+/queryResource/mainComponent[Variable]@dimIndicator	query:Variable	lost	
+/queryResource/mainComponent[Variable]@dynamic	query:Variable	lost	
+/queryResource/mainComponent[Variable]@infoObject	query:Variable	lost	
+/queryResource/mainComponent[Variable]@inputLength	query:Variable	lost	
+/queryResource/mainComponent[Variable]@readyForInput	query:Variable	lost	
+/queryResource/mainComponent[Variable]/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/type	query:Variable	lost	
+/queryResource/mainComponent[Variable]/hierarchyName	query:Variable	lost	
+/queryResource/mainComponent[Variable]/dateTo	query:Variable	lost	
+/queryResource/mainComponent[Variable]/version	query:Variable	lost	
+/queryResource/mainComponent[Variable]/personalizationName	query:Variable	lost	
+/queryResource/mainComponent[Variable]/procType	query:Variable	lost	
+/queryResource/mainComponent[Variable]/represents	query:Variable	lost	
+/queryResource/mainComponent[Variable]/inputType	query:Variable	lost	
+/queryResource/mainComponent[Variable]/description@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/description@shortValue	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/description@value	query:DefaultableString	member	.description
+/queryResource/mainComponent[Variable]/description/variables	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/description/languageToText@key	query:StringToStringMapEntry	lost	
+/queryResource/mainComponent[Variable]/description/languageToText@value	query:StringToStringMapEntry	lost	
+/queryResource/mainComponent[Variable]/defaultHint@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultHint/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultHint/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultHint/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/additionalInfo/keyValuePairs@key	query:KeyValuePair	lost	
+/queryResource/mainComponent[Variable]/additionalInfo/keyValuePairs@value	query:KeyValuePair	lost	
+/queryResource/mainComponent[Variable]/quickInfos@language	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/quickInfos@mimeType	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/quickInfos@value	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/entityProperties/infoArea	bwcore:BwEntityProperties	lost	
+/queryResource/mainComponent[Variable]/entityProperties/applicationComponent	bwcore:BwEntityProperties	lost	
+/queryResource/mainComponent[Variable]/entityProperties/objectVersion	bwcore:BwEntityProperties	lost	
+/queryResource/mainComponent[Variable]/entityProperties/objectStatus	bwcore:BwEntityProperties	lost	
+/queryResource/mainComponent[Variable]/entityProperties/contentState	bwcore:BwEntityProperties	lost	
+/queryResource/mainComponent[Variable]/priorities/scaling/tokens@id	query:PriorityToken	lost	
+/queryResource/mainComponent[Variable]/priorities/scaling/tokens@priority	query:PriorityToken	lost	
+/queryResource/mainComponent[Variable]/sourceComponent@description	query:ComponentReference	lost	
+/queryResource/mainComponent[Variable]/sourceComponent@id	query:ComponentReference	lost	
+/queryResource/mainComponent[Variable]/sourceComponent@technicalName	query:ComponentReference	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]@drillStateExec	query:QueryElement	raw	.references[0].attributes.drillStateExec
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]@flatPosition	query:QueryElement	raw	.references[0].attributes.flatPosition
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]@id	query:QueryElement	raw	.references[0].attributes.id
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]@dimension	query:FilterSelection	raw	.references[0].attributes.dimension
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]@infoObject	query:FilterSelection	member	.references[0].name
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]@paramSelectionType	query:FilterSelection	raw	.references[0].attributes.paramSelectionType
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]@usageType	query:FilterSelection	raw	.references[0].attributes.usageType
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/constantSelection	query:Selection	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/description@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/description@shortValue	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/description@value	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/description/variables	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/defaultHint@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/defaultHint/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/defaultHint/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/defaultHint/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/quickInfos@language	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/quickInfos@mimeType	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/quickInfos@value	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]@drillStateExec	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]@flatPosition	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]@id	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]@attribute	query:AttributeSelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]@hidden	query:AttributeSelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]/description@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]/description@shortValue	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]/description@value	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]/description/variables	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]/defaultHint@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]/defaultHint/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]/defaultHint/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]/defaultHint/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]/quickInfos@language	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]/quickInfos@mimeType	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]/quickInfos@value	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]/valuePresentation@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]/valuePresentation@presentAs	query:ValuePresentation	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[AttributeSelectionToken]/valuePresentation@textPresentation	query:ValuePresentation	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]@code	query:SelectionOperation	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[AttributeSelectionToken]@drillStateExec	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[AttributeSelectionToken]@flatPosition	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[AttributeSelectionToken]@id	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[AttributeSelectionToken]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[AttributeSelectionToken]@attribute	query:AttributeSelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[AttributeSelectionToken]@hidden	query:AttributeSelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[AttributeSelectionToken]/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionSet]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionSet]@exclude	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionSet]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]@exclude	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]@fromShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]@fromShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]@fromValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]@toShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]@toShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]@toValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]@hierarchyDateTo	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]@hierarchyDateToFlag	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]@hierarchyName	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]@hierarchyNameFlag	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]@hierarchyVersion	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]@hierarchyVersionFlag	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]@operator	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]@temporalJoinType	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]/fromValue@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]/fromValue/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]/fromValue/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]/fromValue/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]/toValue@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]/toValue/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]/toValue/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionRange]/toValue/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]@exclude	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]@fromShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]@fromShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]@fromValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]@toShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]@toShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]@toValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]@operator	query:SelectionTokenForCondition	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]/fromValue@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]/fromValue/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]/fromValue/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]/fromValue/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]/toValue@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]/toValue/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]/toValue/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]/toValue/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]/firstMember@customDimension	query:MemberReference	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]/firstMember@member	query:MemberReference	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]/secondMember@customDimension	query:MemberReference	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForCondition]/secondMember@member	query:MemberReference	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]@exclude	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]@fromShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]@fromShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]@fromValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]@toShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]@toShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]@toValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]@alertLevel	query:SelectionTokenForException	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]@operator	query:SelectionTokenForException	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]/fromValue@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]/fromValue/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]/fromValue/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]/fromValue/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]/toValue@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]/toValue/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]/toValue/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]/toValue/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]/firstMember@customDimension	query:MemberReference	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]/firstMember@member	query:MemberReference	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]/secondMember@customDimension	query:MemberReference	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForException]/secondMember@member	query:MemberReference	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]@exclude	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]@hierarchyName	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]@operator	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]@shift	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]@shiftVariable	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]@variable	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference@active	query:Hierarchy	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference@temporalJoinType	query:Hierarchy	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/name@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/name/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/name/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/name/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/version@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/version/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/version/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/version/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/dateTo@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/dateTo/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/dateTo/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/dateTo/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/expandToLevel@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/expandToLevel@level	query:ExpandToLevel	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/positionOfChildNodes@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/positionOfChildNodes@up	query:PositionOfChildNodes	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/valuesOfPostableNodes@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/valuesOfPostableNodes@show	query:ValuesOfPostableNodes	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/suppressNodes@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/suppressNodes@suppress	query:SuppressNodesWithOnlyOneChild	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/sorting[GeneralSorting]@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/sorting[GeneralSorting]@sortBy	query:GeneralSorting	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/sorting[GeneralSorting]@sortDirection	query:GeneralSorting	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/sorting[DimensionSorting]@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/sorting[DimensionSorting]@sortBy	query:GeneralSorting	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/sorting[DimensionSorting]@sortDirection	query:GeneralSorting	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionVariable]/hierarchyReference/sorting[DimensionSorting]@dimensionName	query:DimensionSorting	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForComponent]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionOperation]/children[SelectionTokenForComponent]@component	query:SelectionTokenForComponent	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionSet]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionSet]@exclude	query:SelectionSet	raw	.references[0].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionSet]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionRange]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionRange]@exclude	query:SelectionSet	raw	.references[0].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionRange]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionRange]@fromShift	query:AbstractSelectionRange	raw	.references[0].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionRange]@fromShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionRange]@fromValueDesc	query:AbstractSelectionRange	raw	.references[0].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionRange]@toShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionRange]@toShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionRange]@toValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionRange]@hierarchyDateTo	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionRange]@hierarchyDateToFlag	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionRange]@hierarchyName	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionRange]@hierarchyNameFlag	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionRange]@hierarchyVersion	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionRange]@hierarchyVersionFlag	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionRange]@operator	query:SelectionRange	raw	.references[0].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionRange]@temporalJoinType	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForCondition]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForCondition]@exclude	query:SelectionSet	raw	.references[0].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForCondition]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForCondition]@fromShift	query:AbstractSelectionRange	raw	.references[0].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForCondition]@fromShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForCondition]@fromValueDesc	query:AbstractSelectionRange	raw	.references[0].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForCondition]@toShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForCondition]@toShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForCondition]@toValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForCondition]@operator	query:SelectionTokenForCondition	raw	.references[0].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForException]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForException]@exclude	query:SelectionSet	raw	.references[0].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForException]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForException]@fromShift	query:AbstractSelectionRange	raw	.references[0].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForException]@fromShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForException]@fromValueDesc	query:AbstractSelectionRange	raw	.references[0].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForException]@toShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForException]@toShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForException]@toValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForException]@alertLevel	query:SelectionTokenForException	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForException]@operator	query:SelectionTokenForException	raw	.references[0].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionVariable]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionVariable]@exclude	query:SelectionSet	raw	.references[0].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionVariable]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionVariable]@hierarchyName	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionVariable]@operator	query:SelectionVariable	raw	.references[0].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionVariable]@shift	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionVariable]@shiftVariable	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionVariable]@variable	query:SelectionVariable	raw	.references[0].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForComponent]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/tokens[SelectionTokenForComponent]@component	query:SelectionTokenForComponent	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension@drillStateExec	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension@flatPosition	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension@id	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension@infoObjectName	query:AbstractDimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension@displayHierarchy	query:Dimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension@skip	query:Dimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension@top	query:Dimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/description@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/description@shortValue	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/description@value	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/description/variables	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/defaultHint@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/defaultHint/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/defaultHint/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/defaultHint/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/quickInfos@language	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/quickInfos@mimeType	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/quickInfos@value	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/sorting@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/sorting@sortBy	query:GeneralSorting	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/sorting@sortDirection	query:GeneralSorting	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/sorting@dimensionName	query:DimensionSorting	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/valuePresentation@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/valuePresentation@presentAs	query:ValuePresentation	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/valuePresentation@textPresentation	query:ValuePresentation	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/resultPresentation@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/resultPresentation/condition	query:ResultPresentation	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/cumulation@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/cumulation@showCumulated	query:Cumulation	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/planning@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/planning@type	query:PlanningOnHierarchyNodes	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/readMode@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/readMode@type	query:ReadMode	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/f4accessVariables@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/f4accessVariables@type	query:F4AccessVariables	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/f4accessNavigation@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/f4accessNavigation@type	query:F4AccessNavigation	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/refreshVariables@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/refreshVariables@type	query:VariableRefreshInViews	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/hierarchy@active	query:Hierarchy	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/hierarchy@temporalJoinType	query:Hierarchy	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection@drillStateExec	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection@flatPosition	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection@id	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/constantSelection	query:Selection	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/description@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/description@shortValue	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/description@value	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/description/variables	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/defaultHint@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/defaultHint/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/defaultHint/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/defaultHint/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/quickInfos@language	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/quickInfos@mimeType	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/quickInfos@value	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/tokens@drillStateExec	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/tokens@flatPosition	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/tokens@id	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/tokens@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/tokens@attribute	query:AttributeSelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/tokens@hidden	query:AttributeSelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/attributeSelection/tokens/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/displayLevel@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[FilterSelection]/localDimension/displayLevel@type	query:DisplayLevel	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]@drillStateExec	query:QueryElement	raw	.references[1].attributes.drillStateExec
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]@flatPosition	query:QueryElement	raw	.references[1].attributes.flatPosition
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]@id	query:QueryElement	raw	.references[1].attributes.id
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]@dimension	query:FilterSelection	raw	.references[1].attributes.dimension
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]@infoObject	query:FilterSelection	member	.references[1].name
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]@paramSelectionType	query:FilterSelection	raw	.references[1].attributes.paramSelectionType
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]@usageType	query:FilterSelection	raw	.references[1].attributes.usageType
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]@active	query:Condition	raw	.references[1].attributes.active
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]@assignment	query:Condition	raw	.references[1].attributes.assignment
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]@ignoreNulls	query:Condition	raw	.references[1].attributes.ignoreNulls
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/constantSelection	query:Selection	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/assignedCharacteristics	query:Condition	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/description@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/description@shortValue	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/description@value	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/description/variables	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/defaultHint@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/defaultHint/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/defaultHint/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/defaultHint/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/quickInfos@language	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/quickInfos@mimeType	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/quickInfos@value	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[AttributeSelectionToken]@drillStateExec	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[AttributeSelectionToken]@flatPosition	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[AttributeSelectionToken]@id	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[AttributeSelectionToken]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[AttributeSelectionToken]@attribute	query:AttributeSelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[AttributeSelectionToken]@hidden	query:AttributeSelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[AttributeSelectionToken]/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionOperation]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionOperation]@code	query:SelectionOperation	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionSet]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionSet]@exclude	query:SelectionSet	raw	.references[1].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionSet]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionRange]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionRange]@exclude	query:SelectionSet	raw	.references[1].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionRange]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionRange]@fromShift	query:AbstractSelectionRange	raw	.references[1].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionRange]@fromShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionRange]@fromValueDesc	query:AbstractSelectionRange	raw	.references[1].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionRange]@toShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionRange]@toShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionRange]@toValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionRange]@hierarchyDateTo	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionRange]@hierarchyDateToFlag	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionRange]@hierarchyName	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionRange]@hierarchyNameFlag	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionRange]@hierarchyVersion	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionRange]@hierarchyVersionFlag	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionRange]@operator	query:SelectionRange	raw	.references[1].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionRange]@temporalJoinType	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForCondition]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForCondition]@exclude	query:SelectionSet	raw	.references[1].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForCondition]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForCondition]@fromShift	query:AbstractSelectionRange	raw	.references[1].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForCondition]@fromShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForCondition]@fromValueDesc	query:AbstractSelectionRange	raw	.references[1].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForCondition]@toShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForCondition]@toShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForCondition]@toValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForCondition]@operator	query:SelectionTokenForCondition	raw	.references[1].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForException]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForException]@exclude	query:SelectionSet	raw	.references[1].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForException]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForException]@fromShift	query:AbstractSelectionRange	raw	.references[1].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForException]@fromShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForException]@fromValueDesc	query:AbstractSelectionRange	raw	.references[1].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForException]@toShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForException]@toShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForException]@toValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForException]@alertLevel	query:SelectionTokenForException	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForException]@operator	query:SelectionTokenForException	raw	.references[1].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionVariable]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionVariable]@exclude	query:SelectionSet	raw	.references[1].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionVariable]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionVariable]@hierarchyName	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionVariable]@operator	query:SelectionVariable	raw	.references[1].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionVariable]@shift	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionVariable]@shiftVariable	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionVariable]@variable	query:SelectionVariable	raw	.references[1].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForComponent]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/tokens[SelectionTokenForComponent]@component	query:SelectionTokenForComponent	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/localDimension@drillStateExec	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/localDimension@flatPosition	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/localDimension@id	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/localDimension@infoObjectName	query:AbstractDimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/localDimension@displayHierarchy	query:Dimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/localDimension@skip	query:Dimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/localDimension@top	query:Dimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Condition]/localDimension/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]@drillStateExec	query:QueryElement	raw	.references[2].attributes.drillStateExec
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]@flatPosition	query:QueryElement	raw	.references[2].attributes.flatPosition
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]@id	query:QueryElement	raw	.references[2].attributes.id
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]@dimension	query:FilterSelection	raw	.references[2].attributes.dimension
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]@infoObject	query:FilterSelection	member	.references[2].name
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]@paramSelectionType	query:FilterSelection	raw	.references[2].attributes.paramSelectionType
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]@usageType	query:FilterSelection	raw	.references[2].attributes.usageType
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]@active	query:Exceptional	raw	.references[2].attributes.active
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]@affectsChaCells	query:Exceptional	raw	.references[2].attributes.affectsChaCells
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]@affectsChasNotListed	query:Exceptional	raw	.references[2].attributes.affectsChasNotListed
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]@affectsDataCells	query:Exceptional	raw	.references[2].attributes.affectsDataCells
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]@evaluateBeforeListCalc	query:Exceptional	raw	.references[2].attributes.evaluateBeforeListCalc
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/constantSelection	query:Selection	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/chaCell	query:Exceptional	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/description@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/description@shortValue	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/description@value	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/description/variables	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/defaultHint@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/defaultHint/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/defaultHint/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/defaultHint/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/quickInfos@language	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/quickInfos@mimeType	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/quickInfos@value	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[AttributeSelectionToken]@drillStateExec	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[AttributeSelectionToken]@flatPosition	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[AttributeSelectionToken]@id	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[AttributeSelectionToken]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[AttributeSelectionToken]@attribute	query:AttributeSelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[AttributeSelectionToken]@hidden	query:AttributeSelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[AttributeSelectionToken]/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionOperation]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionOperation]@code	query:SelectionOperation	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionSet]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionSet]@exclude	query:SelectionSet	raw	.references[2].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionSet]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionRange]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionRange]@exclude	query:SelectionSet	raw	.references[2].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionRange]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionRange]@fromShift	query:AbstractSelectionRange	raw	.references[2].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionRange]@fromShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionRange]@fromValueDesc	query:AbstractSelectionRange	raw	.references[2].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionRange]@toShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionRange]@toShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionRange]@toValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionRange]@hierarchyDateTo	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionRange]@hierarchyDateToFlag	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionRange]@hierarchyName	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionRange]@hierarchyNameFlag	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionRange]@hierarchyVersion	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionRange]@hierarchyVersionFlag	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionRange]@operator	query:SelectionRange	raw	.references[2].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionRange]@temporalJoinType	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForCondition]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForCondition]@exclude	query:SelectionSet	raw	.references[2].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForCondition]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForCondition]@fromShift	query:AbstractSelectionRange	raw	.references[2].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForCondition]@fromShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForCondition]@fromValueDesc	query:AbstractSelectionRange	raw	.references[2].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForCondition]@toShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForCondition]@toShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForCondition]@toValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForCondition]@operator	query:SelectionTokenForCondition	raw	.references[2].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForException]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForException]@exclude	query:SelectionSet	raw	.references[2].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForException]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForException]@fromShift	query:AbstractSelectionRange	raw	.references[2].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForException]@fromShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForException]@fromValueDesc	query:AbstractSelectionRange	raw	.references[2].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForException]@toShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForException]@toShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForException]@toValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForException]@alertLevel	query:SelectionTokenForException	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForException]@operator	query:SelectionTokenForException	raw	.references[2].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionVariable]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionVariable]@exclude	query:SelectionSet	raw	.references[2].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionVariable]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionVariable]@hierarchyName	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionVariable]@operator	query:SelectionVariable	raw	.references[2].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionVariable]@shift	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionVariable]@shiftVariable	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionVariable]@variable	query:SelectionVariable	raw	.references[2].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForComponent]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/tokens[SelectionTokenForComponent]@component	query:SelectionTokenForComponent	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/localDimension@drillStateExec	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/localDimension@flatPosition	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/localDimension@id	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/localDimension@infoObjectName	query:AbstractDimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/localDimension@displayHierarchy	query:Dimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/localDimension@skip	query:Dimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/localDimension@top	query:Dimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/localDimension/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/definedCellFirstStruc/dataCellMode	query:DataCellModeDefinition	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/definedCellFirstStruc/member	query:DataCellModeDefinition	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/definedCellSecondStruc/dataCellMode	query:DataCellModeDefinition	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/definedCellSecondStruc/member	query:DataCellModeDefinition	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/dataCellFirstStruc/dataCellMode	query:DataCellModeDefinition	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/dataCellFirstStruc/member	query:DataCellModeDefinition	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/dataCellSecondStruc/dataCellMode	query:DataCellModeDefinition	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/dataCellSecondStruc/member	query:DataCellModeDefinition	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/cellRestrictions@dimension	query:CellRestriction	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/cellRestrictions@operator	query:CellRestriction	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/cellRestrictions/restrictionValue@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/cellRestrictions/restrictionValue/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/cellRestrictions/restrictionValue/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[Exceptional]/cellRestrictions/restrictionValue/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]@drillStateExec	query:QueryElement	raw	.references[3].attributes.drillStateExec
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]@flatPosition	query:QueryElement	raw	.references[3].attributes.flatPosition
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]@id	query:QueryElement	raw	.references[3].attributes.id
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]@dimension	query:FilterSelection	raw	.references[3].attributes.dimension
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]@infoObject	query:FilterSelection	member	.references[3].name
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]@paramSelectionType	query:FilterSelection	raw	.references[3].attributes.paramSelectionType
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]@usageType	query:FilterSelection	raw	.references[3].attributes.usageType
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/constantSelection	query:Selection	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/description@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/description@shortValue	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/description@value	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/description/variables	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/defaultHint@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/defaultHint/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/defaultHint/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/defaultHint/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/quickInfos@language	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/quickInfos@mimeType	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/quickInfos@value	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[AttributeSelectionToken]@drillStateExec	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[AttributeSelectionToken]@flatPosition	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[AttributeSelectionToken]@id	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[AttributeSelectionToken]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[AttributeSelectionToken]@attribute	query:AttributeSelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[AttributeSelectionToken]@hidden	query:AttributeSelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[AttributeSelectionToken]/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionOperation]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionOperation]@code	query:SelectionOperation	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionSet]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionSet]@exclude	query:SelectionSet	raw	.references[3].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionSet]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionRange]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionRange]@exclude	query:SelectionSet	raw	.references[3].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionRange]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionRange]@fromShift	query:AbstractSelectionRange	raw	.references[3].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionRange]@fromShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionRange]@fromValueDesc	query:AbstractSelectionRange	raw	.references[3].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionRange]@toShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionRange]@toShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionRange]@toValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionRange]@hierarchyDateTo	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionRange]@hierarchyDateToFlag	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionRange]@hierarchyName	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionRange]@hierarchyNameFlag	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionRange]@hierarchyVersion	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionRange]@hierarchyVersionFlag	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionRange]@operator	query:SelectionRange	raw	.references[3].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionRange]@temporalJoinType	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForCondition]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForCondition]@exclude	query:SelectionSet	raw	.references[3].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForCondition]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForCondition]@fromShift	query:AbstractSelectionRange	raw	.references[3].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForCondition]@fromShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForCondition]@fromValueDesc	query:AbstractSelectionRange	raw	.references[3].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForCondition]@toShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForCondition]@toShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForCondition]@toValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForCondition]@operator	query:SelectionTokenForCondition	raw	.references[3].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForException]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForException]@exclude	query:SelectionSet	raw	.references[3].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForException]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForException]@fromShift	query:AbstractSelectionRange	raw	.references[3].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForException]@fromShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForException]@fromValueDesc	query:AbstractSelectionRange	raw	.references[3].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForException]@toShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForException]@toShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForException]@toValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForException]@alertLevel	query:SelectionTokenForException	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForException]@operator	query:SelectionTokenForException	raw	.references[3].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionVariable]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionVariable]@exclude	query:SelectionSet	raw	.references[3].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionVariable]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionVariable]@hierarchyName	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionVariable]@operator	query:SelectionVariable	raw	.references[3].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionVariable]@shift	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionVariable]@shiftVariable	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionVariable]@variable	query:SelectionVariable	raw	.references[3].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForComponent]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/tokens[SelectionTokenForComponent]@component	query:SelectionTokenForComponent	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/localDimension@drillStateExec	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/localDimension@flatPosition	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/localDimension@id	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/localDimension@infoObjectName	query:AbstractDimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/localDimension@displayHierarchy	query:Dimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/localDimension@skip	query:Dimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/localDimension@top	query:Dimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[KeyFigureFilterSelection]/localDimension/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]@drillStateExec	query:QueryElement	raw	.references[4].attributes.drillStateExec
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]@flatPosition	query:QueryElement	raw	.references[4].attributes.flatPosition
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]@id	query:QueryElement	raw	.references[4].attributes.id
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]@dimension	query:FilterSelection	raw	.references[4].attributes.dimension
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]@infoObject	query:FilterSelection	member	.references[4].name
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]@paramSelectionType	query:FilterSelection	raw	.references[4].attributes.paramSelectionType
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]@usageType	query:FilterSelection	raw	.references[4].attributes.usageType
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/constantSelection	query:Selection	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/description@default	query:Defaultable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/description@shortValue	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/description@value	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/description/variables	query:DefaultableString	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/defaultHint@internalValue	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/defaultHint/type	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/defaultHint/value	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/defaultHint/variable	query:ParameterizableValue	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/quickInfos@language	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/quickInfos@mimeType	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/quickInfos@value	query:QuickInfo	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[AttributeSelectionToken]@drillStateExec	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[AttributeSelectionToken]@flatPosition	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[AttributeSelectionToken]@id	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[AttributeSelectionToken]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[AttributeSelectionToken]@attribute	query:AttributeSelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[AttributeSelectionToken]@hidden	query:AttributeSelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[AttributeSelectionToken]/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionOperation]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionOperation]@code	query:SelectionOperation	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionSet]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionSet]@exclude	query:SelectionSet	raw	.references[4].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionSet]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionRange]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionRange]@exclude	query:SelectionSet	raw	.references[4].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionRange]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionRange]@fromShift	query:AbstractSelectionRange	raw	.references[4].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionRange]@fromShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionRange]@fromValueDesc	query:AbstractSelectionRange	raw	.references[4].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionRange]@toShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionRange]@toShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionRange]@toValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionRange]@hierarchyDateTo	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionRange]@hierarchyDateToFlag	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionRange]@hierarchyName	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionRange]@hierarchyNameFlag	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionRange]@hierarchyVersion	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionRange]@hierarchyVersionFlag	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionRange]@operator	query:SelectionRange	raw	.references[4].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionRange]@temporalJoinType	query:SelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForCondition]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForCondition]@exclude	query:SelectionSet	raw	.references[4].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForCondition]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForCondition]@fromShift	query:AbstractSelectionRange	raw	.references[4].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForCondition]@fromShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForCondition]@fromValueDesc	query:AbstractSelectionRange	raw	.references[4].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForCondition]@toShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForCondition]@toShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForCondition]@toValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForCondition]@operator	query:SelectionTokenForCondition	raw	.references[4].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForException]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForException]@exclude	query:SelectionSet	raw	.references[4].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForException]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForException]@fromShift	query:AbstractSelectionRange	raw	.references[4].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForException]@fromShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForException]@fromValueDesc	query:AbstractSelectionRange	raw	.references[4].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForException]@toShift	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForException]@toShiftVariable	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForException]@toValueDesc	query:AbstractSelectionRange	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForException]@alertLevel	query:SelectionTokenForException	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForException]@operator	query:SelectionTokenForException	raw	.references[4].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionVariable]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionVariable]@exclude	query:SelectionSet	raw	.references[4].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionVariable]@selectionType	query:SelectionSet	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionVariable]@hierarchyName	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionVariable]@operator	query:SelectionVariable	raw	.references[4].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionVariable]@shift	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionVariable]@shiftVariable	query:SelectionVariable	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionVariable]@variable	query:SelectionVariable	raw	.references[4].attributes.formula
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForComponent]@usageType	query:SelectionToken	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/tokens[SelectionTokenForComponent]@component	query:SelectionTokenForComponent	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/localDimension@drillStateExec	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/localDimension@flatPosition	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/localDimension@id	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/localDimension@infoObjectName	query:AbstractDimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/localDimension@displayHierarchy	query:Dimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/localDimension@skip	query:Dimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/localDimension@top	query:Dimension	lost	
+/queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/localDimension/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Variable]/defaultSelection@exclude	query:VariableDefaultSelection	lost	
+/queryResource/mainComponent[Variable]/defaultSelection@fromValue	query:VariableDefaultSelection	lost	
+/queryResource/mainComponent[Variable]/defaultSelection@operator	query:VariableDefaultSelection	lost	
+/queryResource/mainComponent[Variable]/defaultSelection@toValue	query:VariableDefaultSelection	lost	
+/queryResource/mainComponent[Variable]/currency@exponent	query:CurrencyUnitDefinition	lost	
+/queryResource/mainComponent[Variable]/currency@key	query:CurrencyUnitDefinition	lost	
+/queryResource/mainComponent[Variable]/unit@exponent	query:CurrencyUnitDefinition	lost	
+/queryResource/mainComponent[Variable]/unit@key	query:CurrencyUnitDefinition	lost	
+/queryResource/mainComponent[Variable]/replacementPath@asBoolean	query:VariableReplacement	lost	
+/queryResource/mainComponent[Variable]/replacementPath@calculateBeforeNonCum	query:VariableReplacement	lost	
+/queryResource/mainComponent[Variable]/replacementPath@currentMemberInfoObject	query:VariableReplacement	lost	
+/queryResource/mainComponent[Variable]/replacementPath@currentMemberType	query:VariableReplacement	lost	
+/queryResource/mainComponent[Variable]/replacementPath@description	query:VariableReplacement	lost	
+/queryResource/mainComponent[Variable]/replacementPath@id	query:VariableReplacement	lost	
+/queryResource/mainComponent[Variable]/replacementPath@infoProvider	query:VariableReplacement	lost	
+/queryResource/mainComponent[Variable]/replacementPath@interval	query:VariableReplacement	lost	
+/queryResource/mainComponent[Variable]/replacementPath@name	query:VariableReplacement	lost	
+/queryResource/mainComponent[Variable]/replacementPath@offsetLength	query:VariableReplacement	lost	
+/queryResource/mainComponent[Variable]/replacementPath@offsetStart	query:VariableReplacement	lost	
+/queryResource/mainComponent[Variable]/replacementPath@startView	query:VariableReplacement	lost	
+/queryResource/mainComponent[Variable]/replacementPath@type	query:VariableReplacement	lost	
+/queryResource/mainComponent[Variable]/brfPlusFunction@description	query:VariableBRFplus	lost	
+/queryResource/mainComponent[Variable]/brfPlusFunction@id	query:VariableBRFplus	lost	
+/queryResource/mainComponent[Variable]/brfPlusFunction@id32	query:VariableBRFplus	lost	
+/queryResource/mainComponent[Variable]/brfPlusFunction@name	query:VariableBRFplus	lost	

@@ -1,0 +1,257 @@
+# path	schema_class	status_today	json_today
+/dataSource@duplicateRecords	ST	raw	.settings.duplicateRecords
+/dataSource@hybridAccess	ST	raw	.settings.hybridAccess
+/dataSource@directAccess	ST	raw	.settings.directAccess
+/dataSource@openingBalance	ST	raw	.settings.openingBalance
+/dataSource@dataReconciliation	ST	raw	.settings.dataReconciliation
+/dataSource@extendedTable	ST	raw	.settings.extendedTable
+/dataSource@psaInCharFormat	ST	raw	.settings.psaInCharFormat
+/dataSource@applicationComponent	ST	member	.application_component
+/dataSource@sourceSystemName	ST	member	.source_system_name
+/dataSource@sourceSystem	ST	raw	.settings.sourceSystem
+/dataSource@name	ST	lost	
+/dataSource/description@textType	ST	lost	
+/dataSource/description@label	ST	member	.description
+/dataSource/description@quickInfo	ST	lost	
+/dataSource/deltaProperties@zeroDowntime	ST	raw	.delta_properties.zeroDowntime
+/dataSource/deltaProperties@initWithoutData	ST	raw	.delta_properties.initWithoutData
+/dataSource/deltaProperties@realTime	ST	raw	.delta_properties.realTime
+/dataSource/deltaProperties@delta	ST	member	.delta_process
+/dataSource/genericDeltaProperties@timeZone	ST	raw	.generic_delta.timeZone
+/dataSource/genericDeltaProperties@upperBound	ST	raw	.generic_delta.upperBound
+/dataSource/genericDeltaProperties@lowerBound	ST	raw	.generic_delta.lowerBound
+/dataSource/genericDeltaProperties@genDeltaField	ST	raw	.generic_delta.genDeltaField
+/dataSource/genericDeltaProperties@genDeltaType	ST	raw	.generic_delta.genDeltaType
+/dataSource/conversionProperties@thousandSeparator	ST	raw	.conversion_properties.thousandSeparator
+/dataSource/conversionProperties@decimalCharacter	ST	raw	.conversion_properties.decimalCharacter
+/dataSource/conversionProperties@conversionLanguage	ST	raw	.conversion_properties.conversionLanguage
+/dataSource/contentInfo@contentVersion	ST	lost	
+/dataSource/contentInfo@contentType	ST	lost	
+/dataSource/technicalHeaderInfo@sizeCategoryPsa	ST	lost	
+/dataSource/technicalHeaderInfo@dataClassPsa	ST	lost	
+/dataSource/technicalHeaderInfo@applicationStructure	ST	lost	
+/dataSource/technicalHeaderInfo@characterStructure	ST	lost	
+/dataSource/technicalHeaderInfo@generatedProgram	ST	lost	
+/dataSource/technicalHeaderInfo@primarySegmentID	ST	lost	
+/dataSource/technicalHeaderInfo/adtLink@href	ST	lost	
+/dataSource/technicalHeaderInfo/adtLink@rel	ST	lost	
+/dataSource/technicalHeaderInfo/adtLink@title	ST	lost	
+/dataSource/segment@dateToField	ST	member	.segments[0].date_to_field
+/dataSource/segment@dateFromField	ST	member	.segments[0].date_from_field
+/dataSource/segment@languageField	ST	member	.segments[0].language_field
+/dataSource/segment@ID	ST	member	.fields[0].segment_id
+/dataSource/segment/description@textType	ST	lost	
+/dataSource/segment/description@label	ST	member	.segments[0].description
+/dataSource/segment/description@quickInfo	ST	lost	
+/dataSource/segment/technicalSegmentInfo@psaVersion	ST	raw	.segments[0].technical.psaVersion
+/dataSource/segment/technicalSegmentInfo@psaName	ST	raw	.segments[0].technical.psaName
+/dataSource/segment/technicalSegmentInfo@psaTechnicalName	ST	raw	.segments[0].technical.psaTechnicalName
+/dataSource/segment/technicalSegmentInfo@characterStructure	ST	raw	.segments[0].technical.characterStructure
+/dataSource/segment/technicalSegmentInfo@applicationStructure	ST	raw	.segments[0].technical.applicationStructure
+/dataSource/segment/technicalSegmentInfo/adtLink@href	ST	lost	
+/dataSource/segment/technicalSegmentInfo/adtLink@rel	ST	lost	
+/dataSource/segment/technicalSegmentInfo/adtLink@title	ST	lost	
+/dataSource/segment/field@name	ST	member	.fields[0].name
+/dataSource/segment/field@aggregationBehavior	ST	raw	.fields[0].extra.aggregationBehavior
+/dataSource/segment/field@infoObjectName	ST	raw	.fields[0].extra.infoObjectName
+/dataSource/segment/field@dimension	ST	raw	.fields[0].extra.dimension
+/dataSource/segment/field@baseInfoObjectName	ST	raw	.fields[0].extra.baseInfoObjectName
+/dataSource/segment/field@sidDeterminationMode	ST	raw	.fields[0].extra.sidDeterminationMode
+/dataSource/segment/field@sidKeyfigure	ST	raw	.fields[0].extra.sidKeyfigure
+/dataSource/segment/field@conversionRoutine	ST	member	.fields[0].conversion_routine
+/dataSource/segment/field@conversionType	ST	raw	.fields[0].extra.conversionType
+/dataSource/segment/field@lowerCase	ST	raw	.fields[0].extra.lowerCase
+/dataSource/segment/field@timeDependent	ST	raw	.fields[0].extra.timeDependent
+/dataSource/segment/field@hidden	ST	raw	.fields[0].extra.hidden
+/dataSource/segment/field@uuid	ST	raw	.fields[0].extra.uuid
+/dataSource/segment/field@associationLastChanged	ST	raw	.fields[0].extra.associationLastChanged
+/dataSource/segment/field/descriptions@textType	ST	lost	
+/dataSource/segment/field/descriptions@label	ST	lost	
+/dataSource/segment/field/descriptions@quickInfo	ST	lost	
+/dataSource/segment/field/endUserTexts@textType	ST	lost	
+/dataSource/segment/field/endUserTexts@label	ST	lost	
+/dataSource/segment/field/endUserTexts@quickInfo	ST	lost	
+/dataSource/segment/field/inlineType@name	ST	member	.fields[0].data_type
+/dataSource/segment/field/inlineType@primitiveType	ST	lost	
+/dataSource/segment/field/inlineType@length	ST	member	.fields[0].length
+/dataSource/segment/field/inlineType@globalElementName	ST	lost	
+/dataSource/segment/field/inlineType@precision	ST	member	.fields[0].length
+/dataSource/segment/field/inlineType@scale	ST	member	.fields[0].decimals
+/dataSource/segment/field/inlineType@semanticType	ST	lost	
+/dataSource/segment/field/inlineType/dataElementName	ST	lost	
+/dataSource/segment/field/fixedUnit@intValue	ST	lost	
+/dataSource/segment/field/fixedUnit	ST	lost	
+/dataSource/segment/field/restriction@element	ST	lost	
+/dataSource/segment/field/restriction/valueFilter@value	ST	lost	
+/dataSource/segment/field/restriction/valueFilter@valueInt	ST	lost	
+/dataSource/segment/field/localProperties/descriptions@textType	ST	lost	
+/dataSource/segment/field/localProperties/descriptions@label	ST	member	.fields[0].description
+/dataSource/segment/field/localProperties/descriptions@quickInfo	ST	lost	
+/dataSource/segment/field/localProperties/endUserTexts@textType	ST	lost	
+/dataSource/segment/field/localProperties/endUserTexts@label	ST	lost	
+/dataSource/segment/field/localProperties/endUserTexts@quickInfo	ST	lost	
+/dataSource/segment/field/localProperties/inlineType@name	ST	lost	
+/dataSource/segment/field/localProperties/inlineType@primitiveType	ST	lost	
+/dataSource/segment/field/localProperties/inlineType@length	ST	lost	
+/dataSource/segment/field/localProperties/inlineType@globalElementName	ST	lost	
+/dataSource/segment/field/localProperties/inlineType@precision	ST	lost	
+/dataSource/segment/field/localProperties/inlineType@scale	ST	lost	
+/dataSource/segment/field/localProperties/inlineType@semanticType	ST	lost	
+/dataSource/segment/field/localProperties/inlineType/dataElementName	ST	lost	
+/dataSource/segment/field/localProperties/documentProperty	ST	lost	
+/dataSource/segment/field/localProperties/display	ST	lost	
+/dataSource/segment/field/localProperties/selection	ST	lost	
+/dataSource/segment/field/localProperties/filterValueSelectionMode	ST	lost	
+/dataSource/segment/field/localProperties/referentialIntegrity	ST	lost	
+/dataSource/segment/field/localProperties/authorizationRelevant	ST	lost	
+/dataSource/segment/field/localProperties/digitsToDisplay	ST	lost	
+/dataSource/segment/field/localProperties/decimalPlaces	ST	lost	
+/dataSource/segment/field/navigationAttribute@infoObjectName	ST	lost	
+/dataSource/segment/field/navigationAttribute@infoObjectType	ST	lost	
+/dataSource/segment/field/navigationAttribute/descriptions@textType	ST	lost	
+/dataSource/segment/field/navigationAttribute/descriptions@label	ST	lost	
+/dataSource/segment/field/navigationAttribute/descriptions@quickInfo	ST	lost	
+/dataSource/segment/field/navigationAttribute/endUserTexts@textType	ST	lost	
+/dataSource/segment/field/navigationAttribute/endUserTexts@label	ST	lost	
+/dataSource/segment/field/navigationAttribute/endUserTexts@quickInfo	ST	lost	
+/dataSource/segment/field/navigationAttribute/alias	ST	lost	
+/dataSource/segment/field/navigationAttribute/localProperties/descriptions@textType	ST	lost	
+/dataSource/segment/field/navigationAttribute/localProperties/descriptions@label	ST	lost	
+/dataSource/segment/field/navigationAttribute/localProperties/descriptions@quickInfo	ST	lost	
+/dataSource/segment/field/navigationAttribute/localProperties/endUserTexts@textType	ST	lost	
+/dataSource/segment/field/navigationAttribute/localProperties/endUserTexts@label	ST	lost	
+/dataSource/segment/field/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	lost	
+/dataSource/segment/field/navigationAttribute/localProperties/display	ST	lost	
+/dataSource/segment/field/navigationAttribute/localProperties/filterValueSelectionMode	ST	lost	
+/dataSource/segment/field/compoundInfoObject	ST	lost	
+/dataSource/segment/field/link@href	ST	lost	
+/dataSource/segment/field/link@rel	ST	lost	
+/dataSource/segment/field/link@hreflang	ST	lost	
+/dataSource/segment/field/link@title	ST	lost	
+/dataSource/segment/field/link@length	ST	lost	
+/dataSource/segment/field/associationType	ST	lost	
+/dataSource/segment/field/associationValid	ST	lost	
+/dataSource/segment/field/consumptionViewProperties@objectType	ST	lost	
+/dataSource/segment/field/consumptionViewProperties@metaObject	ST	lost	
+/dataSource/segment/field/consumptionViewProperties@odsOnly	ST	lost	
+/dataSource/segment/field/consumptionViewProperties@nonCumulative	ST	lost	
+/dataSource/segment/field/consumptionViewProperties@fieldName	ST	lost	
+/dataSource/segment/field/consumptionViewProperties@sidConversionType	ST	lost	
+/dataSource/segment/field/consumptionViewProperties	ST	lost	
+/dataSource/segment/field/Parameter@mandatory	ST	lost	
+/dataSource/segment/field/Parameter@multipleSelections	ST	lost	
+/dataSource/segment/field/Parameter/defaultValue@valueInt	ST	lost	
+/dataSource/segment/field/Parameter/defaultValue	ST	lost	
+/dataSource/segment/field/Parameter/defaultExpression@nil	ST	lost	
+/dataSource/segment/field/Parameter/defaultExpression@language	ST	lost	
+/dataSource/segment/field/Parameter/defaultExpression/formula	ST	lost	
+/dataSource/segment/field/description@textType	ST	lost	
+/dataSource/segment/field/description@label	ST	lost	
+/dataSource/segment/field/description@quickInfo	ST	lost	
+/dataSource/segment/field/fieldProperties@outputLength	ST	member	.fields[0].output_length
+/dataSource/segment/field/fieldProperties@conversionExitSource	ST	raw	.fields[0].properties.conversionExitSource
+/dataSource/segment/field/fieldProperties@selectionOptions	ST	raw	.fields[0].properties.selectionOptions
+/dataSource/segment/field/fieldProperties@selectionType	ST	raw	.fields[0].properties.selectionType
+/dataSource/segment/field/fieldProperties@transferNotAllowed	ST	raw	.fields[0].properties.transferNotAllowed
+/dataSource/segment/field/fieldProperties@transfer	ST	member	.fields[0].transfer
+/dataSource/segment/field/fieldProperties@position	ST	member	.fields[0].position
+/dataSource/adapter@name	ST	raw	.adapter.name
+/dataSource/adapter@category	ST	raw	.adapter.category
+/dataSource/adapter@currentlyUsed	ST	raw	.adapter.currentlyUsed
+/dataSource/adapter@externalObject	ST	raw	.adapter.externalObject
+/dataSource/adapter@fixddic	ST	raw	.adapter.fixddic
+/dataSource/adapter@fixobjnm	ST	raw	.adapter.fixobjnm
+/dataSource/adapter@profile	ST	raw	.adapter.profile
+/dataSource/adapter@contextDescription	ST	raw	.adapter.contextDescription
+/dataSource/adapter@displayName	ST	raw	.adapter.displayName
+/dataSource/adapter@semantics	ST	raw	.adapter.semantics
+/dataSource/adapter@applicationComponent	ST	raw	.adapter.applicationComponent
+/dataSource/adapter@delta	ST	raw	.adapter.delta
+/dataSource/adapter@contentVersion	ST	raw	.adapter.contentVersion
+/dataSource/adapter@realtime	ST	raw	.adapter.realtime
+/dataSource/adapter@pathSuffix	ST	raw	.adapter.pathSuffix
+/dataSource/adapter@entityType	ST	raw	.adapter.entityType
+/dataSource/adapter@hanaType	ST	raw	.adapter.hanaType
+/dataSource/adapter@schema	ST	raw	.adapter.schema
+/dataSource/adapter@database	ST	raw	.adapter.database
+/dataSource/adapter@remoteSource	ST	raw	.adapter.remoteSource
+/dataSource/adapter@sdiAdapter	ST	raw	.adapter.sdiAdapter
+/dataSource/adapter@insertPossible	ST	raw	.adapter.insertPossible
+/dataSource/adapter@upsertPossible	ST	raw	.adapter.upsertPossible
+/dataSource/adapter@insertSet	ST	raw	.adapter.insertSet
+/dataSource/adapter@upsertSet	ST	raw	.adapter.upsertSet
+/dataSource/adapter@filterCondition	ST	raw	.adapter.filterCondition
+/dataSource/adapter@filterPossible	ST	raw	.adapter.filterPossible
+/dataSource/adapter@codepage	ST	raw	.adapter.codepage
+/dataSource/adapter/genericProperty@value	ST	raw	.adapter.true
+/dataSource/adapter/genericProperty@attribute	ST	raw	.adapter.false
+/dataSource/adapter/segmentMapping@ID	ST	lost	
+/dataSource/adapter/segmentMapping@externalID	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@datasourceField	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@externalField	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@length	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@decimals	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@selectionMandatory	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@selectionOnly	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@selectionNonDefault	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@selectionEqual	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@selectionBetween	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@selectionPattern	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@transfer	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@transferNonDefault	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@deltaField	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@description	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@partitioning	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@keyfigure	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@partitioningPossible	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@keyfigurePossible	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@scale	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@nullable	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@keyfield	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping@reference	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping/genericProperty@value	ST	lost	
+/dataSource/adapter/segmentMapping/fieldMapping/genericProperty@attribute	ST	lost	
+/dataSource/adapter/segmentMapping/artefactHANA@semantics	ST	lost	
+/dataSource/adapter/segmentMapping/artefactHANA@category	ST	lost	
+/dataSource/adapter/segmentMapping/artefactHANA@name	ST	lost	
+/dataSource/adapter/segmentMapping/artefactHANA@status	ST	lost	
+/dataSource/adapter/segmentMapping/genericProperty@value	ST	lost	
+/dataSource/adapter/segmentMapping/genericProperty@attribute	ST	lost	
+/dataSource/tlogoProperties@responsible	ST	lost	
+/dataSource/tlogoProperties@masterLanguage	ST	lost	
+/dataSource/tlogoProperties@masterSystem	ST	lost	
+/dataSource/tlogoProperties@abapLanguageVersion	ST	lost	
+/dataSource/tlogoProperties@name	ST	lost	
+/dataSource/tlogoProperties@changedAt	ST	lost	
+/dataSource/tlogoProperties@version	ST	lost	
+/dataSource/tlogoProperties@createdAt	ST	lost	
+/dataSource/tlogoProperties@changedBy	ST	lost	
+/dataSource/tlogoProperties@createdBy	ST	lost	
+/dataSource/tlogoProperties@description	ST	lost	
+/dataSource/tlogoProperties@descriptionTextLimit	ST	lost	
+/dataSource/tlogoProperties@language	ST	lost	
+/dataSource/tlogoProperties/containerRef@uri	ST	lost	
+/dataSource/tlogoProperties/containerRef@name	ST	lost	
+/dataSource/tlogoProperties/containerRef@parentUri	ST	lost	
+/dataSource/tlogoProperties/containerRef@packageName	ST	lost	
+/dataSource/tlogoProperties/containerRef@description	ST	lost	
+/dataSource/tlogoProperties/link@href	ST	lost	
+/dataSource/tlogoProperties/link@rel	ST	lost	
+/dataSource/tlogoProperties/link@hreflang	ST	lost	
+/dataSource/tlogoProperties/link@title	ST	lost	
+/dataSource/tlogoProperties/link@length	ST	lost	
+/dataSource/tlogoProperties/adtTemplate@name	ST	lost	
+/dataSource/tlogoProperties/adtTemplate/adtProperty@key	ST	lost	
+/dataSource/tlogoProperties/adtTemplate/adtProperty	ST	lost	
+/dataSource/tlogoProperties/packageRef@uri	ST	lost	
+/dataSource/tlogoProperties/packageRef@name	ST	lost	
+/dataSource/tlogoProperties/packageRef@parentUri	ST	lost	
+/dataSource/tlogoProperties/packageRef@packageName	ST	lost	
+/dataSource/tlogoProperties/packageRef@description	ST	lost	
+/dataSource/tlogoProperties/infoArea	ST	lost	
+/dataSource/tlogoProperties/applicationComponent	ST	lost	
+/dataSource/tlogoProperties/objectVersion	ST	lost	
+/dataSource/tlogoProperties/objectStatus	ST	lost	
+/dataSource/tlogoProperties/contentState	ST	lost	
+/dataSource/genericProperty@value	ST	lost	
+/dataSource/genericProperty@attribute	ST	lost	
