@@ -6,10 +6,13 @@ The names come from the generated schema documents (test/testdata/bw/schema/
 (test/testdata/bw/*.xml). A name a reader meets that is in neither is reported
 as an unknown part (docs/bw-rich-metadata-concept.md §8.3).
 
-    python3 scripts/gen_bw_known_names.py
+    python3 scripts/gen_bw_known_names.py [TARGET]
+
+test/ci/test_bw_known_names.py checks that the committed file is current.
 """
 
 import pathlib
+import sys
 import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -28,21 +31,42 @@ DOCUMENTS = {
 }
 
 # Elements that hold the same kind of thing: the schema documents go through
-# recursive structures only once.
+# recursive structures only once. "InfoObject" is the older spelling of the root.
 ALIASES = [
     ("element", "temporalElement", "technicalElement", "globalTemporalElement"),
     ("formulaToken", "childToken"),
+    ("infoObject", "InfoObject"),
 ]
 
-# Elements whose content is not part of the definition.
-NOT_CHECKED = {"CompositeProvider": ["requiredEntity"]}
+# Elements whose content is not checked: not part of the definition, or (the
+# older compounding lists) read whatever they hold.
+NOT_CHECKED = {
+    "CompositeProvider": ["requiredEntity"],
+    "InfoObject": ["compoundInfoObjects", "compounding"],
+}
 
-# Names the readers read that no committed document holds. The EMF models leave
-# out the `name` of a transformation's structure element.
-EXTRA = {"Transformation": ["element@name"]}
+# Names the readers read or accept that no committed document holds. The EMF
+# models leave out the `name` of a transformation's structure element. The
+# InfoObject and query shapes are older ones that no supported release is
+# proven to have stopped serving.
+EXTRA = {
+    "Transformation": ["element@name"],
+    "InfoObject": [
+        "InfoObject/compoundInfoObjects", "InfoObject/compounding",
+        "infoObject/compoundInfoObjects", "infoObject/compounding",
+    ],
+    "Query": [
+        "components/member", "member@name", "member@role", "member@type", "query/components",
+        "query@changedBy", "query@description", "query@infoProvider", "query@infoProviderType",
+        "query@name",
+    ],
+}
 
 # Made-up names that test documents hold to stand for a newer release.
-INVENTED = {"Transformation": {"element@newAttr", "transformation@newerFlag"}}
+INVENTED = {
+    "Transformation": {"element@newAttr", "transformation@newerFlag"},
+    "Dtp": {"dataTransferProcess@newerFlag"},
+}
 
 
 def local(name):
@@ -52,9 +76,11 @@ def local(name):
 def collect(element, names):
     tag = local(element.tag)
     entry = names.setdefault(tag, set())
-    for key in element.attrib:
-        # xsi:type and friends are XML, not data.
+    for key, value in element.attrib.items():
+        # xsi:type and friends are XML, not data; the types name the subclasses.
         if key.startswith("{http://www.w3.org/2001/XMLSchema-instance}"):
+            if local(key) == "type":
+                entry.add("#" + local(value))
             continue
         entry.add("@" + local(key))
     for child in element:
@@ -83,9 +109,14 @@ def main():
         "",
         "namespace {",
         "",
-        "// Sorted: \"element@attribute\", \"element/child\"; \"element/*\": content not checked.",
+        '// Sorted: "element@attribute", "element/child", "element#xsiType";',
+        '// "element/*": content not checked.',
     ]
     for kind, names in documents.items():
+        # Before the aliases are merged, which would spread them.
+        for invented in INVENTED.get(kind, ()):
+            tag, attribute = invented.split("@")
+            names.get(tag, set()).discard("@" + attribute)
         for group in ALIASES:
             union = set().union(*(names.get(tag, set()) for tag in group))
             if union:
@@ -95,7 +126,6 @@ def main():
             names.setdefault(tag, set()).add("/*")
         entries = {tag + name for tag, set_ in names.items() for name in set_}
         entries |= set(EXTRA.get(kind, []))
-        entries -= INVENTED.get(kind, set())
         out.append(f"constexpr std::string_view k{kind}[] = {{")
         line = "   "
         for entry in sorted(entries):
@@ -117,7 +147,8 @@ def main():
         out.append(f"        case BwDocument::{kind}:")
         out.append(f"            return {{std::begin(k{kind}), std::end(k{kind})}};")
     out += ["    }", "    return {nullptr, nullptr};", "}", "", "}  // namespace erpl_adt::bw_element", ""]
-    TARGET.write_text("\n".join(out))
+    target = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else TARGET
+    target.write_text("\n".join(out), newline="\n")
 
 
 if __name__ == "__main__":

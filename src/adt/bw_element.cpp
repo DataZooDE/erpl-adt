@@ -295,36 +295,74 @@ std::string Role(const Element* element) {
     return "";
 }
 
-// Walks a document and collects what KnownNames does not hold.
+constexpr std::string_view kSchemaInstance = "http://www.w3.org/2001/XMLSchema-instance";
+
+// The namespace prefixes declared on the way down to an element.
+using Prefixes = std::map<std::string, std::string>;
+
+Prefixes Declared(const Element* element, Prefixes prefixes) {
+    for (auto* attr = element->FirstAttribute(); attr != nullptr; attr = attr->Next()) {
+        const std::string_view name = attr->Name();
+        if (name.rfind("xmlns:", 0) == 0) prefixes[std::string(name.substr(6))] = attr->Value();
+    }
+    return prefixes;
+}
+
+// Is `qualified` an attribute of XML Schema instance, such as xsi:type?
+bool IsSchemaInstance(std::string_view qualified, const Prefixes& prefixes) {
+    const auto colon = qualified.find(':');
+    if (colon == std::string_view::npos) return false;
+    const std::string prefix(qualified.substr(0, colon));
+    const auto declared = prefixes.find(prefix);
+    // A document may leave out the declaration of the customary prefix.
+    return declared == prefixes.end() ? prefix == "xsi" : declared->second == kSchemaInstance;
+}
+
+// Walks a document and collects what KnownNames does not hold. A part is named
+// by its path; the key of its value numbers repeats ("a.b[2]"), as Flatten does,
+// so that every value is kept.
 class UnknownFinder {
 public:
     UnknownFinder(KnownNames known, BwUnknownParts& unknown,
                   std::map<std::string, std::string>& extra)
         : known_(known), unknown_(unknown), extra_(extra) {}
 
-    void Visit(const Element* element, const std::string& path) {
+    void Visit(const Element* element, const std::string& path, const std::string& key,
+               const Prefixes& outer) {
         const std::string tag(atom_parser::LocalName(element->Name()));
+        const auto prefixes = Declared(element, outer);
         for (auto* attr = element->FirstAttribute(); attr != nullptr; attr = attr->Next()) {
             const std::string_view qualified = attr->Name();
-            if (qualified.rfind("xmlns", 0) == 0 || qualified.rfind("xsi:", 0) == 0) continue;
+            if (qualified == "xmlns" || qualified.rfind("xmlns:", 0) == 0) continue;
             const std::string name(atom_parser::LocalName(attr->Name()));
-            if (Knows(tag + "@" + name)) continue;
-            const auto key = path.empty() ? name : path + "@" + name;
-            Report(key);
-            extra_.emplace(key, attr->Value());
+            if (IsSchemaInstance(qualified, prefixes)) {
+                // A subclass of the element that the schema does not have.
+                if (name != "type" ||
+                    Knows(tag + "#" + std::string(atom_parser::LocalName(attr->Value())))) {
+                    continue;
+                }
+            } else if (Knows(tag + "@" + name)) {
+                continue;
+            }
+            Report(path.empty() ? name : path + "@" + name);
+            extra_.emplace(key.empty() ? name : key + "@" + name, attr->Value());
         }
         if (Knows(tag + "/*")) return;
+        std::map<std::string, int> seen;
         for (auto* child = element->FirstChildElement(); child != nullptr;
              child = child->NextSiblingElement()) {
             const std::string name(atom_parser::LocalName(child->Name()));
+            const int n = ++seen[name];
             const auto below = path.empty() ? name : path + "." + name;
+            const auto below_key = (key.empty() ? name : key + "." + name) +
+                                   (n > 1 ? "[" + std::to_string(n) + "]" : "");
             if (Knows(tag + "/" + name)) {
-                Visit(child, below);
+                Visit(child, below, below_key, prefixes);
                 continue;
             }
             Report(below);
             std::map<std::string, std::string> values;
-            Flatten(child, below, values);
+            Flatten(child, below_key, values);
             extra_.insert(values.begin(), values.end());
         }
     }
@@ -351,7 +389,7 @@ private:
 void FindUnknownParts(const tinyxml2::XMLElement* root, BwDocument document,
                       BwUnknownParts& unknown, std::map<std::string, std::string>& extra) {
     if (root == nullptr) return;
-    UnknownFinder(KnownNamesOf(document), unknown, extra).Visit(root, "");
+    UnknownFinder(KnownNamesOf(document), unknown, extra).Visit(root, "", "", {});
 }
 
 BwElementDetail ParseBwElement(const tinyxml2::XMLElement* element,

@@ -6,11 +6,13 @@
 #include <erpl_adt/adt/bw_lineage.hpp>
 #include <erpl_adt/adt/bw_query.hpp>
 #include <erpl_adt/adt/bw_rsds.hpp>
+#include "../../src/adt/bw_element.hpp"
 #include "../../test/mocks/mock_adt_session.hpp"
 
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -178,6 +180,84 @@ TEST_CASE("BW unknown parts: a complete document is not flagged", "[adt][bw][unk
     CHECK_FALSE(j.contains("unknown_parts"));
 }
 
+TEST_CASE("BW unknown parts: every repeat of an unknown part keeps its value",
+          "[adt][bw][unknown]") {
+    auto d = ParseBwInfoObject(
+        Document("infoObject", "",
+                 "<inventedPart>A</inventedPart><inventedPart>B</inventedPart>"),
+        "Z");
+    REQUIRE(d.IsOk());
+    CHECK(d.Value().unknown_parts.paths == std::vector<std::string>{"inventedPart"});
+    CHECK(d.Value().unknown_parts.count == 1);
+    CHECK(d.Value().extra.at("inventedPart") == "A");
+    CHECK(d.Value().extra.at("inventedPart[2]") == "B");
+}
+
+TEST_CASE("BW unknown parts: unknown attributes of repeated known parts keep their values",
+          "[adt][bw][unknown]") {
+    auto d = ParseBwCompositeProvider(
+        Document("compositeView", "",
+                 R"(<viewNode name="U"><element name="F" newThing="1"/>)"
+                 R"(<element name="G" newThing="2"><inlineType name="CHAR">)"
+                 R"(<newChild>a</newChild><newChild>b</newChild></inlineType></element>)"
+                 R"(</viewNode>)"),
+        "Z");
+    REQUIRE(d.IsOk());
+    CHECK(d.Value().unknown_parts.paths ==
+          std::vector<std::string>{"viewNode.element@newThing",
+                                   "viewNode.element.inlineType.newChild"});
+    CHECK(d.Value().extra.at("viewNode.element@newThing") == "1");
+    CHECK(d.Value().extra.at("viewNode.element[2]@newThing") == "2");
+    CHECK(d.Value().extra.at("viewNode.element[2].inlineType.newChild") == "a");
+    CHECK(d.Value().extra.at("viewNode.element[2].inlineType.newChild[2]") == "b");
+}
+
+TEST_CASE("BW unknown parts: a new xsi:type is reported, whatever the prefix",
+          "[adt][bw][unknown]") {
+    for (const std::string prefix : {"xsi", "s"}) {
+        const auto step = [&prefix](const std::string& type) {
+            const auto xml = Document(
+                "transformation",
+                " xmlns:" + prefix + R"(="http://www.w3.org/2001/XMLSchema-instance")",
+                "<group><rule><step " + prefix + ":type=\"trfn:" + type +
+                    "\"/></rule></group>");
+            auto d = ParseBwTransformation(xml, "Z");
+            REQUIRE(d.IsOk());
+            return std::move(d).Value();
+        };
+        INFO("prefix " << prefix);
+        CHECK(step("StepDirect").unknown_parts.paths == std::vector<std::string>{});
+        const auto newer = step("StepInvented");
+        CHECK(newer.unknown_parts.paths == std::vector<std::string>{"group.rule.step@type"});
+        REQUIRE(newer.extra.count("group.rule.step@type") == 1);
+        CHECK(newer.extra.at("group.rule.step@type") == "trfn:StepInvented");
+    }
+}
+
+TEST_CASE("BW unknown parts: the older shapes the readers accept are known",
+          "[adt][bw][unknown]") {
+    auto d = ParseBwInfoObject(
+        Document("InfoObject", R"( name="Z")",
+                 "<compoundInfoObjects><infoObject name=\"A\"/></compoundInfoObjects>"
+                 "<compounding><infoObject name=\"B\"/></compounding>"),
+        "Z");
+    REQUIRE(d.IsOk());
+    CHECK(d.Value().compounding == std::vector<std::string>{"A", "B"});
+    CHECK(d.Value().unknown_parts.paths == std::vector<std::string>{});
+}
+
+TEST_CASE("BW unknown parts: the name tables are sorted", "[adt][bw][unknown]") {
+    using bw_element::BwDocument;
+    for (const auto document :
+         {BwDocument::InfoObject, BwDocument::Adso, BwDocument::CompositeProvider,
+          BwDocument::Query, BwDocument::DataSource, BwDocument::Transformation,
+          BwDocument::Dtp}) {
+        const auto names = bw_element::KnownNamesOf(document);
+        REQUIRE(names.begin != names.end);
+        CHECK(std::is_sorted(names.begin, names.end));
+    }
+}
+
 // Every document captured from SAP or written from the specification is known.
 TEST_CASE("BW unknown parts: none in the committed documents", "[adt][bw][unknown]") {
     int checked = 0;
@@ -193,7 +273,7 @@ TEST_CASE("BW unknown parts: none in the committed documents", "[adt][bw][unknow
                 FromMock(xml, [](MockAdtSession& s) { return BwReadAdsoDetail(s, "Z"); }));
         } else if (root == "compositeView") {
             j = BwHcprToJson(ParseBwCompositeProvider(xml, "Z").Value());
-        } else if (root == "queryResource") {
+        } else if (root == "queryResource" || root == "query") {
             j = BwQueryComponentToJson(FromMock(xml, [](MockAdtSession& s) {
                 return BwReadQueryComponent(s, "QUERY", "Z");
             }));
@@ -204,6 +284,12 @@ TEST_CASE("BW unknown parts: none in the committed documents", "[adt][bw][unknow
         } else if (root == "dataTransferProcess") {
             j = BwDtpToJson(ParseBwDtp(xml, "Z").Value());
         } else {
+            // Service answers, and documents only the generic object reader
+            // takes. Anything else is a definition this sweep must know.
+            const std::set<std::string> other = {
+                "LOCK_HANDLE", "adso",     "dataFlow", "feed",   "infoprovider", "messages",
+                "objects",     "progress", "service",  "status", "steps",        "transport"};
+            CHECK(other.count(root) == 1);
             continue;
         }
         ++checked;
@@ -211,6 +297,9 @@ TEST_CASE("BW unknown parts: none in the committed documents", "[adt][bw][unknow
         // Made up, to stand for what a newer release adds.
         if (path.find("bw_object_trfn_complex.xml") != std::string::npos) {
             expected = {"newerFlag", "source.segment.element@newAttr"};
+        }
+        if (path.find("bw_object_dtp_complex.xml") != std::string::npos) {
+            expected = {"newerFlag"};
         }
         CHECK(j.value("unknown_parts", json::array()) == expected);
     }
