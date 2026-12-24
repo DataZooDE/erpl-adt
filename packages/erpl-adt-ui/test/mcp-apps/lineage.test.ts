@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { startLineageApp } from '../../src/mcp-apps/lineage-app';
+import { ReplayTransport } from '../../src/transport/replay';
 import { kindLabel } from '../../src/components/shared/format';
 import { deepQueryAll, settle, visibleText } from '../support/mount';
 import { expected, replay } from '../support/replay';
@@ -115,5 +116,33 @@ describe('lineage app', () => {
     await host.call('catalog_where_used', { id: 'x' },
       { isError: true, content: [{ type: 'text', text: 'catalog is locked' }] });
     expect(visibleText(host.root)).toBe('Could not load this: catalog is locked Retry');
+  });
+});
+
+describe('lineage app, called by technical name', () => {
+  const found = { id: 'e9', domain: 'BW', object_type: 'ADSO', technical_name: 'ZNAMED', display_name: 'Named' };
+  const edges = { edges: [], has_more: false, next_cursor: null };
+  const recorded = () => new ReplayTransport({
+    calls: [
+      { tool: 'catalog_get', arguments: { technical_name: 'ZNAMED', object_type: 'ADSO' }, structuredContent: found },
+      { tool: 'catalog_get', arguments: { id: 'e9' }, structuredContent: found },
+      { tool: 'catalog_where_used', arguments: { id: 'e9' }, structuredContent: edges },
+      { tool: 'catalog_edges', arguments: { id: 'e9' }, structuredContent: edges },
+    ],
+  });
+
+  it('finds the object and shows its lens', async () => {
+    const host = viewHost(recorded());
+    await startLineageApp(host.transport, host.root);
+    await host.call('catalog_where_used', { technical_name: 'ZNAMED', object_type: 'ADSO' }, { structuredContent: edges });
+    expect(host.root.querySelector<any>('erpl-relationships')?.entityId).toBe('e9');
+    expect(selectedTab(host.root)).toEqual(['Used by']);
+  });
+
+  it('says so when there is no such object', async () => {
+    const host = viewHost(recorded());
+    await startLineageApp(host.transport, host.root);
+    await host.call('catalog_where_used', { technical_name: 'ZNONE' }, { structuredContent: edges });
+    expect(visibleText(host.root)).toContain('Could not load this');
   });
 });

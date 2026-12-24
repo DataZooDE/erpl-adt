@@ -51,3 +51,14 @@ describe('TauriTransport', () => {
     });
   });
 });
+
+describe('curating from the desktop app', () => {
+  it('is attributed to the web UI, not to an agent', async () => {
+    const invoke = vi.fn(async () => ({ structuredContent: {} }));
+    await new TauriTransport({ invoke }).annotate('x', { owner: 'o' });
+    expect(invoke).toHaveBeenCalledWith('mcp_call_cmd', {
+      method: 'tools/call',
+      params: { name: 'catalog_annotate', arguments: { id: 'x', owner: 'o', curated_by: 'web' } },
+    });
+  });
+});

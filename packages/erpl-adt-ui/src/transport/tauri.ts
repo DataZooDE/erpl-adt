@@ -31,7 +31,9 @@ export class TauriTransport extends McpCatalogTransport {
   }
 
   protected toolsCall(name: string, args: JsonObject): Promise<unknown> {
-    return this.rpc('tools/call', { name, arguments: args });
+    // The server takes a client without an Origin header for an agent; this is the reader.
+    const sent = name === 'catalog_annotate' ? { ...args, curated_by: 'web' } : args;
+    return this.rpc('tools/call', { name, arguments: sent });
   }
 
   protected override async rpc(method: string, params: JsonObject): Promise<unknown> {

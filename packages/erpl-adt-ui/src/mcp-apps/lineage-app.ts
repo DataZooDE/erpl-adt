@@ -26,25 +26,42 @@ function lensOf(tool: string, args: JsonObject, data: JsonObject): RelationLens 
 export async function startLineageApp(transport: McpAppTransport, root: HTMLElement): Promise<void> {
   root.style.padding = 'var(--space-md)';
   let args: JsonObject = {};
+  /** The id of the entity of the call: given, or found by the name given instead. */
+  let id = '';
 
   // The view asks for the flow itself; it has to ask as far as the tool call did.
   const lineage = transport.lineage.bind(transport);
-  transport.lineage = (id, options = {}) =>
-    lineage(id, typeof args.max_depth === 'number' && id === args.id ? { ...options, maxDepth: args.max_depth } : options);
+  transport.lineage = (asked, options = {}) =>
+    lineage(asked, typeof args.max_depth === 'number' && asked === id ? { ...options, maxDepth: args.max_depth } : options);
 
   const say = (message: string, options: Parameters<typeof notice>[1] = {}) =>
     root.replaceChildren(notice(message, options));
 
+  const named = () => typeof args.id === 'string' || typeof args.technical_name === 'string';
+
+  /** The tools also take a technical name; the views go by id. */
+  const find = async (): Promise<string> => {
+    if (typeof args.id === 'string') return args.id;
+    const { technical_name, object_type } = args;
+    const found = await transport.callTool('catalog_get', { technical_name, object_type });
+    return String(found.id);
+  };
+
   /** The view of the tool call, from its arguments and whatever its result said. */
-  const open = (data: JsonObject) => {
-    if (typeof args.id !== 'string') return say('The host did not say which entity to show.', { error: true });
+  const open = async (data: JsonObject): Promise<void> => {
+    if (!named()) return say('The host did not say which entity to show.', { error: true });
+    try {
+      id = await find();
+    } catch (error) {
+      return say(`Could not load this: ${(error as Error).message}`, { error: true, retry: () => void open(data) });
+    }
     const tool = hostToolName(transport.hostContext);
     // As far as the tool call looked; the picture tool stops at 3 hops unless told otherwise.
     const depth = typeof args.max_depth === 'number' ? args.max_depth
       : tool === 'catalog_lineage_diagram' || 'renderer' in data ? 3 : undefined;
     const view = relationsView(transport, {
-      id: args.id,
-      lens: lensOf(tool, args, data),
+      id,
+      lens: lensOf(tool, { ...args, id }, data),
       direction: args.direction === 'up' ? 'up' : undefined,
       depth,
     });
@@ -52,10 +69,10 @@ export async function startLineageApp(transport: McpAppTransport, root: HTMLElem
   };
 
   /** Without a result the view can still be had: it asks the tools itself. */
-  const anyway = () => (typeof args.id === 'string' ? () => open({}) : undefined);
+  const anyway = () => (named() ? () => void open({}) : undefined);
 
   const show = (result: McpAppToolResult) => {
-    if (!result.error) return open(result.data);
+    if (!result.error) return void open(result.data);
     const gone = result.error.message.startsWith('No entity with id');
     say(`Could not load this: ${result.error.message}`, { error: true, retry: gone ? undefined : anyway() });
   };
