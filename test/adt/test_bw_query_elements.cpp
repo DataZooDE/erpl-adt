@@ -142,3 +142,32 @@ TEST_CASE("BwQuery: cells, conditions and exceptions are typed", "[adt][bw][quer
     CHECK(text.find("Conditions: Top five\n") != std::string::npos);
     CHECK(text.find("Exceptions: Low stock (inactive)\n") != std::string::npos);
 }
+
+TEST_CASE("BwQuery: variables of a query are typed", "[adt][bw][query]") {
+    const auto d = ReadComponent("QUERY", Document(
+        "<Qry:subComponents xsi:type=\"Qry:Variable\" technicalName=\"ZVAR\" inputLength=\"4\">"
+        "<Qry:procType>Manual</Qry:procType><Qry:inputType>Optional</Qry:inputType>"
+        "</Qry:subComponents>"
+        "<Qry:mainComponent xsi:type=\"Qry:Query\" technicalName=\"ZQ\"/>"));
+    const auto j = BwQueryComponentToJson(d);
+    REQUIRE(j.at("sub_components").size() == 1);
+    CHECK(j.at("sub_components")[0].at("kind") == "Variable");
+    CHECK(j.at("sub_components")[0].at("input_length") == 4);
+    CHECK(j.at("sub_components")[0].at("proc_type") == "Manual");
+    CHECK(Lines(d).find("Variables: ZVAR (Manual, Optional)\n") != std::string::npos);
+}
+
+TEST_CASE("BwQuery: the definition of a variable is typed", "[adt][bw][query]") {
+    const auto d = ReadComponent("VARIABLE", Document(
+        "<Qry:mainComponent xsi:type=\"Qry:VariableBRFplus\" technicalName=\"ZV\" "
+        "infoObject=\"0CALDAY\"><Qry:procType>BRFplus</Qry:procType>"
+        "<Qry:represents>SingleValue</Qry:represents>"
+        "<Qry:brfPlusFunction name=\"ZFUNC\" id=\"F1\"/></Qry:mainComponent>"));
+    const auto main = BwQueryComponentToJson(d).at("main_component");
+    CHECK(main.at("brf_plus_function").at("name") == "ZFUNC");
+    const auto text = Lines(d);
+    CHECK(text.find("Characteristic: 0CALDAY\n") != std::string::npos);
+    CHECK(text.find("Processing Type: BRFplus\n") != std::string::npos);
+    CHECK(text.find("Represents: SingleValue\n") != std::string::npos);
+    CHECK(text.find("BRFplus Function: ZFUNC\n") != std::string::npos);
+}

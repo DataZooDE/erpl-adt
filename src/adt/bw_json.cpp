@@ -244,6 +244,34 @@ std::string Rules(const json& elements) {
     return Join(names);
 }
 
+// "ZVAR (Manual, Optional)" for every variable among the subcomponents.
+std::string Variables(const json& components) {
+    std::vector<std::string> variables;
+    if (components.is_array()) {
+        for (const auto& c : components) {
+            if (TextAt(c, "kind").rfind("Variable", 0) != 0) continue;
+            std::vector<std::string> how;
+            for (const char* key : {"proc_type", "input_type"}) {
+                auto value = TextAt(c, key);
+                if (!value.empty()) how.push_back(std::move(value));
+            }
+            variables.push_back(TextAt(c, "technical_name") +
+                                (how.empty() ? "" : " (" + Join(how) + ")"));
+        }
+    }
+    return Join(variables);
+}
+
+// What a variable is defined as; only a variable holds these.
+void AddVariableLines(BwLines& lines, const json& main) {
+    if (TextAt(main, "kind").rfind("Variable", 0) != 0) return;
+    AddLine(lines, "Characteristic", TextAt(main, "info_object"));
+    AddLine(lines, "Processing Type", TextAt(main, "proc_type"));
+    AddLine(lines, "Input Type", TextAt(main, "input_type"));
+    AddLine(lines, "Represents", TextAt(main, "represents"));
+    AddLine(lines, "BRFplus Function", TextAt(At(main, "brf_plus_function"), "name"));
+}
+
 // What of the main component is worth a line of its own.
 void AddComponentLines(BwLines& lines, const json& main) {
     AddLine(lines, "Rows", Names(At(main, "rows")));
@@ -277,6 +305,8 @@ BwLines BwQueryLines(const BwQueryComponentDetail& d) {
         }
     }
     AddComponentLines(lines, d.main_component);
+    AddVariableLines(lines, d.main_component);
+    AddLine(lines, "Variables", Variables(d.sub_components));
     AddUnknownParts(lines, d.unknown_parts);
     AddLine(lines, "Media Type", d.media_type);
     return lines;

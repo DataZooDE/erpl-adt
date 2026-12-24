@@ -719,11 +719,9 @@ namespace {
 
 // Parts of a component document that are not read into the definition yet.
 const std::set<std::string> kNotYet = {
-    "filter", "selections", "brf_plus_function",
-    "replacement_path", "default_selection", "default_values", "currency", "unit"};
+    "filter", "selections",};
 const std::set<std::string> kNotYetOfMain = {
-    "type", "hierarchy_name", "date_to", "version", "personalization_name", "proc_type",
-    "represents", "input_type", "variable", "visibility"};
+    "variable", "visibility"};
 
 // Only elements go: an attribute may have the name of a list (zeroSuppression@rows).
 void Prune(nlohmann::json& node, const std::set<std::string>& keys) {
@@ -857,6 +855,13 @@ Result<BwQueryComponentDetail, Error> BwReadQueryComponent(
             detail.main_component = bw_tree::ElementToJson(main);
             Prune(detail.main_component, kNotYetOfMain);
             Prune(detail.main_component, kNotYet);
+        }
+        for (auto* sub = root->FirstChildElement(); sub != nullptr;
+             sub = sub->NextSiblingElement()) {
+            if (LocalName(sub->Name()) != "subComponents") continue;
+            auto component = bw_tree::ElementToJson(sub);
+            Prune(component, kNotYet);
+            detail.sub_components.push_back(std::move(component));
         }
     }
     bw_element::FindUnknownParts(root, bw_element::BwDocument::Query, detail.unknown_parts,

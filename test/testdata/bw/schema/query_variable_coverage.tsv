@@ -22,14 +22,14 @@
 /queryResource/mainComponent[Variable]@inputLength	query:Variable	member	.main_component.input_length
 /queryResource/mainComponent[Variable]@readyForInput	query:Variable	member	.main_component.ready_for_input
 /queryResource/mainComponent[Variable]/mapName	query:QueryElement	member	.main_component.map_name
-/queryResource/mainComponent[Variable]/type	query:Variable	lost	
-/queryResource/mainComponent[Variable]/hierarchyName	query:Variable	lost	
-/queryResource/mainComponent[Variable]/dateTo	query:Variable	lost	
-/queryResource/mainComponent[Variable]/version	query:Variable	lost	
-/queryResource/mainComponent[Variable]/personalizationName	query:Variable	lost	
-/queryResource/mainComponent[Variable]/procType	query:Variable	lost	
-/queryResource/mainComponent[Variable]/represents	query:Variable	lost	
-/queryResource/mainComponent[Variable]/inputType	query:Variable	lost	
+/queryResource/mainComponent[Variable]/type	query:Variable	member	.main_component.type
+/queryResource/mainComponent[Variable]/hierarchyName	query:Variable	member	.main_component.hierarchy_name
+/queryResource/mainComponent[Variable]/dateTo	query:Variable	member	.main_component.date_to
+/queryResource/mainComponent[Variable]/version	query:Variable	member	.main_component.version
+/queryResource/mainComponent[Variable]/personalizationName	query:Variable	member	.main_component.personalization_name
+/queryResource/mainComponent[Variable]/procType	query:Variable	member	.main_component.proc_type
+/queryResource/mainComponent[Variable]/represents	query:Variable	member	.main_component.represents
+/queryResource/mainComponent[Variable]/inputType	query:Variable	member	.main_component.input_type
 /queryResource/mainComponent[Variable]/description@default	query:Defaultable	member	.main_component.description.default
 /queryResource/mainComponent[Variable]/description@shortValue	query:DefaultableString	member	.main_component.description.short_value
 /queryResource/mainComponent[Variable]/description@value	query:DefaultableString	member	.description
@@ -711,28 +711,28 @@
 /queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/localDimension@skip	query:Dimension	lost	
 /queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/localDimension@top	query:Dimension	lost	
 /queryResource/mainComponent[Variable]/defaultValues/selections[StandardFilterSelection]/localDimension/mapName	query:QueryElement	lost	
-/queryResource/mainComponent[Variable]/defaultSelection@exclude	query:VariableDefaultSelection	lost	
-/queryResource/mainComponent[Variable]/defaultSelection@fromValue	query:VariableDefaultSelection	lost	
-/queryResource/mainComponent[Variable]/defaultSelection@operator	query:VariableDefaultSelection	lost	
-/queryResource/mainComponent[Variable]/defaultSelection@toValue	query:VariableDefaultSelection	lost	
-/queryResource/mainComponent[Variable]/currency@exponent	query:CurrencyUnitDefinition	lost	
-/queryResource/mainComponent[Variable]/currency@key	query:CurrencyUnitDefinition	lost	
-/queryResource/mainComponent[Variable]/unit@exponent	query:CurrencyUnitDefinition	lost	
-/queryResource/mainComponent[Variable]/unit@key	query:CurrencyUnitDefinition	lost	
-/queryResource/mainComponent[Variable]/replacementPath@asBoolean	query:VariableReplacement	lost	
-/queryResource/mainComponent[Variable]/replacementPath@calculateBeforeNonCum	query:VariableReplacement	lost	
-/queryResource/mainComponent[Variable]/replacementPath@currentMemberInfoObject	query:VariableReplacement	lost	
-/queryResource/mainComponent[Variable]/replacementPath@currentMemberType	query:VariableReplacement	lost	
-/queryResource/mainComponent[Variable]/replacementPath@description	query:VariableReplacement	lost	
-/queryResource/mainComponent[Variable]/replacementPath@id	query:VariableReplacement	lost	
-/queryResource/mainComponent[Variable]/replacementPath@infoProvider	query:VariableReplacement	lost	
-/queryResource/mainComponent[Variable]/replacementPath@interval	query:VariableReplacement	lost	
-/queryResource/mainComponent[Variable]/replacementPath@name	query:VariableReplacement	lost	
-/queryResource/mainComponent[Variable]/replacementPath@offsetLength	query:VariableReplacement	lost	
-/queryResource/mainComponent[Variable]/replacementPath@offsetStart	query:VariableReplacement	lost	
-/queryResource/mainComponent[Variable]/replacementPath@startView	query:VariableReplacement	lost	
-/queryResource/mainComponent[Variable]/replacementPath@type	query:VariableReplacement	lost	
-/queryResource/mainComponent[Variable]/brfPlusFunction@description	query:VariableBRFplus	lost	
-/queryResource/mainComponent[Variable]/brfPlusFunction@id	query:VariableBRFplus	lost	
-/queryResource/mainComponent[Variable]/brfPlusFunction@id32	query:VariableBRFplus	lost	
-/queryResource/mainComponent[Variable]/brfPlusFunction@name	query:VariableBRFplus	lost	
+/queryResource/mainComponent[Variable]/defaultSelection@exclude	query:VariableDefaultSelection	member	.main_component.default_selection.exclude
+/queryResource/mainComponent[Variable]/defaultSelection@fromValue	query:VariableDefaultSelection	member	.main_component.default_selection.from_value
+/queryResource/mainComponent[Variable]/defaultSelection@operator	query:VariableDefaultSelection	member	.main_component.default_selection.operator
+/queryResource/mainComponent[Variable]/defaultSelection@toValue	query:VariableDefaultSelection	member	.main_component.default_selection.to_value
+/queryResource/mainComponent[Variable]/currency@exponent	query:CurrencyUnitDefinition	member	.main_component.currency.exponent
+/queryResource/mainComponent[Variable]/currency@key	query:CurrencyUnitDefinition	member	.main_component.currency.key
+/queryResource/mainComponent[Variable]/unit@exponent	query:CurrencyUnitDefinition	member	.main_component.unit.exponent
+/queryResource/mainComponent[Variable]/unit@key	query:CurrencyUnitDefinition	member	.main_component.unit.key
+/queryResource/mainComponent[Variable]/replacementPath@asBoolean	query:VariableReplacement	member	.main_component.replacement_path.as_boolean
+/queryResource/mainComponent[Variable]/replacementPath@calculateBeforeNonCum	query:VariableReplacement	member	.main_component.replacement_path.calculate_before_non_cum
+/queryResource/mainComponent[Variable]/replacementPath@currentMemberInfoObject	query:VariableReplacement	member	.main_component.replacement_path.current_member_info_object
+/queryResource/mainComponent[Variable]/replacementPath@currentMemberType	query:VariableReplacement	member	.main_component.replacement_path.current_member_type
+/queryResource/mainComponent[Variable]/replacementPath@description	query:VariableReplacement	member	.main_component.replacement_path.description
+/queryResource/mainComponent[Variable]/replacementPath@id	query:VariableReplacement	member	.main_component.replacement_path.id
+/queryResource/mainComponent[Variable]/replacementPath@infoProvider	query:VariableReplacement	member	.main_component.replacement_path.info_provider
+/queryResource/mainComponent[Variable]/replacementPath@interval	query:VariableReplacement	member	.main_component.replacement_path.interval
+/queryResource/mainComponent[Variable]/replacementPath@name	query:VariableReplacement	member	.main_component.replacement_path.name
+/queryResource/mainComponent[Variable]/replacementPath@offsetLength	query:VariableReplacement	member	.main_component.replacement_path.offset_length
+/queryResource/mainComponent[Variable]/replacementPath@offsetStart	query:VariableReplacement	member	.main_component.replacement_path.offset_start
+/queryResource/mainComponent[Variable]/replacementPath@startView	query:VariableReplacement	member	.main_component.replacement_path.start_view
+/queryResource/mainComponent[Variable]/replacementPath@type	query:VariableReplacement	member	.main_component.replacement_path.type
+/queryResource/mainComponent[Variable]/brfPlusFunction@description	query:VariableBRFplus	member	.main_component.brf_plus_function.description
+/queryResource/mainComponent[Variable]/brfPlusFunction@id	query:VariableBRFplus	member	.main_component.brf_plus_function.id
+/queryResource/mainComponent[Variable]/brfPlusFunction@id32	query:VariableBRFplus	member	.main_component.brf_plus_function.id32
+/queryResource/mainComponent[Variable]/brfPlusFunction@name	query:VariableBRFplus	member	.main_component.brf_plus_function.name
