@@ -271,6 +271,12 @@ bool IsInfixToken(const tinyxml2::XMLElement* token) {
     return NormalizeTypeToken(AttrAny(token, "xsi:type", "type")) == "FORMULAINFIXOPERATOR";
 }
 
+// A sign binds less than **: without brackets -2 ** 2 reads as -(2 ** 2).
+bool IsSigned(const tinyxml2::XMLElement* token, const std::string& rendered) {
+    return NormalizeTypeToken(AttrAny(token, "xsi:type", "type")) == "FORMULASIGNOPERATOR" ||
+           (!rendered.empty() && (rendered[0] == '-' || rendered[0] == '+'));
+}
+
 // Recursively renders a Qry:formulaToken/Qry:childToken operator tree (a
 // calculated key figure's definition) into a human-readable infix string,
 // e.g. "0TCTDURTION / 0TCTSTAUIK". Token vocabulary confirmed against real
@@ -307,8 +313,10 @@ std::string RenderFormulaToken(const tinyxml2::XMLElement* token,
         std::string operands[2];
         for (size_t i = 0; i < 2; ++i) {
             operands[i] = RenderFormulaToken(children[i], id_index);
-            if (IsInfixToken(children[i]) &&
-                NeedsBrackets(code, xml_utils::Attr(children[i], "code"), i == 1)) {
+            if ((IsInfixToken(children[i]) &&
+                 NeedsBrackets(code, xml_utils::Attr(children[i], "code"), i == 1)) ||
+                (code == "**" && !IsInfixToken(children[i]) &&
+                 IsSigned(children[i], operands[i]))) {
                 operands[i] = "(" + operands[i] + ")";
             }
         }
