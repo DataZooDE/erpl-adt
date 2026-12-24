@@ -1,0 +1,679 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "query": "0D_FC_PRICE"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "has_more": false,
+    "hits": [
+     {
+      "changed_at": "2017-07-13 09:37:15",
+      "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+      "object_subtype": "KYF",
+      "object_type": "IOBJ",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 2.002781813909242,
+      "technical_name": "0D_FC_PRICE"
+     },
+     {
+      "display_name": "0D_FC_K_OUT",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "5bb359e234f87a3c38c800765a91d76e41d719053feb5a4fcc4e3f9db49a3ac0",
+      "object_type": "IOBJ",
+      "score": 1.202630324830848,
+      "technical_name": "0D_FC_K_OUT"
+     },
+     {
+      "display_name": "0D_FC_K_IN",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "9f33c698b310c7afa6d56bfd2c2272921792923f1a1906a9221a10363bb21443",
+      "object_type": "IOBJ",
+      "score": 1.202630324830848,
+      "technical_name": "0D_FC_K_IN"
+     },
+     {
+      "display_name": "0D_FC_COUN",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "1b48b3595cabb2c9349446c302a2e235557d240bbf68669073230737c346dd1b",
+      "object_type": "IOBJ",
+      "score": 1.0338532638067155,
+      "technical_name": "0D_FC_COUN"
+     },
+     {
+      "display_name": "0D_FC_INDUS",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "dda8b563f3d5963e843258213df4a5fae82d731ef413efb8428203372fcd3f26",
+      "object_type": "IOBJ",
+      "score": 1.0338532638067155,
+      "technical_name": "0D_FC_INDUS"
+     },
+     {
+      "changed_at": "2017-07-13 09:39:21",
+      "display_name": "Stock Balance (Analytic Engine - Demo)",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "c9cd651f3f769e3df609049ad081ef94a487141f21e35db42210f87d88cb743a",
+      "object_subtype": "KYF",
+      "object_type": "IOBJ",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 0.556870567847511,
+      "technical_name": "0D_FC_N_STK"
+     },
+     {
+      "changed_at": "2017-07-13 09:37:12",
+      "display_name": "Customer Number (Analytic Engine - DEMO)",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "5e49f94d1446776e753c30e2fcd2cda7e97d1b7dd52753feb8752d46ceb6364b",
+      "object_subtype": "CHA",
+      "object_type": "IOBJ",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 0.556870567847511,
+      "technical_name": "0D_FC_CUST"
+     }
+    ],
+    "next_cursor": null,
+    "schema_version": 4
+   },
+   "tool": "catalog_search"
+  },
+  {
+   "arguments": {
+    "id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137"
+   },
+   "structuredContent": {
+    "abap_package": "$TMP",
+    "bw": {
+     "adso_settings": {
+      "activate_data": true,
+      "cube_delta_only": false,
+      "definition": {
+       "description": "erpl-adt field reader test",
+       "fields": [
+        {
+         "association_last_changed": "2017-07-13T09:27:00Z",
+         "association_type": "1",
+         "association_valid": true,
+         "base_iobj": "0DATE",
+         "consumption_view_properties": {
+          "field_name": "CALDAY",
+          "high_cardinality": false,
+          "meta_object": "false",
+          "non_cumulative": true,
+          "object_type": "TIM",
+          "ods_only": false,
+          "sid_conversion_type": "W"
+         },
+         "data_type": "DATS",
+         "decimals": 0,
+         "description": "Calendar Day",
+         "dimension": "GROUP1",
+         "end_user_texts": {
+          "label": "Calendar Day"
+         },
+         "info_object": "0CALDAY",
+         "inline_type": {
+          "global_element_name": "/BI0/OICALDAY",
+          "length": 8,
+          "name": "DATS",
+          "semantic_type": "date"
+         },
+         "key": true,
+         "length": 8,
+         "link": [
+          {
+           "href": "/sap/bw/modeling/iobj/0calday/a",
+           "rel": "self"
+          }
+         ],
+         "local_properties": {
+          "kind": "LocalCharacteristicProperties"
+         },
+         "name": "0CALDAY",
+         "role": "time_characteristic",
+         "sid_determination_mode": "S"
+        },
+        {
+         "aggregation": "NONE",
+         "data_type": "CHAR",
+         "decimals": 0,
+         "description": "Document number",
+         "dimension": "GROUP1",
+         "info_object": "",
+         "inline_type": {
+          "length": 10,
+          "name": "CHAR"
+         },
+         "key": true,
+         "length": 10,
+         "local_properties": {
+          "descriptions": {
+           "label": "Document number"
+          },
+          "kind": "LocalCharacteristicProperties"
+         },
+         "name": "DOCNO",
+         "role": "characteristic"
+        },
+        {
+         "aggregation": "SUM",
+         "data_type": "DEC",
+         "decimals": 3,
+         "description": "Quantity pieces",
+         "dimension": "GROUP1",
+         "info_object": "",
+         "inline_type": {
+          "name": "DEC",
+          "precision": 13,
+          "scale": 3
+         },
+         "key": false,
+         "length": 13,
+         "local_properties": {
+          "descriptions": {
+           "label": "Quantity pieces"
+          },
+          "kind": "LocalKeyfigureProperties"
+         },
+         "name": "QTY",
+         "precision": 13,
+         "role": "key_figure",
+         "scale": 3
+        }
+       ],
+       "media_type": "application/vnd.sap.bw.modeling.adso-v1_2_0+xml",
+       "model_type": "standard",
+       "name": "ZT133E1",
+       "package": "$TMP",
+       "settings": {
+        "activateData": "true",
+        "checkDeltaConsistency": "false",
+        "conversionNecessary": "false",
+        "cubeDeltaOnly": "false",
+        "directUpdate": "false",
+        "extendedAqTable": "false",
+        "fieldNamePrefix": "4ZT133E1",
+        "isNcum": "false",
+        "ncumtim": "",
+        "noAqDeletion": "false",
+        "physicalSchemaName": "SAPA4H",
+        "planningMode": "false",
+        "readOnly": "true",
+        "schemaVersion": "",
+        "snapShotScenario": "false",
+        "uniqueDataRecords": "false",
+        "uomObject": "",
+        "writeChangelog": "true"
+       },
+       "warnings": []
+      },
+      "direct_update": false,
+      "is_ncum": false,
+      "media_type": "application/vnd.sap.bw.modeling.adso-v1_2_0+xml",
+      "model_type": "standard",
+      "ncum_time": "",
+      "planning_mode": false,
+      "settings": {
+       "activateData": "true",
+       "checkDeltaConsistency": "false",
+       "conversionNecessary": "false",
+       "cubeDeltaOnly": "false",
+       "directUpdate": "false",
+       "extendedAqTable": "false",
+       "fieldNamePrefix": "4ZT133E1",
+       "isNcum": "false",
+       "ncumtim": "",
+       "noAqDeletion": "false",
+       "physicalSchemaName": "SAPA4H",
+       "planningMode": "false",
+       "readOnly": "true",
+       "schemaVersion": "",
+       "snapShotScenario": "false",
+       "uniqueDataRecords": "false",
+       "uomObject": "",
+       "writeChangelog": "true"
+      },
+      "snapshot": false,
+      "unique_records": false,
+      "write_changelog": true
+     },
+     "provider_fields": [
+      {
+       "base_iobj": "0DATE",
+       "data_type": "DATS",
+       "definition": {
+        "association_last_changed": "2017-07-13T09:27:00Z",
+        "association_type": "1",
+        "association_valid": true,
+        "base_iobj": "0DATE",
+        "consumption_view_properties": {
+         "field_name": "CALDAY",
+         "high_cardinality": false,
+         "meta_object": "false",
+         "non_cumulative": true,
+         "object_type": "TIM",
+         "ods_only": false,
+         "sid_conversion_type": "W"
+        },
+        "data_type": "DATS",
+        "description": "Calendar Day",
+        "dimension": "GROUP1",
+        "end_user_texts": {
+         "label": "Calendar Day"
+        },
+        "info_object": "0CALDAY",
+        "inline_type": {
+         "global_element_name": "/BI0/OICALDAY",
+         "length": 8,
+         "name": "DATS",
+         "semantic_type": "date"
+        },
+        "key": true,
+        "length": 8,
+        "link": [
+         {
+          "href": "/sap/bw/modeling/iobj/0calday/a",
+          "rel": "self"
+         }
+        ],
+        "local_properties": {
+         "kind": "LocalCharacteristicProperties"
+        },
+        "name": "0CALDAY",
+        "role": "time_characteristic",
+        "sid_determination_mode": "S"
+       },
+       "description": "Calendar Day",
+       "dimension": "GROUP1",
+       "info_object": "0CALDAY",
+       "is_key": true,
+       "length": 8,
+       "name": "0CALDAY",
+       "ordinal": 0,
+       "role": "time_characteristic"
+      },
+      {
+       "data_type": "CHAR",
+       "definition": {
+        "aggregation": "NONE",
+        "data_type": "CHAR",
+        "description": "Document number",
+        "dimension": "GROUP1",
+        "inline_type": {
+         "length": 10,
+         "name": "CHAR"
+        },
+        "key": true,
+        "length": 10,
+        "local_properties": {
+         "descriptions": {
+          "label": "Document number"
+         },
+         "kind": "LocalCharacteristicProperties"
+        },
+        "name": "DOCNO",
+        "role": "characteristic"
+       },
+       "description": "Document number",
+       "dimension": "GROUP1",
+       "is_key": true,
+       "length": 10,
+       "name": "DOCNO",
+       "ordinal": 1,
+       "role": "characteristic"
+      },
+      {
+       "aggregation": "SUM",
+       "data_type": "DEC",
+       "definition": {
+        "aggregation": "SUM",
+        "data_type": "DEC",
+        "description": "Quantity pieces",
+        "dimension": "GROUP1",
+        "inline_type": {
+         "name": "DEC",
+         "precision": 13,
+         "scale": 3
+        },
+        "key": false,
+        "length": 13,
+        "local_properties": {
+         "descriptions": {
+          "label": "Quantity pieces"
+         },
+         "kind": "LocalKeyfigureProperties"
+        },
+        "name": "QTY",
+        "precision": 13,
+        "role": "key_figure",
+        "scale": 3
+       },
+       "description": "Quantity pieces",
+       "dimension": "GROUP1",
+       "is_key": false,
+       "length": 13,
+       "name": "QTY",
+       "ordinal": 2,
+       "precision": 13,
+       "role": "key_figure",
+       "scale": 3
+      }
+     ]
+    },
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "changed_at": "2026-12-02 08:34:24",
+    "display_name": "erpl-adt field reader test",
+    "domain": "BW",
+    "extracted_at": "2026-12-24 09:00:00",
+    "fields": [
+     {
+      "annotations": {
+       "dimension": "GROUP1",
+       "info_object": "0CALDAY",
+       "media_type": "application/vnd.sap.bw.modeling.adso-v1_2_0+xml"
+      },
+      "data_type": "DATS",
+      "description": "Calendar Day",
+      "is_key": true,
+      "length": 8,
+      "name": "0CALDAY",
+      "role": "time_characteristic"
+     },
+     {
+      "annotations": {
+       "dimension": "GROUP1",
+       "media_type": "application/vnd.sap.bw.modeling.adso-v1_2_0+xml"
+      },
+      "data_type": "CHAR",
+      "description": "Document number",
+      "is_key": true,
+      "length": 10,
+      "name": "DOCNO",
+      "role": "characteristic"
+     },
+     {
+      "aggregation": "SUM",
+      "annotations": {
+       "dimension": "GROUP1",
+       "media_type": "application/vnd.sap.bw.modeling.adso-v1_2_0+xml",
+       "precision": 13,
+       "scale": 3
+      },
+      "data_type": "DEC",
+      "decimals": 3,
+      "description": "Quantity pieces",
+      "length": 13,
+      "name": "QTY",
+      "role": "key_figure"
+     }
+    ],
+    "id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137",
+    "object_type": "ADSO",
+    "package_or_infoarea": "ZFIXTURES",
+    "schema_version": 4,
+    "technical_name": "ZT133E1"
+   },
+   "tool": "catalog_get"
+  },
+  {
+   "arguments": {
+    "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5"
+   },
+   "structuredContent": {
+    "bw": {
+     "infoobject": {
+      "aggregation": "SUM",
+      "data_element": "/BI0/OID_FC_PRICE",
+      "data_type": "CURR",
+      "decimals": 2,
+      "definition": {
+       "aggregation": "SUM",
+       "changed_at": "2017-07-13T09:37:15Z",
+       "changed_by": "BWDEVELOPER",
+       "created_at": "2017-07-13T00:00:00Z",
+       "data_element": "/BI0/OID_FC_PRICE",
+       "data_type": "CURR",
+       "decimals": 2,
+       "description": "Price per Unit of Measure (Analytic Engine - Demo)",
+       "exception_aggregation": {
+        "ref_characteristic": "0CALDAY",
+        "type": "AV0"
+       },
+       "extra": {
+        "displayProperties.bexDescription": "0",
+        "displayProperties.digitsToDisplay": "0",
+        "keyFigureSemantic": "_",
+        "objectSpecificDataType": "CURR",
+        "semantics": "AMO",
+        "shortDescriptionSet": "true"
+       },
+       "field_name": "D_FC_PRICE",
+       "info_area": "NODESNOTCONNECTED",
+       "inventory": "cumulative",
+       "inventory_type": "0",
+       "iobj_type": "KYF",
+       "keyfigure_type": "AMO",
+       "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
+       "name": "0D_FC_PRICE",
+       "precision": 17,
+       "scale": 2,
+       "short_description": "Price per UM",
+       "subtype": "Keyfigure",
+       "texts": [
+        {
+         "language": "D",
+         "long": "Preis pro Mengeneinheit (Analytic Engine - Demo)",
+         "short": "Preis pro ME"
+        },
+        {
+         "language": "E",
+         "long": "Price per Unit of Measure (Analytic Engine - Demo)",
+         "short": "Price per UM"
+        }
+       ],
+       "unit_iobj": "0CURRENCY",
+       "warnings": []
+      },
+      "exception_aggregation": "AV0",
+      "exception_ref_iobj": "0CALDAY",
+      "extra": {
+       "displayProperties.bexDescription": "0",
+       "displayProperties.digitsToDisplay": "0",
+       "keyFigureSemantic": "_",
+       "objectSpecificDataType": "CURR",
+       "semantics": "AMO",
+       "shortDescriptionSet": "true"
+      },
+      "field_name": "D_FC_PRICE",
+      "info_area": "NODESNOTCONNECTED",
+      "inventory": "cumulative",
+      "inventory_type": "0",
+      "iobj_type": "KYF",
+      "keyfigure_type": "AMO",
+      "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
+      "precision": 17,
+      "scale": 2,
+      "subtype": "Keyfigure",
+      "unit_iobj": "0CURRENCY"
+     },
+     "texts": [
+      {
+       "definition": {
+        "language": "D",
+        "long": "Preis pro Mengeneinheit (Analytic Engine - Demo)",
+        "short": "Preis pro ME"
+       },
+       "language": "D",
+       "long_text": "Preis pro Mengeneinheit (Analytic Engine - Demo)",
+       "short_text": "Preis pro ME"
+      },
+      {
+       "definition": {
+        "language": "E",
+        "long": "Price per Unit of Measure (Analytic Engine - Demo)",
+        "short": "Price per UM"
+       },
+       "language": "E",
+       "long_text": "Price per Unit of Measure (Analytic Engine - Demo)",
+       "short_text": "Price per UM"
+      }
+     ]
+    },
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "changed_at": "2017-07-13 09:37:15",
+    "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+    "domain": "BW",
+    "extracted_at": "2026-12-24 09:00:00",
+    "fields": [
+     {
+      "aggregation": "SUM",
+      "annotations": {
+       "exception_aggregation": {
+        "ref_characteristic": "0CALDAY",
+        "type": "AV0"
+       },
+       "info_object": "0D_FC_PRICE",
+       "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
+       "precision": 17,
+       "scale": 2
+      },
+      "data_type": "CURR",
+      "decimals": 2,
+      "description": "Price per Unit of Measure (Analytic Engine - Demo)",
+      "name": "0D_FC_PRICE",
+      "role": "key_figure",
+      "unit": "0CURRENCY"
+     }
+    ],
+    "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+    "object_subtype": "KYF",
+    "object_type": "IOBJ",
+    "package_or_infoarea": "ZFIXTURES",
+    "schema_version": 4,
+    "technical_name": "0D_FC_PRICE"
+   },
+   "tool": "catalog_get"
+  },
+  {
+   "arguments": {},
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "schema_version": 4,
+    "types": [
+     {
+      "count": 3,
+      "domain": "BW",
+      "object_type": "ADSO"
+     },
+     {
+      "count": 1,
+      "domain": "BW",
+      "object_type": "HCPR"
+     },
+     {
+      "count": 45,
+      "domain": "BW",
+      "object_type": "IOBJ"
+     },
+     {
+      "count": 1,
+      "domain": "BW",
+      "object_type": "TRFN"
+     }
+    ]
+   },
+   "tool": "catalog_object_types"
+  },
+  {
+   "arguments": {},
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "schema_version": 4,
+    "subtypes": [
+     {
+      "count": 1,
+      "domain": "BW",
+      "object_subtype": "CHA",
+      "object_type": "IOBJ"
+     },
+     {
+      "count": 2,
+      "domain": "BW",
+      "object_subtype": "KYF",
+      "object_type": "IOBJ"
+     },
+     {
+      "count": 1,
+      "domain": "BW",
+      "object_subtype": "TIM",
+      "object_type": "IOBJ"
+     },
+     {
+      "count": 1,
+      "domain": "BW",
+      "object_subtype": "UNI",
+      "object_type": "IOBJ"
+     }
+    ]
+   },
+   "tool": "catalog_object_subtypes"
+  },
+  {
+   "arguments": {
+    "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "fields": [],
+    "schema_version": 4
+   },
+   "tool": "catalog_driver_tree"
+  }
+ ],
+ "case": "k1_models"
+}

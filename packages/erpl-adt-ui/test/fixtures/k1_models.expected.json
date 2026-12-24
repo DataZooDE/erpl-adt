@@ -1,0 +1,84 @@
+{
+ "adso_id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137",
+ "drivers": [],
+ "entity": [
+  {
+   "display_name": "erpl-adt field reader test",
+   "domain": "BW",
+   "object_type": "ADSO",
+   "package_or_infoarea": "ZFIXTURES",
+   "technical_name": "ZT133E1"
+  }
+ ],
+ "fields": [
+  {
+   "data_type": "DATS",
+   "name": "0CALDAY",
+   "role": "time_characteristic"
+  },
+  {
+   "data_type": "CHAR",
+   "name": "DOCNO",
+   "role": "characteristic"
+  },
+  {
+   "data_type": "DEC",
+   "name": "QTY",
+   "role": "key_figure"
+  }
+ ],
+ "iobj": [
+  {
+   "aggregation": "SUM",
+   "exception_aggregation": "AV0",
+   "exception_ref_iobj": "0CALDAY",
+   "iobj_type": "KYF",
+   "unit_iobj": "0CURRENCY"
+  }
+ ],
+ "price_id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+ "subtypes": [
+  {
+   "n": 1,
+   "object_subtype": "CHA",
+   "object_type": "IOBJ"
+  },
+  {
+   "n": 2,
+   "object_subtype": "KYF",
+   "object_type": "IOBJ"
+  },
+  {
+   "n": 1,
+   "object_subtype": "TIM",
+   "object_type": "IOBJ"
+  },
+  {
+   "n": 1,
+   "object_subtype": "UNI",
+   "object_type": "IOBJ"
+  }
+ ],
+ "types": [
+  {
+   "domain": "BW",
+   "n": 3,
+   "object_type": "ADSO"
+  },
+  {
+   "domain": "BW",
+   "n": 1,
+   "object_type": "HCPR"
+  },
+  {
+   "domain": "BW",
+   "n": 45,
+   "object_type": "IOBJ"
+  },
+  {
+   "domain": "BW",
+   "n": 1,
+   "object_type": "TRFN"
+  }
+ ]
+}
