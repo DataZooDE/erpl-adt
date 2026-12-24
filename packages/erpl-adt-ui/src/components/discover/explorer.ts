@@ -1,6 +1,7 @@
 // The left column of Discover: search, and the catalog as a domain → type → subtype tree.
 // It asks to open an entity with a navigate event, so any host can use it on its own.
 import '../shared/section-label';
+import '../shared/type-badge';
 
 import { consume } from '@lit/context';
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
@@ -12,16 +13,40 @@ import { base } from '../../theme/shared';
 import type { CatalogTransport, SearchOptions } from '../../transport/types';
 import { emitNavigate, followLink } from '../shared/navigate';
 import { transportContext } from '../shared/transport-context';
+import { scopeLabel } from '../shared/scope';
+import { entityLabel, typeCode } from '../shared/types';
 
 const TYPE_PAGE = 100;
 const SEARCH_PAGE = 50;
 const DEBOUNCE_MS = 150;
+/** Pages read at most to show the row of the entity on screen. */
+const REVEAL_PAGES = 30;
+/** Types whose subtypes are what a reader means: REP, RKF, CKF; CHA, KYF. */
+const SUBTYPED = new Set(['ELEM', 'IOBJ']);
 
 /** The entities loaded so far for one tree node or for the search. */
 interface Listing {
   entities: CatalogEntity[];
   nextCursor: number | null;
 }
+
+/** A type the hits can be narrowed to. */
+interface Chip {
+  objectType: string;
+  objectSubtype?: string;
+  count: number;
+}
+
+/** What the reader did in the tree; it outlives the element, which a change of view discards. */
+interface Memory {
+  text: string;
+  only: Chip | null;
+  toggled: Set<string>;
+  listings: Map<string, Listing>;
+}
+
+// Per transport, that is per catalog.
+const memories = new WeakMap<CatalogTransport, Memory>();
 
 @customElement('erpl-catalog-explorer')
 export class ErplCatalogExplorer extends LitElement {
@@ -30,6 +55,8 @@ export class ErplCatalogExplorer extends LitElement {
   @property() domain: string = '';
   /** A search to start with; what the user types afterwards is their own. */
   @property() query: string = '';
+  /** The entity on screen: its branch opens and its row is marked. */
+  @property({ attribute: false }) reveal?: CatalogEntity;
   @consume({ context: transportContext, subscribe: true })
   @property({ attribute: false }) transport?: CatalogTransport;
 
@@ -41,6 +68,9 @@ export class ErplCatalogExplorer extends LitElement {
   @state() private text = '';
   /** Null while there is no search. */
   @state() private hits: Listing | null = null;
+  @state() private only: Chip | null = null;
+  @state() private chips: Chip[] = [];
+  @state() private scope = '';
   @state() private error = '';
 
   @query('input') private input!: HTMLInputElement;
@@ -48,6 +78,7 @@ export class ErplCatalogExplorer extends LitElement {
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** Counts the searches, so that a late answer of an earlier one is dropped. */
   private searches = 0;
+  private revealed = '';
 
   static override styles = [
     base,
@@ -93,6 +124,14 @@ export class ErplCatalogExplorer extends LitElement {
       .level-1 { padding-left: 20px; }
       .level-2 { padding-left: 32px; }
       .level-3 { padding-left: 44px; }
+      .row .line { display: flex; align-items: center; gap: 6px; }
+      .line .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      .curated { flex: none; font-size: 10px; font-weight: 600; color: var(--success); }
+      .chips { display: flex; flex-wrap: wrap; gap: var(--space-xxs); padding: 0 var(--space-xs) var(--space-xs); }
+      .chips button { padding: 1px 8px; border: 1px solid var(--line-strong); border-radius: 999px;
+        background: none; color: var(--ink-muted); font: inherit; font-size: var(--text-meta-size); cursor: pointer; }
+      .chips button[aria-pressed='true'] { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+      .tips { margin: var(--space-xxs) 0; padding-left: var(--space-md); }
       .note { padding: var(--space-xs); color: var(--ink-subtle); }
       .error { padding: var(--space-xs); color: var(--danger); overflow-wrap: anywhere; }
     `,
@@ -100,14 +139,51 @@ export class ErplCatalogExplorer extends LitElement {
 
   override willUpdate(changed: Map<PropertyKey, unknown>): void {
     if (changed.has('transport')) {
+      const memory = this.transport && memories.get(this.transport);
       this.types = undefined;
-      this.listings = new Map();
+      this.listings = memory?.listings ?? new Map();
+      this.toggled = memory?.toggled ?? new Set();
+      this.text = memory?.text ?? '';
+      this.only = memory?.only ?? null;
+      this.hits = null;
+      this.chips = [];
+      this.revealed = '';
       void this.loadTree();
     }
     if (changed.has('query') && this.query) this.text = this.query.trim();
     if ((changed.has('transport') || changed.has('domain') || changed.has('query')) && this.text) {
       void this.runSearch();
     }
+  }
+
+  override updated(): void {
+    if (this.transport) {
+      const { text, only, toggled, listings } = this;
+      memories.set(this.transport, { text, only, toggled, listings });
+    }
+    const { reveal } = this;
+    if (reveal && reveal.id === this.selectedId && this.revealed !== reveal.id && this.types && !this.text) {
+      this.revealed = reveal.id;
+      void this.open(reveal);
+    }
+  }
+
+  /** Opens the branch of an entity, reads on until its row is there and scrolls to it. */
+  private async open({ id, domain, objectType, objectSubtype }: CatalogEntity): Promise<void> {
+    const type = `${domain}/${objectType}`;
+    const key = objectSubtype ? `${type}/${objectSubtype}` : type;
+    const options = { domain, objectType, ...(objectSubtype && { objectSubtype }) };
+    const toggled = new Set(this.toggled).add(type).add(key);
+    toggled.delete(domain);
+    this.toggled = toggled;
+    for (let page = 0; page < REVEAL_PAGES; page++) {
+      const listing = this.listings.get(key);
+      if (listing?.entities.some((e) => e.id === id) || listing?.nextCursor === null) break;
+      await this.loadRows(key, options);
+      if (this.listings.get(key) === listing) break;
+    }
+    await this.updateComplete;
+    this.renderRoot.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' });
   }
 
   override disconnectedCallback(): void {
@@ -164,16 +240,22 @@ export class ErplCatalogExplorer extends LitElement {
     const before = more ? this.hits : null;
     if (!text || !transport) {
       this.hits = null;
+      this.only = null;
+      this.chips = [];
       this.error = '';
       return;
     }
+    if (!more) void this.loadChips(run, transport, text);
     await this.attempt(async () => {
       const page = await transport.search(text, {
         domain: this.domain || undefined,
+        objectType: this.only?.objectType,
+        objectSubtype: this.only?.objectSubtype,
         maxResults: SEARCH_PAGE,
         cursor: before?.nextCursor ?? undefined,
       });
       if (run !== this.searches) return;
+      if (!page.hits.length && !before) void this.loadScope(transport);
       this.hits = {
         entities: [...(before?.entities ?? []), ...page.hits.map((hit) => hit.entity)],
         nextCursor: page.hasMore ? page.nextCursor : null,
@@ -181,8 +263,43 @@ export class ErplCatalogExplorer extends LitElement {
     });
   }
 
+  /** The types among the matches. A server that cannot count them leaves the hits unfiltered. */
+  private async loadChips(run: number, transport: CatalogTransport, text: string): Promise<void> {
+    try {
+      const [types, subtypes] = await Promise.all([transport.objectTypes(text), transport.objectSubtypes(text)]);
+      if (run !== this.searches) return;
+      const inDomain = <T extends { domain: string }>(rows: T[]) =>
+        rows.filter((row) => !this.domain || row.domain === this.domain);
+      const chips = new Map<string, Chip>();
+      const add = (objectType: string, count: number, objectSubtype?: string) => {
+        const code = typeCode(objectType, objectSubtype);
+        const chip = chips.get(code) ?? { objectType, objectSubtype, count: 0 };
+        chips.set(code, { ...chip, count: chip.count + count });
+      };
+      for (const s of inDomain(subtypes)) if (SUBTYPED.has(s.objectType)) add(s.objectType, s.count, s.objectSubtype);
+      for (const t of inDomain(types)) if (!SUBTYPED.has(t.objectType)) add(t.objectType, t.count);
+      this.chips = [...chips.values()];
+    } catch {
+      if (run === this.searches) this.chips = [];
+    }
+  }
+
+  private async loadScope(transport: CatalogTransport): Promise<void> {
+    try {
+      this.scope = scopeLabel((await transport.stats()).cacheSyncedScope);
+    } catch {
+      this.scope = '';
+    }
+  }
+
+  private narrow(chip: Chip | null): void {
+    this.only = chip;
+    void this.runSearch();
+  }
+
   private onInput(): void {
     this.text = this.input.value.trim();
+    this.only = null;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.runSearch(), DEBOUNCE_MS);
   }
@@ -219,9 +336,10 @@ export class ErplCatalogExplorer extends LitElement {
     event.preventDefault();
   }
 
-  private renderRow(entity: CatalogEntity, level: number) {
+  /** A hit says its type and whether it is curated; in the tree the node above says the type. */
+  private renderRow(entity: CatalogEntity, level: number, hit = false) {
     const route: Route = { name: 'entity', id: entity.id };
-    const named = entity.displayName && entity.displayName !== entity.technicalName;
+    const { title, detail, mono } = entityLabel(entity.technicalName, entity.displayName);
     return html`<a
       class="item row level-${level}"
       data-item
@@ -229,8 +347,14 @@ export class ErplCatalogExplorer extends LitElement {
       aria-current=${entity.id === this.selectedId ? 'page' : nothing}
       @click=${(event: MouseEvent) => followLink(this, event, route)}
     >
-      <span class="mono">${entity.technicalName}</span>
-      ${named ? html`<span class="meta" title=${entity.displayName}>${entity.displayName}</span>` : nothing}
+      <span class="line">
+        <span class="label ${mono ? 'mono' : ''}">${title}</span>
+        ${hit
+          ? html`<erpl-type-badge code=${typeCode(entity.objectType, entity.objectSubtype)}></erpl-type-badge>`
+          : nothing}
+        ${entity.isCurated ? html`<span class="curated" title="Curated: has business context">Curated</span>` : nothing}
+      </span>
+      ${detail ? html`<span class="meta" title=${detail}>${detail}</span>` : nothing}
     </a>`;
   }
 
@@ -295,9 +419,34 @@ export class ErplCatalogExplorer extends LitElement {
     });
   }
 
+  private renderChips() {
+    if (this.chips.length < 2 && !this.only) return nothing;
+    const same = (a: Chip | null, b: Chip) =>
+      a?.objectType === b.objectType && a?.objectSubtype === b.objectSubtype;
+    return html`<div class="chips" role="group" aria-label="Narrow to a type">
+      <button type="button" aria-pressed=${String(!this.only)} @click=${() => this.narrow(null)}>All</button>
+      ${this.chips.map(
+        (chip) => html`<button type="button" aria-pressed=${String(same(this.only, chip))}
+          @click=${() => this.narrow(chip)}>${typeCode(chip.objectType, chip.objectSubtype)} ${chip.count}</button>`,
+      )}
+    </div>`;
+  }
+
+  private renderNoHits() {
+    return html`<div class="note">
+      <p>Nothing matches “${this.text}”.</p>
+      <ul class="tips">
+        <li>Search matches whole words of names and descriptions.</li>
+        <li>Try the full technical name, fewer words, or another word.</li>
+        <li>Or clear the box and browse the tree.</li>
+      </ul>
+      ${this.scope ? html`<p>Only what was synced is here: ${this.scope}.</p>` : nothing}
+    </div>`;
+  }
+
   private renderHits(hits: Listing) {
-    if (!hits.entities.length) return html`<p class="note">Nothing matches.</p>`;
-    return html`${hits.entities.map((entity) => this.renderRow(entity, 0))}
+    return html`${this.renderChips()}
+    ${hits.entities.length ? hits.entities.map((entity) => this.renderRow(entity, 0, true)) : this.renderNoHits()}
     ${hits.nextCursor !== null ? this.renderMore(0, () => this.runSearch(true)) : nothing}`;
   }
 
@@ -305,7 +454,7 @@ export class ErplCatalogExplorer extends LitElement {
     return html`<div class="top">
         <input
           type="search"
-          .value=${this.query}
+          .value=${this.text}
           placeholder="Search catalog…"
           aria-label="Search catalog"
           autocomplete="off"

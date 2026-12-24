@@ -10,11 +10,18 @@ export function items(view: Element): HTMLElement[] {
   return deepQueryAll<HTMLElement>(explorer(view), '[data-item]');
 }
 
-export const labels = (view: Element) => items(view).map(visibleText);
+/** What an item names, without the type badge and curated marker of a search hit. */
+export function label(item: HTMLElement): string {
+  let text = visibleText(item);
+  for (const mark of item.querySelectorAll('erpl-type-badge, .curated')) text = text.replace(` ${visibleText(mark)}`, '');
+  return text;
+}
 
-export async function click(view: Element, label: string): Promise<void> {
-  const found = items(view).find((item) => visibleText(item) === label);
-  if (!found) throw new Error(`no item "${label}" in ${JSON.stringify(labels(view))}`);
+export const labels = (view: Element) => items(view).map(label);
+
+export async function click(view: Element, wanted: string): Promise<void> {
+  const found = items(view).find((item) => label(item) === wanted);
+  if (!found) throw new Error(`no item "${wanted}" in ${JSON.stringify(labels(view))}`);
   found.click();
   await settle(view);
 }

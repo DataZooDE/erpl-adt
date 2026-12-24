@@ -8,3 +8,6 @@ export * from './pill';
 export * from './section-label';
 export * from './svg';
 export * from './transport-context';
+export * from './scope';
+export * from './type-badge';
+export * from './types';
