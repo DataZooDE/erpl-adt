@@ -72,7 +72,7 @@
 /dataStore/template@objectName	ST	lost	
 /dataStore/template@tlogo	ST	lost	
 /dataStore/element@navigationalAttribute	ST	member	.fields[0].navigational_attribute
-/dataStore/element@name	ST	member	.fields[0].key
+/dataStore/element@name	ST	member	.fields[0].name
 /dataStore/element@aggregationBehavior	ST	member	.fields[0].aggregation
 /dataStore/element@infoObjectName	ST	member	.fields[0].info_object
 /dataStore/element@dimension	ST	member	.fields[0].dimension

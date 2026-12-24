@@ -361,7 +361,8 @@ BwElementDetail ParseBwElement(const tinyxml2::XMLElement* element,
     d.info_object = Attr(element, "infoObjectName");
     d.description = Description(element);
     d.role = Role(element);
-    d.is_key = IsReferenced(root, "keyElement", d.name);
+    // Data stores name their key in <keyElement>, structures mark the element.
+    d.is_key = IsReferenced(root, "keyElement", d.name) || Attr(element, "key") == "true";
     d.aggregation = Attr(element, "aggregationBehavior");
     d.unit_element = NameFromReference(Text(element, "unitCurrencyElement"));
     d.fixed_unit = Text(element, "fixedUnit");
