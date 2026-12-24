@@ -1,339 +1,339 @@
 # path	schema_class	status_today	json_today
-/infoObject@name	ST	lost	
-/infoObject@attributeOnly	ST	raw	.extra.attributeOnly
-/infoObject@metaObject	ST	raw	.extra.metaObject
-/infoObject@technicalInfoObject	ST	raw	.extra.technicalInfoObject
+/infoObject@name	ST	member	.document_name
+/infoObject@attributeOnly	ST	member	.attribute_only
+/infoObject@metaObject	ST	member	.meta_object
+/infoObject@technicalInfoObject	ST	member	.technical_info_object
 /infoObject@fieldName	ST	member	.field_name
-/infoObject@shortDescriptionSet	ST	raw	.extra.shortDescriptionSet
+/infoObject@shortDescriptionSet	ST	member	.short_description_set
 /infoObject@conversionRoutine	ST	member	.conversion_routine
-/infoObject@sidConversionType	ST	raw	.extra.sidConversionType
-/infoObject@applicationComponent	ST	raw	.extra.applicationComponent
-/infoObject@infoSourceWithDirectUpdate	ST	raw	.extra.infoSourceWithDirectUpdate
-/infoObject@exportDataSource	ST	raw	.extra.exportDataSource
-/infoObject@realTimeDataAquisitionProcessPermitted	ST	raw	.extra.realTimeDataAquisitionProcessPermitted
-/infoObject@withLowerCaseLetters	ST	raw	.extra.withLowerCaseLetters
-/infoObject@withTransferRoutine	ST	raw	.extra.withTransferRoutine
-/infoObject@systemAliasForOBN	ST	raw	.extra.systemAliasForOBN
-/infoObject@authorizationField	ST	raw	.extra.authorizationField
+/infoObject@sidConversionType	ST	member	.sid_conversion_type
+/infoObject@applicationComponent	ST	member	.application_component
+/infoObject@infoSourceWithDirectUpdate	ST	member	.info_source_with_direct_update
+/infoObject@exportDataSource	ST	member	.export_data_source
+/infoObject@realTimeDataAquisitionProcessPermitted	ST	member	.real_time_data_acquisition_process_permitted
+/infoObject@withLowerCaseLetters	ST	member	.with_lower_case_letters
+/infoObject@withTransferRoutine	ST	member	.with_transfer_routine
+/infoObject@systemAliasForOBN	ST	member	.system_alias_for_obn
+/infoObject@authorizationField	ST	member	.authorization_field
 /infoObject@outputLength	ST	member	.output_length
-/infoObject@fixedUnitOfMeasure	ST	raw	.extra.fixedUnitOfMeasure
-/infoObject@infoProvider	ST	raw	.extra.infoProvider
-/infoObject@masterDataMaintenanceWithAuthorityCheck	ST	raw	.extra.masterDataMaintenanceWithAuthorityCheck
-/infoObject@includeInitialValueinSortingSequence	ST	raw	.extra.includeInitialValueinSortingSequence
-/infoObject@enhancedMasterDataUpdate	ST	raw	.extra.enhancedMasterDataUpdate
-/infoObject@inputable	ST	raw	.extra.inputable
+/infoObject@fixedUnitOfMeasure	ST	member	.fixed_unit_of_measure
+/infoObject@infoProvider	ST	member	.info_provider
+/infoObject@masterDataMaintenanceWithAuthorityCheck	ST	member	.master_data_maintenance_with_authority_check
+/infoObject@includeInitialValueinSortingSequence	ST	member	.include_initial_value_in_sorting_sequence
+/infoObject@enhancedMasterDataUpdate	ST	member	.enhanced_master_data_update
+/infoObject@inputable	ST	member	.inputable
 /infoObject@objectSpecificDataType	ST	member	.data_type
-/infoObject@uuid	ST	raw	.extra.uuid
+/infoObject@uuid	ST	member	.uuid
 /infoObject@keyfigureType	ST	member	.keyfigure_type
-/infoObject@keyFigureSemantic	ST	raw	.extra.keyFigureSemantic
+/infoObject@keyFigureSemantic	ST	member	.keyfigure_semantic
 /infoObject@inventoryType	ST	member	.inventory
-/infoObject@unitType	ST	raw	.extra.unitType
-/infoObject@mimeType	ST	raw	.extra.mimeType
-/infoObject/infoObjectType	ST	lost	
+/infoObject@unitType	ST	member	.unit_type
+/infoObject@mimeType	ST	member	.mime_type
+/infoObject/infoObjectType	ST	member	.iobj_type
 /infoObject/dataElement@name	ST	member	.data_element
-/infoObject/dataElement@status	ST	lost	
+/infoObject/dataElement@status	ST	member	.data_element_status
 /infoObject/texts@language	ST	member	.texts[0].language
 /infoObject/texts@shortText	ST	member	.texts[0].short
 /infoObject/texts@longText	ST	member	.texts[0].long
 /infoObject/compoundInfoObject	ST	member	.compounding[0]
-/infoObject/tlogoProperties@responsible	ST	lost	
-/infoObject/tlogoProperties@masterLanguage	ST	lost	
-/infoObject/tlogoProperties@masterSystem	ST	lost	
-/infoObject/tlogoProperties@abapLanguageVersion	ST	lost	
-/infoObject/tlogoProperties@name	ST	lost	
+/infoObject/tlogoProperties@responsible	ST	member	.tlogo_properties.responsible
+/infoObject/tlogoProperties@masterLanguage	ST	member	.tlogo_properties.master_language
+/infoObject/tlogoProperties@masterSystem	ST	member	.tlogo_properties.master_system
+/infoObject/tlogoProperties@abapLanguageVersion	ST	member	.tlogo_properties.abap_language_version
+/infoObject/tlogoProperties@name	ST	member	.tlogo_properties.name
 /infoObject/tlogoProperties@changedAt	ST	member	.changed_at
-/infoObject/tlogoProperties@version	ST	lost	
+/infoObject/tlogoProperties@version	ST	member	.tlogo_properties.version
 /infoObject/tlogoProperties@createdAt	ST	member	.created_at
 /infoObject/tlogoProperties@changedBy	ST	member	.changed_by
 /infoObject/tlogoProperties@createdBy	ST	member	.created_by
-/infoObject/tlogoProperties@description	ST	lost	
-/infoObject/tlogoProperties@descriptionTextLimit	ST	lost	
-/infoObject/tlogoProperties@language	ST	lost	
-/infoObject/tlogoProperties/containerRef@uri	ST	lost	
-/infoObject/tlogoProperties/containerRef@name	ST	lost	
-/infoObject/tlogoProperties/containerRef@parentUri	ST	lost	
-/infoObject/tlogoProperties/containerRef@packageName	ST	lost	
-/infoObject/tlogoProperties/containerRef@description	ST	lost	
-/infoObject/tlogoProperties/link@href	ST	lost	
-/infoObject/tlogoProperties/link@rel	ST	lost	
-/infoObject/tlogoProperties/link@hreflang	ST	lost	
-/infoObject/tlogoProperties/link@title	ST	lost	
-/infoObject/tlogoProperties/link@length	ST	lost	
-/infoObject/tlogoProperties/adtTemplate@name	ST	lost	
-/infoObject/tlogoProperties/adtTemplate/adtProperty@key	ST	lost	
-/infoObject/tlogoProperties/adtTemplate/adtProperty	ST	lost	
-/infoObject/tlogoProperties/packageRef@uri	ST	lost	
-/infoObject/tlogoProperties/packageRef@name	ST	lost	
-/infoObject/tlogoProperties/packageRef@parentUri	ST	lost	
-/infoObject/tlogoProperties/packageRef@packageName	ST	lost	
-/infoObject/tlogoProperties/packageRef@description	ST	lost	
+/infoObject/tlogoProperties@description	ST	member	.tlogo_properties.description
+/infoObject/tlogoProperties@descriptionTextLimit	ST	member	.tlogo_properties.description_text_limit
+/infoObject/tlogoProperties@language	ST	member	.tlogo_properties.language
+/infoObject/tlogoProperties/containerRef@uri	ST	member	.tlogo_properties.container_ref.uri
+/infoObject/tlogoProperties/containerRef@name	ST	member	.tlogo_properties.container_ref.name
+/infoObject/tlogoProperties/containerRef@parentUri	ST	member	.tlogo_properties.container_ref.parent_uri
+/infoObject/tlogoProperties/containerRef@packageName	ST	member	.tlogo_properties.container_ref.package_name
+/infoObject/tlogoProperties/containerRef@description	ST	member	.tlogo_properties.container_ref.description
+/infoObject/tlogoProperties/link@href	ST	member	.tlogo_properties.link[0].href
+/infoObject/tlogoProperties/link@rel	ST	member	.tlogo_properties.link[0].rel
+/infoObject/tlogoProperties/link@hreflang	ST	member	.tlogo_properties.link[0].hreflang
+/infoObject/tlogoProperties/link@title	ST	member	.tlogo_properties.link[0].title
+/infoObject/tlogoProperties/link@length	ST	member	.tlogo_properties.link[0].length
+/infoObject/tlogoProperties/adtTemplate@name	ST	member	.tlogo_properties.adt_template.name
+/infoObject/tlogoProperties/adtTemplate/adtProperty@key	ST	member	.tlogo_properties.adt_template.adt_property[0].key
+/infoObject/tlogoProperties/adtTemplate/adtProperty	ST	member	.tlogo_properties.adt_template.adt_property[0]
+/infoObject/tlogoProperties/packageRef@uri	ST	member	.tlogo_properties.package_ref.uri
+/infoObject/tlogoProperties/packageRef@name	ST	member	.tlogo_properties.package_ref.name
+/infoObject/tlogoProperties/packageRef@parentUri	ST	member	.tlogo_properties.package_ref.parent_uri
+/infoObject/tlogoProperties/packageRef@packageName	ST	member	.tlogo_properties.package_ref.package_name
+/infoObject/tlogoProperties/packageRef@description	ST	member	.tlogo_properties.package_ref.description
 /infoObject/tlogoProperties/infoArea	ST	member	.info_area
-/infoObject/tlogoProperties/applicationComponent	ST	lost	
-/infoObject/tlogoProperties/objectVersion	ST	lost	
-/infoObject/tlogoProperties/objectStatus	ST	lost	
-/infoObject/tlogoProperties/contentState	ST	lost	
-/infoObject/referencedInfoObject@ref	ST	raw	.extra.referencedInfoObject@ref
-/infoObject/referencedInfoObject@name	ST	raw	.extra.referencedInfoObject@name
-/infoObject/referencedInfoObject@infoObjectType	ST	raw	.extra.referencedInfoObject@infoObjectType
-/infoObject/referencedInfoObject@description	ST	raw	.extra.referencedInfoObject@description
-/infoObject/referencedInfoObject@shortDescription	ST	raw	.extra.referencedInfoObject@shortDescription
-/infoObject/queryFilterValue@forQueryDefinition	ST	raw	.extra.queryFilterValue@forQueryDefinition
-/infoObject/queryFilterValue@forQueryExecution	ST	raw	.extra.queryFilterValue@forQueryExecution
-/infoObject/queryFilterValue@duringQueryExecution	ST	raw	.extra.queryFilterValue@duringQueryExecution
-/infoObject/baseUnitOfMeasure@ref	ST	raw	.extra.baseUnitOfMeasure@ref
-/infoObject/baseUnitOfMeasure@name	ST	raw	.extra.baseUnitOfMeasure@name
-/infoObject/baseUnitOfMeasure@infoObjectType	ST	raw	.extra.baseUnitOfMeasure@infoObjectType
-/infoObject/baseUnitOfMeasure@description	ST	raw	.extra.baseUnitOfMeasure@description
-/infoObject/baseUnitOfMeasure@shortDescription	ST	raw	.extra.baseUnitOfMeasure@shortDescription
-/infoObject/unitsOfMeasureForCharacteristic@name	ST	raw	.extra.unitsOfMeasureForCharacteristic@name
-/infoObject/unitsOfMeasureForCharacteristic@infoArea	ST	raw	.extra.unitsOfMeasureForCharacteristic@infoArea
-/infoObject/unitsOfMeasureForCharacteristic@description	ST	raw	.extra.unitsOfMeasureForCharacteristic@description
-/infoObject/unitsOfMeasureForCharacteristic@status	ST	raw	.extra.unitsOfMeasureForCharacteristic@status
-/infoObject/unitsOfMeasureForCharacteristic@generated	ST	raw	.extra.unitsOfMeasureForCharacteristic@generated
-/infoObject/currencyAttribute@ref	ST	raw	.extra.currencyAttribute@ref
-/infoObject/currencyAttribute@name	ST	raw	.extra.currencyAttribute@name
-/infoObject/currencyAttribute@infoObjectType	ST	raw	.extra.currencyAttribute@infoObjectType
-/infoObject/currencyAttribute@description	ST	raw	.extra.currencyAttribute@description
-/infoObject/currencyAttribute@shortDescription	ST	raw	.extra.currencyAttribute@shortDescription
-/infoObject/dataStoreObjectForAuthorityCheck@ref	ST	raw	.extra.dataStoreObjectForAuthorityCheck@ref
-/infoObject/dataStoreObjectForAuthorityCheck@name	ST	raw	.extra.dataStoreObjectForAuthorityCheck@name
-/infoObject/dataStoreObjectForAuthorityCheck@infoObjectType	ST	raw	.extra.dataStoreObjectForAuthorityCheck@infoObjectType
-/infoObject/dataStoreObjectForAuthorityCheck@description	ST	raw	.extra.dataStoreObjectForAuthorityCheck@description
-/infoObject/dataStoreObjectForAuthorityCheck@shortDescription	ST	raw	.extra.dataStoreObjectForAuthorityCheck@shortDescription
-/infoObject/masterDataProperties@withMasterData	ST	lost	
-/infoObject/masterDataProperties/timeDependentAttributeSIDTable@name	ST	lost	
-/infoObject/masterDataProperties/timeDependentAttributeSIDTable@status	ST	lost	
-/infoObject/masterDataProperties/attributeSIDTable@name	ST	lost	
-/infoObject/masterDataProperties/attributeSIDTable@status	ST	lost	
-/infoObject/masterDataProperties/xxlAttributeTable@name	ST	lost	
-/infoObject/masterDataProperties/xxlAttributeTable@status	ST	lost	
-/infoObject/masterDataProperties/masterDataView@name	ST	lost	
-/infoObject/masterDataProperties/masterDataView@status	ST	lost	
-/infoObject/masterDataProperties/masterDataTable@name	ST	lost	
-/infoObject/masterDataProperties/masterDataTable@status	ST	lost	
-/infoObject/masterDataProperties/timeDependentMasterDataTable@name	ST	lost	
-/infoObject/masterDataProperties/timeDependentMasterDataTable@status	ST	lost	
-/infoObject/textProperties@withTexts	ST	lost	
-/infoObject/textProperties@shortTextAvailable	ST	lost	
-/infoObject/textProperties@mediumTextAvailable	ST	lost	
-/infoObject/textProperties@longTextAvailable	ST	lost	
-/infoObject/textProperties@languageDependentTextAvailable	ST	lost	
-/infoObject/textProperties@timeDependentTextAvailable	ST	lost	
-/infoObject/textProperties@longTextXLAvailable	ST	raw	.extra.textProperties@longTextXLAvailable
-/infoObject/textProperties@inputable	ST	raw	.extra.textProperties@inputable
-/infoObject/textProperties/textTable@name	ST	lost	
-/infoObject/textProperties/textTable@status	ST	lost	
-/infoObject/masterDataAccess@readClass	ST	lost	
-/infoObject/masterDataAccess@sapHanaPackage	ST	raw	.extra.masterDataAccess@sapHanaPackage
-/infoObject/masterDataAccess@sapHanaView	ST	raw	.extra.masterDataAccess@sapHanaView
-/infoObject/masterDataAccess/readClassParameter@name	ST	lost	
-/infoObject/masterDataAccess/readClassParameter@value	ST	lost	
-/infoObject/hierarchyProperties@withHierarchies	ST	lost	
-/infoObject/hierarchyProperties@versionDependent	ST	lost	
-/infoObject/hierarchyProperties@timeDependency	ST	lost	
-/infoObject/hierarchyProperties@temporalHierarchyJoin	ST	raw	.extra.hierarchyProperties@temporalHierarchyJoin
-/infoObject/hierarchyProperties@invervalsPermitted	ST	lost	
-/infoObject/hierarchyProperties@reverseSignForNodes	ST	lost	
-/infoObject/hierarchyProperties@hierarchyClass	ST	raw	.extra.hierarchyProperties@hierarchyClass
-/infoObject/hierarchyProperties@biaStatus	ST	raw	.extra.hierarchyProperties@biaStatus
-/infoObject/hierarchyProperties/hierarchyCharacteristic@ref	ST	raw	.extra.hierarchyProperties.hierarchyCharacteristic@ref
-/infoObject/hierarchyProperties/hierarchyCharacteristic@name	ST	raw	.extra.hierarchyProperties.hierarchyCharacteristic@name
-/infoObject/hierarchyProperties/hierarchyCharacteristic@infoObjectType	ST	raw	.extra.hierarchyProperties.hierarchyCharacteristic@infoObjectType
-/infoObject/hierarchyProperties/hierarchyCharacteristic@description	ST	raw	.extra.hierarchyProperties.hierarchyCharacteristic@description
-/infoObject/hierarchyProperties/hierarchyCharacteristic@shortDescription	ST	raw	.extra.hierarchyProperties.hierarchyCharacteristic@shortDescription
-/infoObject/hierarchyProperties/hierarchyClassParameter@name	ST	raw	.extra.hierarchyProperties.hierarchyClassParameter@name
-/infoObject/hierarchyProperties/hierarchyClassParameter@value	ST	raw	.extra.hierarchyProperties.hierarchyClassParameter@value
-/infoObject/hierarchyProperties/hierarchyTable@name	ST	lost	
-/infoObject/hierarchyProperties/hierarchyTable@status	ST	lost	
-/infoObject/hierarchyProperties/hierarchySidTable@name	ST	lost	
-/infoObject/hierarchyProperties/hierarchySidTable@status	ST	lost	
-/infoObject/hierarchyProperties/sidHierarchyStructureTable@name	ST	lost	
-/infoObject/hierarchyProperties/sidHierarchyStructureTable@status	ST	lost	
-/infoObject/hierarchyProperties/hierarchyIntervalTable@name	ST	lost	
-/infoObject/hierarchyProperties/hierarchyIntervalTable@status	ST	lost	
-/infoObject/bexMap@geographicalType	ST	raw	.extra.bexMap@geographicalType
-/infoObject/bexMap/geographicalAttribute@ref	ST	raw	.extra.bexMap.geographicalAttribute@ref
-/infoObject/bexMap/geographicalAttribute@name	ST	raw	.extra.bexMap.geographicalAttribute@name
-/infoObject/bexMap/geographicalAttribute@infoObjectType	ST	raw	.extra.bexMap.geographicalAttribute@infoObjectType
-/infoObject/bexMap/geographicalAttribute@description	ST	raw	.extra.bexMap.geographicalAttribute@description
-/infoObject/bexMap/geographicalAttribute@shortDescription	ST	raw	.extra.bexMap.geographicalAttribute@shortDescription
-/infoObject/compoundParent@constant	ST	lost	
-/infoObject/compoundParent@dataType	ST	lost	
-/infoObject/compoundParent@length	ST	lost	
-/infoObject/compoundParent@ref	ST	lost	
+/infoObject/tlogoProperties/applicationComponent	ST	member	.tlogo_properties.application_component
+/infoObject/tlogoProperties/objectVersion	ST	member	.tlogo_properties.object_version
+/infoObject/tlogoProperties/objectStatus	ST	member	.tlogo_properties.object_status
+/infoObject/tlogoProperties/contentState	ST	member	.tlogo_properties.content_state
+/infoObject/referencedInfoObject@ref	ST	member	.referenced_info_object.ref
+/infoObject/referencedInfoObject@name	ST	member	.referenced_info_object.name
+/infoObject/referencedInfoObject@infoObjectType	ST	member	.referenced_info_object.info_object_type
+/infoObject/referencedInfoObject@description	ST	member	.referenced_info_object.description
+/infoObject/referencedInfoObject@shortDescription	ST	member	.referenced_info_object.short_description
+/infoObject/queryFilterValue@forQueryDefinition	ST	member	.query_filter_value.for_query_definition
+/infoObject/queryFilterValue@forQueryExecution	ST	member	.query_filter_value.for_query_execution
+/infoObject/queryFilterValue@duringQueryExecution	ST	member	.query_filter_value.during_query_execution
+/infoObject/baseUnitOfMeasure@ref	ST	member	.base_unit_of_measure.ref
+/infoObject/baseUnitOfMeasure@name	ST	member	.base_unit_of_measure.name
+/infoObject/baseUnitOfMeasure@infoObjectType	ST	member	.base_unit_of_measure.info_object_type
+/infoObject/baseUnitOfMeasure@description	ST	member	.base_unit_of_measure.description
+/infoObject/baseUnitOfMeasure@shortDescription	ST	member	.base_unit_of_measure.short_description
+/infoObject/unitsOfMeasureForCharacteristic@name	ST	member	.units_of_measure_for_characteristic.name
+/infoObject/unitsOfMeasureForCharacteristic@infoArea	ST	member	.units_of_measure_for_characteristic.info_area
+/infoObject/unitsOfMeasureForCharacteristic@description	ST	member	.units_of_measure_for_characteristic.description
+/infoObject/unitsOfMeasureForCharacteristic@status	ST	member	.units_of_measure_for_characteristic.status
+/infoObject/unitsOfMeasureForCharacteristic@generated	ST	member	.units_of_measure_for_characteristic.generated
+/infoObject/currencyAttribute@ref	ST	member	.currency_attribute.ref
+/infoObject/currencyAttribute@name	ST	member	.currency_attribute.name
+/infoObject/currencyAttribute@infoObjectType	ST	member	.currency_attribute.info_object_type
+/infoObject/currencyAttribute@description	ST	member	.currency_attribute.description
+/infoObject/currencyAttribute@shortDescription	ST	member	.currency_attribute.short_description
+/infoObject/dataStoreObjectForAuthorityCheck@ref	ST	member	.data_store_object_for_authority_check.ref
+/infoObject/dataStoreObjectForAuthorityCheck@name	ST	member	.data_store_object_for_authority_check.name
+/infoObject/dataStoreObjectForAuthorityCheck@infoObjectType	ST	member	.data_store_object_for_authority_check.info_object_type
+/infoObject/dataStoreObjectForAuthorityCheck@description	ST	member	.data_store_object_for_authority_check.description
+/infoObject/dataStoreObjectForAuthorityCheck@shortDescription	ST	member	.data_store_object_for_authority_check.short_description
+/infoObject/masterDataProperties@withMasterData	ST	member	.master_data.enabled
+/infoObject/masterDataProperties/timeDependentAttributeSIDTable@name	ST	member	.master_data.time_dependent_attribute_sid_table.name
+/infoObject/masterDataProperties/timeDependentAttributeSIDTable@status	ST	member	.master_data.time_dependent_attribute_sid_table.status
+/infoObject/masterDataProperties/attributeSIDTable@name	ST	member	.master_data.attribute_sid_table.name
+/infoObject/masterDataProperties/attributeSIDTable@status	ST	member	.master_data.attribute_sid_table.status
+/infoObject/masterDataProperties/xxlAttributeTable@name	ST	member	.master_data.xxl_attribute_table.name
+/infoObject/masterDataProperties/xxlAttributeTable@status	ST	member	.master_data.xxl_attribute_table.status
+/infoObject/masterDataProperties/masterDataView@name	ST	member	.master_data.master_data_view.name
+/infoObject/masterDataProperties/masterDataView@status	ST	member	.master_data.master_data_view.status
+/infoObject/masterDataProperties/masterDataTable@name	ST	member	.master_data.master_data_table.name
+/infoObject/masterDataProperties/masterDataTable@status	ST	member	.master_data.master_data_table.status
+/infoObject/masterDataProperties/timeDependentMasterDataTable@name	ST	member	.master_data.time_dependent_master_data_table.name
+/infoObject/masterDataProperties/timeDependentMasterDataTable@status	ST	member	.master_data.time_dependent_master_data_table.status
+/infoObject/textProperties@withTexts	ST	member	.text_properties.enabled
+/infoObject/textProperties@shortTextAvailable	ST	member	.text_properties.short_text
+/infoObject/textProperties@mediumTextAvailable	ST	member	.text_properties.medium_text
+/infoObject/textProperties@longTextAvailable	ST	member	.text_properties.long_text
+/infoObject/textProperties@languageDependentTextAvailable	ST	member	.text_properties.language_dependent
+/infoObject/textProperties@timeDependentTextAvailable	ST	member	.text_properties.time_dependent
+/infoObject/textProperties@longTextXLAvailable	ST	member	.text_properties.long_text_xl
+/infoObject/textProperties@inputable	ST	member	.text_properties.inputable
+/infoObject/textProperties/textTable@name	ST	member	.text_properties.text_table.name
+/infoObject/textProperties/textTable@status	ST	member	.text_properties.text_table.status
+/infoObject/masterDataAccess@readClass	ST	member	.master_data_read_class
+/infoObject/masterDataAccess@sapHanaPackage	ST	member	.master_data_access_properties.sap_hana_package
+/infoObject/masterDataAccess@sapHanaView	ST	member	.master_data_access_properties.sap_hana_view
+/infoObject/masterDataAccess/readClassParameter@name	ST	member	.master_data_access_properties.read_class_parameter[0].name
+/infoObject/masterDataAccess/readClassParameter@value	ST	member	.master_data_access_properties.read_class_parameter[0].value
+/infoObject/hierarchyProperties@withHierarchies	ST	member	.hierarchies.enabled
+/infoObject/hierarchyProperties@versionDependent	ST	member	.hierarchies.version_dependent
+/infoObject/hierarchyProperties@timeDependency	ST	member	.hierarchies.time_dependency
+/infoObject/hierarchyProperties@temporalHierarchyJoin	ST	member	.hierarchies.temporal_hierarchy_join
+/infoObject/hierarchyProperties@invervalsPermitted	ST	member	.hierarchies.intervals
+/infoObject/hierarchyProperties@reverseSignForNodes	ST	member	.hierarchies.reverse_sign
+/infoObject/hierarchyProperties@hierarchyClass	ST	member	.hierarchies.hierarchy_class
+/infoObject/hierarchyProperties@biaStatus	ST	member	.hierarchies.bia_status
+/infoObject/hierarchyProperties/hierarchyCharacteristic@ref	ST	member	.hierarchies.hierarchy_characteristic[0].ref
+/infoObject/hierarchyProperties/hierarchyCharacteristic@name	ST	member	.hierarchies.hierarchy_characteristic[0].name
+/infoObject/hierarchyProperties/hierarchyCharacteristic@infoObjectType	ST	member	.hierarchies.hierarchy_characteristic[0].info_object_type
+/infoObject/hierarchyProperties/hierarchyCharacteristic@description	ST	member	.hierarchies.hierarchy_characteristic[0].description
+/infoObject/hierarchyProperties/hierarchyCharacteristic@shortDescription	ST	member	.hierarchies.hierarchy_characteristic[0].short_description
+/infoObject/hierarchyProperties/hierarchyClassParameter@name	ST	member	.hierarchies.hierarchy_class_parameter[0].name
+/infoObject/hierarchyProperties/hierarchyClassParameter@value	ST	member	.hierarchies.hierarchy_class_parameter[0].value
+/infoObject/hierarchyProperties/hierarchyTable@name	ST	member	.hierarchies.hierarchy_table.name
+/infoObject/hierarchyProperties/hierarchyTable@status	ST	member	.hierarchies.hierarchy_table.status
+/infoObject/hierarchyProperties/hierarchySidTable@name	ST	member	.hierarchies.hierarchy_sid_table.name
+/infoObject/hierarchyProperties/hierarchySidTable@status	ST	member	.hierarchies.hierarchy_sid_table.status
+/infoObject/hierarchyProperties/sidHierarchyStructureTable@name	ST	member	.hierarchies.sid_hierarchy_structure_table.name
+/infoObject/hierarchyProperties/sidHierarchyStructureTable@status	ST	member	.hierarchies.sid_hierarchy_structure_table.status
+/infoObject/hierarchyProperties/hierarchyIntervalTable@name	ST	member	.hierarchies.hierarchy_interval_table.name
+/infoObject/hierarchyProperties/hierarchyIntervalTable@status	ST	member	.hierarchies.hierarchy_interval_table.status
+/infoObject/bexMap@geographicalType	ST	member	.bex_map.geographical_type
+/infoObject/bexMap/geographicalAttribute@ref	ST	member	.bex_map.geographical_attribute[0].ref
+/infoObject/bexMap/geographicalAttribute@name	ST	member	.bex_map.geographical_attribute[0].name
+/infoObject/bexMap/geographicalAttribute@infoObjectType	ST	member	.bex_map.geographical_attribute[0].info_object_type
+/infoObject/bexMap/geographicalAttribute@description	ST	member	.bex_map.geographical_attribute[0].description
+/infoObject/bexMap/geographicalAttribute@shortDescription	ST	member	.bex_map.geographical_attribute[0].short_description
+/infoObject/compoundParent@constant	ST	member	.compound_parent[0].constant
+/infoObject/compoundParent@dataType	ST	member	.compound_parent[0].data_type
+/infoObject/compoundParent@length	ST	member	.compound_parent[0].length
+/infoObject/compoundParent@ref	ST	member	.compound_parent[0].ref
 /infoObject/compoundParent@name	ST	member	.compounding[1]
-/infoObject/compoundParent@infoObjectType	ST	lost	
-/infoObject/compoundParent@description	ST	lost	
-/infoObject/compoundParent@shortDescription	ST	lost	
-/infoObject/compoundParent/referencedCharacteristic@ref	ST	lost	
-/infoObject/compoundParent/referencedCharacteristic@name	ST	lost	
-/infoObject/compoundParent/referencedCharacteristic@infoObjectType	ST	lost	
-/infoObject/compoundParent/referencedCharacteristic@description	ST	lost	
-/infoObject/compoundParent/referencedCharacteristic@shortDescription	ST	lost	
-/infoObject/navigationParent@constant	ST	raw	.extra.navigationParent@constant
-/infoObject/navigationParent@dataType	ST	raw	.extra.navigationParent@dataType
-/infoObject/navigationParent@length	ST	raw	.extra.navigationParent@length
-/infoObject/navigationParent@ref	ST	raw	.extra.navigationParent@ref
-/infoObject/navigationParent@name	ST	raw	.extra.navigationParent@name
-/infoObject/navigationParent@infoObjectType	ST	raw	.extra.navigationParent@infoObjectType
-/infoObject/navigationParent@description	ST	raw	.extra.navigationParent@description
-/infoObject/navigationParent@shortDescription	ST	raw	.extra.navigationParent@shortDescription
-/infoObject/navigationParent/referencedCharacteristic@ref	ST	raw	.extra.navigationParent.referencedCharacteristic@ref
-/infoObject/navigationParent/referencedCharacteristic@name	ST	raw	.extra.navigationParent.referencedCharacteristic@name
-/infoObject/navigationParent/referencedCharacteristic@infoObjectType	ST	raw	.extra.navigationParent.referencedCharacteristic@infoObjectType
-/infoObject/navigationParent/referencedCharacteristic@description	ST	raw	.extra.navigationParent.referencedCharacteristic@description
-/infoObject/navigationParent/referencedCharacteristic@shortDescription	ST	raw	.extra.navigationParent.referencedCharacteristic@shortDescription
-/infoObject/attributeN@ref	ST	raw	.attributes[0].extra.ref
+/infoObject/compoundParent@infoObjectType	ST	member	.compound_parent[0].info_object_type
+/infoObject/compoundParent@description	ST	member	.compound_parent[0].description
+/infoObject/compoundParent@shortDescription	ST	member	.compound_parent[0].short_description
+/infoObject/compoundParent/referencedCharacteristic@ref	ST	member	.compound_parent[0].referenced_characteristic[0].ref
+/infoObject/compoundParent/referencedCharacteristic@name	ST	member	.compound_parent[0].referenced_characteristic[0].name
+/infoObject/compoundParent/referencedCharacteristic@infoObjectType	ST	member	.compound_parent[0].referenced_characteristic[0].info_object_type
+/infoObject/compoundParent/referencedCharacteristic@description	ST	member	.compound_parent[0].referenced_characteristic[0].description
+/infoObject/compoundParent/referencedCharacteristic@shortDescription	ST	member	.compound_parent[0].referenced_characteristic[0].short_description
+/infoObject/navigationParent@constant	ST	member	.navigation_parent[0].constant
+/infoObject/navigationParent@dataType	ST	member	.navigation_parent[0].data_type
+/infoObject/navigationParent@length	ST	member	.navigation_parent[0].length
+/infoObject/navigationParent@ref	ST	member	.navigation_parent[0].ref
+/infoObject/navigationParent@name	ST	member	.navigation_parent[0].name
+/infoObject/navigationParent@infoObjectType	ST	member	.navigation_parent[0].info_object_type
+/infoObject/navigationParent@description	ST	member	.navigation_parent[0].description
+/infoObject/navigationParent@shortDescription	ST	member	.navigation_parent[0].short_description
+/infoObject/navigationParent/referencedCharacteristic@ref	ST	member	.navigation_parent[0].referenced_characteristic[0].ref
+/infoObject/navigationParent/referencedCharacteristic@name	ST	member	.navigation_parent[0].referenced_characteristic[0].name
+/infoObject/navigationParent/referencedCharacteristic@infoObjectType	ST	member	.navigation_parent[0].referenced_characteristic[0].info_object_type
+/infoObject/navigationParent/referencedCharacteristic@description	ST	member	.navigation_parent[0].referenced_characteristic[0].description
+/infoObject/navigationParent/referencedCharacteristic@shortDescription	ST	member	.navigation_parent[0].referenced_characteristic[0].short_description
+/infoObject/attributeN@ref	ST	member	.attributes[0].ref
 /infoObject/attributeN@name	ST	member	.attributes[0].name
-/infoObject/attributeN@infoObjectType	ST	raw	.attributes[0].extra.infoObjectType
-/infoObject/attributeN@description	ST	raw	.attributes[0].extra.description
-/infoObject/attributeN@shortDescription	ST	raw	.attributes[0].extra.shortDescription
-/infoObject/attributeN@dataType	ST	raw	.attributes[0].extra.dataType
-/infoObject/attributeN@length	ST	raw	.attributes[0].extra.length
+/infoObject/attributeN@infoObjectType	ST	member	.attributes[0].info_object_type
+/infoObject/attributeN@description	ST	member	.attributes[0].description
+/infoObject/attributeN@shortDescription	ST	member	.attributes[0].short_description
+/infoObject/attributeN@dataType	ST	member	.attributes[0].data_type
+/infoObject/attributeN@length	ST	member	.attributes[0].length
 /infoObject/attributeN@timeDependent	ST	member	.attributes[0].time_dependent
-/infoObject/attributeN@partOfIndex	ST	raw	.attributes[0].extra.partOfIndex
+/infoObject/attributeN@partOfIndex	ST	member	.attributes[0].part_of_index
 /infoObject/attributeN@f4HelpOrder	ST	member	.attributes[0].order
-/infoObject/attributeN@authorizationRelevant	ST	raw	.attributes[0].extra.authorizationRelevant
-/infoObject/attributeN@useTextOfOriginalCharacteristic	ST	raw	.attributes[0].extra.useTextOfOriginalCharacteristic
-/infoObject/attributeN@derivedPath	ST	raw	.attributes[0].extra.derivedPath
-/infoObject/attributeN@displayInQuery	ST	raw	.attributes[0].extra.displayInQuery
-/infoObject/attributeN@navigationAttributeDescription	ST	raw	.attributes[0].extra.navigationAttributeDescription
-/infoObject/attributeN@navigationAttributeShortDescription	ST	raw	.attributes[0].extra.navigationAttributeShortDescription
-/infoObject/attributeN@shortDescriptionSet	ST	raw	.attributes[0].extra.shortDescriptionSet
-/infoObject/attributeN@calculationScenarioNavigationAttribute	ST	raw	.attributes[0].extra.calculationScenarioNavigationAttribute
+/infoObject/attributeN@authorizationRelevant	ST	member	.attributes[0].authorization_relevant
+/infoObject/attributeN@useTextOfOriginalCharacteristic	ST	member	.attributes[0].use_text_of_original_characteristic
+/infoObject/attributeN@derivedPath	ST	member	.attributes[0].derived_path
+/infoObject/attributeN@displayInQuery	ST	member	.attributes[0].display_in_query
+/infoObject/attributeN@navigationAttributeDescription	ST	member	.attributes[0].navigation_attribute_description
+/infoObject/attributeN@navigationAttributeShortDescription	ST	member	.attributes[0].navigation_attribute_short_description
+/infoObject/attributeN@shortDescriptionSet	ST	member	.attributes[0].short_description_set
+/infoObject/attributeN@calculationScenarioNavigationAttribute	ST	member	.attributes[0].calculation_scenario_navigation_attribute
 /infoObject/attributeN@navigationAttributeName	ST	member	.attributes[0].nav_name
-/infoObject/attributeN@hasAttributes	ST	raw	.attributes[0].extra.hasAttributes
-/infoObject/attributeN@hasNavigationAttributes	ST	raw	.attributes[0].extra.hasNavigationAttributes
-/infoObject/attributeN@sidKeyFigure	ST	raw	.attributes[0].extra.sidKeyFigure
-/infoObject/attributeN/compoundParent@constant	ST	lost	
-/infoObject/attributeN/compoundParent@dataType	ST	lost	
-/infoObject/attributeN/compoundParent@length	ST	lost	
-/infoObject/attributeN/compoundParent@ref	ST	lost	
-/infoObject/attributeN/compoundParent@name	ST	lost	
-/infoObject/attributeN/compoundParent@infoObjectType	ST	lost	
-/infoObject/attributeN/compoundParent@description	ST	lost	
-/infoObject/attributeN/compoundParent@shortDescription	ST	lost	
-/infoObject/attributeN/compoundParent/referencedCharacteristic@ref	ST	lost	
-/infoObject/attributeN/compoundParent/referencedCharacteristic@name	ST	lost	
-/infoObject/attributeN/compoundParent/referencedCharacteristic@infoObjectType	ST	lost	
-/infoObject/attributeN/compoundParent/referencedCharacteristic@description	ST	lost	
-/infoObject/attributeN/compoundParent/referencedCharacteristic@shortDescription	ST	lost	
-/infoObject/attributeN/navigationParent@constant	ST	lost	
-/infoObject/attributeN/navigationParent@dataType	ST	lost	
-/infoObject/attributeN/navigationParent@length	ST	lost	
-/infoObject/attributeN/navigationParent@ref	ST	lost	
-/infoObject/attributeN/navigationParent@name	ST	lost	
-/infoObject/attributeN/navigationParent@infoObjectType	ST	lost	
-/infoObject/attributeN/navigationParent@description	ST	lost	
-/infoObject/attributeN/navigationParent@shortDescription	ST	lost	
-/infoObject/attributeN/navigationParent/referencedCharacteristic@ref	ST	lost	
-/infoObject/attributeN/navigationParent/referencedCharacteristic@name	ST	lost	
-/infoObject/attributeN/navigationParent/referencedCharacteristic@infoObjectType	ST	lost	
-/infoObject/attributeN/navigationParent/referencedCharacteristic@description	ST	lost	
-/infoObject/attributeN/navigationParent/referencedCharacteristic@shortDescription	ST	lost	
-/infoObject/externalSAPHANAView@package	ST	raw	.extra.externalSAPHANAView@package
-/infoObject/externalSAPHANAView/masterDataView@id	ST	raw	.extra.externalSAPHANAView.masterDataView@id
-/infoObject/externalSAPHANAView/masterDataView@enabled	ST	raw	.extra.externalSAPHANAView.masterDataView@enabled
-/infoObject/externalSAPHANAView/infoProviderView@id	ST	raw	.extra.externalSAPHANAView.infoProviderView@id
-/infoObject/externalSAPHANAView/infoProviderView@enabled	ST	raw	.extra.externalSAPHANAView.infoProviderView@enabled
-/infoObject/runtimeProperties@cacheDelay	ST	raw	.extra.runtimeProperties@cacheDelay
-/infoObject/runtimeProperties@cacheMode	ST	raw	.extra.runtimeProperties@cacheMode
-/infoObject/runtimeProperties@cacheUsageMode	ST	raw	.extra.runtimeProperties@cacheUsageMode
-/infoObject/runtimeProperties@calculateWithHighPrecision	ST	raw	.extra.runtimeProperties@calculateWithHighPrecision
-/infoObject/runtimeProperties@dataIntegrity	ST	raw	.extra.runtimeProperties@dataIntegrity
-/infoObject/runtimeProperties@deltaCacheClassName	ST	raw	.extra.runtimeProperties@deltaCacheClassName
-/infoObject/runtimeProperties@forceCacheUsage	ST	raw	.extra.runtimeProperties@forceCacheUsage
-/infoObject/runtimeProperties@hanaOptimizations	ST	raw	.extra.runtimeProperties@hanaOptimizations
-/infoObject/runtimeProperties@infoProviderGrouping	ST	raw	.extra.runtimeProperties@infoProviderGrouping
-/infoObject/runtimeProperties@materializeIntermediateQueryResult	ST	raw	.extra.runtimeProperties@materializeIntermediateQueryResult
-/infoObject/runtimeProperties@materializeIntermediateQueryResultEnumField	ST	raw	.extra.runtimeProperties@materializeIntermediateQueryResultEnumField
-/infoObject/runtimeProperties@forceDBPushDown	ST	raw	.extra.runtimeProperties@forceDBPushDown
-/infoObject/runtimeProperties@nlsUsage	ST	raw	.extra.runtimeProperties@nlsUsage
-/infoObject/runtimeProperties@noParallelProcessing	ST	raw	.extra.runtimeProperties@noParallelProcessing
-/infoObject/runtimeProperties@readMode	ST	raw	.extra.runtimeProperties@readMode
-/infoObject/runtimeProperties@updateCacheByDeltaProcess	ST	raw	.extra.runtimeProperties@updateCacheByDeltaProcess
-/infoObject/runtimeProperties@useSelectionOfStructureElements	ST	raw	.extra.runtimeProperties@useSelectionOfStructureElements
-/infoObject/runtimeProperties@profile	ST	raw	.extra.runtimeProperties@profile
-/infoObject/runtimeProperties@mostRecentMasterData	ST	raw	.extra.runtimeProperties@mostRecentMasterData
-/infoObject/infoProviderNavigationAttribute@navigationAttributeName	ST	raw	.extra.infoProviderNavigationAttribute@navigationAttributeName
-/infoObject/infoProviderNavigationAttribute/characteristic@ref	ST	raw	.extra.infoProviderNavigationAttribute.characteristic@ref
-/infoObject/infoProviderNavigationAttribute/characteristic@name	ST	raw	.extra.infoProviderNavigationAttribute.characteristic@name
-/infoObject/infoProviderNavigationAttribute/characteristic@infoObjectType	ST	raw	.extra.infoProviderNavigationAttribute.characteristic@infoObjectType
-/infoObject/infoProviderNavigationAttribute/characteristic@description	ST	raw	.extra.infoProviderNavigationAttribute.characteristic@description
-/infoObject/infoProviderNavigationAttribute/characteristic@shortDescription	ST	raw	.extra.infoProviderNavigationAttribute.characteristic@shortDescription
-/infoObject/infoProviderNavigationAttribute/attribute@ref	ST	raw	.extra.infoProviderNavigationAttribute.attribute@ref
-/infoObject/infoProviderNavigationAttribute/attribute@name	ST	raw	.extra.infoProviderNavigationAttribute.attribute@name
-/infoObject/infoProviderNavigationAttribute/attribute@infoObjectType	ST	raw	.extra.infoProviderNavigationAttribute.attribute@infoObjectType
-/infoObject/infoProviderNavigationAttribute/attribute@description	ST	raw	.extra.infoProviderNavigationAttribute.attribute@description
-/infoObject/infoProviderNavigationAttribute/attribute@shortDescription	ST	raw	.extra.infoProviderNavigationAttribute.attribute@shortDescription
-/infoObject/hanaAttributeMapping/sourceField@ref	ST	raw	.extra.hanaAttributeMapping.sourceField@ref
-/infoObject/hanaAttributeMapping/sourceField@name	ST	raw	.extra.hanaAttributeMapping.sourceField@name
-/infoObject/hanaAttributeMapping/sourceField@infoObjectType	ST	raw	.extra.hanaAttributeMapping.sourceField@infoObjectType
-/infoObject/hanaAttributeMapping/sourceField@description	ST	raw	.extra.hanaAttributeMapping.sourceField@description
-/infoObject/hanaAttributeMapping/sourceField@shortDescription	ST	raw	.extra.hanaAttributeMapping.sourceField@shortDescription
-/infoObject/sidTable@name	ST	lost	
-/infoObject/sidTable@status	ST	lost	
-/infoObject/numberRangeObject@id	ST	lost	
-/infoObject/numberRangeObject@longDescription	ST	lost	
-/infoObject/numberRangeObject@shortDescription	ST	lost	
-/infoObject/xxlAttribute@dataType	ST	raw	.extra.xxlAttribute@dataType
-/infoObject/xxlAttribute@mimeType	ST	raw	.extra.xxlAttribute@mimeType
-/infoObject/xxlAttribute@ref	ST	raw	.extra.xxlAttribute@ref
-/infoObject/xxlAttribute@name	ST	raw	.extra.xxlAttribute@name
-/infoObject/xxlAttribute@infoObjectType	ST	raw	.extra.xxlAttribute@infoObjectType
-/infoObject/xxlAttribute@description	ST	raw	.extra.xxlAttribute@description
-/infoObject/xxlAttribute@shortDescription	ST	raw	.extra.xxlAttribute@shortDescription
-/infoObject/exceptionAggregation/referencedCharacteristic@ref	ST	lost	
-/infoObject/exceptionAggregation/referencedCharacteristic@name	ST	lost	
-/infoObject/exceptionAggregation/referencedCharacteristic@infoObjectType	ST	lost	
-/infoObject/exceptionAggregation/referencedCharacteristic@description	ST	lost	
-/infoObject/exceptionAggregation/referencedCharacteristic@shortDescription	ST	lost	
-/infoObject/unitCurrencyInfoObjectRef@ref	ST	lost	
+/infoObject/attributeN@hasAttributes	ST	member	.attributes[0].has_attributes
+/infoObject/attributeN@hasNavigationAttributes	ST	member	.attributes[0].has_navigation_attributes
+/infoObject/attributeN@sidKeyFigure	ST	member	.attributes[0].sid_key_figure
+/infoObject/attributeN/compoundParent@constant	ST	member	.attributes[0].compound_parent[0].constant
+/infoObject/attributeN/compoundParent@dataType	ST	member	.attributes[0].compound_parent[0].data_type
+/infoObject/attributeN/compoundParent@length	ST	member	.attributes[0].compound_parent[0].length
+/infoObject/attributeN/compoundParent@ref	ST	member	.attributes[0].compound_parent[0].ref
+/infoObject/attributeN/compoundParent@name	ST	member	.attributes[0].compound_parent[0].name
+/infoObject/attributeN/compoundParent@infoObjectType	ST	member	.attributes[0].compound_parent[0].info_object_type
+/infoObject/attributeN/compoundParent@description	ST	member	.attributes[0].compound_parent[0].description
+/infoObject/attributeN/compoundParent@shortDescription	ST	member	.attributes[0].compound_parent[0].short_description
+/infoObject/attributeN/compoundParent/referencedCharacteristic@ref	ST	member	.attributes[0].compound_parent[0].referenced_characteristic[0].ref
+/infoObject/attributeN/compoundParent/referencedCharacteristic@name	ST	member	.attributes[0].compound_parent[0].referenced_characteristic[0].name
+/infoObject/attributeN/compoundParent/referencedCharacteristic@infoObjectType	ST	member	.attributes[0].compound_parent[0].referenced_characteristic[0].info_object_type
+/infoObject/attributeN/compoundParent/referencedCharacteristic@description	ST	member	.attributes[0].compound_parent[0].referenced_characteristic[0].description
+/infoObject/attributeN/compoundParent/referencedCharacteristic@shortDescription	ST	member	.attributes[0].compound_parent[0].referenced_characteristic[0].short_description
+/infoObject/attributeN/navigationParent@constant	ST	member	.attributes[0].navigation_parent[0].constant
+/infoObject/attributeN/navigationParent@dataType	ST	member	.attributes[0].navigation_parent[0].data_type
+/infoObject/attributeN/navigationParent@length	ST	member	.attributes[0].navigation_parent[0].length
+/infoObject/attributeN/navigationParent@ref	ST	member	.attributes[0].navigation_parent[0].ref
+/infoObject/attributeN/navigationParent@name	ST	member	.attributes[0].navigation_parent[0].name
+/infoObject/attributeN/navigationParent@infoObjectType	ST	member	.attributes[0].navigation_parent[0].info_object_type
+/infoObject/attributeN/navigationParent@description	ST	member	.attributes[0].navigation_parent[0].description
+/infoObject/attributeN/navigationParent@shortDescription	ST	member	.attributes[0].navigation_parent[0].short_description
+/infoObject/attributeN/navigationParent/referencedCharacteristic@ref	ST	member	.attributes[0].navigation_parent[0].referenced_characteristic[0].ref
+/infoObject/attributeN/navigationParent/referencedCharacteristic@name	ST	member	.attributes[0].navigation_parent[0].referenced_characteristic[0].name
+/infoObject/attributeN/navigationParent/referencedCharacteristic@infoObjectType	ST	member	.attributes[0].navigation_parent[0].referenced_characteristic[0].info_object_type
+/infoObject/attributeN/navigationParent/referencedCharacteristic@description	ST	member	.attributes[0].navigation_parent[0].referenced_characteristic[0].description
+/infoObject/attributeN/navigationParent/referencedCharacteristic@shortDescription	ST	member	.attributes[0].navigation_parent[0].referenced_characteristic[0].short_description
+/infoObject/externalSAPHANAView@package	ST	member	.external_sap_hana_view.package
+/infoObject/externalSAPHANAView/masterDataView@id	ST	member	.external_sap_hana_view.master_data_view.id
+/infoObject/externalSAPHANAView/masterDataView@enabled	ST	member	.external_sap_hana_view.master_data_view.enabled
+/infoObject/externalSAPHANAView/infoProviderView@id	ST	member	.external_sap_hana_view.info_provider_view.id
+/infoObject/externalSAPHANAView/infoProviderView@enabled	ST	member	.external_sap_hana_view.info_provider_view.enabled
+/infoObject/runtimeProperties@cacheDelay	ST	member	.runtime_properties.cache_delay
+/infoObject/runtimeProperties@cacheMode	ST	member	.runtime_properties.cache_mode
+/infoObject/runtimeProperties@cacheUsageMode	ST	member	.runtime_properties.cache_usage_mode
+/infoObject/runtimeProperties@calculateWithHighPrecision	ST	member	.runtime_properties.calculate_with_high_precision
+/infoObject/runtimeProperties@dataIntegrity	ST	member	.runtime_properties.data_integrity
+/infoObject/runtimeProperties@deltaCacheClassName	ST	member	.runtime_properties.delta_cache_class_name
+/infoObject/runtimeProperties@forceCacheUsage	ST	member	.runtime_properties.force_cache_usage
+/infoObject/runtimeProperties@hanaOptimizations	ST	member	.runtime_properties.hana_optimizations
+/infoObject/runtimeProperties@infoProviderGrouping	ST	member	.runtime_properties.info_provider_grouping
+/infoObject/runtimeProperties@materializeIntermediateQueryResult	ST	member	.runtime_properties.materialize_intermediate_query_result
+/infoObject/runtimeProperties@materializeIntermediateQueryResultEnumField	ST	member	.runtime_properties.materialize_intermediate_query_result_enum_field
+/infoObject/runtimeProperties@forceDBPushDown	ST	member	.runtime_properties.force_db_push_down
+/infoObject/runtimeProperties@nlsUsage	ST	member	.runtime_properties.nls_usage
+/infoObject/runtimeProperties@noParallelProcessing	ST	member	.runtime_properties.no_parallel_processing
+/infoObject/runtimeProperties@readMode	ST	member	.runtime_properties.read_mode
+/infoObject/runtimeProperties@updateCacheByDeltaProcess	ST	member	.runtime_properties.update_cache_by_delta_process
+/infoObject/runtimeProperties@useSelectionOfStructureElements	ST	member	.runtime_properties.use_selection_of_structure_elements
+/infoObject/runtimeProperties@profile	ST	member	.runtime_properties.profile
+/infoObject/runtimeProperties@mostRecentMasterData	ST	member	.runtime_properties.most_recent_master_data
+/infoObject/infoProviderNavigationAttribute@navigationAttributeName	ST	member	.info_provider_navigation_attribute.navigation_attribute_name
+/infoObject/infoProviderNavigationAttribute/characteristic@ref	ST	member	.info_provider_navigation_attribute.characteristic[0].ref
+/infoObject/infoProviderNavigationAttribute/characteristic@name	ST	member	.info_provider_navigation_attribute.characteristic[0].name
+/infoObject/infoProviderNavigationAttribute/characteristic@infoObjectType	ST	member	.info_provider_navigation_attribute.characteristic[0].info_object_type
+/infoObject/infoProviderNavigationAttribute/characteristic@description	ST	member	.info_provider_navigation_attribute.characteristic[0].description
+/infoObject/infoProviderNavigationAttribute/characteristic@shortDescription	ST	member	.info_provider_navigation_attribute.characteristic[0].short_description
+/infoObject/infoProviderNavigationAttribute/attribute@ref	ST	member	.info_provider_navigation_attribute.attribute[0].ref
+/infoObject/infoProviderNavigationAttribute/attribute@name	ST	member	.info_provider_navigation_attribute.attribute[0].name
+/infoObject/infoProviderNavigationAttribute/attribute@infoObjectType	ST	member	.info_provider_navigation_attribute.attribute[0].info_object_type
+/infoObject/infoProviderNavigationAttribute/attribute@description	ST	member	.info_provider_navigation_attribute.attribute[0].description
+/infoObject/infoProviderNavigationAttribute/attribute@shortDescription	ST	member	.info_provider_navigation_attribute.attribute[0].short_description
+/infoObject/hanaAttributeMapping/sourceField@ref	ST	member	.hana_attribute_mapping[0].source_field[0].ref
+/infoObject/hanaAttributeMapping/sourceField@name	ST	member	.hana_attribute_mapping[0].source_field[0].name
+/infoObject/hanaAttributeMapping/sourceField@infoObjectType	ST	member	.hana_attribute_mapping[0].source_field[0].info_object_type
+/infoObject/hanaAttributeMapping/sourceField@description	ST	member	.hana_attribute_mapping[0].source_field[0].description
+/infoObject/hanaAttributeMapping/sourceField@shortDescription	ST	member	.hana_attribute_mapping[0].source_field[0].short_description
+/infoObject/sidTable@name	ST	member	.sid_table.name
+/infoObject/sidTable@status	ST	member	.sid_table.status
+/infoObject/numberRangeObject@id	ST	member	.number_range_object[0].id
+/infoObject/numberRangeObject@longDescription	ST	member	.number_range_object[0].long_description
+/infoObject/numberRangeObject@shortDescription	ST	member	.number_range_object[0].short_description
+/infoObject/xxlAttribute@dataType	ST	member	.xxl_attribute[0].data_type
+/infoObject/xxlAttribute@mimeType	ST	member	.xxl_attribute[0].mime_type
+/infoObject/xxlAttribute@ref	ST	member	.xxl_attribute[0].ref
+/infoObject/xxlAttribute@name	ST	member	.xxl_attribute[0].name
+/infoObject/xxlAttribute@infoObjectType	ST	member	.xxl_attribute[0].info_object_type
+/infoObject/xxlAttribute@description	ST	member	.xxl_attribute[0].description
+/infoObject/xxlAttribute@shortDescription	ST	member	.xxl_attribute[0].short_description
+/infoObject/exceptionAggregation/referencedCharacteristic@ref	ST	member	.exception_aggregation.referenced_characteristic[0].ref
+/infoObject/exceptionAggregation/referencedCharacteristic@name	ST	member	.exception_aggregation.ref_characteristic
+/infoObject/exceptionAggregation/referencedCharacteristic@infoObjectType	ST	member	.exception_aggregation.referenced_characteristic[0].info_object_type
+/infoObject/exceptionAggregation/referencedCharacteristic@description	ST	member	.exception_aggregation.referenced_characteristic[0].description
+/infoObject/exceptionAggregation/referencedCharacteristic@shortDescription	ST	member	.exception_aggregation.referenced_characteristic[0].short_description
+/infoObject/unitCurrencyInfoObjectRef@ref	ST	member	.unit_currency_info_object_ref.ref
 /infoObject/unitCurrencyInfoObjectRef@name	ST	member	.unit_iobj
-/infoObject/unitCurrencyInfoObjectRef@infoObjectType	ST	lost	
-/infoObject/unitCurrencyInfoObjectRef@description	ST	lost	
-/infoObject/unitCurrencyInfoObjectRef@shortDescription	ST	lost	
-/infoObject/inventoryContext/nonCumulativeValueChange@ref	ST	lost	
+/infoObject/unitCurrencyInfoObjectRef@infoObjectType	ST	member	.unit_currency_info_object_ref.info_object_type
+/infoObject/unitCurrencyInfoObjectRef@description	ST	member	.unit_currency_info_object_ref.description
+/infoObject/unitCurrencyInfoObjectRef@shortDescription	ST	member	.unit_currency_info_object_ref.short_description
+/infoObject/inventoryContext/nonCumulativeValueChange@ref	ST	member	.inventory_context.non_cumulative_value_change.ref
 /infoObject/inventoryContext/nonCumulativeValueChange@name	ST	member	.value_change
-/infoObject/inventoryContext/nonCumulativeValueChange@infoObjectType	ST	lost	
-/infoObject/inventoryContext/nonCumulativeValueChange@description	ST	lost	
-/infoObject/inventoryContext/nonCumulativeValueChange@shortDescription	ST	lost	
-/infoObject/inventoryContext/inFlowRef@ref	ST	lost	
+/infoObject/inventoryContext/nonCumulativeValueChange@infoObjectType	ST	member	.inventory_context.non_cumulative_value_change.info_object_type
+/infoObject/inventoryContext/nonCumulativeValueChange@description	ST	member	.inventory_context.non_cumulative_value_change.description
+/infoObject/inventoryContext/nonCumulativeValueChange@shortDescription	ST	member	.inventory_context.non_cumulative_value_change.short_description
+/infoObject/inventoryContext/inFlowRef@ref	ST	member	.inventory_context.in_flow_ref.ref
 /infoObject/inventoryContext/inFlowRef@name	ST	member	.inflow
-/infoObject/inventoryContext/inFlowRef@infoObjectType	ST	lost	
-/infoObject/inventoryContext/inFlowRef@description	ST	lost	
-/infoObject/inventoryContext/inFlowRef@shortDescription	ST	lost	
-/infoObject/inventoryContext/outFlowRef@ref	ST	lost	
+/infoObject/inventoryContext/inFlowRef@infoObjectType	ST	member	.inventory_context.in_flow_ref.info_object_type
+/infoObject/inventoryContext/inFlowRef@description	ST	member	.inventory_context.in_flow_ref.description
+/infoObject/inventoryContext/inFlowRef@shortDescription	ST	member	.inventory_context.in_flow_ref.short_description
+/infoObject/inventoryContext/outFlowRef@ref	ST	member	.inventory_context.out_flow_ref.ref
 /infoObject/inventoryContext/outFlowRef@name	ST	member	.outflow
-/infoObject/inventoryContext/outFlowRef@infoObjectType	ST	lost	
-/infoObject/inventoryContext/outFlowRef@description	ST	lost	
-/infoObject/inventoryContext/outFlowRef@shortDescription	ST	lost	
-/infoObject/elimination@eliminationMode	ST	raw	.extra.elimination@eliminationMode
-/infoObject/elimination/eliminationEntry/eliminationCharacteristic@ref	ST	raw	.extra.elimination.eliminationEntry.eliminationCharacteristic@ref
-/infoObject/elimination/eliminationEntry/eliminationCharacteristic@name	ST	raw	.extra.elimination.eliminationEntry.eliminationCharacteristic@name
-/infoObject/elimination/eliminationEntry/eliminationCharacteristic@infoObjectType	ST	raw	.extra.elimination.eliminationEntry.eliminationCharacteristic@infoObjectType
-/infoObject/elimination/eliminationEntry/eliminationCharacteristic@description	ST	raw	.extra.elimination.eliminationEntry.eliminationCharacteristic@description
-/infoObject/elimination/eliminationEntry/eliminationCharacteristic@shortDescription	ST	raw	.extra.elimination.eliminationEntry.eliminationCharacteristic@shortDescription
-/infoObject/elimination/eliminationEntry/sameReferenceCharacteristic@ref	ST	raw	.extra.elimination.eliminationEntry.sameReferenceCharacteristic@ref
-/infoObject/elimination/eliminationEntry/sameReferenceCharacteristic@name	ST	raw	.extra.elimination.eliminationEntry.sameReferenceCharacteristic@name
-/infoObject/elimination/eliminationEntry/sameReferenceCharacteristic@infoObjectType	ST	raw	.extra.elimination.eliminationEntry.sameReferenceCharacteristic@infoObjectType
-/infoObject/elimination/eliminationEntry/sameReferenceCharacteristic@description	ST	raw	.extra.elimination.eliminationEntry.sameReferenceCharacteristic@description
-/infoObject/elimination/eliminationEntry/sameReferenceCharacteristic@shortDescription	ST	raw	.extra.elimination.eliminationEntry.sameReferenceCharacteristic@shortDescription
+/infoObject/inventoryContext/outFlowRef@infoObjectType	ST	member	.inventory_context.out_flow_ref.info_object_type
+/infoObject/inventoryContext/outFlowRef@description	ST	member	.inventory_context.out_flow_ref.description
+/infoObject/inventoryContext/outFlowRef@shortDescription	ST	member	.inventory_context.out_flow_ref.short_description
+/infoObject/elimination@eliminationMode	ST	member	.elimination.elimination_mode
+/infoObject/elimination/eliminationEntry/eliminationCharacteristic@ref	ST	member	.elimination.elimination_entry[0].elimination_characteristic.ref
+/infoObject/elimination/eliminationEntry/eliminationCharacteristic@name	ST	member	.elimination.elimination_entry[0].elimination_characteristic.name
+/infoObject/elimination/eliminationEntry/eliminationCharacteristic@infoObjectType	ST	member	.elimination.elimination_entry[0].elimination_characteristic.info_object_type
+/infoObject/elimination/eliminationEntry/eliminationCharacteristic@description	ST	member	.elimination.elimination_entry[0].elimination_characteristic.description
+/infoObject/elimination/eliminationEntry/eliminationCharacteristic@shortDescription	ST	member	.elimination.elimination_entry[0].elimination_characteristic.short_description
+/infoObject/elimination/eliminationEntry/sameReferenceCharacteristic@ref	ST	member	.elimination.elimination_entry[0].same_reference_characteristic.ref
+/infoObject/elimination/eliminationEntry/sameReferenceCharacteristic@name	ST	member	.elimination.elimination_entry[0].same_reference_characteristic.name
+/infoObject/elimination/eliminationEntry/sameReferenceCharacteristic@infoObjectType	ST	member	.elimination.elimination_entry[0].same_reference_characteristic.info_object_type
+/infoObject/elimination/eliminationEntry/sameReferenceCharacteristic@description	ST	member	.elimination.elimination_entry[0].same_reference_characteristic.description
+/infoObject/elimination/eliminationEntry/sameReferenceCharacteristic@shortDescription	ST	member	.elimination.elimination_entry[0].same_reference_characteristic.short_description
 /infoObject/stockCoverageProperties@calculationType	ST	member	.stock_coverage.calculation_type
 /infoObject/stockCoverageProperties@periods	ST	member	.stock_coverage.periods
-/infoObject/stockCoverageProperties/referencedStockKeyfigure@ref	ST	lost	
+/infoObject/stockCoverageProperties/referencedStockKeyfigure@ref	ST	member	.stock_coverage_properties.referenced_stock_keyfigure.ref
 /infoObject/stockCoverageProperties/referencedStockKeyfigure@name	ST	member	.stock_coverage.stock_keyfigure
-/infoObject/stockCoverageProperties/referencedStockKeyfigure@infoObjectType	ST	lost	
-/infoObject/stockCoverageProperties/referencedStockKeyfigure@description	ST	lost	
-/infoObject/stockCoverageProperties/referencedStockKeyfigure@shortDescription	ST	lost	
-/infoObject/stockCoverageProperties/referencedStockKeyfigure@inventoryType	ST	lost	
-/infoObject/stockCoverageProperties/referencedDemandKeyfigure@ref	ST	lost	
+/infoObject/stockCoverageProperties/referencedStockKeyfigure@infoObjectType	ST	member	.stock_coverage_properties.referenced_stock_keyfigure.info_object_type
+/infoObject/stockCoverageProperties/referencedStockKeyfigure@description	ST	member	.stock_coverage_properties.referenced_stock_keyfigure.description
+/infoObject/stockCoverageProperties/referencedStockKeyfigure@shortDescription	ST	member	.stock_coverage_properties.referenced_stock_keyfigure.short_description
+/infoObject/stockCoverageProperties/referencedStockKeyfigure@inventoryType	ST	member	.stock_coverage_properties.referenced_stock_keyfigure.inventory_type
+/infoObject/stockCoverageProperties/referencedDemandKeyfigure@ref	ST	member	.stock_coverage_properties.referenced_demand_keyfigure.ref
 /infoObject/stockCoverageProperties/referencedDemandKeyfigure@name	ST	member	.stock_coverage.demand_keyfigure
-/infoObject/stockCoverageProperties/referencedDemandKeyfigure@infoObjectType	ST	lost	
-/infoObject/stockCoverageProperties/referencedDemandKeyfigure@description	ST	lost	
-/infoObject/stockCoverageProperties/referencedDemandKeyfigure@shortDescription	ST	lost	
-/infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@ref	ST	lost	
+/infoObject/stockCoverageProperties/referencedDemandKeyfigure@infoObjectType	ST	member	.stock_coverage_properties.referenced_demand_keyfigure.info_object_type
+/infoObject/stockCoverageProperties/referencedDemandKeyfigure@description	ST	member	.stock_coverage_properties.referenced_demand_keyfigure.description
+/infoObject/stockCoverageProperties/referencedDemandKeyfigure@shortDescription	ST	member	.stock_coverage_properties.referenced_demand_keyfigure.short_description
+/infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@ref	ST	member	.stock_coverage_properties.time_granularity_of_stock_coverage.ref
 /infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@name	ST	member	.stock_coverage.time_granularity
-/infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@infoObjectType	ST	lost	
-/infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@description	ST	lost	
-/infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@shortDescription	ST	lost	
+/infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@infoObjectType	ST	member	.stock_coverage_properties.time_granularity_of_stock_coverage.info_object_type
+/infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@description	ST	member	.stock_coverage_properties.time_granularity_of_stock_coverage.description
+/infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@shortDescription	ST	member	.stock_coverage_properties.time_granularity_of_stock_coverage.short_description

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <erpl_adt/adt/bw_adso_detail.hpp>
 #include <erpl_adt/adt/bw_element_detail.hpp>
 #include <erpl_adt/adt/bw_tlogo.hpp>
 #include <erpl_adt/adt/i_adt_session.hpp>
@@ -224,6 +225,7 @@ struct BwAdsoDetail {
     std::vector<std::string> warnings;
     BwUnknownParts unknown_parts;
     std::map<std::string, std::string> extra;  // unknown parts and their values
+    BwAdsoOptions options;
 };
 
 [[nodiscard]] Result<BwAdsoDetail, Error> BwReadAdsoDetail(

@@ -5,12 +5,17 @@
 
 #include "bw_tree.hpp"
 
+#include "bw_adso_options.hpp"
+#include "bw_iobj_options.hpp"
+
 #include <cctype>
 #include <type_traits>
 
 namespace erpl_adt {
 
 namespace {
+
+nlohmann::json TlogoToJson(const BwTlogoProperties& t);
 
 using nlohmann::json;
 
@@ -638,31 +643,37 @@ json BwInfoObjectToJson(const BwInfoObjectDetail& d) {
     Put(j, "changed_by", d.changed_by);
     Put(j, "changed_at", d.changed_at);
 
-    if (d.iobj_type == "KYF") {
-        Put(j, "keyfigure_type", d.keyfigure_type);
-        Put(j, "aggregation", d.aggregation);
-        if (!d.exception_aggregation.type.empty()) {
-            j["exception_aggregation"] = BwExceptionAggregationToJson(d.exception_aggregation);
-        }
-        Put(j, "unit_iobj", d.unit_iobj);
-        Put(j, "fixed_unit", d.fixed_unit);
-        Put(j, "fixed_currency", d.fixed_currency);
-        if (d.decimals.has_value()) j["decimals"] = *d.decimals;
-        Put(j, "inventory_type", d.inventory_type);
-        Put(j, "inventory", d.inventory);
-        Put(j, "inflow", d.inflow);
-        Put(j, "outflow", d.outflow);
-        Put(j, "value_change", d.value_change);
-        if (d.stock_coverage.has_value()) {
-            j["stock_coverage"] = BwStockCoverageToJson(*d.stock_coverage);
-        }
-    } else {
-        j["master_data"] = MasterDataToJson(d.master_data);
-        j["text_properties"] = TextPropertiesToJson(d.text_properties);
-        j["hierarchies"] = BwHierarchiesToJson(d.hierarchies);
-        Put(j, "master_data_access", d.master_data_access);
-        Put(j, "master_data_read_class", d.master_data_read_class);
+    Put(j, "keyfigure_type", d.keyfigure_type);
+    Put(j, "aggregation", d.aggregation);
+    if (!d.exception_aggregation.type.empty() ||
+        !d.exception_aggregation.ref_characteristic.empty()) {
+        j["exception_aggregation"] = BwExceptionAggregationToJson(d.exception_aggregation);
     }
+    Put(j, "unit_iobj", d.unit_iobj);
+    Put(j, "fixed_unit", d.fixed_unit);
+    Put(j, "fixed_currency", d.fixed_currency);
+    if (d.decimals.has_value()) j["decimals"] = *d.decimals;
+    Put(j, "inventory_type", d.inventory_type);
+    Put(j, "inventory", d.inventory);
+    Put(j, "inflow", d.inflow);
+    Put(j, "outflow", d.outflow);
+    Put(j, "value_change", d.value_change);
+    if (d.stock_coverage.has_value()) {
+        j["stock_coverage"] = BwStockCoverageToJson(*d.stock_coverage);
+    }
+    // A key figure has these only if its document does.
+    const bool characteristic = d.iobj_type != "KYF";
+    if (characteristic || d.options.master_data) {
+        j["master_data"] = MasterDataToJson(d.master_data);
+    }
+    if (characteristic || d.options.text_properties) {
+        j["text_properties"] = TextPropertiesToJson(d.text_properties);
+    }
+    if (characteristic || d.options.hierarchy_properties) {
+        j["hierarchies"] = BwHierarchiesToJson(d.hierarchies);
+    }
+    Put(j, "master_data_access", d.master_data_access);
+    Put(j, "master_data_read_class", d.master_data_read_class);
     if (!d.compounding.empty()) j["compounding"] = d.compounding;
     Put(j, "reference_iobj", d.reference_iobj);
     if (!d.attributes.empty()) {
@@ -677,6 +688,10 @@ json BwInfoObjectToJson(const BwInfoObjectDetail& d) {
             attributes.push_back(std::move(attribute));
         }
         j["attributes"] = std::move(attributes);
+    }
+    bw_iobj::AddOptionsJson(d, j);
+    if (d.options.tlogo_properties) {
+        j["tlogo_properties"] = TlogoToJson(*d.options.tlogo_properties);
     }
     if (!d.extra.empty()) j["extra"] = d.extra;
     Put(j, "media_type", d.media_type);
@@ -732,6 +747,7 @@ BwLines BwInfoObjectLines(const BwInfoObjectDetail& d) {
         AddLine(lines, "Hierarchies", d.hierarchies.enabled ? "yes" : "no");
         AddLine(lines, "Read Class", d.master_data_read_class);
     }
+    bw_iobj::AddOptionsLines(d, lines);
     AddUnknownParts(lines, d.unknown_parts);
     AddLine(lines, "Media Type", d.media_type);
     return lines;
@@ -757,6 +773,10 @@ json BwAdsoDetailToJson(const BwAdsoDetail& detail) {
     j["fields"] = std::move(fields);
     j["settings"] = detail.settings;
     Put(j, "model_type", detail.model_type);
+    bw_adso::AddOptionsJson(detail, j);
+    if (detail.options.tlogo_properties) {
+        j["tlogo_properties"] = TlogoToJson(*detail.options.tlogo_properties);
+    }
     Put(j, "media_type", detail.media_type);
     j["warnings"] = detail.warnings;
     PutUnknownParts(j, detail.unknown_parts, detail.extra);
@@ -790,6 +810,7 @@ BwLines BwAdsoLines(const BwAdsoDetail& detail) {
         AddLine(lines, f.name + " navigation", Join(attributes));
         AddElementLines(lines, f.name, f.element);
     }
+    bw_adso::AddOptionsLines(detail, lines);
     AddUnknownParts(lines, detail.unknown_parts);
     AddLine(lines, "Media Type", detail.media_type);
     return lines;

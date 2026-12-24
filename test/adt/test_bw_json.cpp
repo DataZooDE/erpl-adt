@@ -60,7 +60,7 @@ TEST_CASE("BwInfoObjectToJson: behaviour of a key figure", "[adt][bw][json]") {
     CHECK(j.at("inventory") == "cumulative");
     CHECK(j.at("texts").size() == 2);
     CHECK_FALSE(j.contains("master_data"));
-    CHECK(j.at("extra").at("keyFigureSemantic") == "_");
+    CHECK(j.at("keyfigure_semantic") == "_");
 
     const auto coverage = BwInfoObjectToJson(Iobj("0D_FC_STCV2")).at("stock_coverage");
     CHECK(coverage.at("periods") == 10);

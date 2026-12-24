@@ -1,6 +1,7 @@
 #pragma once
 
 #include <erpl_adt/adt/bw_element_detail.hpp>
+#include <erpl_adt/adt/bw_iobj_detail.hpp>
 #include <erpl_adt/adt/i_adt_session.hpp>
 #include <erpl_adt/core/result.hpp>
 
@@ -59,6 +60,7 @@ struct BwIobjAttribute {
     std::string nav_name;  // <iobj>__<attribute>
     int order = 0;         // position in the F4 help
     std::map<std::string, std::string> extra;
+    BwIobjRef reference;  // everything else <attributeN> says
 };
 
 struct BwInfoObjectDetail {
@@ -107,6 +109,8 @@ struct BwInfoObjectDetail {
     std::vector<BwIobjAttribute> attributes;
     std::string master_data_access;
     std::string master_data_read_class;  // supplies the master data instead of tables
+
+    BwIobjOptions options;
 
     std::map<std::string, std::string> extra;  // "attr" or "element@attr"
     std::string media_type;                    // the document format that was served
