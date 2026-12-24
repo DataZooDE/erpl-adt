@@ -72,6 +72,8 @@ export interface CatalogSyncRun {
   status: string;
   /** What the run could not do; older servers send plain texts. */
   warnings: SyncWarning[];
+  /** How many there were; the server lists the first ones only. */
+  warningCount: number;
   incompleteScopes: string[];
 }
 
@@ -192,6 +194,7 @@ export function parseSyncRun(j: JsonObject): CatalogSyncRun {
     unchanged: integer(j.unchanged) ?? 0,
     status: string(j.status) ?? '',
     warnings: (Array.isArray(j.warnings) ? j.warnings : []).flatMap(parseWarning),
+    warningCount: integer(j.warning_count) ?? (Array.isArray(j.warnings) ? j.warnings.length : 0),
     incompleteScopes: texts(j.incomplete_scopes),
   };
 }

@@ -88,16 +88,18 @@ export class ErplSyncStatus extends LitElement {
     </div>`;
   }
 
-  private warningCount({ warnings }: CatalogSyncRun) {
-    if (!warnings.length) return nothing;
-    return html`<span style="color:var(--warning-ink);font-weight:600">${warnings.length}
-      ${warnings.length === 1 ? 'warning' : 'warnings'}</span>`;
+  private warningCount({ warnings, warningCount }: CatalogSyncRun) {
+    if (!warningCount) return nothing;
+    return html`<span style="color:var(--warning-ink);font-weight:600">${warningCount}
+      ${warningCount === 1 ? 'warning' : 'warnings'}</span>`;
   }
 
   /** What a run could not do; undefined: its row does not open. */
-  private notes({ warnings, incompleteScopes }: CatalogSyncRun) {
+  private notes({ warnings, warningCount, incompleteScopes }: CatalogSyncRun) {
+    const unlisted = warningCount - warnings.length;
     if (!warnings.length && !incompleteScopes.length) return undefined;
     return html`${warnings.map((w) => html`<div>${w.count > 1 ? `${w.count} × ` : ''}${w.message}</div>`)}
+    ${unlisted > 0 ? html`<div>${unlisted} more not listed</div>` : nothing}
     ${incompleteScopes.length
       ? html`<div>Not read completely: ${incompleteScopes.map(scopeLabel).join(' · ')}</div>`
       : nothing}`;
