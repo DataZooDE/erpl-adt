@@ -43,6 +43,38 @@ std::string NewRunId() {
     return "sync-" + UtcTimestampNow() + "-" + fraction + "-" + std::to_string(counter.fetch_add(1));
 }
 
+// What `now` takes from its InfoObject, which was not read, stays as stored in
+// `old`, as long as it is still the same InfoObject.
+void KeepInherited(CatalogField& now, const CatalogField& old) {
+    const auto notes = [](const CatalogField& field) {
+        auto parsed = nlohmann::json::parse(field.annotations_json.value_or("{}"), nullptr, false);
+        return parsed.is_object() ? parsed : nlohmann::json::object();
+    };
+    const auto before = notes(old);
+    auto after = notes(now);
+    if (before.value("info_object", std::string()) != after.value("info_object", std::string())) {
+        return;
+    }
+    if (now.role_guessed && old.role.has_value()) now.role = old.role;
+    // Only what the mapper takes from the InfoObject for this kind of field:
+    // everything else was just read, and missing means it is gone.
+    if (after.contains("attribute_type")) {  // an attribute of an InfoObject
+        if (!now.data_type.has_value()) now.data_type = old.data_type;
+        if (!now.length.has_value()) now.length = old.length;
+        if (!now.description.has_value()) now.description = old.description;
+    } else {  // a field of a provider
+        if (now.role == "key_figure") {
+            if (!now.aggregation.has_value()) now.aggregation = old.aggregation;
+            if (!now.unit.has_value()) now.unit = old.unit;
+        }
+        for (const char* key : {"exception_aggregation", "non_cumulative", "compounded_with",
+                                "conversion_routine"}) {
+            if (!after.contains(key) && before.contains(key)) after[key] = before.at(key);
+        }
+    }
+    if (!after.empty()) now.annotations_json = after.dump();
+}
+
 // Puts stored details that were not read into `feed`, so that writing it does not
 // erase them. One rule for a lookup that failed, that the release does not serve
 // and that was not asked for: no answer is no news.
@@ -54,12 +86,26 @@ Result<void, Error> KeepStoredDetails(ICatalogStore& store, const std::set<std::
     for (std::size_t i = 0; i < feed.fields.size(); ++i) {
         const auto& field = feed.fields[i];
         read.emplace(field.id, i);
-        if (field.type_details_unknown || field.fixed_values_unknown) {
+        if (field.type_details_unknown || field.fixed_values_unknown || field.inherited_unknown) {
             with_unknown_attributes.insert(field.entity_id.Value());
         }
     }
+    // BW objects whose definition could not be read: nothing of the attempt counts.
+    std::set<std::string> unread;
+    std::set<std::string> unread_owners;
+    const auto read_count = feed.fields.size();
     for (auto& entity : feed.entities) {
         if (stored_ids.count(entity.id.Value()) == 0) continue;
+        // An InfoObject read because another object refers to it was listed by
+        // no scope: the one that listed it before stays.
+        if (entity.domain == CatalogDomain::Bw && !entity.package_or_infoarea &&
+            entity.detail != CatalogDetail::Reference) {
+            auto listed = store.GetEntity(entity.id);
+            if (listed.IsErr()) return R::Err(std::move(listed).Error());
+            if (listed.Value().has_value()) {
+                entity.package_or_infoarea = listed.Value()->package_or_infoarea;
+            }
+        }
         const bool complete = entity.detail == CatalogDetail::Full &&
                               with_unknown_attributes.count(entity.id.Value()) == 0;
         if (complete && !entity.raw_json.empty()) continue;
@@ -69,12 +115,24 @@ Result<void, Error> KeepStoredDetails(ICatalogStore& store, const std::set<std::
         const auto& old = *stored.Value();
         if (entity.raw_json.empty()) entity.raw_json = old.raw_json;
         if (complete) continue;
+        const bool bw = entity.domain == CatalogDomain::Bw;
+        if (bw) {
+            if (!entity.object_subtype) entity.object_subtype = old.object_subtype;
+            if (!entity.created_by) entity.created_by = old.created_by;
+            if (!entity.changed_by) entity.changed_by = old.changed_by;
+            if (!entity.changed_at) entity.changed_at = old.changed_at;
+        }
         if (entity.detail == CatalogDetail::None) {
             entity.source_table = old.source_table;
             entity.abap_package = old.abap_package;
             if (entity.domain == CatalogDomain::Bw && old.package_or_infoarea.has_value()) {
                 entity.package_or_infoarea = old.package_or_infoarea;
             }
+        }
+        if (bw && entity.detail == CatalogDetail::None) {
+            entity.bw.reset();
+            unread.insert(entity.id.Value());
+            unread_owners.insert(DefinitionOwnerId(entity.id));
         }
         auto fields = store.GetFields(entity.id);
         if (fields.IsErr()) return R::Err(std::move(fields).Error());
@@ -87,14 +145,15 @@ Result<void, Error> KeepStoredDetails(ICatalogStore& store, const std::set<std::
             });
         for (auto& field : std::move(fields).Value()) {
             const auto known = read.find(field.id);
-            if (known == read.end()) {
+            if (known == read.end() || unread.count(field.entity_id.Value()) != 0) {
                 if (entity.detail == CatalogDetail::None ||
-                    (entity.detail == CatalogDetail::FieldsMissing && looked_up_before)) {
+                    (entity.detail == CatalogDetail::FieldsMissing && (bw || looked_up_before))) {
                     feed.fields.push_back(std::move(field));
                 }
                 continue;
             }
             auto& now = feed.fields[known->second];
+            if (now.inherited_unknown) KeepInherited(now, field);
             if (now.data_type != field.data_type) continue;
             if (now.type_details_unknown) {
                 if (!now.length.has_value()) now.length = field.length;
@@ -106,6 +165,19 @@ Result<void, Error> KeepStoredDetails(ICatalogStore& store, const std::set<std::
             }
         }
     }
+    if (!unread.empty()) {
+        std::vector<CatalogField> fields;
+        for (std::size_t i = 0; i < feed.fields.size(); ++i) {
+            if (i < read_count && unread.count(feed.fields[i].entity_id.Value()) != 0) continue;
+            fields.push_back(std::move(feed.fields[i]));
+        }
+        feed.fields = std::move(fields);
+        feed.edges.erase(std::remove_if(feed.edges.begin(), feed.edges.end(),
+                                        [&](const CatalogEdge& edge) {
+                                            return unread_owners.count(edge.owner_id) != 0;
+                                        }),
+                         feed.edges.end());
+    }
     return R::Ok();
 }
 
@@ -116,6 +188,8 @@ std::string ReadOptions(const CatalogBuildOptions& options) {
         {"--type", options.type_filter.value_or("")},
         {"--resolve-ddic-types", options.resolve_ddic_types ? "yes" : "no"},
         {"--include-raw-source", options.include_raw_source ? "yes" : "no"},
+        {"--no-iobj-details", options.iobj_details ? "no" : "yes"},
+        {"--with-routine-source", options.with_routine_source ? "yes" : "no"},
     }.dump();
 }
 
@@ -127,6 +201,7 @@ std::string DescribeDifferences(const std::string& before, const std::string& no
     const auto new_options =
         nlohmann::json::parse(now).get<std::map<std::string, std::string>>();
     for (const auto& [flag, value] : new_options) {
+        if (!old_options.contains(flag)) continue;  // an option that did not exist yet
         const auto old_value = old_options.value(flag, std::string());
         if (old_value == value) continue;
         text += (text.empty() ? "" : ", ") + flag + " (was " + old_value + ", is " + value + ")";
@@ -316,9 +391,10 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
         }
     }
     if (!interrupted) {
+        CatalogBwCache bw_cache;
         for (const auto& infoarea : options.infoareas) {
             if (!process_item("infoarea", infoarea, [&](CatalogFeed& f) {
-                    return BuildBwScope(session, infoarea, options, f, seen_ids);
+                    return BuildBwScope(session, infoarea, options, f, seen_ids, &bw_cache);
                 })) {
                 break;
             }
@@ -376,7 +452,29 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
             return Result<CatalogSyncRunSummary, Error>::Err(std::move(deleted).Error());
         }
     }
-    const int removed_total = static_cast<int>(to_remove.size());
+    int removed_total = static_cast<int>(to_remove.size());
+    // InfoObjects were read because other objects referred to them; no scope
+    // lists them. Only a run that read everything knows that no one does now.
+    // Without InfoObject details nothing says what an InfoObject refers to.
+    if (!resumed && options.iobj_details && !options.infoareas.empty() &&
+        summary.incomplete_scopes.empty()) {
+        auto orphans = store.ListUnreferencedInfoObjects();
+        if (orphans.IsErr()) {
+            return Result<CatalogSyncRunSummary, Error>::Err(std::move(orphans).Error());
+        }
+        std::vector<EntityId> ids;
+        for (const auto& text : orphans.Value()) {
+            auto id = EntityId::Create(text);
+            if (id.IsOk() && present_ids.count(text) == 0) ids.push_back(std::move(id).Value());
+        }
+        if (!ids.empty()) {
+            auto deleted = store.DeleteEntities(ids);
+            if (deleted.IsErr()) {
+                return Result<CatalogSyncRunSummary, Error>::Err(std::move(deleted).Error());
+            }
+            removed_total += static_cast<int>(ids.size());
+        }
+    }
 
     summary.added = added_total;
     summary.changed = changed_total;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <erpl_adt/adt/bw_export.hpp>
 #include <erpl_adt/adt/catalog_model.hpp>
 #include <erpl_adt/adt/i_adt_session.hpp>
 #include <erpl_adt/core/result.hpp>
@@ -31,6 +32,17 @@ struct CatalogBuildOptions {
     // carrying full source for all of them by default would bloat the
     // DB for little benefit.
     bool include_raw_source = false;
+    // BW: read every InfoObject the objects refer to (--no-iobj-details).
+    bool iobj_details = true;
+    // BW: fetch the ABAP source of transformation routines
+    // (--with-routine-source; implied by include_raw_source).
+    bool with_routine_source = false;
+};
+
+// What the BW scopes of one run share, so that each InfoObject is read once.
+struct CatalogBwCache {
+    BwIobjCache iobjects;
+    std::set<std::string> emitted;  // InfoObjects already in a feed
 };
 
 // ---------------------------------------------------------------------------
@@ -88,6 +100,6 @@ void RemoveDuplicates(CatalogFeed& feed);
 
 [[nodiscard]] Result<CatalogScopeRead, Error> BuildBwScope(
     IAdtSession& session, const std::string& infoarea, const CatalogBuildOptions& options,
-    CatalogFeed& feed, std::set<std::string>& seen_ids);
+    CatalogFeed& feed, std::set<std::string>& seen_ids, CatalogBwCache* cache = nullptr);
 
 } // namespace erpl_adt

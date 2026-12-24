@@ -699,7 +699,9 @@ TEST_CASE("CatalogSync: a deleted infoarea object is removed, a query only if it
     sap.Route("/query/ZQUERY_GONE/", 200, QueryXml("ZQUERY_GONE", "0CALDAY"));
     sap.Route("/query/ZQUERY_MOVED/", 200, QueryXml("ZQUERY_MOVED", "0CALDAY"));
     auto store = EmptyStore();
-    CHECK(Sync(sap, *store, Areas({"0AREA"})).added == 4);
+    // Two DataStore objects, two queries, and a reference to the InfoObject the
+    // queries use (0CALDAY).
+    CHECK(Sync(sap, *store, Areas({"0AREA"})).added == 5);
 
     RouteArea(sap, "0AREA", {{"ADSO", "ZADSO"}});
     sap.Route("/query/ZQUERY_GONE/", 404);

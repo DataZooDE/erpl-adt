@@ -1,5 +1,7 @@
 #include <erpl_adt/adt/catalog_export.hpp>
 
+#include <erpl_adt/adt/catalog_bw.hpp>
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -31,6 +33,11 @@ nlohmann::json EntityToJson(const CatalogEntity& e) {
     ej["extracted_at"] = e.extracted_at;
     if (e.source_table.has_value()) ej["source_table"] = *e.source_table;
     if (!e.raw_json.empty()) ej["raw_source"] = e.raw_json;
+    if (e.bw.has_value()) {
+        auto bw = CatalogBwToJson(e.bw->rows);
+        bw.erase("raw");  // that is raw_source
+        if (!bw.empty()) ej["bw"] = std::move(bw);
+    }
     return ej;
 }
 
