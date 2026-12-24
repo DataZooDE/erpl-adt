@@ -848,7 +848,7 @@
            "tokens": [
             {
              "id": "0008I83HW93E011J04SLR32BI",
-             "priority": "3 "
+             "priority": 3
             }
            ]
           },
@@ -856,7 +856,7 @@
            "tokens": [
             {
              "id": "0008I83HW93E011J04SLR32BI",
-             "priority": "1 "
+             "priority": 1
             }
            ]
           }

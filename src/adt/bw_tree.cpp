@@ -90,11 +90,13 @@ json Typed(std::string_view name, std::string_view value) {
         if (value == "false") return false;
     }
     if (Numbers().count(name) != 0) {
+        // The priorities of a query element are written as "11 ".
+        const auto digits = value.substr(0, value.find_last_not_of(' ') + 1);
         long long number = 0;
-        const auto* end = value.data() + value.size();
-        const auto result = std::from_chars(value.data(), end, number);
+        const auto* end = digits.data() + digits.size();
+        const auto result = std::from_chars(digits.data(), end, number);
         // "007" is a name, not the number 7.
-        if (result.ec == std::errc() && result.ptr == end && std::to_string(number) == value) {
+        if (result.ec == std::errc() && result.ptr == end && std::to_string(number) == digits) {
             return number;
         }
     }
