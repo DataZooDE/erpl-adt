@@ -333,22 +333,46 @@ TEST_CASE("DuckDbCatalogStore: a version 3 file is migrated to version 4",
             REQUIRE_FALSE(result->HasError());
         }
     }
+    // What was stored is still there; its definition comes with the next read.
+    const auto check_old_rows = [&entity](DuckDbCatalogStore& store) {
+        const auto rows = Rows(store, entity.id, "bw_adso_settings");
+        REQUIRE(rows.size() == 1);
+        CHECK(rows[0].values.at("model_type") == "standard");
+        CHECK_FALSE(rows[0].values.contains("definition"));
+    };
+    {
+        INFO("read-only, before any migration");
+        auto opened = DuckDbCatalogStore::Open(path.string(), /*read_only=*/true);
+        REQUIRE(opened.IsOk());
+        CHECK(opened.Value()->SchemaVersion().Value() == 3);
+        check_old_rows(*opened.Value());
+    }
+    {
+        INFO("the opening that migrates");
+        auto opened = DuckDbCatalogStore::Open(path.string());
+        REQUIRE(opened.IsOk());
+        CHECK(opened.Value()->SchemaVersion().Value() == 4);
+    }
     {
         auto opened = DuckDbCatalogStore::Open(path.string());
         REQUIRE(opened.IsOk());
         auto& store = *opened.Value();
         CHECK(store.SchemaVersion().Value() == 4);
-        // What was stored is still there; its definition comes with the next read.
-        const auto rows = Rows(store, entity.id, "bw_adso_settings");
-        REQUIRE(rows.size() == 1);
-        CHECK(rows[0].values.at("model_type") == "standard");
-        CHECK_FALSE(rows[0].values.contains("definition"));
+        check_old_rows(store);
         auto again = entity;
+        again.bw->rows.front().values["definition"] = {{"name", "ZADSO"}};
         again.bw->rows.push_back(Row("bw_trfn_fields", {{"side", "source"},
                                                         {"ordinal", 0},
                                                         {"definition", {{"name", "F"}}}}));
         REQUIRE(store.UpsertEntitiesAndFields({again}, {}).IsOk());
         CHECK(Rows(store, entity.id, "bw_trfn_fields").size() == 1);
+        bool filled = false;
+        for (const auto& row : store.GetBwRows(entity.id).Value()) {
+            if (row.table == again.bw->rows.front().table) {
+                filled = filled || row.values.contains("definition");
+            }
+        }
+        CHECK(filled);
     }
     std::filesystem::remove(path);
 }
