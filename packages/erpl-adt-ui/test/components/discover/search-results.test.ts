@@ -29,6 +29,7 @@ function transport() {
       call('catalog_search', { query: 'sales', max_results: 50 }, { hits: [report, load] }),
       call('catalog_search', { query: 'sales', max_results: 50, object_type: 'ELEM', subtype: 'REP' }, { hits: [report] }),
       call('catalog_search', { query: 'zzz', max_results: 50 }, { hits: [] }),
+      call('catalog_search', { query: 'slaes', max_results: 50 }, { hits: [{ ...load, curated: false, score: 90 }] }),
       call('catalog_stats', {}, { cache_synced_scope: 'infoarea:ZFIXTURES' }),
     ],
   });
@@ -62,6 +63,12 @@ describe('search results', () => {
     expect(text).toContain('Nothing matches “zzz”');
     expect(text).toContain('full technical name');
     expect(text).toContain('InfoArea ZFIXTURES');
+  });
+
+  it('say when the hits are only similar names', async () => {
+    const view = await open();
+    await search(view, 'slaes');
+    expect(visibleText(explorer(view).shadowRoot!.querySelector('nav')!)).toContain('No exact match for “slaes”');
   });
 
   it('keep the search text for the next explorer of the same catalog', async () => {

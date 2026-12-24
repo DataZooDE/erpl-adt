@@ -28,6 +28,8 @@ const SUBTYPED = new Set(['ELEM', 'IOBJ']);
 interface Listing {
   entities: CatalogEntity[];
   nextCursor: number | null;
+  /** Every hit of a search is only a similar spelling. */
+  similar?: boolean;
 }
 
 /** A type the hits can be narrowed to. */
@@ -257,6 +259,7 @@ export class ErplCatalogExplorer extends LitElement {
       if (run !== this.searches) return;
       if (!page.hits.length && !before) void this.loadScope(transport);
       this.hits = {
+        similar: page.hits.length > 0 && page.hits.every((hit) => hit.similar) && (before?.similar ?? true),
         entities: [...(before?.entities ?? []), ...page.hits.map((hit) => hit.entity)],
         nextCursor: page.hasMore ? page.nextCursor : null,
       };
@@ -446,6 +449,7 @@ export class ErplCatalogExplorer extends LitElement {
 
   private renderHits(hits: Listing) {
     return html`${this.renderChips()}
+    ${hits.similar ? html`<p class="note">No exact match for “${this.text}”. Similar names:</p>` : nothing}
     ${hits.entities.length ? hits.entities.map((entity) => this.renderRow(entity, 0, true)) : this.renderNoHits()}
     ${hits.nextCursor !== null ? this.renderMore(0, () => this.runSearch(true)) : nothing}`;
   }

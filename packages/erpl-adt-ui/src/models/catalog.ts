@@ -5,6 +5,8 @@ import { boolean, integer, object, rows, string, texts, type JsonObject } from '
 export interface CatalogSearchHit {
   entity: CatalogEntity;
   score: number;
+  /** Found only as a similar spelling: the lowest tier of a server that ranks by tiers. */
+  similar: boolean;
 }
 
 export interface CatalogSearchPage {
@@ -112,12 +114,11 @@ export interface CatalogObjectSubtypeCount extends CatalogObjectTypeCount {
   objectSubtype: string;
 }
 
-/** A search hit: newer servers say `curated` and `subtype` themselves. */
+/** A search hit: newer servers say `curated` themselves. */
 function parseHit(j: JsonObject): CatalogEntity {
   const entity = parseEntity(j);
   return {
     ...entity,
-    objectSubtype: entity.objectSubtype ?? string(j.subtype),
     isCurated: entity.isCurated || j.curated === true,
   };
 }
@@ -127,6 +128,7 @@ export function parseSearchPage(j: JsonObject): CatalogSearchPage {
     hits: rows(j.hits).map((hit) => ({
       entity: parseHit(hit),
       score: typeof hit.score === 'number' ? hit.score : 0,
+      similar: typeof hit.curated === 'boolean' && typeof hit.score === 'number' && hit.score <= 100,
     })),
     hasMore: boolean(j.has_more) ?? false,
     nextCursor: integer(j.next_cursor),

@@ -6,9 +6,15 @@ import { parseEdge, parseSearchPage, parseStats, parseSyncRun } from '../../src/
 
 describe('fields of newer servers', () => {
   it('reads the curated marker of a search hit', () => {
-    const { hits } = parseSearchPage({ hits: [{ id: 'a', curated: true }, { id: 'b', subtype: 'REP' }] });
+    const { hits } = parseSearchPage({ hits: [{ id: 'a', curated: true }, { id: 'b', object_subtype: 'REP' }] });
     expect(hits.map((h) => h.entity.isCurated)).toEqual([true, false]);
     expect(hits[1]!.entity.objectSubtype).toBe('REP');
+  });
+
+  // Only the server with tiered scores says `curated`; an old one's BM25 scores are all small.
+  it('tells a similar name from a match', () => {
+    const { hits } = parseSearchPage({ hits: [{ curated: false, score: 80 }, { curated: false, score: 1000 }, { score: 4 }] });
+    expect(hits.map((h) => h.similar)).toEqual([true, false, false]);
   });
 
   it('reads every kind of a merged edge, else its one kind', () => {
