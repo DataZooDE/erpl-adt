@@ -22,6 +22,7 @@ struct BwHcprMapping {
     std::string source;                   // field of the input
     std::optional<std::string> constant;  // set instead of source
     bool is_null = false;                 // the field is filled with null
+    std::string int_value;                // the constant as a number
     std::string type;                     // xsi:type without prefix
     std::map<std::string, std::string> extra;
 };
@@ -66,6 +67,10 @@ struct BwHcprInput {
 };
 
 struct BwHcprJoin {
+    std::string join_type;    // inner, leftOuter, ...
+    std::string cardinality;  // CN_1, C1_1, ...
+    std::string left_input;
+    std::string right_input;
     std::map<std::string, std::string> properties;  // joinType, cardinality, ...
     std::vector<std::string> left_fields;
     std::vector<std::string> right_fields;

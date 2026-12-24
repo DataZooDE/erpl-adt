@@ -843,6 +843,7 @@ json HcprInputToJson(const BwHcprInput& input) {
         Put(mapping, "source", m.source);
         if (m.constant.has_value()) mapping["constant"] = *m.constant;
         if (m.is_null) mapping["null"] = true;
+        Put(mapping, "int_value", m.int_value);
         Put(mapping, "type", m.type);
         if (!m.extra.empty()) mapping["extra"] = m.extra;
         mappings.push_back(std::move(mapping));
@@ -897,9 +898,14 @@ json BwHcprToJson(const BwHcprDetail& d) {
         if (!n.joins.empty()) {
             json joins = json::array();
             for (const auto& join : n.joins) {
-                joins.push_back({{"properties", join.properties},
-                                 {"left_fields", join.left_fields},
-                                 {"right_fields", join.right_fields}});
+                json j_join = {{"properties", join.properties},
+                               {"left_fields", join.left_fields},
+                               {"right_fields", join.right_fields}};
+                Put(j_join, "join_type", join.join_type);
+                Put(j_join, "cardinality", join.cardinality);
+                Put(j_join, "left_input", join.left_input);
+                Put(j_join, "right_input", join.right_input);
+                joins.push_back(std::move(j_join));
             }
             node["joins"] = std::move(joins);
         }

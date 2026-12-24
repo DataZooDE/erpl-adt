@@ -616,6 +616,8 @@ void MapHcpr(Mapper& m, const BwHcprDetail& d) {
             for (const auto& [name, value] : join.properties) j[name] = value;
             j["left_fields"] = join.left_fields;
             j["right_fields"] = join.right_fields;
+            Put(j, "join_type", join.join_type);
+            Put(j, "cardinality", join.cardinality);
             joins.push_back(std::move(j));
         }
         const bool is_default = node.name == d.fields_node;

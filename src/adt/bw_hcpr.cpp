@@ -55,9 +55,10 @@ BwHcprMapping ParseMapping(const Element* element) {
         if (mapping.constant.has_value()) break;
     }
     bw_element::KeepUnknownAttributes(
-        element, Names{"targetName", "sourceName", "value", "constantValue", "null"},
+        element, Names{"targetName", "sourceName", "value", "constantValue", "null", "intValue"},
         mapping.extra);
     mapping.is_null = Attr(element, "null") == "true";
+    mapping.int_value = Attr(element, "intValue");
     return mapping;
 }
 
@@ -186,6 +187,10 @@ BwHcprInput ParseInput(const Element* element, const Element* root, const std::s
 BwHcprJoin ParseJoin(const Element* element) {
     BwHcprJoin join;
     bw_element::KeepUnknownAttributes(element, Names{}, join.properties);
+    join.join_type = Attr(element, "joinType");
+    join.cardinality = Attr(element, "cardinality");
+    join.left_input = Attr(element, "leftInput");
+    join.right_input = Attr(element, "rightInput");
     for (auto* child = element->FirstChildElement(); child != nullptr;
          child = child->NextSiblingElement()) {
         const std::string text = child->GetText() != nullptr ? child->GetText() : "";

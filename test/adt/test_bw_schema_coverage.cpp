@@ -38,7 +38,7 @@ const std::map<std::string, std::size_t> kMinMember = {
     {"adso", 92},
     {"adso_st", 99},
     {"dtpa", 9},
-    {"hcpr", 646},
+    {"hcpr", 651},
     {"iobj_characteristic", 34},
     {"iobj_keyfigure", 31},
     {"iobj_st_cha", 32},
