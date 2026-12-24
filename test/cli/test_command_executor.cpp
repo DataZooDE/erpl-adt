@@ -1,3 +1,5 @@
+#include "../helpers/unit_isolation.hpp"
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <erpl_adt/adt/catalog_ids.hpp>
@@ -29,6 +31,7 @@ struct DispatchResult {
 DispatchResult DispatchWithStderrCapture(CommandRouter& router,
                                          int argc,
                                          const char* const argv[]) {
+    const erpl_adt::test::UnreachableDestination unreachable;
     std::ostringstream err;
     auto* old = std::cerr.rdbuf(err.rdbuf());
     const int code = router.Dispatch(argc, argv);
@@ -39,6 +42,7 @@ DispatchResult DispatchWithStderrCapture(CommandRouter& router,
 DispatchResult DispatchCaptureBoth(CommandRouter& router,
                                    int argc,
                                    const char* const argv[]) {
+    const erpl_adt::test::UnreachableDestination unreachable;
     std::ostringstream err;
     std::ostringstream out;
     auto* old_err = std::cerr.rdbuf(err.rdbuf());

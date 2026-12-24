@@ -12,6 +12,7 @@ file(GLOB_RECURSE TEST_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/mcp/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/app/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/storage/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/helpers/unit_isolation.cpp"
 )
 
 if(TEST_SOURCES)
@@ -19,6 +20,7 @@ if(TEST_SOURCES)
     target_link_libraries(erpl_adt_tests PRIVATE
         erpl_adt_lib
         Catch2::Catch2WithMain
+        ${CMAKE_DL_LIBS}
     )
     if(MSVC)
         set_property(TARGET erpl_adt_tests PROPERTY

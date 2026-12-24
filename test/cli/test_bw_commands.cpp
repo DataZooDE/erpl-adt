@@ -10,6 +10,8 @@
 //   - Sub-action paths inside transport/locks/job that only validate after
 //     session setup; those live in test/integration_py/.
 // ===========================================================================
+#include "../helpers/unit_isolation.hpp"
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <erpl_adt/cli/command_executor.hpp>
@@ -33,6 +35,7 @@ struct DispatchResult {
 DispatchResult DispatchCapture(CommandRouter& router,
                                int argc,
                                const char* const argv[]) {
+    const erpl_adt::test::UnreachableDestination unreachable;
     std::ostringstream err;
     std::ostringstream out;
     auto* old_err = std::cerr.rdbuf(err.rdbuf());
