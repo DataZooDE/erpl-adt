@@ -85,3 +85,22 @@ TEST_CASE("BwQuery: captured documents stay completely understood", "[adt][bw][q
         }
     }
 }
+
+TEST_CASE("BwQuery: the dimensions of the axes are typed", "[adt][bw][query]") {
+    const auto d = ReadComponent("QUERY", Document(
+        "<Qry:mainComponent xsi:type=\"Qry:Query\" technicalName=\"ZQ\">"
+        "<Qry:rows xsi:type=\"Qry:Dimension\" infoObjectName=\"0CALDAY\" skip=\"2\"/>"
+        "<Qry:columns xsi:type=\"Qry:CustomDimension\" technicalName=\"ZSTRUC\"/>"
+        "<Qry:free xsi:type=\"Qry:Dimension\" infoObjectName=\"0MATERIAL\"/>"
+        "<Qry:free xsi:type=\"Qry:Dimension\" infoObjectName=\"0PLANT\"/>"
+        "</Qry:mainComponent>"));
+    const auto main = BwQueryComponentToJson(d).at("main_component");
+    REQUIRE(main.at("rows").is_array());
+    CHECK(main.at("rows")[0].at("info_object_name") == "0CALDAY");
+    CHECK(main.at("rows")[0].at("skip") == 2);
+    CHECK(main.at("columns")[0].at("kind") == "CustomDimension");
+    const auto text = Lines(d);
+    CHECK(text.find("Rows: 0CALDAY\n") != std::string::npos);
+    CHECK(text.find("Columns: ZSTRUC\n") != std::string::npos);
+    CHECK(text.find("Free Characteristics: 0MATERIAL, 0PLANT\n") != std::string::npos);
+}

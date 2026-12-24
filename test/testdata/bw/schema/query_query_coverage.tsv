@@ -775,45 +775,45 @@
 /queryResource/mainComponent[Query]/filter/selections[StandardFilterSelection]/localDimension@skip	query:Dimension	lost	
 /queryResource/mainComponent[Query]/filter/selections[StandardFilterSelection]/localDimension@top	query:Dimension	lost	
 /queryResource/mainComponent[Query]/filter/selections[StandardFilterSelection]/localDimension/mapName	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]@drillStateExec	query:QueryElement	raw	.references[0].attributes.drillStateExec
-/queryResource/mainComponent[Query]/columns[CustomDimension]@flatPosition	query:QueryElement	raw	.references[0].attributes.flatPosition
-/queryResource/mainComponent[Query]/columns[CustomDimension]@id	query:QueryElement	raw	.references[0].attributes.id
-/queryResource/mainComponent[Query]/columns[CustomDimension]@authoringTool	query:Component	raw	.references[0].attributes.authoringTool
-/queryResource/mainComponent[Query]/columns[CustomDimension]@componentVersion	query:Component	raw	.references[0].attributes.componentVersion
-/queryResource/mainComponent[Query]/columns[CustomDimension]@contentRelease	query:Component	raw	.references[0].attributes.contentRelease
-/queryResource/mainComponent[Query]/columns[CustomDimension]@contentTimestamp	query:Component	raw	.references[0].attributes.contentTimestamp
-/queryResource/mainComponent[Query]/columns[CustomDimension]@folder	query:Component	raw	.references[0].attributes.folder
-/queryResource/mainComponent[Query]/columns[CustomDimension]@genTimeStamp	query:Component	raw	.references[0].attributes.genTimeStamp
-/queryResource/mainComponent[Query]/columns[CustomDimension]@genUniID	query:Component	raw	.references[0].attributes.genUniID
-/queryResource/mainComponent[Query]/columns[CustomDimension]@providerName	query:Component	raw	.references[0].attributes.providerName
-/queryResource/mainComponent[Query]/columns[CustomDimension]@reusable	query:Component	raw	.references[0].attributes.reusable
-/queryResource/mainComponent[Query]/columns[CustomDimension]@switchId	query:Component	raw	.references[0].attributes.switchId
-/queryResource/mainComponent[Query]/columns[CustomDimension]@technicalName	query:Component	raw	.references[0].attributes.technicalName
-/queryResource/mainComponent[Query]/columns[CustomDimension]@timestamp	query:Component	raw	.references[0].attributes.timestamp
+/queryResource/mainComponent[Query]/columns[CustomDimension]@drillStateExec	query:QueryElement	member	.main_component.columns[0].drill_state_exec
+/queryResource/mainComponent[Query]/columns[CustomDimension]@flatPosition	query:QueryElement	member	.main_component.columns[0].flat_position
+/queryResource/mainComponent[Query]/columns[CustomDimension]@id	query:QueryElement	member	.main_component.columns[0].id
+/queryResource/mainComponent[Query]/columns[CustomDimension]@authoringTool	query:Component	member	.main_component.columns[0].authoring_tool
+/queryResource/mainComponent[Query]/columns[CustomDimension]@componentVersion	query:Component	member	.main_component.columns[0].component_version
+/queryResource/mainComponent[Query]/columns[CustomDimension]@contentRelease	query:Component	member	.main_component.columns[0].content_release
+/queryResource/mainComponent[Query]/columns[CustomDimension]@contentTimestamp	query:Component	member	.main_component.columns[0].content_timestamp
+/queryResource/mainComponent[Query]/columns[CustomDimension]@folder	query:Component	member	.main_component.columns[0].folder
+/queryResource/mainComponent[Query]/columns[CustomDimension]@genTimeStamp	query:Component	member	.main_component.columns[0].gen_time_stamp
+/queryResource/mainComponent[Query]/columns[CustomDimension]@genUniID	query:Component	member	.main_component.columns[0].gen_uni_id
+/queryResource/mainComponent[Query]/columns[CustomDimension]@providerName	query:Component	member	.main_component.columns[0].provider_name
+/queryResource/mainComponent[Query]/columns[CustomDimension]@reusable	query:Component	member	.main_component.columns[0].reusable
+/queryResource/mainComponent[Query]/columns[CustomDimension]@switchId	query:Component	member	.main_component.columns[0].switch_id
+/queryResource/mainComponent[Query]/columns[CustomDimension]@technicalName	query:Component	member	.main_component.columns[0].technical_name
+/queryResource/mainComponent[Query]/columns[CustomDimension]@timestamp	query:Component	member	.main_component.columns[0].timestamp
 /queryResource/mainComponent[Query]/columns[CustomDimension]@infoObjectName	query:AbstractDimension	member	.references[0].name
-/queryResource/mainComponent[Query]/columns[CustomDimension]@suppressZeros	query:CustomDimension	raw	.references[0].attributes.suppressZeros
-/queryResource/mainComponent[Query]/columns[CustomDimension]/mapName	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/visibility	query:CustomDimension	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/variable	query:CustomDimension	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/description@default	query:Defaultable	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/description@shortValue	query:DefaultableString	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/description@value	query:DefaultableString	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/description/variables	query:DefaultableString	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/defaultHint@internalValue	query:ParameterizableValue	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/defaultHint/type	query:ParameterizableValue	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/defaultHint/value	query:ParameterizableValue	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/defaultHint/variable	query:ParameterizableValue	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/quickInfos@language	query:QuickInfo	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/quickInfos@mimeType	query:QuickInfo	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/quickInfos@value	query:QuickInfo	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/entityProperties/infoArea	bwcore:BwEntityProperties	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/entityProperties/applicationComponent	bwcore:BwEntityProperties	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/entityProperties/objectVersion	bwcore:BwEntityProperties	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/entityProperties/objectStatus	bwcore:BwEntityProperties	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/entityProperties/contentState	bwcore:BwEntityProperties	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/sourceComponent@description	query:ComponentReference	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/sourceComponent@id	query:ComponentReference	lost	
-/queryResource/mainComponent[Query]/columns[CustomDimension]/sourceComponent@technicalName	query:ComponentReference	lost	
+/queryResource/mainComponent[Query]/columns[CustomDimension]@suppressZeros	query:CustomDimension	member	.main_component.columns[0].suppress_zeros
+/queryResource/mainComponent[Query]/columns[CustomDimension]/mapName	query:QueryElement	member	.main_component.columns[0].map_name
+/queryResource/mainComponent[Query]/columns[CustomDimension]/visibility	query:CustomDimension	member	.main_component.columns[0].visibility
+/queryResource/mainComponent[Query]/columns[CustomDimension]/variable	query:CustomDimension	member	.main_component.columns[0].variable
+/queryResource/mainComponent[Query]/columns[CustomDimension]/description@default	query:Defaultable	member	.main_component.columns[0].description.default
+/queryResource/mainComponent[Query]/columns[CustomDimension]/description@shortValue	query:DefaultableString	member	.main_component.columns[0].description.short_value
+/queryResource/mainComponent[Query]/columns[CustomDimension]/description@value	query:DefaultableString	member	.main_component.columns[0].description.value
+/queryResource/mainComponent[Query]/columns[CustomDimension]/description/variables	query:DefaultableString	member	.main_component.columns[0].description.variables[0]
+/queryResource/mainComponent[Query]/columns[CustomDimension]/defaultHint@internalValue	query:ParameterizableValue	member	.main_component.columns[0].default_hint.internal_value
+/queryResource/mainComponent[Query]/columns[CustomDimension]/defaultHint/type	query:ParameterizableValue	member	.main_component.columns[0].default_hint.type
+/queryResource/mainComponent[Query]/columns[CustomDimension]/defaultHint/value	query:ParameterizableValue	member	.main_component.columns[0].default_hint.value
+/queryResource/mainComponent[Query]/columns[CustomDimension]/defaultHint/variable	query:ParameterizableValue	member	.main_component.columns[0].default_hint.variable
+/queryResource/mainComponent[Query]/columns[CustomDimension]/quickInfos@language	query:QuickInfo	member	.main_component.columns[0].quick_infos.language
+/queryResource/mainComponent[Query]/columns[CustomDimension]/quickInfos@mimeType	query:QuickInfo	member	.main_component.columns[0].quick_infos.mime_type
+/queryResource/mainComponent[Query]/columns[CustomDimension]/quickInfos@value	query:QuickInfo	member	.main_component.columns[0].quick_infos.value
+/queryResource/mainComponent[Query]/columns[CustomDimension]/entityProperties/infoArea	bwcore:BwEntityProperties	member	.main_component.columns[0].entity_properties.info_area
+/queryResource/mainComponent[Query]/columns[CustomDimension]/entityProperties/applicationComponent	bwcore:BwEntityProperties	member	.main_component.columns[0].entity_properties.application_component
+/queryResource/mainComponent[Query]/columns[CustomDimension]/entityProperties/objectVersion	bwcore:BwEntityProperties	member	.main_component.columns[0].entity_properties.object_version
+/queryResource/mainComponent[Query]/columns[CustomDimension]/entityProperties/objectStatus	bwcore:BwEntityProperties	member	.main_component.columns[0].entity_properties.object_status
+/queryResource/mainComponent[Query]/columns[CustomDimension]/entityProperties/contentState	bwcore:BwEntityProperties	member	.main_component.columns[0].entity_properties.content_state
+/queryResource/mainComponent[Query]/columns[CustomDimension]/sourceComponent@description	query:ComponentReference	member	.main_component.columns[0].source_component.description
+/queryResource/mainComponent[Query]/columns[CustomDimension]/sourceComponent@id	query:ComponentReference	member	.main_component.columns[0].source_component.id
+/queryResource/mainComponent[Query]/columns[CustomDimension]/sourceComponent@technicalName	query:ComponentReference	member	.main_component.columns[0].source_component.technical_name
 /queryResource/mainComponent[Query]/columns[CustomDimension]/members[FormulaCell]@drillStateExec	query:QueryElement	raw	.references[11].attributes.drillStateExec
 /queryResource/mainComponent[Query]/columns[CustomDimension]/members[FormulaCell]@flatPosition	query:QueryElement	raw	.references[11].attributes.flatPosition
 /queryResource/mainComponent[Query]/columns[CustomDimension]/members[FormulaCell]@id	query:QueryElement	member	.members[0].id
@@ -1488,70 +1488,70 @@
 /queryResource/mainComponent[Query]/columns[CustomDimension]/members[MemberSelection]/childMembers[FormulaCell]/nodeExpanded	query:Member	lost	
 /queryResource/mainComponent[Query]/columns[CustomDimension]/members[MemberSelection]/childMembers[FormulaCell]/coordinateMember1	query:Cell	lost	
 /queryResource/mainComponent[Query]/columns[CustomDimension]/members[MemberSelection]/childMembers[FormulaCell]/coordinateMember2	query:Cell	lost	
-/queryResource/mainComponent[Query]/columns[Dimension]@drillStateExec	query:QueryElement	raw	.references[1].attributes.drillStateExec
-/queryResource/mainComponent[Query]/columns[Dimension]@flatPosition	query:QueryElement	raw	.references[1].attributes.flatPosition
-/queryResource/mainComponent[Query]/columns[Dimension]@id	query:QueryElement	raw	.references[1].attributes.id
+/queryResource/mainComponent[Query]/columns[Dimension]@drillStateExec	query:QueryElement	member	.main_component.columns[1].drill_state_exec
+/queryResource/mainComponent[Query]/columns[Dimension]@flatPosition	query:QueryElement	member	.main_component.columns[1].flat_position
+/queryResource/mainComponent[Query]/columns[Dimension]@id	query:QueryElement	member	.main_component.columns[1].id
 /queryResource/mainComponent[Query]/columns[Dimension]@infoObjectName	query:AbstractDimension	member	.references[1].name
-/queryResource/mainComponent[Query]/columns[Dimension]@displayHierarchy	query:Dimension	raw	.references[1].attributes.displayHierarchy
-/queryResource/mainComponent[Query]/columns[Dimension]@skip	query:Dimension	raw	.references[1].attributes.skip
-/queryResource/mainComponent[Query]/columns[Dimension]@top	query:Dimension	raw	.references[1].attributes.top
-/queryResource/mainComponent[Query]/columns[Dimension]/mapName	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/rows[CustomDimension]@drillStateExec	query:QueryElement	raw	.references[2].attributes.drillStateExec
-/queryResource/mainComponent[Query]/rows[CustomDimension]@flatPosition	query:QueryElement	raw	.references[2].attributes.flatPosition
-/queryResource/mainComponent[Query]/rows[CustomDimension]@id	query:QueryElement	raw	.references[2].attributes.id
-/queryResource/mainComponent[Query]/rows[CustomDimension]@authoringTool	query:Component	raw	.references[2].attributes.authoringTool
-/queryResource/mainComponent[Query]/rows[CustomDimension]@componentVersion	query:Component	raw	.references[2].attributes.componentVersion
-/queryResource/mainComponent[Query]/rows[CustomDimension]@contentRelease	query:Component	raw	.references[2].attributes.contentRelease
-/queryResource/mainComponent[Query]/rows[CustomDimension]@contentTimestamp	query:Component	raw	.references[2].attributes.contentTimestamp
-/queryResource/mainComponent[Query]/rows[CustomDimension]@folder	query:Component	raw	.references[2].attributes.folder
-/queryResource/mainComponent[Query]/rows[CustomDimension]@genTimeStamp	query:Component	raw	.references[2].attributes.genTimeStamp
-/queryResource/mainComponent[Query]/rows[CustomDimension]@genUniID	query:Component	raw	.references[2].attributes.genUniID
-/queryResource/mainComponent[Query]/rows[CustomDimension]@providerName	query:Component	raw	.references[2].attributes.providerName
-/queryResource/mainComponent[Query]/rows[CustomDimension]@reusable	query:Component	raw	.references[2].attributes.reusable
-/queryResource/mainComponent[Query]/rows[CustomDimension]@switchId	query:Component	raw	.references[2].attributes.switchId
-/queryResource/mainComponent[Query]/rows[CustomDimension]@technicalName	query:Component	raw	.references[2].attributes.technicalName
-/queryResource/mainComponent[Query]/rows[CustomDimension]@timestamp	query:Component	raw	.references[2].attributes.timestamp
+/queryResource/mainComponent[Query]/columns[Dimension]@displayHierarchy	query:Dimension	member	.main_component.columns[1].display_hierarchy
+/queryResource/mainComponent[Query]/columns[Dimension]@skip	query:Dimension	member	.main_component.columns[1].skip
+/queryResource/mainComponent[Query]/columns[Dimension]@top	query:Dimension	member	.main_component.columns[1].top
+/queryResource/mainComponent[Query]/columns[Dimension]/mapName	query:QueryElement	member	.main_component.columns[1].map_name
+/queryResource/mainComponent[Query]/rows[CustomDimension]@drillStateExec	query:QueryElement	member	.main_component.rows[0].drill_state_exec
+/queryResource/mainComponent[Query]/rows[CustomDimension]@flatPosition	query:QueryElement	member	.main_component.rows[0].flat_position
+/queryResource/mainComponent[Query]/rows[CustomDimension]@id	query:QueryElement	member	.main_component.rows[0].id
+/queryResource/mainComponent[Query]/rows[CustomDimension]@authoringTool	query:Component	member	.main_component.rows[0].authoring_tool
+/queryResource/mainComponent[Query]/rows[CustomDimension]@componentVersion	query:Component	member	.main_component.rows[0].component_version
+/queryResource/mainComponent[Query]/rows[CustomDimension]@contentRelease	query:Component	member	.main_component.rows[0].content_release
+/queryResource/mainComponent[Query]/rows[CustomDimension]@contentTimestamp	query:Component	member	.main_component.rows[0].content_timestamp
+/queryResource/mainComponent[Query]/rows[CustomDimension]@folder	query:Component	member	.main_component.rows[0].folder
+/queryResource/mainComponent[Query]/rows[CustomDimension]@genTimeStamp	query:Component	member	.main_component.rows[0].gen_time_stamp
+/queryResource/mainComponent[Query]/rows[CustomDimension]@genUniID	query:Component	member	.main_component.rows[0].gen_uni_id
+/queryResource/mainComponent[Query]/rows[CustomDimension]@providerName	query:Component	member	.main_component.rows[0].provider_name
+/queryResource/mainComponent[Query]/rows[CustomDimension]@reusable	query:Component	member	.main_component.rows[0].reusable
+/queryResource/mainComponent[Query]/rows[CustomDimension]@switchId	query:Component	member	.main_component.rows[0].switch_id
+/queryResource/mainComponent[Query]/rows[CustomDimension]@technicalName	query:Component	member	.main_component.rows[0].technical_name
+/queryResource/mainComponent[Query]/rows[CustomDimension]@timestamp	query:Component	member	.main_component.rows[0].timestamp
 /queryResource/mainComponent[Query]/rows[CustomDimension]@infoObjectName	query:AbstractDimension	member	.references[2].name
-/queryResource/mainComponent[Query]/rows[CustomDimension]@suppressZeros	query:CustomDimension	raw	.references[2].attributes.suppressZeros
-/queryResource/mainComponent[Query]/rows[CustomDimension]/mapName	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/rows[CustomDimension]/visibility	query:CustomDimension	lost	
-/queryResource/mainComponent[Query]/rows[CustomDimension]/variable	query:CustomDimension	lost	
-/queryResource/mainComponent[Query]/rows[Dimension]@drillStateExec	query:QueryElement	raw	.references[3].attributes.drillStateExec
-/queryResource/mainComponent[Query]/rows[Dimension]@flatPosition	query:QueryElement	raw	.references[3].attributes.flatPosition
-/queryResource/mainComponent[Query]/rows[Dimension]@id	query:QueryElement	raw	.references[3].attributes.id
+/queryResource/mainComponent[Query]/rows[CustomDimension]@suppressZeros	query:CustomDimension	member	.main_component.rows[0].suppress_zeros
+/queryResource/mainComponent[Query]/rows[CustomDimension]/mapName	query:QueryElement	member	.main_component.rows[0].map_name
+/queryResource/mainComponent[Query]/rows[CustomDimension]/visibility	query:CustomDimension	member	.main_component.rows[0].visibility
+/queryResource/mainComponent[Query]/rows[CustomDimension]/variable	query:CustomDimension	member	.main_component.rows[0].variable
+/queryResource/mainComponent[Query]/rows[Dimension]@drillStateExec	query:QueryElement	member	.main_component.rows[1].drill_state_exec
+/queryResource/mainComponent[Query]/rows[Dimension]@flatPosition	query:QueryElement	member	.main_component.rows[1].flat_position
+/queryResource/mainComponent[Query]/rows[Dimension]@id	query:QueryElement	member	.main_component.rows[1].id
 /queryResource/mainComponent[Query]/rows[Dimension]@infoObjectName	query:AbstractDimension	member	.references[3].name
-/queryResource/mainComponent[Query]/rows[Dimension]@displayHierarchy	query:Dimension	raw	.references[3].attributes.displayHierarchy
-/queryResource/mainComponent[Query]/rows[Dimension]@skip	query:Dimension	raw	.references[3].attributes.skip
-/queryResource/mainComponent[Query]/rows[Dimension]@top	query:Dimension	raw	.references[3].attributes.top
-/queryResource/mainComponent[Query]/rows[Dimension]/mapName	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/free[CustomDimension]@drillStateExec	query:QueryElement	raw	.references[4].attributes.drillStateExec
-/queryResource/mainComponent[Query]/free[CustomDimension]@flatPosition	query:QueryElement	raw	.references[4].attributes.flatPosition
-/queryResource/mainComponent[Query]/free[CustomDimension]@id	query:QueryElement	raw	.references[4].attributes.id
-/queryResource/mainComponent[Query]/free[CustomDimension]@authoringTool	query:Component	raw	.references[4].attributes.authoringTool
-/queryResource/mainComponent[Query]/free[CustomDimension]@componentVersion	query:Component	raw	.references[4].attributes.componentVersion
-/queryResource/mainComponent[Query]/free[CustomDimension]@contentRelease	query:Component	raw	.references[4].attributes.contentRelease
-/queryResource/mainComponent[Query]/free[CustomDimension]@contentTimestamp	query:Component	raw	.references[4].attributes.contentTimestamp
-/queryResource/mainComponent[Query]/free[CustomDimension]@folder	query:Component	raw	.references[4].attributes.folder
-/queryResource/mainComponent[Query]/free[CustomDimension]@genTimeStamp	query:Component	raw	.references[4].attributes.genTimeStamp
-/queryResource/mainComponent[Query]/free[CustomDimension]@genUniID	query:Component	raw	.references[4].attributes.genUniID
-/queryResource/mainComponent[Query]/free[CustomDimension]@providerName	query:Component	raw	.references[4].attributes.providerName
-/queryResource/mainComponent[Query]/free[CustomDimension]@reusable	query:Component	raw	.references[4].attributes.reusable
-/queryResource/mainComponent[Query]/free[CustomDimension]@switchId	query:Component	raw	.references[4].attributes.switchId
-/queryResource/mainComponent[Query]/free[CustomDimension]@technicalName	query:Component	raw	.references[4].attributes.technicalName
-/queryResource/mainComponent[Query]/free[CustomDimension]@timestamp	query:Component	raw	.references[4].attributes.timestamp
+/queryResource/mainComponent[Query]/rows[Dimension]@displayHierarchy	query:Dimension	member	.main_component.rows[1].display_hierarchy
+/queryResource/mainComponent[Query]/rows[Dimension]@skip	query:Dimension	member	.main_component.rows[1].skip
+/queryResource/mainComponent[Query]/rows[Dimension]@top	query:Dimension	member	.main_component.rows[1].top
+/queryResource/mainComponent[Query]/rows[Dimension]/mapName	query:QueryElement	member	.main_component.rows[1].map_name
+/queryResource/mainComponent[Query]/free[CustomDimension]@drillStateExec	query:QueryElement	member	.main_component.free[0].drill_state_exec
+/queryResource/mainComponent[Query]/free[CustomDimension]@flatPosition	query:QueryElement	member	.main_component.free[0].flat_position
+/queryResource/mainComponent[Query]/free[CustomDimension]@id	query:QueryElement	member	.main_component.free[0].id
+/queryResource/mainComponent[Query]/free[CustomDimension]@authoringTool	query:Component	member	.main_component.free[0].authoring_tool
+/queryResource/mainComponent[Query]/free[CustomDimension]@componentVersion	query:Component	member	.main_component.free[0].component_version
+/queryResource/mainComponent[Query]/free[CustomDimension]@contentRelease	query:Component	member	.main_component.free[0].content_release
+/queryResource/mainComponent[Query]/free[CustomDimension]@contentTimestamp	query:Component	member	.main_component.free[0].content_timestamp
+/queryResource/mainComponent[Query]/free[CustomDimension]@folder	query:Component	member	.main_component.free[0].folder
+/queryResource/mainComponent[Query]/free[CustomDimension]@genTimeStamp	query:Component	member	.main_component.free[0].gen_time_stamp
+/queryResource/mainComponent[Query]/free[CustomDimension]@genUniID	query:Component	member	.main_component.free[0].gen_uni_id
+/queryResource/mainComponent[Query]/free[CustomDimension]@providerName	query:Component	member	.main_component.free[0].provider_name
+/queryResource/mainComponent[Query]/free[CustomDimension]@reusable	query:Component	member	.main_component.free[0].reusable
+/queryResource/mainComponent[Query]/free[CustomDimension]@switchId	query:Component	member	.main_component.free[0].switch_id
+/queryResource/mainComponent[Query]/free[CustomDimension]@technicalName	query:Component	member	.main_component.free[0].technical_name
+/queryResource/mainComponent[Query]/free[CustomDimension]@timestamp	query:Component	member	.main_component.free[0].timestamp
 /queryResource/mainComponent[Query]/free[CustomDimension]@infoObjectName	query:AbstractDimension	member	.references[4].name
-/queryResource/mainComponent[Query]/free[CustomDimension]@suppressZeros	query:CustomDimension	raw	.references[4].attributes.suppressZeros
-/queryResource/mainComponent[Query]/free[CustomDimension]/mapName	query:QueryElement	lost	
-/queryResource/mainComponent[Query]/free[CustomDimension]/visibility	query:CustomDimension	lost	
-/queryResource/mainComponent[Query]/free[CustomDimension]/variable	query:CustomDimension	lost	
-/queryResource/mainComponent[Query]/free[Dimension]@drillStateExec	query:QueryElement	raw	.references[5].attributes.drillStateExec
-/queryResource/mainComponent[Query]/free[Dimension]@flatPosition	query:QueryElement	raw	.references[5].attributes.flatPosition
-/queryResource/mainComponent[Query]/free[Dimension]@id	query:QueryElement	raw	.references[5].attributes.id
+/queryResource/mainComponent[Query]/free[CustomDimension]@suppressZeros	query:CustomDimension	member	.main_component.free[0].suppress_zeros
+/queryResource/mainComponent[Query]/free[CustomDimension]/mapName	query:QueryElement	member	.main_component.free[0].map_name
+/queryResource/mainComponent[Query]/free[CustomDimension]/visibility	query:CustomDimension	member	.main_component.free[0].visibility
+/queryResource/mainComponent[Query]/free[CustomDimension]/variable	query:CustomDimension	member	.main_component.free[0].variable
+/queryResource/mainComponent[Query]/free[Dimension]@drillStateExec	query:QueryElement	member	.main_component.free[1].drill_state_exec
+/queryResource/mainComponent[Query]/free[Dimension]@flatPosition	query:QueryElement	member	.main_component.free[1].flat_position
+/queryResource/mainComponent[Query]/free[Dimension]@id	query:QueryElement	member	.main_component.free[1].id
 /queryResource/mainComponent[Query]/free[Dimension]@infoObjectName	query:AbstractDimension	member	.references[5].name
-/queryResource/mainComponent[Query]/free[Dimension]@displayHierarchy	query:Dimension	raw	.references[5].attributes.displayHierarchy
-/queryResource/mainComponent[Query]/free[Dimension]@skip	query:Dimension	raw	.references[5].attributes.skip
-/queryResource/mainComponent[Query]/free[Dimension]@top	query:Dimension	raw	.references[5].attributes.top
-/queryResource/mainComponent[Query]/free[Dimension]/mapName	query:QueryElement	lost	
+/queryResource/mainComponent[Query]/free[Dimension]@displayHierarchy	query:Dimension	member	.main_component.free[1].display_hierarchy
+/queryResource/mainComponent[Query]/free[Dimension]@skip	query:Dimension	member	.main_component.free[1].skip
+/queryResource/mainComponent[Query]/free[Dimension]@top	query:Dimension	member	.main_component.free[1].top
+/queryResource/mainComponent[Query]/free[Dimension]/mapName	query:QueryElement	member	.main_component.free[1].map_name
 /queryResource/mainComponent[Query]/helpCells[FormulaCell]@drillStateExec	query:QueryElement	lost	
 /queryResource/mainComponent[Query]/helpCells[FormulaCell]@flatPosition	query:QueryElement	lost	
 /queryResource/mainComponent[Query]/helpCells[FormulaCell]@id	query:QueryElement	lost	

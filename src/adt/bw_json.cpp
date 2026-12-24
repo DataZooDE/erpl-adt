@@ -216,8 +216,24 @@ const json& At(const json& element, const char* key) {
     return it == element.end() ? none : *it;
 }
 
+// The technical names of a list of elements, such as the dimensions of an axis.
+std::string Names(const json& elements) {
+    std::vector<std::string> names;
+    if (elements.is_array()) {
+        for (const auto& element : elements) {
+            auto name = TextAt(element, "info_object_name");
+            if (name.empty()) name = TextAt(element, "technical_name");
+            if (!name.empty()) names.push_back(std::move(name));
+        }
+    }
+    return Join(names);
+}
+
 // What of the main component is worth a line of its own.
 void AddComponentLines(BwLines& lines, const json& main) {
+    AddLine(lines, "Rows", Names(At(main, "rows")));
+    AddLine(lines, "Columns", Names(At(main, "columns")));
+    AddLine(lines, "Free Characteristics", Names(At(main, "free")));
     AddLine(lines, "Zero Suppression", TextAt(At(main, "zero_suppression"), "mode"));
 }
 

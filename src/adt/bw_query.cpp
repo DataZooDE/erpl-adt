@@ -719,7 +719,7 @@ namespace {
 
 // Parts of a component document that are not read into the definition yet.
 const std::set<std::string> kNotYet = {
-    "rows", "columns", "free", "members", "child_members", "member", "grid_cells",
+    "members", "child_members", "member", "grid_cells",
     "help_cells", "conditions", "exceptions", "filter", "selections", "brf_plus_function",
     "replacement_path", "default_selection", "default_values", "currency", "unit"};
 const std::set<std::string> kNotYetOfMain = {
