@@ -44,7 +44,7 @@ export class ErplSidebar extends LitElement {
         flex-direction: column;
         min-height: 0;
         background: var(--sidebar-bg);
-        border-right: 1px solid var(--line);
+        overflow: hidden;
         user-select: none;
       }
       .brand {

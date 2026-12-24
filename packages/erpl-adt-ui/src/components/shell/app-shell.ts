@@ -1,5 +1,6 @@
 // The frame of the web and desktop UI: the sidebar, and next to it the view of the current route.
 import './sidebar';
+import '../shared/splitter';
 import '../curate';
 import '../discover';
 import '../export';
@@ -11,11 +12,13 @@ import { css, html, LitElement, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 
 import type { ErplCurate } from '../curate';
+import { PanelSize } from '../../shell/panel-size';
 import { Router, type Route } from '../../shell/router';
 import { base } from '../../theme/shared';
 import type { CatalogTransport } from '../../transport/types';
 import { TITLE_EVENT, type TitleEvent } from '../shared/events';
 import { NAVIGATE_EVENT, type NavigateEvent } from '../shared/navigate';
+import { PanelsController } from '../shared/panels';
 import { transportContext } from '../shared/transport-context';
 
 @customElement('erpl-app-shell')
@@ -29,12 +32,16 @@ export class ErplAppShell extends LitElement {
   /** Where the reader wants to go while an edit is unsaved; undefined: no question open. */
   @state() private leaving?: Route;
 
+  /** The room the view keeps beside the sidebar. */
+  private readonly sidebar = new PanelSize({ name: 'width.sidebar', initial: 220, min: 160,
+    max: () => Math.min(400, (this.clientWidth || window.innerWidth) - 600) });
+
   static override styles = [
     base,
     css`
       :host {
         display: grid;
-        grid-template-columns: 220px minmax(0, 1fr);
+        grid-template-columns: var(--sidebar-width, 220px) 1px minmax(0, 1fr);
         grid-template-rows: minmax(0, 1fr);
         height: 100vh;
         overflow: hidden;
@@ -54,12 +61,14 @@ export class ErplAppShell extends LitElement {
       /* A narrow window puts the sidebar above the view. */
       @media (max-width: 899px) {
         :host { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+        :host > erpl-splitter { display: none; }
       }
     `,
   ];
 
   constructor() {
     super();
+    new PanelsController(this, [this.sidebar]);
     this.addEventListener(NAVIGATE_EVENT, (event) => {
       event.stopPropagation();
       const { route } = (event as NavigateEvent).detail;
@@ -115,9 +124,16 @@ export class ErplAppShell extends LitElement {
     super.disconnectedCallback();
   }
 
+  protected override updated() {
+    // Through the CSSOM: a style attribute would fall foul of the desktop app's CSP.
+    this.style.setProperty('--sidebar-width', `${this.sidebar.size}px`);
+  }
+
   override render() {
     const flush = this.route.name === 'discover' || this.route.name === 'entity';
     return html`<erpl-sidebar .route=${this.route}></erpl-sidebar>
+      <erpl-splitter label="Resize navigation sidebar" .panel=${this.sidebar} .now=${this.sidebar.size}
+        .limit=${this.sidebar.max}></erpl-splitter>
       <main class=${flush ? 'flush' : ''}>${this.view(this.route)}</main>
       ${this.leaving ? this.renderQuestion() : nothing}`;
   }

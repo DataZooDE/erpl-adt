@@ -2,20 +2,28 @@
 import '../entity';
 import './explorer';
 import './start';
+import '../shared/splitter';
 
 import { consume } from '@lit/context';
 import { css, html, LitElement, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 
 import type { CatalogEntity } from '../../models';
+import { PanelSize } from '../../shell/panel-size';
 import { routePath } from '../../shell/router';
 import { base } from '../../theme/shared';
 import type { CatalogTransport } from '../../transport/types';
 import { ENTITY_EVENT, type EntityEvent } from '../shared/events';
 import { followLink } from '../shared/navigate';
+import { PanelsController } from '../shared/panels';
 import { transportContext } from '../shared/transport-context';
 
 export * from './explorer';
+
+/** What the entity page keeps, however wide the panels beside it are asked to be. */
+const PAGE_ROOM = 320;
+/** From this window width the rail stands beside the page; below, under it. */
+const RAIL_BESIDE = 1100;
 
 @customElement('erpl-discover')
 export class ErplDiscover extends LitElement {
@@ -30,8 +38,19 @@ export class ErplDiscover extends LitElement {
   /** Narrow windows keep the explorer out of the way of an entity until asked. */
   @state() private browsing = false;
 
+  private get room(): number {
+    return (this.clientWidth || window.innerWidth) - PAGE_ROOM - 2;
+  }
+
+  private readonly explorer: PanelSize = new PanelSize({ name: 'width.explorer', initial: 276, min: 200,
+    max: () => Math.min(560, this.room - (window.innerWidth >= RAIL_BESIDE ? this.rail.min : 0)) });
+  private readonly rail: PanelSize = new PanelSize({ name: 'width.rail', initial: 300, min: 220,
+    max: () => Math.min(window.innerWidth * 0.6,
+      this.room - (this.explorer.collapsed ? 0 : this.explorer.size!)) });
+
   constructor() {
     super();
+    new PanelsController(this, [this.explorer, this.rail]);
     this.addEventListener(ENTITY_EVENT, (event) => (this.shown = (event as EntityEvent).detail));
   }
 
@@ -39,20 +58,28 @@ export class ErplDiscover extends LitElement {
     if (changed.has('selectedId')) this.browsing = false;
   }
 
+  protected override updated(): void {
+    // Through the CSSOM: a style attribute would fall foul of the desktop app's CSP.
+    this.style.setProperty('--explorer-width', `${this.explorer.collapsed ? 0 : this.explorer.size}px`);
+    this.style.setProperty('--rail-width', `${this.rail.collapsed ? 0 : this.rail.size}px`);
+    this.toggleAttribute('data-explorer-collapsed', this.explorer.collapsed);
+    this.toggleAttribute('data-rail-collapsed', this.rail.collapsed);
+  }
+
   static override styles = [
     base,
     css`
       :host {
         display: grid;
-        grid-template-columns: 276px minmax(0, 1fr);
+        grid-template-columns: var(--explorer-width, 276px) 1px minmax(0, 1fr);
         grid-template-rows: minmax(0, 1fr);
         height: 100%;
         min-height: 0;
       }
-      erpl-catalog-explorer { border-right: 1px solid var(--line); min-height: 0; }
+      erpl-catalog-explorer { min-width: 0; min-height: 0; }
       .detail {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 300px;
+        grid-template-columns: minmax(0, 1fr) 1px var(--rail-width, 300px);
         grid-template-rows: minmax(0, 1fr);
         min-width: 0;
         min-height: 0;
@@ -61,26 +88,34 @@ export class ErplDiscover extends LitElement {
       main, aside { min-width: 0; min-height: 0; }
       /* The entity page scrolls and pads itself: one scroll bar, not two. */
       main { overflow: hidden; }
-      aside { overflow: auto; padding: var(--space-page-padding); border-left: 1px solid var(--line); }
+      aside { overflow: auto; padding: var(--space-page-padding); }
       .home { display: block; min-width: 0; overflow: auto; }
       .browse { display: none; }
+      /* A folded panel is out of sight and out of the tab order. */
+      @media (min-width: 900px) {
+        :host([data-explorer-collapsed]) erpl-catalog-explorer { visibility: hidden; overflow: hidden; }
+      }
+      @media (min-width: 1100px) {
+        :host([data-rail-collapsed]) aside { visibility: hidden; overflow: hidden; padding: 0; }
+      }
       /* The rail moves under the page, and the two scroll as one. */
       @media (max-width: 1099px) {
         .detail { display: block; overflow: auto; }
         main, aside { overflow: visible; }
         erpl-entity-page { height: auto; overflow: visible; }
-        aside { border-left: 0; border-top: 1px solid var(--line); }
+        aside { border-top: 1px solid var(--line); }
+        .detail > erpl-splitter { display: none; }
       }
       /* The explorer and the entity take turns. */
       @media (max-width: 899px) {
         :host { grid-template-columns: minmax(0, 1fr); }
+        :host > erpl-splitter { display: none; }
         :host([selected-id]:not([selected-id=''])) { grid-template-rows: auto minmax(0, 1fr); }
         :host([selected-id]:not([selected-id=''])) erpl-catalog-explorer:not(.open) { display: none; }
         .home { display: none; }
         .browse { display: block; padding: var(--space-xs) var(--space-md); border: 0;
           border-bottom: 1px solid var(--line); background: none; color: var(--primary); font: inherit;
           text-align: left; cursor: pointer; }
-        erpl-catalog-explorer { border-right: 0; }
         erpl-catalog-explorer.open { max-height: 60vh; border-bottom: 1px solid var(--line); }
       }
     `,
@@ -105,6 +140,8 @@ export class ErplDiscover extends LitElement {
         .reveal=${shown ?? undefined}
         .transport=${this.transport}
       ></erpl-catalog-explorer>
+      <erpl-splitter label="Resize catalog explorer" collapsible="catalog explorer" .panel=${this.explorer}
+        .now=${this.explorer.size} .limit=${this.explorer.max}></erpl-splitter>
       ${this.selectedId
         ? html`<div class="detail ${missing ? 'alone' : ''}">
             <main>
@@ -114,7 +151,8 @@ export class ErplDiscover extends LitElement {
             </main>
             ${missing
               ? nothing
-              : html`<aside>
+              : html`<erpl-splitter label="Resize details panel" pane="after" collapsible="details panel"
+                  .panel=${this.rail} .now=${this.rail.size} .limit=${this.rail.max}></erpl-splitter><aside>
                   <erpl-entity-rail entity-id=${this.selectedId} .transport=${this.transport}></erpl-entity-rail>
                 </aside>`}
           </div>`
