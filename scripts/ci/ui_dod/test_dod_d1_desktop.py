@@ -92,7 +92,7 @@ def _sidebar(sql, lines):
     assert lines[lines.index("Discover") + 1] == str(footer["entity_count"])
     for row in sql("v1_domain_counts"):
         assert lines[lines.index(row["domain"]) + 1] == str(row["n"]), row["domain"]
-    assert f"schema v{footer['schema_version']} · synced {footer['synced']}" in lines
+    assert f"A4H · schema v{footer['schema_version']} · synced {footer['synced']} UTC" in lines
 
 
 @browser.browser_test

@@ -100,6 +100,7 @@ export class ErplDesktop extends LitElement {
       }
       button:hover { border-color: var(--primary); color: var(--primary); }
       .panel button { padding: 6px var(--space-md); background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 600; }
+      .panel button:focus-visible { outline-offset: 2px; }
     `,
   ];
 
