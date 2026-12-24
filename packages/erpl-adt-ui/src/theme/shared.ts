@@ -12,6 +12,8 @@ export const base = css`
     color: var(--ink);
   }
   *, *::before, *::after { box-sizing: border-box; }
+  /* Scroll bars in the colours of the scheme, not the browser's light ones. */
+  * { scrollbar-color: var(--line-strong) transparent; }
   [hidden] { display: none !important; }
   h1, h2, h3, p { margin: 0; }
   a { color: var(--primary); text-decoration: none; }
