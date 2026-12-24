@@ -10,11 +10,9 @@ def test_downstream_of_an_adso(sql, mcp, name):
             for r in sql("downstream", id=start, max_depth=5)]
     chain = mcp.tool("catalog_lineage", {"id": start})["chain"]
 
-    names = {r["id"]: r["technical_name"]
-             for r in sql("entity_names")}
     depths: dict[str, int] = {}
     for edge in chain:
-        target = names[edge["to_id"]]
+        target = sql.name_of(edge["to_id"])
         depths[target] = min(edge["depth"], depths.get(target, edge["depth"]))
 
     assert want, "the fixture has a CompositeProvider on this ADSO"

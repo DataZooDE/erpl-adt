@@ -1,19 +1,11 @@
 """C2, UC10: what an ADSO feeds into, on the BW fixture (R1)."""
 
-import hashlib
-
-from cases import Case
-
-
-def _adso(name: str) -> str:
-    return hashlib.sha256(f"A4H|BW|ADSO|{name}".encode()).hexdigest()
-
+from dod_case import Case
 
 CASES = [
-    Case(
-        f"c2_downstream_{name.lower()}",
-        calls=[("catalog_lineage", {"id": _adso(name)})],
-        queries=[("downstream", {"id": _adso(name), "max_depth": 5})],
-    )
+    Case(f"c2_downstream_{name.lower()}",
+         calls=[("catalog_lineage", {"id": f"$id:{name}"})],
+         queries=[("downstream", {"id": f"$id:{name}", "max_depth": 5})],
+         ids={"id": name})
     for name in ("ZSDR01", "ZSDR02")
 ]
