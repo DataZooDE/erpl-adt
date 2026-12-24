@@ -26,6 +26,18 @@ namespace erpl_adt {
 
 namespace {
 
+// An entity nobody said anything about is not curated.
+constexpr const char* kEndEmptyCuration =
+    "UPDATE entities SET biz_curated_by = NULL, biz_curated_at = NULL "
+    "WHERE (biz_curated_by IS NOT NULL OR biz_curated_at IS NOT NULL) "
+    "AND biz_definition IS NULL AND biz_owner IS NULL AND biz_lob IS NULL "
+    "AND biz_confidentiality IS NULL";
+
+// An object that "uses itself" says nothing and lists it as its own user.
+bool IsSelfReference(const CatalogEdge& edge) {
+    return edge.kind == "xref" && edge.from_id.Value() == edge.to_id.Value();
+}
+
 // 4: a `definition` column (the typed JSON) on the bw_* tables, bw_trfn_settings,
 // bw_trfn_fields, bw_unknown_parts, entities.content_hash and sync_runs.unchanged,
 // all additive. Rows
@@ -1049,6 +1061,7 @@ Result<void, Error> DuckDbCatalogStore::WriteFeed(const CatalogFeed& feed) {
         {
             duckdb::Appender app(con, "edges");
             for (const auto& e : UniqueEdges(feed.edges)) {
+                if (IsSelfReference(e)) continue;
                 app.BeginRow();
                 app.Append<const char*>(e.id.c_str());
                 app.Append<const char*>(e.from_id.Value().c_str());
@@ -1294,6 +1307,28 @@ Result<std::map<std::string, std::vector<CatalogBwRow>>, Error> DuckDbCatalogSto
         return R::Ok(std::move(rows));
     } catch (const std::exception& ex) {
         return R::Err(MakeStoreError("GetBwRows", ex.what()));
+    }
+}
+
+Result<std::set<std::string>, Error> DuckDbCatalogStore::ListEntityIdsOfSystem(
+    const std::string& system_sid) {
+    using R = Result<std::set<std::string>, Error>;
+    try {
+        auto stmt = impl_->con->Prepare("SELECT id FROM entities WHERE system_sid = $1");
+        if (stmt->HasError()) {
+            return R::Err(MakeStoreError("ListEntityIdsOfSystem", stmt->GetError()));
+        }
+        auto result = ExecuteMaterializedParams(*stmt, {duckdb::Value(system_sid)});
+        if (result->HasError()) {
+            return R::Err(MakeStoreError("ListEntityIdsOfSystem", result->GetError()));
+        }
+        std::set<std::string> ids;
+        for (size_t row = 0; row < result->RowCount(); ++row) {
+            ids.insert(result->GetValue(0, row).ToString());
+        }
+        return R::Ok(std::move(ids));
+    } catch (const std::exception& ex) {
+        return R::Err(MakeStoreError("ListEntityIdsOfSystem", ex.what()));
     }
 }
 
@@ -1794,6 +1829,15 @@ Result<void, Error> DuckDbCatalogStore::ApplyOverlay(const EntityId& id,
         if (result->HasError()) {
             return Result<void, Error>::Err(MakeStoreError("ApplyOverlay", result->GetError()));
         }
+
+        auto ended = impl_->con->Prepare(std::string(kEndEmptyCuration) + " AND id = $1");
+        if (ended->HasError()) {
+            return Result<void, Error>::Err(MakeStoreError("ApplyOverlay", ended->GetError()));
+        }
+        auto cleared = ExecuteMaterializedParams(*ended, {duckdb::Value(id.Value())});
+        if (cleared->HasError()) {
+            return Result<void, Error>::Err(MakeStoreError("ApplyOverlay", cleared->GetError()));
+        }
     } catch (const std::exception& ex) {
         return Result<void, Error>::Err(MakeStoreError("ApplyOverlay", ex.what()));
     }
@@ -2174,6 +2218,7 @@ Result<void, Error> DuckDbCatalogStore::UpsertEdges(
         {
             duckdb::Appender app(con, "edges");
             for (const auto& e : edges) {
+                if (IsSelfReference(e)) continue;
                 app.BeginRow();
                 app.Append<const char*>(e.id.c_str());
                 app.Append<const char*>(e.from_id.Value().c_str());

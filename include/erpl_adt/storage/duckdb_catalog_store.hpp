@@ -33,6 +33,8 @@ public:
     [[nodiscard]] Result<std::map<std::string, std::vector<CatalogBwRow>>, Error> GetBwRowsOf(
         const std::vector<EntityId>& ids) override;
     [[nodiscard]] Result<std::set<std::string>, Error> ListSystemIds() override;
+    [[nodiscard]] Result<std::set<std::string>, Error> ListEntityIdsOfSystem(
+        const std::string& system_sid) override;
     [[nodiscard]] Result<std::optional<CatalogEntity>, Error> GetEntity(
         const EntityId& id) override;
     [[nodiscard]] Result<std::vector<EntityId>, Error> FindEntitiesByName(

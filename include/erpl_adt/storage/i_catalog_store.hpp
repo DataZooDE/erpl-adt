@@ -90,6 +90,10 @@ public:
     // The SAP systems the stored entities come from.
     [[nodiscard]] virtual Result<std::set<std::string>, Error> ListSystemIds() = 0;
 
+    // The ids of the entities of one SAP system.
+    [[nodiscard]] virtual Result<std::set<std::string>, Error> ListEntityIdsOfSystem(
+        const std::string& system_sid) = 0;
+
     // Edges pointing AT `id` (catalog-wide where-used) and edges pointing
     // FROM `id` (outgoing lineage/uses), ordered by edge id and each capped at
     // `max_results`. `offset` continues where a former call stopped.

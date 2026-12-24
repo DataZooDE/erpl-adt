@@ -1306,3 +1306,54 @@ TEST_CASE("DuckDbCatalogStore: a file of a newer version is refused and left alo
     }
     std::filesystem::remove(path);
 }
+
+TEST_CASE("DuckDbCatalogStore: clearing every curation field ends the curation",
+          "[storage][duckdb][overlay]") {
+    auto store = DuckDbCatalogStore::Open(":memory:").Value();
+    CatalogEntity entity(DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", "ZONE"));
+    entity.system_sid = "A4H";
+    entity.domain = CatalogDomain::Bw;
+    entity.object_type = "ADSO";
+    entity.technical_name = "ZONE";
+    entity.extracted_at = "2026-07-19T10:00:00Z";
+    REQUIRE(store->UpsertEntitiesAndFields({entity}, {}).IsOk());
+
+    ICatalogStore::OverlayFields fields;
+    fields.owner = "ann";
+    fields.definition = "text";
+    REQUIRE(store->ApplyOverlay(entity.id, fields, "cli").IsOk());
+
+    ICatalogStore::OverlayFields clear_one;
+    clear_one.owner = "";
+    REQUIRE(store->ApplyOverlay(entity.id, clear_one, "cli").IsOk());
+    CHECK(store->GetEntity(entity.id).Value()->biz_curated_by.has_value());
+
+    ICatalogStore::OverlayFields clear_rest;
+    clear_rest.definition = "";
+    REQUIRE(store->ApplyOverlay(entity.id, clear_rest, "cli").IsOk());
+    const auto after = *store->GetEntity(entity.id).Value();
+    CHECK_FALSE(after.biz_curated_by.has_value());
+    CHECK_FALSE(after.biz_curated_at.has_value());
+}
+
+TEST_CASE("DuckDbCatalogStore: an object's cross reference to itself is not stored",
+          "[storage][duckdb][edges]") {
+    auto store = DuckDbCatalogStore::Open(":memory:").Value();
+    const auto id = DeriveEntityId("A4H", CatalogDomain::Bw, "CUBE", "0TCT_MC01");
+    const auto other = DeriveEntityId("A4H", CatalogDomain::Bw, "ELEM", "Q1");
+    CatalogFeed feed;
+    feed.system_sid = "A4H";
+    feed.built_at = "2026-07-19T10:00:00Z";
+    const auto xref = [](const EntityId& from, const EntityId& to) {
+        CatalogEdge edge(from, to);
+        edge.kind = "xref";
+        edge.id = from.Value() + ">" + to.Value();
+        edge.extracted_at = "2026-07-19T10:00:00Z";
+        return edge;
+    };
+    feed.edges = {xref(id, id), xref(other, id)};
+    REQUIRE(store->WriteFeed(feed).IsOk());
+    CHECK(store->GetEdgesTo(id, 10).Value().size() == 1);
+    REQUIRE(store->UpsertEdges({xref(other, other)}).IsOk());
+    CHECK(store->GetEdgesTo(other, 10).Value().empty());
+}
