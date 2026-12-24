@@ -1,0 +1,204 @@
+// Result shapes of the other catalog_* tools.
+import { parseEntity, type CatalogEntity } from './entity';
+import { boolean, integer, object, rows, string, type JsonObject } from './values';
+
+export interface CatalogSearchHit {
+  entity: CatalogEntity;
+  score: number;
+}
+
+export interface CatalogSearchPage {
+  hits: CatalogSearchHit[];
+  hasMore: boolean;
+  nextCursor: number | null;
+}
+
+export interface CatalogEdgeRef {
+  id: string;
+  fromId: string;
+  toId: string;
+  kind: string;
+  resolution: string;
+  /** e.g. association: {cardinality, on_condition} */
+  detail: JsonObject | null;
+  /** Hops from the start entity; lineage only. */
+  depth: number | null;
+  // The names of both ends; null when that end is not in the catalog.
+  fromTechnicalName: string | null;
+  fromObjectType: string | null;
+  fromDisplayName: string | null;
+  toTechnicalName: string | null;
+  toObjectType: string | null;
+  toDisplayName: string | null;
+}
+
+/** One page of catalog_where_used or catalog_edges. */
+export interface CatalogEdgePage {
+  edges: CatalogEdgeRef[];
+  hasMore: boolean;
+  nextCursor: number | null;
+}
+
+export interface CatalogLineage {
+  chain: CatalogEdgeRef[];
+  /** The flow goes on behind the last edges shown. */
+  truncated: boolean;
+  /** max_depth or max_edges, when truncated. */
+  truncatedBy: string | null;
+}
+
+export interface DriverTreeField {
+  name: string;
+  formula: string;
+}
+
+export interface CatalogSyncRun {
+  id: string;
+  startedAt: string;
+  finishedAt: string;
+  mode: string;
+  scope: string;
+  added: number;
+  changed: number;
+  removed: number;
+  /** Read again and found equal; 0 from a server that does not count them. */
+  unchanged: number;
+  status: string;
+}
+
+export interface CatalogLastRun {
+  finishedAt: string;
+  scope: string;
+  status: string;
+}
+
+export interface CatalogStats {
+  entityCount: number;
+  fieldCount: number;
+  edgeCount: number;
+  unresolvedEdgeCount: number;
+  curatedEntityCount: number;
+  schemaVersion: number;
+  /** End of the last run that read its whole scope; null when there is none. */
+  cacheSyncedAt: string | null;
+  /** The last run, also a partial or interrupted one. */
+  cacheLastRun: CatalogLastRun | null;
+}
+
+export interface CatalogObjectTypeCount {
+  domain: string;
+  objectType: string;
+  count: number;
+}
+
+export interface CatalogObjectSubtypeCount extends CatalogObjectTypeCount {
+  objectSubtype: string;
+}
+
+export function parseSearchPage(j: JsonObject): CatalogSearchPage {
+  return {
+    hits: rows(j.hits).map((hit) => ({
+      entity: parseEntity(hit),
+      score: typeof hit.score === 'number' ? hit.score : 0,
+    })),
+    hasMore: boolean(j.has_more) ?? false,
+    nextCursor: integer(j.next_cursor),
+  };
+}
+
+export function parseEdge(j: JsonObject): CatalogEdgeRef {
+  return {
+    id: string(j.id) ?? '',
+    fromId: string(j.from_id) ?? '',
+    toId: string(j.to_id) ?? '',
+    kind: string(j.kind) ?? '',
+    resolution: string(j.resolution) ?? '',
+    detail: object(j.detail),
+    depth: integer(j.depth),
+    fromTechnicalName: string(j.from_technical_name),
+    fromObjectType: string(j.from_object_type),
+    fromDisplayName: string(j.from_display_name),
+    toTechnicalName: string(j.to_technical_name),
+    toObjectType: string(j.to_object_type),
+    toDisplayName: string(j.to_display_name),
+  };
+}
+
+export function parseEdgePage(j: JsonObject): CatalogEdgePage {
+  return {
+    edges: rows(j.edges).map(parseEdge),
+    hasMore: boolean(j.has_more) ?? false,
+    nextCursor: integer(j.next_cursor),
+  };
+}
+
+export function parseLineage(j: JsonObject): CatalogLineage {
+  return {
+    chain: rows(j.chain).map(parseEdge),
+    truncated: boolean(j.truncated) ?? false,
+    truncatedBy: string(j.truncated_by),
+  };
+}
+
+export function parseDriverTree(j: JsonObject): DriverTreeField[] {
+  return rows(j.fields).map((f) => ({
+    name: string(f.name) ?? '',
+    formula: string(f.formula) ?? '',
+  }));
+}
+
+export function parseSyncRun(j: JsonObject): CatalogSyncRun {
+  return {
+    id: string(j.id) ?? '',
+    startedAt: string(j.started_at) ?? '',
+    finishedAt: string(j.finished_at) ?? '',
+    mode: string(j.mode) ?? '',
+    scope: string(j.scope) ?? '',
+    added: integer(j.added) ?? 0,
+    changed: integer(j.changed) ?? 0,
+    removed: integer(j.removed) ?? 0,
+    unchanged: integer(j.unchanged) ?? 0,
+    status: string(j.status) ?? '',
+  };
+}
+
+export function parseSyncRuns(j: JsonObject): CatalogSyncRun[] {
+  return rows(j.runs).map(parseSyncRun);
+}
+
+export function parseStats(j: JsonObject): CatalogStats {
+  const last = object(j.cache_last_run);
+  return {
+    entityCount: integer(j.entity_count) ?? 0,
+    fieldCount: integer(j.field_count) ?? 0,
+    edgeCount: integer(j.edge_count) ?? 0,
+    unresolvedEdgeCount: integer(j.unresolved_edge_count) ?? 0,
+    curatedEntityCount: integer(j.curated_entity_count) ?? 0,
+    schemaVersion: integer(j.schema_version) ?? 0,
+    cacheSyncedAt: string(j.cache_synced_at),
+    cacheLastRun: last && {
+      finishedAt: string(last.finished_at) ?? '',
+      scope: string(last.scope) ?? '',
+      status: string(last.status) ?? '',
+    },
+  };
+}
+
+function parseTypeCount(j: JsonObject): CatalogObjectTypeCount {
+  return {
+    domain: string(j.domain) ?? '',
+    objectType: string(j.object_type) ?? '',
+    count: integer(j.count) ?? 0,
+  };
+}
+
+export function parseObjectTypes(j: JsonObject): CatalogObjectTypeCount[] {
+  return rows(j.types).map(parseTypeCount);
+}
+
+export function parseObjectSubtypes(j: JsonObject): CatalogObjectSubtypeCount[] {
+  return rows(j.subtypes).map((s) => ({
+    ...parseTypeCount(s),
+    objectSubtype: string(s.object_subtype) ?? '',
+  }));
+}
