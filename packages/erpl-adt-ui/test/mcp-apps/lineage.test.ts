@@ -114,6 +114,6 @@ describe('lineage app', () => {
     const host = await start('m3_used_by');
     await host.call('catalog_where_used', { id: 'x' },
       { isError: true, content: [{ type: 'text', text: 'catalog is locked' }] });
-    expect(visibleText(host.root)).toBe('Could not load this: catalog is locked');
+    expect(visibleText(host.root)).toBe('Could not load this: catalog is locked Retry');
   });
 });

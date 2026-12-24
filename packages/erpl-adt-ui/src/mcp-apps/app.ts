@@ -1,43 +1,59 @@
-// What the search and entity MCP apps share: one compact column with the explorer as home (search)
-// or with one entity (entity). Following a link loads the next entity in the app; Back returns.
-import '../components/discover/explorer';
-import '../components/entity/page';
-import '../components/entity/rail';
-
+// What the search and entity MCP apps share: one compact column that shows what the tool call
+// answered (hits, types) or one entity. Following a link loads the next entity in the app, its
+// lineage is a switch away, and Back returns.
 import { css, html, LitElement, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 
 import { NAVIGATE_EVENT, type NavigateEvent } from '../components/shared/navigate';
-import { isObject, type JsonObject } from '../models/values';
+import type { JsonObject } from '../models/values';
 import { base } from '../theme/shared';
-import { McpAppTransport, type McpAppTransportOptions } from '../transport/mcp-app';
-import type { CatalogTransport } from '../transport/types';
+import { McpAppTransport, type McpAppToolResult, type McpAppTransportOptions } from '../transport/mcp-app';
+import { collapseLong } from './collapse';
+import './entity-view';
+import { BUTTON_STYLE, CANCELLED, SILENT } from './notice';
+import { relationsView } from './relations';
+import './results';
+import './types';
+import type { TypeRow } from './types';
+import { connectView, hostToolName, tellModel, watchToolCall } from './view-frame';
 
 export type AppKind = 'search' | 'entity';
 
-const APP_VERSION = '1';
+/** An entity the user opened, or its relationships. */
+type Step = { id: string; lineage?: HTMLElement };
+
+/** What the search app lists under the entities. */
+type Listing = { show: 'results' | 'types'; args: JsonObject; answer?: JsonObject };
+
+/** The app's one message instead of content. */
+interface Message {
+  text: string;
+  error?: boolean;
+  action?: string;
+  retry?: () => void;
+}
 
 @customElement('erpl-mcp-app')
 export class ErplMcpApp extends LitElement {
   @property() kind: AppKind = 'entity';
-  @property({ attribute: false }) transport?: CatalogTransport;
+  /** Set once the host has answered the handshake. */
+  @property({ attribute: false }) transport?: McpAppTransport;
 
   /** The entities opened, the current one last. */
-  @state() private trail: string[] = [];
-  @state() private searchText = '';
-  @state() private domain = '';
-  @state() private failure = '';
+  @state() private trail: Step[] = [];
+  /** The lists of the search app, the shown one last. */
+  @state() private lists: Listing[] = [];
+  @state() message?: Message;
+  /** The entity on screen that the catalog has: only that one has a lineage to show. */
+  @state() private found = '';
+  private args: JsonObject = {};
 
   static override styles = [
     base,
     css`
       :host { --space-page-padding: var(--space-md); max-width: 960px; }
-      nav { padding: var(--space-xs) var(--space-md) 0; }
-      .back { padding: 0; border: 0; background: none; color: var(--primary); font: inherit; cursor: pointer; }
-      .back:hover { text-decoration: underline; }
-      erpl-entity-rail { padding: 0 var(--space-md) var(--space-md); }
-      .note { padding: var(--space-md); color: var(--ink-muted); overflow-wrap: anywhere; }
-      .error { color: var(--danger); }
+      nav { display: flex; flex-wrap: wrap; gap: var(--space-xs); padding: var(--space-xs) var(--space-md) 0; }
+      .lineage { padding: var(--space-md); }
     `,
   ];
 
@@ -51,79 +67,151 @@ export class ErplMcpApp extends LitElement {
     super.disconnectedCallback();
   }
 
+  protected override firstUpdated(): void {
+    collapseLong(this.renderRoot as ShadowRoot);
+  }
+
   /** The arguments of the tool call this app shows. */
   showInput(args: JsonObject): void {
-    if (this.kind === 'search') {
-      this.searchText = typeof args.query === 'string' ? args.query : '';
-      this.domain = typeof args.domain === 'string' ? args.domain : '';
-    } else {
-      this.showEntity(args.id);
+    this.args = args;
+    // An entity can be shown from its id; a list waits for what the tool answered.
+    if (this.kind === 'entity') this.showEntity(args.id);
+  }
+
+  showResult(result: McpAppToolResult): void {
+    this.message = undefined;
+    if (result.error) return this.fail(result.error.message);
+    const { data } = result;
+    if (this.kind === 'entity') return this.showEntity(data.id);
+    const show = 'types' in data || 'subtypes' in data ? 'types' : 'results';
+    this.lists = [{ show, args: this.args, answer: data }];
+  }
+
+  cancelled(): void {
+    this.trail = [];
+    this.lists = [];
+    const retry = this.again();
+    this.message = { text: CANCELLED, ...(retry && { action: 'Load anyway', retry }) };
+  }
+
+  silent(): void {
+    // An entity app that has its id shows it already.
+    if (this.trail.length || this.lists.length) return;
+    this.message = { text: SILENT, error: true, retry: this.again() };
+  }
+
+  private fail(error: string): void {
+    // The entity on screen says itself what is wrong with it.
+    if (this.kind === 'entity' && this.trail.length) return;
+    const text = `Could not load this: ${error}`;
+    this.message = { text, error: true, retry: this.again() };
+  }
+
+  /** How to get what the tool call would have shown; undefined when that is not known. */
+  private again(): (() => void) | undefined {
+    const args = this.args;
+    if (this.kind === 'entity') {
+      const id = args.id;
+      return typeof id === 'string' ? () => ((this.message = undefined), this.showEntity(id)) : undefined;
     }
-  }
-
-  /** What the tool answered. The search app asks for itself, so it needs nothing from it. */
-  showResult(data: JsonObject): void {
-    if (this.kind === 'entity') this.showEntity(data.id);
-  }
-
-  showFailure(message: string): void {
-    this.failure = message;
+    const tool = hostToolName(this.transport?.hostContext ?? {});
+    const show = tool === 'catalog_object_types' || tool === 'catalog_object_subtypes' ? 'types' : 'results';
+    return () => {
+      this.message = undefined;
+      this.lists = [{ show, args: { ...args } }];
+    };
   }
 
   /** The entity of the tool call: it starts the trail and never replaces what the user opened. */
   private showEntity(id: unknown): void {
-    if (typeof id === 'string' && id && !this.trail.length) this.trail = [id];
+    if (typeof id === 'string' && id && !this.trail.length) this.trail = [{ id }];
+  }
+
+  private tell(id: string, view = 'entity'): void {
+    if (this.transport) void tellModel(this.transport, id, view);
   }
 
   private readonly onNavigate = (event: NavigateEvent): void => {
     const { route } = event.detail;
-    if (route.name === 'discover') this.domain = route.domain ?? '';
-    if (route.name !== 'entity' || route.id === this.trail.at(-1)) return;
-    this.trail = [...this.trail, route.id];
+    if (route.name !== 'entity' || route.id === this.trail.at(-1)?.id) return;
+    this.trail = [...this.trail, { id: route.id }];
+    this.tell(route.id);
     window.scrollTo?.(0, 0);
   };
 
   private back(): void {
     this.trail = this.trail.slice(0, -1);
+    const step = this.trail.at(-1);
+    if (step && !step.lineage) this.tell(step.id);
   }
 
-  private renderEntity(id: string) {
-    return html`<erpl-entity-page read-only entity-id=${id} .transport=${this.transport}></erpl-entity-page>
-      <erpl-entity-rail no-lineage entity-id=${id} .transport=${this.transport}></erpl-entity-rail>`;
+  private showLineage(id: string): void {
+    const lineage = relationsView(this.transport!, { id, lens: 'lineage' });
+    lineage.className = 'lineage';
+    this.trail = [...this.trail, { id, lineage }];
+    this.tell(id, 'lineage');
+  }
+
+  private browse(): void {
+    const { query } = this.lists.at(-1)?.args ?? {};
+    this.lists = [...this.lists, { show: 'types', args: typeof query === 'string' && query ? { query } : {} }];
+  }
+
+  private pick({ detail }: CustomEvent<TypeRow>): void {
+    const { domain, objectType, objectSubtype } = detail;
+    const { query } = this.lists.at(-1)!.args;
+    const args: JsonObject = {
+      query: typeof query === 'string' ? query : '',
+      domain,
+      object_type: objectType,
+      ...(objectSubtype && { subtype: objectSubtype }),
+    };
+    this.lists = [...this.lists, { show: 'results', args }];
+  }
+
+  private renderLists(hidden: boolean) {
+    return this.lists.map((list, i) => {
+      const off = hidden || i !== this.lists.length - 1;
+      return list.show === 'types'
+        ? html`<erpl-mcp-types ?hidden=${off} .transport=${this.transport} .args=${list.args}
+            .answer=${list.answer} @pick=${this.pick}></erpl-mcp-types>`
+        : html`<erpl-mcp-results ?hidden=${off} .transport=${this.transport} .args=${list.args}
+            .answer=${list.answer} @browse=${this.browse}></erpl-mcp-results>`;
+    });
+  }
+
+  private renderNav(step: Step | undefined) {
+    const lists = !step && this.lists.length > 1;
+    const back = lists || this.trail.length > (this.kind === 'search' ? 0 : 1);
+    const lineage = step && !step.lineage && step.id === this.found;
+    if (!back && !lineage) return nothing;
+    return html`<nav>
+      ${back
+        ? html`<button class="back" type="button" style=${BUTTON_STYLE}
+            @click=${lists ? () => (this.lists = this.lists.slice(0, -1)) : this.back}>← Back</button>`
+        : nothing}
+      ${lineage
+        ? html`<button class="to-lineage" type="button" style=${BUTTON_STYLE}
+            @click=${() => this.showLineage(step.id)}>Show lineage</button>`
+        : nothing}
+    </nav>`;
   }
 
   override render() {
-    const id = this.trail.at(-1);
-    const search = this.kind === 'search';
-    const canGoBack = this.trail.length > (search ? 0 : 1);
-    return html`${canGoBack
-        ? html`<nav><button class="back" type="button" @click=${this.back}>← Back</button></nav>`
+    const step = this.trail.at(-1);
+    const message = this.message;
+    const waiting = !message && !step && !this.lists.length;
+    return html`${this.renderNav(step)}
+      ${message
+        ? html`<erpl-mcp-notice ?error=${message.error} message=${message.text}
+            action=${message.retry ? (message.action ?? 'Retry') : ''} @retry=${() => message.retry?.()}></erpl-mcp-notice>`
         : nothing}
-      ${this.failure && (search || !id)
-        ? html`<p class="note error" role="alert">${this.failure}</p>`
-        : nothing}
-      ${search
-        ? html`<erpl-catalog-explorer
-            ?hidden=${id !== undefined}
-            query=${this.searchText}
-            domain=${this.domain}
-            selected-id=${id ?? ''}
-            .transport=${this.transport}
-          ></erpl-catalog-explorer>`
-        : !id && !this.failure
-          ? html`<p class="note">Loading…</p>`
-          : nothing}
-      ${id === undefined ? nothing : this.renderEntity(id)}`;
+      ${waiting ? html`<erpl-mcp-notice message="Loading…"></erpl-mcp-notice>` : nothing}
+      ${this.kind === 'search' && this.transport ? this.renderLists(step !== undefined) : nothing}
+      ${!step ? nothing
+        : step.lineage ?? html`<erpl-mcp-entity entity-id=${step.id} .transport=${this.transport}
+            @found=${({ detail }: CustomEvent<string>) => (this.found = detail)}></erpl-mcp-entity>`}`;
   }
-}
-
-/** The height of an app is that of its content, and the host is told when it changes. */
-function reportSize(view: Element, transport: McpAppTransport): void {
-  if (typeof ResizeObserver === 'undefined') return;
-  new ResizeObserver(() => {
-    const { width, height } = view.getBoundingClientRect();
-    transport.notifySizeChange(Math.ceil(width), Math.ceil(height));
-  }).observe(view);
 }
 
 /** Puts the app on the page and connects it to the host. */
@@ -131,22 +219,32 @@ export async function startApp(kind: AppKind, options: McpAppTransportOptions = 
   const transport = new McpAppTransport(options);
   const view = document.createElement('erpl-mcp-app') as ErplMcpApp;
   view.kind = kind;
-  (document.getElementById('app') ?? document.body).append(view);
+  const root = document.getElementById('app') ?? document.body;
+  root.append(view);
 
-  transport.onToolInput((params) => view.showInput(isObject(params.arguments) ? params.arguments : {}));
-  transport.onToolResult((result) => {
-    if (result.error) view.showFailure(result.error.message);
-    else view.showResult(result.data);
+  const wait = watchToolCall(transport, {
+    input: (args) => view.showInput(args),
+    result: (result) => view.showResult(result),
+    cancelled: () => view.cancelled(),
+    silent: () => view.silent(),
   });
-  try {
-    const { hostContext } = await transport.initialize({ name: `erpl-adt-${kind}`, version: APP_VERSION });
-    const theme = hostContext?.theme;
-    if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
-    // Only now: the tools are reached through the host, which answers after the handshake.
-    view.transport = transport;
-    reportSize(view, transport);
-  } catch (error) {
-    view.showFailure(error instanceof Error ? error.message : String(error));
-  }
+  const connect = async (): Promise<void> => {
+    try {
+      await connectView(transport, kind, view);
+      // Only now: the tools are reached through the host, which answers after the handshake.
+      view.transport = transport;
+      wait();
+    } catch (error) {
+      view.message = {
+        text: (error as Error).message,
+        error: true,
+        retry: () => {
+          view.message = undefined;
+          void connect();
+        },
+      };
+    }
+  };
+  await connect();
   return view;
 }

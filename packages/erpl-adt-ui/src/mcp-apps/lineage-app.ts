@@ -1,11 +1,12 @@
 // The lineage MCP app: the Relationships view of the entity a tool was called for, opened on the
 // lens of that tool. The data flow tools open on the graph (the table where there is none).
-import { ErplRelationships } from '../components/relationships';
-import { NAVIGATE_EVENT, type NavigateEvent } from '../components/shared/navigate';
 import { isObject, type JsonObject } from '../models/values';
 import type { RelationLens } from '../shell/router';
 import { McpAppTransport, type McpAppToolResult } from '../transport/mcp-app';
-import { connectView, hostToolName, isFramed } from './view-frame';
+import { collapseLong } from './collapse';
+import { CANCELLED, notice, SILENT } from './notice';
+import { relationsView } from './relations';
+import { connectView, hostToolName, isFramed, watchToolCall } from './view-frame';
 
 /**
  * The lens of the tool called. Without the tool's name from the host, the result tells: only
@@ -22,62 +23,61 @@ function lensOf(tool: string, args: JsonObject, data: JsonObject): RelationLens 
   return isObject(edge) && edge.from_id === args.id ? 'depends-on' : 'used-by';
 }
 
-function note(root: HTMLElement, text: string): void {
-  const paragraph = document.createElement('p');
-  paragraph.setAttribute('role', 'alert');
-  paragraph.textContent = text;
-  root.replaceChildren(paragraph);
-}
-
 export async function startLineageApp(transport: McpAppTransport, root: HTMLElement): Promise<void> {
   root.style.padding = 'var(--space-md)';
   let args: JsonObject = {};
-  let tool = '';
 
   // The view asks for the flow itself; it has to ask as far as the tool call did.
   const lineage = transport.lineage.bind(transport);
   transport.lineage = (id, options = {}) =>
     lineage(id, typeof args.max_depth === 'number' && id === args.id ? { ...options, maxDepth: args.max_depth } : options);
 
-  const show = (result: McpAppToolResult) => {
-    if (result.error) return note(root, `Could not load this: ${result.error.message}`);
-    if (typeof args.id !== 'string') return note(root, 'The host did not say which entity to show.');
+  const say = (message: string, options: Parameters<typeof notice>[1] = {}) =>
+    root.replaceChildren(notice(message, options));
 
-    const view = new ErplRelationships();
-    view.transport = transport;
-    view.entityId = args.id;
-    view.lens = lensOf(tool, args, result.data);
-    if (args.direction === 'up') view.direction = 'up';
+  /** The view of the tool call, from its arguments and whatever its result said. */
+  const open = (data: JsonObject) => {
+    if (typeof args.id !== 'string') return say('The host did not say which entity to show.', { error: true });
+    const tool = hostToolName(transport.hostContext);
     // As far as the tool call looked; the picture tool stops at 3 hops unless told otherwise.
-    if (typeof args.max_depth === 'number') view.depth = args.max_depth;
-    else if (tool === 'catalog_lineage_diagram' || 'renderer' in result.data) view.depth = 3;
-
-    const visited: string[] = [];
-    const back = document.createElement('button');
-    back.type = 'button';
-    back.className = 'back';
-    back.textContent = 'Back';
-    back.hidden = true;
-    back.addEventListener('click', () => {
-      view.entityId = visited.pop() ?? view.entityId;
-      back.hidden = visited.length === 0;
+    const depth = typeof args.max_depth === 'number' ? args.max_depth
+      : tool === 'catalog_lineage_diagram' || 'renderer' in data ? 3 : undefined;
+    const view = relationsView(transport, {
+      id: args.id,
+      lens: lensOf(tool, args, data),
+      direction: args.direction === 'up' ? 'up' : undefined,
+      depth,
     });
-    // There is no router: another entity opens in place. A lens change the view did itself.
-    view.addEventListener(NAVIGATE_EVENT, (event) => {
-      const { route } = (event as NavigateEvent).detail;
-      if ((route.name !== 'entity' && route.name !== 'relate') || route.id === view.entityId) return;
-      visited.push(view.entityId);
-      view.entityId = route.id;
-      back.hidden = false;
-    });
-    root.replaceChildren(back, view);
+    root.replaceChildren(view);
   };
 
-  transport.onToolInput((params) => {
-    args = isObject(params.arguments) ? params.arguments : {};
+  /** Without a result the view can still be had: it asks the tools itself. */
+  const anyway = () => (typeof args.id === 'string' ? () => open({}) : undefined);
+
+  const show = (result: McpAppToolResult) => {
+    if (!result.error) return open(result.data);
+    const gone = result.error.message.startsWith('No entity with id');
+    say(`Could not load this: ${result.error.message}`, { error: true, retry: gone ? undefined : anyway() });
+  };
+
+  const wait = watchToolCall(transport, {
+    input: (input) => (args = input),
+    result: show,
+    cancelled: () => say(CANCELLED, { action: 'Load anyway', retry: anyway() }),
+    silent: () => say(SILENT, { error: true, retry: anyway() }),
   });
-  transport.onToolResult(show);
-  tool = hostToolName(await connectView(transport, 'lineage', root));
+  collapseLong(root);
+
+  const connect = async (): Promise<void> => {
+    try {
+      await connectView(transport, 'lineage', root);
+      say('Loading…');
+      wait();
+    } catch (error) {
+      say((error as Error).message, { error: true, retry: () => void connect() });
+    }
+  };
+  await connect();
 }
 
 if (isFramed()) void startLineageApp(new McpAppTransport(), document.getElementById('app')!);
