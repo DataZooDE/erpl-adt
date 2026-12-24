@@ -15,13 +15,14 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter as _, Manager as _, RunEvent, Runtime, WindowEvent};
 use tauri_plugin_clipboard_manager::ClipboardExt as _;
-use tauri_plugin_dialog::{DialogExt as _, FilePath};
-use tauri_plugin_opener::OpenerExt as _;
+use tauri_plugin_dialog::DialogExt as _;
 
 /// Sent to the page whenever the status changes; the payload is a [`Status`].
 const STATUS_EVENT: &str = "erpl-adt://status-changed";
 /// Asks the page to show the Claude config, for copying by hand; the payload is a [`ByHand`].
 const CONFIG_EVENT: &str = "erpl-adt://claude-config";
+/// Asks the page to open another catalog: it may hold an unsaved edit to confirm first.
+const OPEN_EVENT: &str = "erpl-adt://open-catalog";
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -64,8 +65,12 @@ struct Inner {
 /// Puts a text on the system clipboard. A function, so that tests stay away from the real one.
 type ClipboardWriter = Box<dyn Fn(String) -> Result<(), String> + Send + Sync>;
 
+/// Asks where to save a file of this name; nothing when the reader dismisses it.
+type SaveDialog = Box<dyn Fn(&str) -> Option<PathBuf> + Send>;
+
 struct Desktop {
     clipboard: ClipboardWriter,
+    save_dialog: Mutex<Option<SaveDialog>>,
     supervisor: Supervisor,
     /// Held while the server is being started or replaced.
     lifecycle: Mutex<()>,
@@ -236,22 +241,6 @@ fn show_error<R: Runtime>(app: &AppHandle<R>, error: String) {
         .show(|_| {});
 }
 
-/// The tray's "Open catalog…".
-fn pick_and_open(app: &AppHandle) {
-    let handle = app.clone();
-    catalog_dialog(app).pick_file(move |picked| {
-        let Some(path) = picked.and_then(|p: FilePath| p.into_path().ok()) else {
-            return;
-        };
-        tray::show_main_window(&handle);
-        std::thread::spawn(move || {
-            if let Err(error) = open_catalog(&handle, &path) {
-                show_error(&handle, error);
-            }
-        });
-    });
-}
-
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
@@ -282,23 +271,6 @@ async fn pick_catalog_cmd(app: AppHandle) -> Result<Option<String>, String> {
     .await
 }
 
-/// Only the open catalog and the server log can be revealed.
-#[tauri::command]
-fn reveal_path_cmd(
-    app: AppHandle,
-    desktop: tauri::State<'_, Desktop>,
-    path: String,
-) -> Result<(), String> {
-    let path = PathBuf::from(path);
-    let catalog = lock(&desktop.inner).settings.catalog_path.clone();
-    if catalog.as_ref() != Some(&path) && path != desktop.log_file {
-        return Err("this path cannot be revealed".to_owned());
-    }
-    app.opener()
-        .reveal_item_in_dir(&path)
-        .map_err(|e| e.to_string())
-}
-
 #[tauri::command]
 fn copy_claude_config_cmd<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
     match copy_claude_config(&app)? {
@@ -306,6 +278,33 @@ fn copy_claude_config_cmd<R: Runtime>(app: AppHandle<R>) -> Result<String, Strin
         // An error, so that the page does not say "Copied".
         Copied::Shown(error) => Err(format!("cannot write the clipboard: {error}")),
     }
+}
+
+/// Writes an export where the reader chooses: the webview cancels downloads. The path written,
+/// or nothing when the dialog was dismissed.
+#[tauri::command]
+async fn save_export_cmd<R: Runtime>(
+    app: AppHandle<R>,
+    name: String,
+    text: String,
+) -> Result<Option<String>, String> {
+    blocking(move || {
+        // The name comes from the server: only its last part is used.
+        let name = Path::new(&name)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "catalog".to_owned());
+        let desktop = app.state::<Desktop>();
+        let chosen = lock(&desktop.save_dialog)
+            .as_ref()
+            .and_then(|ask| ask(&name));
+        let Some(path) = chosen else {
+            return Ok(None);
+        };
+        std::fs::write(&path, text).map_err(|e| format!("cannot save {}: {e}", path.display()))?;
+        Ok(Some(path.to_string_lossy().into_owned()))
+    })
+    .await
 }
 
 /// JSON-RPC to the catalog server. The token is added here.
@@ -358,7 +357,17 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         Settings::default()
     });
     let handle = app.handle().clone();
+    let saving = app.handle().clone();
     app.manage(Desktop {
+        save_dialog: Mutex::new(Some(Box::new(move |name| {
+            saving
+                .dialog()
+                .file()
+                .set_title("Save export")
+                .set_file_name(name)
+                .blocking_save_file()
+                .and_then(|path| path.into_path().ok())
+        }))),
         clipboard: Box::new(move |text| {
             handle
                 .clipboard()
@@ -398,7 +407,6 @@ fn main() {
         }))
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
         .setup(setup)
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event
@@ -412,9 +420,9 @@ fn main() {
             get_status_cmd,
             open_catalog_cmd,
             pick_catalog_cmd,
-            reveal_path_cmd,
             copy_claude_config_cmd,
             mcp_call_cmd,
+            save_export_cmd,
         ])
         .build(tauri::generate_context!());
     match app {
@@ -478,7 +486,8 @@ mod tests {
         let app = mock_builder()
             .invoke_handler(tauri::generate_handler![
                 get_status_cmd,
-                copy_claude_config_cmd
+                copy_claude_config_cmd,
+                save_export_cmd
             ])
             .build(mock_context(noop_assets()))
             .unwrap();
@@ -492,6 +501,7 @@ mod tests {
                 lock(&clipboard).push(text);
                 Ok(())
             }),
+            save_dialog: Mutex::new(None),
             supervisor: Supervisor::default(),
             lifecycle: Mutex::new(()),
             inner: Mutex::new(Inner {
@@ -509,6 +519,14 @@ mod tests {
     }
 
     fn invoke(webview: &tauri::WebviewWindow<MockRuntime>, command: &str) -> Result<Value, Value> {
+        invoke_with(webview, command, json!({}))
+    }
+
+    fn invoke_with(
+        webview: &tauri::WebviewWindow<MockRuntime>,
+        command: &str,
+        arguments: Value,
+    ) -> Result<Value, Value> {
         tauri::test::get_ipc_response(
             webview,
             InvokeRequest {
@@ -522,7 +540,7 @@ mod tests {
                 }
                 .parse()
                 .unwrap(),
-                body: InvokeBody::default(),
+                body: InvokeBody::Json(arguments),
                 headers: Default::default(),
                 invoke_key: INVOKE_KEY.to_string(),
             },
@@ -534,6 +552,52 @@ mod tests {
         tauri::WebviewWindowBuilder::new(app, "main", Default::default())
             .build()
             .unwrap()
+    }
+
+    fn save(
+        page: &tauri::WebviewWindow<MockRuntime>,
+        name: &str,
+        text: &str,
+    ) -> Result<Value, Value> {
+        invoke_with(page, "save_export_cmd", json!({"name": name, "text": text}))
+    }
+
+    #[test]
+    fn an_export_is_written_where_the_dialog_says_and_only_then_reported() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_path_buf();
+        in_time(move || {
+            let (app, _) = app(&dir);
+            let asked = Arc::new(Mutex::new(Vec::new()));
+            let (names, target) = (asked.clone(), dir.join("chosen.json"));
+            lock(&app.state::<Desktop>().save_dialog).replace(Box::new(move |name| {
+                lock(&names).push(name.to_owned());
+                Some(target.clone())
+            }));
+            // A name from the server must not point the dialog elsewhere.
+            let answer = save(&window(&app), "../../catalog.json", "{\"a\": 1}").unwrap();
+            assert_eq!(answer, json!(dir.join("chosen.json")));
+            assert_eq!(*lock(&asked), ["catalog.json"]);
+            let written = std::fs::read_to_string(dir.join("chosen.json")).unwrap();
+            assert_eq!(written, "{\"a\": 1}");
+        });
+    }
+
+    #[test]
+    fn a_dismissed_dialog_saves_nothing_and_a_failed_write_is_an_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_path_buf();
+        in_time(move || {
+            let (app, _) = app(&dir);
+            lock(&app.state::<Desktop>().save_dialog).replace(Box::new(|_| None));
+            let page = window(&app);
+            assert_eq!(save(&page, "c.json", "x").unwrap(), Value::Null);
+            let nowhere = dir.join("no/such/dir/c.json");
+            lock(&app.state::<Desktop>().save_dialog)
+                .replace(Box::new(move |_| Some(nowhere.clone())));
+            let error = save(&page, "c.json", "x").unwrap_err();
+            assert!(error.as_str().unwrap().contains("cannot save"), "{error}");
+        });
     }
 
     fn assert_is_the_config(text: &str, dir: &Path) {
@@ -578,6 +642,23 @@ mod tests {
         });
         assert_eq!(copied.len(), 1);
         assert_is_the_config(&copied[0], tmp.path());
+    }
+
+    #[test]
+    fn the_tray_asks_the_page_to_open_a_catalog() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_path_buf();
+        let asked = in_time(move || {
+            let (app, _) = app(&dir);
+            let (sent, asked) = channel();
+            app.listen_any("erpl-adt://open-catalog", move |_| {
+                let _ = sent.send(());
+            });
+            // The page may hold an unsaved edit, so it opens and confirms.
+            tray::open_catalog(app.handle());
+            asked.recv_timeout(Duration::from_secs(2))
+        });
+        assert!(asked.is_ok());
     }
 
     #[test]

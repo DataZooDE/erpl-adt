@@ -3,7 +3,7 @@
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager as _, Runtime};
+use tauri::{AppHandle, Emitter as _, Manager as _, Runtime};
 
 use crate::{State, Status};
 
@@ -60,6 +60,14 @@ fn menu(app: &AppHandle, status: &Status) -> tauri::Result<Menu<tauri::Wry>> {
         .build()
 }
 
+/// The tray's "Open catalog…".
+pub fn open_catalog<R: Runtime>(app: &AppHandle<R>) {
+    show_main_window(app);
+    if let Err(error) = app.emit(crate::OPEN_EVENT, ()) {
+        crate::show_error(app, format!("cannot ask the window to open: {error}"));
+    }
+}
+
 /// The tray's "Copy Claude Desktop config".
 pub fn copy_claude<R: Runtime>(app: &AppHandle<R>) {
     if let Err(error) = crate::copy_claude_config(app) {
@@ -87,7 +95,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         })
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show_main_window(app),
-            "open_catalog" => crate::pick_and_open(app),
+            "open_catalog" => open_catalog(app),
             "copy_claude" => copy_claude(app),
             "quit" => app.exit(0),
             _ => {}

@@ -7,8 +7,12 @@ use ureq::Agent;
 use ureq::http::Uri;
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
+/// A whole catalog takes the server far longer than one read.
+const EXPORT_TIMEOUT: Duration = Duration::from_secs(300);
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(1);
 const MAX_ANSWER_BYTES: u64 = 64 * 1024 * 1024;
+/// The answer of an export holds its text twice.
+const MAX_EXPORT_BYTES: u64 = 512 * 1024 * 1024;
 
 /// Where the catalog server is, and the token it wants.
 #[derive(Clone)]
@@ -38,7 +42,13 @@ fn agent(timeout: Duration) -> Agent {
 
 /// One JSON-RPC call; the `result` object, or the error as text.
 pub fn mcp_call(endpoint: &Endpoint, method: &str, params: Value) -> Result<Value, String> {
-    let mut request = agent(CALL_TIMEOUT)
+    let export = params["name"].as_str() == Some("catalog_export");
+    let (timeout, most) = if export {
+        (EXPORT_TIMEOUT, MAX_EXPORT_BYTES)
+    } else {
+        (CALL_TIMEOUT, MAX_ANSWER_BYTES)
+    };
+    let mut request = agent(timeout)
         .post(format!("{}/mcp", endpoint.base_url))
         .header("Content-Type", "application/json");
     if let Some(token) = &endpoint.token {
@@ -52,7 +62,7 @@ pub fn mcp_call(endpoint: &Endpoint, method: &str, params: Value) -> Result<Valu
     let text = response
         .body_mut()
         .with_config()
-        .limit(MAX_ANSWER_BYTES)
+        .limit(most)
         .read_to_string()
         .map_err(|e| format!("reading the answer failed: {e}"))?;
     // erpl-adt answers 401 and 404 with a JSON-RPC error body; say what it says.

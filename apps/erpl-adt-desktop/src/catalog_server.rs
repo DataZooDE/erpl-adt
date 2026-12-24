@@ -27,6 +27,10 @@ const BINARY_NAME: &str = if cfg!(windows) {
     "erpl-adt"
 };
 
+/// What `catalog webui` prints when it cannot bind (src/mcp/catalog_server.cpp, ServeCatalog). A
+/// contract: the server's text must not change without this.
+const BIND_FAILURE: &str = "Cannot listen on";
+
 /// Another process can take the port between choosing and binding it.
 const START_ATTEMPTS: usize = 3;
 
@@ -175,8 +179,20 @@ pub struct Supervisor {
 
 /// Where `catalog webui` says how to reach it: `<db>.server.json`, holding
 /// `{pid, port, token, started_at}`. `erpl-adt mcp --catalog-db <db>` reads it.
+///
+/// Resolved as the server resolves it (`CatalogServerFilePath`, `weakly_canonical`): a linked
+/// catalog has its file next to the target.
 pub fn discovery_file(db: &Path) -> PathBuf {
-    let mut name = db.as_os_str().to_owned();
+    let resolved = db.canonicalize().unwrap_or_else(|_| {
+        match (
+            db.parent().and_then(|p| p.canonicalize().ok()),
+            db.file_name(),
+        ) {
+            (Some(parent), Some(name)) => parent.join(name),
+            _ => db.to_path_buf(),
+        }
+    });
+    let mut name = resolved.into_os_string();
     name.push(".server.json");
     name.into()
 }
@@ -265,7 +281,7 @@ impl Supervisor {
                     ));
                 }
             }
-            if !error.contains("Failed to bind") {
+            if !error.contains(BIND_FAILURE) {
                 break;
             }
         }
@@ -307,19 +323,36 @@ impl Supervisor {
     }
 
     /// `Err(Some(_))`: the process is gone. `Err(None)`: it never answered.
+    ///
+    /// An answer on the port alone does not prove it is ours: somebody else may have taken the port,
+    /// and would be sent the token. The server writes its discovery file, with its pid, before it
+    /// answers; only that of the child counts.
     fn wait_until_healthy(&self, base_url: &str, deadline: Instant) -> Result<(), Option<String>> {
         loop {
             let healthy = healthz(base_url);
-            // An answer alone does not prove it is ours: a process that lost the
-            // port race exits at once, so give it that moment before checking.
-            if healthy {
-                std::thread::sleep(Duration::from_millis(100));
-            }
-            match self.slot().child.as_mut().map(Child::try_wait) {
-                Some(Ok(None)) if healthy => return Ok(()),
-                Some(Ok(None)) => {}
-                Some(Ok(Some(status))) => return Err(Some(status.to_string())),
-                _ => return Err(Some("killed".to_owned())),
+            {
+                let mut slot = self.slot();
+                let Slot {
+                    child: Some(child),
+                    discovery,
+                    ..
+                } = &mut *slot
+                else {
+                    return Err(Some("killed".to_owned()));
+                };
+                match child.try_wait() {
+                    Ok(None) => {
+                        let ours = discovery
+                            .as_deref()
+                            .and_then(announced)
+                            .is_some_and(|(pid, _)| pid == child.id());
+                        if healthy && ours {
+                            return Ok(());
+                        }
+                    }
+                    Ok(Some(status)) => return Err(Some(status.to_string())),
+                    Err(e) => return Err(Some(e.to_string())),
+                }
             }
             if Instant::now() >= deadline {
                 return Err(None);
@@ -616,5 +649,92 @@ mod tests {
             supervisor.stop();
             assert_eq!(file.exists(), stays, "after the stop, pid {pid}");
         }
+    }
+
+    /// A server that answers /healthz on the port it is given, and announces `pid` (a shell word).
+    #[cfg(unix)]
+    fn serving(pid: &str) -> String {
+        format!(
+            r#"port=$7; db=$3
+exec python3 -c '
+import http.server, os, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.end_headers()
+    def log_message(self, *a): pass
+server = http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H)
+pid = int(sys.argv[3]) or os.getpid()
+open(sys.argv[2] + ".server.json", "w").write("{{\"pid\": %d, \"port\": %s, \"token\": \"t\"}}\n" % (pid, sys.argv[1]))
+server.serve_forever()
+' "$port" "$db" {pid}"#
+        )
+    }
+
+    /// The words the server prints for a taken port are a contract between the two programs.
+    #[test]
+    fn the_server_still_says_what_a_lost_port_is_recognised_by() {
+        let server = include_str!("../../../src/mcp/catalog_server.cpp");
+        assert!(
+            server.contains(&format!("\"{BIND_FAILURE} \"")),
+            "{BIND_FAILURE}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_lost_port_race_is_tried_again() {
+        let tmp = tempfile::tempdir().unwrap();
+        let once = tmp.path().join("once");
+        let body = format!(
+            "if [ ! -e {once} ]; then touch {once}\n\
+             echo 'Error: Cannot listen on 127.0.0.1:'\"$7\"': the port is in use' >&2; exit 4; fi\n{}",
+            serving("0"),
+            once = once.display()
+        );
+        let binary = script(tmp.path(), &body);
+        let supervisor = Supervisor::default();
+        let db = tmp.path().join("c.duckdb");
+        let log = tmp.path().join("server.log");
+        let endpoint = supervisor.start(&binary, &db, &log, Duration::from_secs(10));
+        assert!(endpoint.is_ok(), "{:?}", endpoint.err());
+        assert!(once.exists());
+    }
+
+    /// Something else answering on the port must not be handed the token.
+    #[cfg(unix)]
+    #[test]
+    fn an_answer_counts_only_from_the_process_that_was_started() {
+        let tmp = tempfile::tempdir().unwrap();
+        // Answers, but the discovery file names somebody else.
+        let binary = script(tmp.path(), &serving("1"));
+        let supervisor = Supervisor::default();
+        let db = tmp.path().join("c.duckdb");
+        let log = tmp.path().join("server.log");
+        let error = supervisor
+            .start(&binary, &db, &log, Duration::from_secs(2))
+            .err()
+            .expect("a foreign answer was accepted");
+        assert!(error.contains("did not answer"), "{error}");
+        assert!(!supervisor.is_running());
+    }
+
+    /// `catalog webui` writes its file next to what the catalog's name leads to.
+    #[cfg(unix)]
+    #[test]
+    fn the_discovery_file_of_a_linked_catalog_is_next_to_the_target() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().canonicalize().unwrap().join("data");
+        std::fs::create_dir(&data).unwrap();
+        std::fs::write(data.join("c.duckdb"), "").unwrap();
+        let link = tmp.path().join("link.duckdb");
+        std::os::unix::fs::symlink(data.join("c.duckdb"), &link).unwrap();
+        assert_eq!(discovery_file(&link), data.join("c.duckdb.server.json"));
+        // Not there yet: resolved as far as it exists.
+        let dir = tmp.path().join("linked-dir");
+        std::os::unix::fs::symlink(&data, &dir).unwrap();
+        assert_eq!(
+            discovery_file(&dir.join("new.duckdb")),
+            data.join("new.duckdb.server.json")
+        );
     }
 }
