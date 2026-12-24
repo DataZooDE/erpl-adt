@@ -90,6 +90,8 @@ const std::vector<ToolMetadata>& ToolMetadataTable() {
         {"bw_transport_collect",   "Collect BW transport objects",  Reads()},
         {"bw_read_transformation", "Read BW transformation",        Reads()},
         {"bw_read_adso",           "Read aDSO definition",          Reads()},
+        {"bw_read_iobj",           "Read InfoObject definition",    Reads()},
+        {"bw_read_hcpr",           "Read CompositeProvider",        Reads()},
         {"bw_read_dtp",            "Read data transfer process",    Reads()},
         {"bw_read_rsds",           "Read BW DataSource",            Reads()},
         {"bw_read_query_component","Read BW query component",       Reads()},

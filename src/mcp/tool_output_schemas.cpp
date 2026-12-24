@@ -269,6 +269,173 @@ json AbapGitReportSchema() {
                {"command", "objects", "exit_code"});
 }
 
+// -- bw read tools ------------------------------------------------------------
+json InfoObjectSchema() {
+    const json names = ArrayOf(Str("InfoObject name"), "InfoObjects");
+    const json exception = Obj({{"type", Str("Exception aggregation, e.g. LAS, AV0")},
+                                {"ref_characteristic", Str("Reference characteristic")}});
+    const json attribute = Obj({{"name", Str("Attribute InfoObject")},
+                                {"type", Str("NAV or DIS")},
+                                {"time_dependent", Bool("Time-dependent attribute")},
+                                {"nav_name", Str("Navigation attribute name")}});
+    return Obj({{"name", Str("InfoObject name")},
+                {"iobj_type", Str("CHA, KYF, TIM, UNI, DPA or XXL")},
+                {"data_type", Str("ABAP dictionary type")},
+                {"aggregation", Str("Standard aggregation of a key figure")},
+                {"exception_aggregation", exception},
+                {"unit_iobj", Str("Unit or currency InfoObject")},
+                {"fixed_unit", Str("Fixed unit of measure")},
+                {"inventory", Str("cumulative, noncumulative_value_change or "
+                                  "noncumulative_inflow_outflow")},
+                {"inflow", Str("Inflow key figure")},
+                {"outflow", Str("Outflow key figure")},
+                {"value_change", Str("Delta key figure of a non-cumulative with value change")},
+                {"stock_coverage", {{"type", "object"},
+                                    {"description", "Stock and demand key figure, periods and "
+                                                    "time granularity"}}},
+                {"reference_iobj", Str("Reference characteristic")},
+                {"compounding", names},
+                {"attributes", ArrayOf(attribute, "Attributes of a characteristic")},
+                {"master_data", {{"type", "object"}}},
+                {"text_properties", {{"type", "object"}}},
+                {"hierarchies", {{"type", "object"}}},
+                {"extra", {{"type", "object"},
+                           {"description", "Attributes of the document without a field"}}},
+                {"media_type", Str("Document format SAP served")},
+                {"warnings", ArrayOf(Str("Warning"), "What could not be read")}},
+               {"name", "iobj_type"});
+}
+
+json AdsoSchema() {
+    const json field = Obj({{"name", Str("Field name")},
+                            {"info_object", Str("InfoObject, if the field is one")},
+                            {"data_type", Str("ABAP dictionary type")},
+                            {"key", Bool("Part of the key")},
+                            {"role", Str("characteristic, time_characteristic, unit, "
+                                         "key_figure, navigation_attribute or technical")},
+                            {"aggregation", Str("Aggregation behaviour")},
+                            {"unit_element", Str("Field holding the unit or currency")},
+                            {"compounding", ArrayOf(Str("Field"), "Compounded to")}},
+                           {"name", "key"});
+    return Obj({{"name", Str("ADSO name")},
+                {"fields", ArrayOf(field, "Fields")},
+                {"settings", {{"type", "object"}, {"description", "Flags of the ADSO"}}},
+                {"model_type", Str("standard, data_mart, staging or direct_update; absent "
+                                   "when the flags do not say")},
+                {"media_type", Str("Document format SAP served")},
+                {"warnings", ArrayOf(Str("Warning"), "What could not be read")}},
+               {"name", "fields"});
+}
+
+json HcprSchema() {
+    const json field = Obj({{"name", Str("Field name")},
+                            {"info_object", Str("InfoObject, if the field is one")},
+                            {"key", Bool("Part of the key")},
+                            {"role", Str("Characteristic, key figure, unit, ...")},
+                            {"aggregation", Str("Aggregation behaviour")}},
+                           {"name"});
+    const json mapping = Obj({{"target", Str("Field of the node")},
+                              {"source", Str("Field of the input")},
+                              {"constant", Str("Constant value instead of a source")},
+                              {"null", Bool("The field is filled with null")}},
+                             {"target"});
+    const json input = Obj({{"name", Str("Input name")},
+                            {"provider", Str("Part provider or node")},
+                            {"provider_type", Str("ADSO, IOBJ, NODE, ... if known")},
+                            {"mappings", ArrayOf(mapping, "Field mappings")}},
+                           {"name", "mappings"});
+    const json node = Obj({{"name", Str("Node name")},
+                           {"type", Str("union or join")},
+                           {"joins", ArrayOf({{"type", "object"}}, "Join conditions")},
+                           {"elements", ArrayOf(field, "Fields of the node")},
+                           {"inputs", ArrayOf(input, "Inputs")}},
+                          {"name", "type"});
+    return Obj({{"name", Str("CompositeProvider name")},
+                {"settings", {{"type", "object"}, {"description", "Root flags"}}},
+                {"default_node", Str("Node whose fields are offered")},
+                {"nodes", ArrayOf(node, "Union and join nodes")},
+                {"fields", ArrayOf(field, "Fields of the default node")},
+                {"media_type", Str("Document format SAP served")},
+                {"warnings", ArrayOf(Str("Warning"), "What could not be read")}},
+               {"name", "nodes", "fields"});
+}
+
+json TrfnSchema() {
+    const json step = Obj({{"kind", Str("direct, formula, constant, conversion, routine, read, "
+                                        "time, initial, noupdate, expert, ...")},
+                           {"formula", Str("Formula")},
+                           {"lookup_object", Str("Object read by a lookup")},
+                           {"routine_class", Str("Class of the routine")},
+                           {"routine_method", Str("Method of the routine")}},
+                          {"kind"});
+    const json rule = Obj({{"rule_type", Str("Step type as SAP names it")},
+                           {"step", step}},
+                          {"rule_type"});
+    const json routine = Obj({{"kind", Str("start, end, expert or field")},
+                              {"class", Str("Class holding the routine")},
+                              {"method", Str("Method")},
+                              {"source", Str("ABAP source, with with_routine_source")},
+                              {"extracted", Bool("The source is just this routine")}},
+                             {"kind", "method"});
+    return Obj({{"name", Str("Transformation name")},
+                {"source_name", Str("Source object")},
+                {"target_name", Str("Target object")},
+                {"hana_runtime", Bool("Runs in SAP HANA")},
+                {"settings", {{"type", "object"}, {"description", "Root flags"}}},
+                {"rules", ArrayOf(rule, "Field rules")},
+                {"routines", ArrayOf(routine, "Start, end, expert and field routines")},
+                {"media_type", Str("Document format SAP served")},
+                {"warnings", ArrayOf(Str("Warning"), "What could not be read")}},
+               {"name", "rules"});
+}
+
+json DtpSchema() {
+    return Obj({{"name", Str("DTP name")},
+                {"source_name", Str("Source object")},
+                {"target_name", Str("Target object")},
+                {"request_selection", {{"type", "object"}, {"description", "Delta or full load settings"}}},
+                {"settings", {{"type", "object"}, {"description", "Other root attributes"}}},
+                {"semantic_group_fields", ArrayOf(Str("Field"), "Semantic groups")},
+                {"filter_fields", ArrayOf({{"type", "object"}}, "Filter selections and routines")},
+                {"media_type", Str("Document format SAP served")},
+                {"warnings", ArrayOf(Str("Warning"), "What could not be read")}},
+               {"name"});
+}
+
+json RsdsSchema() {
+    const json field = Obj({{"name", Str("Field name")},
+                            {"data_type", Str("ABAP dictionary type")},
+                            {"key", Bool("Part of the key")},
+                            {"transfer", Bool("Field is transferred")}},
+                           {"name"});
+    return Obj({{"name", Str("DataSource name")},
+                {"source_system", Str("Source system")},
+                {"type", Str("TRAN, ATTR, TEXT or HIER")},
+                {"delta_process", Str("Delta process")},
+                {"segments", ArrayOf({{"type", "object"}}, "Segments")},
+                {"fields", ArrayOf(field, "Fields")},
+                {"media_type", Str("Document format SAP served")},
+                {"warnings", ArrayOf(Str("Warning"), "What could not be read")}},
+               {"name", "fields"});
+}
+
+json BwObjectSchema() {
+    return Obj({{"name", Str("Object name")},
+                {"type", Str("Object type (TLOGO)")},
+                {"version", Str("Version read")},
+                {"status", Str("Object status")},
+                {"properties", {{"type", "object"}, {"description", "Root attributes"}}},
+                {"media_type", Str("Document format SAP served")},
+                {"infoobject", InfoObjectSchema()},
+                {"hcpr", HcprSchema()},
+                {"trfn", TrfnSchema()},
+                {"dtp", DtpSchema()},
+                {"rsds", RsdsSchema()},
+                {"warnings", ArrayOf(Str("Warning"),
+                                     "What of the definition was not understood or read")}},
+               {"name", "type"});
+}
+
 }  // namespace
 
 size_t ApplyToolOutputSchemas(ToolRegistry& registry) {
@@ -276,6 +443,13 @@ size_t ApplyToolOutputSchemas(ToolRegistry& registry) {
     // Everything else stays text + structuredContent without a declared
     // schema; adding one is cheap when a tool proves to need it.
     const std::vector<std::pair<std::string, json>> schemas = {
+        {"bw_read_object", BwObjectSchema()},
+        {"bw_read_adso", AdsoSchema()},
+        {"bw_read_iobj", InfoObjectSchema()},
+        {"bw_read_hcpr", HcprSchema()},
+        {"bw_read_transformation", TrfnSchema()},
+        {"bw_read_dtp", DtpSchema()},
+        {"bw_read_rsds", RsdsSchema()},
         {"adt_run_tests", RunTestsSchema()},
         {"adt_run_atc", RunAtcSchema()},
         {"adt_check_syntax", CheckSyntaxSchema()},

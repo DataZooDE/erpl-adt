@@ -511,7 +511,48 @@ Quick, throwaway screens with plain input fields (e.g. for tests). For complete
 screens with flow logic, tabstrips, table controls and GUI status, use
 `erpl-adt abapgit deploy`. The helper class always lives in a local package.
 
-### bw, catalog, login -- see the built-in help
+### bw -- what an object says about itself
+
+```bash
+# InfoObject: type, aggregation, exception aggregation (and its reference
+# characteristic), unit, non-cumulative flows, compounding, attributes,
+# master data / text / hierarchy settings
+erpl-adt --json bw read-iobj 0D_FC_PRICE
+
+# CompositeProvider: union and join nodes, part providers, field mappings
+erpl-adt --json bw read-hcpr ZSALES_CP
+
+# DataStore object: per field role, key, aggregation, unit; settings and model type
+erpl-adt --json bw read-adso ZSALES
+
+# Transformation with the ABAP source of its start/end/expert/field routines
+erpl-adt --json bw read-trfn ZTRFN_SALES --with-routine-source
+```
+
+`bw read <type> <name>` shows the same detail (`IOBJ`: an `infoobject` block;
+`TRFN` also takes `--with-routine-source`). What was not understood is in
+`warnings`.
+Exports (`bw export-area/-cube/-query`) read the InfoObjects their fields
+refer to; `--no-iobj-details` skips that. A release that serves no document of
+a type (NetWeaver BW: TRFN, DTP, RSDS) answers exit 2 with `route_missing`.
+
+### catalog -- BW detail
+
+```bash
+# --include-raw-source keeps each definition's XML; --no-iobj-details reads no
+# referenced InfoObjects; --with-routine-source adds routine ABAP
+erpl-adt catalog build --sid A4H --infoarea 0D_NW_DEMO --db bw.duckdb --include-raw-source
+
+# One entity: fields and, for BW objects, the `bw` block
+erpl-adt --json catalog get bw.duckdb <id>
+```
+
+The `bw_*` tables are keyed by `entity_id`, so they join with `entities`,
+`fields` and `edges` in DuckDB. `bw_provider_fields` holds what a provider's
+element says itself; `fields` holds the effective values, including what comes
+from the InfoObject (also in `bw_infoobjects`, join on `info_object`).
+
+### catalog, login -- see the built-in help
 
 `erpl-adt bw --help`, `erpl-adt catalog --help` and `erpl-adt login --help` list every action with its flags
 and examples; the README has an overview of each (BW/4HANA modeling, Catalog, Installation).

@@ -3,6 +3,20 @@
 All notable changes to `erpl-adt` are documented here. Versions follow `vYYYY.MM.DD` (the date of the
 release); same-day re-cuts append `.N`. Earlier releases are described in their GitHub release notes.
 
+## Unreleased
+
+- **[feature]** The catalog captures how BW objects behave: corrected field roles, keys, aggregation and units,
+  referenced InfoObjects as entities, new edge kinds (also the delta key figure of value-change non-cumulatives,
+  reference characteristics and stock-coverage time granularity), and dedicated `bw_*` tables (schema version 3, migrated in
+  place). `--no-iobj-details`, `--with-routine-source`; `--include-raw-source` now stores BW definitions.
+- **[feature]** `catalog get <db> <id>`; `catalog_get` returns a `bw` block.
+- **[feature]** `bw read-iobj`, `bw read-hcpr` and richer ADSO, query, transformation, DTP and DataSource readers;
+  newer BW media types are negotiated.
+- **[feature]** `catalog sync` removes InfoObjects that were only read because something referred to them, once
+  nothing does (complete, not resumed runs, with InfoObject details).
+- **[feature]** A definition understood only in part (a newer release) is used and flagged with a warning; one that
+  cannot be read leaves what the catalog stored. `bw read` shows such warnings.
+
 ## v2026.12.05
 
 - **[feature]** `setup mcp` also writes the configuration of agy (`~/.gemini/config/mcp_config.json`) and Codex

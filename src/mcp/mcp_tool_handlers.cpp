@@ -1,6 +1,9 @@
 #include <erpl_adt/mcp/mcp_tool_handlers.hpp>
 #include <erpl_adt/mcp/tool_metadata.hpp>
 
+#include <erpl_adt/adt/bw_hcpr.hpp>
+#include <erpl_adt/adt/bw_iobj.hpp>
+#include <erpl_adt/adt/bw_json.hpp>
 #include <erpl_adt/adt/bw_activation.hpp>
 #include <erpl_adt/adt/bw_discovery.hpp>
 #include <erpl_adt/adt/bw_jobs.hpp>
@@ -129,6 +132,11 @@ int OptInt(const nlohmann::json& params, const std::string& key,
     return default_val;
 }
 
+// `fallback` when the option is absent or no boolean.
+bool OptBool(const nlohmann::json& params, const std::string& key, bool fallback = false) {
+    return params.contains(key) && params[key].is_boolean() ? params[key].get<bool>() : fallback;
+}
+
 // ---------------------------------------------------------------------------
 // JSON Schema helpers
 // ---------------------------------------------------------------------------
@@ -139,6 +147,10 @@ nlohmann::json StringProp(const std::string& desc) {
 
 nlohmann::json IntProp(const std::string& desc) {
     return {{"type", "integer"}, {"description", desc}};
+}
+
+nlohmann::json BoolProp(const std::string& desc) {
+    return {{"type", "boolean"}, {"description", desc}};
 }
 
 nlohmann::json MakeSchema(nlohmann::json properties,
@@ -517,6 +529,9 @@ std::optional<CatalogBuildOptions> ParseCatalogBuildOptionsForMcp(const nlohmann
     options.packages = packages;
     options.infoareas = infoareas;
     options.max_depth = OptInt(params, "max_depth", 50);
+    options.include_raw_source = OptBool(params, "include_raw_source");
+    options.iobj_details = OptBool(params, "iobj_details", true);
+    options.with_routine_source = OptBool(params, "with_routine_source");
     return options;
 }
 
@@ -1457,6 +1472,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
              {"object_name", StringProp("Object name")},
              {"version", StringProp("Version: a (active, default), m (modified), d (delivery)")},
              {"source_system", StringProp("Source system; required for a DataSource (RSDS)")},
+             {"with_routine_source", BoolProp("TRFN: also fetch the ABAP source of the routines")},
              {"uri", StringProp("Direct URI from search results (overrides type/name path construction)")}},
             {}),
         [&session](const nlohmann::json& params) -> ToolResult {
@@ -1510,6 +1526,15 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             if (!meta.responsible.empty()) j["responsible"] = meta.responsible;
             if (!meta.created_at.empty()) j["created_at"] = meta.created_at;
             if (!meta.language.empty()) j["language"] = meta.language;
+            if (!meta.media_type.empty()) j["media_type"] = meta.media_type;
+            BwStructuredOptions structured_options;
+            structured_options.object_type = opts.object_type;
+            structured_options.source_system = source_system;
+            structured_options.routine_source = OptBool(params, "with_routine_source");
+            const auto structured =
+                BwReadStructuredDefinition(session, meta, structured_options);
+            if (!structured.key.empty()) j[structured.key] = structured.json;
+            if (!structured.warnings.empty()) j["warnings"] = structured.warnings;
             if (!meta.properties.empty()) {
                 nlohmann::json props = nlohmann::json::object();
                 for (const auto& kv : meta.properties) {
@@ -2631,10 +2656,12 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "bw_read_transformation",
         "Read a BW transformation (TRFN) with parsed field mappings. Returns "
         "source/target objects, source and target field lists, and transformation "
-        "rules (field-to-field mappings with rule types like StepDirect, StepFormula).",
+        "rules (field-to-field mappings with typed steps: direct, formula, constant, "
+        "routine, read, ...), flags, and routines as class and method.",
         MakeSchema(
             {{"name", StringProp("Transformation name")},
-             {"version", StringProp("Version: a (active, default), m (modified)")}},
+             {"version", StringProp("Version: a (active, default), m (modified)")},
+             {"with_routine_source", BoolProp("Also fetch the ABAP source of the routines")}},
             {"name"}),
         [&session](const nlohmann::json& params) -> ToolResult {
             ToolResult err;
@@ -2654,56 +2681,11 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             auto result = BwReadTransformation(session, *name, version, resolved_ct);
             if (result.IsErr()) return MakeErrorResult(result.Error());
 
-            const auto& detail = result.Value();
-            nlohmann::json j;
-            j["name"] = detail.name;
-            j["description"] = detail.description;
-            j["start_routine"] = detail.start_routine;
-            j["end_routine"] = detail.end_routine;
-            j["expert_routine"] = detail.expert_routine;
-            j["hana_runtime"] = detail.hana_runtime;
-            j["source_name"] = detail.source_name;
-            j["source_type"] = detail.source_type;
-            j["target_name"] = detail.target_name;
-            j["target_type"] = detail.target_type;
-
-            nlohmann::json src_fields = nlohmann::json::array();
-            for (const auto& f : detail.source_fields) {
-                src_fields.push_back({{"name", f.name},
-                                      {"type", f.type},
-                                      {"aggregation", f.aggregation},
-                                      {"key", f.key}});
+            auto detail = std::move(result).Value();
+            if (OptBool(params, "with_routine_source")) {
+                BwReadTrfnRoutineSources(session, detail);
             }
-            j["source_fields"] = src_fields;
-
-            nlohmann::json tgt_fields = nlohmann::json::array();
-            for (const auto& f : detail.target_fields) {
-                tgt_fields.push_back({{"name", f.name},
-                                      {"type", f.type},
-                                      {"aggregation", f.aggregation},
-                                      {"key", f.key}});
-            }
-            j["target_fields"] = tgt_fields;
-
-            nlohmann::json rules = nlohmann::json::array();
-            for (const auto& r : detail.rules) {
-                nlohmann::json rj;
-                rj["source_field"] = r.source_field;
-                rj["target_field"] = r.target_field;
-                rj["source_fields"] = r.source_fields;
-                rj["target_fields"] = r.target_fields;
-                rj["group_id"] = r.group_id;
-                rj["group_description"] = r.group_description;
-                rj["group_type"] = r.group_type;
-                rj["rule_type"] = r.rule_type;
-                if (!r.formula.empty()) rj["formula"] = r.formula;
-                if (!r.constant.empty()) rj["constant"] = r.constant;
-                if (!r.step_attributes.empty()) rj["step_attributes"] = r.step_attributes;
-                rules.push_back(std::move(rj));
-            }
-            j["rules"] = rules;
-            j["warnings"] = detail.warnings;
-            return MakeOkResult(j);
+            return MakeOkResult(BwTransformationToJson(detail));
         });
 
     registry.Register(
@@ -2732,25 +2714,48 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             auto result = BwReadAdsoDetail(session, *name, version, resolved_ct);
             if (result.IsErr()) return MakeErrorResult(result.Error());
 
-            const auto& detail = result.Value();
-            nlohmann::json j;
-            j["name"] = detail.name;
-            j["description"] = detail.description;
-            j["package"] = detail.package_name;
+            return MakeOkResult(BwAdsoDetailToJson(result.Value()));
+        });
 
-            nlohmann::json fields = nlohmann::json::array();
-            for (const auto& f : detail.fields) {
-                fields.push_back({{"name", f.name},
-                                  {"data_type", f.data_type},
-                                  {"length", f.length},
-                                  {"decimals", f.decimals},
-                                  {"key", f.key},
-                                  {"description", f.description},
-                                  {"info_object", f.info_object}});
-            }
-            j["fields"] = fields;
-            j["warnings"] = detail.warnings;
-            return MakeOkResult(j);
+    registry.Register(
+        "bw_read_iobj",
+        "Read a BW InfoObject: type, data type, aggregation and exception aggregation, "
+        "unit, non-cumulative flows, compounding, attributes, master data, texts and "
+        "hierarchies.",
+        MakeSchema(
+            {{"name", StringProp("InfoObject name")},
+             {"version", StringProp("Version: a (active, default), m (modified)")}},
+            {"name"}),
+        [&session](const nlohmann::json& params) -> ToolResult {
+            ToolResult err;
+            auto name = RequireString(params, "name", err);
+            if (!name) return err;
+            auto version = OptString(params, "version", "a");
+
+            // The reader negotiates the media type with discovery itself.
+            auto result = BwReadInfoObjectDetail(session, *name, version);
+            if (result.IsErr()) return MakeErrorResult(result.Error());
+            return MakeOkResult(BwInfoObjectToJson(result.Value()));
+        });
+
+    registry.Register(
+        "bw_read_hcpr",
+        "Read a BW CompositeProvider: union and join nodes, part providers with their "
+        "field mappings, join conditions, fields and settings.",
+        MakeSchema(
+            {{"name", StringProp("CompositeProvider name")},
+             {"version", StringProp("Version: a (active, default), m (modified)")}},
+            {"name"}),
+        [&session](const nlohmann::json& params) -> ToolResult {
+            ToolResult err;
+            auto name = RequireString(params, "name", err);
+            if (!name) return err;
+            auto version = OptString(params, "version", "a");
+
+            // The reader negotiates the media type with discovery itself.
+            auto result = BwReadCompositeProviderDetail(session, *name, version);
+            if (result.IsErr()) return MakeErrorResult(result.Error());
+            return MakeOkResult(BwHcprToJson(result.Value()));
         });
 
     registry.Register(
@@ -2779,51 +2784,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             auto result = BwReadDtpDetail(session, *name, version, resolved_ct);
             if (result.IsErr()) return MakeErrorResult(result.Error());
 
-            const auto& detail = result.Value();
-            nlohmann::json j;
-            j["name"] = detail.name;
-            j["description"] = detail.description;
-            j["type"] = detail.type;
-            j["source_name"] = detail.source_name;
-            j["source_type"] = detail.source_type;
-            j["target_name"] = detail.target_name;
-            j["target_type"] = detail.target_type;
-            j["source_system"] = detail.source_system;
-            j["request_selection_mode"] = detail.request_selection_mode;
-            j["extraction_settings"] = detail.extraction_settings;
-            j["execution_settings"] = detail.execution_settings;
-            j["runtime_properties"] = detail.runtime_properties;
-            j["error_handling"] = detail.error_handling;
-            j["dtp_execution"] = detail.dtp_execution;
-            j["semantic_group_fields"] = detail.semantic_group_fields;
-            nlohmann::json filter_fields = nlohmann::json::array();
-            for (const auto& f : detail.filter_fields) {
-                nlohmann::json selections = nlohmann::json::array();
-                for (const auto& s : f.selections) {
-                    selections.push_back({{"low", s.low},
-                                          {"high", s.high},
-                                          {"op", s.op},
-                                          {"excluding", s.excluding}});
-                }
-                filter_fields.push_back({{"name", f.name},
-                                         {"field", f.field},
-                                         {"selected", f.selected},
-                                         {"filter_selection", f.filter_selection},
-                                         {"selection_type", f.selection_type},
-                                         {"selections", selections}});
-            }
-            j["filter_fields"] = std::move(filter_fields);
-
-            nlohmann::json program_flow = nlohmann::json::array();
-            for (const auto& p : detail.program_flow) {
-                program_flow.push_back({{"id", p.id},
-                                        {"type", p.type},
-                                        {"name", p.name},
-                                        {"next", p.next}});
-            }
-            j["program_flow"] = std::move(program_flow);
-            j["warnings"] = detail.warnings;
-            return MakeOkResult(j);
+            return MakeOkResult(BwDtpToJson(result.Value()));
         });
 
     registry.Register(
@@ -2845,26 +2806,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             auto result = BwReadRsdsDetail(session, *name, *source_system, version);
             if (result.IsErr()) return MakeErrorResult(result.Error());
 
-            const auto& detail = result.Value();
-            nlohmann::json j;
-            j["name"] = detail.name;
-            j["source_system"] = detail.source_system;
-            j["description"] = detail.description;
-            j["package"] = detail.package_name;
-
-            nlohmann::json fields = nlohmann::json::array();
-            for (const auto& f : detail.fields) {
-                fields.push_back({{"segment_id", f.segment_id},
-                                  {"name", f.name},
-                                  {"description", f.description},
-                                  {"data_type", f.data_type},
-                                  {"length", f.length},
-                                  {"decimals", f.decimals},
-                                  {"key", f.key}});
-            }
-            j["fields"] = std::move(fields);
-            j["warnings"] = detail.warnings;
-            return MakeOkResult(j);
+            return MakeOkResult(BwRsdsToJson(result.Value()));
         });
 
     registry.Register(
@@ -2953,8 +2895,13 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
                                 {"type", r.type},
                                 {"role", r.role},
                                 {"attributes", r.attributes}});
+                if (r.exception_aggregation) {
+                    refs.back()["exception_aggregation"] =
+                        BwExceptionAggregationToJson(*r.exception_aggregation);
+                }
             }
             j["references"] = std::move(refs);
+            BwAddQueryJson(detail, j);
             return MakeOkResult(j);
         });
 
@@ -3090,7 +3037,10 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             {{"sid", StringProp("System ID to stamp on entities (e.g. A4H)")},
              {"package", StringProp("ABAP/DDIC/CDS package(s), comma-separated")},
              {"infoarea", StringProp("BW infoarea(s), comma-separated")},
-             {"max_depth", IntProp("Max package-tree recursion depth (default: 50)")}},
+             {"max_depth", IntProp("Max package-tree recursion depth (default: 50)")},
+             {"include_raw_source", BoolProp("Also return each object's raw source/XML")},
+             {"iobj_details", BoolProp("BW: read every referenced InfoObject (default: true)")},
+             {"with_routine_source", BoolProp("BW: also fetch transformation routine ABAP")}},
             {"sid"}),
         [&session](const nlohmann::json& params) {
             return HandleCatalogBuildTool(session, params);
@@ -3106,6 +3056,9 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
              {"package", StringProp("ABAP/DDIC/CDS package(s), comma-separated")},
              {"infoarea", StringProp("BW infoarea(s), comma-separated")},
              {"max_depth", IntProp("Max package-tree recursion depth (default: 50)")},
+             {"include_raw_source", BoolProp("Also return each object's raw source/XML")},
+             {"iobj_details", BoolProp("BW: read every referenced InfoObject (default: true)")},
+             {"with_routine_source", BoolProp("BW: also fetch transformation routine ABAP")},
              {"format", StringProp("json (default) | openmetadata | mermaid")},
              {"service_name", StringProp("OpenMetadata service name (default: erpl_adt)")},
              {"system_id", StringProp("OpenMetadata system id (default: sid)")}},

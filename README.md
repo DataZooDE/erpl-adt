@@ -176,6 +176,10 @@ For SAP *data* in DuckDB, install the erpl plugin as well (`/plugin marketplace 
 `/plugin install erpl@erpl`). `make check-plugin` checks every command line in the plugin against the built
 binary's `--help`; to try local changes run `claude --plugin-dir ./plugins/erpl-adt`.
 
+Read how an object behaves, not only that it exists: an InfoObject's aggregation, units, non-cumulative flows and
+attributes (`bw read-iobj 0D_FC_PRICE`), a CompositeProvider's unions, joins and field mappings (`bw read-hcpr`), and
+the same detail per field in `bw read-adso`. `catalog build --infoarea … --db` keeps all of it in `bw_*` tables.
+
 ## Full reference
 
 Run `erpl-adt --help` for the complete command listing. Key commands:
@@ -360,6 +364,8 @@ What a sync removes and keeps:
 - `--resume` needs the same options as the interrupted run. With nothing left to resume it starts a new sync.
 
 Opening a catalog file migrates it to the current schema; an older erpl-adt can no longer write to it.
+
+**BW detail** — for infoareas, fields carry role, key, aggregation and unit, every referenced InfoObject is read once and becomes an entity (`--no-iobj-details` skips that), and the `bw_*` tables hold how each object behaves. `--include-raw-source` also keeps each definition's XML, `--with-routine-source` the transformation routines' ABAP. `erpl-adt catalog get catalog.duckdb <id>` shows one entity with its `bw` block. A sync removes a referenced InfoObject once nothing in the catalog refers to it (only after a complete, not resumed run).
 
 **Maintain:**
 

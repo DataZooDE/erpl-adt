@@ -46,10 +46,10 @@ DispatchResult DispatchCapture(CommandRouter& router,
 }  // namespace
 
 // ===========================================================================
-// Group registration: all 40 bw sub-commands present
+// Group registration: all bw sub-commands present
 // ===========================================================================
 
-TEST_CASE("bw group registers all 40 sub-commands",
+TEST_CASE("bw group registers all sub-commands",
           "[cli][executor][bw][registration]") {
     CommandRouter router;
     RegisterAllCommands(router);
@@ -58,7 +58,7 @@ TEST_CASE("bw group registers all 40 sub-commands",
     // The bw group is the largest in the CLI. If a command is added or
     // removed, this guard test ensures the change is intentional and that
     // the corresponding test below is added/removed too.
-    CHECK(cmds.size() == 40);
+    CHECK(cmds.size() == 42);
 
     // Spot-check the canonical action names. Sorted for stable output.
     std::set<std::string> actions;
@@ -71,8 +71,8 @@ TEST_CASE("bw group registers all 40 sub-commands",
         "favorites",     "job",           "lineage",       "lock",
         "locks",         "message",       "move",          "nodepath",
         "nodes",         "qprops",        "read",          "read-adso",
-        "read-dmod",     "read-dtp",      "read-query",    "read-rsds",
-        "read-trfn",     "reporting",     "save",          "search",
+        "read-dmod",     "read-dtp",      "read-hcpr",     "read-iobj",     "read-query",
+        "read-rsds",     "read-trfn",     "reporting",     "save",          "search",
         "search-md",     "sysinfo",       "transport",     "unlock",
         "validate",      "valuehelp",     "virtualfolders", "xref",
     };
@@ -144,6 +144,26 @@ TEST_CASE("bw read-adso: missing name returns 99",
     const auto result = DispatchCapture(router, 3, argv);
     CHECK(result.exit_code == 99);
     CHECK(result.stderr_text.find("Usage: erpl-adt bw read-adso") != std::string::npos);
+}
+
+TEST_CASE("bw read-iobj: missing name returns 99",
+          "[cli][executor][bw]") {
+    CommandRouter router;
+    RegisterAllCommands(router);
+    const char* argv[] = {"erpl-adt", "bw", "read-iobj"};
+    const auto result = DispatchCapture(router, 3, argv);
+    CHECK(result.exit_code == 99);
+    CHECK(result.stderr_text.find("Usage: erpl-adt bw read-iobj") != std::string::npos);
+}
+
+TEST_CASE("bw read-hcpr: missing name returns 99",
+          "[cli][executor][bw]") {
+    CommandRouter router;
+    RegisterAllCommands(router);
+    const char* argv[] = {"erpl-adt", "bw", "read-hcpr"};
+    const auto result = DispatchCapture(router, 3, argv);
+    CHECK(result.exit_code == 99);
+    CHECK(result.stderr_text.find("Usage: erpl-adt bw read-hcpr") != std::string::npos);
 }
 
 TEST_CASE("bw read-dtp: missing name returns 99",
@@ -502,8 +522,9 @@ TEST_CASE("bw <action> --help prints help and returns 0 for every sub-command",
         "read-trfn",     "reporting",     "save",          "search",
         "search-md",     "sysinfo",       "transport",     "unlock",
         "validate",      "valuehelp",     "virtualfolders", "xref",
+        "read-iobj",     "read-hcpr",
     };
-    REQUIRE(actions.size() == 40);
+    REQUIRE(actions.size() == 42);
     for (const auto& a : actions) CheckHelpFor(a);
 }
 
@@ -515,6 +536,11 @@ TEST_CASE("bw <action> --help prints help and returns 0 for every sub-command",
 // following argv token as their value and break positional parsing. The
 // canonical IsBooleanFlag() set already covers them; these tests guard
 // against accidental regressions in BW-specific handler paths.
+
+TEST_CASE("bw read-trfn: --with-routine-source is a boolean flag",
+          "[cli][executor][bw][flags][trfn]") {
+    CHECK(CommandRouter::IsBooleanFlag("--with-routine-source"));
+}
 
 TEST_CASE("bw read: --raw is a boolean flag (does not consume next arg)",
           "[cli][executor][bw][flags]") {

@@ -76,7 +76,8 @@ bool CommandRouter::IsBooleanFlag(std::string_view arg) {
            arg == "--no-telemetry" || arg == "--embed" || arg == "--resume" ||
            arg == "--resolve-ddic-types" || arg == "--include-raw-source" ||
            arg == "--keep-lock" || arg == "--dry-run" || arg == "--keep-helper" ||
-           arg == "--full" || arg == "--apply" || arg == "--capabilities";
+           arg == "--full" || arg == "--apply" || arg == "--capabilities" ||
+           arg == "--with-routine-source" || arg == "--no-iobj-details";
 }
 
 void CommandRouter::Register(const std::string& group,

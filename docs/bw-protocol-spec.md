@@ -94,6 +94,18 @@ Two vendor prefixes exist (legacy inconsistency):
 
 The server advertises supported versions via the ADT discovery document. The client selects the highest mutually-compatible version.
 
+erpl-adt negotiates each object read in this order: the newest version discovery
+(`/sap/bw/modeling/discovery`, `app:accept`) announces for the type, read once per
+session; the built-in default; the type a 406/415 answer names in `T100KEY-V1`.
+Parsers match local names and keep unknown attributes, so a newer document is
+still read.
+
+Versions observed on an A4H trial (SAP_BW): `iobj-v2_3_0` (406 for `v2_1_0`, which an
+earlier capture of its discovery announced), `adso-v1_2_0`, `hcpr-v1_13_0`,
+`iprov-v1_13_0` (no `app:accept`), `query-v1_10_0`, `ckf`/`rkf`/`variable-v1_9_0`,
+`filter`/`structure-v1_8_0`, `rsds-v1_0_0`, `lsys-v1_0_0`, `area-v1_1_0`. Both the
+`vnd.sap.bw.modeling.` and `vnd.sap-bw-modeling.` spellings occur.
+
 ---
 
 ## 3. XML Namespace Reference
@@ -1485,6 +1497,62 @@ All BW object types use Eclipse Modeling Framework (EMF) for XML serialization. 
 - EMF Namespace: `http://www.sap.com/bw/modeling/Segr.ecore`
 - Root: `<semanticGroup>` -- contains members with criteria
 - Key elements: `<members>` with `name`, `status`, `criteria` (range-based filters)
+
+### InfoObject document as captured (A4H, iobj-v2_3_0)
+
+Fixtures: `test/testdata/bw/live_iobj_*.xml`. Root `iobj:infoObject` with
+`xsi:type` `iobj:Keyfigure` or `iobj:Characteristic`; `infoObjectType`
+(`CHA`, `KYF`, `TIM`, `UNI`, ...), `dataType`, `texts language shortText longText`.
+
+- Key figure: root `keyfigureType`, `inventoryType` (0 cumulative, 1 non-cumulative
+  with value change, 2 non-cumulative with inflow and outflow);
+  `aggregationType`; `exceptionAggregation/aggregationType` (`AV0`, `AV1`, `LAS`,
+  `MIN`, `CNT`) with `referencedCharacteristic name` when one is set; `fixedUnit`
+  or `unitCurrencyInfoObjectRef name`; `inventoryContext/inFlowRef|outFlowRef`;
+  `stockCoverageProperties calculationType periods` with the stock and demand key
+  figures and the time granularity.
+- Characteristic: `compoundInfoObject*`, `masterDataProperties withMasterData`,
+  `textProperties withTexts longTextAvailable`, `hierarchyProperties
+  withHierarchies versionDependent timeDependency`, `attributeN name type="NAV|DIS"
+  timeDependent displayInQuery`, `masterDataAccess type`.
+
+### DataStore object document as captured (A4H, adso-v1_2_0)
+
+- Root `adso:dataStore`; flags `activateData`, `writeChangelog`,
+  `uniqueDataRecords`, `directUpdate`, `planningMode`, `isNcum`, `ncumtim`,
+  `snapShotScenario`, `cubeDeltaOnly`, `noAqDeletion`, `checkDeltaConsistency`.
+- `element xsi:type="adso:AdsoElement"`: `name`, `infoObjectName`,
+  `aggregationBehavior`, `sidDeterminationMode`, `dimension="#///GROUP1"`,
+  `inlineType`, `unitCurrencyElement` (`#///<element>`), `localProperties
+  xsi:type`, `consumptionViewProperties objectType`; `keyElement` children name
+  the keys. `objectType` `MTA` is a meta characteristic of a provider (`1CUDIM`),
+  and `X__Y` as InfoObject name is the navigation attribute `Y` of `X`.
+- Creating: `POST /sap/bw/modeling/adso/{name}` with a document that names
+  InfoObjects and their `inlineType globalElementName` is completed by the
+  backend; the document read back (name replaced) creates an equal copy. An
+  InfoArea (`area`, `BwInfoArea.ecore`) is created the same way and is active at
+  once.
+
+### CompositeProvider document as captured (A4H, hcpr-v1_13_0)
+
+Fixture: `test/testdata/bw/live_hcpr_ZSDC01.xml`.
+
+- Root `Composite:compositeView`; its attributes are the provider's settings
+  (`schemaVersion`, `temporalJoin`, `leftOuterOnCondition`, `stackable`,
+  `clientDependent`, `mproCompatibilityMode`, ...). `defaultNode="#///U1"` names the
+  node whose fields the provider offers.
+- `viewNode xsi:type="View:Union"` with `name`, `element` children (same shape as in
+  ADSO documents, references written `#///U1/0CURRENCY`) and `input` children.
+- `input xsi:type="Composite:CompositeInput" name alias selectAll`: `entity` is
+  `<PROVIDER>.composite#//`; the alias (`U1.ADSO.1`) carries the provider type.
+  Each `mapping xsi:type="Type:ElementMapping" targetName sourceName`.
+- Not captured (the trial system has none): join nodes and constant mappings. From
+  the backend's `RSO_COMPOSITE_VIEW_ST113`, `CL_HCPR_VIEW_NODE`, `CL_RSEM_MAPPING`
+  and `IF_HCPR_MODEL_TYPES`: `viewNode xsi:type="View:JoinNode"`; `join joinType
+  cardinality leftInput rightInput` with `leftElementName`/`rightElementName`
+  children; an input that is another node has a `viewNode` child (`#///J1`) instead
+  of `entity`; `mapping xsi:type="Type:ConstantElementMapping" value intValue`, or
+  `null="true"`.
 
 ---
 

@@ -244,6 +244,15 @@ returns the same hits, so never send a filter because it "should" work. `repo/is
 only report it. `/infoprov/<missing>` answers 200 with an empty name. SAP_BW 7.5x serves no TRFN or DTPA
 documents, so those two readers follow `docs/bw-protocol-spec.md` and are **not measured**.
 
+BW definitions in the catalog (`bw_export.cpp`, `catalog_bw.cpp`, `catalog_sync.cpp`): two rules.
+*Ownership*: edges read from the definition of an object are owned by `<id>#def` (`DefinitionOwnerId`),
+dataflow edges by the object's id. A sync reads and replaces the two independently, so a failed
+definition read must not claim `#def` and a failed where-used list must not claim the id.
+*Understood in part is not the same as not read*: a reader that warns but recognises the core of a
+document (`BwInfoObjectRecognised`, a CompositeProvider's view nodes) has the definition, and what is
+gone from it leaves the store. An answer it does not recognise counts like a failed read: the stored
+values stay, including what other objects inherit from it (`inherited_unknown`), and nothing else.
+
 Auditing the BW surface is mechanical: list the calls, then probe each against a
 *non-existent* object so nothing can be mutated, and read what comes back. HTTP 405
 "Resource controller does not support method X" means the wrong verb; 415 names the type

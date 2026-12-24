@@ -111,7 +111,11 @@ class TestCatalogBuildBw:
             assert edge["from_id"] and edge["to_id"]
             # InfoProvider -> query edges keep the name of their source.
             assert edge["kind"] in ("lineage", "uses", "contains", "where_used",
-                                    "xref", "elem-provider")
+                                    "xref", "elem-provider",
+                                    # how InfoObjects and providers refer to each other
+                                    "uses_iobj", "compounding", "attribute", "unit_of",
+                                    "noncumulative_flow", "exception_ref", "stock_coverage", "reference",
+                                    "hcpr_input", "trfn_lookup")
 
     def test_bw_queries_get_iobj_refs_as_fields_and_provider_edges(self, cli):
         # 0BWTCT has real ELEM (Query)/InfoProvider content — BFS-walked

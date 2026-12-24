@@ -2,7 +2,7 @@
 name: erpl-adt-bw
 description: >
   Working with SAP BW/4HANA models from the shell with erpl-adt bw: searching and reading objects (bw search,
-  bw read, read-adso, read-trfn, read-dtp, read-rsds, read-query, nodes, xref), lineage and exports
+  bw read, read-adso, read-iobj, read-hcpr, read-trfn, read-dtp, read-rsds, read-query, nodes, xref), lineage and exports
   (bw lineage, export-query / export-cube / export-area with --mermaid or --shape openmetadata, --out-dir), the
   change cycle in one --session-file (bw lock, bw read --version m --raw, bw save, bw activate --validate,
   bw activate, bw unlock), and system information
@@ -36,8 +36,13 @@ activate → unlock, with a transport where the object is transportable.
 ```bash
 erpl-adt --json bw search 'ZERPL*'
 erpl-adt --json bw read ADSO ZERPLBIG
-erpl-adt --json bw read-adso ZERPLBIG
-erpl-adt --json bw read-query 0D_FC_NW_C01_Q0007
+erpl-adt --json bw read-adso ZERPLBIG             # roles, keys, units, ADSO settings + model_type
+erpl-adt --json bw read-iobj 0D_FC_PRICE           # aggregation, exception aggregation, units, attributes
+erpl-adt --json bw read-hcpr ZSALES_CP             # union/join nodes, part providers, field mappings
+erpl-adt --json bw read-trfn ZTRFN_SALES --with-routine-source   # flags, rule steps, routine ABAP (BW/4HANA)
+erpl-adt --json bw read-dtp DTP_ZSALES             # delta mode, filters and filter routines, semantic groups
+erpl-adt --json bw read-rsds ZSRC --source-system=ECLCLNT100   # type, delta process, segments, field positions
+erpl-adt --json bw read-query 0D_FC_NW_C01_Q0007  # incl. exception aggregation, CKF/RKF definition, local members
 erpl-adt --json bw xref ADSO ZERPLBIG
 erpl-adt --json bw xref AREA 0D_NW_DEMO      # objects of an infoarea (bw search cannot filter by it)
 erpl-adt --json bw sysinfo
@@ -51,6 +56,10 @@ erpl-adt bw export-cube 0D_NW_C01 --out-dir ./bw_docs          # {name}_catalog.
 erpl-adt bw export-area 0D_NW_DEMO --shape openmetadata --out-dir ./bw_docs
 erpl-adt --json bw lineage <DTP_NAME>
 ```
+
+Exports read every referenced InfoObject, so fields also name exception aggregation, aggregation and unit;
+`--no-iobj-details` skips that, `--with-routine-source` adds transformation routine ABAP. For a queryable copy with
+all BW detail use `catalog build --infoarea … --db` (skill `erpl-adt-catalog`).
 
 ## Change cycle
 

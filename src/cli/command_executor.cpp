@@ -20,6 +20,9 @@
 
 #include <erpl_adt/adt/activation.hpp>
 #include <erpl_adt/adt/adt_session.hpp>
+#include <erpl_adt/adt/bw_hcpr.hpp>
+#include <erpl_adt/adt/bw_iobj.hpp>
+#include <erpl_adt/adt/bw_json.hpp>
 #include <erpl_adt/adt/bw_activation.hpp>
 #include <erpl_adt/adt/bw_discovery.hpp>
 #include <erpl_adt/adt/bw_endpoint_resolver.hpp>
@@ -2998,6 +3001,8 @@ std::optional<CatalogBuildOptions> ParseCatalogBuildOptions(const CommandArgs& a
     }
     options.resolve_ddic_types = HasFlag(args, "resolve-ddic-types");
     options.include_raw_source = HasFlag(args, "include-raw-source");
+    options.iobj_details = !HasFlag(args, "no-iobj-details");
+    options.with_routine_source = HasFlag(args, "with-routine-source");
     return options;
 }
 
@@ -3211,6 +3216,75 @@ int HandleCatalogSearch(const CommandArgs& args) {
         for (const auto& hit : result.Value()) {
             std::cout << "  [" << ToString(hit.entity.domain) << "] " << hit.entity.object_type
                       << " " << hit.entity.technical_name << "  (score " << hit.score << ")\n";
+        }
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
+// catalog get
+// ---------------------------------------------------------------------------
+int HandleCatalogGet(const CommandArgs& args) {
+    OutputFormatter fmt(JsonMode(args), ColorMode(args));
+
+    if (args.positional.size() < 2) {
+        fmt.PrintError(MakeValidationError("Usage: erpl-adt catalog get <path.duckdb> <id>"));
+        return 99;
+    }
+    auto id = EntityId::Create(args.positional[1]);
+    if (id.IsErr()) {
+        fmt.PrintError(MakeValidationError(id.Error()));
+        return 99;
+    }
+    auto store_result = DuckDbCatalogStore::Open(args.positional[0], /*read_only=*/true);
+    if (store_result.IsErr()) {
+        fmt.PrintError(store_result.Error());
+        return store_result.Error().ExitCode();
+    }
+    auto store = std::move(store_result).Value();
+
+    auto found = CatalogGetJson(*store, id.Value());
+    if (found.IsErr()) {
+        fmt.PrintError(found.Error());
+        return found.Error().ExitCode();
+    }
+    if (!found.Value().has_value()) {
+        Error error{"catalog get", args.positional[1], std::nullopt, "No entity with this id",
+                    std::nullopt, ErrorCategory::NotFound};
+        fmt.PrintError(error);
+        return error.ExitCode();
+    }
+    const auto& entity = *found.Value();
+    if (fmt.IsJsonMode()) {
+        fmt.PrintJson(entity.dump());
+        return 0;
+    }
+
+    std::cout << entity.value("object_type", "") << " " << entity.value("technical_name", "")
+              << "  " << entity.value("display_name", "") << "\n";
+    for (const auto& f : entity.at("fields")) {
+        std::cout << "  " << (f.value("is_key", false) ? "* " : "  ") << f.value("name", "");
+        for (const char* key : {"role", "data_type", "aggregation", "unit", "description"}) {
+            const auto text = f.value(key, "");
+            if (!text.empty()) std::cout << "  " << text;
+        }
+        std::cout << "\n";
+    }
+    if (entity.contains("bw")) {
+        for (const auto& [section, value] : entity.at("bw").items()) {
+            if (section == "raw") {
+                std::cout << "  bw.raw: stored (--json shows it)\n";
+            } else if (value.is_array()) {
+                std::cout << "  bw." << section << ": " << value.size() << " rows\n";
+                for (const auto& row : value) std::cout << "    " << row.dump() << "\n";
+            } else {
+                std::cout << "  bw." << section << ":\n";
+                for (const auto& [key, item] : value.items()) {
+                    std::cout << "    " << key << ": "
+                              << (item.is_string() ? item.get<std::string>() : item.dump())
+                              << "\n";
+                }
+            }
         }
     }
     return 0;
@@ -3941,6 +4015,21 @@ int HandleBwSearch(const CommandArgs& args) {
     return 0;
 }
 
+// Fields and mappings of a CompositeProvider, as `bw read` and `bw read-hcpr`
+// show them.
+void PrintHcprTables(const OutputFormatter& fmt, const BwHcprDetail& detail) {
+    const auto fields = BwHcprFieldTable(detail);
+    if (!fields.rows.empty()) {
+        std::cout << "\n";
+        fmt.PrintTable(fields.headers, fields.rows);
+    }
+    const auto mappings = BwHcprMappingTable(detail);
+    if (!mappings.rows.empty()) {
+        std::cout << "\n";
+        fmt.PrintTable(mappings.headers, mappings.rows);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // bw read
 // ---------------------------------------------------------------------------
@@ -4015,6 +4104,15 @@ int HandleBwRead(const CommandArgs& args) {
         return 0;
     }
 
+    // How the object behaves is in child elements the generic metadata does not
+    // carry.
+    BwStructuredOptions structured_options;
+    structured_options.object_type = opts.object_type;
+    structured_options.source_system = opts.source_system.value_or("");
+    structured_options.routine_source = HasFlag(args, "with-routine-source");
+    const auto structured = BwReadStructuredDefinition(*session, meta, structured_options);
+    fmt.PrintWarnings(structured.warnings);
+
     if (fmt.IsJsonMode()) {
         nlohmann::json j;
         j["name"] = meta.name;
@@ -4033,6 +4131,9 @@ int HandleBwRead(const CommandArgs& args) {
         if (!meta.responsible.empty()) j["responsible"] = meta.responsible;
         if (!meta.created_at.empty()) j["created_at"] = meta.created_at;
         if (!meta.language.empty()) j["language"] = meta.language;
+        if (!meta.media_type.empty()) j["media_type"] = meta.media_type;
+        if (!structured.key.empty()) j[structured.key] = structured.json;
+        if (!structured.warnings.empty()) j["warnings"] = structured.warnings;
         if (!meta.properties.empty()) {
             nlohmann::json props = nlohmann::json::object();
             for (const auto& kv : meta.properties) {
@@ -4086,6 +4187,13 @@ int HandleBwRead(const CommandArgs& args) {
         std::vector<OutputFormatter::DetailSection> sections;
         sections.push_back(std::move(main_section));
 
+        if (!structured.key.empty()) {
+            OutputFormatter::DetailSection section;
+            section.title = structured.title;
+            section.entries = structured.lines;
+            sections.push_back(std::move(section));
+        }
+
         // Properties sub-section
         if (!meta.properties.empty()) {
             OutputFormatter::DetailSection props_section;
@@ -4097,6 +4205,11 @@ int HandleBwRead(const CommandArgs& args) {
         }
 
         fmt.PrintDetail(title, sections);
+        if (structured.hcpr) PrintHcprTables(fmt, *structured.hcpr);
+        if (structured.rsds && !structured.rsds->fields.empty()) {
+            const auto table = BwRsdsFieldTable(*structured.rsds);
+            fmt.PrintTable(table.headers, table.rows);
+        }
     }
     return 0;
 }
@@ -5232,64 +5345,21 @@ int HandleBwReadTrfn(const CommandArgs& args) {
         return result.Error().ExitCode();
     }
 
-    const auto& detail = result.Value();
+    auto detail = std::move(result).Value();
+    if (HasFlag(args, "with-routine-source")) {
+        BwReadTrfnRoutineSources(*session, detail);
+    }
     fmt.PrintWarnings(detail.warnings);
     if (fmt.IsJsonMode()) {
-        nlohmann::json j;
-        j["name"] = detail.name;
-        j["description"] = detail.description;
-        j["start_routine"] = detail.start_routine;
-        j["end_routine"] = detail.end_routine;
-        j["expert_routine"] = detail.expert_routine;
-        j["hana_runtime"] = detail.hana_runtime;
-        j["source_name"] = detail.source_name;
-        j["source_type"] = detail.source_type;
-        j["target_name"] = detail.target_name;
-        j["target_type"] = detail.target_type;
-
-        nlohmann::json sf = nlohmann::json::array();
-        for (const auto& f : detail.source_fields) {
-            sf.push_back({{"name", f.name}, {"type", f.type},
-                          {"aggregation", f.aggregation}, {"key", f.key}});
-        }
-        j["source_fields"] = sf;
-
-        nlohmann::json tf = nlohmann::json::array();
-        for (const auto& f : detail.target_fields) {
-            tf.push_back({{"name", f.name}, {"type", f.type},
-                          {"aggregation", f.aggregation}, {"key", f.key}});
-        }
-        j["target_fields"] = tf;
-
-        nlohmann::json rules = nlohmann::json::array();
-        for (const auto& r : detail.rules) {
-            rules.push_back({{"source_field", r.source_field},
-                             {"target_field", r.target_field},
-                             {"source_fields", r.source_fields},
-                             {"target_fields", r.target_fields},
-                             {"group_id", r.group_id},
-                             {"group_description", r.group_description},
-                             {"group_type", r.group_type},
-                             {"rule_type", r.rule_type},
-                             {"formula", r.formula},
-                             {"constant", r.constant},
-                             {"step_attributes", r.step_attributes}});
-        }
-        j["rules"] = rules;
-        j["warnings"] = detail.warnings;
-        fmt.PrintJson(j.dump());
+        fmt.PrintJson(BwTransformationToJson(detail).dump());
     } else {
         std::cout << "Transformation: " << detail.name << "\n";
         if (!detail.description.empty())
             std::cout << "  Description: " << detail.description << "\n";
         std::cout << "  Source: " << detail.source_type << " " << detail.source_name << "\n";
         std::cout << "  Target: " << detail.target_type << " " << detail.target_name << "\n";
-        if (!detail.rules.empty()) {
-            std::cout << "\n  Rules (" << detail.rules.size() << "):\n";
-            for (const auto& r : detail.rules) {
-                std::cout << "    " << r.source_field << " -> " << r.target_field
-                          << " [" << r.rule_type << "]\n";
-            }
+        for (const auto& [label, value] : BwTransformationLines(detail)) {
+            std::cout << "  " << label << ": " << value << "\n";
         }
     }
     return 0;
@@ -5332,42 +5402,104 @@ int HandleBwReadAdso(const CommandArgs& args) {
     const auto& detail = result.Value();
     fmt.PrintWarnings(detail.warnings);
     if (fmt.IsJsonMode()) {
-        nlohmann::json j;
-        j["name"] = detail.name;
-        j["description"] = detail.description;
-        j["package"] = detail.package_name;
-
-        nlohmann::json fields = nlohmann::json::array();
-        for (const auto& f : detail.fields) {
-            fields.push_back({{"name", f.name},
-                              {"description", f.description},
-                              {"info_object", f.info_object},
-                              {"data_type", f.data_type},
-                              {"length", f.length},
-                              {"decimals", f.decimals},
-                              {"key", f.key}});
-        }
-        j["fields"] = fields;
-        j["warnings"] = detail.warnings;
-        fmt.PrintJson(j.dump());
+        fmt.PrintJson(BwAdsoDetailToJson(detail).dump());
     } else {
         std::cout << "ADSO: " << detail.name << "\n";
         if (!detail.description.empty())
             std::cout << "  Description: " << detail.description << "\n";
         if (!detail.package_name.empty())
             std::cout << "  Package: " << detail.package_name << "\n";
+        for (const auto& [label, value] : BwAdsoLines(detail)) {
+            std::cout << "  " << label << ": " << value << "\n";
+        }
         if (!detail.fields.empty()) {
             std::cout << "\n";
-            std::vector<std::string> headers = {"Field", "Type", "Length", "Key", "InfoObject"};
-            std::vector<std::vector<std::string>> rows;
-            for (const auto& f : detail.fields) {
-                rows.push_back({f.name, f.data_type,
-                                f.length > 0 ? std::to_string(f.length) : "",
-                                f.key ? "X" : "",
-                                f.info_object});
-            }
-            fmt.PrintTable(headers, rows);
+            const auto table = BwAdsoFieldTable(detail);
+            fmt.PrintTable(table.headers, table.rows);
         }
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
+// bw read-iobj
+// ---------------------------------------------------------------------------
+int HandleBwReadIobj(const CommandArgs& args) {
+    OutputFormatter fmt(JsonMode(args), ColorMode(args));
+
+    if (args.positional.empty()) {
+        fmt.PrintError(MakeValidationError(
+            "Usage: erpl-adt bw read-iobj <name> [--version=a|m|d]"));
+        return 99;
+    }
+
+    auto session_result = RequireSession(args, fmt);
+    if (session_result.IsErr()) return session_result.Error().ExitCode();
+    auto session = std::move(session_result).Value();
+
+    // Without --content-type the reader negotiates with discovery.
+    auto result = BwReadInfoObjectDetail(*session, args.positional[0],
+                                         GetFlag(args, "version", "a"),
+                                         GetFlag(args, "content-type", ""));
+    if (result.IsErr()) {
+        fmt.PrintError(result.Error());
+        return result.Error().ExitCode();
+    }
+
+    const auto& detail = result.Value();
+    fmt.PrintWarnings(detail.warnings);
+    if (fmt.IsJsonMode()) {
+        fmt.PrintJson(BwInfoObjectToJson(detail).dump());
+    } else {
+        std::cout << "InfoObject: " << detail.name << "\n";
+        if (!detail.description.empty())
+            std::cout << "  Description: " << detail.description << "\n";
+        for (const auto& [label, value] : BwInfoObjectLines(detail)) {
+            std::cout << "  " << label << ": " << value << "\n";
+        }
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
+// bw read-hcpr
+// ---------------------------------------------------------------------------
+int HandleBwReadHcpr(const CommandArgs& args) {
+    OutputFormatter fmt(JsonMode(args), ColorMode(args));
+
+    if (args.positional.empty()) {
+        fmt.PrintError(MakeValidationError(
+            "Usage: erpl-adt bw read-hcpr <name> [--version=a|m|d]"));
+        return 99;
+    }
+
+    auto session_result = RequireSession(args, fmt);
+    if (session_result.IsErr()) return session_result.Error().ExitCode();
+    auto session = std::move(session_result).Value();
+
+    // The reader negotiates the media type with discovery itself.
+    auto result = BwReadCompositeProviderDetail(*session, args.positional[0],
+                                                GetFlag(args, "version", "a"),
+                                                GetFlag(args, "content-type", ""));
+    if (result.IsErr()) {
+        fmt.PrintError(result.Error());
+        return result.Error().ExitCode();
+    }
+
+    const auto& detail = result.Value();
+    fmt.PrintWarnings(detail.warnings);
+    if (fmt.IsJsonMode()) {
+        fmt.PrintJson(BwHcprToJson(detail).dump());
+    } else {
+        std::cout << "CompositeProvider: " << detail.name << "\n";
+        if (!detail.description.empty())
+            std::cout << "  Description: " << detail.description << "\n";
+        if (!detail.package_name.empty())
+            std::cout << "  Package: " << detail.package_name << "\n";
+        for (const auto& [label, value] : BwHcprLines(detail)) {
+            std::cout << "  " << label << ": " << value << "\n";
+        }
+        PrintHcprTables(fmt, detail);
     }
     return 0;
 }
@@ -5409,50 +5541,7 @@ int HandleBwReadDtp(const CommandArgs& args) {
     const auto& detail = result.Value();
     fmt.PrintWarnings(detail.warnings);
     if (fmt.IsJsonMode()) {
-        nlohmann::json j;
-        j["name"] = detail.name;
-        j["description"] = detail.description;
-        j["type"] = detail.type;
-        j["source_name"] = detail.source_name;
-        j["source_type"] = detail.source_type;
-        j["target_name"] = detail.target_name;
-        j["target_type"] = detail.target_type;
-        j["source_system"] = detail.source_system;
-        j["request_selection_mode"] = detail.request_selection_mode;
-        j["extraction_settings"] = detail.extraction_settings;
-        j["execution_settings"] = detail.execution_settings;
-        j["runtime_properties"] = detail.runtime_properties;
-        j["error_handling"] = detail.error_handling;
-        j["dtp_execution"] = detail.dtp_execution;
-        j["semantic_group_fields"] = detail.semantic_group_fields;
-        nlohmann::json filter_fields = nlohmann::json::array();
-        for (const auto& f : detail.filter_fields) {
-            nlohmann::json selections = nlohmann::json::array();
-            for (const auto& s : f.selections) {
-                selections.push_back({{"low", s.low},
-                                      {"high", s.high},
-                                      {"op", s.op},
-                                      {"excluding", s.excluding}});
-            }
-            filter_fields.push_back({{"name", f.name},
-                                     {"field", f.field},
-                                     {"selected", f.selected},
-                                     {"filter_selection", f.filter_selection},
-                                     {"selection_type", f.selection_type},
-                                     {"selections", selections}});
-        }
-        j["filter_fields"] = std::move(filter_fields);
-
-        nlohmann::json program_flow = nlohmann::json::array();
-        for (const auto& p : detail.program_flow) {
-            program_flow.push_back({{"id", p.id},
-                                    {"type", p.type},
-                                    {"name", p.name},
-                                    {"next", p.next}});
-        }
-        j["program_flow"] = std::move(program_flow);
-        j["warnings"] = detail.warnings;
-        fmt.PrintJson(j.dump());
+        fmt.PrintJson(BwDtpToJson(detail).dump());
     } else {
         std::cout << "DTP: " << detail.name << "\n";
         if (!detail.description.empty())
@@ -5461,6 +5550,9 @@ int HandleBwReadDtp(const CommandArgs& args) {
         std::cout << "  Target: " << detail.target_type << " " << detail.target_name << "\n";
         if (!detail.source_system.empty())
             std::cout << "  Source System: " << detail.source_system << "\n";
+        for (const auto& [label, value] : BwDtpLines(detail)) {
+            std::cout << "  " << label << ": " << value << "\n";
+        }
     }
     return 0;
 }
@@ -5503,24 +5595,7 @@ int HandleBwReadRsds(const CommandArgs& args) {
     const auto& detail = result.Value();
     fmt.PrintWarnings(detail.warnings);
     if (fmt.IsJsonMode()) {
-        nlohmann::json j;
-        j["name"] = detail.name;
-        j["source_system"] = detail.source_system;
-        j["description"] = detail.description;
-        j["package"] = detail.package_name;
-        nlohmann::json fields = nlohmann::json::array();
-        for (const auto& f : detail.fields) {
-            fields.push_back({{"segment_id", f.segment_id},
-                              {"name", f.name},
-                              {"description", f.description},
-                              {"data_type", f.data_type},
-                              {"length", f.length},
-                              {"decimals", f.decimals},
-                              {"key", f.key}});
-        }
-        j["fields"] = fields;
-        j["warnings"] = detail.warnings;
-        fmt.PrintJson(j.dump());
+        fmt.PrintJson(BwRsdsToJson(detail).dump());
     } else {
         std::cout << "RSDS: " << detail.name << "\n";
         std::cout << "  Source System: " << detail.source_system << "\n";
@@ -5531,6 +5606,14 @@ int HandleBwReadRsds(const CommandArgs& args) {
             std::cout << "  Package: " << detail.package_name << "\n";
         }
         std::cout << "  Fields: " << detail.fields.size() << "\n";
+        for (const auto& [label, value] : BwRsdsLines(detail)) {
+            std::cout << "  " << label << ": " << value << "\n";
+        }
+        if (!detail.fields.empty()) {
+            std::cout << "\n";
+            const auto table = BwRsdsFieldTable(detail);
+            fmt.PrintTable(table.headers, table.rows);
+        }
     }
 
     return 0;
@@ -5894,6 +5977,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
                 });
             }
             j["edges"] = std::move(edges);
+            BwAddQueryJson(detail, j);
             fmt.PrintJson(j.dump());
             return 0;
         }
@@ -5972,6 +6056,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
                 {"ergonomics_flags", metrics.ergonomics_flags},
             };
             j["upstream_resolution"] = upstream_resolution;
+            BwAddQueryJson(detail, j);
             fmt.PrintJson(j.dump());
             return 0;
         }
@@ -6047,8 +6132,13 @@ int HandleBwReadQuery(const CommandArgs& args) {
                             {"type", r.type},
                             {"role", r.role},
                             {"attributes", r.attributes}});
+            if (r.exception_aggregation) {
+                refs.back()["exception_aggregation"] =
+                    BwExceptionAggregationToJson(*r.exception_aggregation);
+            }
         }
         j["references"] = std::move(refs);
+        BwAddQueryJson(detail, j);
         fmt.PrintJson(j.dump());
     } else {
         if (format == "table") {
@@ -6062,6 +6152,9 @@ int HandleBwReadQuery(const CommandArgs& args) {
                 std::cout << "\n";
             }
             std::cout << "  References: " << detail.references.size() << "\n";
+            for (const auto& [label, value] : BwQueryLines(detail)) {
+                std::cout << "  " << label << ": " << value << "\n";
+            }
         } else {
             BwQueryMermaidOptions mermaid_options;
             mermaid_options.layout = layout;
@@ -6084,6 +6177,10 @@ int HandleBwReadQuery(const CommandArgs& args) {
                 }
             }
             std::cout << BwRenderQueryGraphMermaid(graph, mermaid_options);
+            // Mermaid comments, so that the output stays a diagram.
+            for (const auto& [label, value] : BwQueryLines(detail)) {
+                std::cout << "%% " << label << ": " << value << "\n";
+            }
         }
     }
     return 0;
@@ -6419,6 +6516,8 @@ int HandleBwExport(const CommandArgs& args) {
     opts.include_xref_edges = !HasFlag(args, "no-xref-edges");
     opts.include_elem_provider_edges = !HasFlag(args, "no-elem-edges");
     opts.include_iobj_refs = HasFlag(args, "iobj-edges");
+    opts.include_iobj_details = !HasFlag(args, "no-iobj-details");
+    opts.include_routine_source = HasFlag(args, "with-routine-source");
 
     if (HasFlag(args, "max-depth")) {
         auto parsed = ParseIntInRange(GetFlag(args, "max-depth"), 0, 100, "--max-depth");
@@ -6477,6 +6576,8 @@ int HandleBwExportQuery(const CommandArgs& args) {
     opts.include_xref_edges = !HasFlag(args, "no-xref-edges");
     opts.include_elem_provider_edges = !HasFlag(args, "no-elem-edges");
     opts.include_iobj_refs = HasFlag(args, "iobj-edges");
+    opts.include_iobj_details = !HasFlag(args, "no-iobj-details");
+    opts.include_routine_source = HasFlag(args, "with-routine-source");
 
     auto result = BwExportQuery(*session, name, opts);
     if (result.IsErr()) {
@@ -6516,6 +6617,8 @@ int HandleBwExportCube(const CommandArgs& args) {
     opts.include_xref_edges = !HasFlag(args, "no-xref-edges");
     opts.include_elem_provider_edges = !HasFlag(args, "no-elem-edges");
     opts.include_iobj_refs = HasFlag(args, "iobj-edges");
+    opts.include_iobj_details = !HasFlag(args, "no-iobj-details");
+    opts.include_routine_source = HasFlag(args, "with-routine-source");
 
     auto result = BwExportCube(*session, name, opts);
     if (result.IsErr()) {
@@ -8065,7 +8168,7 @@ void PrintBwGroupHelp(const CommandRouter& router, std::ostream& out, bool color
         std::vector<std::string> actions;
     };
     const std::vector<Category> categories = {
-        {"SEARCH & READ",    {"search", "read", "read-adso", "read-trfn", "read-dtp", "read-rsds", "read-query", "read-dmod", "lineage", "export-area", "export-query", "export-cube", "discover"}},
+        {"SEARCH & READ",    {"search", "read", "read-adso", "read-iobj", "read-hcpr", "read-trfn", "read-dtp", "read-rsds", "read-query", "read-dmod", "lineage", "export-area", "export-query", "export-cube", "discover"}},
         {"CROSS-REFERENCES", {"xref", "nodes", "nodepath"}},
         {"REPOSITORY",       {"search-md", "favorites", "applog", "message"}},
         {"LIFECYCLE",        {"create", "lock", "unlock", "save", "delete", "activate"}},
@@ -9084,6 +9187,8 @@ void RegisterAllCommands(CommandRouter& router) {
             {"db", "<path.duckdb>", "Also persist the feed into this DuckDB file (created if missing)", false},
             {"embed", "", "With --db: also embed entities via the Gemini API (needs GEMINI_API_KEY) for VSS search", false},
             {"resolve-ddic-types", "", "Also read the fields of includes and append structures, and length, description and fixed values of every TABL field (slower — one extra lookup per include, append list, data element and domain)", false},
+            {"no-iobj-details", "", "BW: do not read the InfoObjects the objects refer to (faster, fewer API calls)", false},
+            {"with-routine-source", "", "BW: also fetch the ABAP source of transformation routines (implied by --include-raw-source)", false},
             {"include-raw-source", "", "Also stash each object's full raw source/XML for later inspection (slower, larger DB — one extra fetch per object)", false},
             {"service-name", "<name>", "--format openmetadata: service name (default: erpl_adt)", false},
             {"system-id", "<id>", "--format openmetadata: system id (default: --sid)", false},
@@ -9121,6 +9226,28 @@ void RegisterAllCommands(CommandRouter& router) {
         };
         router.Register("catalog", "search", "Search an already-sunk catalog (fast, no ADT call)",
                          HandleCatalogSearch, std::move(help));
+    }
+
+    // -----------------------------------------------------------------------
+    // catalog get
+    // -----------------------------------------------------------------------
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt catalog get <path.duckdb> <id>";
+        help.args_description =
+            "<path.duckdb>    Path to a DuckDB file written by `catalog build --db`\n"
+            "  <id>             Entity ID (from `--json catalog search`)";
+        help.long_description =
+            "One cached entity with its fields (role, key, aggregation, unit), without an "
+            "ADT/SAP round-trip. A BW object also has a `bw` block: how it behaves "
+            "(InfoObject master data and texts, DataStore settings, CompositeProvider "
+            "mappings, query components, transformation rules, DTP filters).";
+        help.examples = {
+            "erpl-adt --json catalog search catalog.duckdb ZSALES",
+            "erpl-adt --json catalog get catalog.duckdb <id>",
+        };
+        router.Register("catalog", "get", "Show one cached entity with its fields and BW details",
+                         HandleCatalogGet, std::move(help));
     }
 
     // -----------------------------------------------------------------------
@@ -9207,6 +9334,8 @@ void RegisterAllCommands(CommandRouter& router) {
             {"resume", "", "Continue from the checkpoint left by an interrupted or partial sync of "
                            "the same scope and options, instead of starting over", false},
             {"resolve-ddic-types", "", "Also read the fields of includes and append structures, and length, description and fixed values of every TABL field (slower). Without it, what an earlier sync stored of these stays as it is", false},
+            {"no-iobj-details", "", "BW: do not read the InfoObjects the objects refer to (faster, fewer API calls)", false},
+            {"with-routine-source", "", "BW: also fetch the ABAP source of transformation routines (implied by --include-raw-source)", false},
             {"include-raw-source", "", "Also stash each object's full raw source/XML (slower, larger DB). Without it, stored source stays as it is", false},
         };
         help.examples = {
@@ -9414,6 +9543,7 @@ void RegisterAllCommands(CommandRouter& router) {
         help.long_description = "Read a BW object definition. Use --uri to pass the URI "
             "directly from search results (avoids type-to-path mapping issues).";
         help.flags = {
+            {"with-routine-source", "", "TRFN: also fetch the ABAP source of the routines", false},
             {"version", "<v>", "Version: a (active, default), m (modified), d (delivery)", false},
             {"source-system", "<name>", "Source system (required for RSDS, APCO)", false},
             {"uri", "<path>", "Direct URI from search results (overrides type/name path)", false},
@@ -9433,15 +9563,17 @@ void RegisterAllCommands(CommandRouter& router) {
     // bw read-trfn
     {
         CommandHelp help;
-        help.usage = "erpl-adt bw read-trfn <name> [--version=a|m|d]";
+        help.usage = "erpl-adt bw read-trfn <name> [--version=a|m|d] [--with-routine-source]";
         help.args_description = "<name>    Transformation name";
         help.long_description = "Read a BW transformation definition with source/target "
             "fields and mapping rules. Provides structured lineage data.";
         help.flags = {
             {"version", "<v>", "Version: a (active, default), m (modified), d (delivery)", false},
+            {"with-routine-source", "", "Also fetch the ABAP source of the routines", false},
         };
         help.examples = {
             "erpl-adt bw read-trfn ZTRFN_SALES",
+            "erpl-adt --json bw read-trfn ZTRFN_SALES --with-routine-source",
             "erpl-adt --json bw read-trfn ZTRFN_SALES --version=m",
         };
         router.Register("bw", "read-trfn", "Read BW transformation definition",
@@ -9454,7 +9586,9 @@ void RegisterAllCommands(CommandRouter& router) {
         help.usage = "erpl-adt bw read-adso <name> [--version=a|m|d]";
         help.args_description = "<name>    ADSO name";
         help.long_description = "Read a BW ADSO (Advanced DataStore Object) definition "
-            "with field list including types, lengths, and key flags.";
+            "with field list including types, lengths, key flags, role (characteristic, key "
+            "figure, unit ...), aggregation, unit and navigation attributes, plus the ADSO "
+            "settings and model type.";
         help.flags = {
             {"version", "<v>", "Version: a (active, default), m (modified), d (delivery)", false},
         };
@@ -9464,6 +9598,45 @@ void RegisterAllCommands(CommandRouter& router) {
         };
         router.Register("bw", "read-adso", "Read BW ADSO field structure",
                          HandleBwReadAdso, std::move(help));
+    }
+
+    // bw read-iobj
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt bw read-iobj <name> [--version=a|m|d]";
+        help.args_description = "<name>    InfoObject name";
+        help.long_description = "Read how a BW InfoObject behaves: type, aggregation and "
+            "exception aggregation, unit, non-cumulative flows, compounding, attributes, "
+            "master data, texts and hierarchies.";
+        help.flags = {
+            {"version", "<v>", "Version: a (active, default), m (modified), d (delivery)", false},
+            {"content-type", "<type>", "Media type to request instead of the negotiated one", false},
+        };
+        help.examples = {
+            "erpl-adt bw read-iobj 0D_FC_PRICE",
+            "erpl-adt --json bw read-iobj 0D_FC_N_STK",
+        };
+        router.Register("bw", "read-iobj", "Read BW InfoObject definition",
+                         HandleBwReadIobj, std::move(help));
+    }
+
+    // bw read-hcpr
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt bw read-hcpr <name> [--version=a|m|d]";
+        help.args_description = "<name>    CompositeProvider name";
+        help.long_description = "Read a BW CompositeProvider: its union and join nodes, the "
+            "part providers with their field mappings, join conditions, fields and settings.";
+        help.flags = {
+            {"version", "<v>", "Version: a (active, default), m (modified), d (delivery)", false},
+            {"content-type", "<type>", "Media type to request instead of the negotiated one", false},
+        };
+        help.examples = {
+            "erpl-adt bw read-hcpr ZSALES_CP",
+            "erpl-adt --json bw read-hcpr ZSALES_CP",
+        };
+        router.Register("bw", "read-hcpr", "Read BW CompositeProvider definition",
+                         HandleBwReadHcpr, std::move(help));
     }
 
     // bw read-dtp
@@ -9620,6 +9793,8 @@ void RegisterAllCommands(CommandRouter& router) {
             {"no-elem-edges", "",
              "Skip orphan ELEM XML parsing for provider edge recovery (faster, fewer API calls)",
              false},
+            {"no-iobj-details", "", "Do not read the referenced InfoObjects (faster)", false},
+            {"with-routine-source", "", "Also fetch the ABAP source of transformation routines", false},
             {"iobj-edges", "",
              "Show InfoObject nodes (dimensions, filters, variables) in Mermaid diagram",
              false},
@@ -9668,6 +9843,8 @@ void RegisterAllCommands(CommandRouter& router) {
              "Skip xref-based edge collection (faster, fewer API calls)", false},
             {"no-elem-edges", "",
              "Skip orphan ELEM XML parsing for provider edge recovery (faster)", false},
+            {"no-iobj-details", "", "Do not read the referenced InfoObjects (faster)", false},
+            {"with-routine-source", "", "Also fetch the ABAP source of transformation routines", false},
             {"iobj-edges", "",
              "Show InfoObject nodes (dimensions, filters, variables) in Mermaid diagram",
              false},
@@ -9713,6 +9890,8 @@ void RegisterAllCommands(CommandRouter& router) {
              "Skip xref-based edge collection (faster, fewer API calls)", false},
             {"no-elem-edges", "",
              "Skip orphan ELEM XML parsing for provider edge recovery (faster)", false},
+            {"no-iobj-details", "", "Do not read the referenced InfoObjects (faster)", false},
+            {"with-routine-source", "", "Also fetch the ABAP source of transformation routines", false},
             {"iobj-edges", "",
              "Show InfoObject nodes (dimensions, filters, variables) in Mermaid diagram",
              false},

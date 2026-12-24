@@ -30,12 +30,24 @@ erpl-adt catalog build --sid A4H --package ZTEST,ZERPL --infoarea 0D_NW_DEMO --d
 erpl-adt catalog sync catalog.duckdb --sid A4H --package ZTEST --resume
 erpl-adt --json catalog search catalog.duckdb 'flight booking' --mode fts --max 20   # local full-text, no Gemini
 erpl-adt catalog build --sid A4H --package ZTEST --format openmetadata > catalog.json
+erpl-adt --json catalog get catalog.duckdb <id>   # one entity: fields and, for BW, the `bw` block
 ```
 
 A sync with status `partial` could not read everything (`incomplete_scopes`, `warnings`); nothing it missed is removed.
 Run it again with `--resume`.
 
 The catalog is a DuckDB file — query it directly with DuckDB as well.
+
+## BW detail
+
+For BW scopes, fields carry role, key, aggregation and unit (`fixed:<u>` for a fixed unit), and annotations such as
+`exception_aggregation`. Every referenced InfoObject is read once and becomes an entity; `--no-iobj-details` skips
+that. Edges add `uses_iobj`, `compounding`, `attribute`, `unit_of`, `noncumulative_flow`, `exception_ref`,
+`stock_coverage`, `reference`, `hcpr_input` and `trfn_lookup`. How an object behaves is in the `bw_*` tables (`bw_infoobjects`,
+`bw_provider_fields`, `bw_adso_settings`, `bw_hcpr_*`, `bw_query_components`, `bw_trfn_*`, `bw_dtp_*`, `bw_rsds_*`),
+keyed by `entity_id`. `bw_provider_fields` is what an element says itself; effective values are in `fields` (or join
+`bw_infoobjects` on `info_object`). `--include-raw-source` also stores each definition's XML in `bw_raw`; transformation routine
+ABAP is fetched with it or with `--with-routine-source`.
 
 ## Curate
 

@@ -1,4 +1,6 @@
 #include <erpl_adt/mcp/catalog_tool_handlers.hpp>
+
+#include <erpl_adt/adt/catalog_bw.hpp>
 #include <erpl_adt/mcp/tool_metadata.hpp>
 
 #include <erpl_adt/adt/catalog_overlay.hpp>
@@ -156,6 +158,46 @@ nlohmann::json EdgeToJson(const CatalogEdge& e) {
 
 } // anonymous namespace
 
+Result<std::optional<nlohmann::json>, Error> CatalogGetJson(ICatalogStore& store,
+                                                            const EntityId& id) {
+    using R = Result<std::optional<nlohmann::json>, Error>;
+    auto entity_result = store.GetEntity(id);
+    if (entity_result.IsErr()) return R::Err(std::move(entity_result).Error());
+    if (!entity_result.Value().has_value()) return R::Ok(std::nullopt);
+    auto fields_result = store.GetFields(id);
+    if (fields_result.IsErr()) return R::Err(std::move(fields_result).Error());
+
+    nlohmann::json j = EntityToJson(*entity_result.Value());
+    j["fields"] = nlohmann::json::array();
+    for (const auto& f : fields_result.Value()) {
+        nlohmann::json fj;
+        fj["name"] = f.name;
+        if (f.data_type.has_value()) fj["data_type"] = *f.data_type;
+        if (f.role.has_value()) fj["role"] = *f.role;
+        if (f.description.has_value()) fj["description"] = *f.description;
+        if (f.length.has_value()) fj["length"] = *f.length;
+        if (f.decimals.has_value()) fj["decimals"] = *f.decimals;
+        if (f.aggregation.has_value()) fj["aggregation"] = *f.aggregation;
+        if (f.unit.has_value()) fj["unit"] = *f.unit;
+        if (f.formula.has_value()) fj["formula"] = *f.formula;
+        if (f.is_key) fj["is_key"] = true;
+        if (f.check_table.has_value()) fj["check_table"] = *f.check_table;
+        if (f.fixed_values_json.has_value()) {
+            fj["fixed_values"] = nlohmann::json::parse(*f.fixed_values_json, nullptr, false);
+        }
+        if (f.source_expression.has_value()) fj["source_expression"] = *f.source_expression;
+        if (f.annotations_json.has_value()) {
+            fj["annotations"] = nlohmann::json::parse(*f.annotations_json, nullptr, false);
+        }
+        j["fields"].push_back(std::move(fj));
+    }
+
+    auto rows = store.GetBwRows(id);
+    if (rows.IsErr()) return R::Err(std::move(rows).Error());
+    if (!rows.Value().empty()) j["bw"] = CatalogBwToJson(rows.Value());
+    return R::Ok(std::move(j));
+}
+
 void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogStore> store) {
     registry.Register(
         "catalog_search",
@@ -245,38 +287,12 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             auto id = EntityId::Create(*id_str);
             if (id.IsErr()) return MakeParamError(id.Error());
 
-            auto entity_result = store->GetEntity(id.Value());
-            if (entity_result.IsErr()) return MakeErrorResult(entity_result.Error());
-            if (!entity_result.Value().has_value()) {
+            auto found = CatalogGetJson(*store, id.Value());
+            if (found.IsErr()) return MakeErrorResult(found.Error());
+            if (!found.Value().has_value()) {
                 return MakeParamError("No entity with id: " + *id_str);
             }
-            auto fields_result = store->GetFields(id.Value());
-            if (fields_result.IsErr()) return MakeErrorResult(fields_result.Error());
-
-            nlohmann::json j = EntityToJson(*entity_result.Value());
-            j["fields"] = nlohmann::json::array();
-            for (const auto& f : fields_result.Value()) {
-                nlohmann::json fj;
-                fj["name"] = f.name;
-                if (f.data_type.has_value()) fj["data_type"] = *f.data_type;
-                if (f.role.has_value()) fj["role"] = *f.role;
-                if (f.description.has_value()) fj["description"] = *f.description;
-                if (f.length.has_value()) fj["length"] = *f.length;
-                if (f.decimals.has_value()) fj["decimals"] = *f.decimals;
-                if (f.aggregation.has_value()) fj["aggregation"] = *f.aggregation;
-                if (f.unit.has_value()) fj["unit"] = *f.unit;
-                if (f.formula.has_value()) fj["formula"] = *f.formula;
-                if (f.is_key) fj["is_key"] = true;
-                if (f.check_table.has_value()) fj["check_table"] = *f.check_table;
-                if (f.fixed_values_json.has_value()) {
-                    fj["fixed_values"] = nlohmann::json::parse(*f.fixed_values_json, nullptr, false);
-                }
-                if (f.source_expression.has_value()) fj["source_expression"] = *f.source_expression;
-                if (f.annotations_json.has_value()) {
-                    fj["annotations"] = nlohmann::json::parse(*f.annotations_json, nullptr, false);
-                }
-                j["fields"].push_back(std::move(fj));
-            }
+            nlohmann::json j = std::move(*std::move(found).Value());
             AttachCacheMeta(*store, j);
             return MakeOkResult(j);
         });
