@@ -47,6 +47,8 @@ void BwAddElementJson(const BwElementDetail& element, nlohmann::json& field);
 // component's own definition, local members and key figure subcomponents.
 void BwAddQueryJson(const BwQueryComponentDetail& detail, nlohmann::json& j);
 [[nodiscard]] BwLines BwQueryLines(const BwQueryComponentDetail& detail);
+// The whole component: header fields, references and what BwAddQueryJson adds.
+[[nodiscard]] nlohmann::json BwQueryComponentToJson(const BwQueryComponentDetail& detail);
 
 [[nodiscard]] nlohmann::json BwInfoObjectToJson(const BwInfoObjectDetail& detail);
 [[nodiscard]] BwLines BwInfoObjectLines(const BwInfoObjectDetail& detail);

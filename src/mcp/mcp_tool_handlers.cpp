@@ -2883,25 +2883,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             j["provenance"] = graph.provenance;
 
             // Backward-compatible fields retained during contract transition.
-            j["name"] = detail.name;
-            j["component_type"] = detail.component_type;
-            j["description"] = detail.description;
-            j["info_provider"] = detail.info_provider;
-            j["info_provider_type"] = detail.info_provider_type;
-            j["attributes"] = detail.attributes;
-            nlohmann::json refs = nlohmann::json::array();
-            for (const auto& r : detail.references) {
-                refs.push_back({{"name", r.name},
-                                {"type", r.type},
-                                {"role", r.role},
-                                {"attributes", r.attributes}});
-                if (r.exception_aggregation) {
-                    refs.back()["exception_aggregation"] =
-                        BwExceptionAggregationToJson(*r.exception_aggregation);
-                }
-            }
-            j["references"] = std::move(refs);
-            BwAddQueryJson(detail, j);
+            j.update(BwQueryComponentToJson(detail));
             return MakeOkResult(j);
         });
 

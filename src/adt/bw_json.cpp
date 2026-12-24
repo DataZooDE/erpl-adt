@@ -151,6 +151,27 @@ void BwAddQueryJson(const BwQueryComponentDetail& d, json& j) {
     if (!components.empty()) j["components"] = std::move(components);
 }
 
+json BwQueryComponentToJson(const BwQueryComponentDetail& d) {
+    json j = {{"name", d.name},
+              {"component_type", d.component_type},
+              {"description", d.description},
+              {"info_provider", d.info_provider},
+              {"info_provider_type", d.info_provider_type},
+              {"attributes", d.attributes}};
+    json refs = json::array();
+    for (const auto& r : d.references) {
+        refs.push_back(
+            {{"name", r.name}, {"type", r.type}, {"role", r.role}, {"attributes", r.attributes}});
+        if (r.exception_aggregation) {
+            refs.back()["exception_aggregation"] =
+                BwExceptionAggregationToJson(*r.exception_aggregation);
+        }
+    }
+    j["references"] = std::move(refs);
+    BwAddQueryJson(d, j);
+    return j;
+}
+
 BwLines BwQueryLines(const BwQueryComponentDetail& d) {
     BwLines lines;
     if (d.definition) {
