@@ -43,6 +43,14 @@ describe('entity rail', () => {
     expect(section(el, 'drivers')).toBeUndefined();
   });
 
+  // catalog_get answers trimmed and paged unless the whole entity is asked for.
+  it('asks for the whole entity', async () => {
+    const transport = synthetic();
+    await rail(transport);
+    const gets = transport.requests.filter((request) => request.tool === 'catalog_get');
+    expect(gets.map((request) => request.arguments)).toEqual([{ id: ID, sections: ['all'] }]);
+  });
+
   it('states where the entity comes from, leaving out what the catalog does not say', async () => {
     const el = await rail(
       synthetic({

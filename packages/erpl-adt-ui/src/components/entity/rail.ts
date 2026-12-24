@@ -99,7 +99,7 @@ export class ErplEntityRail extends LitElement {
       }
     };
 
-    void fetch('provenance', async () => provenance(await transport.callTool('catalog_get', { id })));
+    void fetch('provenance', async () => provenance(await transport.callTool('catalog_get', { id, sections: ['all'] })));
     // Both sections read both directions: which end depends is a matter of the edge kind.
     const edges = Promise.all([
       allEdges((cursor) => transport.edgesFrom(id, { maxResults: PAGE, cursor })),

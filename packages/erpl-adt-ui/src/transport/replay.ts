@@ -41,7 +41,10 @@ function canonical(value: unknown): string {
 
 function callKey(tool: string, args: JsonObject): string {
   const defaults = DEFAULTS[tool] ?? {};
-  const meant = Object.entries(args).filter(([key, value]) => defaults[key] !== value);
+  // Asking for the whole entity is what the recordings, made before catalog_get paged, hold.
+  const meant = Object.entries(args).filter(
+    ([key, value]) => defaults[key] !== value && !(tool === 'catalog_get' && key === 'sections'),
+  );
   return `${tool} ${canonical(Object.fromEntries(meant))}`;
 }
 
