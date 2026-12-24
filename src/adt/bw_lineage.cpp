@@ -702,6 +702,9 @@ Result<BwDtpDetail, Error> ParseBwDtp(const std::string& xml,
     const auto* filter = child("filter");
     detail.filter_attributes = DataAttributes(filter);
     detail.filter_routine = atom_parser::ChildTextByLocalName(filter, "routine");
+    if (detail.filter_routine.empty()) {
+        detail.filter_routine = atom_parser::ChildTextByLocalName(filter, "globalRoutineCode");
+    }
     each(filter, "fields", [&detail, &each](const tinyxml2::XMLElement* el) {
         BwDtpDetail::FilterField field;
         field.name = xml_utils::Attr(el, "name");
@@ -710,6 +713,10 @@ Result<BwDtpDetail, Error> ParseBwDtp(const std::string& xml,
         field.filter_selection = xml_utils::Attr(el, "filterSelection");
         field.selection_type = xml_utils::Attr(el, "selectionType");
         field.routine = AttrOrChild(el, "routine");
+        if (field.routine.empty()) {
+            field.routine = atom_parser::ChildTextByLocalName(
+                atom_parser::FirstChildByLocalName(el, "routine"), "code");
+        }
         field.extra = DataAttributes(el, {"name", "field", "selected", "filterSelection",
                                           "selectionType", "routine"});
         each(el, "selection", [&field](const tinyxml2::XMLElement* sel) {

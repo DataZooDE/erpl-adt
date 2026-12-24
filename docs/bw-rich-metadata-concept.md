@@ -305,6 +305,13 @@ Different from §8, as built:
 - The ST names no types. Which attributes are booleans or numbers follows the captured documents and the models;
   a value that does not fit stays in `extra`.
 
+- Slices Q1–Q6 and D1–D3: query elements and DTPs have no struct per schema class. Their only schema is the EMF
+  model, so one converter (`bw_tree.cpp`) turns each element into JSON (snake_case keys, typed booleans and numbers,
+  `xsi:type` as `kind`, repeatable elements as arrays). A query component has it as `main_component` and
+  `sub_components`; a DTP has its blocks under the §8.4 paths. DTP keys that shipped before (`request_selection`,
+  `dtp_execution`, ...) keep their camelCase text values beside the typed ones, `program_flow` stays the list it was,
+  and the document's `name` attribute is `document_name`.
+
 ## 8. Follow-up: full parser coverage, sync unchanged count, web UI
 
 Three decisions extend this work:

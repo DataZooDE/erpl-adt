@@ -2,9 +2,9 @@
 /dataTransferProcess@description	dtpa:DataTransferProcess	member	.description
 /dataTransferProcess@name	dtpa:DataTransferProcess	member	.document_name
 /dataTransferProcess@type	dtpa:DataTransferProcess	member	.type
-/dataTransferProcess/generalInformation@errorProgram	dtpa:GeneralInformation	lost	
-/dataTransferProcess/generalInformation@filterProgram	dtpa:GeneralInformation	lost	
-/dataTransferProcess/generalInformation@hapProgram	dtpa:GeneralInformation	lost	
+/dataTransferProcess/generalInformation@errorProgram	dtpa:GeneralInformation	member	.general_information.error_program
+/dataTransferProcess/generalInformation@filterProgram	dtpa:GeneralInformation	member	.general_information.filter_program
+/dataTransferProcess/generalInformation@hapProgram	dtpa:GeneralInformation	member	.general_information.hap_program
 /dataTransferProcess/generalInformation/tlogoProperties/infoArea	bwcore:BwEntityProperties	member	.general_information.tlogo_properties.info_area
 /dataTransferProcess/generalInformation/tlogoProperties/applicationComponent	bwcore:BwEntityProperties	member	.general_information.tlogo_properties.application_component
 /dataTransferProcess/generalInformation/tlogoProperties/objectVersion	bwcore:BwEntityProperties	member	.general_information.tlogo_properties.object_version
@@ -35,11 +35,11 @@
 /dataTransferProcess/runtimeProperties/timeInterval@unit	dtpa:TimeInterval	member	.runtime_properties.time_interval.unit
 /dataTransferProcess/runtimeProperties/requestStatus@deleted	dtpa:RequestStatus	member	.runtime_properties.request_status.deleted
 /dataTransferProcess/runtimeProperties/requestStatus@green	dtpa:RequestStatus	member	.runtime_properties.request_status.green
-/dataTransferProcess/runtimeProperties/temporaryStorage/storage@description	dtpa:TemporaryStorageStep	lost	
-/dataTransferProcess/runtimeProperties/temporaryStorage/storage@selectable	dtpa:TemporaryStorageStep	lost	
-/dataTransferProcess/runtimeProperties/temporaryStorage/storage@selected	dtpa:TemporaryStorageStep	lost	
-/dataTransferProcess/runtimeProperties/temporaryStorage/storage@substep	dtpa:TemporaryStorageStep	lost	
-/dataTransferProcess/runtimeProperties/temporaryStorage/storage@type	dtpa:TemporaryStorageStep	lost	
+/dataTransferProcess/runtimeProperties/temporaryStorage/storage@description	dtpa:TemporaryStorageStep	member	.runtime_properties.temporary_storage.storage[0].description
+/dataTransferProcess/runtimeProperties/temporaryStorage/storage@selectable	dtpa:TemporaryStorageStep	member	.runtime_properties.temporary_storage.storage[0].selectable
+/dataTransferProcess/runtimeProperties/temporaryStorage/storage@selected	dtpa:TemporaryStorageStep	member	.runtime_properties.temporary_storage.storage[0].selected
+/dataTransferProcess/runtimeProperties/temporaryStorage/storage@substep	dtpa:TemporaryStorageStep	member	.runtime_properties.temporary_storage.storage[0].substep
+/dataTransferProcess/runtimeProperties/temporaryStorage/storage@type	dtpa:TemporaryStorageStep	member	.runtime_properties.temporary_storage.storage[0].type
 /dataTransferProcess/runtimeProperties/batchManager@batchClass	dtpa:BatchManager	member	.runtime_properties.batch_manager.batch_class
 /dataTransferProcess/runtimeProperties/batchManager@parallelProcesses	dtpa:BatchManager	member	.runtime_properties.batch_manager.parallel_processes
 /dataTransferProcess/runtimeProperties/batchManager@serverName	dtpa:BatchManager	member	.runtime_properties.batch_manager.server_name
@@ -660,50 +660,50 @@
 /dataTransferProcess/overview/object[Target]@reference	bwcore:TlogoObject	member	.overview.object[3].reference
 /dataTransferProcess/overview/object[Target]@tlogo	bwcore:TlogoObject	member	.overview.object[3].tlogo
 /dataTransferProcess/overview/object[Target]@type	dtpa:DTPObject	member	.overview.object[3].type
-/dataTransferProcess/filter/globalRoutineCode	dtpa:Filter	lost	
-/dataTransferProcess/filter/fields@classNameM	dtpa:FilterField	raw	.filter_fields[0].extra.classNameM
-/dataTransferProcess/filter/fields@description	dtpa:FilterField	raw	.filter_fields[0].extra.description
-/dataTransferProcess/filter/fields@dtaName	dtpa:FilterField	raw	.filter_fields[0].extra.dtaName
-/dataTransferProcess/filter/fields@f4Mode	dtpa:FilterField	raw	.filter_fields[0].extra.f4Mode
+/dataTransferProcess/filter/globalRoutineCode	dtpa:Filter	member	.filter.global_routine_code
+/dataTransferProcess/filter/fields@classNameM	dtpa:FilterField	member	.filter.fields[0].class_name_m
+/dataTransferProcess/filter/fields@description	dtpa:FilterField	member	.filter.fields[0].description
+/dataTransferProcess/filter/fields@dtaName	dtpa:FilterField	member	.filter.fields[0].dta_name
+/dataTransferProcess/filter/fields@f4Mode	dtpa:FilterField	member	.filter.fields[0].f4_mode
 /dataTransferProcess/filter/fields@field	dtpa:FilterField	member	.filter_fields[0].field
 /dataTransferProcess/filter/fields@filterSelection	dtpa:FilterField	member	.filter_fields[0].filter_selection
-/dataTransferProcess/filter/fields@infoObjectType	dtpa:FilterField	raw	.filter_fields[0].extra.infoObjectType
-/dataTransferProcess/filter/fields@methodNameM	dtpa:FilterField	raw	.filter_fields[0].extra.methodNameM
+/dataTransferProcess/filter/fields@infoObjectType	dtpa:FilterField	member	.filter.fields[0].info_object_type
+/dataTransferProcess/filter/fields@methodNameM	dtpa:FilterField	member	.filter.fields[0].method_name_m
 /dataTransferProcess/filter/fields@name	dtpa:FilterField	member	.filter_fields[0].name
 /dataTransferProcess/filter/fields@selected	dtpa:FilterField	member	.filter_fields[0].selected
 /dataTransferProcess/filter/fields@selectionType	dtpa:FilterField	member	.filter_fields[0].selection_type
-/dataTransferProcess/filter/fields/routine/code	dtpa:Routine	lost	
-/dataTransferProcess/filter/fields/variable@description	dtpa:Variable	lost	
-/dataTransferProcess/filter/fields/variable@name	dtpa:Variable	lost	
-/dataTransferProcess/filter/fields/variable@periv	dtpa:Variable	lost	
+/dataTransferProcess/filter/fields/routine/code	dtpa:Routine	member	.filter.fields[0].routine.code
+/dataTransferProcess/filter/fields/variable@description	dtpa:Variable	member	.filter.fields[0].variable.description
+/dataTransferProcess/filter/fields/variable@name	dtpa:Variable	member	.filter.fields[0].variable.name
+/dataTransferProcess/filter/fields/variable@periv	dtpa:Variable	member	.filter.fields[0].variable.periv
 /dataTransferProcess/filter/fields/selection@excluding	dtpa:Selection	member	.filter_fields[0].selections[0].excluding
 /dataTransferProcess/filter/fields/selection@operator	dtpa:Selection	member	.filter_fields[0].selections[0].op
-/dataTransferProcess/filter/fields/selection/low@description	dtpa:SelectionValue	lost	
-/dataTransferProcess/filter/fields/selection/low@value	dtpa:SelectionValue	lost	
-/dataTransferProcess/filter/fields/selection/high@description	dtpa:SelectionValue	lost	
-/dataTransferProcess/filter/fields/selection/high@value	dtpa:SelectionValue	lost	
-/dataTransferProcess/filter/fields/infoObject[TlogoObject]@description	bwcore:TlogoObject	lost	
-/dataTransferProcess/filter/fields/infoObject[TlogoObject]@name	bwcore:TlogoObject	lost	
-/dataTransferProcess/filter/fields/infoObject[TlogoObject]@reference	bwcore:TlogoObject	lost	
-/dataTransferProcess/filter/fields/infoObject[TlogoObject]@tlogo	bwcore:TlogoObject	lost	
-/dataTransferProcess/filter/fields/infoObject[DTPObject]@description	bwcore:TlogoObject	lost	
-/dataTransferProcess/filter/fields/infoObject[DTPObject]@name	bwcore:TlogoObject	lost	
-/dataTransferProcess/filter/fields/infoObject[DTPObject]@reference	bwcore:TlogoObject	lost	
-/dataTransferProcess/filter/fields/infoObject[DTPObject]@tlogo	bwcore:TlogoObject	lost	
-/dataTransferProcess/filter/fields/infoObject[DTPObject]@type	dtpa:DTPObject	lost	
-/dataTransferProcess/filter/fields/infoObject[Source]@description	bwcore:TlogoObject	lost	
-/dataTransferProcess/filter/fields/infoObject[Source]@name	bwcore:TlogoObject	lost	
-/dataTransferProcess/filter/fields/infoObject[Source]@reference	bwcore:TlogoObject	lost	
-/dataTransferProcess/filter/fields/infoObject[Source]@tlogo	bwcore:TlogoObject	lost	
-/dataTransferProcess/filter/fields/infoObject[Source]@type	dtpa:DTPObject	lost	
-/dataTransferProcess/filter/fields/infoObject[Target]@description	bwcore:TlogoObject	lost	
-/dataTransferProcess/filter/fields/infoObject[Target]@name	bwcore:TlogoObject	lost	
-/dataTransferProcess/filter/fields/infoObject[Target]@reference	bwcore:TlogoObject	lost	
-/dataTransferProcess/filter/fields/infoObject[Target]@tlogo	bwcore:TlogoObject	lost	
-/dataTransferProcess/filter/fields/infoObject[Target]@type	dtpa:DTPObject	lost	
-/dataTransferProcess/filter/fields/operators@excluding	dtpa:ComparisonOperator	lost	
-/dataTransferProcess/filter/fields/operators@including	dtpa:ComparisonOperator	lost	
-/dataTransferProcess/filter/fields/operators@operator	dtpa:ComparisonOperator	lost	
+/dataTransferProcess/filter/fields/selection/low@description	dtpa:SelectionValue	member	.filter.fields[0].selection[0].low.description
+/dataTransferProcess/filter/fields/selection/low@value	dtpa:SelectionValue	member	.filter.fields[0].selection[0].low.value
+/dataTransferProcess/filter/fields/selection/high@description	dtpa:SelectionValue	member	.filter.fields[0].selection[0].high.description
+/dataTransferProcess/filter/fields/selection/high@value	dtpa:SelectionValue	member	.filter.fields[0].selection[0].high.value
+/dataTransferProcess/filter/fields/infoObject[TlogoObject]@description	bwcore:TlogoObject	member	.filter.fields[0].info_object[0].description
+/dataTransferProcess/filter/fields/infoObject[TlogoObject]@name	bwcore:TlogoObject	member	.filter.fields[0].info_object[0].name
+/dataTransferProcess/filter/fields/infoObject[TlogoObject]@reference	bwcore:TlogoObject	member	.filter.fields[0].info_object[0].reference
+/dataTransferProcess/filter/fields/infoObject[TlogoObject]@tlogo	bwcore:TlogoObject	member	.filter.fields[0].info_object[0].tlogo
+/dataTransferProcess/filter/fields/infoObject[DTPObject]@description	bwcore:TlogoObject	member	.filter.fields[0].info_object[1].description
+/dataTransferProcess/filter/fields/infoObject[DTPObject]@name	bwcore:TlogoObject	member	.filter.fields[0].info_object[1].name
+/dataTransferProcess/filter/fields/infoObject[DTPObject]@reference	bwcore:TlogoObject	member	.filter.fields[0].info_object[1].reference
+/dataTransferProcess/filter/fields/infoObject[DTPObject]@tlogo	bwcore:TlogoObject	member	.filter.fields[0].info_object[1].tlogo
+/dataTransferProcess/filter/fields/infoObject[DTPObject]@type	dtpa:DTPObject	member	.filter.fields[0].info_object[1].type
+/dataTransferProcess/filter/fields/infoObject[Source]@description	bwcore:TlogoObject	member	.filter.fields[0].info_object[2].description
+/dataTransferProcess/filter/fields/infoObject[Source]@name	bwcore:TlogoObject	member	.filter.fields[0].info_object[2].name
+/dataTransferProcess/filter/fields/infoObject[Source]@reference	bwcore:TlogoObject	member	.filter.fields[0].info_object[2].reference
+/dataTransferProcess/filter/fields/infoObject[Source]@tlogo	bwcore:TlogoObject	member	.filter.fields[0].info_object[2].tlogo
+/dataTransferProcess/filter/fields/infoObject[Source]@type	dtpa:DTPObject	member	.filter.fields[0].info_object[2].type
+/dataTransferProcess/filter/fields/infoObject[Target]@description	bwcore:TlogoObject	member	.filter.fields[0].info_object[3].description
+/dataTransferProcess/filter/fields/infoObject[Target]@name	bwcore:TlogoObject	member	.filter.fields[0].info_object[3].name
+/dataTransferProcess/filter/fields/infoObject[Target]@reference	bwcore:TlogoObject	member	.filter.fields[0].info_object[3].reference
+/dataTransferProcess/filter/fields/infoObject[Target]@tlogo	bwcore:TlogoObject	member	.filter.fields[0].info_object[3].tlogo
+/dataTransferProcess/filter/fields/infoObject[Target]@type	dtpa:DTPObject	member	.filter.fields[0].info_object[3].type
+/dataTransferProcess/filter/fields/operators@excluding	dtpa:ComparisonOperator	member	.filter.fields[0].operators[0].excluding
+/dataTransferProcess/filter/fields/operators@including	dtpa:ComparisonOperator	member	.filter.fields[0].operators[0].including
+/dataTransferProcess/filter/fields/operators@operator	dtpa:ComparisonOperator	member	.filter.fields[0].operators[0].operator
 /dataTransferProcess/source@description	bwcore:TlogoObject	member	.source.description
 /dataTransferProcess/source@name	bwcore:TlogoObject	member	.source.name
 /dataTransferProcess/source@reference	bwcore:TlogoObject	member	.source.reference
@@ -756,10 +756,10 @@
 /dataTransferProcess/usageInProcessChains/processChain[Target]@reference	bwcore:TlogoObject	member	.usage_in_process_chains.process_chain[3].reference
 /dataTransferProcess/usageInProcessChains/processChain[Target]@tlogo	bwcore:TlogoObject	member	.usage_in_process_chains.process_chain[3].tlogo
 /dataTransferProcess/usageInProcessChains/processChain[Target]@type	dtpa:DTPObject	member	.usage_in_process_chains.process_chain[3].type
-/dataTransferProcess/programFlow/node@icon	dtpa:ProgramFlowNode	lost	
-/dataTransferProcess/programFlow/node@node	dtpa:ProgramFlowNode	lost	
-/dataTransferProcess/programFlow/node@parent	dtpa:ProgramFlowNode	lost	
-/dataTransferProcess/programFlow/node@text	dtpa:ProgramFlowNode	lost	
+/dataTransferProcess/programFlow/node@icon	dtpa:ProgramFlowNode	member	.program_flow[0].icon
+/dataTransferProcess/programFlow/node@node	dtpa:ProgramFlowNode	member	.program_flow[0].node
+/dataTransferProcess/programFlow/node@parent	dtpa:ProgramFlowNode	member	.program_flow[0].parent
+/dataTransferProcess/programFlow/node@text	dtpa:ProgramFlowNode	member	.program_flow[0].text
 /dataTransferProcess/admissibleAttributes@attribute	dtpa:AdmissibleAttribute	member	.admissible_attributes.attribute
 /dataTransferProcess/admissibleAttributes/value	dtpa:AdmissibleAttribute	member	.admissible_attributes.value[0]
 /dataTransferProcess/dtpExecution@background	dtpa:DtpExecution	member	.dtp_execution.background

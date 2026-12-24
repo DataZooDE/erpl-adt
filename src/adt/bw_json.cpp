@@ -1434,22 +1434,20 @@ void AddDtpBlocks(const json& document, json& j) {
     for (const char* key :
          {"general_information", "request_selection", "extraction_settings", "execution",
           "runtime_properties", "semantic_group", "error_handling", "usage_in_process_chains",
-          "admissible_attributes", "dtp_execution", "source", "target", "overview"}) {
+          "admissible_attributes", "dtp_execution", "source", "target", "overview", "filter"}) {
         const auto block = document.find(key);
         if (block == document.end()) continue;
-        json typed = *block;
-        // Programs and temporary storage belong to the program flow.
-        if (typed.is_object()) {
-            for (const char* later :
-                 {"error_program", "filter_program", "hap_program", "temporary_storage"}) {
-                typed.erase(later);
-            }
-        }
+        const json& typed = *block;
         if (j.contains(key)) {
             bw_tree::AddMissing(j[key], typed);
         } else {
-            j[key] = std::move(typed);
+            j[key] = typed;
         }
+    }
+    // The nodes of the program flow are the entries that were there before.
+    const auto flow = document.find("program_flow");
+    if (flow != document.end() && flow->is_object() && flow->contains("node")) {
+        bw_tree::AddMissing(j["program_flow"], flow->at("node"));
     }
     const auto name = document.find("name");
     if (name != document.end()) j["document_name"] = *name;
@@ -1478,6 +1476,49 @@ std::string SourceAdapters(const json& document) {
         }
     }
     return Join(names);
+}
+
+}  // namespace
+
+namespace {
+
+std::string StringAt(const json& element, const char* key) {
+    if (!element.is_object() || !element.contains(key) || !element.at(key).is_string()) return "";
+    return element.at(key).get<std::string>();
+}
+
+// What generates and buffers the program flow, and where filter routines live.
+void AddProgramFlowLines(BwLines& lines, const json& document) {
+    if (!document.is_object()) return;
+    const json none = json::object();
+    const auto at = [&none](const json& element, const char* key) -> const json& {
+        return element.is_object() && element.contains(key) ? element.at(key) : none;
+    };
+    const auto each = [](const json& found) {
+        return found.is_array() ? found : json::array({found});
+    };
+    std::vector<std::string> programs;
+    for (const auto& [label, key] : {std::pair{"error", "error_program"},
+                                     std::pair{"filter", "filter_program"},
+                                     std::pair{"HANA analysis", "hap_program"}}) {
+        const auto name = StringAt(at(document, "general_information"), key);
+        if (!name.empty()) programs.push_back(std::string(label) + " " + name);
+    }
+    AddLine(lines, "Programs", Join(programs));
+    std::vector<std::string> storage;
+    for (const auto& step : each(at(at(at(document, "runtime_properties"), "temporary_storage"),
+                                    "storage"))) {
+        if (at(step, "selected") == true) storage.push_back(StringAt(step, "description"));
+    }
+    AddLine(lines, "Temporary Storage", Join(storage));
+    std::vector<std::string> methods;
+    for (const auto& field : each(at(at(document, "filter"), "fields"))) {
+        const auto class_name = StringAt(field, "class_name_m");
+        if (class_name.empty()) continue;
+        methods.push_back(StringAt(field, "name") + ": " + class_name + "=>" +
+                          StringAt(field, "method_name_m"));
+    }
+    AddLine(lines, "Filter Routine Methods", Join(methods));
 }
 
 }  // namespace
@@ -1555,6 +1596,7 @@ BwLines BwDtpLines(const BwDtpDetail& d) {
         AddLine(lines, "Filter " + (f.field.empty() ? f.name : f.field), Join(parts));
     }
     AddLine(lines, "Filter routine", d.filter_routine);
+    AddProgramFlowLines(lines, d.document);
     AddUnknownParts(lines, d.unknown_parts);
     AddLine(lines, "Media Type", d.media_type);
     return lines;

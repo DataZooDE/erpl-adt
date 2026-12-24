@@ -66,3 +66,28 @@ TEST_CASE("BwDtp: source and target variants are typed", "[adt][bw][dtp]") {
     CHECK(source.at("adapter").at("kind") == "ExtractorODP");
     CHECK(Lines(d).find("Source Adapter: ODP\n") != std::string::npos);
 }
+
+TEST_CASE("BwDtp: program flow, temporary storage and filter routines", "[adt][bw][dtp]") {
+    const auto d = Parse(
+        "<generalInformation filterProgram=\"ZPROG\"/>"
+        "<runtimeProperties><temporaryStorage><storage description=\"Extraction\" "
+        "selected=\"true\"/><storage description=\"Rules\" selected=\"false\"/>"
+        "</temporaryStorage></runtimeProperties>"
+        "<filter><globalRoutineCode>WRITE 1.</globalRoutineCode>"
+        "<fields name=\"CALDAY\" classNameM=\"ZCL_F\" methodNameM=\"GET\">"
+        "<routine><code>l_t_range = x.</code></routine></fields></filter>"
+        "<programFlow><node node=\"1\" parent=\"0\" text=\"Extract\"/></programFlow>");
+    CHECK(d.filter_routine == "WRITE 1.");
+    REQUIRE(d.filter_fields.size() == 1);
+    CHECK(d.filter_fields[0].routine == "l_t_range = x.");
+    const auto j = BwDtpToJson(d);
+    CHECK(j.at("general_information").at("filter_program") == "ZPROG");
+    CHECK(j.at("runtime_properties").at("temporary_storage").at("storage").size() == 2);
+    CHECK(j.at("filter").at("fields").at(0).at("class_name_m") == "ZCL_F");
+    CHECK(j.at("program_flow").at(0).at("node") == 1);
+    CHECK(j.at("program_flow").at(0).at("text") == "Extract");
+    const auto text = Lines(d);
+    CHECK(text.find("Temporary Storage: Extraction\n") != std::string::npos);
+    CHECK(text.find("Programs: filter ZPROG\n") != std::string::npos);
+    CHECK(text.find("Filter Routine Methods: CALDAY: ZCL_F=>GET\n") != std::string::npos);
+}
