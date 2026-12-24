@@ -57,3 +57,15 @@ clean:
 .PHONY: check-plugin
 check-plugin:
 	python3 scripts/check_plugin_docs.py --binary $(BUILD_DIR)/erpl-adt
+
+# SQL DoD harness of the catalog UI and MCP apps (scripts/ci/ui_dod): what a
+# screen or app shows must equal SQL against a fixture catalog. Needs the built
+# binary (ERPL_ADT_BINARY, default build/erpl-adt), the duckdb CLI and pytest.
+.PHONY: ui-dod ui-dod-fixtures
+
+ui-dod:
+	python3 -m pytest scripts/ci/ui_dod
+
+# Regenerate the checked-in payloads and expected values from the fixture.
+ui-dod-fixtures:
+	python3 scripts/ci/ui_dod/export_fixtures.py

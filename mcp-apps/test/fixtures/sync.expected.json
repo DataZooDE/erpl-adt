@@ -1,0 +1,57 @@
+{
+ "run_labels": [
+  {
+   "id": "sync-pinned-3",
+   "label": "2 changed · 6 unchanged",
+   "scope": "infoarea:ZFIXTURES",
+   "status": "ok"
+  },
+  {
+   "id": "sync-pinned-2",
+   "label": "8 unchanged",
+   "scope": "infoarea:ZFIXTURES",
+   "status": "ok"
+  },
+  {
+   "id": "sync-pinned-1",
+   "label": "50 added",
+   "scope": "infoarea:ZFIXTURES",
+   "status": "ok"
+  }
+ ],
+ "stats": [
+  {
+   "curated_entity_count": 0,
+   "edge_count": 47,
+   "entity_count": 50,
+   "field_count": 49,
+   "unresolved_edge_count": 0
+  }
+ ],
+ "sync_runs": [
+  {
+   "added": 0,
+   "changed": 2,
+   "id": "sync-pinned-3",
+   "removed": 0,
+   "status": "ok",
+   "unchanged": 6
+  },
+  {
+   "added": 0,
+   "changed": 0,
+   "id": "sync-pinned-2",
+   "removed": 0,
+   "status": "ok",
+   "unchanged": 8
+  },
+  {
+   "added": 50,
+   "changed": 0,
+   "id": "sync-pinned-1",
+   "removed": 0,
+   "status": "ok",
+   "unchanged": 0
+  }
+ ]
+}

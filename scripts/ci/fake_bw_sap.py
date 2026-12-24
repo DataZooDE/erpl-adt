@@ -47,9 +47,13 @@ def _routes():
     return routes
 
 
-def serve() -> ThreadingHTTPServer:
-    """Start on a free loopback port in the background; call shutdown() when done."""
-    routes = _routes()
+def serve(overrides: dict[str, bytes | None] | None = None) -> ThreadingHTTPServer:
+    """Start on a free loopback port in the background; call shutdown() when done.
+
+    `overrides` maps a route path fragment (e.g. "/modeling/iobj/0currency/") to
+    the body served for it instead; None answers 404.
+    """
+    routes = list((overrides or {}).items()) + _routes()
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
