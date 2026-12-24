@@ -3,6 +3,7 @@
 #include <erpl_adt/adt/catalog_model.hpp>
 #include <erpl_adt/core/result.hpp>
 
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -160,6 +161,22 @@ public:
     // "changed" set of an incremental sync, not a full-feed rebuild.
     [[nodiscard]] virtual Result<void, Error> UpsertEntitiesAndFields(
         const std::vector<CatalogEntity>& entities, const std::vector<CatalogField>& fields) = 0;
+
+    // --- What a sync need not write again -------------------------------
+    // The content hash (see adt/catalog_hash.hpp) stored with each of these
+    // entities; an entity that is not stored, or has none, is left out. Every
+    // write of an entity stores its hash.
+    [[nodiscard]] virtual Result<std::map<std::string, std::string>, Error> GetContentHashes(
+        const std::vector<EntityId>& ids) = 0;
+
+    // Says that these entities were read again, and found as stored.
+    [[nodiscard]] virtual Result<void, Error> RefreshExtractedAt(
+        const std::vector<EntityId>& ids, const std::string& extracted_at) = 0;
+
+    // The stored edges that have one of these ids or were read from one of
+    // these owners, with owner_id: what UpsertEdges would replace.
+    [[nodiscard]] virtual Result<std::vector<CatalogEdge>, Error> GetStoredEdges(
+        const std::vector<std::string>& ids, const std::vector<std::string>& owners) = 0;
 
     // Deletes these entities, their fields and the edges that start at them or
     // were read from them — the "removed" set of an incremental sync.

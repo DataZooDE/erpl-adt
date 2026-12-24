@@ -1,5 +1,6 @@
 #include <erpl_adt/storage/duckdb_catalog_store.hpp>
 
+#include <erpl_adt/adt/catalog_hash.hpp>
 #include <erpl_adt/adt/catalog_ids.hpp>
 #include <erpl_adt/adt/catalog_lineage.hpp>
 
@@ -18,19 +19,20 @@ namespace erpl_adt {
 namespace {
 
 // 4: a `definition` column (the typed JSON) on the bw_* tables, bw_trfn_settings,
-// bw_trfn_fields and bw_unknown_parts, all additive. Rows stored before have no
-// definition until the object is read again.
+// bw_trfn_fields, bw_unknown_parts and entities.content_hash, all additive. Rows
+// stored before have no definition and no hash until the object is read again.
 // 3: the bw_* tables (kBwTables), all additive.
 // 2: entities.abap_package, edges.owner_id, sync_checkpoint.read_options. The
 // scope of a BW object, the origin of an edge and the options of a checkpoint
 // decide what a sync may delete or skip; they cannot be derived from the rest.
 constexpr int kSchemaVersion = 4;
 
-// For files of version 1. New files have the columns from the start.
+// For older files. New files have the columns from the start.
 const char* kMigrationDdl = R"sql(
 ALTER TABLE entities ADD COLUMN IF NOT EXISTS abap_package VARCHAR;
 ALTER TABLE edges ADD COLUMN IF NOT EXISTS owner_id VARCHAR;
 ALTER TABLE sync_checkpoint ADD COLUMN IF NOT EXISTS read_options VARCHAR;
+ALTER TABLE entities ADD COLUMN IF NOT EXISTS content_hash VARCHAR;
 )sql";
 
 const char* kSchemaDdl = R"sql(
@@ -60,7 +62,8 @@ CREATE TABLE IF NOT EXISTS entities (
     extracted_at        TIMESTAMP NOT NULL,
     raw_json            VARCHAR,
     source_table        VARCHAR,
-    abap_package        VARCHAR
+    abap_package        VARCHAR,
+    content_hash        VARCHAR
 );
 
 CREATE TABLE IF NOT EXISTS fields (
@@ -393,43 +396,23 @@ void CollectBwRows(const CatalogEntity& entity, BwRowsByTable& rows) {
     }
 }
 
-// Source text that a run without the option did not fetch stays: the raw XML,
-// and the ABAP source of a routine that is still there.
-void KeepStoredSource(duckdb::Connection& con, CatalogEntity& entity) {
-    if (!entity.bw.has_value()) return;
-    auto stmt = con.Prepare(
-        "SELECT kind, method, field, rule_id, abap_source, source_uri, extracted, class_name "
-        "FROM bw_trfn_routines WHERE entity_id = $1 AND abap_source IS NOT NULL");
-    if (stmt->HasError()) throw std::runtime_error(stmt->GetError());
-    duckdb::vector<duckdb::Value> params{duckdb::Value(entity.id.Value())};
-    auto result = stmt->Execute(params, false);
-    if (result->HasError()) throw std::runtime_error(result->GetError());
-    auto& stored = static_cast<duckdb::MaterializedQueryResult&>(*result);
-    const auto text = [](const nlohmann::json& values, const char* key) {
-        const auto it = values.find(key);
-        return it != values.end() && it->is_string() ? it->get<std::string>() : std::string();
-    };
-    for (auto& row : entity.bw->rows) {
-        if (row.table != "bw_trfn_routines" || row.values.contains("abap_source")) continue;
-        for (idx_t r = 0; r < stored.RowCount(); ++r) {
-            if (text(row.values, "kind") != ValueToStringOrEmpty(stored.GetValue(0, r)) ||
-                text(row.values, "method") != ValueToStringOrEmpty(stored.GetValue(1, r)) ||
-                text(row.values, "field") != ValueToStringOrEmpty(stored.GetValue(2, r)) ||
-                text(row.values, "rule_id") != ValueToStringOrEmpty(stored.GetValue(3, r)) ||
-                text(row.values, "class_name") != ValueToStringOrEmpty(stored.GetValue(7, r))) {
-                continue;
-            }
-            row.values["abap_source"] = ValueToStringOrEmpty(stored.GetValue(4, r));
-            row.values["source_uri"] = ValueToStringOrEmpty(stored.GetValue(5, r));
-            const auto extracted = stored.GetValue(6, r);
-            if (!extracted.IsNull()) row.values["extracted"] = extracted.GetValue<bool>();
-            const auto definition = row.values.find("definition");
-            if (definition != row.values.end() && definition->is_object()) {
-                (*definition)["source"] = row.values["abap_source"];
-            }
-            break;
-        }
+using FieldsByEntity = std::map<std::string, std::vector<CatalogField>>;
+
+FieldsByEntity GroupByEntity(const std::vector<CatalogField>& fields) {
+    FieldsByEntity grouped;
+    for (const auto& field : fields) grouped[field.entity_id.Value()].push_back(field);
+    return grouped;
+}
+
+// "$first, $first+1, ..." for `count` values, which are added to `params`.
+std::string Placeholders(const std::vector<std::string>& values,
+                         duckdb::vector<duckdb::Value>& params) {
+    std::string sql;
+    for (const auto& value : values) {
+        params.push_back(duckdb::Value(value));
+        sql += (sql.empty() ? "$" : ", $") + std::to_string(params.size());
     }
+    return sql;
 }
 
 // PreparedStatement::Execute(args...) returns the base QueryResult type
@@ -643,6 +626,7 @@ Result<void, Error> DuckDbCatalogStore::WriteFeed(const CatalogFeed& feed) {
         }
 
         BwRowsByTable bw_rows;
+        auto fields_by_entity = GroupByEntity(feed.fields);
         {
             duckdb::Appender app(con, "entities");
             // The `id` column is the PRIMARY KEY; a feed that carries the same
@@ -679,6 +663,8 @@ Result<void, Error> DuckDbCatalogStore::WriteFeed(const CatalogFeed& feed) {
                 }
                 AppendOptString(app, e.source_table);
                 AppendOptString(app, e.abap_package);
+                const auto hash = CatalogContentHash(e, fields_by_entity[e.id.Value()]);
+                app.Append<const char*>(hash.c_str());
                 app.EndRow();
             }
             app.Close();
@@ -1542,6 +1528,13 @@ Result<void, Error> DuckDbCatalogStore::UpsertEntitiesAndFields(
             merged_entities.push_back(std::move(merged));
         }
 
+        std::vector<EntityId> ids;
+        for (const auto& e : entities) ids.push_back(e.id);
+        auto stored_hashes = GetContentHashes(ids);
+        if (stored_hashes.IsErr()) {
+            return Result<void, Error>::Err(std::move(stored_hashes).Error());
+        }
+
         con.BeginTransaction();
 
         auto delete_entity_stmt = con.Prepare("DELETE FROM entities WHERE id = $1");
@@ -1551,7 +1544,11 @@ Result<void, Error> DuckDbCatalogStore::UpsertEntitiesAndFields(
             ExecuteMaterialized(*delete_fields_stmt, e.id.Value());
             // Detail that was not read says nothing about the stored rows.
             if (!e.bw.has_value()) continue;
-            KeepStoredSource(con, e);
+            if (LacksRoutineSource(*e.bw)) {
+                auto stored = GetBwRows(e.id);
+                if (stored.IsErr()) throw std::runtime_error(stored.Error().message);
+                KeepStoredRoutineSource(*e.bw, stored.Value());
+            }
             const bool has_raw =
                 std::any_of(e.bw->rows.begin(), e.bw->rows.end(),
                             [](const CatalogBwRow& row) { return row.table == "bw_raw"; });
@@ -1562,6 +1559,7 @@ Result<void, Error> DuckDbCatalogStore::UpsertEntitiesAndFields(
         }
 
         BwRowsByTable bw_rows;
+        auto fields_by_entity = GroupByEntity(fields);
         {
             duckdb::Appender app(con, "entities");
             // Skip duplicate entity ids (PRIMARY KEY) — see WriteFeed.
@@ -1595,6 +1593,12 @@ Result<void, Error> DuckDbCatalogStore::UpsertEntitiesAndFields(
                 }
                 AppendOptString(app, e.source_table);
                 AppendOptString(app, e.abap_package);
+                const auto& known = stored_hashes.Value();
+                const auto stored = known.find(e.id.Value());
+                const auto hash = CatalogContentHash(
+                    e, fields_by_entity[e.id.Value()],
+                    stored == known.end() ? std::string() : stored->second);
+                app.Append<const char*>(hash.c_str());
                 app.EndRow();
             }
             app.Close();
@@ -1637,6 +1641,101 @@ Result<void, Error> DuckDbCatalogStore::UpsertEntitiesAndFields(
         return Result<void, Error>::Err(MakeStoreError("UpsertEntitiesAndFields", ex.what()));
     }
     return Result<void, Error>::Ok();
+}
+
+Result<std::map<std::string, std::string>, Error> DuckDbCatalogStore::GetContentHashes(
+    const std::vector<EntityId>& ids) {
+    using R = Result<std::map<std::string, std::string>, Error>;
+    std::map<std::string, std::string> hashes;
+    if (ids.empty()) return R::Ok(std::move(hashes));
+    try {
+        std::vector<std::string> values;
+        for (const auto& id : ids) values.push_back(id.Value());
+        duckdb::vector<duckdb::Value> params;
+        const auto sql = "SELECT id, content_hash FROM entities WHERE content_hash IS NOT NULL "
+                         "AND id IN (" + Placeholders(values, params) + ")";
+        auto stmt = impl_->con->Prepare(sql);
+        if (stmt->HasError()) return R::Err(MakeStoreError("GetContentHashes", stmt->GetError()));
+        auto result = ExecuteMaterializedParams(*stmt, std::move(params));
+        if (result->HasError()) {
+            return R::Err(MakeStoreError("GetContentHashes", result->GetError()));
+        }
+        for (idx_t row = 0; row < result->RowCount(); ++row) {
+            hashes.emplace(ValueToStringOrEmpty(result->GetValue(0, row)),
+                           ValueToStringOrEmpty(result->GetValue(1, row)));
+        }
+        return R::Ok(std::move(hashes));
+    } catch (const std::exception& ex) {
+        return R::Err(MakeStoreError("GetContentHashes", ex.what()));
+    }
+}
+
+Result<void, Error> DuckDbCatalogStore::RefreshExtractedAt(const std::vector<EntityId>& ids,
+                                                           const std::string& extracted_at) {
+    if (ids.empty()) return Result<void, Error>::Ok();
+    try {
+        std::vector<std::string> values;
+        for (const auto& id : ids) values.push_back(id.Value());
+        duckdb::vector<duckdb::Value> params{duckdb::Value(extracted_at)};
+        const auto sql = "UPDATE entities SET extracted_at = $1 WHERE id IN (" +
+                         Placeholders(values, params) + ")";
+        auto stmt = impl_->con->Prepare(sql);
+        if (stmt->HasError()) {
+            return Result<void, Error>::Err(
+                MakeStoreError("RefreshExtractedAt", stmt->GetError()));
+        }
+        auto result = ExecuteMaterializedParams(*stmt, std::move(params));
+        if (result->HasError()) {
+            return Result<void, Error>::Err(
+                MakeStoreError("RefreshExtractedAt", result->GetError()));
+        }
+    } catch (const std::exception& ex) {
+        return Result<void, Error>::Err(MakeStoreError("RefreshExtractedAt", ex.what()));
+    }
+    return Result<void, Error>::Ok();
+}
+
+Result<std::vector<CatalogEdge>, Error> DuckDbCatalogStore::GetStoredEdges(
+    const std::vector<std::string>& ids, const std::vector<std::string>& owners) {
+    using R = Result<std::vector<CatalogEdge>, Error>;
+    std::vector<CatalogEdge> edges;
+    if (ids.empty() && owners.empty()) return R::Ok(std::move(edges));
+    try {
+        duckdb::vector<duckdb::Value> params;
+        std::string where;
+        if (!ids.empty()) where = "id IN (" + Placeholders(ids, params) + ")";
+        if (!owners.empty()) {
+            // As UpsertEdges deletes: an edge of version 1 has no owner.
+            const auto list = Placeholders(owners, params);
+            where += (where.empty() ? "" : " OR ") + ("owner_id IN (" + list + ")") +
+                     " OR (owner_id IS NULL AND from_id IN (" + list +
+                     ") AND kind IN ('uses', 'fk', 'association'))";
+        }
+        auto stmt = impl_->con->Prepare(
+            "SELECT id, from_id, to_id, kind, field_mapping, resolution, extracted_at, detail, "
+            "owner_id FROM edges WHERE " + where);
+        if (stmt->HasError()) return R::Err(MakeStoreError("GetStoredEdges", stmt->GetError()));
+        auto result = ExecuteMaterializedParams(*stmt, std::move(params));
+        if (result->HasError()) {
+            return R::Err(MakeStoreError("GetStoredEdges", result->GetError()));
+        }
+        for (idx_t row = 0; row < result->RowCount(); ++row) {
+            CatalogEdge edge(
+                EntityId::Create(ValueToStringOrEmpty(result->GetValue(1, row))).Value(),
+                EntityId::Create(ValueToStringOrEmpty(result->GetValue(2, row))).Value());
+            edge.id = ValueToStringOrEmpty(result->GetValue(0, row));
+            edge.kind = ValueToStringOrEmpty(result->GetValue(3, row));
+            edge.field_mapping_json = ValueToStringOrEmpty(result->GetValue(4, row));
+            edge.resolution = ValueToStringOrEmpty(result->GetValue(5, row));
+            edge.extracted_at = ValueToStringOrEmpty(result->GetValue(6, row));
+            edge.detail_json = ValueToOptString(result->GetValue(7, row));
+            edge.owner_id = ValueToStringOrEmpty(result->GetValue(8, row));
+            edges.push_back(std::move(edge));
+        }
+        return R::Ok(std::move(edges));
+    } catch (const std::exception& ex) {
+        return R::Err(MakeStoreError("GetStoredEdges", ex.what()));
+    }
 }
 
 Result<void, Error> DuckDbCatalogStore::DeleteEntities(const std::vector<EntityId>& ids) {

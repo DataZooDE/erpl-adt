@@ -106,7 +106,46 @@ std::string BwPart(const std::string& hash) {
     return has_parts ? hash.substr(colon + 1) : std::string();
 }
 
+std::string Value(const nlohmann::json& values, const char* key) {
+    const auto it = values.find(key);
+    return it != values.end() && it->is_string() ? it->get<std::string>() : std::string();
+}
+
+bool IsRoutineWithoutSource(const CatalogBwRow& row) {
+    return row.table == "bw_trfn_routines" && !row.values.contains("abap_source");
+}
+
 } // anonymous namespace
+
+bool LacksRoutineSource(const CatalogBwDetail& detail) {
+    return std::any_of(detail.rows.begin(), detail.rows.end(), IsRoutineWithoutSource);
+}
+
+void KeepStoredRoutineSource(CatalogBwDetail& detail, const std::vector<CatalogBwRow>& stored) {
+    for (auto& row : detail.rows) {
+        if (!IsRoutineWithoutSource(row)) continue;
+        for (const auto& old : stored) {
+            if (old.table != row.table || !old.values.contains("abap_source")) continue;
+            const auto same = [&](const char* key) {
+                return Value(old.values, key) == Value(row.values, key);
+            };
+            if (!same("kind") || !same("method") || !same("field") || !same("rule_id") ||
+                !same("class_name")) {
+                continue;
+            }
+            row.values["abap_source"] = old.values.at("abap_source");
+            row.values["source_uri"] = Value(old.values, "source_uri");
+            if (old.values.contains("extracted")) {
+                row.values["extracted"] = old.values.at("extracted");
+            }
+            const auto definition = row.values.find("definition");
+            if (definition != row.values.end() && definition->is_object()) {
+                (*definition)["source"] = row.values["abap_source"];
+            }
+            break;
+        }
+    }
+}
 
 std::string CatalogContentHash(const CatalogEntity& entity,
                                const std::vector<CatalogField>& fields,

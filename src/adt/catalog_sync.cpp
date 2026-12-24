@@ -1,6 +1,8 @@
 #include <erpl_adt/adt/catalog_sync.hpp>
 
 #include <erpl_adt/adt/bw_query.hpp>
+#include <erpl_adt/adt/catalog_hash.hpp>
+#include <erpl_adt/adt/catalog_lineage.hpp>
 
 #include <nlohmann/json.hpp>
 
@@ -209,6 +211,163 @@ std::string DescribeDifferences(const std::string& before, const std::string& no
     return text;
 }
 
+// ---------------------------------------------------------------------------
+// What a run changes. An object or edge that is stored as it was read is not
+// written again. A run can meet an object twice (two scopes), so whether it
+// changed is decided between its state before the run and after it.
+// ---------------------------------------------------------------------------
+class SyncDelta {
+public:
+    SyncDelta(ICatalogStore& store, std::set<std::string> stored_ids)
+        : store_(store), stored_ids_(std::move(stored_ids)) {}
+
+    [[nodiscard]] const std::set<std::string>& StoredIds() const { return stored_ids_; }
+
+    // Writes the entities of one scope that differ from the stored ones, with
+    // their fields, and says of the others that they were read.
+    Result<void, Error> WriteEntities(const std::vector<CatalogEntity>& entities,
+                                      const std::vector<CatalogField>& fields) {
+        using R = Result<void, Error>;
+        std::vector<EntityId> ids;
+        for (const auto& entity : entities) ids.push_back(entity.id);
+        auto hashes = store_.GetContentHashes(ids);
+        if (hashes.IsErr()) return R::Err(std::move(hashes).Error());
+        std::map<std::string, std::vector<CatalogField>> fields_of;
+        for (const auto& field : fields) fields_of[field.entity_id.Value()].push_back(field);
+
+        std::vector<CatalogEntity> to_write;
+        std::map<std::string, std::vector<EntityId>> read_again;  // by extracted_at
+        std::set<std::string> unwritten;
+        for (const auto& entity : entities) {
+            const auto id = entity.id.Value();
+            if (stored_ids_.count(id) == 0) {
+                added_.insert(id);
+                to_write.push_back(entity);
+                continue;
+            }
+            const auto found = hashes.Value().find(id);
+            const auto stored =
+                found == hashes.Value().end() ? std::string() : found->second;
+            auto as_stored = entity;
+            if (as_stored.bw.has_value() && LacksRoutineSource(*as_stored.bw)) {
+                auto rows = store_.GetBwRows(entity.id);
+                if (rows.IsErr()) return R::Err(std::move(rows).Error());
+                KeepStoredRoutineSource(*as_stored.bw, rows.Value());
+            }
+            const auto now = CatalogContentHash(as_stored, fields_of[id], stored);
+            before_.emplace(id, stored);
+            after_[id] = now;
+            // What could not be read was not found as stored, only not found.
+            const bool read = entity.detail != CatalogDetail::None;
+            if (read) read_.insert(id);
+            if (now != stored) {
+                to_write.push_back(entity);
+                continue;
+            }
+            unwritten.insert(id);
+            if (read) read_again[entity.extracted_at].push_back(entity.id);
+        }
+
+        if (!to_write.empty()) {
+            std::vector<CatalogField> their_fields;
+            for (const auto& field : fields) {
+                if (unwritten.count(field.entity_id.Value()) == 0) their_fields.push_back(field);
+            }
+            auto written = store_.UpsertEntitiesAndFields(to_write, their_fields);
+            if (written.IsErr()) return written;
+            for (const auto& entity : to_write) stored_ids_.insert(entity.id.Value());
+        }
+        for (const auto& [extracted_at, unchanged] : read_again) {
+            auto refreshed = store_.RefreshExtractedAt(unchanged, extracted_at);
+            if (refreshed.IsErr()) return refreshed;
+        }
+        return R::Ok();
+    }
+
+    // Writes the edges of one scope, owner by owner: the edges of an owner that
+    // are all stored as they are stay as they are. `complete` names the owners
+    // of which `all_edges` holds every edge.
+    Result<void, Error> WriteEdges(const std::vector<CatalogEdge>& all_edges,
+                                   const std::set<std::string>& complete) {
+        using R = Result<void, Error>;
+        const auto owner_of = [](const CatalogEdge& edge) {
+            return edge.owner_id.empty() ? edge.from_id.Value() : edge.owner_id;
+        };
+        const auto content = [](const CatalogEdge& edge) {
+            return nlohmann::json{edge.from_id.Value(),     edge.to_id.Value(), edge.kind,
+                                  edge.field_mapping_json, edge.resolution,
+                                  edge.detail_json.value_or("")}
+                .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+        };
+        const auto edges = UniqueEdges(all_edges);
+        std::set<std::string> owners = complete;
+        std::vector<std::string> ids;
+        for (const auto& edge : edges) {
+            ids.push_back(edge.id);
+            owners.insert(owner_of(edge));
+        }
+        auto loaded = store_.GetStoredEdges(ids, {complete.begin(), complete.end()});
+        if (loaded.IsErr()) return R::Err(std::move(loaded).Error());
+        std::map<std::string, const CatalogEdge*> stored;
+        for (const auto& edge : loaded.Value()) stored.emplace(edge.id, &edge);
+
+        std::set<std::string> to_write;  // owners
+        for (const auto& edge : edges) {
+            const auto found = stored.find(edge.id);
+            const bool same = found != stored.end() && content(*found->second) == content(edge);
+            if (!same) ChangedEdgeOf(owner_of(edge));
+            if (!same || found->second->owner_id != owner_of(edge)) {
+                to_write.insert(owner_of(edge));
+            }
+        }
+        const std::set<std::string> read(ids.begin(), ids.end());
+        for (const auto& [id, edge] : stored) {
+            // An edge of version 1 has no owner: it is that of its start.
+            const auto owner = owner_of(*edge);
+            if (complete.count(owner) == 0 || read.count(id) != 0) continue;
+            ChangedEdgeOf(owner);
+            to_write.insert(owner);
+        }
+        if (to_write.empty()) return R::Ok();
+
+        std::vector<CatalogEdge> written;
+        for (const auto& edge : edges) {
+            if (to_write.count(owner_of(edge)) != 0) written.push_back(edge);
+        }
+        std::vector<std::string> replaced;
+        for (const auto& owner : complete) {
+            if (to_write.count(owner) != 0) replaced.push_back(owner);
+        }
+        return store_.UpsertEdges(written, replaced);
+    }
+
+    [[nodiscard]] int Added() const { return static_cast<int>(added_.size()); }
+
+    // Stored before the run, and different now.
+    [[nodiscard]] int Changed() const {
+        auto changed = edges_changed_;
+        for (const auto& [id, hash] : after_) {
+            if (before_.at(id) != hash) changed.insert(id);
+        }
+        for (const auto& id : added_) changed.erase(id);
+        return static_cast<int>(changed.size());
+    }
+
+private:
+    void ChangedEdgeOf(const std::string& owner) {
+        const auto id = owner.substr(0, owner.find('#'));
+        if (stored_ids_.count(id) != 0) edges_changed_.insert(id);
+    }
+
+    ICatalogStore& store_;
+    std::set<std::string> stored_ids_;
+    std::set<std::string> added_;
+    std::set<std::string> read_;
+    std::set<std::string> edges_changed_;
+    std::map<std::string, std::string> before_;  // hash before the run
+    std::map<std::string, std::string> after_;
+};
+
 // True if SAP does not know this query any more. Queries are found in the
 // where-used lists of InfoProviders; one that left all lists of an infoarea can
 // still exist, so this is the only proof.
@@ -292,19 +451,14 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
     // Read in this run. A scope of a resumed run may read an object again that a
     // completed scope has written; that replaces it with the same.
     std::set<std::string> seen_ids;
-    std::set<std::string> stored_ids;
-    {
-        auto ids = store.ListEntityIds({});
-        if (ids.IsErr()) {
-            return Result<CatalogSyncRunSummary, Error>::Err(std::move(ids).Error());
-        }
-        stored_ids.insert(ids.Value().begin(), ids.Value().end());
+    auto stored = store.ListEntityIds({});
+    if (stored.IsErr()) {
+        return Result<CatalogSyncRunSummary, Error>::Err(std::move(stored).Error());
     }
+    SyncDelta delta(store, {stored.Value().begin(), stored.Value().end()});
 
     const int total = static_cast<int>(options.packages.size() + options.infoareas.size());
     int index = 0;
-    int added_total = 0;
-    int changed_total = 0;
     // What this run proves: the objects that exist, and where none is missing.
     std::set<std::string> present_ids;
     std::set<std::string> listed_packages;
@@ -361,20 +515,17 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
         entities.erase(std::remove_if(entities.begin(), entities.end(),
                                       [&](const CatalogEntity& entity) {
                                           return entity.detail == CatalogDetail::Reference &&
-                                                 stored_ids.count(entity.id.Value()) != 0;
+                                                 delta.StoredIds().count(entity.id.Value()) != 0;
                                       }),
                        entities.end());
-        if (stop_on(KeepStoredDetails(store, stored_ids, item_feed))) return false;
-        if (!entities.empty() &&
-            stop_on(store.UpsertEntitiesAndFields(entities, item_feed.fields))) {
+        if (stop_on(KeepStoredDetails(store, delta.StoredIds(), item_feed))) return false;
+        // Edges first: whether an edge of a new object is a change depends on
+        // the object not being stored yet.
+        if (stop_on(delta.WriteEdges(item_feed.edges,
+                                     {read.edges_read.begin(), read.edges_read.end()}))) {
             return false;
         }
-        const std::vector<std::string> owners(read.edges_read.begin(), read.edges_read.end());
-        if (stop_on(store.UpsertEdges(item_feed.edges, owners))) return false;
-
-        for (const auto& entity : entities) {
-            ++(stored_ids.insert(entity.id.Value()).second ? added_total : changed_total);
-        }
+        if (stop_on(delta.WriteEntities(entities, item_feed.fields))) return false;
         if (!read.failed &&
             stop_on(store.RecordSyncCheckpointItem(kind, name, static_cast<int>(entities.size()),
                                                    static_cast<int>(item_feed.fields.size())))) {
@@ -411,8 +562,8 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
 
     if (interrupted) {
         summary.status = "interrupted";
-        summary.added = added_total;
-        summary.changed = changed_total;
+        summary.added = delta.Added();
+        summary.changed = delta.Changed();
         summary.removed = 0;
         summary.finished_at = UtcTimestampNow();
         (void)store.MarkSyncCheckpointInterrupted(interrupt_error.ToString());  // best-effort
@@ -484,8 +635,8 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
         }
     }
 
-    summary.added = added_total;
-    summary.changed = changed_total;
+    summary.added = delta.Added();
+    summary.changed = delta.Changed();
     summary.removed = removed_total;
     summary.status = summary.incomplete_scopes.empty() ? "ok" : "partial";
     summary.finished_at = UtcTimestampNow();

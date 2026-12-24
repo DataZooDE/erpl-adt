@@ -26,4 +26,12 @@ namespace erpl_adt {
                                              const std::vector<CatalogField>& fields,
                                              const std::string& stored_hash = "");
 
+// The ABAP source of routines is fetched on request only. A routine that `detail`
+// names without its source, and that `stored` has with it, keeps it: it is what
+// the store would hold after writing `detail`.
+void KeepStoredRoutineSource(CatalogBwDetail& detail, const std::vector<CatalogBwRow>& stored);
+
+// True if KeepStoredRoutineSource has something to look for.
+[[nodiscard]] bool LacksRoutineSource(const CatalogBwDetail& detail);
+
 } // namespace erpl_adt
