@@ -1,0 +1,150 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "max_results": 10
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "runs": [
+     {
+      "added": 0,
+      "changed": 2,
+      "finished_at": "2026-12-24 09:10:00",
+      "id": "sync-pinned-3",
+      "incomplete_scopes": [],
+      "mode": "incremental",
+      "removed": 0,
+      "scope": "infoarea:ZFIXTURES",
+      "started_at": "2026-12-24 09:10:00",
+      "status": "ok",
+      "unchanged": 6,
+      "warning_count": 41,
+      "warnings": [
+       "infoarea ZFIXTURES: IOBJ 0CALDAY: HTTP 404 for BW object IOBJ 0CALDAY; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ 0D_FC_K_IN: HTTP 404 for BW object IOBJ 0D_FC_K_IN; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ 0D_FC_K_OUT: HTTP 404 for BW object IOBJ 0D_FC_K_OUT; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ 0D_FC_INDUS: HTTP 404 for BW object IOBJ 0D_FC_INDUS; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ 0D_FC_COUN: HTTP 404 for BW object IOBJ 0D_FC_COUN; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZDOCTYPE: HTTP 404 for BW object IOBJ ZDOCTYPE; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZREJREAS: HTTP 404 for BW object IOBJ ZREJREAS; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZSALESORG: HTTP 404 for BW object IOBJ ZSALESORG; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZDISTRCH: HTTP 404 for BW object IOBJ ZDISTRCH; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZDIVISION: HTTP 404 for BW object IOBJ ZDIVISION; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZCUSTOMER: HTTP 404 for BW object IOBJ ZCUSTOMER; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZCOUNTRY: HTTP 404 for BW object IOBJ ZCOUNTRY; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZCUSTSALE: HTTP 404 for BW object IOBJ ZCUSTSALE; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZCUSTGRP: HTTP 404 for BW object IOBJ ZCUSTGRP; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZSALESDST: HTTP 404 for BW object IOBJ ZSALESDST; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZSALESOFF: HTTP 404 for BW object IOBJ ZSALESOFF; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZREGION: HTTP 404 for BW object IOBJ ZREGION; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZMATERIAL: HTTP 404 for BW object IOBJ ZMATERIAL; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZMATLGRP: HTTP 404 for BW object IOBJ ZMATLGRP; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZMATLTYPE: HTTP 404 for BW object IOBJ ZMATLTYPE; this does not prove that it is missing"
+      ]
+     },
+     {
+      "added": 0,
+      "changed": 0,
+      "finished_at": "2026-12-24 09:05:00",
+      "id": "sync-pinned-2",
+      "incomplete_scopes": [],
+      "mode": "incremental",
+      "removed": 0,
+      "scope": "infoarea:ZFIXTURES",
+      "started_at": "2026-12-24 09:05:00",
+      "status": "ok",
+      "unchanged": 8,
+      "warning_count": 41,
+      "warnings": [
+       "infoarea ZFIXTURES: IOBJ 0CALDAY: HTTP 404 for BW object IOBJ 0CALDAY; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ 0D_FC_K_IN: HTTP 404 for BW object IOBJ 0D_FC_K_IN; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ 0D_FC_K_OUT: HTTP 404 for BW object IOBJ 0D_FC_K_OUT; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ 0D_FC_INDUS: HTTP 404 for BW object IOBJ 0D_FC_INDUS; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ 0D_FC_COUN: HTTP 404 for BW object IOBJ 0D_FC_COUN; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZDOCTYPE: HTTP 404 for BW object IOBJ ZDOCTYPE; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZREJREAS: HTTP 404 for BW object IOBJ ZREJREAS; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZSALESORG: HTTP 404 for BW object IOBJ ZSALESORG; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZDISTRCH: HTTP 404 for BW object IOBJ ZDISTRCH; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZDIVISION: HTTP 404 for BW object IOBJ ZDIVISION; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZCUSTOMER: HTTP 404 for BW object IOBJ ZCUSTOMER; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZCOUNTRY: HTTP 404 for BW object IOBJ ZCOUNTRY; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZCUSTSALE: HTTP 404 for BW object IOBJ ZCUSTSALE; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZCUSTGRP: HTTP 404 for BW object IOBJ ZCUSTGRP; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZSALESDST: HTTP 404 for BW object IOBJ ZSALESDST; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZSALESOFF: HTTP 404 for BW object IOBJ ZSALESOFF; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZREGION: HTTP 404 for BW object IOBJ ZREGION; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZMATERIAL: HTTP 404 for BW object IOBJ ZMATERIAL; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZMATLGRP: HTTP 404 for BW object IOBJ ZMATLGRP; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZMATLTYPE: HTTP 404 for BW object IOBJ ZMATLTYPE; this does not prove that it is missing"
+      ]
+     },
+     {
+      "added": 50,
+      "changed": 0,
+      "finished_at": "2026-12-24 09:00:00",
+      "id": "sync-pinned-1",
+      "incomplete_scopes": [],
+      "mode": "incremental",
+      "removed": 0,
+      "scope": "infoarea:ZFIXTURES",
+      "started_at": "2026-12-24 09:00:00",
+      "status": "ok",
+      "unchanged": 0,
+      "warning_count": 41,
+      "warnings": [
+       "infoarea ZFIXTURES: IOBJ 0CALDAY: HTTP 404 for BW object IOBJ 0CALDAY; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ 0D_FC_K_IN: HTTP 404 for BW object IOBJ 0D_FC_K_IN; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ 0D_FC_K_OUT: HTTP 404 for BW object IOBJ 0D_FC_K_OUT; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ 0D_FC_INDUS: HTTP 404 for BW object IOBJ 0D_FC_INDUS; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ 0D_FC_COUN: HTTP 404 for BW object IOBJ 0D_FC_COUN; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZDOCTYPE: HTTP 404 for BW object IOBJ ZDOCTYPE; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZREJREAS: HTTP 404 for BW object IOBJ ZREJREAS; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZSALESORG: HTTP 404 for BW object IOBJ ZSALESORG; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZDISTRCH: HTTP 404 for BW object IOBJ ZDISTRCH; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZDIVISION: HTTP 404 for BW object IOBJ ZDIVISION; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZCUSTOMER: HTTP 404 for BW object IOBJ ZCUSTOMER; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZCOUNTRY: HTTP 404 for BW object IOBJ ZCOUNTRY; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZCUSTSALE: HTTP 404 for BW object IOBJ ZCUSTSALE; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZCUSTGRP: HTTP 404 for BW object IOBJ ZCUSTGRP; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZSALESDST: HTTP 404 for BW object IOBJ ZSALESDST; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZSALESOFF: HTTP 404 for BW object IOBJ ZSALESOFF; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZREGION: HTTP 404 for BW object IOBJ ZREGION; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZMATERIAL: HTTP 404 for BW object IOBJ ZMATERIAL; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZMATLGRP: HTTP 404 for BW object IOBJ ZMATLGRP; this does not prove that it is missing",
+       "infoarea ZFIXTURES: IOBJ ZMATLTYPE: HTTP 404 for BW object IOBJ ZMATLTYPE; this does not prove that it is missing"
+      ]
+     }
+    ],
+    "schema_version": 4
+   },
+   "tool": "catalog_sync_status"
+  },
+  {
+   "arguments": {},
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "curated_entity_count": 0,
+    "edge_count": 47,
+    "entity_count": 50,
+    "field_count": 49,
+    "schema_version": 4,
+    "unresolved_edge_count": 0
+   },
+   "tool": "catalog_stats"
+  }
+ ],
+ "case": "v6_sync"
+}
