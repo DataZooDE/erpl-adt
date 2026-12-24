@@ -438,8 +438,8 @@ A DuckDB file is held by one process at a time. While `catalog webui` (or the de
 catalog, it writes `<file>.server.json` next to it (readable by you only; it holds the port and the token, and is
 removed on exit). `mcp --catalog-db`, `catalog search`, `get`, `lineage`, `annotate`, `stats` and `export` then ask that
 server instead of opening the file. `catalog sync` and `catalog build --db` need the file for themselves: stop the server
-first. `mcp --http` cannot serve a catalog that another process already serves. The other way round is not covered: a stdio `mcp --catalog-db` that was started first holds the file, and a
-web UI started afterwards reports which process has it.
+first. `mcp --http` cannot serve a catalog that another process already serves. A stdio `mcp --catalog-db` opens the file only while it answers a call, so it can be started
+first (Claude Desktop does) and the web UI, the CLI and a sync still work.
 
 Both HTTP servers (`mcp --http` and `catalog webui`) refuse cross-origin browser requests
 with 403 — a page you visit cannot post writes to your SAP system through them. Requests

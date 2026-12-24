@@ -148,7 +148,14 @@ TEST_CASE("Bridging to a served catalog keeps one tool per name and the live too
     RegisterMarker(registry, "catalog_build", "live");
     auto remote = std::make_shared<RemoteCatalog>(
         CatalogServerInfo{CurrentProcessId(), "127.0.0.1", port, "", ""});
-    const auto registered = RegisterRemoteCatalogTools(registry, remote, "mcp");
+    RegisterOnDemandCatalogTools(
+        registry,
+        [remote](bool) {
+            CatalogAccess access;
+            access.remote = remote;
+            return Result<CatalogAccess, Error>::Ok(std::move(access));
+        },
+        "mcp");
 
     std::multiset<std::string> names;
     for (const auto& tool : registry.Tools()) names.insert(tool.name);
@@ -162,9 +169,10 @@ TEST_CASE("Bridging to a served catalog keeps one tool per name and the live too
     server.Stop();
     serving.join();
 
-    REQUIRE(registered.IsOk());
-    CHECK(names == std::multiset<std::string>{"catalog_build", "catalog_export",
-                                              "catalog_search"});
+    for (const auto& name : names) CHECK(names.count(name) == 1);
+    CHECK(names.count("catalog_build") == 1);
+    CHECK(names.count("catalog_export") == 1);
+    CHECK(names.count("catalog_search") == 1);
     CHECK(with_sid == "live");
     CHECK(without_sid == "served");
     CHECK(build == "live");
@@ -204,4 +212,78 @@ TEST_CASE("Opening a catalog for writing removes a server file left behind",
         CHECK_FALSE(std::filesystem::exists(CatalogServerFilePath(db)));
     }
     std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("catalog_export is paged unless asked for everything", "[mcp][catalog_export]") {
+    std::shared_ptr<DuckDbCatalogStore> store(DuckDbCatalogStore::Open(":memory:").Value());
+    CatalogFeed feed;
+    feed.system_sid = "A4H";
+    feed.built_at = "2026-07-19T10:00:00Z";
+    for (int i = 0; i < 40; ++i) {
+        const auto name = "ZCL_" + std::to_string(100 + i);
+        CatalogEntity entity(DeriveEntityId("A4H", CatalogDomain::Abap, "CLAS", name));
+        entity.system_sid = "A4H";
+        entity.domain = CatalogDomain::Abap;
+        entity.object_type = "CLAS";
+        entity.technical_name = name;
+        entity.display_name = std::string(200, 'x');
+        entity.extracted_at = feed.built_at;
+        feed.entities.push_back(entity);
+    }
+    REQUIRE(store->WriteFeed(feed).IsOk());
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store, nullptr, "mcp");
+    const auto call = [&](const nlohmann::json& args) {
+        const auto result = registry.Execute("catalog_export", args);
+        REQUIRE_FALSE(result.is_error);
+        return result.structured;
+    };
+
+    const auto whole = call({{"format", "csv"}, {"max_chars", 0}});
+    CHECK(whole["entity_count"] == 40);
+    CHECK(whole["truncated"] == false);
+
+    std::size_t offset = 0;
+    std::size_t total = 0;
+    for (int page = 0; page < 40; ++page) {
+        const auto part = call({{"format", "csv"}, {"max_chars", 2000}, {"offset", offset}});
+        CHECK(part["text"].get<std::string>().size() <= 2000);
+        CHECK(part["total_entities"] == 40);
+        total += part["entity_count"].get<std::size_t>();
+        if (part["truncated"] == false) break;
+        CHECK(part["hint"].get<std::string>().find("catalog export") != std::string::npos);
+        offset = part["next_offset"].get<std::size_t>();
+    }
+    CHECK(total == 40);
+    CHECK(call({{"format", "csv"}, {"limit", 3}})["entity_count"] == 3);
+}
+
+TEST_CASE("catalog_export can be narrowed to one system", "[mcp][catalog_export]") {
+    std::shared_ptr<DuckDbCatalogStore> store(DuckDbCatalogStore::Open(":memory:").Value());
+    CatalogFeed feed;
+    feed.system_sid = "A4H";
+    feed.built_at = "2026-07-19T10:00:00Z";
+    for (const char* sid : {"A4H", "A4H", "PRD"}) {
+        const auto name = "ZCL_" + std::to_string(feed.entities.size());
+        CatalogEntity entity(DeriveEntityId(sid, CatalogDomain::Abap, "CLAS", name));
+        entity.system_sid = sid;
+        entity.domain = CatalogDomain::Abap;
+        entity.object_type = "CLAS";
+        entity.technical_name = name;
+        entity.extracted_at = feed.built_at;
+        feed.entities.push_back(entity);
+    }
+    REQUIRE(store->WriteFeed(feed).IsOk());
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store, nullptr, "mcp");
+
+    const auto prd = registry.Execute("catalog_export", {{"system_sid", "PRD"}});
+    REQUIRE_FALSE(prd.is_error);
+    CHECK(prd.structured["entity_count"] == 1);
+    CHECK(prd.structured["total_entities"] == 1);
+    CHECK(prd.structured["filename"] == "catalog-PRD.json");
+    const auto a4h = registry.Execute("catalog_export", {{"system_sid", "A4H"}, {"limit", 1}});
+    CHECK(a4h.structured["total_entities"] == 2);
+    CHECK(a4h.structured["truncated"] == true);
+    CHECK(registry.Execute("catalog_export", {{"system_sid", "ZZZ"}}).is_error);
 }

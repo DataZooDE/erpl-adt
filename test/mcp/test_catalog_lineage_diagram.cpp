@@ -278,6 +278,15 @@ TEST_CASE("catalog_lineage_diagram: read-only, with an output schema and a view"
           "(in structuredContent)");
 }
 
+TEST_CASE("lineage diagram: a query element's pill says which kind it is",
+          "[mcp][catalog][diagram]") {
+    LineageNode node;
+    node.object_type = "ELEM";
+    CHECK(LineageNodePill(node) == "ELEM");
+    node.subtype = "CKF";
+    CHECK(LineageNodePill(node) == "CKF");
+}
+
 TEST_CASE("lineage diagram: the display name starts a line of its own",
           "[mcp][catalog][diagram]") {
     const std::string zws = "\xE2\x80\x8B";

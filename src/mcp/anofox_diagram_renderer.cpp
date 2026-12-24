@@ -219,8 +219,9 @@ private:
         int32_t seq = 0;
         for (const auto& node : graph.nodes) {
             nodes.AppendRow(duckdb::Value(node.id), duckdb::Value(LineageNodeLabel(node)),
-                            node.object_type.empty() ? duckdb::Value()
-                                                     : duckdb::Value(node.object_type),
+                            node.object_type.empty()
+                                ? duckdb::Value()
+                                : duckdb::Value(LineageNodePill(node)),
                             duckdb::Value(node.lane), duckdb::Value::INTEGER(seq++));
         }
         nodes.Close();

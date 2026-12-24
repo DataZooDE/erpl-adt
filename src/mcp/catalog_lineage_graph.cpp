@@ -27,6 +27,10 @@ bool IsDataFlowKind(const std::string& kind) {
     return kDataFlow.count(kind) != 0;
 }
 
+std::string LineageNodePill(const LineageNode& node) {
+    return node.subtype.empty() ? node.object_type : node.subtype;
+}
+
 std::string LineageLane(const std::string& object_type) {
     if (object_type == "RSDS") return "Source";
     if (object_type == "TRFN" || object_type == "DTPA") return "Transformation";
@@ -141,6 +145,7 @@ Result<std::optional<LineageGraph>, Error> BuildLineageGraph(ICatalogStore& stor
             if (const auto& entity = entity_of(entity_id.Value())) {
                 node.technical_name = entity->technical_name;
                 node.object_type = entity->object_type;
+                node.subtype = entity->object_subtype.value_or("");
                 node.display_name = entity->display_name;
             }
         }

@@ -95,6 +95,12 @@ size_t ToolRegistry::RetainFamilies(const std::vector<std::string>& families) {
     return removed;
 }
 
+void ToolRegistry::Wrap(const std::string& name,
+                        const std::function<ToolHandler(ToolHandler)>& wrap) {
+    const auto found = handlers_.find(name);
+    if (found != handlers_.end()) found->second = wrap(std::move(found->second));
+}
+
 void ToolRegistry::SetPrepare(const std::string& name, std::function<void()> prepare) {
     prepares_[name] = std::move(prepare);
 }

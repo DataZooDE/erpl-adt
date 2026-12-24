@@ -1,4 +1,6 @@
 #include <erpl_adt/mcp/catalog_server.hpp>
+#include <erpl_adt/mcp/catalog_tool_handlers.hpp>
+#include <erpl_adt/mcp/diagram_renderer.hpp>
 
 #include <erpl_adt/config/atomic_private_file.hpp>
 #include <erpl_adt/mcp/tool_metadata.hpp>
@@ -312,102 +314,74 @@ Result<nlohmann::json, Error> RemoteCatalog::CallTool(const std::string& name,
 
 namespace {
 
-ToolHandler Forward(std::shared_ptr<RemoteCatalog> remote, std::string name,
-                    std::string curated_by) {
-    return [remote = std::move(remote), name = std::move(name),
-            curated_by = std::move(curated_by)](const nlohmann::json& params) -> ToolResult {
-        auto args = params;
-        if (name == "catalog_annotate" && args.is_object() && !args.contains("curated_by")) {
-            args["curated_by"] = curated_by;
-        }
-        auto result = remote->Rpc("tools/call", {{"name", name}, {"arguments", args}});
-        if (result.IsErr()) {
-            return ToolResult{true, nlohmann::json::array(
-                                        {{{"type", "text"}, {"text", result.Error().ToJson()}}})};
-        }
-        const auto& value = result.Value();
-        return ToolResult{value.value("isError", false),
-                          value.value("content", nlohmann::json::array()),
-                          value.value("structuredContent", nlohmann::json())};
-    };
+ToolResult Failed(const std::string& text) {
+    return ToolResult{true, nlohmann::json::array({{{"type", "text"}, {"text", text}}})};
 }
 
-// One catalog_export for both sources, as when the file is open here: with
-// `sid` it is the ADT tool of this process (`live`, may be empty), without, the
-// export of the served catalog. The other process never reads SAP for us.
-void RegisterRemoteExport(ToolRegistry& registry, const nlohmann::json& tool,
-                          const std::shared_ptr<RemoteCatalog>& remote,
-                          const std::string& curated_by) {
-    // What only the live export takes; a server with SAP lists these too.
-    static const char* const kLiveOnly[] = {
-        "sid",          "package",          "infoarea",     "max_depth",
-        "include_raw_source", "iobj_details", "with_routine_source",
-        "service_name", "system_id"};
-    auto schema = tool.value("inputSchema", nlohmann::json::object());
-    for (const char* key : kLiveOnly) {
-        if (schema.contains("properties")) schema["properties"].erase(key);
+ToolResult Forward(const RemoteCatalog& remote, const std::string& name, nlohmann::json args,
+                   const std::string& curated_by) {
+    if (name == "catalog_annotate" && args.is_object() && !args.contains("curated_by")) {
+        args["curated_by"] = curated_by;
     }
-    nlohmann::json live_properties = nlohmann::json::object();
-    for (const auto& local : registry.Tools()) {
-        if (local.name == "catalog_export") {
-            live_properties =
-                local.input_schema.value("properties", nlohmann::json::object());
+    auto result = remote.Rpc("tools/call", {{"name", name}, {"arguments", args}});
+    if (result.IsErr()) return Failed(result.Error().ToJson());
+    const auto& value = result.Value();
+    return ToolResult{value.value("isError", false),
+                      value.value("content", nlohmann::json::array()),
+                      value.value("structuredContent", nlohmann::json())};
+}
+
+// A stdio MCP server holds the file only while it answers one call: a lock
+// that no server explains is waited out for a moment.
+Result<std::unique_ptr<DuckDbCatalogStore>, Error> OpenWhenFree(const std::string& db,
+                                                                bool read_only,
+                                                                std::vector<long>& holders) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    for (;;) {
+        holders.clear();
+        auto opened = DuckDbCatalogStore::Open(db, read_only, &holders);
+        if (opened.IsOk() || opened.Error().category != ErrorCategory::LockConflict ||
+            ServerHolding(db, holders) || std::chrono::steady_clock::now() >= deadline) {
+            return opened;
         }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
-    for (const auto& [key, value] : live_properties.items()) {
-        if (!schema["properties"].contains(key)) schema["properties"][key] = value;
-    }
-    schema.erase("required");
-    auto live = registry.Take("catalog_export");
-    const bool has_live = static_cast<bool>(live);
-    const auto forward = Forward(remote, "catalog_export", curated_by);
-    std::string description = tool.value("description", std::string());
-    if (has_live) description += " With sid: read SAP now instead (see catalog_build).";
-    registry.Register(
-        "catalog_export", description, schema,
-        [live = std::move(live), forward](const nlohmann::json& params) -> ToolResult {
-            if (!params.contains("sid")) return forward(params);
-            if (live) return live(params);
-            return ToolResult{true, nlohmann::json::array(
-                                        {{{"type", "text"},
-                                          {"text", "sid reads SAP, and this server has no SAP "
-                                                   "connection; leave it out to export the "
-                                                   "stored catalog"}}})};
-        });
 }
 
 }  // namespace
 
-Result<void, Error> RegisterRemoteCatalogTools(ToolRegistry& registry,
-                                               std::shared_ptr<RemoteCatalog> remote,
-                                               const std::string& curated_by) {
-    using R = Result<void, Error>;
-    auto listed = remote->Rpc("tools/list", nlohmann::json::object());
-    if (listed.IsErr()) return R::Err(std::move(listed).Error());
-    bool export_without_sap = false;
-    for (const auto& tool : listed.Value().value("tools", nlohmann::json::array())) {
-        const auto name = tool.value("name", std::string());
-        // catalog_build reads SAP and nothing of the catalog: it stays local.
+void RegisterOnDemandCatalogTools(ToolRegistry& registry, CatalogOpener open,
+                                  const std::string& curated_by) {
+    // With SAP, this process has a live catalog_export already.
+    const bool has_live_export = registry.HasTool("catalog_export");
+    // One for all calls: it remembers the extension and why it is missing.
+    const std::shared_ptr<IDiagramRenderer> renderer = MakeAnofoxDiagramRenderer();
+    RegisterCatalogStoreTools(registry, nullptr, renderer, curated_by);
+    for (const auto& schema : std::vector<ToolSchema>(registry.Tools())) {
+        const auto name = schema.name;
+        // catalog_build reads SAP and nothing of the catalog.
         if (name.rfind("catalog_", 0) != 0 || name == "catalog_build") continue;
-        if (name == "catalog_export") {
-            export_without_sap = !registry.HasTool(name);
-            RegisterRemoteExport(registry, tool, remote, curated_by);
-            continue;
-        }
-        registry.Register(name, tool.value("description", std::string()),
-                          tool.value("inputSchema", nlohmann::json::object()),
-                          Forward(remote, name, curated_by));
+        registry.Wrap(name, [&](ToolHandler listed) -> ToolHandler {
+            return [name, listed = std::move(listed), open, renderer, curated_by,
+                    has_live_export](const nlohmann::json& params) -> ToolResult {
+                if (name == "catalog_export" && params.contains("sid")) {
+                    // The listed handler reads SAP then, not the store.
+                    if (has_live_export) return listed(params);
+                    return Failed(
+                        "sid reads SAP, and this server has no SAP connection; leave it out "
+                        "to export the stored catalog");
+                }
+                auto access = open(/*read_only=*/name != "catalog_annotate");
+                if (access.IsErr()) return Failed(access.Error().ToJson());
+                if (access.Value().remote) {
+                    return Forward(*access.Value().remote, name, params, curated_by);
+                }
+                ToolRegistry opened;
+                RegisterCatalogStoreTools(opened, access.Value().store, renderer, curated_by);
+                return opened.Execute(name, params);
+            };
+        });
     }
-    ApplyToolMetadata(registry);
-    ApplyToolOutputSchemas(registry);
-    // The table describes the ADT tool; alone, the export writes nothing.
-    if (export_without_sap) {
-        ToolAnnotations reads;
-        reads.read_only = true;
-        reads.idempotent = true;
-        (void)registry.Annotate("catalog_export", reads, "Export the catalog");
-    }
-    return R::Ok();
 }
 
 Result<void, Error> ServeCatalog(McpHttpServer& server, const std::string& host, uint16_t port,
@@ -483,7 +457,7 @@ Result<CatalogAccess, Error> OpenCatalogAccess(const std::string& db, bool read_
     std::error_code ec;
     if (!std::filesystem::is_regular_file(db, ec)) return R::Err(NoCatalogError(db));
     std::vector<long> lock_holders;
-    auto opened = DuckDbCatalogStore::Open(db, read_only, &lock_holders);
+    auto opened = OpenWhenFree(db, read_only, lock_holders);
     CatalogAccess access;
     if (opened.IsOk()) {
         if (!read_only) RemoveStaleServerFile(db);
@@ -502,7 +476,7 @@ Result<CatalogAccess, Error> OpenCatalogAccess(const std::string& db, bool read_
 Result<std::shared_ptr<DuckDbCatalogStore>, Error> OpenCatalogForWriting(const std::string& db) {
     using R = Result<std::shared_ptr<DuckDbCatalogStore>, Error>;
     std::vector<long> lock_holders;
-    auto opened = DuckDbCatalogStore::Open(db, /*read_only=*/false, &lock_holders);
+    auto opened = OpenWhenFree(db, /*read_only=*/false, lock_holders);
     if (opened.IsOk()) {
         RemoveStaleServerFile(db);
         return R::Ok(std::shared_ptr<DuckDbCatalogStore>(std::move(opened).Value()));

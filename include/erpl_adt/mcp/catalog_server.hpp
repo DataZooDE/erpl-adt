@@ -75,12 +75,6 @@ private:
     CatalogServerInfo info_;
 };
 
-// Registers the catalog_* tools of `remote`; each call is forwarded. What is
-// curated through it is attributed to `curated_by`.
-[[nodiscard]] Result<void, Error> RegisterRemoteCatalogTools(
-    ToolRegistry& registry, std::shared_ptr<RemoteCatalog> remote,
-    const std::string& curated_by);
-
 // Binds, publishes the discovery file of `db` (none when `db` is empty), calls
 // `on_listening`, and serves until SIGINT or SIGTERM. A port that cannot be
 // had is an error before anything is announced.
@@ -105,6 +99,15 @@ struct CatalogAccess {
 // and may create it. A served catalog is an error that says what to do.
 [[nodiscard]] Result<std::shared_ptr<DuckDbCatalogStore>, Error> OpenCatalogForWriting(
     const std::string& db);
+
+using CatalogOpener = std::function<Result<CatalogAccess, Error>(bool read_only)>;
+
+// The catalog_* tools of a stdio server. Each call opens the catalog, runs and
+// closes it, so that other erpl-adt processes can use the file in between; while
+// one of them serves it, the call goes through that server. What is curated is
+// attributed to `curated_by`.
+void RegisterOnDemandCatalogTools(ToolRegistry& registry, CatalogOpener open,
+                                  const std::string& curated_by);
 
 // The error for a catalog file that is not there.
 [[nodiscard]] Error NoCatalogError(const std::string& db);

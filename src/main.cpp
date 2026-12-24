@@ -435,27 +435,28 @@ int AttachCatalog(erpl_adt::ToolRegistry& registry, const std::string& db, bool 
         return access.Error().ExitCode();
     }
     if (access.Value().remote) {
-        const auto remote = access.Value().remote;
+        const auto& info = access.Value().remote->info();
         if (http) {
             Error error{"mcp", db, std::nullopt,
-                        "The catalog is already served by process " +
-                            std::to_string(remote->info().pid) + " on " + remote->info().Url() +
-                            "; 'mcp --http' cannot serve it a second time.",
+                        "The catalog is already served by process " + std::to_string(info.pid) +
+                            " on " + info.Url() + "; 'mcp --http' cannot serve it a second time.",
                         std::nullopt, ErrorCategory::LockConflict};
             error.hint = "Use that server, stop it first, or run mcp without --http.";
             std::cerr << "Error: " << error.ToString() << "\n";
             return error.ExitCode();
         }
-        auto registered = RegisterRemoteCatalogTools(registry, remote, "mcp");
-        if (registered.IsErr()) {
-            std::cerr << "Error: --catalog-db: " << registered.Error().ToString() << "\n";
-            return registered.Error().ExitCode();
-        }
-        std::cerr << "The catalog is served by process " << remote->info().pid << " on "
-                  << remote->info().Url() << "; the catalog tools go through it.\n";
-        return kExitSuccess;
+        std::cerr << "The catalog is served by process " << info.pid << " on " << info.Url()
+                  << "; the catalog tools go through it.\n";
     }
-    RegisterCatalogStoreTools(registry, access.Value().store, nullptr, "mcp");
+    if (http) {
+        // Served from here: held for as long as the server runs.
+        RegisterCatalogStoreTools(registry, access.Value().store, nullptr, "mcp");
+    } else {
+        // Closed again at once: a stdio server holds the file only for a call.
+        std::move(access).Value().store.reset();
+        RegisterOnDemandCatalogTools(
+            registry, [db](bool read_only) { return OpenCatalogAccess(db, read_only); }, "mcp");
+    }
     return kExitSuccess;
 }
 

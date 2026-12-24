@@ -236,12 +236,14 @@ nlohmann::json LineageDiagramJson(const LineageGraph& graph,
     if (svg.IsErr()) j["reason"] = svg.Error();
     j["nodes"] = nlohmann::json::array();
     for (const auto& node : graph.nodes) {
-        j["nodes"].push_back({{"id", node.id},
+        nlohmann::json out = {{"id", node.id},
                               {"technical_name", node.technical_name},
                               {"object_type", node.object_type},
                               {"display_name", node.display_name},
                               {"depth", node.depth},
-                              {"lane", node.lane}});
+                              {"lane", node.lane}};
+        if (!node.subtype.empty()) out["subtype"] = node.subtype;
+        j["nodes"].push_back(std::move(out));
     }
     j["edges"] = nlohmann::json::array();
     for (const auto& edge : graph.edges) {
@@ -680,7 +682,15 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             auto edges_result =
                 store->GetEdgesTo(id, std::numeric_limits<int>::max());
             if (edges_result.IsErr()) return MakeErrorResult(edges_result.Error());
-            const auto rows = MergeEdges(edges_result.Value());
+            // Catalogs written by older versions hold objects that use themselves.
+            auto used_by = std::move(edges_result).Value();
+            used_by.erase(std::remove_if(used_by.begin(), used_by.end(),
+                                         [](const CatalogEdge& edge) {
+                                             return edge.kind == "xref" &&
+                                                    edge.from_id.Value() == edge.to_id.Value();
+                                         }),
+                          used_by.end());
+            const auto rows = MergeEdges(used_by);
             const auto first = std::min(rows.size(), static_cast<size_t>(offset));
             const auto last = std::min(rows.size(), first + static_cast<size_t>(max_results));
             const bool has_more = last < rows.size();
@@ -1093,11 +1103,19 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
           {"description", "Default: the whole catalog"}}},
         {"include_curation",
          {{"type", "boolean"},
-          {"description", "Curated definition, owner, LoB, confidentiality (default: true)"}}}};
+          {"description", "Curated definition, owner, LoB, confidentiality (default: true)"}}},
+        {"system_sid",
+         StringProp("Only the stored objects of this SAP system (see catalog_stats)")},
+        {"offset", IntProp("Objects to skip: the next_offset of the answer before")},
+        {"limit", IntProp("At most this many objects")},
+        {"max_chars",
+         IntProp("Longest text to return (default 200000); whole objects only, so fewer "
+                 "objects come back. 0: no limit (HTTP only)")}};
     std::string export_description =
         "Export the stored catalog, curation included, as text — no ADT/SAP call. A whole "
         "catalog can be very large: give a scope. Returns the text, a suggested filename, its "
-        "mime_type and entity_count.";
+        "mime_type, entity_count, total_entities and truncated; a truncated answer says in "
+        "next_offset where to go on.";
     if (live_export) {
         export_properties["sid"] = StringProp(
             "Instead: read SAP now for this system ID and export that (see catalog_build)");
@@ -1115,7 +1133,14 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
         "catalog_export", export_description,
         MakeSchema(std::move(export_properties), nlohmann::json::array()),
         [store, live_export](const nlohmann::json& params) -> ToolResult {
-            if (params.contains("sid") && live_export) return live_export(params);
+            if (params.contains("sid") && live_export) {
+                if (params.contains("system_sid")) {
+                    return MakeParamError(
+                        "give sid (read SAP now) or system_sid (the stored objects of a "
+                        "system), not both");
+                }
+                return live_export(params);
+            }
             CatalogStoreExportOptions options;
             options.format = OptString(params, "format", "json");
             if (params.contains("scope")) {
@@ -1136,7 +1161,40 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             if (params.contains("include_curation") && params["include_curation"].is_boolean()) {
                 options.include_curation = params["include_curation"].get<bool>();
             }
+            const auto number = [&params](const char* key, long long fallback) {
+                const auto found = params.find(key);
+                return found != params.end() && found->is_number_integer()
+                           ? std::max(0LL, found->get<long long>())
+                           : fallback;
+            };
+            if (params.contains("system_sid")) {
+                if (!params["system_sid"].is_string()) {
+                    return MakeParamError("system_sid must be a string");
+                }
+                const auto sid = params["system_sid"].get<std::string>();
+                if (!sid.empty()) options.system_sid = sid;
+            }
+            options.offset = static_cast<std::size_t>(number("offset", 0));
+            const auto max_chars = static_cast<std::size_t>(number("max_chars", 200000));
+            if (const auto limit = number("limit", 0); limit > 0) {
+                options.limit = static_cast<std::size_t>(limit);
+            }
+            // No object takes less than this, so more cannot fit.
+            if (max_chars > 0) {
+                const auto most = std::max<std::size_t>(1, max_chars / 50);
+                options.limit = std::min(options.limit.value_or(most), most);
+            }
             auto exported = ExportCatalogStore(*store, options);
+            // A page holds whole objects, at least one.
+            while (exported.IsOk() && max_chars > 0 &&
+                   exported.Value().text.size() > max_chars && exported.Value().entity_count > 1) {
+                const auto count = exported.Value().entity_count;
+                const auto fits = static_cast<std::size_t>(
+                    static_cast<double>(count) * static_cast<double>(max_chars) /
+                    static_cast<double>(exported.Value().text.size()));
+                options.limit = std::max<std::size_t>(1, std::min(fits, count - 1));
+                exported = ExportCatalogStore(*store, options);
+            }
             if (exported.IsErr()) {
                 return exported.Error().category == ErrorCategory::Internal
                            ? MakeErrorResult(exported.Error())
@@ -1147,8 +1205,23 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             result.structured = {{"text", value.text},
                                  {"filename", value.filename},
                                  {"mime_type", value.mime_type},
-                                 {"entity_count", value.entity_count}};
+                                 {"entity_count", value.entity_count},
+                                 {"total_entities", value.total_entities},
+                                 {"truncated", false}};
+            const auto next = options.offset + value.entity_count;
+            if (next < value.total_entities) {
+                result.structured["truncated"] = true;
+                result.structured["next_offset"] = next;
+                result.structured["hint"] =
+                    "Call again with offset " + std::to_string(next) +
+                    ", or narrow the scope. For a whole file use the CLI: erpl-adt catalog "
+                    "export --db <path.duckdb> --out <file>.";
+            }
             result.content = nlohmann::json::array({{{"type", "text"}, {"text", value.text}}});
+            if (next < value.total_entities) {
+                result.content.push_back(
+                    {{"type", "text"}, {"text", result.structured["hint"]}});
+            }
             return result;
         });
 

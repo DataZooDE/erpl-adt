@@ -130,6 +130,9 @@ public:
     // and still wants to call it. Empty when there is no such tool.
     [[nodiscard]] ToolHandler Take(const std::string& name);
 
+    // Replaces the handler of `name`, keeping what is listed about it.
+    void Wrap(const std::string& name, const std::function<ToolHandler(ToolHandler)>& wrap);
+
     // What a tool may do ahead of its call without holding up other calls
     // (a download). Must be safe to run beside any handler; a server that
     // serializes calls runs it before it takes its turn.

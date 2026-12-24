@@ -115,6 +115,26 @@ Result<CatalogStoreExport, Error> ExportCatalogStore(ICatalogStore& store,
     auto sorted = std::move(ids).Value();
     std::sort(sorted.begin(), sorted.end());
 
+    if (options.system_sid) {
+        auto of_system = store.ListEntityIdsOfSystem(*options.system_sid);
+        if (of_system.IsErr()) return R::Err(std::move(of_system).Error());
+        sorted.erase(std::remove_if(sorted.begin(), sorted.end(),
+                                    [&](const std::string& id) {
+                                        return of_system.Value().count(id) == 0;
+                                    }),
+                     sorted.end());
+        if (sorted.empty()) {
+            return R::Err(Error{"catalog export", "", std::nullopt,
+                                "The catalog has no objects of system " + *options.system_sid +
+                                    (scope.empty() ? "." : " in " + scope_name + "."),
+                                std::nullopt, ErrorCategory::NotFound});
+        }
+    }
+    const auto total = sorted.size();
+    sorted.erase(sorted.begin(),
+                 sorted.begin() + static_cast<std::ptrdiff_t>(std::min(options.offset, total)));
+    if (options.limit && *options.limit < sorted.size()) sorted.resize(*options.limit);
+
     CatalogFeed feed;
     feed.built_at = Now();
     std::size_t bw_objects = 0;
@@ -174,7 +194,10 @@ Result<CatalogStoreExport, Error> ExportCatalogStore(ICatalogStore& store,
 
     CatalogStoreExport result;
     result.entity_count = feed.entities.size();
-    const std::string stem = scope.empty() ? "catalog" : "catalog-" + FileSafe(scope.front());
+    result.total_entities = total;
+    std::string stem = "catalog";
+    if (options.system_sid) stem += "-" + FileSafe(*options.system_sid);
+    if (!scope.empty()) stem += "-" + FileSafe(scope.front());
     if (format == "json") {
         result.text = RenderCatalogFeedJson(feed);
         result.filename = stem + ".json";
