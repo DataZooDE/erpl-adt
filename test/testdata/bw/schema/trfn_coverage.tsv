@@ -61,24 +61,24 @@
 /transformation/source/segment/element/associationType	bwcore:BwElement	member	.source_fields[0].association_type
 /transformation/source/segment/element/associationValid	bwcore:BwElement	member	.source_fields[0].association_valid
 /transformation/source/segment/element/temporalJoinField	bwcore:BwElement	member	.source_fields[0].temporal_join_field
-/transformation/source/segment/element/localProperties[LocalCharacteristicProperties]/documentProperty	bwcore:LocalCharacteristicProperties	lost	
-/transformation/source/segment/element/localProperties[LocalCharacteristicProperties]/display	bwcore:LocalCharacteristicProperties	lost	
-/transformation/source/segment/element/localProperties[LocalCharacteristicProperties]/selection	bwcore:LocalCharacteristicProperties	lost	
-/transformation/source/segment/element/localProperties[LocalCharacteristicProperties]/filterValueSelectionMode	bwcore:LocalCharacteristicProperties	lost	
-/transformation/source/segment/element/localProperties[LocalCharacteristicProperties]/referentialIntegrity	bwcore:LocalCharacteristicProperties	lost	
-/transformation/source/segment/element/localProperties[LocalCharacteristicProperties]/authorizationRelevant	bwcore:LocalCharacteristicProperties	lost	
-/transformation/source/segment/element/localProperties[LocalKeyfigureProperties]/digitsToDisplay	bwcore:LocalKeyfigureProperties	lost	
-/transformation/source/segment/element/localProperties[LocalKeyfigureProperties]/decimalPlaces	bwcore:LocalKeyfigureProperties	lost	
-/transformation/source/segment/element/localProperties[LocalNavigationAttributeProperties]/display	bwcore:LocalNavigationAttributeProperties	lost	
-/transformation/source/segment/element/localProperties[LocalNavigationAttributeProperties]/filterValueSelectionMode	bwcore:LocalNavigationAttributeProperties	lost	
-/transformation/source/segment/element/navigationAttribute@infoObjectName	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/source/segment/element/navigationAttribute@infoObjectType	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/source/segment/element/navigationAttribute/display	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/source/segment/element/navigationAttribute/filterValueSelection	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/source/segment/element/navigationAttribute/compoundingParent	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/source/segment/element/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/source/segment/element/navigationAttribute/localProperties/display	bwcore:LocalNavigationAttributeProperties	lost	
-/transformation/source/segment/element/navigationAttribute/localProperties/filterValueSelectionMode	bwcore:LocalNavigationAttributeProperties	lost	
+/transformation/source/segment/element/localProperties[LocalCharacteristicProperties]/documentProperty	bwcore:LocalCharacteristicProperties	member	.source_fields[0].local_properties.document_property
+/transformation/source/segment/element/localProperties[LocalCharacteristicProperties]/display	bwcore:LocalCharacteristicProperties	member	.source_fields[0].local_properties.display
+/transformation/source/segment/element/localProperties[LocalCharacteristicProperties]/selection	bwcore:LocalCharacteristicProperties	member	.source_fields[0].local_properties.selection
+/transformation/source/segment/element/localProperties[LocalCharacteristicProperties]/filterValueSelectionMode	bwcore:LocalCharacteristicProperties	member	.source_fields[0].local_properties.filter_value_selection_mode
+/transformation/source/segment/element/localProperties[LocalCharacteristicProperties]/referentialIntegrity	bwcore:LocalCharacteristicProperties	member	.source_fields[0].local_properties.referential_integrity
+/transformation/source/segment/element/localProperties[LocalCharacteristicProperties]/authorizationRelevant	bwcore:LocalCharacteristicProperties	member	.source_fields[0].local_properties.authorization_relevant
+/transformation/source/segment/element/localProperties[LocalKeyfigureProperties]/digitsToDisplay	bwcore:LocalKeyfigureProperties	member	.source_fields[0].local_properties.digits_to_display
+/transformation/source/segment/element/localProperties[LocalKeyfigureProperties]/decimalPlaces	bwcore:LocalKeyfigureProperties	member	.source_fields[0].local_properties.decimal_places
+/transformation/source/segment/element/localProperties[LocalNavigationAttributeProperties]/display	bwcore:LocalNavigationAttributeProperties	member	.source_fields[0].local_properties.display
+/transformation/source/segment/element/localProperties[LocalNavigationAttributeProperties]/filterValueSelectionMode	bwcore:LocalNavigationAttributeProperties	member	.source_fields[0].local_properties.filter_value_selection_mode
+/transformation/source/segment/element/navigationAttribute@infoObjectName	bwcore:InfoProviderNavigationAttribute	member	.source_fields[0].nav_attributes[0].info_object
+/transformation/source/segment/element/navigationAttribute@infoObjectType	bwcore:InfoProviderNavigationAttribute	member	.source_fields[0].nav_attributes[0].info_object_type
+/transformation/source/segment/element/navigationAttribute/display	bwcore:InfoProviderNavigationAttribute	member	.source_fields[0].nav_attributes[0].display
+/transformation/source/segment/element/navigationAttribute/filterValueSelection	bwcore:InfoProviderNavigationAttribute	member	.source_fields[0].nav_attributes[0].filter_value_selection
+/transformation/source/segment/element/navigationAttribute/compoundingParent	bwcore:InfoProviderNavigationAttribute	member	.source_fields[0].nav_attributes[0].compounding_parent
+/transformation/source/segment/element/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	member	.source_fields[0].nav_attributes[0].alias
+/transformation/source/segment/element/navigationAttribute/localProperties/display	bwcore:LocalNavigationAttributeProperties	member	.source_fields[0].nav_attributes[0].local_properties.display
+/transformation/source/segment/element/navigationAttribute/localProperties/filterValueSelectionMode	bwcore:LocalNavigationAttributeProperties	member	.source_fields[0].nav_attributes[0].local_properties.filter_value_selection_mode
 /transformation/source/segment/dimension@name	bwcore:Dimension	lost	
 /transformation/source/segment/dimension/child	bwcore:Dimension	lost	
 /transformation/target@description	trfn:Structure	lost	
@@ -131,22 +131,22 @@
 /transformation/group/rule/step[Step]/input/element[BwElement]/associationType	bwcore:BwElement	member	.rules[0].step.input_elements[0].association_type
 /transformation/group/rule/step[Step]/input/element[BwElement]/associationValid	bwcore:BwElement	member	.rules[0].step.input_elements[0].association_valid
 /transformation/group/rule/step[Step]/input/element[BwElement]/temporalJoinField	bwcore:BwElement	member	.rules[0].step.input_elements[0].temporal_join_field
-/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalCharacteristicProperties]/documentProperty	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalCharacteristicProperties]/display	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalCharacteristicProperties]/selection	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalCharacteristicProperties]/filterValueSelectionMode	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalCharacteristicProperties]/referentialIntegrity	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalCharacteristicProperties]/authorizationRelevant	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalKeyfigureProperties]/digitsToDisplay	bwcore:LocalKeyfigureProperties	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalKeyfigureProperties]/decimalPlaces	bwcore:LocalKeyfigureProperties	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalNavigationAttributeProperties]/display	bwcore:LocalNavigationAttributeProperties	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalNavigationAttributeProperties]/filterValueSelectionMode	bwcore:LocalNavigationAttributeProperties	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/navigationAttribute@infoObjectName	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/navigationAttribute@infoObjectType	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/navigationAttribute/display	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/navigationAttribute/filterValueSelection	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/navigationAttribute/compoundingParent	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	lost	
+/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalCharacteristicProperties]/documentProperty	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[0].local_properties.document_property
+/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalCharacteristicProperties]/display	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[0].local_properties.display
+/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalCharacteristicProperties]/selection	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[0].local_properties.selection
+/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalCharacteristicProperties]/filterValueSelectionMode	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[0].local_properties.filter_value_selection_mode
+/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalCharacteristicProperties]/referentialIntegrity	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[0].local_properties.referential_integrity
+/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalCharacteristicProperties]/authorizationRelevant	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[0].local_properties.authorization_relevant
+/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalKeyfigureProperties]/digitsToDisplay	bwcore:LocalKeyfigureProperties	member	.rules[0].step.input_elements[0].local_properties.digits_to_display
+/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalKeyfigureProperties]/decimalPlaces	bwcore:LocalKeyfigureProperties	member	.rules[0].step.input_elements[0].local_properties.decimal_places
+/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalNavigationAttributeProperties]/display	bwcore:LocalNavigationAttributeProperties	member	.rules[0].step.input_elements[0].local_properties.display
+/transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalNavigationAttributeProperties]/filterValueSelectionMode	bwcore:LocalNavigationAttributeProperties	member	.rules[0].step.input_elements[0].local_properties.filter_value_selection_mode
+/transformation/group/rule/step[Step]/input/element[BwElement]/navigationAttribute@infoObjectName	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[0].nav_attributes[0].info_object
+/transformation/group/rule/step[Step]/input/element[BwElement]/navigationAttribute@infoObjectType	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[0].nav_attributes[0].info_object_type
+/transformation/group/rule/step[Step]/input/element[BwElement]/navigationAttribute/display	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[0].nav_attributes[0].display
+/transformation/group/rule/step[Step]/input/element[BwElement]/navigationAttribute/filterValueSelection	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[0].nav_attributes[0].filter_value_selection
+/transformation/group/rule/step[Step]/input/element[BwElement]/navigationAttribute/compoundingParent	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[0].nav_attributes[0].compounding_parent
+/transformation/group/rule/step[Step]/input/element[BwElement]/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[0].nav_attributes[0].alias
 /transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.input_elements[1].association_last_changed
 /transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@baseInfoObjectName	bwcore:BwElement	member	.rules[0].step.input_elements[1].base_iobj
 /transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@conversionRoutine	bwcore:BwElement	member	.rules[0].step.input_elements[1].conversion_routine
@@ -167,22 +167,22 @@
 /transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/associationType	bwcore:BwElement	member	.rules[0].step.input_elements[1].association_type
 /transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/associationValid	bwcore:BwElement	member	.rules[0].step.input_elements[1].association_valid
 /transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/temporalJoinField	bwcore:BwElement	member	.rules[0].step.input_elements[1].temporal_join_field
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalCharacteristicProperties]/documentProperty	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalCharacteristicProperties]/display	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalCharacteristicProperties]/selection	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalCharacteristicProperties]/filterValueSelectionMode	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalCharacteristicProperties]/referentialIntegrity	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalCharacteristicProperties]/authorizationRelevant	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalKeyfigureProperties]/digitsToDisplay	bwcore:LocalKeyfigureProperties	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalKeyfigureProperties]/decimalPlaces	bwcore:LocalKeyfigureProperties	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalNavigationAttributeProperties]/display	bwcore:LocalNavigationAttributeProperties	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalNavigationAttributeProperties]/filterValueSelectionMode	bwcore:LocalNavigationAttributeProperties	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/navigationAttribute@infoObjectName	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/navigationAttribute@infoObjectType	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/navigationAttribute/display	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/navigationAttribute/filterValueSelection	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/navigationAttribute/compoundingParent	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	lost	
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalCharacteristicProperties]/documentProperty	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[1].local_properties.document_property
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalCharacteristicProperties]/display	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[1].local_properties.display
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalCharacteristicProperties]/selection	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[1].local_properties.selection
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalCharacteristicProperties]/filterValueSelectionMode	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[1].local_properties.filter_value_selection_mode
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalCharacteristicProperties]/referentialIntegrity	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[1].local_properties.referential_integrity
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalCharacteristicProperties]/authorizationRelevant	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[1].local_properties.authorization_relevant
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalKeyfigureProperties]/digitsToDisplay	bwcore:LocalKeyfigureProperties	member	.rules[0].step.input_elements[1].local_properties.digits_to_display
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalKeyfigureProperties]/decimalPlaces	bwcore:LocalKeyfigureProperties	member	.rules[0].step.input_elements[1].local_properties.decimal_places
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalNavigationAttributeProperties]/display	bwcore:LocalNavigationAttributeProperties	member	.rules[0].step.input_elements[1].local_properties.display
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalNavigationAttributeProperties]/filterValueSelectionMode	bwcore:LocalNavigationAttributeProperties	member	.rules[0].step.input_elements[1].local_properties.filter_value_selection_mode
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/navigationAttribute@infoObjectName	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[1].nav_attributes[0].info_object
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/navigationAttribute@infoObjectType	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[1].nav_attributes[0].info_object_type
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/navigationAttribute/display	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[1].nav_attributes[0].display
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/navigationAttribute/filterValueSelection	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[1].nav_attributes[0].filter_value_selection
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/navigationAttribute/compoundingParent	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[1].nav_attributes[0].compounding_parent
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[1].nav_attributes[0].alias
 /transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.input_elements[2].association_last_changed
 /transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@baseInfoObjectName	bwcore:BwElement	member	.rules[0].step.input_elements[2].base_iobj
 /transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@conversionRoutine	bwcore:BwElement	member	.rules[0].step.input_elements[2].conversion_routine
@@ -203,22 +203,22 @@
 /transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/associationType	bwcore:BwElement	member	.rules[0].step.input_elements[2].association_type
 /transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/associationValid	bwcore:BwElement	member	.rules[0].step.input_elements[2].association_valid
 /transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/temporalJoinField	bwcore:BwElement	member	.rules[0].step.input_elements[2].temporal_join_field
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalCharacteristicProperties]/documentProperty	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalCharacteristicProperties]/display	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalCharacteristicProperties]/selection	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalCharacteristicProperties]/filterValueSelectionMode	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalCharacteristicProperties]/referentialIntegrity	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalCharacteristicProperties]/authorizationRelevant	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalKeyfigureProperties]/digitsToDisplay	bwcore:LocalKeyfigureProperties	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalKeyfigureProperties]/decimalPlaces	bwcore:LocalKeyfigureProperties	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalNavigationAttributeProperties]/display	bwcore:LocalNavigationAttributeProperties	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalNavigationAttributeProperties]/filterValueSelectionMode	bwcore:LocalNavigationAttributeProperties	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/navigationAttribute@infoObjectName	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/navigationAttribute@infoObjectType	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/navigationAttribute/display	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/navigationAttribute/filterValueSelection	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/navigationAttribute/compoundingParent	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	lost	
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalCharacteristicProperties]/documentProperty	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[2].local_properties.document_property
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalCharacteristicProperties]/display	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[2].local_properties.display
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalCharacteristicProperties]/selection	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[2].local_properties.selection
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalCharacteristicProperties]/filterValueSelectionMode	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[2].local_properties.filter_value_selection_mode
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalCharacteristicProperties]/referentialIntegrity	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[2].local_properties.referential_integrity
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalCharacteristicProperties]/authorizationRelevant	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[2].local_properties.authorization_relevant
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalKeyfigureProperties]/digitsToDisplay	bwcore:LocalKeyfigureProperties	member	.rules[0].step.input_elements[2].local_properties.digits_to_display
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalKeyfigureProperties]/decimalPlaces	bwcore:LocalKeyfigureProperties	member	.rules[0].step.input_elements[2].local_properties.decimal_places
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalNavigationAttributeProperties]/display	bwcore:LocalNavigationAttributeProperties	member	.rules[0].step.input_elements[2].local_properties.display
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalNavigationAttributeProperties]/filterValueSelectionMode	bwcore:LocalNavigationAttributeProperties	member	.rules[0].step.input_elements[2].local_properties.filter_value_selection_mode
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/navigationAttribute@infoObjectName	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[2].nav_attributes[0].info_object
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/navigationAttribute@infoObjectType	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[2].nav_attributes[0].info_object_type
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/navigationAttribute/display	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[2].nav_attributes[0].display
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/navigationAttribute/filterValueSelection	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[2].nav_attributes[0].filter_value_selection
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/navigationAttribute/compoundingParent	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[2].nav_attributes[0].compounding_parent
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[2].nav_attributes[0].alias
 /transformation/group/rule/step[Step]/input/element[TransformationElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.input_elements[3].association_last_changed
 /transformation/group/rule/step[Step]/input/element[TransformationElement]@baseInfoObjectName	bwcore:BwElement	member	.rules[0].step.input_elements[3].base_iobj
 /transformation/group/rule/step[Step]/input/element[TransformationElement]@conversionRoutine	bwcore:BwElement	member	.rules[0].step.input_elements[3].conversion_routine
@@ -270,22 +270,22 @@
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/associationType	bwcore:BwElement	member	.rules[0].step.input_elements[4].association_type
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/associationValid	bwcore:BwElement	member	.rules[0].step.input_elements[4].association_valid
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/temporalJoinField	bwcore:BwElement	member	.rules[0].step.input_elements[4].temporal_join_field
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalCharacteristicProperties]/documentProperty	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalCharacteristicProperties]/display	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalCharacteristicProperties]/selection	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalCharacteristicProperties]/filterValueSelectionMode	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalCharacteristicProperties]/referentialIntegrity	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalCharacteristicProperties]/authorizationRelevant	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalKeyfigureProperties]/digitsToDisplay	bwcore:LocalKeyfigureProperties	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalKeyfigureProperties]/decimalPlaces	bwcore:LocalKeyfigureProperties	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalNavigationAttributeProperties]/display	bwcore:LocalNavigationAttributeProperties	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalNavigationAttributeProperties]/filterValueSelectionMode	bwcore:LocalNavigationAttributeProperties	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/navigationAttribute@infoObjectName	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/navigationAttribute@infoObjectType	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/navigationAttribute/display	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/navigationAttribute/filterValueSelection	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/navigationAttribute/compoundingParent	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	lost	
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalCharacteristicProperties]/documentProperty	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[4].local_properties.document_property
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalCharacteristicProperties]/display	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[4].local_properties.display
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalCharacteristicProperties]/selection	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[4].local_properties.selection
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalCharacteristicProperties]/filterValueSelectionMode	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[4].local_properties.filter_value_selection_mode
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalCharacteristicProperties]/referentialIntegrity	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[4].local_properties.referential_integrity
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalCharacteristicProperties]/authorizationRelevant	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[4].local_properties.authorization_relevant
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalKeyfigureProperties]/digitsToDisplay	bwcore:LocalKeyfigureProperties	member	.rules[0].step.input_elements[4].local_properties.digits_to_display
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalKeyfigureProperties]/decimalPlaces	bwcore:LocalKeyfigureProperties	member	.rules[0].step.input_elements[4].local_properties.decimal_places
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalNavigationAttributeProperties]/display	bwcore:LocalNavigationAttributeProperties	member	.rules[0].step.input_elements[4].local_properties.display
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalNavigationAttributeProperties]/filterValueSelectionMode	bwcore:LocalNavigationAttributeProperties	member	.rules[0].step.input_elements[4].local_properties.filter_value_selection_mode
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/navigationAttribute@infoObjectName	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[4].nav_attributes[0].info_object
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/navigationAttribute@infoObjectType	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[4].nav_attributes[0].info_object_type
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/navigationAttribute/display	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[4].nav_attributes[0].display
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/navigationAttribute/filterValueSelection	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[4].nav_attributes[0].filter_value_selection
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/navigationAttribute/compoundingParent	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[4].nav_attributes[0].compounding_parent
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[4].nav_attributes[0].alias
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/description@textType	bwcore:LocalizedBwText	member	.rules[0].step.input_elements[4].description_text.text_type
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@conversionExitSource	rsds:FieldProperties	lost	
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@outputLength	rsds:FieldProperties	lost	
@@ -317,22 +317,22 @@
 /transformation/group/rule/step[Step]/input/element[AdsoElement]/associationType	bwcore:BwElement	member	.rules[0].step.input_elements[6].association_type
 /transformation/group/rule/step[Step]/input/element[AdsoElement]/associationValid	bwcore:BwElement	member	.rules[0].step.input_elements[6].association_valid
 /transformation/group/rule/step[Step]/input/element[AdsoElement]/temporalJoinField	bwcore:BwElement	member	.rules[0].step.input_elements[6].temporal_join_field
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalCharacteristicProperties]/documentProperty	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalCharacteristicProperties]/display	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalCharacteristicProperties]/selection	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalCharacteristicProperties]/filterValueSelectionMode	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalCharacteristicProperties]/referentialIntegrity	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalCharacteristicProperties]/authorizationRelevant	bwcore:LocalCharacteristicProperties	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalKeyfigureProperties]/digitsToDisplay	bwcore:LocalKeyfigureProperties	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalKeyfigureProperties]/decimalPlaces	bwcore:LocalKeyfigureProperties	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalNavigationAttributeProperties]/display	bwcore:LocalNavigationAttributeProperties	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalNavigationAttributeProperties]/filterValueSelectionMode	bwcore:LocalNavigationAttributeProperties	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/navigationAttribute@infoObjectName	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/navigationAttribute@infoObjectType	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/navigationAttribute/display	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/navigationAttribute/filterValueSelection	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/navigationAttribute/compoundingParent	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	lost	
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalCharacteristicProperties]/documentProperty	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[6].local_properties.document_property
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalCharacteristicProperties]/display	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[6].local_properties.display
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalCharacteristicProperties]/selection	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[6].local_properties.selection
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalCharacteristicProperties]/filterValueSelectionMode	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[6].local_properties.filter_value_selection_mode
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalCharacteristicProperties]/referentialIntegrity	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[6].local_properties.referential_integrity
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalCharacteristicProperties]/authorizationRelevant	bwcore:LocalCharacteristicProperties	member	.rules[0].step.input_elements[6].local_properties.authorization_relevant
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalKeyfigureProperties]/digitsToDisplay	bwcore:LocalKeyfigureProperties	member	.rules[0].step.input_elements[6].local_properties.digits_to_display
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalKeyfigureProperties]/decimalPlaces	bwcore:LocalKeyfigureProperties	member	.rules[0].step.input_elements[6].local_properties.decimal_places
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalNavigationAttributeProperties]/display	bwcore:LocalNavigationAttributeProperties	member	.rules[0].step.input_elements[6].local_properties.display
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalNavigationAttributeProperties]/filterValueSelectionMode	bwcore:LocalNavigationAttributeProperties	member	.rules[0].step.input_elements[6].local_properties.filter_value_selection_mode
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/navigationAttribute@infoObjectName	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[6].nav_attributes[0].info_object
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/navigationAttribute@infoObjectType	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[6].nav_attributes[0].info_object_type
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/navigationAttribute/display	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[6].nav_attributes[0].display
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/navigationAttribute/filterValueSelection	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[6].nav_attributes[0].filter_value_selection
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/navigationAttribute/compoundingParent	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[6].nav_attributes[0].compounding_parent
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[6].nav_attributes[0].alias
 /transformation/group/rule/step[Step]/output@id	trfn:IdContainer	lost	
 /transformation/group/rule/step[Step]/output/input	trfn:OutParameter	lost	
 /transformation/group/rule/step[Step]/output/element[BwElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.output_elements[0].association_last_changed

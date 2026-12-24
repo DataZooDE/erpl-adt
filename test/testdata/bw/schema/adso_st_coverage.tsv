@@ -105,45 +105,45 @@
 /dataStore/element/restriction@element	ST	raw	.fields[0].extra.restriction@element
 /dataStore/element/restriction/valueFilter@value	ST	raw	.fields[0].extra.restriction.valueFilter@value
 /dataStore/element/restriction/valueFilter@valueInt	ST	raw	.fields[0].extra.restriction.valueFilter@valueInt
-/dataStore/element/localProperties/descriptions@textType	ST	lost	
+/dataStore/element/localProperties/descriptions@textType	ST	member	.fields[0].local_properties.descriptions.text_type
 /dataStore/element/localProperties/descriptions@label	ST	member	.fields[0].description
-/dataStore/element/localProperties/descriptions@quickInfo	ST	lost	
-/dataStore/element/localProperties/endUserTexts@textType	ST	raw	.fields[0].extra.localProperties.endUserTexts@textType
-/dataStore/element/localProperties/endUserTexts@label	ST	raw	.fields[0].extra.localProperties.endUserTexts@label
-/dataStore/element/localProperties/endUserTexts@quickInfo	ST	raw	.fields[0].extra.localProperties.endUserTexts@quickInfo
-/dataStore/element/localProperties/inlineType@name	ST	raw	.fields[0].extra.localProperties.inlineType@name
-/dataStore/element/localProperties/inlineType@primitiveType	ST	raw	.fields[0].extra.localProperties.inlineType@primitiveType
-/dataStore/element/localProperties/inlineType@length	ST	raw	.fields[0].extra.localProperties.inlineType@length
-/dataStore/element/localProperties/inlineType@globalElementName	ST	raw	.fields[0].extra.localProperties.inlineType@globalElementName
-/dataStore/element/localProperties/inlineType@precision	ST	raw	.fields[0].extra.localProperties.inlineType@precision
-/dataStore/element/localProperties/inlineType@scale	ST	raw	.fields[0].extra.localProperties.inlineType@scale
-/dataStore/element/localProperties/inlineType@semanticType	ST	raw	.fields[0].extra.localProperties.inlineType@semanticType
-/dataStore/element/localProperties/inlineType/dataElementName	ST	raw	.fields[0].extra.localProperties.inlineType.dataElementName
-/dataStore/element/localProperties/documentProperty	ST	raw	.fields[0].extra.localProperties.documentProperty
-/dataStore/element/localProperties/display	ST	raw	.fields[0].extra.localProperties.display
-/dataStore/element/localProperties/selection	ST	raw	.fields[0].extra.localProperties.selection
-/dataStore/element/localProperties/filterValueSelectionMode	ST	raw	.fields[0].extra.localProperties.filterValueSelectionMode
-/dataStore/element/localProperties/referentialIntegrity	ST	raw	.fields[0].extra.localProperties.referentialIntegrity
-/dataStore/element/localProperties/authorizationRelevant	ST	raw	.fields[0].extra.localProperties.authorizationRelevant
-/dataStore/element/localProperties/digitsToDisplay	ST	raw	.fields[0].extra.localProperties.digitsToDisplay
+/dataStore/element/localProperties/descriptions@quickInfo	ST	member	.fields[0].local_properties.descriptions.quick_info
+/dataStore/element/localProperties/endUserTexts@textType	ST	member	.fields[0].local_properties.end_user_texts.text_type
+/dataStore/element/localProperties/endUserTexts@label	ST	member	.fields[0].local_properties.end_user_texts.label
+/dataStore/element/localProperties/endUserTexts@quickInfo	ST	member	.fields[0].local_properties.end_user_texts.quick_info
+/dataStore/element/localProperties/inlineType@name	ST	member	.fields[0].local_properties.inline_type.name
+/dataStore/element/localProperties/inlineType@primitiveType	ST	member	.fields[0].local_properties.inline_type.primitive_type
+/dataStore/element/localProperties/inlineType@length	ST	member	.fields[0].local_properties.inline_type.length
+/dataStore/element/localProperties/inlineType@globalElementName	ST	member	.fields[0].local_properties.inline_type.global_element_name
+/dataStore/element/localProperties/inlineType@precision	ST	member	.fields[0].local_properties.inline_type.precision
+/dataStore/element/localProperties/inlineType@scale	ST	member	.fields[0].local_properties.inline_type.scale
+/dataStore/element/localProperties/inlineType@semanticType	ST	member	.fields[0].local_properties.inline_type.semantic_type
+/dataStore/element/localProperties/inlineType/dataElementName	ST	member	.fields[0].local_properties.inline_type.data_element_name
+/dataStore/element/localProperties/documentProperty	ST	member	.fields[0].local_properties.document_property
+/dataStore/element/localProperties/display	ST	member	.fields[0].local_properties.display
+/dataStore/element/localProperties/selection	ST	member	.fields[0].local_properties.selection
+/dataStore/element/localProperties/filterValueSelectionMode	ST	member	.fields[0].local_properties.filter_value_selection_mode
+/dataStore/element/localProperties/referentialIntegrity	ST	member	.fields[0].local_properties.referential_integrity
+/dataStore/element/localProperties/authorizationRelevant	ST	member	.fields[0].local_properties.authorization_relevant
+/dataStore/element/localProperties/digitsToDisplay	ST	member	.fields[0].local_properties.digits_to_display
 /dataStore/element/localProperties/decimalPlaces	ST	member	.fields[0].decimal_places
 /dataStore/element/navigationAttribute@infoObjectName	ST	member	.fields[0].nav_attributes[0].info_object
-/dataStore/element/navigationAttribute@infoObjectType	ST	lost	
-/dataStore/element/navigationAttribute/descriptions@textType	ST	lost	
+/dataStore/element/navigationAttribute@infoObjectType	ST	member	.fields[0].nav_attributes[0].info_object_type
+/dataStore/element/navigationAttribute/descriptions@textType	ST	member	.fields[0].nav_attributes[0].descriptions.text_type
 /dataStore/element/navigationAttribute/descriptions@label	ST	member	.fields[0].nav_attributes[0].description
-/dataStore/element/navigationAttribute/descriptions@quickInfo	ST	lost	
-/dataStore/element/navigationAttribute/endUserTexts@textType	ST	lost	
-/dataStore/element/navigationAttribute/endUserTexts@label	ST	lost	
-/dataStore/element/navigationAttribute/endUserTexts@quickInfo	ST	lost	
+/dataStore/element/navigationAttribute/descriptions@quickInfo	ST	member	.fields[0].nav_attributes[0].descriptions.quick_info
+/dataStore/element/navigationAttribute/endUserTexts@textType	ST	member	.fields[0].nav_attributes[0].end_user_texts.text_type
+/dataStore/element/navigationAttribute/endUserTexts@label	ST	member	.fields[0].nav_attributes[0].end_user_texts.label
+/dataStore/element/navigationAttribute/endUserTexts@quickInfo	ST	member	.fields[0].nav_attributes[0].end_user_texts.quick_info
 /dataStore/element/navigationAttribute/alias	ST	member	.fields[0].nav_attributes[0].alias
-/dataStore/element/navigationAttribute/localProperties/descriptions@textType	ST	lost	
-/dataStore/element/navigationAttribute/localProperties/descriptions@label	ST	lost	
-/dataStore/element/navigationAttribute/localProperties/descriptions@quickInfo	ST	lost	
-/dataStore/element/navigationAttribute/localProperties/endUserTexts@textType	ST	lost	
-/dataStore/element/navigationAttribute/localProperties/endUserTexts@label	ST	lost	
-/dataStore/element/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	lost	
+/dataStore/element/navigationAttribute/localProperties/descriptions@textType	ST	member	.fields[0].nav_attributes[0].local_properties.descriptions.text_type
+/dataStore/element/navigationAttribute/localProperties/descriptions@label	ST	member	.fields[0].nav_attributes[0].local_properties.descriptions.label
+/dataStore/element/navigationAttribute/localProperties/descriptions@quickInfo	ST	member	.fields[0].nav_attributes[0].local_properties.descriptions.quick_info
+/dataStore/element/navigationAttribute/localProperties/endUserTexts@textType	ST	member	.fields[0].nav_attributes[0].local_properties.end_user_texts.text_type
+/dataStore/element/navigationAttribute/localProperties/endUserTexts@label	ST	member	.fields[0].nav_attributes[0].local_properties.end_user_texts.label
+/dataStore/element/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	member	.fields[0].nav_attributes[0].local_properties.end_user_texts.quick_info
 /dataStore/element/navigationAttribute/localProperties/display	ST	member	.fields[0].nav_attributes[0].display
-/dataStore/element/navigationAttribute/localProperties/filterValueSelectionMode	ST	lost	
+/dataStore/element/navigationAttribute/localProperties/filterValueSelectionMode	ST	member	.fields[0].nav_attributes[0].local_properties.filter_value_selection_mode
 /dataStore/element/compoundInfoObject	ST	member	.fields[0].compounding[0]
 /dataStore/element/link@href	ST	member	.fields[0].link[0].href
 /dataStore/element/link@rel	ST	member	.fields[0].link[0].rel

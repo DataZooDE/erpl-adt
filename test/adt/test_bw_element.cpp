@@ -189,8 +189,8 @@ TEST_CASE("BwElement: child elements without a member are kept", "[adt][bw][elem
     const auto cube = Cube(LoadFixture("bw_object_infoprov_cube.xml"));
     const auto& month = Element(cube, "0CALMONTH");
     CHECK(month.association_type == "1");
-    CHECK(month.extra.at("localProperties.filterValueSelectionMode") == "Q");
-    CHECK(month.extra.at("localProperties.authorizationRelevant") == "N");
+    CHECK(month.local_properties->filter_value_selection_mode == "Q");
+    CHECK(month.local_properties->authorization_relevant == "N");
     CHECK(month.extra.at("consumptionViewProperties@sidConversionType") == "V");
     CHECK(month.extra.count("consumptionViewProperties@objectType") == 0);
     CHECK(month.extra.count("localProperties@type") == 0);
@@ -243,4 +243,24 @@ TEST_CASE("BwElement: a value of the wrong kind stays in extra", "[adt][bw][elem
     CHECK_FALSE(e.lower_case.has_value());
     CHECK(e.extra.at("lowerCase") == "maybe");
     CHECK(e.extra.at("outputLength") == "x");
+}
+
+TEST_CASE("BwElement: local properties and navigation attributes are typed",
+          "[adt][bw][element]") {
+    const auto adso = OneField(
+        R"(infoObjectName="0CUSTOMER")",
+        R"(<localProperties xsi:type="BwCore:LocalCharacteristicProperties"><display>2</display><referentialIntegrity>true</referentialIntegrity><authorizationRelevant>C</authorizationRelevant></localProperties><navigationAttribute infoObjectName="0COUNTRY" infoObjectType="CHA"><alias>0CUSTOMER__0COUNTRY</alias><localProperties><filterValueSelectionMode>Q</filterValueSelectionMode></localProperties></navigationAttribute>)");
+    const auto& e = Element(adso, "F1");
+    REQUIRE(e.local_properties.has_value());
+    CHECK(e.local_properties->kind == "LocalCharacteristicProperties");
+    CHECK(e.local_properties->display == "2");
+    CHECK(e.local_properties->referential_integrity == true);
+    CHECK(e.local_properties->authorization_relevant == "C");
+    REQUIRE(e.nav_attributes.size() == 1);
+    CHECK(e.nav_attributes[0].info_object_type == "CHA");
+    REQUIRE(e.nav_attributes[0].local_properties.has_value());
+    CHECK(e.nav_attributes[0].local_properties->filter_value_selection_mode == "Q");
+    CHECK(e.extra.empty());
+    CHECK(Lines(adso).find("display=2, referential integrity, authorization relevant=C") !=
+          std::string::npos);
 }

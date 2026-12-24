@@ -53,12 +53,34 @@ struct BwAtomLink {
     std::string length;
 };
 
+// <localProperties>: what a provider sets for itself.
+struct BwLocalProperties {
+    std::string kind;  // the xsi:type: LocalKeyfigureProperties, ...
+    std::optional<BwLocalizedText> descriptions;
+    std::optional<BwLocalizedText> end_user_texts;
+    std::optional<BwInlineType> inline_type;
+    std::string document_property;
+    std::string display;
+    std::string selection;
+    std::string filter_value_selection_mode;
+    std::string authorization_relevant;
+    std::optional<bool> referential_integrity;
+    std::optional<int> digits_to_display;
+    std::optional<int> decimal_places;
+};
+
 // A navigation attribute a provider offers for one of its characteristics.
 struct BwNavigationAttribute {
     std::string info_object;  // the attribute alone
     std::string alias;    // <characteristic>__<attribute>, or the name the provider gives it
     std::string display;
     std::string description;
+    std::string info_object_type;
+    std::string filter_value_selection;
+    std::string compounding_parent;
+    std::optional<BwLocalizedText> descriptions;
+    std::optional<BwLocalizedText> end_user_texts;
+    std::optional<BwLocalProperties> local_properties;
 };
 
 // Who made and last changed an object, as its tlogoProperties say.
@@ -98,6 +120,7 @@ struct BwElementDetail {
     std::optional<BwLocalizedText> description_text;  // <description>
     std::optional<BwLocalizedText> descriptions;
     std::optional<BwLocalizedText> end_user_texts;
+    std::optional<BwLocalProperties> local_properties;
     std::vector<BwAtomLink> links;
     std::string conversion_type;
     std::string sid_determination_mode;

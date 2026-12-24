@@ -84,45 +84,45 @@
 /dataSource/segment/field/restriction@element	ST	lost	
 /dataSource/segment/field/restriction/valueFilter@value	ST	lost	
 /dataSource/segment/field/restriction/valueFilter@valueInt	ST	lost	
-/dataSource/segment/field/localProperties/descriptions@textType	ST	lost	
+/dataSource/segment/field/localProperties/descriptions@textType	ST	member	.fields[0].local_properties.descriptions.text_type
 /dataSource/segment/field/localProperties/descriptions@label	ST	member	.fields[0].description
-/dataSource/segment/field/localProperties/descriptions@quickInfo	ST	lost	
-/dataSource/segment/field/localProperties/endUserTexts@textType	ST	lost	
-/dataSource/segment/field/localProperties/endUserTexts@label	ST	lost	
-/dataSource/segment/field/localProperties/endUserTexts@quickInfo	ST	lost	
-/dataSource/segment/field/localProperties/inlineType@name	ST	lost	
-/dataSource/segment/field/localProperties/inlineType@primitiveType	ST	lost	
-/dataSource/segment/field/localProperties/inlineType@length	ST	lost	
-/dataSource/segment/field/localProperties/inlineType@globalElementName	ST	lost	
-/dataSource/segment/field/localProperties/inlineType@precision	ST	lost	
-/dataSource/segment/field/localProperties/inlineType@scale	ST	lost	
-/dataSource/segment/field/localProperties/inlineType@semanticType	ST	lost	
-/dataSource/segment/field/localProperties/inlineType/dataElementName	ST	lost	
-/dataSource/segment/field/localProperties/documentProperty	ST	lost	
-/dataSource/segment/field/localProperties/display	ST	lost	
-/dataSource/segment/field/localProperties/selection	ST	lost	
-/dataSource/segment/field/localProperties/filterValueSelectionMode	ST	lost	
-/dataSource/segment/field/localProperties/referentialIntegrity	ST	lost	
-/dataSource/segment/field/localProperties/authorizationRelevant	ST	lost	
-/dataSource/segment/field/localProperties/digitsToDisplay	ST	lost	
-/dataSource/segment/field/localProperties/decimalPlaces	ST	lost	
-/dataSource/segment/field/navigationAttribute@infoObjectName	ST	lost	
-/dataSource/segment/field/navigationAttribute@infoObjectType	ST	lost	
-/dataSource/segment/field/navigationAttribute/descriptions@textType	ST	lost	
-/dataSource/segment/field/navigationAttribute/descriptions@label	ST	lost	
-/dataSource/segment/field/navigationAttribute/descriptions@quickInfo	ST	lost	
-/dataSource/segment/field/navigationAttribute/endUserTexts@textType	ST	lost	
-/dataSource/segment/field/navigationAttribute/endUserTexts@label	ST	lost	
-/dataSource/segment/field/navigationAttribute/endUserTexts@quickInfo	ST	lost	
-/dataSource/segment/field/navigationAttribute/alias	ST	lost	
-/dataSource/segment/field/navigationAttribute/localProperties/descriptions@textType	ST	lost	
-/dataSource/segment/field/navigationAttribute/localProperties/descriptions@label	ST	lost	
-/dataSource/segment/field/navigationAttribute/localProperties/descriptions@quickInfo	ST	lost	
-/dataSource/segment/field/navigationAttribute/localProperties/endUserTexts@textType	ST	lost	
-/dataSource/segment/field/navigationAttribute/localProperties/endUserTexts@label	ST	lost	
-/dataSource/segment/field/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	lost	
-/dataSource/segment/field/navigationAttribute/localProperties/display	ST	lost	
-/dataSource/segment/field/navigationAttribute/localProperties/filterValueSelectionMode	ST	lost	
+/dataSource/segment/field/localProperties/descriptions@quickInfo	ST	member	.fields[0].local_properties.descriptions.quick_info
+/dataSource/segment/field/localProperties/endUserTexts@textType	ST	member	.fields[0].local_properties.end_user_texts.text_type
+/dataSource/segment/field/localProperties/endUserTexts@label	ST	member	.fields[0].local_properties.end_user_texts.label
+/dataSource/segment/field/localProperties/endUserTexts@quickInfo	ST	member	.fields[0].local_properties.end_user_texts.quick_info
+/dataSource/segment/field/localProperties/inlineType@name	ST	member	.fields[0].local_properties.inline_type.name
+/dataSource/segment/field/localProperties/inlineType@primitiveType	ST	member	.fields[0].local_properties.inline_type.primitive_type
+/dataSource/segment/field/localProperties/inlineType@length	ST	member	.fields[0].local_properties.inline_type.length
+/dataSource/segment/field/localProperties/inlineType@globalElementName	ST	member	.fields[0].local_properties.inline_type.global_element_name
+/dataSource/segment/field/localProperties/inlineType@precision	ST	member	.fields[0].local_properties.inline_type.precision
+/dataSource/segment/field/localProperties/inlineType@scale	ST	member	.fields[0].local_properties.inline_type.scale
+/dataSource/segment/field/localProperties/inlineType@semanticType	ST	member	.fields[0].local_properties.inline_type.semantic_type
+/dataSource/segment/field/localProperties/inlineType/dataElementName	ST	member	.fields[0].local_properties.inline_type.data_element_name
+/dataSource/segment/field/localProperties/documentProperty	ST	member	.fields[0].local_properties.document_property
+/dataSource/segment/field/localProperties/display	ST	member	.fields[0].local_properties.display
+/dataSource/segment/field/localProperties/selection	ST	member	.fields[0].local_properties.selection
+/dataSource/segment/field/localProperties/filterValueSelectionMode	ST	member	.fields[0].local_properties.filter_value_selection_mode
+/dataSource/segment/field/localProperties/referentialIntegrity	ST	member	.fields[0].local_properties.referential_integrity
+/dataSource/segment/field/localProperties/authorizationRelevant	ST	member	.fields[0].local_properties.authorization_relevant
+/dataSource/segment/field/localProperties/digitsToDisplay	ST	member	.fields[0].local_properties.digits_to_display
+/dataSource/segment/field/localProperties/decimalPlaces	ST	member	.fields[0].local_properties.decimal_places
+/dataSource/segment/field/navigationAttribute@infoObjectName	ST	member	.fields[0].nav_attributes[0].info_object
+/dataSource/segment/field/navigationAttribute@infoObjectType	ST	member	.fields[0].nav_attributes[0].info_object_type
+/dataSource/segment/field/navigationAttribute/descriptions@textType	ST	member	.fields[0].nav_attributes[0].descriptions.text_type
+/dataSource/segment/field/navigationAttribute/descriptions@label	ST	member	.fields[0].nav_attributes[0].descriptions.label
+/dataSource/segment/field/navigationAttribute/descriptions@quickInfo	ST	member	.fields[0].nav_attributes[0].descriptions.quick_info
+/dataSource/segment/field/navigationAttribute/endUserTexts@textType	ST	member	.fields[0].nav_attributes[0].end_user_texts.text_type
+/dataSource/segment/field/navigationAttribute/endUserTexts@label	ST	member	.fields[0].nav_attributes[0].end_user_texts.label
+/dataSource/segment/field/navigationAttribute/endUserTexts@quickInfo	ST	member	.fields[0].nav_attributes[0].end_user_texts.quick_info
+/dataSource/segment/field/navigationAttribute/alias	ST	member	.fields[0].nav_attributes[0].alias
+/dataSource/segment/field/navigationAttribute/localProperties/descriptions@textType	ST	member	.fields[0].nav_attributes[0].local_properties.descriptions.text_type
+/dataSource/segment/field/navigationAttribute/localProperties/descriptions@label	ST	member	.fields[0].nav_attributes[0].local_properties.descriptions.label
+/dataSource/segment/field/navigationAttribute/localProperties/descriptions@quickInfo	ST	member	.fields[0].nav_attributes[0].local_properties.descriptions.quick_info
+/dataSource/segment/field/navigationAttribute/localProperties/endUserTexts@textType	ST	member	.fields[0].nav_attributes[0].local_properties.end_user_texts.text_type
+/dataSource/segment/field/navigationAttribute/localProperties/endUserTexts@label	ST	member	.fields[0].nav_attributes[0].local_properties.end_user_texts.label
+/dataSource/segment/field/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	member	.fields[0].nav_attributes[0].local_properties.end_user_texts.quick_info
+/dataSource/segment/field/navigationAttribute/localProperties/display	ST	member	.fields[0].nav_attributes[0].local_properties.display
+/dataSource/segment/field/navigationAttribute/localProperties/filterValueSelectionMode	ST	member	.fields[0].nav_attributes[0].local_properties.filter_value_selection_mode
 /dataSource/segment/field/compoundInfoObject	ST	member	.fields[0].compounding[0]
 /dataSource/segment/field/link@href	ST	member	.fields[0].link[0].href
 /dataSource/segment/field/link@rel	ST	member	.fields[0].link[0].rel

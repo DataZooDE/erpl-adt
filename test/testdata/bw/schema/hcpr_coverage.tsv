@@ -57,45 +57,45 @@
 /compositeView/viewNode/element/restriction@element	ST	raw	.fields[0].extra.restriction@element
 /compositeView/viewNode/element/restriction/valueFilter@value	ST	raw	.fields[0].extra.restriction.valueFilter@value
 /compositeView/viewNode/element/restriction/valueFilter@valueInt	ST	raw	.fields[0].extra.restriction.valueFilter@valueInt
-/compositeView/viewNode/element/localProperties/descriptions@textType	ST	lost	
+/compositeView/viewNode/element/localProperties/descriptions@textType	ST	member	.fields[0].local_properties.descriptions.text_type
 /compositeView/viewNode/element/localProperties/descriptions@label	ST	member	.fields[0].description
-/compositeView/viewNode/element/localProperties/descriptions@quickInfo	ST	lost	
-/compositeView/viewNode/element/localProperties/endUserTexts@textType	ST	raw	.fields[0].extra.localProperties.endUserTexts@textType
-/compositeView/viewNode/element/localProperties/endUserTexts@label	ST	raw	.fields[0].extra.localProperties.endUserTexts@label
-/compositeView/viewNode/element/localProperties/endUserTexts@quickInfo	ST	raw	.fields[0].extra.localProperties.endUserTexts@quickInfo
-/compositeView/viewNode/element/localProperties/inlineType@name	ST	raw	.fields[0].extra.localProperties.inlineType@name
-/compositeView/viewNode/element/localProperties/inlineType@primitiveType	ST	raw	.fields[0].extra.localProperties.inlineType@primitiveType
-/compositeView/viewNode/element/localProperties/inlineType@length	ST	raw	.fields[0].extra.localProperties.inlineType@length
-/compositeView/viewNode/element/localProperties/inlineType@globalElementName	ST	raw	.fields[0].extra.localProperties.inlineType@globalElementName
-/compositeView/viewNode/element/localProperties/inlineType@precision	ST	raw	.fields[0].extra.localProperties.inlineType@precision
-/compositeView/viewNode/element/localProperties/inlineType@scale	ST	raw	.fields[0].extra.localProperties.inlineType@scale
-/compositeView/viewNode/element/localProperties/inlineType@semanticType	ST	raw	.fields[0].extra.localProperties.inlineType@semanticType
-/compositeView/viewNode/element/localProperties/inlineType/dataElementName	ST	raw	.fields[0].extra.localProperties.inlineType.dataElementName
-/compositeView/viewNode/element/localProperties/documentProperty	ST	raw	.fields[0].extra.localProperties.documentProperty
-/compositeView/viewNode/element/localProperties/display	ST	raw	.fields[0].extra.localProperties.display
-/compositeView/viewNode/element/localProperties/selection	ST	raw	.fields[0].extra.localProperties.selection
-/compositeView/viewNode/element/localProperties/filterValueSelectionMode	ST	raw	.fields[0].extra.localProperties.filterValueSelectionMode
-/compositeView/viewNode/element/localProperties/referentialIntegrity	ST	raw	.fields[0].extra.localProperties.referentialIntegrity
-/compositeView/viewNode/element/localProperties/authorizationRelevant	ST	raw	.fields[0].extra.localProperties.authorizationRelevant
-/compositeView/viewNode/element/localProperties/digitsToDisplay	ST	raw	.fields[0].extra.localProperties.digitsToDisplay
+/compositeView/viewNode/element/localProperties/descriptions@quickInfo	ST	member	.fields[0].local_properties.descriptions.quick_info
+/compositeView/viewNode/element/localProperties/endUserTexts@textType	ST	member	.fields[0].local_properties.end_user_texts.text_type
+/compositeView/viewNode/element/localProperties/endUserTexts@label	ST	member	.fields[0].local_properties.end_user_texts.label
+/compositeView/viewNode/element/localProperties/endUserTexts@quickInfo	ST	member	.fields[0].local_properties.end_user_texts.quick_info
+/compositeView/viewNode/element/localProperties/inlineType@name	ST	member	.fields[0].local_properties.inline_type.name
+/compositeView/viewNode/element/localProperties/inlineType@primitiveType	ST	member	.fields[0].local_properties.inline_type.primitive_type
+/compositeView/viewNode/element/localProperties/inlineType@length	ST	member	.fields[0].local_properties.inline_type.length
+/compositeView/viewNode/element/localProperties/inlineType@globalElementName	ST	member	.fields[0].local_properties.inline_type.global_element_name
+/compositeView/viewNode/element/localProperties/inlineType@precision	ST	member	.fields[0].local_properties.inline_type.precision
+/compositeView/viewNode/element/localProperties/inlineType@scale	ST	member	.fields[0].local_properties.inline_type.scale
+/compositeView/viewNode/element/localProperties/inlineType@semanticType	ST	member	.fields[0].local_properties.inline_type.semantic_type
+/compositeView/viewNode/element/localProperties/inlineType/dataElementName	ST	member	.fields[0].local_properties.inline_type.data_element_name
+/compositeView/viewNode/element/localProperties/documentProperty	ST	member	.fields[0].local_properties.document_property
+/compositeView/viewNode/element/localProperties/display	ST	member	.fields[0].local_properties.display
+/compositeView/viewNode/element/localProperties/selection	ST	member	.fields[0].local_properties.selection
+/compositeView/viewNode/element/localProperties/filterValueSelectionMode	ST	member	.fields[0].local_properties.filter_value_selection_mode
+/compositeView/viewNode/element/localProperties/referentialIntegrity	ST	member	.fields[0].local_properties.referential_integrity
+/compositeView/viewNode/element/localProperties/authorizationRelevant	ST	member	.fields[0].local_properties.authorization_relevant
+/compositeView/viewNode/element/localProperties/digitsToDisplay	ST	member	.fields[0].local_properties.digits_to_display
 /compositeView/viewNode/element/localProperties/decimalPlaces	ST	member	.fields[0].decimal_places
 /compositeView/viewNode/element/navigationAttribute@infoObjectName	ST	member	.fields[0].nav_attributes[0].info_object
-/compositeView/viewNode/element/navigationAttribute@infoObjectType	ST	lost	
-/compositeView/viewNode/element/navigationAttribute/descriptions@textType	ST	lost	
+/compositeView/viewNode/element/navigationAttribute@infoObjectType	ST	member	.fields[0].nav_attributes[0].info_object_type
+/compositeView/viewNode/element/navigationAttribute/descriptions@textType	ST	member	.fields[0].nav_attributes[0].descriptions.text_type
 /compositeView/viewNode/element/navigationAttribute/descriptions@label	ST	member	.fields[0].nav_attributes[0].description
-/compositeView/viewNode/element/navigationAttribute/descriptions@quickInfo	ST	lost	
-/compositeView/viewNode/element/navigationAttribute/endUserTexts@textType	ST	lost	
-/compositeView/viewNode/element/navigationAttribute/endUserTexts@label	ST	lost	
-/compositeView/viewNode/element/navigationAttribute/endUserTexts@quickInfo	ST	lost	
+/compositeView/viewNode/element/navigationAttribute/descriptions@quickInfo	ST	member	.fields[0].nav_attributes[0].descriptions.quick_info
+/compositeView/viewNode/element/navigationAttribute/endUserTexts@textType	ST	member	.fields[0].nav_attributes[0].end_user_texts.text_type
+/compositeView/viewNode/element/navigationAttribute/endUserTexts@label	ST	member	.fields[0].nav_attributes[0].end_user_texts.label
+/compositeView/viewNode/element/navigationAttribute/endUserTexts@quickInfo	ST	member	.fields[0].nav_attributes[0].end_user_texts.quick_info
 /compositeView/viewNode/element/navigationAttribute/alias	ST	member	.fields[0].nav_attributes[0].alias
-/compositeView/viewNode/element/navigationAttribute/localProperties/descriptions@textType	ST	lost	
-/compositeView/viewNode/element/navigationAttribute/localProperties/descriptions@label	ST	lost	
-/compositeView/viewNode/element/navigationAttribute/localProperties/descriptions@quickInfo	ST	lost	
-/compositeView/viewNode/element/navigationAttribute/localProperties/endUserTexts@textType	ST	lost	
-/compositeView/viewNode/element/navigationAttribute/localProperties/endUserTexts@label	ST	lost	
-/compositeView/viewNode/element/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	lost	
+/compositeView/viewNode/element/navigationAttribute/localProperties/descriptions@textType	ST	member	.fields[0].nav_attributes[0].local_properties.descriptions.text_type
+/compositeView/viewNode/element/navigationAttribute/localProperties/descriptions@label	ST	member	.fields[0].nav_attributes[0].local_properties.descriptions.label
+/compositeView/viewNode/element/navigationAttribute/localProperties/descriptions@quickInfo	ST	member	.fields[0].nav_attributes[0].local_properties.descriptions.quick_info
+/compositeView/viewNode/element/navigationAttribute/localProperties/endUserTexts@textType	ST	member	.fields[0].nav_attributes[0].local_properties.end_user_texts.text_type
+/compositeView/viewNode/element/navigationAttribute/localProperties/endUserTexts@label	ST	member	.fields[0].nav_attributes[0].local_properties.end_user_texts.label
+/compositeView/viewNode/element/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	member	.fields[0].nav_attributes[0].local_properties.end_user_texts.quick_info
 /compositeView/viewNode/element/navigationAttribute/localProperties/display	ST	member	.fields[0].nav_attributes[0].display
-/compositeView/viewNode/element/navigationAttribute/localProperties/filterValueSelectionMode	ST	lost	
+/compositeView/viewNode/element/navigationAttribute/localProperties/filterValueSelectionMode	ST	member	.fields[0].nav_attributes[0].local_properties.filter_value_selection_mode
 /compositeView/viewNode/element/compoundInfoObject	ST	member	.fields[0].compounding[0]
 /compositeView/viewNode/element/link@href	ST	member	.fields[0].link[0].href
 /compositeView/viewNode/element/link@rel	ST	member	.fields[0].link[0].rel
@@ -181,45 +181,45 @@
 /compositeView/viewNode/input/temporalElement/restriction@element	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.restriction@element
 /compositeView/viewNode/input/temporalElement/restriction/valueFilter@value	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.restriction.valueFilter@value
 /compositeView/viewNode/input/temporalElement/restriction/valueFilter@valueInt	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.restriction.valueFilter@valueInt
-/compositeView/viewNode/input/temporalElement/localProperties/descriptions@textType	ST	lost	
+/compositeView/viewNode/input/temporalElement/localProperties/descriptions@textType	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.descriptions.text_type
 /compositeView/viewNode/input/temporalElement/localProperties/descriptions@label	ST	member	.nodes[0].inputs[0].temporal_elements[0].description
-/compositeView/viewNode/input/temporalElement/localProperties/descriptions@quickInfo	ST	lost	
-/compositeView/viewNode/input/temporalElement/localProperties/endUserTexts@textType	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.localProperties.endUserTexts@textType
-/compositeView/viewNode/input/temporalElement/localProperties/endUserTexts@label	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.localProperties.endUserTexts@label
-/compositeView/viewNode/input/temporalElement/localProperties/endUserTexts@quickInfo	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.localProperties.endUserTexts@quickInfo
-/compositeView/viewNode/input/temporalElement/localProperties/inlineType@name	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.localProperties.inlineType@name
-/compositeView/viewNode/input/temporalElement/localProperties/inlineType@primitiveType	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.localProperties.inlineType@primitiveType
-/compositeView/viewNode/input/temporalElement/localProperties/inlineType@length	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.localProperties.inlineType@length
-/compositeView/viewNode/input/temporalElement/localProperties/inlineType@globalElementName	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.localProperties.inlineType@globalElementName
-/compositeView/viewNode/input/temporalElement/localProperties/inlineType@precision	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.localProperties.inlineType@precision
-/compositeView/viewNode/input/temporalElement/localProperties/inlineType@scale	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.localProperties.inlineType@scale
-/compositeView/viewNode/input/temporalElement/localProperties/inlineType@semanticType	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.localProperties.inlineType@semanticType
-/compositeView/viewNode/input/temporalElement/localProperties/inlineType/dataElementName	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.localProperties.inlineType.dataElementName
-/compositeView/viewNode/input/temporalElement/localProperties/documentProperty	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.localProperties.documentProperty
-/compositeView/viewNode/input/temporalElement/localProperties/display	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.localProperties.display
-/compositeView/viewNode/input/temporalElement/localProperties/selection	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.localProperties.selection
-/compositeView/viewNode/input/temporalElement/localProperties/filterValueSelectionMode	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.localProperties.filterValueSelectionMode
-/compositeView/viewNode/input/temporalElement/localProperties/referentialIntegrity	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.localProperties.referentialIntegrity
-/compositeView/viewNode/input/temporalElement/localProperties/authorizationRelevant	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.localProperties.authorizationRelevant
-/compositeView/viewNode/input/temporalElement/localProperties/digitsToDisplay	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.localProperties.digitsToDisplay
+/compositeView/viewNode/input/temporalElement/localProperties/descriptions@quickInfo	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.descriptions.quick_info
+/compositeView/viewNode/input/temporalElement/localProperties/endUserTexts@textType	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.end_user_texts.text_type
+/compositeView/viewNode/input/temporalElement/localProperties/endUserTexts@label	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.end_user_texts.label
+/compositeView/viewNode/input/temporalElement/localProperties/endUserTexts@quickInfo	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.end_user_texts.quick_info
+/compositeView/viewNode/input/temporalElement/localProperties/inlineType@name	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.inline_type.name
+/compositeView/viewNode/input/temporalElement/localProperties/inlineType@primitiveType	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.inline_type.primitive_type
+/compositeView/viewNode/input/temporalElement/localProperties/inlineType@length	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.inline_type.length
+/compositeView/viewNode/input/temporalElement/localProperties/inlineType@globalElementName	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.inline_type.global_element_name
+/compositeView/viewNode/input/temporalElement/localProperties/inlineType@precision	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.inline_type.precision
+/compositeView/viewNode/input/temporalElement/localProperties/inlineType@scale	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.inline_type.scale
+/compositeView/viewNode/input/temporalElement/localProperties/inlineType@semanticType	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.inline_type.semantic_type
+/compositeView/viewNode/input/temporalElement/localProperties/inlineType/dataElementName	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.inline_type.data_element_name
+/compositeView/viewNode/input/temporalElement/localProperties/documentProperty	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.document_property
+/compositeView/viewNode/input/temporalElement/localProperties/display	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.display
+/compositeView/viewNode/input/temporalElement/localProperties/selection	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.selection
+/compositeView/viewNode/input/temporalElement/localProperties/filterValueSelectionMode	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.filter_value_selection_mode
+/compositeView/viewNode/input/temporalElement/localProperties/referentialIntegrity	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.referential_integrity
+/compositeView/viewNode/input/temporalElement/localProperties/authorizationRelevant	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.authorization_relevant
+/compositeView/viewNode/input/temporalElement/localProperties/digitsToDisplay	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.digits_to_display
 /compositeView/viewNode/input/temporalElement/localProperties/decimalPlaces	ST	member	.nodes[0].inputs[0].temporal_elements[0].decimal_places
 /compositeView/viewNode/input/temporalElement/navigationAttribute@infoObjectName	ST	member	.nodes[0].inputs[0].temporal_elements[0].nav_attributes[0].info_object
-/compositeView/viewNode/input/temporalElement/navigationAttribute@infoObjectType	ST	lost	
-/compositeView/viewNode/input/temporalElement/navigationAttribute/descriptions@textType	ST	lost	
+/compositeView/viewNode/input/temporalElement/navigationAttribute@infoObjectType	ST	member	.nodes[0].inputs[0].temporal_elements[0].nav_attributes[0].info_object_type
+/compositeView/viewNode/input/temporalElement/navigationAttribute/descriptions@textType	ST	member	.nodes[0].inputs[0].temporal_elements[0].nav_attributes[0].descriptions.text_type
 /compositeView/viewNode/input/temporalElement/navigationAttribute/descriptions@label	ST	member	.nodes[0].inputs[0].temporal_elements[0].nav_attributes[0].description
-/compositeView/viewNode/input/temporalElement/navigationAttribute/descriptions@quickInfo	ST	lost	
-/compositeView/viewNode/input/temporalElement/navigationAttribute/endUserTexts@textType	ST	lost	
-/compositeView/viewNode/input/temporalElement/navigationAttribute/endUserTexts@label	ST	lost	
-/compositeView/viewNode/input/temporalElement/navigationAttribute/endUserTexts@quickInfo	ST	lost	
+/compositeView/viewNode/input/temporalElement/navigationAttribute/descriptions@quickInfo	ST	member	.nodes[0].inputs[0].temporal_elements[0].nav_attributes[0].descriptions.quick_info
+/compositeView/viewNode/input/temporalElement/navigationAttribute/endUserTexts@textType	ST	member	.nodes[0].inputs[0].temporal_elements[0].nav_attributes[0].end_user_texts.text_type
+/compositeView/viewNode/input/temporalElement/navigationAttribute/endUserTexts@label	ST	member	.nodes[0].inputs[0].temporal_elements[0].nav_attributes[0].end_user_texts.label
+/compositeView/viewNode/input/temporalElement/navigationAttribute/endUserTexts@quickInfo	ST	member	.nodes[0].inputs[0].temporal_elements[0].nav_attributes[0].end_user_texts.quick_info
 /compositeView/viewNode/input/temporalElement/navigationAttribute/alias	ST	member	.nodes[0].inputs[0].temporal_elements[0].nav_attributes[0].alias
-/compositeView/viewNode/input/temporalElement/navigationAttribute/localProperties/descriptions@textType	ST	lost	
-/compositeView/viewNode/input/temporalElement/navigationAttribute/localProperties/descriptions@label	ST	lost	
-/compositeView/viewNode/input/temporalElement/navigationAttribute/localProperties/descriptions@quickInfo	ST	lost	
-/compositeView/viewNode/input/temporalElement/navigationAttribute/localProperties/endUserTexts@textType	ST	lost	
-/compositeView/viewNode/input/temporalElement/navigationAttribute/localProperties/endUserTexts@label	ST	lost	
-/compositeView/viewNode/input/temporalElement/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	lost	
+/compositeView/viewNode/input/temporalElement/navigationAttribute/localProperties/descriptions@textType	ST	member	.nodes[0].inputs[0].temporal_elements[0].nav_attributes[0].local_properties.descriptions.text_type
+/compositeView/viewNode/input/temporalElement/navigationAttribute/localProperties/descriptions@label	ST	member	.nodes[0].inputs[0].temporal_elements[0].nav_attributes[0].local_properties.descriptions.label
+/compositeView/viewNode/input/temporalElement/navigationAttribute/localProperties/descriptions@quickInfo	ST	member	.nodes[0].inputs[0].temporal_elements[0].nav_attributes[0].local_properties.descriptions.quick_info
+/compositeView/viewNode/input/temporalElement/navigationAttribute/localProperties/endUserTexts@textType	ST	member	.nodes[0].inputs[0].temporal_elements[0].nav_attributes[0].local_properties.end_user_texts.text_type
+/compositeView/viewNode/input/temporalElement/navigationAttribute/localProperties/endUserTexts@label	ST	member	.nodes[0].inputs[0].temporal_elements[0].nav_attributes[0].local_properties.end_user_texts.label
+/compositeView/viewNode/input/temporalElement/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	member	.nodes[0].inputs[0].temporal_elements[0].nav_attributes[0].local_properties.end_user_texts.quick_info
 /compositeView/viewNode/input/temporalElement/navigationAttribute/localProperties/display	ST	member	.nodes[0].inputs[0].temporal_elements[0].nav_attributes[0].display
-/compositeView/viewNode/input/temporalElement/navigationAttribute/localProperties/filterValueSelectionMode	ST	lost	
+/compositeView/viewNode/input/temporalElement/navigationAttribute/localProperties/filterValueSelectionMode	ST	member	.nodes[0].inputs[0].temporal_elements[0].nav_attributes[0].local_properties.filter_value_selection_mode
 /compositeView/viewNode/input/temporalElement/compoundInfoObject	ST	member	.nodes[0].inputs[0].temporal_elements[0].compounding[0]
 /compositeView/viewNode/input/temporalElement/link@href	ST	member	.nodes[0].inputs[0].temporal_elements[0].link[0].href
 /compositeView/viewNode/input/temporalElement/link@rel	ST	member	.nodes[0].inputs[0].temporal_elements[0].link[0].rel
@@ -276,45 +276,45 @@
 /compositeView/viewNode/input/technicalElement/restriction@element	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.restriction@element
 /compositeView/viewNode/input/technicalElement/restriction/valueFilter@value	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.restriction.valueFilter@value
 /compositeView/viewNode/input/technicalElement/restriction/valueFilter@valueInt	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.restriction.valueFilter@valueInt
-/compositeView/viewNode/input/technicalElement/localProperties/descriptions@textType	ST	lost	
+/compositeView/viewNode/input/technicalElement/localProperties/descriptions@textType	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.descriptions.text_type
 /compositeView/viewNode/input/technicalElement/localProperties/descriptions@label	ST	member	.nodes[0].inputs[0].technical_elements[0].description
-/compositeView/viewNode/input/technicalElement/localProperties/descriptions@quickInfo	ST	lost	
-/compositeView/viewNode/input/technicalElement/localProperties/endUserTexts@textType	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.localProperties.endUserTexts@textType
-/compositeView/viewNode/input/technicalElement/localProperties/endUserTexts@label	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.localProperties.endUserTexts@label
-/compositeView/viewNode/input/technicalElement/localProperties/endUserTexts@quickInfo	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.localProperties.endUserTexts@quickInfo
-/compositeView/viewNode/input/technicalElement/localProperties/inlineType@name	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.localProperties.inlineType@name
-/compositeView/viewNode/input/technicalElement/localProperties/inlineType@primitiveType	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.localProperties.inlineType@primitiveType
-/compositeView/viewNode/input/technicalElement/localProperties/inlineType@length	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.localProperties.inlineType@length
-/compositeView/viewNode/input/technicalElement/localProperties/inlineType@globalElementName	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.localProperties.inlineType@globalElementName
-/compositeView/viewNode/input/technicalElement/localProperties/inlineType@precision	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.localProperties.inlineType@precision
-/compositeView/viewNode/input/technicalElement/localProperties/inlineType@scale	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.localProperties.inlineType@scale
-/compositeView/viewNode/input/technicalElement/localProperties/inlineType@semanticType	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.localProperties.inlineType@semanticType
-/compositeView/viewNode/input/technicalElement/localProperties/inlineType/dataElementName	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.localProperties.inlineType.dataElementName
-/compositeView/viewNode/input/technicalElement/localProperties/documentProperty	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.localProperties.documentProperty
-/compositeView/viewNode/input/technicalElement/localProperties/display	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.localProperties.display
-/compositeView/viewNode/input/technicalElement/localProperties/selection	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.localProperties.selection
-/compositeView/viewNode/input/technicalElement/localProperties/filterValueSelectionMode	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.localProperties.filterValueSelectionMode
-/compositeView/viewNode/input/technicalElement/localProperties/referentialIntegrity	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.localProperties.referentialIntegrity
-/compositeView/viewNode/input/technicalElement/localProperties/authorizationRelevant	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.localProperties.authorizationRelevant
-/compositeView/viewNode/input/technicalElement/localProperties/digitsToDisplay	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.localProperties.digitsToDisplay
+/compositeView/viewNode/input/technicalElement/localProperties/descriptions@quickInfo	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.descriptions.quick_info
+/compositeView/viewNode/input/technicalElement/localProperties/endUserTexts@textType	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.end_user_texts.text_type
+/compositeView/viewNode/input/technicalElement/localProperties/endUserTexts@label	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.end_user_texts.label
+/compositeView/viewNode/input/technicalElement/localProperties/endUserTexts@quickInfo	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.end_user_texts.quick_info
+/compositeView/viewNode/input/technicalElement/localProperties/inlineType@name	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.inline_type.name
+/compositeView/viewNode/input/technicalElement/localProperties/inlineType@primitiveType	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.inline_type.primitive_type
+/compositeView/viewNode/input/technicalElement/localProperties/inlineType@length	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.inline_type.length
+/compositeView/viewNode/input/technicalElement/localProperties/inlineType@globalElementName	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.inline_type.global_element_name
+/compositeView/viewNode/input/technicalElement/localProperties/inlineType@precision	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.inline_type.precision
+/compositeView/viewNode/input/technicalElement/localProperties/inlineType@scale	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.inline_type.scale
+/compositeView/viewNode/input/technicalElement/localProperties/inlineType@semanticType	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.inline_type.semantic_type
+/compositeView/viewNode/input/technicalElement/localProperties/inlineType/dataElementName	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.inline_type.data_element_name
+/compositeView/viewNode/input/technicalElement/localProperties/documentProperty	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.document_property
+/compositeView/viewNode/input/technicalElement/localProperties/display	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.display
+/compositeView/viewNode/input/technicalElement/localProperties/selection	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.selection
+/compositeView/viewNode/input/technicalElement/localProperties/filterValueSelectionMode	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.filter_value_selection_mode
+/compositeView/viewNode/input/technicalElement/localProperties/referentialIntegrity	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.referential_integrity
+/compositeView/viewNode/input/technicalElement/localProperties/authorizationRelevant	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.authorization_relevant
+/compositeView/viewNode/input/technicalElement/localProperties/digitsToDisplay	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.digits_to_display
 /compositeView/viewNode/input/technicalElement/localProperties/decimalPlaces	ST	member	.nodes[0].inputs[0].technical_elements[0].decimal_places
 /compositeView/viewNode/input/technicalElement/navigationAttribute@infoObjectName	ST	member	.nodes[0].inputs[0].technical_elements[0].nav_attributes[0].info_object
-/compositeView/viewNode/input/technicalElement/navigationAttribute@infoObjectType	ST	lost	
-/compositeView/viewNode/input/technicalElement/navigationAttribute/descriptions@textType	ST	lost	
+/compositeView/viewNode/input/technicalElement/navigationAttribute@infoObjectType	ST	member	.nodes[0].inputs[0].technical_elements[0].nav_attributes[0].info_object_type
+/compositeView/viewNode/input/technicalElement/navigationAttribute/descriptions@textType	ST	member	.nodes[0].inputs[0].technical_elements[0].nav_attributes[0].descriptions.text_type
 /compositeView/viewNode/input/technicalElement/navigationAttribute/descriptions@label	ST	member	.nodes[0].inputs[0].technical_elements[0].nav_attributes[0].description
-/compositeView/viewNode/input/technicalElement/navigationAttribute/descriptions@quickInfo	ST	lost	
-/compositeView/viewNode/input/technicalElement/navigationAttribute/endUserTexts@textType	ST	lost	
-/compositeView/viewNode/input/technicalElement/navigationAttribute/endUserTexts@label	ST	lost	
-/compositeView/viewNode/input/technicalElement/navigationAttribute/endUserTexts@quickInfo	ST	lost	
+/compositeView/viewNode/input/technicalElement/navigationAttribute/descriptions@quickInfo	ST	member	.nodes[0].inputs[0].technical_elements[0].nav_attributes[0].descriptions.quick_info
+/compositeView/viewNode/input/technicalElement/navigationAttribute/endUserTexts@textType	ST	member	.nodes[0].inputs[0].technical_elements[0].nav_attributes[0].end_user_texts.text_type
+/compositeView/viewNode/input/technicalElement/navigationAttribute/endUserTexts@label	ST	member	.nodes[0].inputs[0].technical_elements[0].nav_attributes[0].end_user_texts.label
+/compositeView/viewNode/input/technicalElement/navigationAttribute/endUserTexts@quickInfo	ST	member	.nodes[0].inputs[0].technical_elements[0].nav_attributes[0].end_user_texts.quick_info
 /compositeView/viewNode/input/technicalElement/navigationAttribute/alias	ST	member	.nodes[0].inputs[0].technical_elements[0].nav_attributes[0].alias
-/compositeView/viewNode/input/technicalElement/navigationAttribute/localProperties/descriptions@textType	ST	lost	
-/compositeView/viewNode/input/technicalElement/navigationAttribute/localProperties/descriptions@label	ST	lost	
-/compositeView/viewNode/input/technicalElement/navigationAttribute/localProperties/descriptions@quickInfo	ST	lost	
-/compositeView/viewNode/input/technicalElement/navigationAttribute/localProperties/endUserTexts@textType	ST	lost	
-/compositeView/viewNode/input/technicalElement/navigationAttribute/localProperties/endUserTexts@label	ST	lost	
-/compositeView/viewNode/input/technicalElement/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	lost	
+/compositeView/viewNode/input/technicalElement/navigationAttribute/localProperties/descriptions@textType	ST	member	.nodes[0].inputs[0].technical_elements[0].nav_attributes[0].local_properties.descriptions.text_type
+/compositeView/viewNode/input/technicalElement/navigationAttribute/localProperties/descriptions@label	ST	member	.nodes[0].inputs[0].technical_elements[0].nav_attributes[0].local_properties.descriptions.label
+/compositeView/viewNode/input/technicalElement/navigationAttribute/localProperties/descriptions@quickInfo	ST	member	.nodes[0].inputs[0].technical_elements[0].nav_attributes[0].local_properties.descriptions.quick_info
+/compositeView/viewNode/input/technicalElement/navigationAttribute/localProperties/endUserTexts@textType	ST	member	.nodes[0].inputs[0].technical_elements[0].nav_attributes[0].local_properties.end_user_texts.text_type
+/compositeView/viewNode/input/technicalElement/navigationAttribute/localProperties/endUserTexts@label	ST	member	.nodes[0].inputs[0].technical_elements[0].nav_attributes[0].local_properties.end_user_texts.label
+/compositeView/viewNode/input/technicalElement/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	member	.nodes[0].inputs[0].technical_elements[0].nav_attributes[0].local_properties.end_user_texts.quick_info
 /compositeView/viewNode/input/technicalElement/navigationAttribute/localProperties/display	ST	member	.nodes[0].inputs[0].technical_elements[0].nav_attributes[0].display
-/compositeView/viewNode/input/technicalElement/navigationAttribute/localProperties/filterValueSelectionMode	ST	lost	
+/compositeView/viewNode/input/technicalElement/navigationAttribute/localProperties/filterValueSelectionMode	ST	member	.nodes[0].inputs[0].technical_elements[0].nav_attributes[0].local_properties.filter_value_selection_mode
 /compositeView/viewNode/input/technicalElement/compoundInfoObject	ST	member	.nodes[0].inputs[0].technical_elements[0].compounding[0]
 /compositeView/viewNode/input/technicalElement/link@href	ST	member	.nodes[0].inputs[0].technical_elements[0].link[0].href
 /compositeView/viewNode/input/technicalElement/link@rel	ST	member	.nodes[0].inputs[0].technical_elements[0].link[0].rel
@@ -452,45 +452,45 @@
 /compositeView/globalTemporalElement/restriction@element	ST	raw	.global_temporal_elements[0].extra.restriction@element
 /compositeView/globalTemporalElement/restriction/valueFilter@value	ST	raw	.global_temporal_elements[0].extra.restriction.valueFilter@value
 /compositeView/globalTemporalElement/restriction/valueFilter@valueInt	ST	raw	.global_temporal_elements[0].extra.restriction.valueFilter@valueInt
-/compositeView/globalTemporalElement/localProperties/descriptions@textType	ST	lost	
+/compositeView/globalTemporalElement/localProperties/descriptions@textType	ST	member	.global_temporal_elements[0].local_properties.descriptions.text_type
 /compositeView/globalTemporalElement/localProperties/descriptions@label	ST	member	.global_temporal_elements[0].description
-/compositeView/globalTemporalElement/localProperties/descriptions@quickInfo	ST	lost	
-/compositeView/globalTemporalElement/localProperties/endUserTexts@textType	ST	raw	.global_temporal_elements[0].extra.localProperties.endUserTexts@textType
-/compositeView/globalTemporalElement/localProperties/endUserTexts@label	ST	raw	.global_temporal_elements[0].extra.localProperties.endUserTexts@label
-/compositeView/globalTemporalElement/localProperties/endUserTexts@quickInfo	ST	raw	.global_temporal_elements[0].extra.localProperties.endUserTexts@quickInfo
-/compositeView/globalTemporalElement/localProperties/inlineType@name	ST	raw	.global_temporal_elements[0].extra.localProperties.inlineType@name
-/compositeView/globalTemporalElement/localProperties/inlineType@primitiveType	ST	raw	.global_temporal_elements[0].extra.localProperties.inlineType@primitiveType
-/compositeView/globalTemporalElement/localProperties/inlineType@length	ST	raw	.global_temporal_elements[0].extra.localProperties.inlineType@length
-/compositeView/globalTemporalElement/localProperties/inlineType@globalElementName	ST	raw	.global_temporal_elements[0].extra.localProperties.inlineType@globalElementName
-/compositeView/globalTemporalElement/localProperties/inlineType@precision	ST	raw	.global_temporal_elements[0].extra.localProperties.inlineType@precision
-/compositeView/globalTemporalElement/localProperties/inlineType@scale	ST	raw	.global_temporal_elements[0].extra.localProperties.inlineType@scale
-/compositeView/globalTemporalElement/localProperties/inlineType@semanticType	ST	raw	.global_temporal_elements[0].extra.localProperties.inlineType@semanticType
-/compositeView/globalTemporalElement/localProperties/inlineType/dataElementName	ST	raw	.global_temporal_elements[0].extra.localProperties.inlineType.dataElementName
-/compositeView/globalTemporalElement/localProperties/documentProperty	ST	raw	.global_temporal_elements[0].extra.localProperties.documentProperty
-/compositeView/globalTemporalElement/localProperties/display	ST	raw	.global_temporal_elements[0].extra.localProperties.display
-/compositeView/globalTemporalElement/localProperties/selection	ST	raw	.global_temporal_elements[0].extra.localProperties.selection
-/compositeView/globalTemporalElement/localProperties/filterValueSelectionMode	ST	raw	.global_temporal_elements[0].extra.localProperties.filterValueSelectionMode
-/compositeView/globalTemporalElement/localProperties/referentialIntegrity	ST	raw	.global_temporal_elements[0].extra.localProperties.referentialIntegrity
-/compositeView/globalTemporalElement/localProperties/authorizationRelevant	ST	raw	.global_temporal_elements[0].extra.localProperties.authorizationRelevant
-/compositeView/globalTemporalElement/localProperties/digitsToDisplay	ST	raw	.global_temporal_elements[0].extra.localProperties.digitsToDisplay
+/compositeView/globalTemporalElement/localProperties/descriptions@quickInfo	ST	member	.global_temporal_elements[0].local_properties.descriptions.quick_info
+/compositeView/globalTemporalElement/localProperties/endUserTexts@textType	ST	member	.global_temporal_elements[0].local_properties.end_user_texts.text_type
+/compositeView/globalTemporalElement/localProperties/endUserTexts@label	ST	member	.global_temporal_elements[0].local_properties.end_user_texts.label
+/compositeView/globalTemporalElement/localProperties/endUserTexts@quickInfo	ST	member	.global_temporal_elements[0].local_properties.end_user_texts.quick_info
+/compositeView/globalTemporalElement/localProperties/inlineType@name	ST	member	.global_temporal_elements[0].local_properties.inline_type.name
+/compositeView/globalTemporalElement/localProperties/inlineType@primitiveType	ST	member	.global_temporal_elements[0].local_properties.inline_type.primitive_type
+/compositeView/globalTemporalElement/localProperties/inlineType@length	ST	member	.global_temporal_elements[0].local_properties.inline_type.length
+/compositeView/globalTemporalElement/localProperties/inlineType@globalElementName	ST	member	.global_temporal_elements[0].local_properties.inline_type.global_element_name
+/compositeView/globalTemporalElement/localProperties/inlineType@precision	ST	member	.global_temporal_elements[0].local_properties.inline_type.precision
+/compositeView/globalTemporalElement/localProperties/inlineType@scale	ST	member	.global_temporal_elements[0].local_properties.inline_type.scale
+/compositeView/globalTemporalElement/localProperties/inlineType@semanticType	ST	member	.global_temporal_elements[0].local_properties.inline_type.semantic_type
+/compositeView/globalTemporalElement/localProperties/inlineType/dataElementName	ST	member	.global_temporal_elements[0].local_properties.inline_type.data_element_name
+/compositeView/globalTemporalElement/localProperties/documentProperty	ST	member	.global_temporal_elements[0].local_properties.document_property
+/compositeView/globalTemporalElement/localProperties/display	ST	member	.global_temporal_elements[0].local_properties.display
+/compositeView/globalTemporalElement/localProperties/selection	ST	member	.global_temporal_elements[0].local_properties.selection
+/compositeView/globalTemporalElement/localProperties/filterValueSelectionMode	ST	member	.global_temporal_elements[0].local_properties.filter_value_selection_mode
+/compositeView/globalTemporalElement/localProperties/referentialIntegrity	ST	member	.global_temporal_elements[0].local_properties.referential_integrity
+/compositeView/globalTemporalElement/localProperties/authorizationRelevant	ST	member	.global_temporal_elements[0].local_properties.authorization_relevant
+/compositeView/globalTemporalElement/localProperties/digitsToDisplay	ST	member	.global_temporal_elements[0].local_properties.digits_to_display
 /compositeView/globalTemporalElement/localProperties/decimalPlaces	ST	member	.global_temporal_elements[0].decimal_places
 /compositeView/globalTemporalElement/navigationAttribute@infoObjectName	ST	member	.global_temporal_elements[0].nav_attributes[0].info_object
-/compositeView/globalTemporalElement/navigationAttribute@infoObjectType	ST	lost	
-/compositeView/globalTemporalElement/navigationAttribute/descriptions@textType	ST	lost	
+/compositeView/globalTemporalElement/navigationAttribute@infoObjectType	ST	member	.global_temporal_elements[0].nav_attributes[0].info_object_type
+/compositeView/globalTemporalElement/navigationAttribute/descriptions@textType	ST	member	.global_temporal_elements[0].nav_attributes[0].descriptions.text_type
 /compositeView/globalTemporalElement/navigationAttribute/descriptions@label	ST	member	.global_temporal_elements[0].nav_attributes[0].description
-/compositeView/globalTemporalElement/navigationAttribute/descriptions@quickInfo	ST	lost	
-/compositeView/globalTemporalElement/navigationAttribute/endUserTexts@textType	ST	lost	
-/compositeView/globalTemporalElement/navigationAttribute/endUserTexts@label	ST	lost	
-/compositeView/globalTemporalElement/navigationAttribute/endUserTexts@quickInfo	ST	lost	
+/compositeView/globalTemporalElement/navigationAttribute/descriptions@quickInfo	ST	member	.global_temporal_elements[0].nav_attributes[0].descriptions.quick_info
+/compositeView/globalTemporalElement/navigationAttribute/endUserTexts@textType	ST	member	.global_temporal_elements[0].nav_attributes[0].end_user_texts.text_type
+/compositeView/globalTemporalElement/navigationAttribute/endUserTexts@label	ST	member	.global_temporal_elements[0].nav_attributes[0].end_user_texts.label
+/compositeView/globalTemporalElement/navigationAttribute/endUserTexts@quickInfo	ST	member	.global_temporal_elements[0].nav_attributes[0].end_user_texts.quick_info
 /compositeView/globalTemporalElement/navigationAttribute/alias	ST	member	.global_temporal_elements[0].nav_attributes[0].alias
-/compositeView/globalTemporalElement/navigationAttribute/localProperties/descriptions@textType	ST	lost	
-/compositeView/globalTemporalElement/navigationAttribute/localProperties/descriptions@label	ST	lost	
-/compositeView/globalTemporalElement/navigationAttribute/localProperties/descriptions@quickInfo	ST	lost	
-/compositeView/globalTemporalElement/navigationAttribute/localProperties/endUserTexts@textType	ST	lost	
-/compositeView/globalTemporalElement/navigationAttribute/localProperties/endUserTexts@label	ST	lost	
-/compositeView/globalTemporalElement/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	lost	
+/compositeView/globalTemporalElement/navigationAttribute/localProperties/descriptions@textType	ST	member	.global_temporal_elements[0].nav_attributes[0].local_properties.descriptions.text_type
+/compositeView/globalTemporalElement/navigationAttribute/localProperties/descriptions@label	ST	member	.global_temporal_elements[0].nav_attributes[0].local_properties.descriptions.label
+/compositeView/globalTemporalElement/navigationAttribute/localProperties/descriptions@quickInfo	ST	member	.global_temporal_elements[0].nav_attributes[0].local_properties.descriptions.quick_info
+/compositeView/globalTemporalElement/navigationAttribute/localProperties/endUserTexts@textType	ST	member	.global_temporal_elements[0].nav_attributes[0].local_properties.end_user_texts.text_type
+/compositeView/globalTemporalElement/navigationAttribute/localProperties/endUserTexts@label	ST	member	.global_temporal_elements[0].nav_attributes[0].local_properties.end_user_texts.label
+/compositeView/globalTemporalElement/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	member	.global_temporal_elements[0].nav_attributes[0].local_properties.end_user_texts.quick_info
 /compositeView/globalTemporalElement/navigationAttribute/localProperties/display	ST	member	.global_temporal_elements[0].nav_attributes[0].display
-/compositeView/globalTemporalElement/navigationAttribute/localProperties/filterValueSelectionMode	ST	lost	
+/compositeView/globalTemporalElement/navigationAttribute/localProperties/filterValueSelectionMode	ST	member	.global_temporal_elements[0].nav_attributes[0].local_properties.filter_value_selection_mode
 /compositeView/globalTemporalElement/compoundInfoObject	ST	member	.global_temporal_elements[0].compounding[0]
 /compositeView/globalTemporalElement/link@href	ST	member	.global_temporal_elements[0].link[0].href
 /compositeView/globalTemporalElement/link@rel	ST	member	.global_temporal_elements[0].link[0].rel
@@ -548,45 +548,45 @@
 /compositeView/requiredEntity/element/unitCurrencyElement	ST	member	.required_entity.elements[0].unit_element
 /compositeView/requiredEntity/element/restriction@element	ST	lost	
 /compositeView/requiredEntity/element/restriction/valueFilter@value	ST	lost	
-/compositeView/requiredEntity/element/localProperties/descriptions@textType	ST	lost	
-/compositeView/requiredEntity/element/localProperties/descriptions@label	ST	lost	
-/compositeView/requiredEntity/element/localProperties/descriptions@quickInfo	ST	lost	
-/compositeView/requiredEntity/element/localProperties/endUserTexts@textType	ST	lost	
-/compositeView/requiredEntity/element/localProperties/endUserTexts@label	ST	lost	
-/compositeView/requiredEntity/element/localProperties/endUserTexts@quickInfo	ST	lost	
-/compositeView/requiredEntity/element/localProperties/inlineType@name	ST	lost	
-/compositeView/requiredEntity/element/localProperties/inlineType@primitiveType	ST	lost	
-/compositeView/requiredEntity/element/localProperties/inlineType@length	ST	lost	
-/compositeView/requiredEntity/element/localProperties/inlineType@globalElementName	ST	lost	
-/compositeView/requiredEntity/element/localProperties/inlineType@precision	ST	lost	
-/compositeView/requiredEntity/element/localProperties/inlineType@scale	ST	lost	
-/compositeView/requiredEntity/element/localProperties/inlineType@semanticType	ST	lost	
-/compositeView/requiredEntity/element/localProperties/inlineType/dataElementName	ST	lost	
-/compositeView/requiredEntity/element/localProperties/documentProperty	ST	lost	
-/compositeView/requiredEntity/element/localProperties/display	ST	lost	
-/compositeView/requiredEntity/element/localProperties/selection	ST	lost	
-/compositeView/requiredEntity/element/localProperties/filterValueSelectionMode	ST	lost	
-/compositeView/requiredEntity/element/localProperties/referentialIntegrity	ST	lost	
-/compositeView/requiredEntity/element/localProperties/authorizationRelevant	ST	lost	
-/compositeView/requiredEntity/element/localProperties/digitsToDisplay	ST	lost	
-/compositeView/requiredEntity/element/localProperties/decimalPlaces	ST	lost	
-/compositeView/requiredEntity/element/navigationAttribute@infoObjectName	ST	lost	
-/compositeView/requiredEntity/element/navigationAttribute@infoObjectType	ST	lost	
-/compositeView/requiredEntity/element/navigationAttribute/descriptions@textType	ST	lost	
-/compositeView/requiredEntity/element/navigationAttribute/descriptions@label	ST	lost	
-/compositeView/requiredEntity/element/navigationAttribute/descriptions@quickInfo	ST	lost	
-/compositeView/requiredEntity/element/navigationAttribute/endUserTexts@textType	ST	lost	
-/compositeView/requiredEntity/element/navigationAttribute/endUserTexts@label	ST	lost	
-/compositeView/requiredEntity/element/navigationAttribute/endUserTexts@quickInfo	ST	lost	
-/compositeView/requiredEntity/element/navigationAttribute/alias	ST	lost	
-/compositeView/requiredEntity/element/navigationAttribute/localProperties/descriptions@textType	ST	lost	
-/compositeView/requiredEntity/element/navigationAttribute/localProperties/descriptions@label	ST	lost	
-/compositeView/requiredEntity/element/navigationAttribute/localProperties/descriptions@quickInfo	ST	lost	
-/compositeView/requiredEntity/element/navigationAttribute/localProperties/endUserTexts@textType	ST	lost	
-/compositeView/requiredEntity/element/navigationAttribute/localProperties/endUserTexts@label	ST	lost	
-/compositeView/requiredEntity/element/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	lost	
-/compositeView/requiredEntity/element/navigationAttribute/localProperties/display	ST	lost	
-/compositeView/requiredEntity/element/navigationAttribute/localProperties/filterValueSelectionMode	ST	lost	
+/compositeView/requiredEntity/element/localProperties/descriptions@textType	ST	member	.required_entity.elements[0].local_properties.descriptions.text_type
+/compositeView/requiredEntity/element/localProperties/descriptions@label	ST	member	.required_entity.elements[0].local_properties.descriptions.label
+/compositeView/requiredEntity/element/localProperties/descriptions@quickInfo	ST	member	.required_entity.elements[0].local_properties.descriptions.quick_info
+/compositeView/requiredEntity/element/localProperties/endUserTexts@textType	ST	member	.required_entity.elements[0].local_properties.end_user_texts.text_type
+/compositeView/requiredEntity/element/localProperties/endUserTexts@label	ST	member	.required_entity.elements[0].local_properties.end_user_texts.label
+/compositeView/requiredEntity/element/localProperties/endUserTexts@quickInfo	ST	member	.required_entity.elements[0].local_properties.end_user_texts.quick_info
+/compositeView/requiredEntity/element/localProperties/inlineType@name	ST	member	.required_entity.elements[0].local_properties.inline_type.name
+/compositeView/requiredEntity/element/localProperties/inlineType@primitiveType	ST	member	.required_entity.elements[0].local_properties.inline_type.primitive_type
+/compositeView/requiredEntity/element/localProperties/inlineType@length	ST	member	.required_entity.elements[0].local_properties.inline_type.length
+/compositeView/requiredEntity/element/localProperties/inlineType@globalElementName	ST	member	.required_entity.elements[0].local_properties.inline_type.global_element_name
+/compositeView/requiredEntity/element/localProperties/inlineType@precision	ST	member	.required_entity.elements[0].local_properties.inline_type.precision
+/compositeView/requiredEntity/element/localProperties/inlineType@scale	ST	member	.required_entity.elements[0].local_properties.inline_type.scale
+/compositeView/requiredEntity/element/localProperties/inlineType@semanticType	ST	member	.required_entity.elements[0].local_properties.inline_type.semantic_type
+/compositeView/requiredEntity/element/localProperties/inlineType/dataElementName	ST	member	.required_entity.elements[0].local_properties.inline_type.data_element_name
+/compositeView/requiredEntity/element/localProperties/documentProperty	ST	member	.required_entity.elements[0].local_properties.document_property
+/compositeView/requiredEntity/element/localProperties/display	ST	member	.required_entity.elements[0].local_properties.display
+/compositeView/requiredEntity/element/localProperties/selection	ST	member	.required_entity.elements[0].local_properties.selection
+/compositeView/requiredEntity/element/localProperties/filterValueSelectionMode	ST	member	.required_entity.elements[0].local_properties.filter_value_selection_mode
+/compositeView/requiredEntity/element/localProperties/referentialIntegrity	ST	member	.required_entity.elements[0].local_properties.referential_integrity
+/compositeView/requiredEntity/element/localProperties/authorizationRelevant	ST	member	.required_entity.elements[0].local_properties.authorization_relevant
+/compositeView/requiredEntity/element/localProperties/digitsToDisplay	ST	member	.required_entity.elements[0].local_properties.digits_to_display
+/compositeView/requiredEntity/element/localProperties/decimalPlaces	ST	member	.required_entity.elements[0].local_properties.decimal_places
+/compositeView/requiredEntity/element/navigationAttribute@infoObjectName	ST	member	.required_entity.elements[0].nav_attributes[0].info_object
+/compositeView/requiredEntity/element/navigationAttribute@infoObjectType	ST	member	.required_entity.elements[0].nav_attributes[0].info_object_type
+/compositeView/requiredEntity/element/navigationAttribute/descriptions@textType	ST	member	.required_entity.elements[0].nav_attributes[0].descriptions.text_type
+/compositeView/requiredEntity/element/navigationAttribute/descriptions@label	ST	member	.required_entity.elements[0].nav_attributes[0].descriptions.label
+/compositeView/requiredEntity/element/navigationAttribute/descriptions@quickInfo	ST	member	.required_entity.elements[0].nav_attributes[0].descriptions.quick_info
+/compositeView/requiredEntity/element/navigationAttribute/endUserTexts@textType	ST	member	.required_entity.elements[0].nav_attributes[0].end_user_texts.text_type
+/compositeView/requiredEntity/element/navigationAttribute/endUserTexts@label	ST	member	.required_entity.elements[0].nav_attributes[0].end_user_texts.label
+/compositeView/requiredEntity/element/navigationAttribute/endUserTexts@quickInfo	ST	member	.required_entity.elements[0].nav_attributes[0].end_user_texts.quick_info
+/compositeView/requiredEntity/element/navigationAttribute/alias	ST	member	.required_entity.elements[0].nav_attributes[0].alias
+/compositeView/requiredEntity/element/navigationAttribute/localProperties/descriptions@textType	ST	member	.required_entity.elements[0].nav_attributes[0].local_properties.descriptions.text_type
+/compositeView/requiredEntity/element/navigationAttribute/localProperties/descriptions@label	ST	member	.required_entity.elements[0].nav_attributes[0].local_properties.descriptions.label
+/compositeView/requiredEntity/element/navigationAttribute/localProperties/descriptions@quickInfo	ST	member	.required_entity.elements[0].nav_attributes[0].local_properties.descriptions.quick_info
+/compositeView/requiredEntity/element/navigationAttribute/localProperties/endUserTexts@textType	ST	member	.required_entity.elements[0].nav_attributes[0].local_properties.end_user_texts.text_type
+/compositeView/requiredEntity/element/navigationAttribute/localProperties/endUserTexts@label	ST	member	.required_entity.elements[0].nav_attributes[0].local_properties.end_user_texts.label
+/compositeView/requiredEntity/element/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	member	.required_entity.elements[0].nav_attributes[0].local_properties.end_user_texts.quick_info
+/compositeView/requiredEntity/element/navigationAttribute/localProperties/display	ST	member	.required_entity.elements[0].nav_attributes[0].local_properties.display
+/compositeView/requiredEntity/element/navigationAttribute/localProperties/filterValueSelectionMode	ST	member	.required_entity.elements[0].nav_attributes[0].local_properties.filter_value_selection_mode
 /compositeView/requiredEntity/element/compoundInfoObject	ST	member	.required_entity.elements[0].compounding[0]
 /compositeView/requiredEntity/element/link@href	ST	member	.required_entity.elements[0].link[0].href
 /compositeView/requiredEntity/element/link@rel	ST	member	.required_entity.elements[0].link[0].rel

@@ -522,7 +522,8 @@ void MapProviderFields(Mapper& m, const std::vector<BwExportedField>& fields,
     // Navigation attributes a provider offers that are no elements of their own.
     for (const auto& f : fields) {
         if (!f.element) continue;
-        for (const auto& a : f.element->nav_attributes) {
+        for (std::size_t i = 0; i < f.element->nav_attributes.size(); ++i) {
+            const auto& a = f.element->nav_attributes[i];
             const auto& name = a.alias;
             if (!names.insert(name).second) continue;
             auto field = m.NewField(name);
@@ -539,10 +540,10 @@ void MapProviderFields(Mapper& m, const std::vector<BwExportedField>& fields,
             Put(row, "info_object", a.info_object);
             Put(row, "alias", a.alias);
             Put(row, "description", a.description);
-            json definition = {{"name", name}, {"nav_attribute_of", f.name}};
-            Put(definition, "info_object", a.info_object);
-            Put(definition, "display", a.display);
-            Put(definition, "description", a.description);
+            // As the element holds it, with the names the row goes by.
+            json definition = BwElementsToJson({*f.element}).at(0).at("nav_attributes").at(i);
+            definition["name"] = name;
+            definition["nav_attribute_of"] = f.name;
             row["definition"] = std::move(definition);
             m.Add("bw_provider_fields", std::move(row));
             m.AddField(std::move(field));

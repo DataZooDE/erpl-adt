@@ -133,7 +133,11 @@ TEST_CASE("BwAdsoFieldTable and lines: the text form", "[adt][bw][json]") {
     auto adso = Adso();
     adso.fields[2].element.unit_element = "0UNIT";
     adso.fields[1].element.compounding = {"0COMPCODE"};
-    adso.fields[1].element.nav_attributes = {{"0COUNTRY", "DOCNO__0COUNTRY", "0", ""}};
+    erpl_adt::BwNavigationAttribute country;
+    country.info_object = "0COUNTRY";
+    country.alias = "DOCNO__0COUNTRY";
+    country.display = "0";
+    adso.fields[1].element.nav_attributes = {country};
     const auto table = BwAdsoFieldTable(adso);
     CHECK(table.headers == std::vector<std::string>{"Field", "Type", "Length", "Key",
                                                     "InfoObject", "Role", "Aggr", "Unit"});

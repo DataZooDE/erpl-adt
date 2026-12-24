@@ -61,6 +61,51 @@ std::optional<BwLocalizedText> LocalizedText(const Element* parent, std::string_
     return text;
 }
 
+// The <localProperties> of an element. A document holds one; should there be
+// several, each adds what it says.
+std::optional<BwLocalProperties> LocalProperties(const Element* parent,
+                                                 std::map<std::string, std::string>& extra) {
+    std::optional<BwLocalProperties> result;
+    for (auto* child = parent->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        if (!atom_parser::HasLocalName(child, "localProperties")) continue;
+        if (!result) result.emplace();
+        auto& p = *result;
+        const auto text = [child](const char* tag, std::string& target) {
+            const auto value = Text(child, tag);
+            if (!value.empty()) target = value;
+        };
+        if (p.kind.empty()) p.kind = XsiType(child);
+        if (!p.descriptions) p.descriptions = LocalizedText(child, "descriptions");
+        if (!p.end_user_texts) p.end_user_texts = LocalizedText(child, "endUserTexts");
+        if (!p.inline_type) p.inline_type = InlineType(child, "localProperties.", extra);
+        text("documentProperty", p.document_property);
+        text("display", p.display);
+        text("selection", p.selection);
+        text("filterValueSelectionMode", p.filter_value_selection_mode);
+        text("authorizationRelevant", p.authorization_relevant);
+        const auto integrity = Bool(Text(child, "referentialIntegrity"),
+                                    "localProperties.referentialIntegrity", extra);
+        const auto digits = Int(Text(child, "digitsToDisplay"),
+                                "localProperties.digitsToDisplay", extra);
+        const auto places = Int(Text(child, "decimalPlaces"),
+                                "localProperties.decimalPlaces", extra);
+        if (integrity) p.referential_integrity = integrity;
+        if (digits) p.digits_to_display = digits;
+        if (places) p.decimal_places = places;
+        KeepUnknownAttributes(child, std::initializer_list<std::string_view>{}, extra,
+                              "localProperties@");
+        KeepUnknownChildren(
+            child,
+            std::initializer_list<std::string_view>{
+                "descriptions", "endUserTexts", "inlineType", "documentProperty", "display",
+                "selection", "filterValueSelectionMode", "referentialIntegrity",
+                "authorizationRelevant", "digitsToDisplay", "decimalPlaces"},
+            extra, "localProperties.");
+    }
+    return result;
+}
+
 BwAtomLink Link(const Element* element) {
     BwAtomLink link;
     link.href = Attr(element, "href");
@@ -69,6 +114,30 @@ BwAtomLink Link(const Element* element) {
     link.title = Attr(element, "title");
     link.length = Attr(element, "length");
     return link;
+}
+
+// Cubes name the attribute alone ("Y", with an <alias> "X__Y"),
+// CompositeProviders name it with its characteristic ("X__Y", no alias).
+BwNavigationAttribute NavigationAttribute(const Element* element, const std::string& owner,
+                                          std::map<std::string, std::string>& extra) {
+    BwNavigationAttribute attribute;
+    auto name = Attr(element, "infoObjectName");
+    const auto split = name.find("__");
+    const auto qualified = split != std::string::npos ? name : owner + "__" + name;
+    if (split != std::string::npos) name.erase(0, split + 2);
+    attribute.info_object = name;
+    attribute.alias = Text(element, "alias");
+    if (attribute.alias.empty()) attribute.alias = qualified;
+    attribute.description = Label(element, "descriptions");
+    attribute.info_object_type = Attr(element, "infoObjectType");
+    attribute.filter_value_selection = Text(element, "filterValueSelection");
+    attribute.compounding_parent = Text(element, "compoundingParent");
+    attribute.descriptions = LocalizedText(element, "descriptions");
+    attribute.end_user_texts = LocalizedText(element, "endUserTexts");
+    attribute.local_properties = LocalProperties(element, extra);
+    attribute.display = attribute.local_properties ? attribute.local_properties->display : "";
+    if (attribute.display.empty()) attribute.display = Text(element, "display");
+    return attribute;
 }
 
 // The attributes and simple children of the element itself.
@@ -110,6 +179,7 @@ void ReadElementOptions(const Element* element, BwElementDetail& d) {
     d.description_text = LocalizedText(element, "description");
     d.descriptions = LocalizedText(element, "descriptions");
     d.end_user_texts = LocalizedText(element, "endUserTexts");
+    d.local_properties = LocalProperties(element, d.extra);
 }
 
 // The role the field plays: what the consumption view says, else what kind of
@@ -132,22 +202,6 @@ std::string Role(const Element* element) {
     if (local == "LocalCharacteristicProperties") return "characteristic";
     if (local == "LocalNavigationAttributeProperties") return "navigation_attribute";
     return "";
-}
-
-// Cubes name the attribute alone ("Y", with an <alias> "X__Y"),
-// CompositeProviders name it with its characteristic ("X__Y", no alias).
-BwNavigationAttribute NavigationAttribute(const Element* element, const std::string& owner) {
-    BwNavigationAttribute attribute;
-    auto name = Attr(element, "infoObjectName");
-    const auto split = name.find("__");
-    const auto qualified = split != std::string::npos ? name : owner + "__" + name;
-    if (split != std::string::npos) name.erase(0, split + 2);
-    attribute.info_object = name;
-    attribute.alias = Text(element, "alias");
-    if (attribute.alias.empty()) attribute.alias = qualified;
-    attribute.description = Label(element, "descriptions");
-    attribute.display = Text(FirstChildByLocalName(element, "localProperties"), "display");
-    return attribute;
 }
 
 // Walks a document and collects what KnownNames does not hold.
@@ -231,10 +285,6 @@ BwElementDetail ParseBwElement(const tinyxml2::XMLElement* element,
     d.length = xml_utils::AttrIntOr(type, "length", 0);
     d.precision = xml_utils::AttrIntOr(type, "precision", 0);
     d.scale = xml_utils::AttrIntOr(type, "scale", 0);
-    const auto* places =
-        FirstChildByLocalName(FirstChildByLocalName(element, "localProperties"), "decimalPlaces");
-    if (places != nullptr) d.decimals = xml_utils::TextIntOr(places, 0);
-
     for (auto* child = element->FirstChildElement(); child != nullptr;
          child = child->NextSiblingElement()) {
         if (atom_parser::HasLocalName(child, "compoundInfoObject")) {
@@ -244,11 +294,12 @@ BwElementDetail ParseBwElement(const tinyxml2::XMLElement* element,
         } else if (atom_parser::HasLocalName(child, "link")) {
             d.links.push_back(Link(child));
         } else if (atom_parser::HasLocalName(child, "navigationAttribute")) {
-            d.nav_attributes.push_back(NavigationAttribute(child, d.name));
+            d.nav_attributes.push_back(NavigationAttribute(child, d.name, d.extra));
         }
     }
 
     ReadElementOptions(element, d);
+    if (d.local_properties) d.decimals = d.local_properties->decimal_places;
 
     KeepUnknownAttributes(
         element,
@@ -272,12 +323,6 @@ BwElementDetail ParseBwElement(const tinyxml2::XMLElement* element,
             "associationType", "associationValid", "semantics", "temporalJoinField",
             "localProperties", "consumptionViewProperties", "link"},
         d.extra);
-    const auto* local = FirstChildByLocalName(element, "localProperties");
-    KeepUnknownAttributes(local, std::initializer_list<std::string_view>{}, d.extra,
-                          "localProperties@");
-    KeepUnknownChildren(local,
-                        std::initializer_list<std::string_view>{"descriptions", "decimalPlaces"},
-                        d.extra, "localProperties.");
     KeepUnknownAttributes(
         FirstChildByLocalName(element, "consumptionViewProperties"),
         std::initializer_list<std::string_view>{"objectType", "nonCumulative"}, d.extra,

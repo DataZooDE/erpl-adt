@@ -249,12 +249,46 @@ void PutText(json& j, const char* key, const std::optional<BwLocalizedText>& tex
     j[key] = std::move(t);
 }
 
+json LocalPropertiesToJson(const BwLocalProperties& p) {
+    json j = json::object();
+    Put(j, "kind", p.kind);
+    PutText(j, "descriptions", p.descriptions);
+    PutText(j, "end_user_texts", p.end_user_texts);
+    if (p.inline_type) j["inline_type"] = InlineTypeToJson(*p.inline_type);
+    Put(j, "document_property", p.document_property);
+    Put(j, "display", p.display);
+    Put(j, "selection", p.selection);
+    Put(j, "filter_value_selection_mode", p.filter_value_selection_mode);
+    Put(j, "authorization_relevant", p.authorization_relevant);
+    PutFlag(j, "referential_integrity", p.referential_integrity);
+    PutNumber(j, "digits_to_display", p.digits_to_display);
+    PutNumber(j, "decimal_places", p.decimal_places);
+    return j;
+}
+
+json NavigationAttributeToJson(const BwNavigationAttribute& a) {
+    json j = {{"info_object", a.info_object}};
+    Put(j, "alias", a.alias);
+    Put(j, "display", a.display);
+    Put(j, "description", a.description);
+    Put(j, "info_object_type", a.info_object_type);
+    Put(j, "filter_value_selection", a.filter_value_selection);
+    Put(j, "compounding_parent", a.compounding_parent);
+    PutText(j, "descriptions", a.descriptions);
+    PutText(j, "end_user_texts", a.end_user_texts);
+    if (a.local_properties) j["local_properties"] = LocalPropertiesToJson(*a.local_properties);
+    return j;
+}
+
 // The options of an element that have no place in the generic field.
 void AddElementOptionsJson(const BwElementDetail& e, json& field) {
     if (e.inline_type) field["inline_type"] = InlineTypeToJson(*e.inline_type);
     PutText(field, "description_text", e.description_text);
     PutText(field, "descriptions", e.descriptions);
     PutText(field, "end_user_texts", e.end_user_texts);
+    if (e.local_properties) {
+        field["local_properties"] = LocalPropertiesToJson(*e.local_properties);
+    }
     if (!e.links.empty()) {
         json links = json::array();
         for (const auto& l : e.links) {
@@ -321,6 +355,14 @@ std::string ElementOptions(const BwElementDetail& e) {
     flag("forced group by", e.forced_group_by);
     flag("staging only", e.staging_only_field);
     add("semantics", e.semantics);
+    if (e.local_properties) {
+        const auto& p = *e.local_properties;
+        add("display", p.display);
+        add("selection", p.selection);
+        add("filter value selection", p.filter_value_selection_mode);
+        flag("referential integrity", p.referential_integrity);
+        add("authorization relevant", p.authorization_relevant);
+    }
     add("temporal join field", e.temporal_join_field);
     add("transfer routine", e.transfer_routine);
     add("master data check", e.master_data_check_object_name);
@@ -345,11 +387,7 @@ void BwAddElementJson(const BwElementDetail& e, json& field) {
     if (!e.nav_attributes.empty()) {
         json attributes = json::array();
         for (const auto& a : e.nav_attributes) {
-            json j = {{"info_object", a.info_object}};
-            Put(j, "alias", a.alias);
-            Put(j, "display", a.display);
-            Put(j, "description", a.description);
-            attributes.push_back(std::move(j));
+            attributes.push_back(NavigationAttributeToJson(a));
         }
         field["nav_attributes"] = std::move(attributes);
     }

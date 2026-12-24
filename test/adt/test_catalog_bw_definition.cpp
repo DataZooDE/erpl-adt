@@ -197,3 +197,30 @@ TEST_CASE("Catalog BW rows: DataSource definitions", "[adt][catalog][bw][definit
     CHECK(tables.count("bw_rsds_fields") == 1);
     CHECK(Definition(rows, "bw_rsds_settings") == BwRsdsToJson(*object.detail.rsds));
 }
+
+TEST_CASE("Catalog BW rows: a navigation attribute row keeps all its options",
+          "[adt][catalog][bw][definition]") {
+    auto object = Object("ADSO");
+    BwElementDetail element;
+    element.name = "F1";
+    BwNavigationAttribute attribute;
+    attribute.info_object = "0COUNTRY";
+    attribute.alias = "F1__0COUNTRY";
+    attribute.info_object_type = "CHA";
+    element.nav_attributes = {attribute};
+    BwExportedField field;
+    field.name = "F1";
+    field.element = element;
+    object.fields = {field};
+    object.detail.adso = FromMock(
+        Schema("adso_st"), [](MockAdtSession& s) { return BwReadAdsoDetail(s, "Z"); });
+    json definition;
+    for (const auto& row : Mapped(object)) {
+        if (row.table == "bw_provider_fields" &&
+            row.values.value("name", "") == "F1__0COUNTRY") {
+            definition = row.values.at("definition");
+        }
+    }
+    CHECK(definition.value("info_object_type", "") == "CHA");
+    CHECK(definition.value("nav_attribute_of", "") == "F1");
+}
