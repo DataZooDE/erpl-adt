@@ -14,7 +14,8 @@ export function viewHost(replay: ReplayTransport, hostContext: Record<string, un
   };
   const answer = async (name: string, args: Record<string, unknown>) => {
     try {
-      return { structuredContent: await replay.callTool(name, args) };
+      const { sections: _, ...recorded } = args;
+      return { structuredContent: await replay.callTool(name, recorded) };
     } catch (error) {
       return { isError: true, content: [{ type: 'text', text: (error as Error).message }] };
     }

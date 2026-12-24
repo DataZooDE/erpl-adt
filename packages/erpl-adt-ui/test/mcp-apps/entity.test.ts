@@ -72,7 +72,7 @@ describe('entity app', () => {
     const price = expected('m2_0d_fc_price');
     const { view, host } = await start(['m2_0calday', 'm2_0d_fc_price'], { input: { id: calday.id } });
     await follow(view, 'used-by', '0D_FC_PRICE');
-    expect(host.calls).toContainEqual({ name: 'catalog_get', arguments: { id: price.id } });
+    expect(host.calls).toContainEqual({ name: 'catalog_get', arguments: { id: price.id, sections: ['all'] } });
     expect(title(view)).toEqual([price.header[0].display_name]);
     expect(railNames(view, 'depends-on').sort()).toEqual(names(price.rail_depends_on, 'technical_name'));
 

@@ -4,6 +4,9 @@ import { isObject, type JsonObject } from '../models/values';
 import { McpCatalogTransport, unwrapToolResult } from './catalog';
 import { CatalogError, rpcError, toCatalogError } from './errors';
 
+/** How long the host may take to answer a request (or to bring a tool result) before we give up. */
+export const HOST_TIMEOUT_MS = 15_000;
+
 export interface McpAppWindowLike {
   parent: { postMessage(message: unknown, targetOrigin: string): void };
   addEventListener(type: 'message', listener: (event: MessageEvent) => void): void;
@@ -14,6 +17,8 @@ export interface McpAppTransportOptions {
   targetWindow?: McpAppWindowLike;
   /** The host's origin is not known inside the sandbox. */
   targetOrigin?: string;
+  /** Default: HOST_TIMEOUT_MS. */
+  timeoutMs?: number;
 }
 
 export interface McpAppInitResult {
@@ -28,17 +33,32 @@ export type McpAppToolResult =
   | { data: JsonObject; error?: undefined }
   | { error: CatalogError; data?: undefined };
 
+/** A tools/call of the app that did not bring data. */
+export interface McpAppCallFailure {
+  name: string;
+  args: JsonObject;
+  message: string;
+}
+
 interface Pending {
   resolve(value: unknown): void;
   reject(error: CatalogError): void;
 }
 
 export class McpAppTransport extends McpCatalogTransport {
+  readonly timeoutMs: number;
+  /** The host context of ui/initialize, with every later change merged in. */
+  hostContext: JsonObject = {};
   private readonly win: McpAppWindowLike;
   private readonly targetOrigin: string;
   private readonly pending = new Map<number, Pending>();
   private readonly inputListeners = new Set<(params: JsonObject) => void>();
   private readonly resultListeners = new Set<(result: McpAppToolResult) => void>();
+  private readonly cancelListeners = new Set<(params: JsonObject) => void>();
+  private readonly contextListeners = new Set<(context: JsonObject) => void>();
+  private readonly failureListeners = new Set<(failure: McpAppCallFailure) => void>();
+  /** Answers of this session by tool and arguments: the views of one app ask alike. */
+  private readonly answers = new Map<string, Promise<unknown>>();
   private nextId = 1;
   private disposed = false;
 
@@ -46,6 +66,7 @@ export class McpAppTransport extends McpCatalogTransport {
     super();
     this.win = options.targetWindow ?? (window as unknown as McpAppWindowLike);
     this.targetOrigin = options.targetOrigin ?? '*';
+    this.timeoutMs = options.timeoutMs ?? HOST_TIMEOUT_MS;
     this.win.addEventListener('message', this.onMessage);
   }
 
@@ -56,8 +77,36 @@ export class McpAppTransport extends McpCatalogTransport {
       appInfo,
       appCapabilities: {},
     });
+    const init = (result ?? {}) as McpAppInitResult;
+    // Before "initialized": the listeners see the theme before the host sends anything else.
+    this.changeContext(init.hostContext ?? {});
     this.post({ method: 'ui/notifications/initialized', params: {} });
-    return (result ?? {}) as McpAppInitResult;
+    return init;
+  }
+
+  /** Called with the whole host context after the handshake and after every change. */
+  onHostContext(listener: (context: JsonObject) => void): () => void {
+    this.contextListeners.add(listener);
+    return () => this.contextListeners.delete(listener);
+  }
+
+  /** The tool call the app was opened for will bring no result. */
+  onToolCancelled(listener: (params: JsonObject) => void): () => void {
+    this.cancelListeners.add(listener);
+    return () => this.cancelListeners.delete(listener);
+  }
+
+  onCallFailure(listener: (failure: McpAppCallFailure) => void): () => void {
+    this.failureListeners.add(listener);
+    return () => this.failureListeners.delete(listener);
+  }
+
+  /** What the user is looking at, for the model's next turn; each call replaces the last. */
+  async updateModelContext(text: string, structuredContent: JsonObject): Promise<void> {
+    await this.request('ui/update-model-context', {
+      content: [{ type: 'text', text }],
+      structuredContent,
+    });
   }
 
   /** The arguments of the tool call this app shows. */
@@ -82,10 +131,35 @@ export class McpAppTransport extends McpCatalogTransport {
     this.pending.clear();
     this.inputListeners.clear();
     this.resultListeners.clear();
+    this.cancelListeners.clear();
+    this.contextListeners.clear();
+    this.failureListeners.clear();
   }
 
   protected toolsCall(name: string, args: JsonObject): Promise<unknown> {
-    return this.request('tools/call', { name, arguments: args });
+    // The views show all of an entity; the server trims catalog_get unless asked for it.
+    const sent = name === 'catalog_get' ? { ...args, sections: ['all'] } : args;
+    const key = `${name} ${JSON.stringify(sent)}`;
+    const known = this.answers.get(key);
+    if (known) return known;
+    const answer = this.request('tools/call', { name, arguments: sent });
+    this.answers.set(key, answer);
+    const failed = (message: string) => {
+      // A retry has to ask again.
+      this.answers.delete(key);
+      for (const listener of this.failureListeners) listener({ name, args, message });
+    };
+    answer.then(
+      (result) => {
+        try {
+          unwrapToolResult(result);
+        } catch (error) {
+          failed(toCatalogError(error).message);
+        }
+      },
+      (error: unknown) => failed(toCatalogError(error).message),
+    );
+    return answer;
   }
 
   private post(message: JsonObject): void {
@@ -96,9 +170,22 @@ export class McpAppTransport extends McpCatalogTransport {
     if (this.disposed) return Promise.reject(disposedError());
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        const seconds = Math.round(this.timeoutMs / 1000);
+        reject(new CatalogError('transport', `The host did not answer within ${seconds} s`));
+      }, this.timeoutMs);
+      this.pending.set(id, {
+        resolve: (value) => (clearTimeout(timer), resolve(value)),
+        reject: (error) => (clearTimeout(timer), reject(error)),
+      });
       this.post({ id, method, params });
     });
+  }
+
+  private changeContext(change: JsonObject): void {
+    this.hostContext = { ...this.hostContext, ...change };
+    for (const listener of this.contextListeners) listener(this.hostContext);
   }
 
   private readonly onMessage = (event: MessageEvent): void => {
@@ -114,14 +201,19 @@ export class McpAppTransport extends McpCatalogTransport {
       this.pending.delete(id as number);
       if (message.error) call.reject(rpcError(message.error));
       else call.resolve(message.result);
-    } else if (method === 'ui/resource-teardown' && id !== undefined) {
+    } else if (id !== undefined) {
       // A request of the host; its ids are counted apart from ours.
-      this.post({ id, result: {} });
+      if (method === 'ping' || method === 'ui/resource-teardown') this.post({ id, result: {} });
+      else this.post({ id, error: { code: -32601, message: `Method not found: ${String(method)}` } });
     } else if (method === 'ui/notifications/tool-input' && isObject(params)) {
       for (const listener of this.inputListeners) listener(params);
     } else if (method === 'ui/notifications/tool-result' && isObject(params)) {
       const result = readToolResult(params);
       for (const listener of this.resultListeners) listener(result);
+    } else if (method === 'ui/notifications/tool-cancelled') {
+      for (const listener of this.cancelListeners) listener(isObject(params) ? params : {});
+    } else if (method === 'ui/notifications/host-context-changed' && isObject(params)) {
+      this.changeContext(params);
     }
   };
 }
