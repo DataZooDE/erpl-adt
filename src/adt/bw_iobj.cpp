@@ -77,7 +77,14 @@ BwIobjAttribute ParseAttribute(const Element* element) {
     attribute.nav_name = Attr(element, "navigationAttributeName");
     attribute.order = xml_utils::AttrIntOr(element, "f4HelpOrder", 0);
     bw_element::KeepUnknownAttributes(
-        element, Names{"name", "type", "timeDependent", "navigationAttributeName", "f4HelpOrder"},
+        element,
+        Names{"name", "type", "timeDependent", "navigationAttributeName", "f4HelpOrder",
+              "description", "shortDescription", "infoObjectType", "ref", "dataType", "length",
+              "authorizationRelevant", "calculationScenarioNavigationAttribute", "derivedPath",
+              "displayInQuery", "hasAttributes", "hasNavigationAttributes",
+              "navigationAttributeDescription", "navigationAttributeShortDescription",
+              "partOfIndex", "shortDescriptionSet", "sidKeyFigure",
+              "useTextOfOriginalCharacteristic"},
         attribute.extra);
     return attribute;
 }
@@ -182,6 +189,7 @@ void KeepUnhandled(const Element* root, BwInfoObjectDetail& d) {
               // read in part, the rest is kept below
               "displayProperties", "masterDataProperties", "textProperties",
               "hierarchyProperties",
+              "navigationParent",
               // generated or navigation only
               "sidTable", "numberRangeObject", "link"},
         d.extra);

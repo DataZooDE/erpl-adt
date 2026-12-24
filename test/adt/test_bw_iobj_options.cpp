@@ -128,3 +128,25 @@ TEST_CASE("ParseBwInfoObject: hierarchy and master data access options", "[adt][
     CHECK(Says(d, "Hierarchy Class: ZCL_H"));
     CHECK(Says(d, "Master Data Routine: ZPROG"));
 }
+
+TEST_CASE("ParseBwInfoObject: attribute options and parents", "[adt][bw][iobj]") {
+    const auto d = ParseIobj("", R"(
+        <attributeN xsi:type="iobj:Attribute" name="0A" type="NAV" displayInQuery="true"
+            length="3" dataType="CHAR" partOfIndex="false">
+          <compoundParent name="0P" length="4"/>
+          <navigationParent name="0N"><referencedCharacteristic name="0R"/></navigationParent>
+        </attributeN>
+        <navigationParent name="0NAVP" infoObjectType="CHA"/>)");
+    const auto j = BwInfoObjectToJson(d);
+    const auto& a = j.at("attributes").at(0);
+    CHECK(a.at("name") == "0A");
+    CHECK(a.at("type") == "NAV");
+    CHECK(a.at("display_in_query") == true);
+    CHECK(a.at("part_of_index") == false);
+    CHECK(a.at("length") == 3);
+    CHECK(a.at("data_type") == "CHAR");
+    CHECK(a.at("compound_parent").at(0).at("name") == "0P");
+    CHECK(a.at("navigation_parent").at(0).at("referenced_characteristic").at(0).at("name") ==
+          "0R");
+    CHECK(j.at("navigation_parent").at(0).at("name") == "0NAVP");
+}

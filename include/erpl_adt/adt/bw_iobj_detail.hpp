@@ -164,6 +164,8 @@ struct BwIobjOptions {
     std::optional<BwIobjHierarchyOptions> hierarchy_properties;
     std::optional<BwIobjAccessOptions> master_data_access;
     std::optional<BwIobjMasterDataRoutine> master_data_routine;
+    std::vector<BwIobjRef> compound_parent;
+    std::vector<BwIobjRef> navigation_parent;
 };
 
 }  // namespace erpl_adt

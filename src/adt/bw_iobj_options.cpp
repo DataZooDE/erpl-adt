@@ -304,6 +304,12 @@ void ReadOptions(const Element* root, BwInfoObjectDetail& d) {
         bw_typed::Read(routine, r, kRoutine, d.extra, "masterDataRoutine");
         o.master_data_routine = std::move(r);
     }
+    o.compound_parent = Refs(root, "compoundParent", d.extra);
+    o.navigation_parent = Refs(root, "navigationParent", d.extra);
+    const auto attributes = Children(root, "attributeN");
+    for (std::size_t i = 0; i < d.attributes.size() && i < attributes.size(); ++i) {
+        d.attributes[i].reference = ReadRef(attributes[i], d.extra, "attributeN");
+    }
     // READ
 }
 
@@ -343,6 +349,20 @@ void AddOptionsJson(const BwInfoObjectDetail& d, json& j) {
         json routine = json::object();
         bw_typed::Write(*o.master_data_routine, routine, kRoutine);
         j["master_data_routine"] = std::move(routine);
+    }
+    PutRefs(j, "compound_parent", o.compound_parent);
+    PutRefs(j, "navigation_parent", o.navigation_parent);
+    for (std::size_t i = 0; i < d.attributes.size() && j.contains("attributes"); ++i) {
+        auto reference = RefToJson(d.attributes[i].reference);
+        // Said by the attribute's own members.
+        for (const char* key : {"name", "type", "time_dependent", "navigation_attribute_name",
+                                "f4_help_order"}) {
+            reference.erase(key);
+        }
+        auto& attribute = j["attributes"][i];
+        for (const auto& [key, value] : reference.items()) {
+            if (!attribute.contains(key)) attribute[key] = value;
+        }
     }
     // JSON
 }

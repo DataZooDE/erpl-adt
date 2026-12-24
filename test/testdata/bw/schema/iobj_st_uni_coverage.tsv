@@ -157,80 +157,80 @@
 /infoObject/bexMap/geographicalAttribute@infoObjectType	ST	raw	.extra.bexMap.geographicalAttribute@infoObjectType
 /infoObject/bexMap/geographicalAttribute@description	ST	raw	.extra.bexMap.geographicalAttribute@description
 /infoObject/bexMap/geographicalAttribute@shortDescription	ST	raw	.extra.bexMap.geographicalAttribute@shortDescription
-/infoObject/compoundParent@constant	ST	lost	
-/infoObject/compoundParent@dataType	ST	lost	
-/infoObject/compoundParent@length	ST	lost	
-/infoObject/compoundParent@ref	ST	lost	
+/infoObject/compoundParent@constant	ST	member	.compound_parent[0].constant
+/infoObject/compoundParent@dataType	ST	member	.compound_parent[0].data_type
+/infoObject/compoundParent@length	ST	member	.compound_parent[0].length
+/infoObject/compoundParent@ref	ST	member	.compound_parent[0].ref
 /infoObject/compoundParent@name	ST	member	.compounding[1]
-/infoObject/compoundParent@infoObjectType	ST	lost	
-/infoObject/compoundParent@description	ST	lost	
-/infoObject/compoundParent@shortDescription	ST	lost	
-/infoObject/compoundParent/referencedCharacteristic@ref	ST	lost	
-/infoObject/compoundParent/referencedCharacteristic@name	ST	lost	
-/infoObject/compoundParent/referencedCharacteristic@infoObjectType	ST	lost	
-/infoObject/compoundParent/referencedCharacteristic@description	ST	lost	
-/infoObject/compoundParent/referencedCharacteristic@shortDescription	ST	lost	
-/infoObject/navigationParent@constant	ST	raw	.extra.navigationParent@constant
-/infoObject/navigationParent@dataType	ST	raw	.extra.navigationParent@dataType
-/infoObject/navigationParent@length	ST	raw	.extra.navigationParent@length
-/infoObject/navigationParent@ref	ST	raw	.extra.navigationParent@ref
-/infoObject/navigationParent@name	ST	raw	.extra.navigationParent@name
-/infoObject/navigationParent@infoObjectType	ST	raw	.extra.navigationParent@infoObjectType
-/infoObject/navigationParent@description	ST	raw	.extra.navigationParent@description
-/infoObject/navigationParent@shortDescription	ST	raw	.extra.navigationParent@shortDescription
-/infoObject/navigationParent/referencedCharacteristic@ref	ST	raw	.extra.navigationParent.referencedCharacteristic@ref
-/infoObject/navigationParent/referencedCharacteristic@name	ST	raw	.extra.navigationParent.referencedCharacteristic@name
-/infoObject/navigationParent/referencedCharacteristic@infoObjectType	ST	raw	.extra.navigationParent.referencedCharacteristic@infoObjectType
-/infoObject/navigationParent/referencedCharacteristic@description	ST	raw	.extra.navigationParent.referencedCharacteristic@description
-/infoObject/navigationParent/referencedCharacteristic@shortDescription	ST	raw	.extra.navigationParent.referencedCharacteristic@shortDescription
-/infoObject/attributeN@ref	ST	raw	.attributes[0].extra.ref
+/infoObject/compoundParent@infoObjectType	ST	member	.compound_parent[0].info_object_type
+/infoObject/compoundParent@description	ST	member	.compound_parent[0].description
+/infoObject/compoundParent@shortDescription	ST	member	.compound_parent[0].short_description
+/infoObject/compoundParent/referencedCharacteristic@ref	ST	member	.compound_parent[0].referenced_characteristic[0].ref
+/infoObject/compoundParent/referencedCharacteristic@name	ST	member	.compound_parent[0].referenced_characteristic[0].name
+/infoObject/compoundParent/referencedCharacteristic@infoObjectType	ST	member	.compound_parent[0].referenced_characteristic[0].info_object_type
+/infoObject/compoundParent/referencedCharacteristic@description	ST	member	.compound_parent[0].referenced_characteristic[0].description
+/infoObject/compoundParent/referencedCharacteristic@shortDescription	ST	member	.compound_parent[0].referenced_characteristic[0].short_description
+/infoObject/navigationParent@constant	ST	member	.navigation_parent[0].constant
+/infoObject/navigationParent@dataType	ST	member	.navigation_parent[0].data_type
+/infoObject/navigationParent@length	ST	member	.navigation_parent[0].length
+/infoObject/navigationParent@ref	ST	member	.navigation_parent[0].ref
+/infoObject/navigationParent@name	ST	member	.navigation_parent[0].name
+/infoObject/navigationParent@infoObjectType	ST	member	.navigation_parent[0].info_object_type
+/infoObject/navigationParent@description	ST	member	.navigation_parent[0].description
+/infoObject/navigationParent@shortDescription	ST	member	.navigation_parent[0].short_description
+/infoObject/navigationParent/referencedCharacteristic@ref	ST	member	.navigation_parent[0].referenced_characteristic[0].ref
+/infoObject/navigationParent/referencedCharacteristic@name	ST	member	.navigation_parent[0].referenced_characteristic[0].name
+/infoObject/navigationParent/referencedCharacteristic@infoObjectType	ST	member	.navigation_parent[0].referenced_characteristic[0].info_object_type
+/infoObject/navigationParent/referencedCharacteristic@description	ST	member	.navigation_parent[0].referenced_characteristic[0].description
+/infoObject/navigationParent/referencedCharacteristic@shortDescription	ST	member	.navigation_parent[0].referenced_characteristic[0].short_description
+/infoObject/attributeN@ref	ST	member	.attributes[0].ref
 /infoObject/attributeN@name	ST	member	.attributes[0].name
-/infoObject/attributeN@infoObjectType	ST	raw	.attributes[0].extra.infoObjectType
-/infoObject/attributeN@description	ST	raw	.attributes[0].extra.description
-/infoObject/attributeN@shortDescription	ST	raw	.attributes[0].extra.shortDescription
-/infoObject/attributeN@dataType	ST	raw	.attributes[0].extra.dataType
-/infoObject/attributeN@length	ST	raw	.attributes[0].extra.length
+/infoObject/attributeN@infoObjectType	ST	member	.attributes[0].info_object_type
+/infoObject/attributeN@description	ST	member	.attributes[0].description
+/infoObject/attributeN@shortDescription	ST	member	.attributes[0].short_description
+/infoObject/attributeN@dataType	ST	member	.attributes[0].data_type
+/infoObject/attributeN@length	ST	member	.attributes[0].length
 /infoObject/attributeN@timeDependent	ST	member	.attributes[0].time_dependent
-/infoObject/attributeN@partOfIndex	ST	raw	.attributes[0].extra.partOfIndex
+/infoObject/attributeN@partOfIndex	ST	member	.attributes[0].part_of_index
 /infoObject/attributeN@f4HelpOrder	ST	member	.attributes[0].order
-/infoObject/attributeN@authorizationRelevant	ST	raw	.attributes[0].extra.authorizationRelevant
-/infoObject/attributeN@useTextOfOriginalCharacteristic	ST	raw	.attributes[0].extra.useTextOfOriginalCharacteristic
-/infoObject/attributeN@derivedPath	ST	raw	.attributes[0].extra.derivedPath
-/infoObject/attributeN@displayInQuery	ST	raw	.attributes[0].extra.displayInQuery
-/infoObject/attributeN@navigationAttributeDescription	ST	raw	.attributes[0].extra.navigationAttributeDescription
-/infoObject/attributeN@navigationAttributeShortDescription	ST	raw	.attributes[0].extra.navigationAttributeShortDescription
-/infoObject/attributeN@shortDescriptionSet	ST	raw	.attributes[0].extra.shortDescriptionSet
-/infoObject/attributeN@calculationScenarioNavigationAttribute	ST	raw	.attributes[0].extra.calculationScenarioNavigationAttribute
+/infoObject/attributeN@authorizationRelevant	ST	member	.attributes[0].authorization_relevant
+/infoObject/attributeN@useTextOfOriginalCharacteristic	ST	member	.attributes[0].use_text_of_original_characteristic
+/infoObject/attributeN@derivedPath	ST	member	.attributes[0].derived_path
+/infoObject/attributeN@displayInQuery	ST	member	.attributes[0].display_in_query
+/infoObject/attributeN@navigationAttributeDescription	ST	member	.attributes[0].navigation_attribute_description
+/infoObject/attributeN@navigationAttributeShortDescription	ST	member	.attributes[0].navigation_attribute_short_description
+/infoObject/attributeN@shortDescriptionSet	ST	member	.attributes[0].short_description_set
+/infoObject/attributeN@calculationScenarioNavigationAttribute	ST	member	.attributes[0].calculation_scenario_navigation_attribute
 /infoObject/attributeN@navigationAttributeName	ST	member	.attributes[0].nav_name
-/infoObject/attributeN@hasAttributes	ST	raw	.attributes[0].extra.hasAttributes
-/infoObject/attributeN@hasNavigationAttributes	ST	raw	.attributes[0].extra.hasNavigationAttributes
-/infoObject/attributeN@sidKeyFigure	ST	raw	.attributes[0].extra.sidKeyFigure
-/infoObject/attributeN/compoundParent@constant	ST	lost	
-/infoObject/attributeN/compoundParent@dataType	ST	lost	
-/infoObject/attributeN/compoundParent@length	ST	lost	
-/infoObject/attributeN/compoundParent@ref	ST	lost	
-/infoObject/attributeN/compoundParent@name	ST	lost	
-/infoObject/attributeN/compoundParent@infoObjectType	ST	lost	
-/infoObject/attributeN/compoundParent@description	ST	lost	
-/infoObject/attributeN/compoundParent@shortDescription	ST	lost	
-/infoObject/attributeN/compoundParent/referencedCharacteristic@ref	ST	lost	
-/infoObject/attributeN/compoundParent/referencedCharacteristic@name	ST	lost	
-/infoObject/attributeN/compoundParent/referencedCharacteristic@infoObjectType	ST	lost	
-/infoObject/attributeN/compoundParent/referencedCharacteristic@description	ST	lost	
-/infoObject/attributeN/compoundParent/referencedCharacteristic@shortDescription	ST	lost	
-/infoObject/attributeN/navigationParent@constant	ST	lost	
-/infoObject/attributeN/navigationParent@dataType	ST	lost	
-/infoObject/attributeN/navigationParent@length	ST	lost	
-/infoObject/attributeN/navigationParent@ref	ST	lost	
-/infoObject/attributeN/navigationParent@name	ST	lost	
-/infoObject/attributeN/navigationParent@infoObjectType	ST	lost	
-/infoObject/attributeN/navigationParent@description	ST	lost	
-/infoObject/attributeN/navigationParent@shortDescription	ST	lost	
-/infoObject/attributeN/navigationParent/referencedCharacteristic@ref	ST	lost	
-/infoObject/attributeN/navigationParent/referencedCharacteristic@name	ST	lost	
-/infoObject/attributeN/navigationParent/referencedCharacteristic@infoObjectType	ST	lost	
-/infoObject/attributeN/navigationParent/referencedCharacteristic@description	ST	lost	
-/infoObject/attributeN/navigationParent/referencedCharacteristic@shortDescription	ST	lost	
+/infoObject/attributeN@hasAttributes	ST	member	.attributes[0].has_attributes
+/infoObject/attributeN@hasNavigationAttributes	ST	member	.attributes[0].has_navigation_attributes
+/infoObject/attributeN@sidKeyFigure	ST	member	.attributes[0].sid_key_figure
+/infoObject/attributeN/compoundParent@constant	ST	member	.attributes[0].compound_parent[0].constant
+/infoObject/attributeN/compoundParent@dataType	ST	member	.attributes[0].compound_parent[0].data_type
+/infoObject/attributeN/compoundParent@length	ST	member	.attributes[0].compound_parent[0].length
+/infoObject/attributeN/compoundParent@ref	ST	member	.attributes[0].compound_parent[0].ref
+/infoObject/attributeN/compoundParent@name	ST	member	.attributes[0].compound_parent[0].name
+/infoObject/attributeN/compoundParent@infoObjectType	ST	member	.attributes[0].compound_parent[0].info_object_type
+/infoObject/attributeN/compoundParent@description	ST	member	.attributes[0].compound_parent[0].description
+/infoObject/attributeN/compoundParent@shortDescription	ST	member	.attributes[0].compound_parent[0].short_description
+/infoObject/attributeN/compoundParent/referencedCharacteristic@ref	ST	member	.attributes[0].compound_parent[0].referenced_characteristic[0].ref
+/infoObject/attributeN/compoundParent/referencedCharacteristic@name	ST	member	.attributes[0].compound_parent[0].referenced_characteristic[0].name
+/infoObject/attributeN/compoundParent/referencedCharacteristic@infoObjectType	ST	member	.attributes[0].compound_parent[0].referenced_characteristic[0].info_object_type
+/infoObject/attributeN/compoundParent/referencedCharacteristic@description	ST	member	.attributes[0].compound_parent[0].referenced_characteristic[0].description
+/infoObject/attributeN/compoundParent/referencedCharacteristic@shortDescription	ST	member	.attributes[0].compound_parent[0].referenced_characteristic[0].short_description
+/infoObject/attributeN/navigationParent@constant	ST	member	.attributes[0].navigation_parent[0].constant
+/infoObject/attributeN/navigationParent@dataType	ST	member	.attributes[0].navigation_parent[0].data_type
+/infoObject/attributeN/navigationParent@length	ST	member	.attributes[0].navigation_parent[0].length
+/infoObject/attributeN/navigationParent@ref	ST	member	.attributes[0].navigation_parent[0].ref
+/infoObject/attributeN/navigationParent@name	ST	member	.attributes[0].navigation_parent[0].name
+/infoObject/attributeN/navigationParent@infoObjectType	ST	member	.attributes[0].navigation_parent[0].info_object_type
+/infoObject/attributeN/navigationParent@description	ST	member	.attributes[0].navigation_parent[0].description
+/infoObject/attributeN/navigationParent@shortDescription	ST	member	.attributes[0].navigation_parent[0].short_description
+/infoObject/attributeN/navigationParent/referencedCharacteristic@ref	ST	member	.attributes[0].navigation_parent[0].referenced_characteristic[0].ref
+/infoObject/attributeN/navigationParent/referencedCharacteristic@name	ST	member	.attributes[0].navigation_parent[0].referenced_characteristic[0].name
+/infoObject/attributeN/navigationParent/referencedCharacteristic@infoObjectType	ST	member	.attributes[0].navigation_parent[0].referenced_characteristic[0].info_object_type
+/infoObject/attributeN/navigationParent/referencedCharacteristic@description	ST	member	.attributes[0].navigation_parent[0].referenced_characteristic[0].description
+/infoObject/attributeN/navigationParent/referencedCharacteristic@shortDescription	ST	member	.attributes[0].navigation_parent[0].referenced_characteristic[0].short_description
 /infoObject/externalSAPHANAView@package	ST	raw	.extra.externalSAPHANAView@package
 /infoObject/externalSAPHANAView/masterDataView@id	ST	raw	.extra.externalSAPHANAView.masterDataView@id
 /infoObject/externalSAPHANAView/masterDataView@enabled	ST	raw	.extra.externalSAPHANAView.masterDataView@enabled

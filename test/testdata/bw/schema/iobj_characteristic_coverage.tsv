@@ -522,38 +522,38 @@
 /infoObject[Characteristic]/bexMap/geoTable@name	iobj:DDICElement	raw	.extra.bexMap.geoTable@name
 /infoObject[Characteristic]/bexMap/geoTable@status	iobj:DDICElement	raw	.extra.bexMap.geoTable@status
 /infoObject[Characteristic]/bexMap/geoTable@uri	iobj:DDICElement	raw	.extra.bexMap.geoTable@uri
-/infoObject[Characteristic]/compoundParent@description	iobj:InfoObjectReference	lost	
-/infoObject[Characteristic]/compoundParent@infoObjectType	iobj:InfoObjectReference	lost	
+/infoObject[Characteristic]/compoundParent@description	iobj:InfoObjectReference	member	.compound_parent[0].description
+/infoObject[Characteristic]/compoundParent@infoObjectType	iobj:InfoObjectReference	member	.compound_parent[0].info_object_type
 /infoObject[Characteristic]/compoundParent@name	iobj:InfoObjectReference	member	.compounding[1]
-/infoObject[Characteristic]/compoundParent@ref	iobj:InfoObjectReference	lost	
-/infoObject[Characteristic]/compoundParent@shortDescription	iobj:InfoObjectReference	lost	
-/infoObject[Characteristic]/compoundParent@constant	iobj:CompoundParent	lost	
-/infoObject[Characteristic]/compoundParent@dataType	iobj:CompoundParent	lost	
-/infoObject[Characteristic]/compoundParent@length	iobj:CompoundParent	lost	
-/infoObject[Characteristic]/compoundParent@type	iobj:CompoundParent	lost	
-/infoObject[Characteristic]/attributeN@description	iobj:InfoObjectReference	raw	.attributes[0].extra.description
-/infoObject[Characteristic]/attributeN@infoObjectType	iobj:InfoObjectReference	raw	.attributes[0].extra.infoObjectType
+/infoObject[Characteristic]/compoundParent@ref	iobj:InfoObjectReference	member	.compound_parent[0].ref
+/infoObject[Characteristic]/compoundParent@shortDescription	iobj:InfoObjectReference	member	.compound_parent[0].short_description
+/infoObject[Characteristic]/compoundParent@constant	iobj:CompoundParent	member	.compound_parent[0].constant
+/infoObject[Characteristic]/compoundParent@dataType	iobj:CompoundParent	member	.compound_parent[0].data_type
+/infoObject[Characteristic]/compoundParent@length	iobj:CompoundParent	member	.compound_parent[0].length
+/infoObject[Characteristic]/compoundParent@type	iobj:CompoundParent	member	.compound_parent[0].type
+/infoObject[Characteristic]/attributeN@description	iobj:InfoObjectReference	member	.attributes[0].description
+/infoObject[Characteristic]/attributeN@infoObjectType	iobj:InfoObjectReference	member	.attributes[0].info_object_type
 /infoObject[Characteristic]/attributeN@name	iobj:InfoObjectReference	member	.attributes[0].name
-/infoObject[Characteristic]/attributeN@ref	iobj:InfoObjectReference	raw	.attributes[0].extra.ref
-/infoObject[Characteristic]/attributeN@shortDescription	iobj:InfoObjectReference	raw	.attributes[0].extra.shortDescription
-/infoObject[Characteristic]/attributeN@authorizationRelevant	iobj:Attribute	raw	.attributes[0].extra.authorizationRelevant
-/infoObject[Characteristic]/attributeN@calculationScenarioNavigationAttribute	iobj:Attribute	raw	.attributes[0].extra.calculationScenarioNavigationAttribute
-/infoObject[Characteristic]/attributeN@dataType	iobj:Attribute	raw	.attributes[0].extra.dataType
-/infoObject[Characteristic]/attributeN@derivedPath	iobj:Attribute	raw	.attributes[0].extra.derivedPath
-/infoObject[Characteristic]/attributeN@displayInQuery	iobj:Attribute	raw	.attributes[0].extra.displayInQuery
+/infoObject[Characteristic]/attributeN@ref	iobj:InfoObjectReference	member	.attributes[0].ref
+/infoObject[Characteristic]/attributeN@shortDescription	iobj:InfoObjectReference	member	.attributes[0].short_description
+/infoObject[Characteristic]/attributeN@authorizationRelevant	iobj:Attribute	member	.attributes[0].authorization_relevant
+/infoObject[Characteristic]/attributeN@calculationScenarioNavigationAttribute	iobj:Attribute	member	.attributes[0].calculation_scenario_navigation_attribute
+/infoObject[Characteristic]/attributeN@dataType	iobj:Attribute	member	.attributes[0].data_type
+/infoObject[Characteristic]/attributeN@derivedPath	iobj:Attribute	member	.attributes[0].derived_path
+/infoObject[Characteristic]/attributeN@displayInQuery	iobj:Attribute	member	.attributes[0].display_in_query
 /infoObject[Characteristic]/attributeN@f4HelpOrder	iobj:Attribute	member	.attributes[0].order
-/infoObject[Characteristic]/attributeN@hasAttributes	iobj:Attribute	raw	.attributes[0].extra.hasAttributes
-/infoObject[Characteristic]/attributeN@hasNavigationAttributes	iobj:Attribute	raw	.attributes[0].extra.hasNavigationAttributes
-/infoObject[Characteristic]/attributeN@length	iobj:Attribute	raw	.attributes[0].extra.length
-/infoObject[Characteristic]/attributeN@navigationAttributeDescription	iobj:Attribute	raw	.attributes[0].extra.navigationAttributeDescription
+/infoObject[Characteristic]/attributeN@hasAttributes	iobj:Attribute	member	.attributes[0].has_attributes
+/infoObject[Characteristic]/attributeN@hasNavigationAttributes	iobj:Attribute	member	.attributes[0].has_navigation_attributes
+/infoObject[Characteristic]/attributeN@length	iobj:Attribute	member	.attributes[0].length
+/infoObject[Characteristic]/attributeN@navigationAttributeDescription	iobj:Attribute	member	.attributes[0].navigation_attribute_description
 /infoObject[Characteristic]/attributeN@navigationAttributeName	iobj:Attribute	member	.attributes[0].nav_name
-/infoObject[Characteristic]/attributeN@navigationAttributeShortDescription	iobj:Attribute	raw	.attributes[0].extra.navigationAttributeShortDescription
-/infoObject[Characteristic]/attributeN@partOfIndex	iobj:Attribute	raw	.attributes[0].extra.partOfIndex
-/infoObject[Characteristic]/attributeN@shortDescriptionSet	iobj:Attribute	raw	.attributes[0].extra.shortDescriptionSet
-/infoObject[Characteristic]/attributeN@sidKeyFigure	iobj:Attribute	raw	.attributes[0].extra.sidKeyFigure
+/infoObject[Characteristic]/attributeN@navigationAttributeShortDescription	iobj:Attribute	member	.attributes[0].navigation_attribute_short_description
+/infoObject[Characteristic]/attributeN@partOfIndex	iobj:Attribute	member	.attributes[0].part_of_index
+/infoObject[Characteristic]/attributeN@shortDescriptionSet	iobj:Attribute	member	.attributes[0].short_description_set
+/infoObject[Characteristic]/attributeN@sidKeyFigure	iobj:Attribute	member	.attributes[0].sid_key_figure
 /infoObject[Characteristic]/attributeN@timeDependent	iobj:Attribute	member	.attributes[0].time_dependent
 /infoObject[Characteristic]/attributeN@type	iobj:Attribute	member	.attributes[0].type
-/infoObject[Characteristic]/attributeN@useTextOfOriginalCharacteristic	iobj:Attribute	raw	.attributes[0].extra.useTextOfOriginalCharacteristic
+/infoObject[Characteristic]/attributeN@useTextOfOriginalCharacteristic	iobj:Attribute	member	.attributes[0].use_text_of_original_characteristic
 /infoObject[Characteristic]/externalSAPHANAView@package	iobj:ExternalSAPHANAView	raw	.extra.externalSAPHANAView@package
 /infoObject[Characteristic]/externalSAPHANAView/masterDataView@enabled	iobj:HANAView	raw	.extra.externalSAPHANAView.masterDataView@enabled
 /infoObject[Characteristic]/externalSAPHANAView/masterDataView@id	iobj:HANAView	raw	.extra.externalSAPHANAView.masterDataView@id

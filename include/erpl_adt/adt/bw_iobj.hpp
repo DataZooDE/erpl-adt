@@ -60,6 +60,7 @@ struct BwIobjAttribute {
     std::string nav_name;  // <iobj>__<attribute>
     int order = 0;         // position in the F4 help
     std::map<std::string, std::string> extra;
+    BwIobjRef reference;  // everything else <attributeN> says
 };
 
 struct BwInfoObjectDetail {
