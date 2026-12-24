@@ -229,16 +229,12 @@ TEST_CASE("BwReadInfoObjectDetail: elements without a member are kept", "[adt][b
     REQUIRE(d.options.hana_attribute_mapping.size() == 9);
     CHECK(d.options.hana_attribute_mapping[2].source_field.at(0).name == "0CALMONTH2");
     CHECK(d.options.hana_attribute_mapping[8].type == "03");
-    CHECK(d.extra.at("displayProperties.bexDescription") == "0");
-    CHECK(d.extra.at("hierarchyProperties.hierarchyCharacteristic@name") == "0CALMONTH");
-    // Links, and the names of generated tables, say nothing about the behaviour.
-    for (const auto& [key, value] : d.extra) {
-        INFO(key);
-        CHECK(key.find("sidTable") == std::string::npos);
-        CHECK(key.find("numberRangeObject") == std::string::npos);
-        CHECK(key.find("Table@") == std::string::npos);
-        CHECK(key.find("link") == std::string::npos);
-    }
+    REQUIRE(d.options.display_properties);
+    CHECK(d.options.display_properties->bex_description == "0");
+    REQUIRE(d.options.hierarchy_properties);
+    CHECK(d.options.hierarchy_properties->hierarchy_characteristic.at(0).name == "0CALMONTH");
+    // All of it is read, so nothing is left for `extra`.
+    CHECK(d.extra.empty());
 }
 
 // 1CUDIM and other meta InfoObjects are generated on each read: SAP puts the

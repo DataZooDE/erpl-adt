@@ -80,26 +80,26 @@
 /infoObject/queryFilterValue@forQueryDefinition	ST	member	.query_filter_value.for_query_definition
 /infoObject/queryFilterValue@forQueryExecution	ST	member	.query_filter_value.for_query_execution
 /infoObject/queryFilterValue@duringQueryExecution	ST	member	.query_filter_value.during_query_execution
-/infoObject/baseUnitOfMeasure@ref	ST	raw	.extra.baseUnitOfMeasure@ref
-/infoObject/baseUnitOfMeasure@name	ST	raw	.extra.baseUnitOfMeasure@name
-/infoObject/baseUnitOfMeasure@infoObjectType	ST	raw	.extra.baseUnitOfMeasure@infoObjectType
-/infoObject/baseUnitOfMeasure@description	ST	raw	.extra.baseUnitOfMeasure@description
-/infoObject/baseUnitOfMeasure@shortDescription	ST	raw	.extra.baseUnitOfMeasure@shortDescription
-/infoObject/unitsOfMeasureForCharacteristic@name	ST	raw	.extra.unitsOfMeasureForCharacteristic@name
-/infoObject/unitsOfMeasureForCharacteristic@infoArea	ST	raw	.extra.unitsOfMeasureForCharacteristic@infoArea
-/infoObject/unitsOfMeasureForCharacteristic@description	ST	raw	.extra.unitsOfMeasureForCharacteristic@description
-/infoObject/unitsOfMeasureForCharacteristic@status	ST	raw	.extra.unitsOfMeasureForCharacteristic@status
-/infoObject/unitsOfMeasureForCharacteristic@generated	ST	raw	.extra.unitsOfMeasureForCharacteristic@generated
-/infoObject/currencyAttribute@ref	ST	raw	.extra.currencyAttribute@ref
-/infoObject/currencyAttribute@name	ST	raw	.extra.currencyAttribute@name
-/infoObject/currencyAttribute@infoObjectType	ST	raw	.extra.currencyAttribute@infoObjectType
-/infoObject/currencyAttribute@description	ST	raw	.extra.currencyAttribute@description
-/infoObject/currencyAttribute@shortDescription	ST	raw	.extra.currencyAttribute@shortDescription
-/infoObject/dataStoreObjectForAuthorityCheck@ref	ST	raw	.extra.dataStoreObjectForAuthorityCheck@ref
-/infoObject/dataStoreObjectForAuthorityCheck@name	ST	raw	.extra.dataStoreObjectForAuthorityCheck@name
-/infoObject/dataStoreObjectForAuthorityCheck@infoObjectType	ST	raw	.extra.dataStoreObjectForAuthorityCheck@infoObjectType
-/infoObject/dataStoreObjectForAuthorityCheck@description	ST	raw	.extra.dataStoreObjectForAuthorityCheck@description
-/infoObject/dataStoreObjectForAuthorityCheck@shortDescription	ST	raw	.extra.dataStoreObjectForAuthorityCheck@shortDescription
+/infoObject/baseUnitOfMeasure@ref	ST	member	.base_unit_of_measure.ref
+/infoObject/baseUnitOfMeasure@name	ST	member	.base_unit_of_measure.name
+/infoObject/baseUnitOfMeasure@infoObjectType	ST	member	.base_unit_of_measure.info_object_type
+/infoObject/baseUnitOfMeasure@description	ST	member	.base_unit_of_measure.description
+/infoObject/baseUnitOfMeasure@shortDescription	ST	member	.base_unit_of_measure.short_description
+/infoObject/unitsOfMeasureForCharacteristic@name	ST	member	.units_of_measure_for_characteristic.name
+/infoObject/unitsOfMeasureForCharacteristic@infoArea	ST	member	.units_of_measure_for_characteristic.info_area
+/infoObject/unitsOfMeasureForCharacteristic@description	ST	member	.units_of_measure_for_characteristic.description
+/infoObject/unitsOfMeasureForCharacteristic@status	ST	member	.units_of_measure_for_characteristic.status
+/infoObject/unitsOfMeasureForCharacteristic@generated	ST	member	.units_of_measure_for_characteristic.generated
+/infoObject/currencyAttribute@ref	ST	member	.currency_attribute.ref
+/infoObject/currencyAttribute@name	ST	member	.currency_attribute.name
+/infoObject/currencyAttribute@infoObjectType	ST	member	.currency_attribute.info_object_type
+/infoObject/currencyAttribute@description	ST	member	.currency_attribute.description
+/infoObject/currencyAttribute@shortDescription	ST	member	.currency_attribute.short_description
+/infoObject/dataStoreObjectForAuthorityCheck@ref	ST	member	.data_store_object_for_authority_check.ref
+/infoObject/dataStoreObjectForAuthorityCheck@name	ST	member	.data_store_object_for_authority_check.name
+/infoObject/dataStoreObjectForAuthorityCheck@infoObjectType	ST	member	.data_store_object_for_authority_check.info_object_type
+/infoObject/dataStoreObjectForAuthorityCheck@description	ST	member	.data_store_object_for_authority_check.description
+/infoObject/dataStoreObjectForAuthorityCheck@shortDescription	ST	member	.data_store_object_for_authority_check.short_description
 /infoObject/masterDataProperties@withMasterData	ST	member	.master_data.enabled
 /infoObject/masterDataProperties/timeDependentAttributeSIDTable@name	ST	member	.master_data.time_dependent_attribute_sid_table.name
 /infoObject/masterDataProperties/timeDependentAttributeSIDTable@status	ST	member	.master_data.time_dependent_attribute_sid_table.status
@@ -273,41 +273,41 @@
 /infoObject/hanaAttributeMapping/sourceField@shortDescription	ST	member	.hana_attribute_mapping[0].source_field[0].short_description
 /infoObject/sidTable@name	ST	member	.sid_table.name
 /infoObject/sidTable@status	ST	member	.sid_table.status
-/infoObject/numberRangeObject@id	ST	lost	
-/infoObject/numberRangeObject@longDescription	ST	lost	
-/infoObject/numberRangeObject@shortDescription	ST	lost	
-/infoObject/xxlAttribute@dataType	ST	raw	.extra.xxlAttribute@dataType
-/infoObject/xxlAttribute@mimeType	ST	raw	.extra.xxlAttribute@mimeType
-/infoObject/xxlAttribute@ref	ST	raw	.extra.xxlAttribute@ref
-/infoObject/xxlAttribute@name	ST	raw	.extra.xxlAttribute@name
-/infoObject/xxlAttribute@infoObjectType	ST	raw	.extra.xxlAttribute@infoObjectType
-/infoObject/xxlAttribute@description	ST	raw	.extra.xxlAttribute@description
-/infoObject/xxlAttribute@shortDescription	ST	raw	.extra.xxlAttribute@shortDescription
-/infoObject/exceptionAggregation/referencedCharacteristic@ref	ST	lost	
-/infoObject/exceptionAggregation/referencedCharacteristic@name	ST	lost	
-/infoObject/exceptionAggregation/referencedCharacteristic@infoObjectType	ST	lost	
-/infoObject/exceptionAggregation/referencedCharacteristic@description	ST	lost	
-/infoObject/exceptionAggregation/referencedCharacteristic@shortDescription	ST	lost	
-/infoObject/unitCurrencyInfoObjectRef@ref	ST	lost	
-/infoObject/unitCurrencyInfoObjectRef@name	ST	lost	
-/infoObject/unitCurrencyInfoObjectRef@infoObjectType	ST	lost	
-/infoObject/unitCurrencyInfoObjectRef@description	ST	lost	
-/infoObject/unitCurrencyInfoObjectRef@shortDescription	ST	lost	
-/infoObject/inventoryContext/nonCumulativeValueChange@ref	ST	lost	
-/infoObject/inventoryContext/nonCumulativeValueChange@name	ST	lost	
-/infoObject/inventoryContext/nonCumulativeValueChange@infoObjectType	ST	lost	
-/infoObject/inventoryContext/nonCumulativeValueChange@description	ST	lost	
-/infoObject/inventoryContext/nonCumulativeValueChange@shortDescription	ST	lost	
-/infoObject/inventoryContext/inFlowRef@ref	ST	lost	
-/infoObject/inventoryContext/inFlowRef@name	ST	lost	
-/infoObject/inventoryContext/inFlowRef@infoObjectType	ST	lost	
-/infoObject/inventoryContext/inFlowRef@description	ST	lost	
-/infoObject/inventoryContext/inFlowRef@shortDescription	ST	lost	
-/infoObject/inventoryContext/outFlowRef@ref	ST	lost	
-/infoObject/inventoryContext/outFlowRef@name	ST	lost	
-/infoObject/inventoryContext/outFlowRef@infoObjectType	ST	lost	
-/infoObject/inventoryContext/outFlowRef@description	ST	lost	
-/infoObject/inventoryContext/outFlowRef@shortDescription	ST	lost	
+/infoObject/numberRangeObject@id	ST	member	.number_range_object[0].id
+/infoObject/numberRangeObject@longDescription	ST	member	.number_range_object[0].long_description
+/infoObject/numberRangeObject@shortDescription	ST	member	.number_range_object[0].short_description
+/infoObject/xxlAttribute@dataType	ST	member	.xxl_attribute[0].data_type
+/infoObject/xxlAttribute@mimeType	ST	member	.xxl_attribute[0].mime_type
+/infoObject/xxlAttribute@ref	ST	member	.xxl_attribute[0].ref
+/infoObject/xxlAttribute@name	ST	member	.xxl_attribute[0].name
+/infoObject/xxlAttribute@infoObjectType	ST	member	.xxl_attribute[0].info_object_type
+/infoObject/xxlAttribute@description	ST	member	.xxl_attribute[0].description
+/infoObject/xxlAttribute@shortDescription	ST	member	.xxl_attribute[0].short_description
+/infoObject/exceptionAggregation/referencedCharacteristic@ref	ST	member	.exception_aggregation.referenced_characteristic[0].ref
+/infoObject/exceptionAggregation/referencedCharacteristic@name	ST	member	.exception_aggregation.ref_characteristic
+/infoObject/exceptionAggregation/referencedCharacteristic@infoObjectType	ST	member	.exception_aggregation.referenced_characteristic[0].info_object_type
+/infoObject/exceptionAggregation/referencedCharacteristic@description	ST	member	.exception_aggregation.referenced_characteristic[0].description
+/infoObject/exceptionAggregation/referencedCharacteristic@shortDescription	ST	member	.exception_aggregation.referenced_characteristic[0].short_description
+/infoObject/unitCurrencyInfoObjectRef@ref	ST	member	.unit_currency_info_object_ref.ref
+/infoObject/unitCurrencyInfoObjectRef@name	ST	member	.unit_iobj
+/infoObject/unitCurrencyInfoObjectRef@infoObjectType	ST	member	.unit_currency_info_object_ref.info_object_type
+/infoObject/unitCurrencyInfoObjectRef@description	ST	member	.unit_currency_info_object_ref.description
+/infoObject/unitCurrencyInfoObjectRef@shortDescription	ST	member	.unit_currency_info_object_ref.short_description
+/infoObject/inventoryContext/nonCumulativeValueChange@ref	ST	member	.inventory_context.non_cumulative_value_change.ref
+/infoObject/inventoryContext/nonCumulativeValueChange@name	ST	member	.value_change
+/infoObject/inventoryContext/nonCumulativeValueChange@infoObjectType	ST	member	.inventory_context.non_cumulative_value_change.info_object_type
+/infoObject/inventoryContext/nonCumulativeValueChange@description	ST	member	.inventory_context.non_cumulative_value_change.description
+/infoObject/inventoryContext/nonCumulativeValueChange@shortDescription	ST	member	.inventory_context.non_cumulative_value_change.short_description
+/infoObject/inventoryContext/inFlowRef@ref	ST	member	.inventory_context.in_flow_ref.ref
+/infoObject/inventoryContext/inFlowRef@name	ST	member	.inflow
+/infoObject/inventoryContext/inFlowRef@infoObjectType	ST	member	.inventory_context.in_flow_ref.info_object_type
+/infoObject/inventoryContext/inFlowRef@description	ST	member	.inventory_context.in_flow_ref.description
+/infoObject/inventoryContext/inFlowRef@shortDescription	ST	member	.inventory_context.in_flow_ref.short_description
+/infoObject/inventoryContext/outFlowRef@ref	ST	member	.inventory_context.out_flow_ref.ref
+/infoObject/inventoryContext/outFlowRef@name	ST	member	.outflow
+/infoObject/inventoryContext/outFlowRef@infoObjectType	ST	member	.inventory_context.out_flow_ref.info_object_type
+/infoObject/inventoryContext/outFlowRef@description	ST	member	.inventory_context.out_flow_ref.description
+/infoObject/inventoryContext/outFlowRef@shortDescription	ST	member	.inventory_context.out_flow_ref.short_description
 /infoObject/elimination@eliminationMode	ST	member	.elimination.elimination_mode
 /infoObject/elimination/eliminationEntry/eliminationCharacteristic@ref	ST	member	.elimination.elimination_entry[0].elimination_characteristic.ref
 /infoObject/elimination/eliminationEntry/eliminationCharacteristic@name	ST	member	.elimination.elimination_entry[0].elimination_characteristic.name
@@ -319,21 +319,21 @@
 /infoObject/elimination/eliminationEntry/sameReferenceCharacteristic@infoObjectType	ST	member	.elimination.elimination_entry[0].same_reference_characteristic.info_object_type
 /infoObject/elimination/eliminationEntry/sameReferenceCharacteristic@description	ST	member	.elimination.elimination_entry[0].same_reference_characteristic.description
 /infoObject/elimination/eliminationEntry/sameReferenceCharacteristic@shortDescription	ST	member	.elimination.elimination_entry[0].same_reference_characteristic.short_description
-/infoObject/stockCoverageProperties@calculationType	ST	lost	
-/infoObject/stockCoverageProperties@periods	ST	lost	
-/infoObject/stockCoverageProperties/referencedStockKeyfigure@ref	ST	lost	
-/infoObject/stockCoverageProperties/referencedStockKeyfigure@name	ST	lost	
-/infoObject/stockCoverageProperties/referencedStockKeyfigure@infoObjectType	ST	lost	
-/infoObject/stockCoverageProperties/referencedStockKeyfigure@description	ST	lost	
-/infoObject/stockCoverageProperties/referencedStockKeyfigure@shortDescription	ST	lost	
-/infoObject/stockCoverageProperties/referencedStockKeyfigure@inventoryType	ST	lost	
-/infoObject/stockCoverageProperties/referencedDemandKeyfigure@ref	ST	lost	
-/infoObject/stockCoverageProperties/referencedDemandKeyfigure@name	ST	lost	
-/infoObject/stockCoverageProperties/referencedDemandKeyfigure@infoObjectType	ST	lost	
-/infoObject/stockCoverageProperties/referencedDemandKeyfigure@description	ST	lost	
-/infoObject/stockCoverageProperties/referencedDemandKeyfigure@shortDescription	ST	lost	
-/infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@ref	ST	lost	
-/infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@name	ST	lost	
-/infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@infoObjectType	ST	lost	
-/infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@description	ST	lost	
-/infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@shortDescription	ST	lost	
+/infoObject/stockCoverageProperties@calculationType	ST	member	.stock_coverage.calculation_type
+/infoObject/stockCoverageProperties@periods	ST	member	.stock_coverage.periods
+/infoObject/stockCoverageProperties/referencedStockKeyfigure@ref	ST	member	.stock_coverage_properties.referenced_stock_keyfigure.ref
+/infoObject/stockCoverageProperties/referencedStockKeyfigure@name	ST	member	.stock_coverage.stock_keyfigure
+/infoObject/stockCoverageProperties/referencedStockKeyfigure@infoObjectType	ST	member	.stock_coverage_properties.referenced_stock_keyfigure.info_object_type
+/infoObject/stockCoverageProperties/referencedStockKeyfigure@description	ST	member	.stock_coverage_properties.referenced_stock_keyfigure.description
+/infoObject/stockCoverageProperties/referencedStockKeyfigure@shortDescription	ST	member	.stock_coverage_properties.referenced_stock_keyfigure.short_description
+/infoObject/stockCoverageProperties/referencedStockKeyfigure@inventoryType	ST	member	.stock_coverage_properties.referenced_stock_keyfigure.inventory_type
+/infoObject/stockCoverageProperties/referencedDemandKeyfigure@ref	ST	member	.stock_coverage_properties.referenced_demand_keyfigure.ref
+/infoObject/stockCoverageProperties/referencedDemandKeyfigure@name	ST	member	.stock_coverage.demand_keyfigure
+/infoObject/stockCoverageProperties/referencedDemandKeyfigure@infoObjectType	ST	member	.stock_coverage_properties.referenced_demand_keyfigure.info_object_type
+/infoObject/stockCoverageProperties/referencedDemandKeyfigure@description	ST	member	.stock_coverage_properties.referenced_demand_keyfigure.description
+/infoObject/stockCoverageProperties/referencedDemandKeyfigure@shortDescription	ST	member	.stock_coverage_properties.referenced_demand_keyfigure.short_description
+/infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@ref	ST	member	.stock_coverage_properties.time_granularity_of_stock_coverage.ref
+/infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@name	ST	member	.stock_coverage.time_granularity
+/infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@infoObjectType	ST	member	.stock_coverage_properties.time_granularity_of_stock_coverage.info_object_type
+/infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@description	ST	member	.stock_coverage_properties.time_granularity_of_stock_coverage.description
+/infoObject/stockCoverageProperties/timeGranularityOfStockCoverage@shortDescription	ST	member	.stock_coverage_properties.time_granularity_of_stock_coverage.short_description

@@ -375,6 +375,64 @@ json OneToJson(const T& block, const Fields& fields) {
     return j;
 }
 
+using Vo = BwIobjValueOptions;
+const Field<Vo> kValue[] = {
+    {"semantics", "semantics", &Vo::semantics},
+    {"unitCurrencyInfoObject", "unit_currency_info_object", &Vo::unit_currency_info_object},
+    {"highPrecision", "high_precision", &Vo::high_precision},
+};
+
+using Um = BwIobjUnitsOfMeasure;
+const Field<Um> kUnitsOfMeasure[] = {
+    {"@name", "name", &Um::name},
+    {"@description", "description", &Um::description},
+    {"@infoArea", "info_area", &Um::info_area},
+    {"@status", "status", &Um::status},
+    {"@generated", "generated", &Um::generated},
+};
+
+using Nr = BwIobjNumberRangeObject;
+const Field<Nr> kNumberRange[] = {
+    {"@id", "id", &Nr::id},
+    {"@type", "type", &Nr::type},
+    {"@shortDescription", "short_description", &Nr::short_description},
+    {"@longDescription", "long_description", &Nr::long_description},
+};
+
+using Dp = BwIobjDisplayProperties;
+const Field<Dp> kDisplay[] = {
+    {"bexDescription", "bex_description", &Dp::bex_description},
+    {"display", "display", &Dp::display},
+    {"displayType", "display_type", &Dp::display_type},
+    {"textType", "text_type", &Dp::text_type},
+    {"selection", "selection", &Dp::selection},
+    {"filterValueSelectionMode", "filter_value_selection_mode", &Dp::filter_value_selection_mode},
+    {"digitsToDisplay", "digits_to_display", &Dp::digits_to_display},
+    {"decimalPlaces", "decimal_places", &Dp::decimal_places},
+};
+
+using Ic = BwIobjInventoryContext;
+const Field<Ic> kInventory[] = {
+    {"inFlow", "in_flow", &Ic::in_flow},
+    {"outFlow", "out_flow", &Ic::out_flow},
+};
+
+using Sc = BwIobjStockCoverageProperties;
+const Field<Sc> kStockCoverage[] = {
+    {"@calculationType", "calculation_type", &Sc::calculation_type},
+    {"@periods", "periods", &Sc::periods},
+};
+
+using An = BwAnonymizationRule;
+const Field<An> kAnonymization[] = {
+    {"@name", "name", &An::name},
+    {"@nameType", "name_type", &An::name_type},
+    {"@ruleContentType", "rule_content_type", &An::rule_content_type},
+    {"@ruleDef", "rule_def", &An::rule_def},
+    {"@ruleSubType", "rule_sub_type", &An::rule_sub_type},
+    {"@ruleType", "rule_type", &An::rule_type},
+};
+
 // TABLES
 
 }  // namespace
@@ -462,6 +520,48 @@ void ReadOptions(const Element* root, BwInfoObjectDetail& d) {
         view.info_provider_view =
             ReadOne<BwHanaView>(element, "infoProviderView", kHanaView, d.extra);
         o.external_sap_hana_view = std::move(view);
+    }
+    bw_typed::Read(root, o.value, kValue, d.extra, "");
+    o.unit_currency_info_object_ref = OptionalRef(root, "unitCurrencyInfoObjectRef", d.extra);
+    o.currency_attribute = OptionalRef(root, "currencyAttribute", d.extra);
+    o.base_unit_of_measure = OptionalRef(root, "baseUnitOfMeasure", d.extra);
+    o.data_store_object_for_authority_check =
+        OptionalRef(root, "dataStoreObjectForAuthorityCheck", d.extra);
+    o.exception_referenced_characteristic = Refs(
+        FirstChildByLocalName(root, "exceptionAggregation"), "referencedCharacteristic", d.extra);
+    o.xxl_attribute = Refs(root, "xxlAttribute", d.extra);
+    for (const auto* child : Children(root, "anonymizationRule")) {
+        BwAnonymizationRule rule;
+        bw_typed::Read(child, rule, kAnonymization, d.extra, "anonymizationRule");
+        o.anonymization_rule.push_back(std::move(rule));
+    }
+    o.units_of_measure_for_characteristic = ReadOne<BwIobjUnitsOfMeasure>(
+        root, "unitsOfMeasureForCharacteristic", kUnitsOfMeasure, d.extra);
+    for (const auto* element : Children(root, "numberRangeObject")) {
+        BwIobjNumberRangeObject range;
+        bw_typed::Read(element, range, kNumberRange, d.extra, "numberRangeObject");
+        o.number_range_object.push_back(std::move(range));
+    }
+    o.display_properties =
+        ReadOne<BwIobjDisplayProperties>(root, "displayProperties", kDisplay, d.extra);
+    if ((o.inventory_context = ReadOne<BwIobjInventoryContext>(root, "inventoryContext",
+                                                               kInventory, d.extra))) {
+        const auto* element = FirstChildByLocalName(root, "inventoryContext");
+        o.inventory_context->in_flow_ref = OptionalRef(element, "inFlowRef", d.extra);
+        o.inventory_context->out_flow_ref = OptionalRef(element, "outFlowRef", d.extra);
+        o.inventory_context->non_cumulative_value_change =
+            OptionalRef(element, "nonCumulativeValueChange", d.extra);
+    }
+    if ((o.stock_coverage_properties = ReadOne<BwIobjStockCoverageProperties>(
+             root, "stockCoverageProperties", kStockCoverage, d.extra))) {
+        const auto* element = FirstChildByLocalName(root, "stockCoverageProperties");
+        auto& stock = *o.stock_coverage_properties;
+        stock.referenced_stock_keyfigure =
+            OptionalRef(element, "referencedStockKeyfigure", d.extra);
+        stock.referenced_demand_keyfigure =
+            OptionalRef(element, "referencedDemandKeyfigure", d.extra);
+        stock.time_granularity_of_stock_coverage =
+            OptionalRef(element, "timeGranularityOfStockCoverage", d.extra);
     }
     // READ
 }
@@ -566,6 +666,45 @@ void AddOptionsJson(const BwInfoObjectDetail& d, json& j) {
         }
         j["external_sap_hana_view"] = std::move(view);
     }
+    bw_typed::Write(o.value, j, kValue);
+    PutRef(j, "unit_currency_info_object_ref", o.unit_currency_info_object_ref);
+    PutRef(j, "currency_attribute", o.currency_attribute);
+    PutRef(j, "base_unit_of_measure", o.base_unit_of_measure);
+    PutRef(j, "data_store_object_for_authority_check", o.data_store_object_for_authority_check);
+    if (!o.exception_referenced_characteristic.empty()) {
+        PutRefs(j["exception_aggregation"], "referenced_characteristic",
+                o.exception_referenced_characteristic);
+    }
+    PutRefs(j, "xxl_attribute", o.xxl_attribute);
+    for (const auto& rule : o.anonymization_rule) {
+        j["anonymization_rule"].push_back(OneToJson(rule, kAnonymization));
+    }
+    if (o.units_of_measure_for_characteristic) {
+        j["units_of_measure_for_characteristic"] =
+            OneToJson(*o.units_of_measure_for_characteristic, kUnitsOfMeasure);
+    }
+    for (const auto& range : o.number_range_object) {
+        j["number_range_object"].push_back(OneToJson(range, kNumberRange));
+    }
+    if (o.display_properties) {
+        j["display_properties"] = OneToJson(*o.display_properties, kDisplay);
+    }
+    if (o.inventory_context) {
+        const auto& c = *o.inventory_context;
+        auto context = OneToJson(c, kInventory);
+        PutRef(context, "in_flow_ref", c.in_flow_ref);
+        PutRef(context, "out_flow_ref", c.out_flow_ref);
+        PutRef(context, "non_cumulative_value_change", c.non_cumulative_value_change);
+        j["inventory_context"] = std::move(context);
+    }
+    if (o.stock_coverage_properties) {
+        const auto& s = *o.stock_coverage_properties;
+        auto stock = OneToJson(s, kStockCoverage);
+        PutRef(stock, "referenced_stock_keyfigure", s.referenced_stock_keyfigure);
+        PutRef(stock, "referenced_demand_keyfigure", s.referenced_demand_keyfigure);
+        PutRef(stock, "time_granularity_of_stock_coverage", s.time_granularity_of_stock_coverage);
+        j["stock_coverage_properties"] = std::move(stock);
+    }
     // JSON
 }
 
@@ -604,6 +743,16 @@ void AddOptionsLines(const BwInfoObjectDetail& d, BwLines& lines) {
     if (o.elimination) add("Elimination", o.elimination->elimination_mode);
     if (o.external_sap_hana_view) add("HANA View Package", o.external_sap_hana_view->package);
     if (o.bex_map) add("Geographical Type", o.bex_map->geographical_type);
+    if (o.display_properties) add("Display Type", o.display_properties->display_type);
+    add("Semantics", o.value.semantics);
+    std::string xxl;
+    for (const auto& a : o.xxl_attribute) xxl += (xxl.empty() ? "" : ", ") + a.name;
+    add("XXL Attributes", xxl);
+    std::string rules;
+    for (const auto& r : o.anonymization_rule) {
+        rules += (rules.empty() ? "" : ", ") + r.name + " (" + r.rule_type + ")";
+    }
+    add("Anonymization", rules);
     // LINES
 }
 

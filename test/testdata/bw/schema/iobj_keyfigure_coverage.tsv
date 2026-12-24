@@ -14,15 +14,15 @@
 /infoObject[Keyfigure]/longDescription	iobj:InfoObject	member	.description
 /infoObject[Keyfigure]/shortDescription	iobj:InfoObject	member	.short_description
 /infoObject[Keyfigure]/compoundInfoObject	iobj:InfoObject	member	.compounding[0]
-/infoObject[Keyfigure]/semantics	iobj:Keyfigure	raw	.extra.semantics
+/infoObject[Keyfigure]/semantics	iobj:Keyfigure	member	.semantics
 /infoObject[Keyfigure]/length	iobj:Keyfigure	member	.length
 /infoObject[Keyfigure]/precision	iobj:Keyfigure	member	.precision
 /infoObject[Keyfigure]/scale	iobj:Keyfigure	member	.scale
-/infoObject[Keyfigure]/highPrecision	iobj:Keyfigure	raw	.extra.highPrecision
+/infoObject[Keyfigure]/highPrecision	iobj:Keyfigure	member	.high_precision
 /infoObject[Keyfigure]/aggregationType	iobj:Keyfigure	member	.aggregation
 /infoObject[Keyfigure]/fixedCurrency	iobj:Keyfigure	member	.fixed_currency
 /infoObject[Keyfigure]/fixedUnit	iobj:Keyfigure	member	.fixed_unit
-/infoObject[Keyfigure]/unitCurrencyInfoObject	iobj:Keyfigure	raw	.extra.unitCurrencyInfoObject
+/infoObject[Keyfigure]/unitCurrencyInfoObject	iobj:Keyfigure	member	.unit_currency_info_object
 /infoObject[Keyfigure]/dataElement@name	iobj:DDICElement	member	.data_element
 /infoObject[Keyfigure]/dataElement@status	iobj:DDICElement	member	.data_element_status
 /infoObject[Keyfigure]/dataElement@uri	iobj:DDICElement	member	.data_element_uri
@@ -42,36 +42,36 @@
 /infoObject[Keyfigure]/ralDomainBusinessArea@businessArea	iobj:RalDomainBusinessArea	member	.ral_domain_business_area.business_area
 /infoObject[Keyfigure]/ralDomainBusinessArea@domain	iobj:RalDomainBusinessArea	member	.ral_domain_business_area.domain
 /infoObject[Keyfigure]/exceptionAggregation/aggregationType	iobj:ExceptionAggregation	member	.exception_aggregation.type
-/infoObject[Keyfigure]/exceptionAggregation/referencedCharacteristic@description	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/exceptionAggregation/referencedCharacteristic@infoObjectType	iobj:InfoObjectReference	lost	
+/infoObject[Keyfigure]/exceptionAggregation/referencedCharacteristic@description	iobj:InfoObjectReference	member	.exception_aggregation.referenced_characteristic[0].description
+/infoObject[Keyfigure]/exceptionAggregation/referencedCharacteristic@infoObjectType	iobj:InfoObjectReference	member	.exception_aggregation.referenced_characteristic[0].info_object_type
 /infoObject[Keyfigure]/exceptionAggregation/referencedCharacteristic@name	iobj:InfoObjectReference	member	.exception_aggregation.ref_characteristic
-/infoObject[Keyfigure]/exceptionAggregation/referencedCharacteristic@ref	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/exceptionAggregation/referencedCharacteristic@shortDescription	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/unitCurrencyInfoObjectRef@description	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/unitCurrencyInfoObjectRef@infoObjectType	iobj:InfoObjectReference	lost	
+/infoObject[Keyfigure]/exceptionAggregation/referencedCharacteristic@ref	iobj:InfoObjectReference	member	.exception_aggregation.referenced_characteristic[0].ref
+/infoObject[Keyfigure]/exceptionAggregation/referencedCharacteristic@shortDescription	iobj:InfoObjectReference	member	.exception_aggregation.referenced_characteristic[0].short_description
+/infoObject[Keyfigure]/unitCurrencyInfoObjectRef@description	iobj:InfoObjectReference	member	.unit_currency_info_object_ref.description
+/infoObject[Keyfigure]/unitCurrencyInfoObjectRef@infoObjectType	iobj:InfoObjectReference	member	.unit_currency_info_object_ref.info_object_type
 /infoObject[Keyfigure]/unitCurrencyInfoObjectRef@name	iobj:InfoObjectReference	member	.unit_iobj
-/infoObject[Keyfigure]/unitCurrencyInfoObjectRef@ref	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/unitCurrencyInfoObjectRef@shortDescription	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/displayProperties/bexDescription	iobj:InfoObjectDisplayProperties	raw	.extra.displayProperties.bexDescription
+/infoObject[Keyfigure]/unitCurrencyInfoObjectRef@ref	iobj:InfoObjectReference	member	.unit_currency_info_object_ref.ref
+/infoObject[Keyfigure]/unitCurrencyInfoObjectRef@shortDescription	iobj:InfoObjectReference	member	.unit_currency_info_object_ref.short_description
+/infoObject[Keyfigure]/displayProperties/bexDescription	iobj:InfoObjectDisplayProperties	member	.display_properties.bex_description
 /infoObject[Keyfigure]/displayProperties/decimalPlaces	iobj:KeyFigureDisplayProperties	member	.decimals
-/infoObject[Keyfigure]/displayProperties/digitsToDisplay	iobj:KeyFigureDisplayProperties	raw	.extra.displayProperties.digitsToDisplay
-/infoObject[Keyfigure]/inventoryContext/inFlow	iobj:InventoryContext	lost	
-/infoObject[Keyfigure]/inventoryContext/outFlow	iobj:InventoryContext	lost	
-/infoObject[Keyfigure]/inventoryContext/nonCumulativeValueChange@description	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/inventoryContext/nonCumulativeValueChange@infoObjectType	iobj:InfoObjectReference	lost	
+/infoObject[Keyfigure]/displayProperties/digitsToDisplay	iobj:KeyFigureDisplayProperties	member	.display_properties.digits_to_display
+/infoObject[Keyfigure]/inventoryContext/inFlow	iobj:InventoryContext	member	.inventory_context.in_flow
+/infoObject[Keyfigure]/inventoryContext/outFlow	iobj:InventoryContext	member	.inventory_context.out_flow
+/infoObject[Keyfigure]/inventoryContext/nonCumulativeValueChange@description	iobj:InfoObjectReference	member	.inventory_context.non_cumulative_value_change.description
+/infoObject[Keyfigure]/inventoryContext/nonCumulativeValueChange@infoObjectType	iobj:InfoObjectReference	member	.inventory_context.non_cumulative_value_change.info_object_type
 /infoObject[Keyfigure]/inventoryContext/nonCumulativeValueChange@name	iobj:InfoObjectReference	member	.value_change
-/infoObject[Keyfigure]/inventoryContext/nonCumulativeValueChange@ref	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/inventoryContext/nonCumulativeValueChange@shortDescription	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/inventoryContext/inFlowRef@description	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/inventoryContext/inFlowRef@infoObjectType	iobj:InfoObjectReference	lost	
+/infoObject[Keyfigure]/inventoryContext/nonCumulativeValueChange@ref	iobj:InfoObjectReference	member	.inventory_context.non_cumulative_value_change.ref
+/infoObject[Keyfigure]/inventoryContext/nonCumulativeValueChange@shortDescription	iobj:InfoObjectReference	member	.inventory_context.non_cumulative_value_change.short_description
+/infoObject[Keyfigure]/inventoryContext/inFlowRef@description	iobj:InfoObjectReference	member	.inventory_context.in_flow_ref.description
+/infoObject[Keyfigure]/inventoryContext/inFlowRef@infoObjectType	iobj:InfoObjectReference	member	.inventory_context.in_flow_ref.info_object_type
 /infoObject[Keyfigure]/inventoryContext/inFlowRef@name	iobj:InfoObjectReference	member	.inflow
-/infoObject[Keyfigure]/inventoryContext/inFlowRef@ref	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/inventoryContext/inFlowRef@shortDescription	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/inventoryContext/outFlowRef@description	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/inventoryContext/outFlowRef@infoObjectType	iobj:InfoObjectReference	lost	
+/infoObject[Keyfigure]/inventoryContext/inFlowRef@ref	iobj:InfoObjectReference	member	.inventory_context.in_flow_ref.ref
+/infoObject[Keyfigure]/inventoryContext/inFlowRef@shortDescription	iobj:InfoObjectReference	member	.inventory_context.in_flow_ref.short_description
+/infoObject[Keyfigure]/inventoryContext/outFlowRef@description	iobj:InfoObjectReference	member	.inventory_context.out_flow_ref.description
+/infoObject[Keyfigure]/inventoryContext/outFlowRef@infoObjectType	iobj:InfoObjectReference	member	.inventory_context.out_flow_ref.info_object_type
 /infoObject[Keyfigure]/inventoryContext/outFlowRef@name	iobj:InfoObjectReference	member	.outflow
-/infoObject[Keyfigure]/inventoryContext/outFlowRef@ref	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/inventoryContext/outFlowRef@shortDescription	iobj:InfoObjectReference	lost	
+/infoObject[Keyfigure]/inventoryContext/outFlowRef@ref	iobj:InfoObjectReference	member	.inventory_context.out_flow_ref.ref
+/infoObject[Keyfigure]/inventoryContext/outFlowRef@shortDescription	iobj:InfoObjectReference	member	.inventory_context.out_flow_ref.short_description
 /infoObject[Keyfigure]/elimination@eliminationMode	iobj:EliminationProperties	member	.elimination.elimination_mode
 /infoObject[Keyfigure]/elimination/eliminationEntry/eliminationCharacteristic@description	iobj:InfoObjectReference	member	.elimination.elimination_entry[0].elimination_characteristic.description
 /infoObject[Keyfigure]/elimination/eliminationEntry/eliminationCharacteristic@infoObjectType	iobj:InfoObjectReference	member	.elimination.elimination_entry[0].elimination_characteristic.info_object_type
@@ -85,19 +85,19 @@
 /infoObject[Keyfigure]/elimination/eliminationEntry/sameReferenceCharacteristic@shortDescription	iobj:InfoObjectReference	member	.elimination.elimination_entry[0].same_reference_characteristic.short_description
 /infoObject[Keyfigure]/stockCoverageProperties@calculationType	iobj:StockCoverageProperties	member	.stock_coverage.calculation_type
 /infoObject[Keyfigure]/stockCoverageProperties@periods	iobj:StockCoverageProperties	member	.stock_coverage.periods
-/infoObject[Keyfigure]/stockCoverageProperties/referencedStockKeyfigure@description	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/stockCoverageProperties/referencedStockKeyfigure@infoObjectType	iobj:InfoObjectReference	lost	
+/infoObject[Keyfigure]/stockCoverageProperties/referencedStockKeyfigure@description	iobj:InfoObjectReference	member	.stock_coverage_properties.referenced_stock_keyfigure.description
+/infoObject[Keyfigure]/stockCoverageProperties/referencedStockKeyfigure@infoObjectType	iobj:InfoObjectReference	member	.stock_coverage_properties.referenced_stock_keyfigure.info_object_type
 /infoObject[Keyfigure]/stockCoverageProperties/referencedStockKeyfigure@name	iobj:InfoObjectReference	member	.stock_coverage.stock_keyfigure
-/infoObject[Keyfigure]/stockCoverageProperties/referencedStockKeyfigure@ref	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/stockCoverageProperties/referencedStockKeyfigure@shortDescription	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/stockCoverageProperties/referencedStockKeyfigure@inventoryType	iobj:ReferencedStockKeyFigure	lost	
-/infoObject[Keyfigure]/stockCoverageProperties/referencedDemandKeyfigure@description	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/stockCoverageProperties/referencedDemandKeyfigure@infoObjectType	iobj:InfoObjectReference	lost	
+/infoObject[Keyfigure]/stockCoverageProperties/referencedStockKeyfigure@ref	iobj:InfoObjectReference	member	.stock_coverage_properties.referenced_stock_keyfigure.ref
+/infoObject[Keyfigure]/stockCoverageProperties/referencedStockKeyfigure@shortDescription	iobj:InfoObjectReference	member	.stock_coverage_properties.referenced_stock_keyfigure.short_description
+/infoObject[Keyfigure]/stockCoverageProperties/referencedStockKeyfigure@inventoryType	iobj:ReferencedStockKeyFigure	member	.stock_coverage_properties.referenced_stock_keyfigure.inventory_type
+/infoObject[Keyfigure]/stockCoverageProperties/referencedDemandKeyfigure@description	iobj:InfoObjectReference	member	.stock_coverage_properties.referenced_demand_keyfigure.description
+/infoObject[Keyfigure]/stockCoverageProperties/referencedDemandKeyfigure@infoObjectType	iobj:InfoObjectReference	member	.stock_coverage_properties.referenced_demand_keyfigure.info_object_type
 /infoObject[Keyfigure]/stockCoverageProperties/referencedDemandKeyfigure@name	iobj:InfoObjectReference	member	.stock_coverage.demand_keyfigure
-/infoObject[Keyfigure]/stockCoverageProperties/referencedDemandKeyfigure@ref	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/stockCoverageProperties/referencedDemandKeyfigure@shortDescription	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/stockCoverageProperties/timeGranularityOfStockCoverage@description	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/stockCoverageProperties/timeGranularityOfStockCoverage@infoObjectType	iobj:InfoObjectReference	lost	
+/infoObject[Keyfigure]/stockCoverageProperties/referencedDemandKeyfigure@ref	iobj:InfoObjectReference	member	.stock_coverage_properties.referenced_demand_keyfigure.ref
+/infoObject[Keyfigure]/stockCoverageProperties/referencedDemandKeyfigure@shortDescription	iobj:InfoObjectReference	member	.stock_coverage_properties.referenced_demand_keyfigure.short_description
+/infoObject[Keyfigure]/stockCoverageProperties/timeGranularityOfStockCoverage@description	iobj:InfoObjectReference	member	.stock_coverage_properties.time_granularity_of_stock_coverage.description
+/infoObject[Keyfigure]/stockCoverageProperties/timeGranularityOfStockCoverage@infoObjectType	iobj:InfoObjectReference	member	.stock_coverage_properties.time_granularity_of_stock_coverage.info_object_type
 /infoObject[Keyfigure]/stockCoverageProperties/timeGranularityOfStockCoverage@name	iobj:InfoObjectReference	member	.stock_coverage.time_granularity
-/infoObject[Keyfigure]/stockCoverageProperties/timeGranularityOfStockCoverage@ref	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/stockCoverageProperties/timeGranularityOfStockCoverage@shortDescription	iobj:InfoObjectReference	lost	
+/infoObject[Keyfigure]/stockCoverageProperties/timeGranularityOfStockCoverage@ref	iobj:InfoObjectReference	member	.stock_coverage_properties.time_granularity_of_stock_coverage.ref
+/infoObject[Keyfigure]/stockCoverageProperties/timeGranularityOfStockCoverage@shortDescription	iobj:InfoObjectReference	member	.stock_coverage_properties.time_granularity_of_stock_coverage.short_description

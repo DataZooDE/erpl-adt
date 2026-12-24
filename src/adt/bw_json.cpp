@@ -642,7 +642,8 @@ json BwInfoObjectToJson(const BwInfoObjectDetail& d) {
 
     Put(j, "keyfigure_type", d.keyfigure_type);
     Put(j, "aggregation", d.aggregation);
-    if (!d.exception_aggregation.type.empty()) {
+    if (!d.exception_aggregation.type.empty() ||
+        !d.exception_aggregation.ref_characteristic.empty()) {
         j["exception_aggregation"] = BwExceptionAggregationToJson(d.exception_aggregation);
     }
     Put(j, "unit_iobj", d.unit_iobj);

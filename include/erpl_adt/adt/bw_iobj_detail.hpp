@@ -1,5 +1,6 @@
 #pragma once
 
+#include <erpl_adt/adt/bw_anonymization_rule.hpp>
 #include <erpl_adt/adt/bw_tlogo_properties.hpp>
 
 #include <optional>
@@ -231,6 +232,55 @@ struct BwIobjExternalHanaView {
     std::optional<BwHanaView> info_provider_view;
 };
 
+struct BwIobjUnitsOfMeasure {
+    std::string name;
+    std::string description;
+    std::string info_area;
+    std::string status;
+    std::optional<bool> generated;
+};
+
+struct BwIobjNumberRangeObject {
+    std::string id;
+    std::string type;
+    std::string short_description;
+    std::string long_description;
+};
+
+struct BwIobjDisplayProperties {
+    std::string bex_description;
+    std::string display;
+    std::string display_type;
+    std::string text_type;
+    std::string selection;
+    std::string filter_value_selection_mode;
+    std::optional<int> digits_to_display;
+    std::optional<int> decimal_places;
+};
+
+struct BwIobjInventoryContext {
+    std::string in_flow;
+    std::string out_flow;
+    std::optional<BwIobjRef> in_flow_ref;
+    std::optional<BwIobjRef> out_flow_ref;
+    std::optional<BwIobjRef> non_cumulative_value_change;
+};
+
+struct BwIobjStockCoverageProperties {
+    std::string calculation_type;
+    std::optional<int> periods;
+    std::optional<BwIobjRef> referenced_stock_keyfigure;
+    std::optional<BwIobjRef> referenced_demand_keyfigure;
+    std::optional<BwIobjRef> time_granularity_of_stock_coverage;
+};
+
+// Root elements that mostly key figures, units and XXL InfoObjects have.
+struct BwIobjValueOptions {
+    std::string semantics;
+    std::string unit_currency_info_object;
+    std::optional<bool> high_precision;
+};
+
 struct BwIobjOptions {
     BwIobjRootOptions root;
     std::string data_element_status;
@@ -253,6 +303,19 @@ struct BwIobjOptions {
     std::optional<BwIobjElimination> elimination;
     std::optional<BwIobjProviderNavigation> info_provider_navigation_attribute;
     std::optional<BwIobjExternalHanaView> external_sap_hana_view;
+    BwIobjValueOptions value;
+    std::optional<BwIobjRef> unit_currency_info_object_ref;
+    std::optional<BwIobjRef> currency_attribute;
+    std::optional<BwIobjRef> base_unit_of_measure;
+    std::optional<BwIobjRef> data_store_object_for_authority_check;
+    std::vector<BwIobjRef> exception_referenced_characteristic;
+    std::vector<BwIobjRef> xxl_attribute;
+    std::vector<BwAnonymizationRule> anonymization_rule;
+    std::optional<BwIobjUnitsOfMeasure> units_of_measure_for_characteristic;
+    std::vector<BwIobjNumberRangeObject> number_range_object;
+    std::optional<BwIobjDisplayProperties> display_properties;
+    std::optional<BwIobjInventoryContext> inventory_context;
+    std::optional<BwIobjStockCoverageProperties> stock_coverage_properties;
 };
 
 }  // namespace erpl_adt

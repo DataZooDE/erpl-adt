@@ -185,3 +185,35 @@ TEST_CASE("ParseBwInfoObject: provider and query options", "[adt][bw][iobj]") {
     CHECK(Says(d, "Elimination: OR"));
     CHECK(Says(d, "HANA View Package: pk"));
 }
+
+TEST_CASE("ParseBwInfoObject: key figure, unit and XXL options", "[adt][bw][iobj]") {
+    const auto d = ParseIobj("", R"(
+        <highPrecision>true</highPrecision><semantics>DEC</semantics>
+        <unitCurrencyInfoObjectRef name="0CUR"/>
+        <baseUnitOfMeasure name="0UNIT"/>
+        <xxlAttribute name="0X" mimeType="text/plain"/>
+        <numberRangeObject id="NR1" type="BIM"/>
+        <displayProperties><displayType>1</displayType><decimalPlaces>2</decimalPlaces>
+        </displayProperties>
+        <anonymizationRule name="R" ruleType="FORMULA"/>
+        <inventoryContext><inFlow>F</inFlow><inFlowRef name="0IN"/></inventoryContext>
+        <stockCoverageProperties periods="3"/>
+        <unknownThing a="1"/>)");
+    const auto j = BwInfoObjectToJson(d);
+    CHECK(j.at("high_precision") == true);
+    CHECK(j.at("semantics") == "DEC");
+    CHECK(j.at("unit_currency_info_object_ref").at("name") == "0CUR");
+    CHECK(j.at("base_unit_of_measure").at("name") == "0UNIT");
+    CHECK(j.at("xxl_attribute").at(0).at("mime_type") == "text/plain");
+    CHECK(j.at("number_range_object").at(0).at("id") == "NR1");
+    CHECK(j.at("display_properties").at("decimal_places") == 2);
+    CHECK(j.at("anonymization_rule").at(0).at("rule_type") == "FORMULA");
+    CHECK(j.at("inventory_context").at("in_flow_ref").at("name") == "0IN");
+    CHECK(j.at("stock_coverage_properties").at("periods") == 3);
+    // Known means typed: only what the schema does not know is left in `extra`.
+    CHECK(j.at("extra").size() == 1);
+    CHECK(j.at("extra").count("unknownThing@a") == 1);
+    CHECK(Says(d, "Display Type: 1"));
+    CHECK(Says(d, "XXL Attributes: 0X"));
+    CHECK(Says(d, "Anonymization: R (FORMULA)"));
+}
