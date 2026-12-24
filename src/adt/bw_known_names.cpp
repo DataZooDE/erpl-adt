@@ -917,7 +917,7 @@ constexpr std::string_view kTransformation[] = {
     "element@conversionType", "element@defaultAggregationType", "element@dimension",
     "element@forcedGroupBy", "element@groupedExtraction", "element@intType", "element@key",
     "element@lowerCase", "element@masterDataCheckObjectName", "element@masterDataCheckObjectType",
-    "element@name", "element@navigationalAttribute", "element@newAttr", "element@outputLength",
+    "element@name", "element@navigationalAttribute", "element@outputLength",
     "element@performMasterDataCheck", "element@posit", "element@semanticDescriptionType",
     "element@shortDescription", "element@sidDeterminationMode", "element@sidKeyfigure",
     "element@stagingOnlyField", "element@timeDependent", "element@transferRoutine",
@@ -1013,7 +1013,7 @@ constexpr std::string_view kTransformation[] = {
     "transformation@enableCurrencyAndUnitConversion",
     "transformation@enableErrorHandlingInRoutines", "transformation@enableInverseRoutines",
     "transformation@endRoutine", "transformation@expertRoutine", "transformation@hapProgram",
-    "transformation@initializeNullValues", "transformation@name", "transformation@newerFlag",
+    "transformation@initializeNullValues", "transformation@name",
     "transformation@sapHANAExecutionPossible", "transformation@startRoutine",
     "transformation@unsupportedTransformation",
 };

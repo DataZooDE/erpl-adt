@@ -72,7 +72,16 @@ const std::vector<std::string> kBwTables = {
     "bw_provider_fields", "bw_adso_settings", "bw_hcpr_settings",   "bw_hcpr_nodes",      "bw_hcpr_inputs",
     "bw_hcpr_mappings", "bw_query_components", "bw_trfn_rules",     "bw_trfn_routines",
     "bw_dtp_settings", "bw_dtp_filters",     "bw_rsds_fields",      "bw_rsds_settings",
-    "bw_raw"};
+    "bw_trfn_settings", "bw_trfn_fields",    "bw_raw",              "bw_unknown_parts"};
+
+// Every table with one row per object or element.
+std::vector<std::string> DefinitionTables() {
+    std::vector<std::string> tables;
+    for (const auto& table : kBwTables) {
+        if (table != "bw_raw" && table != "bw_unknown_parts") tables.push_back(table);
+    }
+    return tables;
+}
 
 }  // namespace
 
@@ -136,6 +145,12 @@ TEST_CASE("DuckDbCatalogStore: stored source survives a sync that did not fetch 
     const auto routines = Rows(*store, entity.id, "bw_trfn_routines");
     REQUIRE(routines.size() == 1);
     CHECK(routines[0].values.at("abap_source") == "METHOD m.");
+    // The definition of a later read says the same as the column.
+    later.rows[0].values["definition"] = {{"kind", "start"}, {"method", "M"}};
+    entity.bw = later;
+    REQUIRE(store->UpsertEntitiesAndFields({entity}, {}).IsOk());
+    CHECK(Rows(*store, entity.id, "bw_trfn_routines").at(0).values.at("definition").at("source") ==
+          "METHOD m.");
     const auto raw = Rows(*store, entity.id, "bw_raw");
     REQUIRE(raw.size() == 1);
     CHECK(raw[0].values.at("xml") == "<x/>");
@@ -169,7 +184,7 @@ TEST_CASE("DuckDbCatalogStore: a version 2 file is migrated to version 3",
         auto opened = DuckDbCatalogStore::Open(path.string());
         REQUIRE(opened.IsOk());
         auto& store = *opened.Value();
-        CHECK(store.SchemaVersion().Value() == 3);
+        CHECK(store.SchemaVersion().Value() == 4);
         const auto old = DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", "ZOLD");
         CHECK(store.GetEntity(old).Value().has_value());
         CHECK(store.GetBwRows(old).Value().empty());
@@ -276,4 +291,70 @@ TEST_CASE("DuckDbCatalogStore: a bw row the tables cannot hold is an error",
         // Nothing of the failed write is stored.
         CHECK(Rows(*store, entity.id, "bw_provider_fields").size() == 1);
     }
+}
+
+TEST_CASE("DuckDbCatalogStore: every bw table round-trips its definition",
+          "[storage][duckdb][bw][definition]") {
+    auto store = MemoryStore();
+    auto entity = BwEntity("ADSO", "ZADSO");
+    const nlohmann::json definition = {{"name", "X"}, {"nested", {{"list", {1, 2}}}}};
+    CatalogBwDetail bw;
+    for (const auto& table : DefinitionTables()) {
+        bw.rows.push_back(Row(table, {{"definition", definition}}));
+    }
+    entity.bw = bw;
+    REQUIRE(store->UpsertEntitiesAndFields({entity}, {}).IsOk());
+    for (const auto& table : DefinitionTables()) {
+        INFO(table);
+        const auto rows = Rows(*store, entity.id, table);
+        REQUIRE(rows.size() == 1);
+        CHECK(rows[0].values.at("definition") == definition);
+    }
+}
+
+TEST_CASE("DuckDbCatalogStore: a version 3 file is migrated to version 4",
+          "[storage][duckdb][bw][migration]") {
+    const auto path = std::filesystem::temp_directory_path() / "erpl_adt_v3_to_v4.duckdb";
+    std::filesystem::remove(path);
+    const auto entity = Adso("standard", "AMOUNT");
+    {
+        auto opened = DuckDbCatalogStore::Open(path.string());
+        REQUIRE(opened.IsOk());
+        REQUIRE(opened.Value()->UpsertEntitiesAndFields({entity}, {}).IsOk());
+    }
+    {
+        duckdb::DuckDB db(path.string().c_str());
+        duckdb::Connection con(db);
+        std::vector<std::string> statements = {"DROP TABLE bw_trfn_settings",
+                                               "DROP TABLE bw_trfn_fields",
+                                               "DROP TABLE bw_unknown_parts",
+                                               "UPDATE schema_version SET version = 3"};
+        for (const auto& table : DefinitionTables()) {
+            if (table.rfind("bw_trfn_settings", 0) == 0 || table == "bw_trfn_fields") continue;
+            statements.push_back("ALTER TABLE " + table + " DROP COLUMN definition");
+        }
+        for (const auto& sql : statements) {
+            const auto result = con.Query(sql);
+            INFO(result->GetError());
+            REQUIRE_FALSE(result->HasError());
+        }
+    }
+    {
+        auto opened = DuckDbCatalogStore::Open(path.string());
+        REQUIRE(opened.IsOk());
+        auto& store = *opened.Value();
+        CHECK(store.SchemaVersion().Value() == 4);
+        // What was stored is still there; its definition comes with the next read.
+        const auto rows = Rows(store, entity.id, "bw_adso_settings");
+        REQUIRE(rows.size() == 1);
+        CHECK(rows[0].values.at("model_type") == "standard");
+        CHECK_FALSE(rows[0].values.contains("definition"));
+        auto again = entity;
+        again.bw->rows.push_back(Row("bw_trfn_fields", {{"side", "source"},
+                                                        {"ordinal", 0},
+                                                        {"definition", {{"name", "F"}}}}));
+        REQUIRE(store.UpsertEntitiesAndFields({again}, {}).IsOk());
+        CHECK(Rows(store, entity.id, "bw_trfn_fields").size() == 1);
+    }
+    std::filesystem::remove(path);
 }

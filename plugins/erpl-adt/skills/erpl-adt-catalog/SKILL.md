@@ -45,7 +45,7 @@ For BW scopes, fields carry role, key, aggregation and unit (`fixed:<u>` for a f
 that. Edges add `uses_iobj`, `compounding`, `attribute`, `unit_of`, `noncumulative_flow`, `exception_ref`,
 `stock_coverage`, `reference`, `hcpr_input` and `trfn_lookup`. How an object behaves is in the `bw_*` tables (`bw_infoobjects`,
 `bw_provider_fields`, `bw_adso_settings`, `bw_hcpr_*`, `bw_query_components`, `bw_trfn_*`, `bw_dtp_*`, `bw_rsds_*`),
-keyed by `entity_id`. `bw_provider_fields` is what an element says itself; effective values are in `fields` (or join
+keyed by `entity_id`. Their `definition` column holds the typed JSON of each row. `bw_provider_fields` is what an element says itself; effective values are in `fields` (or join
 `bw_infoobjects` on `info_object`). `--include-raw-source` also stores each definition's XML in `bw_raw`; transformation routine
 ABAP is fetched with it or with `--with-routine-source`.
 

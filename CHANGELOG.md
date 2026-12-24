@@ -7,7 +7,7 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 - **[feature]** The catalog captures how BW objects behave: corrected field roles, keys, aggregation and units,
   referenced InfoObjects as entities, new edge kinds (also the delta key figure of value-change non-cumulatives,
-  reference characteristics and stock-coverage time granularity), and dedicated `bw_*` tables (schema version 3, migrated in
+  reference characteristics and stock-coverage time granularity), and dedicated `bw_*` tables (schema version 4, migrated in
   place). `--no-iobj-details`, `--with-routine-source`; `--include-raw-source` now stores BW definitions.
 - **[feature]** `catalog get <db> <id>`; `catalog_get` returns a `bw` block.
 - **[feature]** `bw read-iobj`, `bw read-hcpr` and richer ADSO, query, transformation, DTP and DataSource readers;

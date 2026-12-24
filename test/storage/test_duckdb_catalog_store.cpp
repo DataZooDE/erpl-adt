@@ -1127,7 +1127,7 @@ TEST_CASE("DuckDbCatalogStore: a file of schema version 1 is migrated with its c
     for (int open = 0; open < 2; ++open) {  // the second one finds it migrated
         auto store = DuckDbCatalogStore::Open(path);
         REQUIRE(store.IsOk());
-        CHECK(store.Value()->SchemaVersion().Value() == 3);
+        CHECK(store.Value()->SchemaVersion().Value() == 4);
         CHECK(store.Value()->GetEntity(table).Value().has_value());
         CHECK(store.Value()->GetEntity(adso).Value().has_value());
         CHECK(store.Value()->LoadSyncCheckpoint().Value().exists);

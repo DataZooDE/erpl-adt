@@ -256,6 +256,14 @@ Different from §8, as built:
   `unknown_parts_total`, the values are under `extra` (keys are the paths).
 - §8.3, the catalog annotation is the table `bw_unknown_parts` (one row per path), which the `bw` block shows as
   `schema_complete: false` and `unknown_parts`; the entity row itself has no annotation column.
+- §8.4, `definition` is on every `bw_*` table except `bw_raw` and `bw_unknown_parts`. The mapper builds it from the
+  `…ToJson` of the object, child rows from that element's JSON. `bw_query_components` has one more row per component,
+  role `component`, after the others, whose `definition` is the whole component (`main_component`).
+- §8.4, `bw_trfn_settings` and `bw_trfn_fields` (with a `side` column, `source`/`target`) are part of schema v4 and
+  filled already. The generated TRFN document names no structure elements (the EMF models leave out `name`), so
+  those rows are tested with the fixture built from the specification.
+- §8.5, `content_hash` and `sync_runs.unchanged` are not part of this step; the slice that adds them does so with
+  `ADD COLUMN IF NOT EXISTS` under version 4, which is not released yet.
 
 ## 8. Follow-up: full parser coverage, sync unchanged count, web UI
 

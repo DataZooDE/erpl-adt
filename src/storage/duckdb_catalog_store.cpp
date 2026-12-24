@@ -17,11 +17,14 @@ namespace erpl_adt {
 
 namespace {
 
+// 4: a `definition` column (the typed JSON) on the bw_* tables, bw_trfn_settings,
+// bw_trfn_fields and bw_unknown_parts, all additive. Rows stored before have no
+// definition until the object is read again.
 // 3: the bw_* tables (kBwTables), all additive.
 // 2: entities.abap_package, edges.owner_id, sync_checkpoint.read_options. The
 // scope of a BW object, the origin of an edge and the options of a checkpoint
 // decide what a sync may delete or skip; they cannot be derived from the rest.
-constexpr int kSchemaVersion = 3;
+constexpr int kSchemaVersion = 4;
 
 // For files of version 1. New files have the columns from the start.
 const char* kMigrationDdl = R"sql(
@@ -181,12 +184,32 @@ struct BwTable {
     std::vector<BwColumn> columns;  // without entity_id
 };
 
+// Every table with one row per object or element holds it as typed JSON, too.
+std::vector<BwTable> WithDefinition(std::vector<BwTable> tables) {
+    for (auto& table : tables) {
+        const std::string_view name = table.name;
+        if (name == "bw_raw" || name == "bw_unknown_parts") continue;
+        table.columns.push_back({"definition", ColumnType::Json});
+    }
+    return tables;
+}
+
 const std::vector<BwTable>& BwTables() {
     constexpr auto T = ColumnType::Text;
     constexpr auto I = ColumnType::Int;
     constexpr auto B = ColumnType::Bool;
     constexpr auto J = ColumnType::Json;
-    static const std::vector<BwTable> tables = {
+    // What a field of an InfoProvider, and of a transformation's structures, holds.
+    const std::vector<BwColumn> element_columns = {
+        {"ordinal", I}, {"name", T}, {"info_object", T}, {"description", T}, {"role", T},
+        {"is_key", B}, {"aggregation", T}, {"unit_element", T}, {"fixed_unit", T},
+        {"fixed_currency", T}, {"data_type", T}, {"length", I}, {"precision", I},
+        {"scale", I}, {"decimals", I}, {"dimension", T}, {"conversion_routine", T},
+        {"base_iobj", T}, {"time_dependent", B}, {"non_cumulative", B},
+        {"nav_attribute_of", T}, {"alias", T}, {"compounding", J}, {"extra", J}};
+    auto trfn_columns = element_columns;
+    trfn_columns.insert(trfn_columns.begin(), {"side", T});
+    static const std::vector<BwTable> tables = WithDefinition({
         {"bw_infoobjects",
          {{"iobj_type", T}, {"subtype", T}, {"data_type", T}, {"length", I}, {"precision", I},
           {"scale", I}, {"output_length", I}, {"conversion_routine", T}, {"field_name", T},
@@ -204,13 +227,7 @@ const std::vector<BwTable>& BwTables() {
           {"nav_name", T}, {"f4_order", I}, {"extra", J}}},
         {"bw_iobj_compounding", {{"ordinal", I}, {"compound_iobj", T}}},
         {"bw_texts", {{"language", T}, {"short_text", T}, {"long_text", T}}},
-        {"bw_provider_fields",
-         {{"ordinal", I}, {"name", T}, {"info_object", T}, {"description", T}, {"role", T},
-          {"is_key", B}, {"aggregation", T}, {"unit_element", T}, {"fixed_unit", T},
-          {"fixed_currency", T}, {"data_type", T}, {"length", I}, {"precision", I},
-          {"scale", I}, {"decimals", I}, {"dimension", T}, {"conversion_routine", T},
-          {"base_iobj", T}, {"time_dependent", B}, {"non_cumulative", B},
-          {"nav_attribute_of", T}, {"alias", T}, {"compounding", J}, {"extra", J}}},
+        {"bw_provider_fields", element_columns},
         {"bw_adso_settings",
          {{"model_type", T}, {"activate_data", B}, {"write_changelog", B}, {"unique_records", B},
           {"direct_update", B}, {"planning_mode", B}, {"is_ncum", B}, {"ncum_time", T},
@@ -240,6 +257,10 @@ const std::vector<BwTable>& BwTables() {
         {"bw_trfn_routines",
          {{"ordinal", I}, {"kind", T}, {"class_name", T}, {"method", T}, {"field", T},
           {"rule_id", T}, {"abap_source", T}, {"source_uri", T}, {"extracted", B}}},
+        {"bw_trfn_settings",
+         {{"source_name", T}, {"source_type", T}, {"target_name", T}, {"target_type", T},
+          {"settings", J}, {"media_type", T}}},
+        {"bw_trfn_fields", trfn_columns},
         {"bw_dtp_settings",
          {{"dtp_type", T}, {"source_name", T}, {"source_type", T}, {"target_name", T},
           {"target_type", T}, {"source_system", T}, {"request_selection_mode", T},
@@ -259,7 +280,7 @@ const std::vector<BwTable>& BwTables() {
           {"settings", J}, {"media_type", T}}},
         {"bw_raw", {{"media_type", T}, {"xml", T}}},
         {"bw_unknown_parts", {{"ordinal", I}, {"path", T}, {"total", I}}},
-    };
+    });
     return tables;
 }
 
@@ -402,6 +423,10 @@ void KeepStoredSource(duckdb::Connection& con, CatalogEntity& entity) {
             row.values["source_uri"] = ValueToStringOrEmpty(stored.GetValue(5, r));
             const auto extracted = stored.GetValue(6, r);
             if (!extracted.IsNull()) row.values["extracted"] = extracted.GetValue<bool>();
+            const auto definition = row.values.find("definition");
+            if (definition != row.values.end() && definition->is_object()) {
+                (*definition)["source"] = row.values["abap_source"];
+            }
             break;
         }
     }
@@ -856,6 +881,8 @@ Result<std::vector<CatalogBwRow>, Error> DuckDbCatalogStore::GetBwRows(
             const std::string name = table.name;
             if (name == "bw_hcpr_inputs") {
                 sql << " ORDER BY node, ordinal";
+            } else if (name == "bw_trfn_fields") {
+                sql << " ORDER BY side, ordinal";
             } else if (name == "bw_hcpr_mappings") {
                 sql << " ORDER BY node, input, ordinal";
             } else if (std::string(table.columns.front().name) == "ordinal") {

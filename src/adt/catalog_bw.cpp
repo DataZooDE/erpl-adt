@@ -14,7 +14,8 @@ namespace erpl_adt {
 nlohmann::json CatalogBwToJson(const std::vector<CatalogBwRow>& rows) {
     static const std::map<std::string, std::string> kSingle = {
         {"bw_infoobjects", "infoobject"}, {"bw_adso_settings", "adso_settings"},
-        {"bw_hcpr_settings", "hcpr_settings"}, {"bw_dtp_settings", "dtp_settings"}, {"bw_rsds_settings", "rsds_settings"},
+        {"bw_hcpr_settings", "hcpr_settings"}, {"bw_trfn_settings", "trfn_settings"},
+        {"bw_dtp_settings", "dtp_settings"}, {"bw_rsds_settings", "rsds_settings"},
         {"bw_raw", "raw"}};
     nlohmann::json j = nlohmann::json::object();
     for (const auto& row : rows) {
@@ -270,16 +271,22 @@ void MapIobj(Mapper& m, const BwInfoObjectDetail& d) {
     Put(row, "media_type", d.media_type);
     Put(row, "extra", d.extra);
     Put(row, "value_change_iobj", d.value_change);
+    const auto full = BwInfoObjectToJson(d);
+    row["definition"] = full;
     m.Add("bw_infoobjects", std::move(row));
 
-    for (const auto& text : d.texts) {
+    for (std::size_t i = 0; i < d.texts.size(); ++i) {
+        const auto& text = d.texts[i];
         m.Add("bw_texts", {{"language", text.language},
                            {"short_text", text.short_text},
-                           {"long_text", text.long_text}});
+                           {"long_text", text.long_text},
+                           {"definition", full.at("texts").at(i)}});
     }
 
     for (std::size_t i = 0; i < d.compounding.size(); ++i) {
-        m.Add("bw_iobj_compounding", {{"ordinal", i}, {"compound_iobj", d.compounding[i]}});
+        m.Add("bw_iobj_compounding", {{"ordinal", i},
+                                      {"compound_iobj", d.compounding[i]},
+                                      {"definition", {{"name", d.compounding[i]}}}});
         m.Edge(self, m.Target("IOBJ", d.compounding[i]), "compounding", "", {{"ordinal", i}});
     }
 
@@ -292,6 +299,7 @@ void MapIobj(Mapper& m, const BwInfoObjectDetail& d) {
         Put(attribute, "nav_name", a.nav_name);
         Put(attribute, "f4_order", a.order);
         Put(attribute, "extra", a.extra);
+        attribute["definition"] = full.at("attributes").at(i);
         m.Add("bw_iobj_attributes", std::move(attribute));
         m.Edge(self, m.Target("IOBJ", a.name), "attribute", "",
                {{"type", a.type}, {"time_dependent", a.time_dependent}});
@@ -376,6 +384,19 @@ void MapIobj(Mapper& m, const BwInfoObjectDetail& d) {
 }
 
 // --- InfoProvider fields ---------------------------------------------------
+
+// The typed JSON of a provider field: the whole element, where there is one.
+json FieldDefinition(const BwExportedField& field) {
+    json definition =
+        field.element ? BwElementsToJson({*field.element}).at(0) : json::object();
+    definition["name"] = field.name;
+    definition["key"] = field.key || (field.element && field.element->is_key);
+    Put(definition, "info_object", field.info_object);
+    Put(definition, "description", field.description);
+    Put(definition, "data_type", field.data_type);
+    Put(definition, "length", field.length);
+    return definition;
+}
 
 // One field of a provider as a generic field and a bw_provider_fields row.
 void MapProviderField(Mapper& m, const BwExportedField& bf, std::size_t ordinal,
@@ -479,6 +500,7 @@ void MapProviderField(Mapper& m, const BwExportedField& bf, std::size_t ordinal,
     Put(row, "nav_attribute_of", nav_of);
     Put(row, "compounding", e.compounding);
     Put(row, "extra", e.extra);
+    row["definition"] = FieldDefinition(bf);
     m.Add("bw_provider_fields", std::move(row));
     m.AddField(std::move(field));
     m.UsesIobj(bf.info_object);
@@ -517,6 +539,11 @@ void MapProviderFields(Mapper& m, const std::vector<BwExportedField>& fields,
             Put(row, "info_object", a.info_object);
             Put(row, "alias", a.alias);
             Put(row, "description", a.description);
+            json definition = {{"name", name}, {"nav_attribute_of", f.name}};
+            Put(definition, "info_object", a.info_object);
+            Put(definition, "display", a.display);
+            Put(definition, "description", a.description);
+            row["definition"] = std::move(definition);
             m.Add("bw_provider_fields", std::move(row));
             m.AddField(std::move(field));
             m.UsesIobj(a.info_object);
@@ -545,6 +572,7 @@ void MapAdso(Mapper& m, const BwAdsoDetail& d) {
     }
     const auto ncum = d.settings.find("ncumtim");
     if (ncum != d.settings.end()) row["ncum_time"] = ncum->second;
+    row["definition"] = BwAdsoDetailToJson(d);
     m.Add("bw_adso_settings", std::move(row));
     m.Raw(d.media_type, d.raw_xml);
 }
@@ -576,6 +604,8 @@ void MapHcpr(Mapper& m, const BwHcprDetail& d) {
     Put(settings, "default_node", d.default_node);
     Put(settings, "fields_node", d.fields_node);
     Put(settings, "media_type", d.media_type);
+    const auto full = BwHcprToJson(d);
+    settings["definition"] = full;
     m.Add("bw_hcpr_settings", std::move(settings));
 
     for (std::size_t n = 0; n < d.nodes.size(); ++n) {
@@ -599,6 +629,8 @@ void MapHcpr(Mapper& m, const BwHcprDetail& d) {
                                             : BwElementsToJson(node.elements)}};
         if (!joins.empty()) row["joins"] = joins;
         Put(row, "properties", node.properties);
+        const auto& node_definition = full.at("nodes").at(n);
+        row["definition"] = node_definition;
         m.Add("bw_hcpr_nodes", std::move(row));
 
         for (std::size_t i = 0; i < node.inputs.size(); ++i) {
@@ -616,6 +648,8 @@ void MapHcpr(Mapper& m, const BwHcprDetail& d) {
                 extra["technical_elements"] = BwElementsToJson(input.technical_elements);
             }
             if (!extra.empty()) input_row["extra"] = extra;
+            const auto& input_definition = node_definition.at("inputs").at(i);
+            input_row["definition"] = input_definition;
             m.Add("bw_hcpr_inputs", std::move(input_row));
 
             json mapping = json::array();
@@ -630,6 +664,7 @@ void MapHcpr(Mapper& m, const BwHcprDetail& d) {
                 if (map.constant) map_row["constant"] = *map.constant;
                 Put(map_row, "mapping_type", map.type);
                 Put(map_row, "extra", map.extra);
+                map_row["definition"] = input_definition.at("mappings").at(k);
                 m.Add("bw_hcpr_mappings", std::move(map_row));
 
                 json entry = {{"to_field", map.target}};
@@ -677,12 +712,20 @@ json MemberRow(const BwQueryMember& member, const std::string& role, std::size_t
 void MapQuery(Mapper& m, const BwQueryComponentDetail& d) {
     m.Header(d.header);
     m.Unknown(d.unknown_parts);
+    const auto full = BwQueryComponentToJson(d);
     std::size_t ordinal = 0;
-    if (d.definition) m.Add("bw_query_components", MemberRow(*d.definition, "definition", ordinal++));
-    for (const auto& member : d.members) {
-        m.Add("bw_query_components", MemberRow(member, "member", ordinal++));
+    if (d.definition) {
+        auto row = MemberRow(*d.definition, "definition", ordinal++);
+        row["definition"] = full.at("definition");
+        m.Add("bw_query_components", std::move(row));
     }
-    for (const auto& ref : d.references) {
+    for (std::size_t i = 0; i < d.members.size(); ++i) {
+        auto row = MemberRow(d.members[i], "member", ordinal++);
+        row["definition"] = full.at("members").at(i);
+        m.Add("bw_query_components", std::move(row));
+    }
+    for (std::size_t i = 0; i < d.references.size(); ++i) {
+        const auto& ref = d.references[i];
         json row = {{"ordinal", ordinal++},
                     {"name", ref.name},
                     {"component_type", ref.type},
@@ -701,8 +744,20 @@ void MapQuery(Mapper& m, const BwQueryComponentDetail& d) {
         Put(row, "calculation", ref.calculation);
         Put(row, "conversions", ref.conversions);
         Put(row, "attributes", ref.attributes);
+        // What the reference says, and what the component it names is made of.
+        auto definition = full.at("references").at(i);
+        for (const char* key : {"key_figure", "restrictions", "calculation", "conversions"}) {
+            if (row.contains(key)) definition[key] = row.at(key);
+        }
+        row["definition"] = std::move(definition);
         m.Add("bw_query_components", std::move(row));
     }
+    // The component itself, after what it is made of.
+    m.Add("bw_query_components", {{"ordinal", ordinal},
+                                  {"name", d.name},
+                                  {"component_type", d.component_type},
+                                  {"role", "component"},
+                                  {"definition", full}});
     m.Raw(d.media_type, d.raw_xml);
 }
 
@@ -738,11 +793,40 @@ json StepJson(const BwTransformationStep& step) {
     return j;
 }
 
+// The source or target structure of a transformation.
+void MapTrfnStructure(Mapper& m, const char* side,
+                      const std::vector<BwTransformationField>& fields, const json& definitions) {
+    for (std::size_t i = 0; i < fields.size(); ++i) {
+        const auto& f = fields[i];
+        json row = {{"side", side},
+                    {"ordinal", i},
+                    {"name", f.name},
+                    {"is_key", f.key},
+                    {"definition", definitions.at(i)}};
+        Put(row, "data_type", f.type);
+        Put(row, "aggregation", f.aggregation);
+        Put(row, "extra", f.extra);
+        m.Add("bw_trfn_fields", std::move(row));
+    }
+}
+
 void MapTrfn(Mapper& m, const BwTransformationDetail& d) {
     m.Header(d.header);
     m.Unknown(d.unknown_parts);
+    const auto full = BwTransformationToJson(d);
+    json settings = {{"settings", full.at("settings")}, {"definition", full}};
+    Put(settings, "source_name", d.source_name);
+    Put(settings, "source_type", d.source_type);
+    Put(settings, "target_name", d.target_name);
+    Put(settings, "target_type", d.target_type);
+    Put(settings, "media_type", d.media_type);
+    m.Add("bw_trfn_settings", std::move(settings));
+    MapTrfnStructure(m, "source", d.source_fields, full.at("source_fields"));
+    MapTrfnStructure(m, "target", d.target_fields, full.at("target_fields"));
+
     std::size_t ordinal = 0;
-    for (const auto& rule : d.rules) {
+    for (std::size_t r = 0; r < d.rules.size(); ++r) {
+        const auto& rule = d.rules[r];
         const auto& step = rule.step;
         const auto sources = !rule.source_fields.empty() || rule.source_field.empty()
                                  ? rule.source_fields
@@ -769,6 +853,7 @@ void MapTrfn(Mapper& m, const BwTransformationDetail& d) {
             for (const auto& further : rule.further_steps) steps.push_back(StepJson(further));
             row["steps"] = steps;
         }
+        row["definition"] = full.at("rules").at(r);
         m.Add("bw_trfn_rules", std::move(row));
 
         std::vector<const BwTransformationStep*> steps{&step};
@@ -783,9 +868,11 @@ void MapTrfn(Mapper& m, const BwTransformationDetail& d) {
                    {{"rule", rule.id}, {"source_fields", sources}, {"target_fields", targets}});
         }
     }
-    ordinal = 0;
-    for (const auto& routine : d.routines) {
-        json row = {{"ordinal", ordinal++}, {"kind", routine.kind}};
+    for (std::size_t i = 0; i < d.routines.size(); ++i) {
+        const auto& routine = d.routines[i];
+        json row = {{"ordinal", i},
+                    {"kind", routine.kind},
+                    {"definition", full.at("routines").at(i)}};
         Put(row, "class_name", routine.class_name);
         Put(row, "method", routine.method);
         Put(row, "field", routine.field);
@@ -821,12 +908,17 @@ void MapDtp(Mapper& m, const BwDtpDetail& d) {
     Put(row, "filter_routine", d.filter_routine);
     Put(row, "settings", d.settings);
     Put(row, "media_type", d.media_type);
+    const auto full = BwDtpToJson(d);
+    row["definition"] = full;
     m.Add("bw_dtp_settings", std::move(row));
 
     std::size_t ordinal = 0;
-    for (const auto& f : d.filter_fields) {
+    for (std::size_t i = 0; i < d.filter_fields.size(); ++i) {
+        const auto& f = d.filter_fields[i];
         const auto base = [&]() {
-            json j = {{"ordinal", ordinal++}, {"selected", f.selected}};
+            json j = {{"ordinal", ordinal++},
+                      {"selected", f.selected},
+                      {"definition", full.at("filter_fields").at(i)}};
             Put(j, "field", f.field);
             Put(j, "name", f.name);
             Put(j, "selection_type", f.selection_type);
@@ -850,9 +942,13 @@ void MapDtp(Mapper& m, const BwDtpDetail& d) {
 void MapRsds(Mapper& m, const BwRsdsDetail& d) {
     m.Header(d.header);
     m.Unknown(d.unknown_parts);
-    std::size_t ordinal = 0;
-    for (const auto& f : d.fields) {
-        json row = {{"ordinal", ordinal++}, {"name", f.name}, {"is_key", f.key}};
+    const auto as_json = BwRsdsToJson(d);
+    for (std::size_t i = 0; i < d.fields.size(); ++i) {
+        const auto& f = d.fields[i];
+        json row = {{"ordinal", i},
+                    {"name", f.name},
+                    {"is_key", f.key},
+                    {"definition", as_json.at("fields").at(i)}};
         Put(row, "segment", f.segment_id);
         Put(row, "description", f.description);
         Put(row, "position", f.position);
@@ -867,8 +963,9 @@ void MapRsds(Mapper& m, const BwRsdsDetail& d) {
         Put(row, "properties", properties);
         m.Add("bw_rsds_fields", std::move(row));
     }
-    const auto as_json = BwRsdsToJson(d);
-    json row = {{"segments", as_json.at("segments")}, {"settings", as_json.at("settings")}};
+    json row = {{"segments", as_json.at("segments")},
+                {"settings", as_json.at("settings")},
+                {"definition", as_json}};
     Put(row, "source_system",
         d.source_system.empty() ? d.source_system_name : d.source_system);
     Put(row, "rsds_type", d.type);

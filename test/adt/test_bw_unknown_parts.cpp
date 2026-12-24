@@ -207,7 +207,12 @@ TEST_CASE("BW unknown parts: none in the committed documents", "[adt][bw][unknow
             continue;
         }
         ++checked;
-        CHECK(j.value("unknown_parts", json::array()) == json::array());
+        auto expected = json::array();
+        // Made up, to stand for what a newer release adds.
+        if (path.find("bw_object_trfn_complex.xml") != std::string::npos) {
+            expected = {"newerFlag", "source.segment.element@newAttr"};
+        }
+        CHECK(j.value("unknown_parts", json::array()) == expected);
     }
     CHECK(checked > 20);
 }

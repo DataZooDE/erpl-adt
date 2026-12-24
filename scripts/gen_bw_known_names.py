@@ -37,8 +37,12 @@ ALIASES = [
 # Elements whose content is not part of the definition.
 NOT_CHECKED = {"CompositeProvider": ["requiredEntity"]}
 
-# Names the readers read that no committed document holds.
-EXTRA = {}
+# Names the readers read that no committed document holds. The EMF models leave
+# out the `name` of a transformation's structure element.
+EXTRA = {"Transformation": ["element@name"]}
+
+# Made-up names that test documents hold to stand for a newer release.
+INVENTED = {"Transformation": {"element@newAttr", "transformation@newerFlag"}}
 
 
 def local(name):
@@ -91,6 +95,7 @@ def main():
             names.setdefault(tag, set()).add("/*")
         entries = {tag + name for tag, set_ in names.items() for name in set_}
         entries |= set(EXTRA.get(kind, []))
+        entries -= INVENTED.get(kind, set())
         out.append(f"constexpr std::string_view k{kind}[] = {{")
         line = "   "
         for entry in sorted(entries):

@@ -548,7 +548,11 @@ erpl-adt --json catalog get bw.duckdb <id>
 ```
 
 The `bw_*` tables are keyed by `entity_id`, so they join with `entities`,
-`fields` and `edges` in DuckDB. `bw_provider_fields` holds what a provider's
+`fields` and `edges` in DuckDB. Every row (but those of `bw_raw` and
+`bw_unknown_parts`) also has a `definition` column: the typed JSON of what the row
+stands for, e.g. `json_extract_string(definition, '$.name')`. It is empty for rows
+written before schema version 4 until the object is read again.
+`bw_provider_fields` holds what a provider's
 element says itself; `fields` holds the effective values, including what comes
 from the InfoObject (also in `bw_infoobjects`, join on `info_object`).
 
