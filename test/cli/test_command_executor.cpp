@@ -1446,3 +1446,43 @@ TEST_CASE("catalog sync: the hint after an interrupted run repeats no options",
     CHECK(result.stderr_text.find("catalog sync /") == std::string::npos);
     std::filesystem::remove(path);
 }
+
+TEST_CASE("catalog get: text mode prints scalar bw sections and leaves the definitions out",
+          "[cli][executor][catalog]") {
+    const auto path = std::filesystem::temp_directory_path() / "erpl_adt_catalog_get_text.duckdb";
+    std::filesystem::remove(path);
+    const auto id = DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", "ZADSO");
+    {
+        auto store = DuckDbCatalogStore::Open(path.string());
+        REQUIRE(store.IsOk());
+        CatalogEntity entity(id);
+        entity.domain = CatalogDomain::Bw;
+        entity.object_type = "ADSO";
+        entity.technical_name = "ZADSO";
+        entity.extracted_at = "2026-12-24T00:00:00Z";
+        entity.bw = CatalogBwDetail{};
+        entity.bw->rows.push_back({"bw_adso_settings",
+                                   {{"model_type", "standard"},
+                                    {"definition", {{"marker", "IN_DEFINITION"}}}}});
+        entity.bw->rows.push_back(
+            {"bw_unknown_parts", {{"ordinal", 0}, {"path", "newThing"}, {"total", 1}}});
+        REQUIRE(store.Value()->UpsertEntitiesAndFields({entity}, {}).IsOk());
+    }
+
+    CommandRouter router;
+    RegisterAllCommands(router);
+    const auto file = path.string();
+    const std::string key = id.Value();
+    const char* argv[] = {"erpl-adt", "catalog", "get", file.c_str(), key.c_str()};
+    const auto result = DispatchCaptureBoth(router, 5, argv);
+    std::filesystem::remove(path);
+
+    INFO(result.stdout_text);
+    CHECK(result.exit_code == 0);
+    CHECK(result.stdout_text.find("bw.schema_complete: false") != std::string::npos);
+    CHECK(result.stdout_text.find("bw.unknown_parts_total: 1") != std::string::npos);
+    CHECK(result.stdout_text.find("newThing") != std::string::npos);
+    CHECK(result.stdout_text.find("standard") != std::string::npos);
+    CHECK(result.stdout_text.find("IN_DEFINITION") == std::string::npos);
+    CHECK(result.stdout_text.find("--json") != std::string::npos);
+}

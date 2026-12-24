@@ -3271,21 +3271,32 @@ int HandleCatalogGet(const CommandArgs& args) {
         std::cout << "\n";
     }
     if (entity.contains("bw")) {
+        // A definition repeats its row as one long JSON line; --json has it.
+        bool left_out = false;
+        const auto shown = [&left_out](nlohmann::json value) {
+            if (value.is_object() && value.erase("definition") > 0) left_out = true;
+            return value;
+        };
+        const auto text = [](const nlohmann::json& value) {
+            return value.is_string() ? value.get<std::string>() : value.dump();
+        };
         for (const auto& [section, value] : entity.at("bw").items()) {
             if (section == "raw") {
                 std::cout << "  bw.raw: stored (--json shows it)\n";
             } else if (value.is_array()) {
                 std::cout << "  bw." << section << ": " << value.size() << " rows\n";
-                for (const auto& row : value) std::cout << "    " << row.dump() << "\n";
-            } else {
+                for (const auto& row : value) std::cout << "    " << shown(row).dump() << "\n";
+            } else if (value.is_object()) {
                 std::cout << "  bw." << section << ":\n";
-                for (const auto& [key, item] : value.items()) {
-                    std::cout << "    " << key << ": "
-                              << (item.is_string() ? item.get<std::string>() : item.dump())
-                              << "\n";
+                const auto object = shown(value);
+                for (const auto& [key, item] : object.items()) {
+                    std::cout << "    " << key << ": " << text(item) << "\n";
                 }
+            } else {
+                std::cout << "  bw." << section << ": " << text(value) << "\n";
             }
         }
+        if (left_out) std::cout << "  (definition columns left out; --json shows them)\n";
     }
     return 0;
 }
