@@ -13,7 +13,7 @@ describe('erpl-curate against SQL', () => {
     expect(visibleText(deepQueryAll(view, 'erpl-page-header')[0]!)).toBe(
       `${h.display_name} ${h.domain} · ${h.object_type} · ${h.technical_name}`,
     );
-    const values = deepQueryAll<HTMLInputElement>(view, '[name]').map((c) => c.value);
+    const values = deepQueryAll<HTMLInputElement>(view, 'input, textarea, select').map((c) => c.value);
     const [r] = row;
     expect(values).toEqual(
       [r.biz_definition, r.biz_owner, r.biz_lob, r.biz_confidentiality].map((v) => v ?? ''),
