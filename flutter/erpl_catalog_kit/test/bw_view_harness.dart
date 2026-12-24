@@ -2,6 +2,7 @@ import 'package:erpl_catalog_kit/erpl_catalog_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 class _OneEntityClient implements CatalogClient {
   final CatalogEntity entity;
@@ -26,7 +27,12 @@ Future<void> pumpEntity(WidgetTester tester, Map<String, dynamic> json) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final entity = CatalogEntity.fromJson(json);
-  final router = buildCatalogRouter(initialLocation: '/entity/${entity.id}');
+  // The page alone, so that these tests do not depend on the shell around it.
+  final router = GoRouter(routes: [
+    GoRoute(
+        path: '/',
+        builder: (context, state) => Scaffold(body: EntityPage(entityId: entity.id))),
+  ]);
   await tester.pumpWidget(ProviderScope(
     overrides: [
       catalogConfigProvider.overrideWithValue(
@@ -39,8 +45,21 @@ Future<void> pumpEntity(WidgetTester tester, Map<String, dynamic> json) async {
   await tester.pumpAndSettle();
 }
 
+/// Goes to the part of the page called [label]: taps the tab of that name, or,
+/// where the page has sections instead of tabs, scrolls its section into view.
 Future<void> openTab(WidgetTester tester, String label) async {
-  await tester.tap(find.ancestor(of: find.textContaining(label), matching: find.byType(Tab)));
+  final tab =
+      find.ancestor(of: find.textContaining(label), matching: find.byType(Tab));
+  if (tab.evaluate().isNotEmpty) {
+    await tester.tap(tab);
+  } else {
+    final section = label == 'BW'
+        ? find.byKey(const Key('bw-section'))
+        : find.textContaining(
+            RegExp('^${RegExp.escape(label)}', caseSensitive: false));
+    expect(section, findsWidgets, reason: 'no tab or section "$label"');
+    await tester.ensureVisible(section.first);
+  }
   await tester.pumpAndSettle();
 }
 
