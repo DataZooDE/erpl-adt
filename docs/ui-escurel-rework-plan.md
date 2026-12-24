@@ -38,12 +38,17 @@ Do not create worktrees or touch files in `erpl-adt-bw-ia`, `erpl-adt-bw-hrt`, `
 
 ```
 - C++17, -Werror, errors via Result<T,E> (core/result.hpp); no exceptions across module boundaries.
-- Builds: at most -j 8. Export VCPKG_MAX_CONCURRENCY=8 CMAKE_BUILD_PARALLEL_LEVEL=8 for every cmake/vcpkg call.
-  Serialize C++ builds across worktrees:  flock /tmp/erpl-adt-ui-build.lock cmake --build build -j 8
-  The machine is shared and the A4H SAP container must stay responsive.
+- Builds: EVERY C++ configure/build/test run (cmake, ninja, ctest, make release, the test binary) goes through
+    /tmp/claude-1000/s/099929856765/scratchpad/erpl-build.sh "<task-id>: <what>" <command...>
+  e.g. /tmp/claude-1000/s/099929856765/scratchpad/erpl-build.sh "C1: build tests" cmake --build build --target erpl_adt_tests -j 6
+  The script takes a session-wide flock and sets VCPKG_MAX_CONCURRENCY=6 CMAKE_BUILD_PARALLEL_LEVEL=6. Never pass
+  more than -j 6, never build C++ outside the script. The machine is overloaded and A4H must stay responsive.
 - The unit test binary (erpl_adt_tests) refuses SAP connects. Never weaken or bypass that guard.
 - No SAP system is needed or allowed for any UI task: all data comes from the fixture catalog (fake_bw_sap.py).
-- Flutter: cd flutter/erpl_catalog_kit && flutter test   (must be green, plus `flutter analyze` clean).
+- Flutter: cd flutter/erpl_catalog_kit && flutter test (must be green) and
+  flutter analyze --no-fatal-infos (exit 0: no errors, no warnings). Info-level lints are allowed, including the
+  Flutter 3.50 deprecation infos for package:flutter/material.dart that the base already has; do not add other
+  infos in code you write. Do not mass-migrate imports (F10 does that if cheap).
   Revert churn in flutter/erpl_catalog_kit/analysis_options.yaml and example/pubspec.lock before committing
   (git checkout -- <file>), unless your task explicitly owns a dependency change.
 - Red/green: commit (or at least run and show) the failing test before the implementation.
@@ -53,6 +58,63 @@ Do not create worktrees or touch files in `erpl-adt-bw-ia`, `erpl-adt-bw-hrt`, `
 - Only edit files your task owns. Need another file changed? Stop and report.
 - Do not touch /home/jr/Projects/datazoo/erpl-adt or the erpl-adt-bw-* worktrees.
 ```
+
+### 0.3 Decisions after wave 0 (T1, F0 merged at d23d43b; T0, C1, C2 running)
+
+These override anything below that says otherwise.
+
+1. **`flutter analyze` gate.** `flutter analyze --no-fatal-infos` must exit 0: no errors, no warnings. Info level is
+   allowed. The base already has ~40 info-level deprecations from `package:flutter/material.dart` (Flutter 3.50),
+   and the count may grow with new files that import it. New code adds no other kinds of info. F10 migrates the
+   imports if that is cheap. Otherwise it stays as it is.
+2. **DEPENDS ON needs an outgoing-edges source.** `catalog_get` returns no edges, `catalog_where_used` is incoming
+   only, and `catalog_lineage` follows data flow only, so `unit_of`/`exception_ref` never reached the UI. New task
+   **C3** (wave 1, below) adds the tool `catalog_edges` and the Flutter client method. F5, F7, M2 and M3 depend on C3.
+3. **`/` crashes in debug/test.** `DiscoveryScreen.initState` calls `GoRouterState.of(context)`. **F2** fixes it:
+   read the router state in `didChangeDependencies`, or take `selectedId`/query from the route builder. F2's first
+   red test is `pumpApp(tester, '/')` building without an exception. Until F2 merges, **T0** must not use `/`:
+   `dod_harness.dart`'s self-test pumps `/admin/sync` and `/entity/<id>`. `pumpApp(tester, '/')` exists but its
+   one test is `skip: 'until F2 fixes DiscoveryScreen.initState'`. F2 removes the skip.
+4. **`bw_tab_iobj_test.dart` (4 Tabs, Chip field badges).** It stays with **F4**. F4 merges **before** F3 and
+   replaces the tab-count and Chip-badge assertions with section-label and plain-text assertions that hold with
+   or without tabs (F0's tolerant `openTab`). F3 does not edit BW tests. If F3 still breaks one after F4 merged,
+   F3 reports it and F4 (or a fix task) adapts it.
+5. **`CatalogStats` drops `schema_version` and the cache meta.** **C3** owns `lib/client/catalog_models.dart`,
+   `catalog_client.dart` and `mcp_http_catalog_client.dart`. It adds `CatalogStats.schemaVersion`,
+   `cacheSyncedAt` and `cacheLastRun` (from `AttachCacheMeta`, which every catalog tool already emits) for the
+   F1 footer.
+6. **Rail names.** Resolve them on the server. C3 adds `from_technical_name`, `from_object_type`,
+   `from_display_name` and the same three `to_*` fields to every edge it emits: `catalog_edges`,
+   `catalog_where_used` and the `catalog_lineage` chain. Each is null when that side is unresolved. The fields are
+   additive, so existing JSON keys stay. F5, F7, M2 and M3 do not call `getEntity` per row.
+7. **Curated** has two meanings in the code base. `catalog_stats.curated_entity_count` counts
+   `biz_definition IS NOT NULL`. The pill uses `CatalogEntity.isCurated` (`biz_curated_by` or `biz_curated_at`
+   set). The SQL in this plan now uses those exact predicates. Unifying the two is out of scope (R12).
+8. **T1 notes for all F tasks.**
+   - `CatalogTokens` now holds only the palette.
+   - `domainColor` returns ink-muted, so no per-domain colours.
+   - Text on the sidebar background uses `inkSubtleOnSidebar` (#606F85), never `inkSubtle`.
+   - Confidentiality values are canonically `Public | Internal | Confidential` (the tool schema and the dropdown).
+     `confidentialityColor` matches only those values exactly, but `catalog_annotate` does not validate, so
+     lowercase values exist.
+   - **F3** owns `confidentialityColor` in `lib/theme/catalog_theme.dart` (that one function only). It makes the
+     match case-insensitive and renders the stored text unchanged, with a red test for "internal".
+   - **F9** maps a stored lowercase value to the canonical dropdown item when it prefills the form, with a red test.
+9. **Builds** go through `/tmp/claude-1000/s/099929856765/scratchpad/erpl-build.sh` (session flock, -j 6); see
+   §0.2.
+
+#### Wave-1 launch list
+
+- **Start now** (at most 5 at once): **C3, F4, F2, F1, F3**.
+- **Then, as slots free:** **F6, F9, F8**.
+- **After T0 merges:** **M0**. T0 owns `mcp-apps/package.json` (stub) and `test/e2e/driver.mjs`, which M0 extends.
+- **After C3 merges:** **F5, F7**. They need `catalog_edges` and the edge name fields.
+- **Wave 2 is unchanged:** M2 and M3 also need C3, which is merged by then.
+
+The F tasks that start before T0 merges (F1, F2, F3, F4, F6, F8, F9) do their red/green with widget tests and
+local fake clients first. After T0 merges they rebase and add their `cases/<id>.py`, `queries/<id>_*.sql`,
+`test_dod_<id>.py` and `test/dod/<id>_*_dod_test.dart`. A task is not done, and does not merge, until its SQL DoD
+is green. C3's L1 DoD also waits for T0; its Catch2 and Dart client tests do not.
 
 ---
 
@@ -193,7 +255,8 @@ testWidgets('USED BY of 0CALDAY equals SQL', (t) async {
 - **UC6 Admin, sync health.** Sync status: stat strip (entities 50, fields, edges, unresolved 0, curated 0); runs read
   "2 changed · 6 unchanged", "8 unchanged", "50 added" newest first.
 - **UC7 Steward, curation.** Curates 0D_FC_PRICE: definition "Price per base unit, averaged per calendar day (AV0)",
-  owner "Sales Controlling", LOB "Sales", confidentiality "internal". Save → pill "Curated", business context shows it.
+  owner "Sales Controlling", LOB "Sales", confidentiality "Internal" (the canonical values are `Public | Internal | Confidential`, as the
+  `catalog_annotate` schema and the curate dropdown write them). Save → pill "Curated", business context shows it.
 - **UC8 Integrator, feed export.** Export → scope InfoArea ZFIXTURES → format OpenMetadata → copies
   `erpl-adt catalog build --sid A4H --infoarea ZFIXTURES --format openmetadata` (today the screen always writes
   `--package`, wrong for BW scopes).
@@ -211,15 +274,15 @@ testWidgets('USED BY of 0CALDAY equals SQL', (t) async {
 | wave | tasks (parallel inside a wave) | merge order |
 |---|---|---|
 | 0 foundation | T0 harness · T1 tokens+primitives · F0 Flutter contracts · C1 MCP ui:// resources · C2 BW data-flow kinds | T0, T1, F0, C1, C2 |
-| 1 screens + app toolchain | F1 shell · F2 Discover · F3 entity page · F4 BW section · F5 rail · F6 sync · F7 relationships · F8 export · F9 curate · M0 mcp-apps toolchain | F0-contract order: F4, F3, F5, F2, F1, F6, F7, F8, F9, M0 |
+| 1 screens + app toolchain | C3 edges/client · F1 shell · F2 Discover · F3 entity page · F4 BW section · F5 rail (after C3) · F6 sync · F7 relationships (after C3) · F8 export · F9 curate · M0 mcp-apps toolchain (after T0) | C3, F4, F3, F2, F1, F6, F8, F9, F5, F7, M0 (see §0.3 launch list) |
 | 2 MCP apps + integration | M1 search · M2 entity · M3 lineage · M4 sync · F10 integration/polish | M0 already in; M1, M2, M3, M4, F10 |
 | 3 review | R1 agent-crew review (backends codex, claude) | — |
 | 4 fixes | X1…Xn from R1, grouped by file ownership | per finding |
 | 5 close | S1 after screenshots + full verification + PR text (not pushed) | — |
 
 Concurrency cap: run at most 5 implementers at once in wave 1 (Flutter tasks are light; only C1/C2/S1/F10 build C++,
-and every C++ build goes through the flock). After each wave the coordinator rebuilds the integration binary once
-(`make webui && make release` under the flock) and exports `ERPL_ADT_BINARY=/home/jr/Projects/datazoo/erpl-adt-ui/build/erpl-adt`
+and every C++ build goes through `erpl-build.sh`). After each wave the coordinator rebuilds the integration binary once
+(`erpl-build.sh "integration: release" make release` after `make webui`) and exports `ERPL_ADT_BINARY=/home/jr/Projects/datazoo/erpl-adt-ui/build/erpl-adt`
 for the next wave. Flutter-only and M tasks never build C++; they use that binary for L1/L3 and `devserve.py` for the
 Flutter web build.
 
@@ -251,8 +314,9 @@ Flutter web build.
   -- queries/stats.sql
   SELECT (SELECT count(*) FROM entities) AS entity_count, (SELECT count(*) FROM fields) AS field_count,
          (SELECT count(*) FROM edges) AS edge_count,
-         (SELECT count(*) FROM entities WHERE biz_curated_at IS NOT NULL) AS curated_entity_count;
-  -- unresolved_edge_count: copy the predicate from DuckDbCatalogStore::Stats() (duckdb_catalog_store.cpp ~l.1286)
+         (SELECT count(*) FROM edges WHERE resolution != 'resolved') AS unresolved_edge_count,
+         (SELECT count(*) FROM entities WHERE biz_definition IS NOT NULL) AS curated_entity_count;
+  -- same predicates as DuckDbCatalogStore::Stats() (duckdb_catalog_store.cpp ~l.1283-1289)
   ```
 - **Also:** capture **before** screenshots of the baseline UI (current `feat/bw-rich-metadata`, `flutter build web`
   in the T0 worktree before any UI change, served by `devserve.py`) into
@@ -313,7 +377,7 @@ Flutter web build.
 - **Done when:** all existing tests green; stubs exported; no behaviour change visible.
 
 ### C1 — MCP ui:// resources, capabilities, tool `_meta`
-- **Branch/worktree:** `ui/c1-mcp-resources`, `../erpl-adt-ui-c1` (C++ build, use the flock)
+- **Branch/worktree:** `ui/c1-mcp-resources`, `../erpl-adt-ui-c1` (C++ build via `erpl-build.sh`)
 - **Owns:** `include/erpl_adt/mcp/ui_resources.hpp` (new), `src/mcp/ui_resources.cpp` (new), `src/mcp/mcp_server.cpp`,
   `include/erpl_adt/mcp/mcp_server.hpp`, `CMakeLists.txt` (only: an always-on `cmrc_add_resource_library(mcp_app_resources
   ALIAS mcp_apps::rc NAMESPACE mcp_apps WHENCE mcp-apps/dist mcp-apps/dist/*.html)` linked into `erpl_adt_lib`, same
@@ -372,6 +436,46 @@ Flutter web build.
 - **Done when:** decision R1 approved by the coordinator/user; tests green. If R1 is rejected, drop C2 and F5/M3 show
   "No downstream data flow recorded" for BW, with SQL DoD expecting the empty set.
 
+### C3 — Outgoing edges and endpoint names (`catalog_edges`), Flutter client contract (wave 1)
+- **Branch/worktree:** `ui/c3-edges`, `../erpl-adt-ui-c3` (C++ build via `erpl-build.sh`). Starts now, rebases onto
+  C2 and C1 before merging, and merges after them.
+- **Owns:**
+  - `src/mcp/catalog_tool_handlers.cpp`: the new tool, the name enrichment in `EdgeToJson`'s callers. Not
+    `kDataFlow`, which belongs to C2.
+  - `src/mcp/tool_metadata.cpp`: one row, `{"catalog_edges", "Read catalog edges", Reads()}`.
+  - `src/mcp/tool_output_schemas.cpp`: only if the catalog tools declare output schemas there.
+  - `src/mcp/ui_resources.cpp`: one mapping line, `catalog_edges` → `ui://erpl-adt/lineage`, after C1 merged.
+  - `test/mcp/test_catalog_tool_handlers.cpp`: new cases, appended.
+  - `flutter/erpl_catalog_kit/lib/client/{catalog_models,catalog_client,mcp_http_catalog_client}.dart`.
+  - `flutter/erpl_catalog_kit/test/client_contract_test.dart`.
+  - `scripts/ci/ui_dod/{cases/c3.py,queries/c3_*.sql,test_dod_c3_edges.py}`, added after T0 merges.
+  - Uses only the existing `ICatalogStore::GetEdgesFrom`/`GetEdgesTo` and entity lookups. No storage change (those
+    files belong to the BW agents).
+- **Tool:** `catalog_edges {id, direction: "out"|"in" (default "out"), kinds?: [string], max_results (50), cursor}` →
+  `{edges:[…EdgeToJson + names], has_more, next_cursor}` + cache meta. Read-only, no SAP call.
+  - Name enrichment (decision 6): `from_/to_technical_name`, `from_/to_object_type`, `from_/to_display_name`. These
+    are null when that side is not in `entities`. Resolve each distinct id once per call.
+  - The enrichment also applies to `catalog_where_used` and to `catalog_lineage` chain entries.
+- **Flutter client:**
+  - `CatalogEdgeRef` gains the six name fields, all nullable.
+  - `CatalogStats` gains `schemaVersion`, `cacheSyncedAt` and `cacheLastRun` (decision 5).
+  - `CatalogClient.edgesFrom(String id, {int maxResults = 50, List<String>? kinds})` is added as a concrete method
+    on the abstract class that throws `UnimplementedError`, so existing fakes keep compiling. The MCP client
+    implements it.
+- **Use cases:** UC1 (0D_FC_PRICE DEPENDS ON 0CALDAY "exception ref", 0CURRENCY "unit of"), UC2/UC3 names in USED BY
+  without extra calls.
+- **Red first:**
+  - Catch2 `[catalog][edges]`: direction out/in; the kinds filter; paging; names filled for resolved ends and null
+    for a dangling `to_id`.
+  - `catalog_where_used` carries the names.
+  - `tools/list` contains `catalog_edges` with read-only annotations.
+  - `client_contract_test.dart`: parses names and `schema_version`, and `edgesFrom` sends the right JSON-RPC.
+- **SQL DoD (L1):** `f5_depends_on.sql` (0D_FC_PRICE → `0CALDAY exception_ref`, `0CURRENCY unit_of`) equals
+  `catalog_edges {direction:"out"}` (`to_technical_name`, `kind`). `f5_used_by.sql` (0CALDAY) equals
+  `catalog_where_used` (`from_technical_name`, `kind`), both deduplicated by (name, kind). `SELECT max(version) FROM
+  schema_version` equals `catalog_stats.schema_version`.
+- **Done when:** all Catch2 tests pass via `erpl-build.sh`, `flutter test` is green, and the L1 DoD is green after T0.
+
 ---
 
 ## 5. Wave 1 — screens and the MCP app toolchain
@@ -390,7 +494,7 @@ do not collide).
 - **Behaviour:** no AppBar, no NavigationRail. 220px sidebar (#F0F4F8, 1px right divider): app name; NAVIGATE —
   Discover (count = entities), Sync status (status dot: warning if the latest run is `partial`/`interrupted`), Export;
   DOMAINS — ABAP, DDIC, CDS, BW with counts (0 shown muted), click sets the Discover domain filter and goes to `/`;
-  footer one meta line `A4H · schema v4 · synced 09:10`. Routes: `/` and `/entity/:id` → `DiscoverScreen(selectedId)`;
+  footer one meta line `A4H · schema v4 · synced 09:10` (from `CatalogStats.schemaVersion`/`cacheLastRun`, added by C3; until C3 merges, F1 renders the footer without the schema part and adds it on rebase). Routes: `/` and `/entity/:id` → `DiscoverScreen(selectedId)`;
   `/entity/:id/relate`, `/curate/:id`, `/admin/sync`, `/admin/feed` all inside the `ShellRoute`, so the sidebar never
   disappears. Selected nav item: primary-nav fill.
 - **Use case:** UC3 first step (DOMAINS → BW (50)).
@@ -423,7 +527,7 @@ do not collide).
   the selected id (empty state "Select an object" when none). Right: `EntityRail`. Selecting a row does
   `context.go('/entity/<id>')`. Below 1100px width the rail collapses under the page.
 - **Use cases:** UC1 (search 0D_FC_PRICE → first row), UC3 (BW → HCPR → ZSDC01).
-- **Red first:** `discover_test.dart` (three columns present; no `FilterChip`, no `Card` in results; tree shows
+- **Red first:** `pumpApp(tester, '/')` builds without exception (decision 3; remove T0's skip); `discover_test.dart` (three columns present; no `FilterChip`, no `Card` in results; tree shows
   BW/IOBJ 45; tapping a row navigates); `f2_discover_dod_test.dart`.
 - **SQL DoD (L1 + L2 + L3):**
   ```sql
@@ -441,7 +545,7 @@ do not collide).
 
 ### F3 — Entity page (middle column): header, business context, fields, menu
 - **Branch/worktree:** `ui/f3-entity-page`, `../erpl-adt-ui-f3`
-- **Owns:** `lib/inspector/entity_page.dart`, `lib/inspector/entity_detail_view.dart` (delete once `EntityPage`
+- **Owns:** `confidentialityColor` in `lib/theme/catalog_theme.dart` (decision 8), `lib/inspector/entity_page.dart`, `lib/inspector/entity_detail_view.dart` (delete once `EntityPage`
   replaces it; keep the export name only if a host app uses it — check `example/`), `lib/md/curated_text.dart`,
   `test/entity_page_test.dart`.
 - **Behaviour:** one scrolling page, no tabs. Header: entity title (display name, 18/700) + mono subtitle
@@ -453,13 +557,13 @@ do not collide).
   `CURR(17,2)`, description; chips become muted text; row expands to check table, fixed values, annotations).
 - **Use cases:** UC1 header, UC3 fields table, UC5 pill, UC7 curated state.
 - **Red first:** `entity_page_test.dart` (no `TabBar`; exactly one pill; subtitle format; fields row count;
-  "Curated" pill when `biz_curated_at` set); `f3_entity_dod_test.dart`.
+  "Curated" pill when `CatalogEntity.isCurated`, i.e. `biz_curated_by` or `biz_curated_at` set); `f3_entity_dod_test.dart`.
 - **SQL DoD (L2 + L3):**
   ```sql
   -- queries/f3_header.sql  ($name)
   SELECT display_name, domain, object_type, technical_name, extracted_at,
          EXISTS (SELECT 1 FROM bw_unknown_parts u WHERE u.entity_id = e.id) AS incomplete,
-         biz_curated_at IS NOT NULL AS curated
+         (biz_curated_by IS NOT NULL OR biz_curated_at IS NOT NULL) AS curated   -- = CatalogEntity.isCurated (pill)
   FROM entities e WHERE technical_name = $name;
   -- 0D_FC_PRICE: 'Price per Unit of Measure (Analytic Engine - Demo)', BW, IOBJ, incomplete=false, curated=false
   -- ZTRFN_COMPLEX: incomplete=true  -> pill 'Incomplete'
@@ -516,6 +620,7 @@ do not collide).
 ### F5 — Entity rail: PROVENANCE, DEPENDS ON, USED BY, DOWNSTREAM, DRIVERS
 - **Branch/worktree:** `ui/f5-rail`, `../erpl-adt-ui-f5`
 - **Owns:** `lib/inspector/entity_rail.dart`, `lib/state/rail_providers.dart`, `test/entity_rail_test.dart`.
+- **Depends on C3:** DEPENDS ON = `edgesFrom`; all row names come from the edge name fields (no per-row `getEntity`).
 - **Behaviour:** 300px right column, caps labels, rows like Escurel BACKLINKS (mono name, muted kind text e.g.
   "unit of", "exception ref", "uses", "input"), click navigates. PROVENANCE: system, InfoArea/package, changed by/at,
   extracted at, last sync run. DEPENDS ON: outgoing edges. USED BY: `catalog_where_used` (first 20 + "Show all N" →
@@ -576,6 +681,7 @@ do not collide).
 
 ### F7 — Relationships
 - **Branch/worktree:** `ui/f7-relationships`, `../erpl-adt-ui-f7`
+- **Depends on C3** (edge name fields; a Depends-on toolbar tab via `edgesFrom`).
 - **Owns:** `lib/screens/relationship_screen.dart`, `lib/widgets/relationship_lens_view.dart`,
   `lib/widgets/dashed_border.dart` (delete if unused after this task), `test/relationship_screen_test.dart`.
 - **Behaviour:** inside the shell; `PageHeader('Relationships', subtitle 'BW · IOBJ · 0CALDAY')`; toolbar tabs
@@ -616,16 +722,18 @@ do not collide).
   (definition multiline, owner, LOB, confidentiality select); "Unsaved changes" warning pill once dirty; Cancel +
   Save bottom-right; after save → back to the entity, which shows the Curated pill.
 - **Use case:** UC7.
-- **Red first:** `curate_screen_test.dart` (labels above fields; pill appears on edit; Save calls `annotate` with the
+- **Red first:** `curate_screen_test.dart` (a stored lowercase `internal` prefills the `Internal` item (decision 8); labels above fields; pill appears on edit; Save calls `annotate` with the
   four values); `f9_curate_dod_test.dart`.
 - **SQL DoD (L1, on a throw-away copy of the fixture DB):**
   ```sql
   -- queries/f9_curated.sql ($name)
-  SELECT biz_definition, biz_owner, biz_lob, biz_confidentiality, biz_curated_at IS NOT NULL AS curated
+  SELECT biz_definition, biz_owner, biz_lob, biz_confidentiality,
+         (biz_curated_by IS NOT NULL OR biz_curated_at IS NOT NULL) AS curated          -- pill
   FROM entities WHERE technical_name = $name;
   ```
   After `catalog_annotate` with the UC7 values, the row equals those values and `curated = true`; `catalog_stats.
-  curated_entity_count` == `SELECT count(*) FROM entities WHERE biz_curated_at IS NOT NULL` (1).
+  curated_entity_count` == `SELECT count(*) FROM entities WHERE biz_definition IS NOT NULL` (1; the server's
+  definition of curated, see R12).
   L3 (optional, F10 runs it): fill the form at `/curate/<id>?semantics=1`, save, then the SQL above matches.
 - **Done when:** L1 green; widget tests green.
 
@@ -682,7 +790,7 @@ Common red-first for every app: vitest renders the view from `<case>.payload.jso
   {query:'0D_FC_PRICE'}` first row == `f2_search_top.sql`.
 
 ### M2 — `ui://erpl-adt/entity` (incl. BW)
-- **Branch:** `ui/m2-app-entity`. Linked tool: `catalog_get`.
+- **Branch:** `ui/m2-app-entity`. Linked tool: `catalog_get`. Uses C3's `catalog_edges` for DEPENDS ON and the edge name fields.
 - **View:** same information architecture as F3+F4+F5 in one column: header + pill, business context, BW section
   (IOBJ/ADSO/HCPR/TRFN as in F4, mapping table capped at 200 rows), fields table, USED BY and DEPENDS ON fetched with
   `tools/call catalog_where_used`; a USED BY row click calls `catalog_get` for that id and re-renders (follow-through
@@ -692,7 +800,7 @@ Common red-first for every app: vitest renders the view from `<case>.payload.jso
   `f4_unknown.sql` (ZTRFN_COMPLEX), `f5_used_by.sql` (0CALDAY) each equal the text shown.
 
 ### M3 — `ui://erpl-adt/lineage`
-- **Branch:** `ui/m3-app-lineage`. Linked tools: `catalog_where_used`, `catalog_lineage`, `catalog_driver_tree`.
+- **Branch:** `ui/m3-app-lineage`. Linked tools: `catalog_where_used`, `catalog_lineage`, `catalog_driver_tree`, `catalog_edges` (C3).
 - **View:** shows whichever tool result arrived: where-used as divided rows grouped by kind; lineage as an indented
   depth list (depth 1, 2, …; no graph library), `truncated_by` shown as a muted line; drivers as name = formula rows.
   Toolbar switches between the three for the same id via `tools/call`.
@@ -707,7 +815,7 @@ Common red-first for every app: vitest renders the view from `<case>.payload.jso
 - **SQL DoD:** `stats.sql`, `f6_run_labels.sql`.
 
 ### F10 — Integration, dark mode, contrast, dead code, browser DoD
-- **Branch/worktree:** `ui/f10-integration`, `../erpl-adt-ui-f10` (one C++ build under the flock at the end)
+- **Branch/worktree:** `ui/f10-integration`, `../erpl-adt-ui-f10` (one C++ build via `erpl-build.sh` at the end)
 - **Owns:** `lib/theme/*` after T1 (dark-mode derivation only), `lib/widgets/*` deletions of now-unused widgets
   (`ProvenanceBadge`, `TypeIcon`, `EntityChip` if unused, `dashed_border.dart` if F7 left it),
   `test/dark_mode_test.dart`, `scripts/ci/ui_dod/test_dod_f10_browser.py`, `scripts/ci/webui_smoke.py` (add a
@@ -718,7 +826,7 @@ Common red-first for every app: vitest renders the view from `<case>.payload.jso
   one-liners, no spinners bigger than 16px).
 - **Red first:** `dark_mode_test.dart` (primary derived from #0B5D56; muted text contrast ≥ 4.5:1 on dark canvas);
   `test_dod_f10_browser.py` runs every L3 case of F1–F9 in one browser session against the rebuilt binary.
-- **Done when:** `flutter test`, `flutter analyze`, `make ui-dod`, `make ui-dod-browser` green on the integration branch.
+- **Done when:** `flutter test`, `flutter analyze --no-fatal-infos`, `make ui-dod`, `make ui-dod-browser` green on the integration branch.
 
 ---
 
@@ -742,9 +850,9 @@ Common red-first for every app: vitest renders the view from `<case>.payload.jso
 
 ## 9. Wave 5 — S1 after screenshots and final verification
 
-- Rebuild in `../erpl-adt-ui` (flock): `make mcp-apps && make webui && make release`.
-- Full gate: `ctest --test-dir build --output-on-failure` (-j 8), `cd flutter/erpl_catalog_kit && flutter test &&
-  flutter analyze`, `cd mcp-apps && npm test && npm run build && git diff --exit-code dist/`, `make ui-dod`,
+- Rebuild in `../erpl-adt-ui`: `make mcp-apps && make webui && erpl-build.sh "S1: release" make release`.
+- Full gate: `erpl-build.sh "S1: ctest" ctest --test-dir build --output-on-failure -j 6`, `cd flutter/erpl_catalog_kit && flutter test &&
+  flutter analyze --no-fatal-infos`, `cd mcp-apps && npm test && npm run build && git diff --exit-code dist/`, `make ui-dod`,
   `make ui-dod-browser`, `python3 scripts/ci/webui_smoke.py --binary build/erpl-adt`.
 - MCP stdio check: `erpl-adt mcp --catalog-db <fixture>` with a scripted client: `initialize` → `tools/list` (`_meta`)
   → `resources/read ui://erpl-adt/entity` → HTML; then L3 loads that exact HTML via `host.html` (proves the embedded
@@ -770,7 +878,10 @@ Common red-first for every app: vitest renders the view from `<case>.payload.jso
 | `design/tokens.json`, `scripts/gen_ui_tokens.py`, `lib/theme/**`, `lib/widgets/ui/**`, `mcp-apps/src/styles/tokens.css` | T1 (F10 dark-mode only, later) |
 | `lib/erpl_catalog_kit.dart`, stubs, `lib/state/{clock,shell,discover,rail}_providers.dart` skeletons | F0, then each file's wave-1 owner |
 | `include/erpl_adt/mcp/ui_resources.hpp`, `src/mcp/ui_resources.cpp`, `src/mcp/mcp_server.cpp`, `CMakeLists.txt`, `mcp-apps/dist/*` stubs | C1 (dist: M1–M4 later, one file each) |
-| `src/mcp/catalog_tool_handlers.cpp` | C2 only |
+| `src/mcp/catalog_tool_handlers.cpp` | C2 (`kDataFlow` only), C3 (new tool, name enrichment); C3 merges after C2 |
+| `src/mcp/tool_metadata.cpp`, `src/mcp/ui_resources.cpp` one line | C3 (after C1) |
+| `lib/client/{catalog_models,catalog_client,mcp_http_catalog_client}.dart` | C3 |
+| `confidentialityColor` in `lib/theme/catalog_theme.dart` | F3 |
 | `lib/shell/**` | F1 |
 | `lib/screens/discovery_screen.dart`, `discover_layout.dart`, `lib/widgets/catalog_widgets.dart`, `lib/state/catalog_providers.dart` | F2 (F10 deletions later) |
 | `lib/inspector/entity_page.dart`, `entity_detail_view.dart`, `lib/md/**` | F3 |
@@ -785,8 +896,8 @@ Common red-first for every app: vitest renders the view from `<case>.payload.jso
 | `scripts/ci/webui_smoke.py`, `.github/workflows/build.yaml` | F10 |
 | `src/adt/**`, `src/storage/**`, `include/erpl_adt/adt/**`, `test/adt/**`, `test/testdata/**` | nobody (BW agents) |
 
-`lib/client/catalog_models.dart` and `catalog_client.dart` are owned by nobody: no new client API is planned. If a
-task needs one (e.g. a scopes list for F8), it reports back and the coordinator schedules a small contract task.
+The client files are owned by C3. Another task that needs a client change (e.g. a scopes list for F8) reports back;
+the coordinator schedules it as a follow-up contract task.
 
 ---
 
@@ -817,10 +928,13 @@ task needs one (e.g. a scopes list for F8), it reports back and the coordinator 
   (wave 4).
 - **R8 Python duckdb broken here.** The harness uses the `duckdb` CLI (`/usr/bin/duckdb` 2.0.1 read the current
   catalog file). Version skew with the DuckDB that erpl-adt links is a risk; T0 checks it.
-- **R9 build load.** All C++ builds under `flock /tmp/erpl-adt-ui-build.lock` and -j 8; Flutter/M tasks never build
+- **R9 build load.** All C++ builds and test runs via `/tmp/claude-1000/s/099929856765/scratchpad/erpl-build.sh` (session flock, -j 6); Flutter/M tasks never build
   C++. A4H must stay responsive; no task talks to it.
 - **R10 Claude Desktop rendering.** UC9 can only be verified with the scripted host (`host.html`) in CI; a manual
   check in Claude Desktop (stdio, `--catalog-db`) is part of S1's report but not a gate.
+- **R12 Two meanings of curated.** `catalog_stats` counts `biz_definition IS NOT NULL`, while the pill uses
+  `biz_curated_by/at`. Annotating only an owner gives a Curated pill that the stat strip does not count. This is
+  left as it is and only recorded. Unifying it is a store change, owned by the BW agents' area.
 - **R11 Export command.** Today the screen always writes `--package`. The CLI has `--infoarea` (command_executor.cpp
   ~l.3927 / help ~l.9197, 9350); F8 confirms it is accepted by `catalog build` with `--format` and works against
   `fake_bw_sap` before relying on it.
