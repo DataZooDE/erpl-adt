@@ -125,6 +125,10 @@ public:
 
     [[nodiscard]] bool HasTool(const std::string& name) const;
 
+    // Removes a tool and hands back its handler, for one that takes its place
+    // and still wants to call it. Empty when there is no such tool.
+    [[nodiscard]] ToolHandler Take(const std::string& name);
+
     [[nodiscard]] ToolResult Execute(const std::string& name,
                                      const nlohmann::json& params) const;
 

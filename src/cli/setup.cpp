@@ -200,6 +200,20 @@ Result<ServerRoute, std::string> ResolveRoute(const CommandArgs& args) {
     return Route::Ok(std::move(route));
 }
 
+// The catalog tools over a catalog file: no SAP connection, so no profile.
+Result<ServerRoute, std::string> CatalogRoute(const CommandArgs& args) {
+    using Route = Result<ServerRoute, std::string>;
+    if (args.flags.count("profile") || args.flags.count("named-profile")) {
+        return Route::Err("--catalog-db writes a catalog-only entry, which needs no SAP profile; "
+                          "leave --profile and --named-profile out.");
+    }
+    const auto file = ExistingFile(Flag(args, "catalog-db"), "catalog-db");
+    if (file.IsErr()) return Route::Err(file.Error());
+    ServerRoute route;
+    route.arguments = {"mcp", "--catalog-db", file.Value().u8string(), "--tools", "catalog"};
+    return Route::Ok(std::move(route));
+}
+
 std::optional<std::string> Variable(const char* name) {
     const char* value = std::getenv(name);
     if (!value || !*value) return std::nullopt;
@@ -451,7 +465,7 @@ int SetupMcp(const CommandArgs& args) {
     if (!IsSupportedMcpClient(client)) return Failure("Unsupported client; use claude-code, claude-desktop, agy or codex.");
     const auto executable = ExistingFile(Flag(args, "executable"), "executable", true);
     if (executable.IsErr()) return Failure(executable.Error());
-    const auto route = ResolveRoute(args);
+    const auto route = args.flags.count("catalog-db") ? CatalogRoute(args) : ResolveRoute(args);
     if (route.IsErr()) return Failure(route.Error());
     for (const auto& warning : route.Value().warnings) std::cerr << "Warning: " << warning << '\n';
     const bool write = Flag(args, "write") == "true";
@@ -537,13 +551,14 @@ int SetupMcp(const CommandArgs& args) {
 } // namespace
 void RegisterSetupCommands(CommandRouter& router) {
     CommandHelp help;
-    help.usage = "erpl-adt setup mcp --client <client> --executable <file> (--named-profile <name> | --profile <yaml>) [options]";
+    help.usage = "erpl-adt setup mcp --client <client> --executable <file> (--named-profile <name> | --profile <yaml> | --catalog-db <file>) [options]";
     help.long_description = "Preview client-compatible MCP configuration; --write installs it. A named profile with a "
         "stored password needs no variable in the client's environment, which desktop apps and Codex do not pass on.";
     help.flags = {{"client", "<client>", "claude-code, claude-desktop, agy or codex", true},
                   {"executable", "<file>", "Installed erpl-adt executable", true},
                   {"named-profile", "<name>", "Named profile (erpl-adt profile enroll); the entry runs --profile <name> mcp"},
                   {"profile", "<yaml>", "SAP connection profile file; the entry runs --config <yaml> mcp"},
+                  {"catalog-db", "<file>", "Catalog file, without SAP; the entry runs mcp --catalog-db <file> --tools catalog"},
                   {"name", "<name>", "Server name (default erpl-adt)"},
                   {"output", "<file>", "Client configuration (default: the client's own file, where known)"},
                   {"write", "", "Atomically write the merged configuration"},

@@ -61,6 +61,11 @@ public:
     [[nodiscard]] virtual Result<std::optional<CatalogEntity>, Error> GetEntity(
         const EntityId& id) = 0;
 
+    // The ids of the entities with this technical name (case-insensitive),
+    // ordered by id; `object_type` narrows them when it is not empty.
+    [[nodiscard]] virtual Result<std::vector<EntityId>, Error> FindEntitiesByName(
+        const std::string& technical_name, const std::string& object_type = "") = 0;
+
     [[nodiscard]] virtual Result<std::vector<CatalogField>, Error> GetFields(
         const EntityId& entity_id) = 0;
 

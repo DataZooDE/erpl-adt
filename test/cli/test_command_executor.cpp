@@ -1407,7 +1407,7 @@ TEST_CASE("catalog annotate: a value that was not written fails the command",
     std::filesystem::remove(path);
 }
 
-TEST_CASE("catalog sync: the hint after an interrupted run repeats no options",
+TEST_CASE("catalog sync: a run that cannot connect leaves no catalog and no resume hint",
           "[cli][executor][catalog]") {
     const auto path = (std::filesystem::temp_directory_path() /
                        "erpl_adt_test_sync_hint.duckdb").string();
@@ -1420,7 +1420,8 @@ TEST_CASE("catalog sync: the hint after an interrupted run repeats no options",
                           "--package", "$TMP", "--resolve-ddic-types"};
     const auto result = DispatchCaptureBoth(router, 14, argv);
     CHECK(result.exit_code == 1);
-    CHECK(result.stderr_text.find("Repeat the same command with --resume") != std::string::npos);
+    CHECK(result.stderr_text.find("--resume to continue") == std::string::npos);
+    CHECK_FALSE(std::filesystem::exists(path));
     CHECK(result.stderr_text.find("catalog sync /") == std::string::npos);
     std::filesystem::remove(path);
 }

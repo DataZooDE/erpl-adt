@@ -26,6 +26,8 @@ public:
     [[nodiscard]] Result<void, Error> WriteFeed(const CatalogFeed& feed) override;
     [[nodiscard]] Result<std::optional<CatalogEntity>, Error> GetEntity(
         const EntityId& id) override;
+    [[nodiscard]] Result<std::vector<EntityId>, Error> FindEntitiesByName(
+        const std::string& technical_name, const std::string& object_type = "") override;
     [[nodiscard]] Result<std::vector<CatalogField>, Error> GetFields(
         const EntityId& entity_id) override;
     [[nodiscard]] Result<std::vector<CatalogBwRow>, Error> GetBwRows(

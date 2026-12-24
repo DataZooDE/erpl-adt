@@ -43,6 +43,9 @@ public:
     // Blocks serving on the given port until Stop() is called (e.g. from a
     // signal handler) or the process is killed.
     [[nodiscard]] bool Run(const std::string& host, uint16_t port);
+    // Run in two steps: whoever announces the address does so once it is had.
+    [[nodiscard]] bool Bind(const std::string& host, uint16_t port);
+    [[nodiscard]] bool Serve();
     void Stop();
 
     McpHttpServer(const McpHttpServer&) = delete;

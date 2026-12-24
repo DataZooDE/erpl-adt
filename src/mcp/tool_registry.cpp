@@ -84,6 +84,20 @@ size_t ToolRegistry::RetainFamilies(const std::vector<std::string>& families) {
     return removed;
 }
 
+ToolHandler ToolRegistry::Take(const std::string& name) {
+    const auto found = handlers_.find(name);
+    if (found == handlers_.end()) return {};
+    auto handler = std::move(found->second);
+    handlers_.erase(found);
+    for (auto it = schemas_.begin(); it != schemas_.end(); ++it) {
+        if (it->name == name) {
+            schemas_.erase(it);
+            break;
+        }
+    }
+    return handler;
+}
+
 bool ToolRegistry::HasTool(const std::string& name) const {
     return handlers_.count(name) > 0;
 }

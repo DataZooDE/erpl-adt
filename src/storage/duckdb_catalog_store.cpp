@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <fstream>
 #include <map>
 #include <sstream>
 #include <stdexcept>
@@ -153,6 +154,56 @@ constexpr int kEmbeddingDimensions = 768;
 
 Error MakeStoreError(const std::string& operation, const std::string& message) {
     return Error{operation, "", std::nullopt, message, std::nullopt, ErrorCategory::Internal};
+}
+
+// DuckDB reports some errors as a JSON document; its message is what a person
+// can read.
+std::string DuckDbMessage(const std::string& what) {
+    const auto parsed = nlohmann::json::parse(what, nullptr, false);
+    if (parsed.is_object() && parsed.contains("exception_message") &&
+        parsed["exception_message"].is_string()) {
+        return parsed["exception_message"].get<std::string>();
+    }
+    return what;
+}
+
+// The program that runs as `pid`, where the system tells.
+std::string ProcessName(const std::string& pid) {
+    std::ifstream cmdline("/proc/" + pid + "/cmdline", std::ios::binary);
+    std::string program;
+    std::string words;
+    std::string word;
+    while (std::getline(cmdline, word, '\0')) {
+        if (program.empty()) {
+            program = word.substr(word.find_last_of('/') + 1);
+            words = program;
+        } else if (words.size() < 80) {
+            words += " " + word;
+        }
+    }
+    return words;
+}
+
+// A file that another process holds is no defect: say who, and what to do.
+Error MakeOpenError(const std::string& path, const std::string& what) {
+    const auto message = DuckDbMessage(what);
+    const bool locked = message.find("Could not set lock") != std::string::npos ||
+                        message.find("Conflicting lock") != std::string::npos ||
+                        message.find("being used by another process") != std::string::npos ||
+                        message.find("File is already open") != std::string::npos;
+    if (!locked) return MakeStoreError("DuckDbCatalogStore::Open", message);
+    std::string holder = "another process";
+    const auto at = message.find("(PID ");
+    if (at != std::string::npos) {
+        const auto pid = message.substr(at + 5, message.find(')', at) - at - 5);
+        const auto name = ProcessName(pid);
+        holder = "process " + pid + (name.empty() ? "" : " (" + name + ")");
+    }
+    Error error{"catalog", path, std::nullopt,
+                "The catalog " + path + " is in use: " + holder + " holds it open.",
+                std::nullopt, ErrorCategory::LockConflict};
+    error.hint = "Stop that process or wait until it is done, then run the command again.";
+    return error;
 }
 
 void AppendOptString(duckdb::Appender& app, const std::optional<std::string>& value) {
@@ -791,7 +842,7 @@ Result<std::unique_ptr<DuckDbCatalogStore>, Error> DuckDbCatalogStore::Open(
         }
     } catch (const std::exception& ex) {
         return Result<std::unique_ptr<DuckDbCatalogStore>, Error>::Err(
-            MakeStoreError("DuckDbCatalogStore::Open", ex.what()));
+            MakeOpenError(path, ex.what()));
     }
 
     return Result<std::unique_ptr<DuckDbCatalogStore>, Error>::Ok(std::move(store));
@@ -976,6 +1027,31 @@ Result<std::optional<CatalogEntity>, Error> DuckDbCatalogStore::GetEntity(const 
         return Result<std::optional<CatalogEntity>, Error>::Ok(std::move(entity));
     } catch (const std::exception& ex) {
         return Result<std::optional<CatalogEntity>, Error>::Err(MakeStoreError("GetEntity", ex.what()));
+    }
+}
+
+Result<std::vector<EntityId>, Error> DuckDbCatalogStore::FindEntitiesByName(
+    const std::string& technical_name, const std::string& object_type) {
+    using R = Result<std::vector<EntityId>, Error>;
+    try {
+        auto stmt = impl_->con->Prepare(
+            "SELECT id FROM entities WHERE lower(technical_name) = lower($1) "
+            "AND ($2 = '' OR object_type = $2) ORDER BY id");
+        if (stmt->HasError()) {
+            return R::Err(MakeStoreError("FindEntitiesByName", stmt->GetError()));
+        }
+        auto result = ExecuteMaterialized(*stmt, technical_name, object_type);
+        if (result->HasError()) {
+            return R::Err(MakeStoreError("FindEntitiesByName", result->GetError()));
+        }
+        std::vector<EntityId> ids;
+        for (idx_t row = 0; row < result->RowCount(); ++row) {
+            auto id = EntityId::Create(ValueToStringOrEmpty(result->GetValue(0, row)));
+            if (id.IsOk()) ids.push_back(std::move(id).Value());
+        }
+        return R::Ok(std::move(ids));
+    } catch (const std::exception& ex) {
+        return R::Err(MakeStoreError("FindEntitiesByName", ex.what()));
     }
 }
 

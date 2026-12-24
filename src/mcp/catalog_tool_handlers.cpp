@@ -1,6 +1,7 @@
 #include <erpl_adt/mcp/catalog_tool_handlers.hpp>
 
 #include <erpl_adt/adt/catalog_bw.hpp>
+#include <erpl_adt/adt/catalog_store_export.hpp>
 #include <erpl_adt/mcp/tool_metadata.hpp>
 
 #include <erpl_adt/adt/catalog_overlay.hpp>
@@ -44,15 +45,6 @@ ToolResult MakeParamError(const std::string& msg) {
     return result;
 }
 
-std::optional<std::string> RequireString(const nlohmann::json& params, const std::string& key,
-                                         ToolResult& out_error) {
-    if (!params.contains(key) || !params[key].is_string() || params[key].get<std::string>().empty()) {
-        out_error = MakeParamError("Missing required parameter: " + key);
-        return std::nullopt;
-    }
-    return params[key].get<std::string>();
-}
-
 std::string OptString(const nlohmann::json& params, const std::string& key,
                       const std::string& default_val = "") {
     if (params.contains(key) && params[key].is_string()) return params[key].get<std::string>();
@@ -86,22 +78,29 @@ void AttachCacheMeta(ICatalogStore& store, nlohmann::json& j) {
     j["schema_version"] = version.IsOk() ? version.Value() : 0;
     if (version.IsErr()) warnings.push_back("schema_version: " + version.Error().ToString());
 
-    // null: no `catalog sync` has completed yet (full sink only)
+    // null: no `catalog sync` has completed yet (full sink only). Completed:
+    // every scope was read; a referenced InfoObject that could not be read
+    // makes a run "partial" but not stale.
     j["cache_synced_at"] = nullptr;
-    auto complete = store.RecentSyncRuns(1, "ok");
-    if (complete.IsErr()) {
-        warnings.push_back("cache_synced_at: " + complete.Error().ToString());
-    } else if (!complete.Value().empty()) {
-        j["cache_synced_at"] = complete.Value()[0].finished_at;
-        j["cache_synced_scope"] = complete.Value()[0].scope;
-    }
-    auto last = store.RecentSyncRuns(1);
+    // A failed run read nothing: it says nothing about what is cached.
+    auto last = store.RecentSyncRuns(50);
     if (last.IsErr()) {
         warnings.push_back("cache_last_run: " + last.Error().ToString());
-    } else if (!last.Value().empty()) {
-        const auto& run = last.Value()[0];
-        j["cache_last_run"] = {
-            {"finished_at", run.finished_at}, {"scope", run.scope}, {"status", run.status}};
+    } else {
+        for (const auto& run : last.Value()) {
+            const bool complete = run.status == "ok" || (run.status == "partial" &&
+                                                         run.incomplete_scopes.empty());
+            if (!complete) continue;
+            j["cache_synced_at"] = run.finished_at;
+            j["cache_synced_scope"] = run.scope;
+            break;
+        }
+        for (const auto& run : last.Value()) {
+            if (run.status == "failed") continue;
+            j["cache_last_run"] = {
+                {"finished_at", run.finished_at}, {"scope", run.scope}, {"status", run.status}};
+            break;
+        }
     }
     if (!warnings.empty()) j["cache_warnings"] = std::move(warnings);
 }
@@ -269,7 +268,209 @@ nlohmann::json LineageDiagramJson(const LineageGraph& graph,
     return j;
 }
 
+// The parameters that say which entity is meant.
+nlohmann::json EntityRefProps(nlohmann::json properties = nlohmann::json::object()) {
+    properties["id"] = StringProp("Entity ID (from catalog_search); or give technical_name");
+    properties["technical_name"] =
+        StringProp("Technical name instead of id (case-insensitive)");
+    properties["object_type"] = StringProp(
+        "Only with technical_name: the object type, when several objects have the name");
+    return properties;
+}
+
+// The entity a call is about, or the tool error that says why there is none.
+std::optional<CatalogEntity> RequireEntity(ICatalogStore& store, const nlohmann::json& params,
+                                           ToolResult& error) {
+    for (const char* key : {"id", "technical_name", "object_type"}) {
+        if (params.contains(key) && !params[key].is_string()) {
+            error = MakeParamError(std::string(key) + " must be a string");
+            return std::nullopt;
+        }
+    }
+    auto found = ResolveCatalogEntity(store, OptString(params, "id"),
+                                      OptString(params, "technical_name"),
+                                      OptString(params, "object_type"));
+    if (found.IsErr()) {
+        const auto category = found.Error().category;
+        error = category == ErrorCategory::Internal ? MakeErrorResult(found.Error())
+                                                    : MakeParamError(found.Error().message);
+        return std::nullopt;
+    }
+    return std::move(found).Value();
+}
+
+// Like RequireEntity for the tools that walk edges: an id that only edges know
+// (a target outside what was synced) is a node of the graph, not an unknown id.
+std::optional<EntityId> RequireNode(ICatalogStore& store, const nlohmann::json& params,
+                                    ToolResult& error) {
+    const auto entity = RequireEntity(store, params, error);
+    if (entity) return entity->id;
+    auto id = EntityId::Create(OptString(params, "id"));
+    if (id.IsErr()) return std::nullopt;
+    for (const auto& edges : {store.GetEdgesTo(id.Value(), 1), store.GetEdgesFrom(id.Value(), 1)}) {
+        if (edges.IsOk() && !edges.Value().empty()) return std::move(id).Value();
+    }
+    return std::nullopt;
+}
+
+constexpr std::size_t kGetTextBudget = 48000;  // characters, well under 20k tokens
+constexpr int kGetPageSize = 100;
+
 } // anonymous namespace
+
+Result<CatalogEntity, Error> ResolveCatalogEntity(ICatalogStore& store, const std::string& id,
+                                                  const std::string& technical_name,
+                                                  const std::string& object_type) {
+    using R = Result<CatalogEntity, Error>;
+    const auto fail = [](const std::string& message, ErrorCategory category) {
+        return R::Err(Error{"catalog", "", std::nullopt, message, std::nullopt, category});
+    };
+    if (id.empty() && technical_name.empty()) {
+        return fail("Missing required parameter: id (or technical_name)",
+                    ErrorCategory::Validation);
+    }
+    if (!id.empty()) {
+        auto parsed = EntityId::Create(id);
+        if (parsed.IsErr()) return fail(parsed.Error(), ErrorCategory::Validation);
+        auto entity = store.GetEntity(parsed.Value());
+        if (entity.IsErr()) return R::Err(std::move(entity).Error());
+        if (entity.Value().has_value()) return R::Ok(*std::move(entity).Value());
+    }
+    // A name given as the id is taken as the name.
+    const auto& name = technical_name.empty() ? id : technical_name;
+    const std::string missing =
+        technical_name.empty() ? "No entity with id: " + id
+                               : "No entity with technical_name: " + technical_name +
+                                     (object_type.empty() ? "" : " of type " + object_type);
+    auto ids = store.FindEntitiesByName(name, object_type);
+    if (ids.IsErr()) return R::Err(std::move(ids).Error());
+    std::vector<CatalogEntity> found;
+    for (const auto& candidate : ids.Value()) {
+        auto entity = store.GetEntity(candidate);
+        if (entity.IsErr()) return R::Err(std::move(entity).Error());
+        if (entity.Value().has_value()) found.push_back(*std::move(entity).Value());
+    }
+    if (found.empty()) return fail(missing, ErrorCategory::NotFound);
+    if (found.size() > 1) {
+        std::string listed;
+        for (const auto& entity : found) {
+            listed += (listed.empty() ? " " : ", ") + entity.object_type + " id=" +
+                      entity.id.Value();
+        }
+        return fail("Several entities are named " + name +
+                        "; give the id (or object_type). Candidates:" + listed,
+                    ErrorCategory::Validation);
+    }
+    return R::Ok(std::move(found.front()));
+}
+
+Result<nlohmann::json, std::string> ShapeCatalogEntity(const nlohmann::json& full,
+                                                       const std::vector<std::string>& sections,
+                                                       int max_items, int cursor) {
+    using R = Result<nlohmann::json, std::string>;
+    const std::set<std::string> wanted(sections.begin(), sections.end());
+    if (wanted.count("all") != 0) return R::Ok(full);
+
+    std::set<std::string> known = {"all", "fields", "bw", "raw_source"};
+    if (full.contains("bw")) {
+        for (const auto& item : full.at("bw").items()) known.insert("bw." + item.key());
+    }
+    for (const auto& name : wanted) {
+        if (known.count(name) != 0) continue;
+        std::string listed;
+        for (const auto& k : known) listed += (listed.empty() ? "" : ", ") + k;
+        return R::Err("Unknown section '" + name + "'. This entity has: " + listed);
+    }
+
+    const bool everything = wanted.empty();
+    const auto selected = [&](const std::string& name) {
+        return everything || wanted.count(name) != 0 ||
+               (name.rfind("bw.", 0) == 0 && wanted.count("bw") != 0);
+    };
+    // A definition repeats its row; a raw document is the whole source.
+    const auto slim = [](nlohmann::json value) {
+        if (value.is_object()) value.erase("definition");
+        return value;
+    };
+
+    const auto offset = static_cast<std::size_t>(std::max(0, cursor));
+    std::size_t page = static_cast<std::size_t>(max_items > 0 ? max_items : kGetPageSize);
+    bool drop_bw = false;
+    for (;;) {
+        nlohmann::json out = full;
+        out.erase("fields");
+        out.erase("bw");
+        if (wanted.count("raw_source") == 0) out.erase("raw_source");
+        nlohmann::json counts = nlohmann::json::object();
+        nlohmann::json pages = nlohmann::json::array();
+        nlohmann::json omitted = nlohmann::json::array();
+        const auto put = [&](nlohmann::json& into, const std::string& key,
+                             const std::string& section, const nlohmann::json& rows) {
+            counts[section] = rows.size();
+            auto shown = nlohmann::json::array();
+            for (std::size_t i = offset; i < rows.size() && shown.size() < page; ++i) {
+                shown.push_back(slim(rows[i]));
+            }
+            const auto end = offset + shown.size();
+            if (shown.size() < rows.size()) {
+                pages.push_back({{"section", section},
+                                 {"total", rows.size()},
+                                 {"offset", offset},
+                                 {"returned", shown.size()},
+                                 {"next_cursor", end < rows.size()
+                                                     ? nlohmann::json(end)
+                                                     : nlohmann::json(nullptr)}});
+            }
+            into[key] = std::move(shown);
+        };
+        const auto fields = full.value("fields", nlohmann::json::array());
+        counts["fields"] = fields.size();
+        if (selected("fields")) {
+            put(out, "fields", "fields", fields);
+        } else {
+            omitted.push_back("fields");
+        }
+        if (full.contains("bw")) {
+            auto bw = nlohmann::json::object();
+            for (const auto& [key, value] : full.at("bw").items()) {
+                const std::string section = "bw." + key;
+                if (value.is_array()) counts[section] = value.size();
+                const bool asked = selected(section) && (key != "raw" || wanted.count(section) != 0);
+                if (!asked || (drop_bw && wanted.count(section) == 0)) {
+                    omitted.push_back(section);
+                } else if (value.is_array()) {
+                    put(bw, key, section, value);
+                } else {
+                    bw[key] = slim(value);
+                }
+            }
+            if (!bw.empty()) out["bw"] = std::move(bw);
+        }
+        if (full.contains("raw_source") && !out.contains("raw_source")) {
+            omitted.push_back("raw_source");
+        }
+        out["counts"] = std::move(counts);
+        out["truncated"] = !pages.empty() || drop_bw;
+        if (!pages.empty()) out["pages"] = std::move(pages);
+        if (!omitted.empty()) out["omitted"] = std::move(omitted);
+        if (out["truncated"].get<bool>() || out.contains("omitted")) {
+            out["hint"] =
+                "Not everything is shown (see counts, pages, omitted). Ask for one part with "
+                "sections (e.g. [\"fields\"] or [\"bw.query_components\"]) and cursor = "
+                "next_cursor; sections [\"all\"] returns the whole entity, which can be very "
+                "large. BW definition columns are only in \"all\".";
+        }
+        const auto size = out.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace).size();
+        if (size <= kGetTextBudget) return R::Ok(std::move(out));
+        if (page > 1) {
+            page /= 2;
+        } else if (!drop_bw) {
+            drop_bw = true;
+        } else {
+            return R::Ok(std::move(out));
+        }
+    }
+}
 
 Result<std::optional<nlohmann::json>, Error> CatalogLineageDiagramJson(
     ICatalogStore& store, IDiagramRenderer& renderer, const EntityId& id,
@@ -337,7 +538,8 @@ Result<std::optional<nlohmann::json>, Error> CatalogGetJson(ICatalogStore& store
 }
 
 void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogStore> store,
-                               std::shared_ptr<IDiagramRenderer> renderer) {
+                               std::shared_ptr<IDiagramRenderer> renderer,
+                               const std::string& default_curated_by) {
     if (!renderer) renderer = MakeAnofoxDiagramRenderer();
 
     registry.Register(
@@ -422,21 +624,46 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
 
     registry.Register(
         "catalog_get",
-        "Fetch one catalog entity (with its fields) by ID from the cache — no ADT/SAP call.",
-        MakeSchema({{"id", StringProp("Entity ID (from catalog_search/catalog_build)")}}, {"id"}),
+        "Fetch one catalog entity (with its fields and BW details) from the cache — no ADT/SAP "
+        "call. Large entities are cut to stay readable: counts says how much there is, pages "
+        "what was cut (pass cursor = next_cursor), omitted what was left out. sections picks "
+        "parts; [\"all\"] returns everything.",
+        MakeSchema(
+            EntityRefProps(
+                {{"sections",
+                  {{"type", "array"},
+                   {"items", {{"type", "string"}}},
+                   {"description",
+                    "Parts to return besides the header: fields, bw, bw.<name>, raw_source, or "
+                    "all. Default: fields and bw, paged"}}},
+                 {"max_items", IntProp("Rows per list (default: 100, fewer for large entities)")},
+                 {"cursor", IntProp("First row of each list: a pages[].next_cursor")}}),
+            nlohmann::json::array()),
         [store](const nlohmann::json& params) -> ToolResult {
             ToolResult err;
-            auto id_str = RequireString(params, "id", err);
-            if (!id_str) return err;
-            auto id = EntityId::Create(*id_str);
-            if (id.IsErr()) return MakeParamError(id.Error());
+            std::vector<std::string> sections;
+            if (params.contains("sections")) {
+                const auto& wanted = params["sections"];
+                if (!wanted.is_array() ||
+                    !std::all_of(wanted.begin(), wanted.end(),
+                                 [](const nlohmann::json& v) { return v.is_string(); })) {
+                    return MakeParamError("sections must be an array of strings");
+                }
+                for (const auto& v : wanted) sections.push_back(v.get<std::string>());
+            }
+            const auto entity = RequireEntity(*store, params, err);
+            if (!entity) return err;
 
-            auto found = CatalogGetJson(*store, id.Value());
+            auto found = CatalogGetJson(*store, entity->id);
             if (found.IsErr()) return MakeErrorResult(found.Error());
             if (!found.Value().has_value()) {
-                return MakeParamError("No entity with id: " + *id_str);
+                return MakeParamError("No entity with id: " + entity->id.Value());
             }
-            nlohmann::json j = std::move(*std::move(found).Value());
+            auto shaped = ShapeCatalogEntity(*found.Value(), sections,
+                                             OptInt(params, "max_items", 0),
+                                             OptInt(params, "cursor", 0));
+            if (shaped.IsErr()) return MakeParamError(shaped.Error());
+            nlohmann::json j = std::move(shaped).Value();
             AttachCacheMeta(*store, j);
             return MakeOkResult(j);
         });
@@ -446,23 +673,22 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
         "Catalog-wide where-used: every cached entity with an edge pointing at the given ID "
         "(FR-7) — no ADT/SAP call. When has_more is true there are more users: pass next_cursor.",
         MakeSchema(
-            {{"id", StringProp("Entity ID")},
-             {"max_results", IntProp("Maximum results per page (default: 50)")},
-             {"cursor", IntProp("Opaque pagination cursor from a prior response's next_cursor "
-                                "(default: 0, first page)")}},
-            {"id"}),
+            EntityRefProps(
+                {{"max_results", IntProp("Maximum results per page (default: 50)")},
+                 {"cursor", IntProp("Opaque pagination cursor from a prior response's "
+                                    "next_cursor (default: 0, first page)")}}),
+            nlohmann::json::array()),
         [store](const nlohmann::json& params) -> ToolResult {
             ToolResult err;
-            auto id_str = RequireString(params, "id", err);
-            if (!id_str) return err;
-            auto id = EntityId::Create(*id_str);
-            if (id.IsErr()) return MakeParamError(id.Error());
+            const auto node = RequireNode(*store, params, err);
+            if (!node) return err;
+            const auto& id = *node;
             const int max_results = std::max(1, OptInt(params, "max_results", 50));
             const int offset = std::max(0, OptInt(params, "cursor", 0));
 
             // All of them: a page is cut after rows are merged.
             auto edges_result =
-                store->GetEdgesTo(id.Value(), std::numeric_limits<int>::max());
+                store->GetEdgesTo(id, std::numeric_limits<int>::max());
             if (edges_result.IsErr()) return MakeErrorResult(edges_result.Error());
             const auto rows = MergeEdges(edges_result.Value());
             const auto first = std::min(rows.size(), static_cast<size_t>(offset));
@@ -494,8 +720,7 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
         "only; use catalog_lineage for the data flow over several hops. When has_more is true "
         "pass next_cursor.",
         MakeSchema(
-            {{"id", StringProp("Entity ID")},
-             {"direction",
+            EntityRefProps({{"direction",
               {{"type", "string"},
                {"enum", {"out", "in"}},
                {"description", "out (default): edges from the entity; in: edges to it"}}},
@@ -505,14 +730,13 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                {"description", "Only these edge kinds; empty or absent: all"}}},
              {"max_results", IntProp("Maximum results per page (default: 50)")},
              {"cursor", IntProp("Opaque pagination cursor from a prior response's next_cursor "
-                                "(default: 0, first page)")}},
-            {"id"}),
+                                "(default: 0, first page)")}}),
+            nlohmann::json::array()),
         [store](const nlohmann::json& params) -> ToolResult {
             ToolResult err;
-            auto id_str = RequireString(params, "id", err);
-            if (!id_str) return err;
-            auto id = EntityId::Create(*id_str);
-            if (id.IsErr()) return MakeParamError(id.Error());
+            const auto node = RequireNode(*store, params, err);
+            if (!node) return err;
+            const auto& id = *node;
 
             const auto direction = params.value("direction", nlohmann::json("out"));
             if (direction != "out" && direction != "in") {
@@ -535,8 +759,8 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             auto t0 = std::chrono::steady_clock::now();
             // All of them: the store cannot filter by kind, nor skip outgoing ones.
             constexpr int kAll = std::numeric_limits<int>::max();
-            auto edges = direction == "out" ? store->GetEdgesFrom(id.Value(), kAll)
-                                            : store->GetEdgesTo(id.Value(), kAll);
+            auto edges = direction == "out" ? store->GetEdgesFrom(id, kAll)
+                                            : store->GetEdgesTo(id, kAll);
             if (edges.IsErr()) return MakeErrorResult(edges.Error());
 
             nlohmann::json j;
@@ -578,19 +802,16 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
         "is true the flow goes on behind max_depth or the limit of 1000 edges (see truncated_by): "
         "call again with a higher max_depth, or with the id where it stopped.",
         MakeSchema(
-            {{"id", StringProp("Entity ID")},
-             {"direction",
+            EntityRefProps({{"direction",
               {{"type", "string"},
                {"enum", {"down", "up"}},
                {"description", "down (default): what the entity feeds into; up: what feeds it"}}},
-             {"max_depth", IntProp("Max hops to follow (default: 5)")}},
-            {"id"}),
+             {"max_depth", IntProp("Max hops to follow (default: 5)")}}),
+            nlohmann::json::array()),
         [store](const nlohmann::json& params) -> ToolResult {
             ToolResult err;
-            auto id_str = RequireString(params, "id", err);
-            if (!id_str) return err;
-            auto start_id = EntityId::Create(*id_str);
-            if (start_id.IsErr()) return MakeParamError(start_id.Error());
+            const auto node = RequireNode(*store, params, err);
+            if (!node) return err;
             const int max_depth = OptInt(params, "max_depth", 5);
             const auto direction =
                 params.value("direction", nlohmann::json("down")).is_string()
@@ -601,7 +822,7 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             }
             const bool up = direction == "up";
 
-            auto walk = WalkDataFlow(*store, start_id.Value(), up, max_depth,
+            auto walk = WalkDataFlow(*store, *node, up, max_depth,
                                      [](const CatalogEdge&) { return true; });
             if (walk.IsErr()) return MakeErrorResult(walk.Error());
             nlohmann::json chain = nlohmann::json::array();
@@ -633,8 +854,7 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
         "\"none\", svg is null and reason says why; nodes and edges are still there. truncated "
         "is true when the flow goes on behind max_depth or 150 nodes / 300 edges.",
         MakeSchema(
-            {{"id", StringProp("Entity ID")},
-             {"direction",
+            EntityRefProps({{"direction",
               {{"type", "string"},
                {"enum", {"down", "up", "both"}},
                {"description", "both (default), down: what it feeds into, up: what feeds it"}}},
@@ -642,14 +862,13 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
              {"variant",
               {{"type", "string"},
                {"enum", {"light", "dark"}},
-               {"description", "Colours of the SVG (default: light)"}}}},
-            {"id"}),
+               {"description", "Colours of the SVG (default: light)"}}}}),
+            nlohmann::json::array()),
         [store, renderer](const nlohmann::json& params) -> ToolResult {
             ToolResult err;
-            auto id_str = RequireString(params, "id", err);
-            if (!id_str) return err;
-            auto id = EntityId::Create(*id_str);
-            if (id.IsErr()) return MakeParamError(id.Error());
+            const auto entity = RequireEntity(*store, params, err);
+            if (!entity) return err;
+            const auto& id = entity->id;
             const auto direction = ParseLineageDirection(OptString(params, "direction", "both"));
             if (!direction) {
                 return MakeParamError("direction must be \"down\", \"up\" or \"both\"");
@@ -659,11 +878,11 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
 
             auto t0 = std::chrono::steady_clock::now();
             auto diagram =
-                CatalogLineageDiagramJson(*store, *renderer, id.Value(), *direction,
+                CatalogLineageDiagramJson(*store, *renderer, id, *direction,
                                           OptInt(params, "max_depth", 3), *variant);
             if (diagram.IsErr()) return MakeErrorResult(diagram.Error());
             if (!diagram.Value().has_value()) {
-                return MakeParamError("No entity with id: " + *id_str);
+                return MakeParamError("No entity with id: " + id.Value());
             }
             nlohmann::json j = std::move(*std::move(diagram).Value());
             LogToolLatency("catalog_lineage_diagram", t0, j["nodes"].size());
@@ -679,15 +898,14 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
     registry.Register(
         "catalog_driver_tree",
         "Calculated key-figure formula for a field, if captured (FR-4) — no ADT/SAP call.",
-        MakeSchema({{"id", StringProp("Entity ID")}}, {"id"}),
+        MakeSchema(EntityRefProps(), nlohmann::json::array()),
         [store](const nlohmann::json& params) -> ToolResult {
             ToolResult err;
-            auto id_str = RequireString(params, "id", err);
-            if (!id_str) return err;
-            auto id = EntityId::Create(*id_str);
-            if (id.IsErr()) return MakeParamError(id.Error());
+            const auto entity = RequireEntity(*store, params, err);
+            if (!entity) return err;
+            const auto& id = entity->id;
 
-            auto fields_result = store->GetFields(id.Value());
+            auto fields_result = store->GetFields(id);
             if (fields_result.IsErr()) return MakeErrorResult(fields_result.Error());
 
             nlohmann::json j;
@@ -706,8 +924,8 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
     registry.Register(
         "catalog_sync_status",
         "Recent `catalog sync` run history (sync_runs) — no ADT/SAP call. Status is ok, partial "
-        "(incomplete_scopes could not be read completely and keep their old content there) or "
-        "interrupted. changed counts objects whose stored content differs, unchanged those read "
+        "(incomplete_scopes could not be read completely and keep their old content there), "
+        "failed (nothing was read; the warnings say why) or interrupted. changed counts objects whose stored content differs, unchanged those read "
         "again and found as stored. Shows up to 20 warnings per run; warning_count has the number "
         "of all.",
         MakeSchema({{"max_results", IntProp("Maximum runs to return (default: 10)")}}, {}),
@@ -833,20 +1051,20 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
         "entity — writes only the overlay, never SAP. An unknown id is reported as an error, "
         "not silently ignored.",
         MakeSchema(
-            {{"id", StringProp("Entity ID")},
-             {"definition", StringProp("Business definition")},
-             {"owner", StringProp("Business owner/contact")},
-             {"lob", StringProp("Line of Business")},
-             {"confidentiality", StringProp("Public | Internal | Confidential")},
-             {"curated_by", StringProp("Attribution (default: mcp)")}},
-            {"id"}),
-        [store](const nlohmann::json& params) -> ToolResult {
+            EntityRefProps(
+                {{"definition", StringProp("Business definition")},
+                 {"owner", StringProp("Business owner/contact")},
+                 {"lob", StringProp("Line of Business")},
+                 {"confidentiality", StringProp("Public | Internal | Confidential")},
+                 {"curated_by", StringProp("Attribution (default: " + default_curated_by + ")")}}),
+            nlohmann::json::array()),
+        [store, default_curated_by](const nlohmann::json& params) -> ToolResult {
             ToolResult err;
-            auto id_str = RequireString(params, "id", err);
-            if (!id_str) return err;
+            const auto entity = RequireEntity(*store, params, err);
+            if (!entity) return err;
 
             OverlayEntry entry;
-            entry.entity_id = *id_str;
+            entry.entity_id = entity->id.Value();
             if (params.contains("definition")) entry.definition = OptString(params, "definition");
             if (params.contains("owner")) entry.owner = OptString(params, "owner");
             if (params.contains("lob")) entry.lob = OptString(params, "lob");
@@ -854,10 +1072,10 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                 entry.confidentiality = OptString(params, "confidentiality");
             }
 
-            auto curated_by = OptString(params, "curated_by", "mcp");
+            auto curated_by = OptString(params, "curated_by", default_curated_by);
             auto result = ApplyOverlay(*store, {entry}, curated_by);
             if (!result.orphan_ids.empty()) {
-                return MakeParamError("No entity with id: " + *id_str);
+                return MakeParamError("No entity with id: " + entry.entity_id);
             }
             if (!result.write_errors.empty()) {
                 return MakeParamError(result.write_errors[0]);
@@ -868,9 +1086,92 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             AttachCacheMeta(*store, j);
             return MakeOkResult(j);
         });
+    // One catalog_export for both sources: with `sid` it is the ADT tool of
+    // that name, where the server has SAP (a new extraction); without, the
+    // export of the attached catalog.
+    auto live_export = registry.Take("catalog_export");
+    auto export_properties = nlohmann::json{
+        {"format",
+         {{"type", "string"},
+          {"enum", {"json", "csv", "openmetadata", "mermaid"}},
+          {"description", "json (default), csv (one row per object), openmetadata, mermaid"}}},
+        {"scope",
+         {{"type", "object"},
+          {"properties",
+           {{"infoarea", StringProp("Only the objects of this BW InfoArea")},
+            {"package", StringProp("Only the objects of this ABAP package")}}},
+          {"description", "Default: the whole catalog"}}},
+        {"include_curation",
+         {{"type", "boolean"},
+          {"description", "Curated definition, owner, LoB, confidentiality (default: true)"}}}};
+    std::string export_description =
+        "Export the stored catalog, curation included, as text — no ADT/SAP call. A whole "
+        "catalog can be very large: give a scope. Returns the text, a suggested filename, its "
+        "mime_type and entity_count.";
+    if (live_export) {
+        export_properties["sid"] = StringProp(
+            "Instead: read SAP now for this system ID and export that (see catalog_build)");
+        for (const char* key : {"package", "infoarea"}) {
+            export_properties[key] = StringProp("With sid: what to read, comma-separated");
+        }
+        export_properties["max_depth"] = IntProp("With sid: package recursion depth");
+        export_properties["include_raw_source"] = {{"type", "boolean"}};
+        export_properties["iobj_details"] = {{"type", "boolean"}};
+        export_properties["with_routine_source"] = {{"type", "boolean"}};
+        export_properties["service_name"] = StringProp("With sid: OpenMetadata service name");
+        export_properties["system_id"] = StringProp("With sid: OpenMetadata system id");
+    }
+    registry.Register(
+        "catalog_export", export_description,
+        MakeSchema(std::move(export_properties), nlohmann::json::array()),
+        [store, live_export](const nlohmann::json& params) -> ToolResult {
+            if (params.contains("sid") && live_export) return live_export(params);
+            CatalogStoreExportOptions options;
+            options.format = OptString(params, "format", "json");
+            if (params.contains("scope")) {
+                const auto& scope = params["scope"];
+                if (!scope.is_object()) {
+                    return MakeParamError("scope must be an object with infoarea or package");
+                }
+                for (const auto& item : scope.items()) {
+                    if ((item.key() != "infoarea" && item.key() != "package") ||
+                        !item.value().is_string()) {
+                        return MakeParamError(
+                            "scope takes infoarea or package, as a string; got " + item.key());
+                    }
+                }
+                if (scope.contains("infoarea")) options.infoarea = OptString(scope, "infoarea");
+                if (scope.contains("package")) options.package = OptString(scope, "package");
+            }
+            if (params.contains("include_curation") && params["include_curation"].is_boolean()) {
+                options.include_curation = params["include_curation"].get<bool>();
+            }
+            auto exported = ExportCatalogStore(*store, options);
+            if (exported.IsErr()) {
+                return exported.Error().category == ErrorCategory::Internal
+                           ? MakeErrorResult(exported.Error())
+                           : MakeParamError(exported.Error().message);
+            }
+            const auto& value = exported.Value();
+            ToolResult result;
+            result.structured = {{"text", value.text},
+                                 {"filename", value.filename},
+                                 {"mime_type", value.mime_type},
+                                 {"entity_count", value.entity_count}};
+            result.content = nlohmann::json::array({{{"type", "text"}, {"text", value.text}}});
+            return result;
+        });
+
     // Same reviewed table as the ADT tools — see mcp/tool_metadata.hpp.
     ApplyToolMetadata(registry);
     ApplyToolOutputSchemas(registry);
+    // The table describes the ADT tool; alone, the export writes nothing.
+    if (!live_export) {
+        ToolAnnotations reads;
+        reads.read_only = true;
+        reads.idempotent = true;
+        (void)registry.Annotate("catalog_export", reads, "Export the catalog");
+    }
 }
 
 } // namespace erpl_adt

@@ -1,0 +1,186 @@
+#include <erpl_adt/adt/catalog_store_export.hpp>
+
+#include <erpl_adt/adt/catalog_export.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <ctime>
+#include <limits>
+#include <map>
+#include <sstream>
+
+namespace erpl_adt {
+
+namespace {
+
+Error Invalid(const std::string& message) {
+    return Error{"catalog export", "", std::nullopt, message, std::nullopt,
+                 ErrorCategory::Validation};
+}
+
+std::string Now() {
+    std::time_t now = std::time(nullptr);
+    struct tm utc {};
+#if defined(_WIN32)
+    gmtime_s(&utc, &now);
+#else
+    gmtime_r(&now, &utc);
+#endif
+    char buf[32];
+    std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &utc);
+    return buf;
+}
+
+// One CSV cell. A text a spreadsheet would run as a formula gets a quote in
+// front: curated texts are typed by anybody who may use the web page.
+std::string Cell(std::string value) {
+    if (!value.empty() && std::string("=+-@\t\r").find(value.front()) != std::string::npos) {
+        value.insert(0, 1, '\'');
+    }
+    if (value.find_first_of(",\"\r\n") == std::string::npos) return value;
+    std::string quoted = "\"";
+    for (char c : value) {
+        if (c == '"') quoted += '"';
+        quoted += c;
+    }
+    return quoted + "\"";
+}
+
+std::string RenderCsv(const CatalogFeed& feed, bool include_curation) {
+    std::map<std::string, std::size_t> field_counts;
+    for (const auto& field : feed.fields) ++field_counts[field.entity_id.Value()];
+    std::ostringstream out;
+    out << "id,domain,object_type,object_subtype,technical_name,display_name,"
+           "package_or_infoarea,system_sid,field_count";
+    if (include_curation) out << ",definition,owner,lob,confidentiality,curated_by,curated_at";
+    out << "\r\n";
+    for (const auto& e : feed.entities) {
+        out << Cell(e.id.Value()) << ',' << Cell(ToString(e.domain)) << ','
+            << Cell(e.object_type) << ',' << Cell(e.object_subtype.value_or("")) << ','
+            << Cell(e.technical_name) << ',' << Cell(e.display_name) << ','
+            << Cell(e.package_or_infoarea.value_or("")) << ',' << Cell(e.system_sid) << ','
+            << field_counts[e.id.Value()];
+        if (include_curation) {
+            for (const auto* value : {&e.biz_definition, &e.biz_owner, &e.biz_lob,
+                                      &e.biz_confidentiality, &e.biz_curated_by,
+                                      &e.biz_curated_at}) {
+                out << ',' << Cell(value->value_or(""));
+            }
+        }
+        out << "\r\n";
+    }
+    return out.str();
+}
+
+std::string FileSafe(std::string text) {
+    for (char& c : text) {
+        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '-' && c != '_') c = '_';
+    }
+    return text;
+}
+
+} // anonymous namespace
+
+Result<CatalogStoreExport, Error> ExportCatalogStore(ICatalogStore& store,
+                                                     const CatalogStoreExportOptions& options) {
+    using R = Result<CatalogStoreExport, Error>;
+    const auto& format = options.format;
+    if (format != "json" && format != "csv" && format != "openmetadata" && format != "mermaid") {
+        return R::Err(Invalid("Unknown format '" + format +
+                              "'. Allowed: json, csv, openmetadata, mermaid."));
+    }
+    if (options.infoarea && options.package) {
+        return R::Err(Invalid("Give an infoarea or a package, not both."));
+    }
+
+    std::vector<std::string> scope;
+    auto kind = CatalogScopeKind::Any;
+    std::string scope_name;
+    if (options.infoarea) {
+        scope = {*options.infoarea};
+        kind = CatalogScopeKind::Infoarea;
+        scope_name = "infoarea " + *options.infoarea;
+    } else if (options.package) {
+        scope = {*options.package};
+        kind = CatalogScopeKind::Package;
+        scope_name = "package " + *options.package;
+    }
+    auto ids = store.ListEntityIds(scope, kind);
+    if (ids.IsErr()) return R::Err(std::move(ids).Error());
+    if (ids.Value().empty() && !scope.empty()) {
+        return R::Err(Error{"catalog export", "", std::nullopt,
+                            "The catalog has no objects of " + scope_name + ".", std::nullopt,
+                            ErrorCategory::NotFound});
+    }
+    auto sorted = std::move(ids).Value();
+    std::sort(sorted.begin(), sorted.end());
+
+    CatalogFeed feed;
+    feed.built_at = Now();
+    std::size_t bw_objects = 0;
+    std::size_t tables = 0;
+    for (const auto& text : sorted) {
+        auto id = EntityId::Create(text);
+        if (id.IsErr()) continue;
+        auto found = store.GetEntity(id.Value());
+        if (found.IsErr()) return R::Err(std::move(found).Error());
+        if (!found.Value().has_value()) continue;
+        auto entity = *std::move(found).Value();
+        if (!options.include_curation) {
+            entity.biz_definition.reset();
+            entity.biz_owner.reset();
+            entity.biz_lob.reset();
+            entity.biz_confidentiality.reset();
+            entity.biz_curated_by.reset();
+            entity.biz_curated_at.reset();
+        }
+        if (feed.system_sid.empty()) feed.system_sid = entity.system_sid;
+        if (entity.domain == CatalogDomain::Bw) ++bw_objects;
+        if (entity.domain == CatalogDomain::Ddic || entity.domain == CatalogDomain::Cds) ++tables;
+
+        auto fields = store.GetFields(id.Value());
+        if (fields.IsErr()) return R::Err(std::move(fields).Error());
+        for (auto& field : std::move(fields).Value()) feed.fields.push_back(std::move(field));
+        if (format == "json" && entity.domain == CatalogDomain::Bw) {
+            auto rows = store.GetBwRows(id.Value());
+            if (rows.IsErr()) return R::Err(std::move(rows).Error());
+            if (!rows.Value().empty()) entity.bw = CatalogBwDetail{std::move(rows).Value()};
+        }
+        if (format == "json" || format == "mermaid") {
+            auto edges = store.GetEdgesFrom(id.Value(), std::numeric_limits<int>::max() - 1);
+            if (edges.IsErr()) return R::Err(std::move(edges).Error());
+            for (auto& edge : std::move(edges).Value()) feed.edges.push_back(std::move(edge));
+        }
+        feed.entities.push_back(std::move(entity));
+    }
+
+    CatalogStoreExport result;
+    result.entity_count = feed.entities.size();
+    const std::string stem = scope.empty() ? "catalog" : "catalog-" + FileSafe(scope.front());
+    if (format == "json") {
+        result.text = RenderCatalogFeedJson(feed);
+        result.filename = stem + ".json";
+        result.mime_type = "application/json";
+    } else if (format == "csv") {
+        result.text = RenderCsv(feed, options.include_curation);
+        result.filename = stem + ".csv";
+        result.mime_type = "text/csv";
+    } else if (format == "openmetadata") {
+        if (tables == 0 && !feed.entities.empty()) {
+            feed.warnings.push_back(
+                "tables is empty: the OpenMetadata profile holds DDIC and CDS objects only, "
+                "and this scope has " + std::to_string(feed.entities.size()) + " objects (" +
+                std::to_string(bw_objects) + " BW) and none of those. Use json, csv or mermaid.");
+        }
+        result.text = RenderCatalogFeedOpenMetadataJson(feed, "erpl_adt", feed.system_sid);
+        result.filename = stem + "-openmetadata.json";
+        result.mime_type = "application/json";
+    } else {
+        result.text = RenderCatalogFeedMermaid(feed);
+        result.filename = stem + ".mmd";
+        result.mime_type = "text/vnd.mermaid";
+    }
+    return R::Ok(std::move(result));
+}
+
+} // namespace erpl_adt

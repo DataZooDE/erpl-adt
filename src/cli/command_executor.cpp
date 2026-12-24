@@ -52,6 +52,8 @@
 #include <erpl_adt/adt/catalog_build.hpp>
 #include <erpl_adt/adt/catalog_export.hpp>
 #include <erpl_adt/adt/catalog_overlay.hpp>
+#include <erpl_adt/adt/catalog_store_export.hpp>
+#include <erpl_adt/mcp/catalog_server.hpp>
 #include <erpl_adt/adt/catalog_sync.hpp>
 #include <erpl_adt/mcp/catalog_tool_handlers.hpp>
 #include <erpl_adt/mcp/http_security.hpp>
@@ -84,6 +86,13 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <csignal>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 #include <charconv>
 #include <cctype>
 #include <cerrno>
@@ -3059,7 +3068,7 @@ int HandleCatalogBuild(const CommandArgs& args) {
     // asked for (e.g. `catalog build ... --db out.duckdb --format json | jq`
     // must see clean JSON on stdout).
     if (!db_path.empty()) {
-        auto store_result = DuckDbCatalogStore::Open(db_path);
+        auto store_result = OpenCatalogForWriting(db_path);
         if (store_result.IsErr()) {
             fmt.PrintError(store_result.Error());
             return store_result.Error().ExitCode();
@@ -3142,7 +3151,27 @@ int HandleCatalogBuild(const CommandArgs& args) {
 // ---------------------------------------------------------------------------
 // Reads directly from a DuckDB file — no ADT/session involved, matching the
 // "fast, cache-only" search contract (BRD.md FR-MCP-1): sub-100ms reads
-// against an already-sunk catalog, not a live SAP round-trip.
+// against an already-sunk catalog, not a live SAP round-trip. While another
+// erpl-adt serves the file, the question goes to that server.
+
+// The structured answer of a catalog_* tool, from the served catalog or from
+// the tools over the one opened here.
+Result<nlohmann::json, Error> CallCatalogTool(const CatalogAccess& access,
+                                              const std::string& tool,
+                                              const nlohmann::json& arguments) {
+    using R = Result<nlohmann::json, Error>;
+    if (access.remote) return access.remote->CallTool(tool, arguments);
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, access.store, nullptr, "cli");
+    auto result = registry.Execute(tool, arguments);
+    if (result.is_error) {
+        return R::Err(Error{tool, "", std::nullopt,
+                            result.content.at(0).value("text", std::string("failed")),
+                            std::nullopt});
+    }
+    return R::Ok(std::move(result.structured));
+}
+
 int HandleCatalogSearch(const CommandArgs& args) {
     OutputFormatter fmt(JsonMode(args), ColorMode(args));
 
@@ -3169,59 +3198,88 @@ int HandleCatalogSearch(const CommandArgs& args) {
         max_results = max_parsed.Value();
     }
 
-    auto store_result = DuckDbCatalogStore::Open(db_path, /*read_only=*/true);
-    if (store_result.IsErr()) {
-        fmt.PrintError(store_result.Error());
-        return store_result.Error().ExitCode();
+    auto opened = OpenCatalogAccess(db_path, /*read_only=*/true);
+    if (opened.IsErr()) {
+        fmt.PrintError(opened.Error());
+        return opened.Error().ExitCode();
     }
-    auto store = std::move(store_result).Value();
+    const auto access = std::move(opened).Value();
 
-    Result<std::vector<CatalogSearchHit>, Error> result = Result<std::vector<CatalogSearchHit>, Error>::Ok({});
-    if (mode == "fts") {
-        result = store->SearchFts(query, max_results);
-    } else {
-        auto provider = GeminiEmbeddingProvider::CreateFromEnv();
-        if (provider.IsErr()) {
-            fmt.PrintError(MakeValidationError("--mode " + mode + " requires " + provider.Error()));
+    // Both ways answer with the fields a search hit prints.
+    nlohmann::json hits = nlohmann::json::array();
+    const auto add = [&hits](const CatalogSearchHit& hit) {
+        nlohmann::json hj = {{"id", hit.entity.id.Value()},
+                             {"domain", ToString(hit.entity.domain)},
+                             {"object_type", hit.entity.object_type},
+                             {"technical_name", hit.entity.technical_name},
+                             {"display_name", hit.entity.display_name},
+                             {"curated", hit.entity.biz_curated_by.has_value() ||
+                                             hit.entity.biz_curated_at.has_value()},
+                             {"score", hit.score}};
+        if (hit.entity.object_subtype) hj["object_subtype"] = *hit.entity.object_subtype;
+        hits.push_back(std::move(hj));
+    };
+    if (access.remote) {
+        if (mode != "fts") {
+            fmt.PrintError(MakeValidationError(
+                "--mode " + mode + " is not available while another process serves the "
+                "catalog; use fts, or stop that server."));
             return 99;
         }
-        auto embedding = provider.Value()->EmbedText(query);
-        if (embedding.IsErr()) {
-            fmt.PrintError(embedding.Error());
-            return embedding.Error().ExitCode();
+        auto answer = access.remote->CallTool("catalog_search",
+                                              {{"query", query}, {"max_results", max_results}});
+        if (answer.IsErr()) {
+            fmt.PrintError(answer.Error());
+            return answer.Error().ExitCode();
         }
-        result = (mode == "vss") ? store->SearchVss(embedding.Value(), max_results)
-                                  : store->SearchHybrid(query, embedding.Value(), max_results);
-    }
-
-    if (result.IsErr()) {
-        fmt.PrintError(result.Error());
-        return result.Error().ExitCode();
+        for (const auto& hit : answer.Value().value("hits", nlohmann::json::array())) {
+            nlohmann::json hj;
+            for (const char* key : {"id", "domain", "object_type", "technical_name",
+                                    "display_name", "score"}) {
+                hj[key] = hit.value(key, nlohmann::json());
+            }
+            if (hit.contains("object_subtype")) hj["object_subtype"] = hit["object_subtype"];
+            hj["curated"] = hit.contains("biz_curated_by") || hit.contains("biz_curated_at") ||
+                            hit.value("curated", false);
+            hits.push_back(std::move(hj));
+        }
+    } else {
+        auto& store = access.store;
+        Result<std::vector<CatalogSearchHit>, Error> result =
+            Result<std::vector<CatalogSearchHit>, Error>::Ok({});
+        if (mode == "fts") {
+            result = store->SearchFts(query, max_results);
+        } else {
+            auto provider = GeminiEmbeddingProvider::CreateFromEnv();
+            if (provider.IsErr()) {
+                fmt.PrintError(
+                    MakeValidationError("--mode " + mode + " requires " + provider.Error()));
+                return 99;
+            }
+            auto embedding = provider.Value()->EmbedText(query);
+            if (embedding.IsErr()) {
+                fmt.PrintError(embedding.Error());
+                return embedding.Error().ExitCode();
+            }
+            result = (mode == "vss") ? store->SearchVss(embedding.Value(), max_results)
+                                     : store->SearchHybrid(query, embedding.Value(), max_results);
+        }
+        if (result.IsErr()) {
+            fmt.PrintError(result.Error());
+            return result.Error().ExitCode();
+        }
+        for (const auto& hit : result.Value()) add(hit);
     }
 
     if (fmt.IsJsonMode()) {
-        nlohmann::json j = nlohmann::json::array();
-        for (const auto& hit : result.Value()) {
-            nlohmann::json hj;
-            hj["id"] = hit.entity.id.Value();
-            hj["domain"] = ToString(hit.entity.domain);
-            hj["object_type"] = hit.entity.object_type;
-            if (hit.entity.object_subtype.has_value()) {
-                hj["object_subtype"] = *hit.entity.object_subtype;
-            }
-            hj["technical_name"] = hit.entity.technical_name;
-            hj["display_name"] = hit.entity.display_name;
-            hj["curated"] = hit.entity.biz_curated_by.has_value() ||
-                            hit.entity.biz_curated_at.has_value();
-            hj["score"] = hit.score;
-            j.push_back(std::move(hj));
-        }
-        fmt.PrintJson(j.dump());
-    } else {
-        for (const auto& hit : result.Value()) {
-            std::cout << "  [" << ToString(hit.entity.domain) << "] " << hit.entity.object_type
-                      << " " << hit.entity.technical_name << "  (score " << hit.score << ")\n";
-        }
+        fmt.PrintJson(hits.dump());
+        return 0;
+    }
+    if (hits.empty()) std::cout << "No matches for '" << query << "'.\n";
+    for (const auto& hit : hits) {
+        std::cout << "  [" << hit.value("domain", "") << "] " << hit.value("object_type", "")
+                  << " " << hit.value("technical_name", "") << "  (score "
+                  << hit.value("score", 0.0) << ")\n";
     }
     return 0;
 }
@@ -3233,33 +3291,49 @@ int HandleCatalogGet(const CommandArgs& args) {
     OutputFormatter fmt(JsonMode(args), ColorMode(args));
 
     if (args.positional.size() < 2) {
-        fmt.PrintError(MakeValidationError("Usage: erpl-adt catalog get <path.duckdb> <id>"));
+        fmt.PrintError(MakeValidationError(
+            "Usage: erpl-adt catalog get <path.duckdb> <id|technical name>"));
         return 99;
     }
-    auto id = EntityId::Create(args.positional[1]);
-    if (id.IsErr()) {
-        fmt.PrintError(MakeValidationError(id.Error()));
-        return 99;
+    auto opened = OpenCatalogAccess(args.positional[0], /*read_only=*/true);
+    if (opened.IsErr()) {
+        fmt.PrintError(opened.Error());
+        return opened.Error().ExitCode();
     }
-    auto store_result = DuckDbCatalogStore::Open(args.positional[0], /*read_only=*/true);
-    if (store_result.IsErr()) {
-        fmt.PrintError(store_result.Error());
-        return store_result.Error().ExitCode();
-    }
-    auto store = std::move(store_result).Value();
+    const auto access = std::move(opened).Value();
 
-    auto found = CatalogGetJson(*store, id.Value());
-    if (found.IsErr()) {
-        fmt.PrintError(found.Error());
-        return found.Error().ExitCode();
+    nlohmann::json entity;
+    if (access.remote) {
+        auto answer = access.remote->CallTool(
+            "catalog_get", {{"id", args.positional[1]}, {"sections", {"all"}}});
+        if (answer.IsErr()) {
+            fmt.PrintError(answer.Error());
+            return answer.Error().ExitCode();
+        }
+        entity = std::move(answer).Value();
+        for (const char* key : {"schema_version", "cache_synced_at", "cache_synced_scope",
+                                "cache_last_run", "cache_warnings"}) {
+            entity.erase(key);
+        }
+    } else {
+        auto resolved = ResolveCatalogEntity(*access.store, args.positional[1]);
+        if (resolved.IsErr()) {
+            fmt.PrintError(resolved.Error());
+            return resolved.Error().ExitCode();
+        }
+        auto found = CatalogGetJson(*access.store, resolved.Value().id);
+        if (found.IsErr()) {
+            fmt.PrintError(found.Error());
+            return found.Error().ExitCode();
+        }
+        if (!found.Value().has_value()) {
+            Error error{"catalog get", args.positional[1], std::nullopt, "No entity with this id",
+                        std::nullopt, ErrorCategory::NotFound};
+            fmt.PrintError(error);
+            return error.ExitCode();
+        }
+        entity = *std::move(found).Value();
     }
-    if (!found.Value().has_value()) {
-        Error error{"catalog get", args.positional[1], std::nullopt, "No entity with this id",
-                    std::nullopt, ErrorCategory::NotFound};
-        fmt.PrintError(error);
-        return error.ExitCode();
-    }
-    const auto& entity = *found.Value();
     if (fmt.IsJsonMode()) {
         fmt.PrintJson(entity.dump());
         return 0;
@@ -3309,44 +3383,13 @@ int HandleCatalogGet(const CommandArgs& args) {
 // ---------------------------------------------------------------------------
 // catalog lineage
 // ---------------------------------------------------------------------------
-
-// An entity id as given, else the one entity with this technical name.
-Result<EntityId, Error> ResolveCatalogEntity(ICatalogStore& store, const std::string& text) {
-    using R = Result<EntityId, Error>;
-    const auto fail = [&text](const std::string& message, ErrorCategory category) {
-        return R::Err(Error{"catalog lineage", text, std::nullopt, message, std::nullopt,
-                            category});
-    };
-    auto id = EntityId::Create(text);
-    if (id.IsErr()) return fail(id.Error(), ErrorCategory::Internal);
-    auto entity = store.GetEntity(id.Value());
-    if (entity.IsErr()) return R::Err(std::move(entity).Error());
-    if (entity.Value().has_value()) return R::Ok(std::move(id).Value());
-
-    ICatalogStore::SearchOptions options;
-    options.max_results = std::numeric_limits<int>::max() - 1;  // the store adds one
-    auto page = store.SearchFtsPage("", options);               // "" lists
-    if (page.IsErr()) return R::Err(std::move(page).Error());
-    std::vector<EntityId> found;
-    std::string listed;
-    for (const auto& hit : page.Value().hits) {
-        if (ToLowerCopy(hit.entity.technical_name) != ToLowerCopy(text)) continue;
-        found.push_back(hit.entity.id);
-        listed += " " + hit.entity.object_type + "=" + hit.entity.id.Value();
-    }
-    if (found.empty()) return fail("No entity with this id or name", ErrorCategory::NotFound);
-    if (found.size() > 1) {
-        return fail("Several entities have this name, give the id:" + listed,
-                    ErrorCategory::Internal);
-    }
-    return R::Ok(found.front());
-}
-
 int HandleCatalogLineage(const CommandArgs& args) {
     OutputFormatter fmt(JsonMode(args), ColorMode(args));
     const auto format = GetFlag(args, "format", fmt.IsJsonMode() ? "json" : "svg");
-    const auto direction = ParseLineageDirection(GetFlag(args, "direction", "both"));
-    const auto variant = ParseDiagramVariant(GetFlag(args, "variant", "light"));
+    const auto direction_text = GetFlag(args, "direction", "both");
+    const auto direction = ParseLineageDirection(direction_text);
+    const auto variant_text = GetFlag(args, "variant", "light");
+    const auto variant = ParseDiagramVariant(variant_text);
     int depth = 3;
     const auto depth_text = GetFlag(args, "depth", "3");
     const auto parsed =
@@ -3362,26 +3405,41 @@ int HandleCatalogLineage(const CommandArgs& args) {
             "[--variant light|dark]"));
         return 99;
     }
-    auto store_result = DuckDbCatalogStore::Open(args.positional[0], /*read_only=*/true);
-    if (store_result.IsErr()) {
-        fmt.PrintError(store_result.Error());
-        return store_result.Error().ExitCode();
+    auto opened = OpenCatalogAccess(args.positional[0], /*read_only=*/true);
+    if (opened.IsErr()) {
+        fmt.PrintError(opened.Error());
+        return opened.Error().ExitCode();
     }
-    auto store = std::move(store_result).Value();
-    auto id = ResolveCatalogEntity(*store, GetFlag(args, "id"));
-    if (id.IsErr()) {
-        fmt.PrintError(id.Error());
-        return id.Error().ExitCode();
+    const auto access = std::move(opened).Value();
+
+    nlohmann::json json;
+    if (access.remote) {
+        auto answer = access.remote->CallTool("catalog_lineage_diagram",
+                                              {{"id", GetFlag(args, "id")},
+                                               {"direction", direction_text},
+                                               {"max_depth", depth},
+                                               {"variant", variant_text}});
+        if (answer.IsErr()) {
+            fmt.PrintError(answer.Error());
+            return answer.Error().ExitCode();
+        }
+        json = std::move(answer).Value();
+    } else {
+        auto entity = ResolveCatalogEntity(*access.store, GetFlag(args, "id"));
+        if (entity.IsErr()) {
+            fmt.PrintError(entity.Error());
+            return entity.Error().ExitCode();
+        }
+        auto renderer = MakeAnofoxDiagramRenderer();
+        auto diagram = CatalogLineageDiagramJson(*access.store, *renderer, entity.Value().id,
+                                                 *direction, depth, *variant);
+        if (diagram.IsErr()) {
+            fmt.PrintError(diagram.Error());
+            return diagram.Error().ExitCode();
+        }
+        // The entity was just resolved, so there is a diagram.
+        json = *std::move(diagram).Value();
     }
-    auto renderer = MakeAnofoxDiagramRenderer();
-    auto diagram = CatalogLineageDiagramJson(*store, *renderer, id.Value(), *direction, depth,
-                                             *variant);
-    if (diagram.IsErr()) {
-        fmt.PrintError(diagram.Error());
-        return diagram.Error().ExitCode();
-    }
-    // The entity was just resolved, so there is a diagram.
-    const auto& json = *diagram.Value();
     if (format == "json") {
         std::cout << json.dump() << "\n";
         return 0;
@@ -3408,8 +3466,8 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing DuckDB file path. Usage: erpl-adt catalog annotate <path.duckdb> "
-            "--file <overlay.yaml> | --id <id> --definition ... --owner ... --lob ... "
-            "--confidentiality Public|Internal|Confidential"));
+            "--file <overlay.yaml> | --id <id|technical name> --definition ... --owner ... "
+            "--lob ... --confidentiality Public|Internal|Confidential"));
         return 99;
     }
     const auto& db_path = args.positional[0];
@@ -3439,20 +3497,27 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
         entries.push_back(std::move(entry));
     } else {
         fmt.PrintError(MakeValidationError(
-            "Provide either --file <overlay.yaml> or --id <entity_id> [--definition ...]"));
+            "Provide either --file <overlay.yaml> or --id <id|technical name> "
+            "[--definition ...]"));
         return 99;
     }
 
-    auto store_result = DuckDbCatalogStore::Open(db_path);
-    if (store_result.IsErr()) {
-        fmt.PrintError(store_result.Error());
-        return store_result.Error().ExitCode();
+    auto opened = OpenCatalogAccess(db_path, /*read_only=*/false);
+    if (opened.IsErr()) {
+        fmt.PrintError(opened.Error());
+        return opened.Error().ExitCode();
     }
-    auto store = std::move(store_result).Value();
+    const auto access = std::move(opened).Value();
 
     // Before anything is written: a missing key must not hide what was applied.
     std::unique_ptr<GeminiEmbeddingProvider> provider;
     if (HasFlag(args, "embed")) {
+        if (access.remote) {
+            fmt.PrintError(MakeValidationError(
+                "--embed is not available while another process serves the catalog; stop that "
+                "server, or annotate without --embed."));
+            return 99;
+        }
         auto created = GeminiEmbeddingProvider::CreateFromEnv();
         if (created.IsErr()) {
             fmt.PrintError(MakeValidationError("--embed requires " + created.Error()));
@@ -3461,8 +3526,38 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
         provider = std::move(created).Value();
     }
 
-    auto curated_by = GetFlag(args, "curated-by", "cli");
-    auto result = ApplyOverlay(*store, entries, curated_by);
+    const auto curated_by = GetFlag(args, "curated-by", "cli");
+    ApplyOverlayResult result;
+    if (access.remote) {
+        for (const auto& entry : entries) {
+            nlohmann::json arguments = {{"id", entry.entity_id}, {"curated_by", curated_by}};
+            if (entry.definition) arguments["definition"] = *entry.definition;
+            if (entry.owner) arguments["owner"] = *entry.owner;
+            if (entry.lob) arguments["lob"] = *entry.lob;
+            if (entry.confidentiality) arguments["confidentiality"] = *entry.confidentiality;
+            auto answer = access.remote->CallTool("catalog_annotate", arguments);
+            if (answer.IsOk()) {
+                ++result.applied_count;
+            } else if (answer.Error().category == ErrorCategory::NotFound) {
+                result.orphan_ids.push_back(entry.entity_id);
+            } else {
+                result.write_errors.push_back(answer.Error().message);
+            }
+        }
+    } else {
+        // A name stands for its id; what nothing has stays and is reported.
+        for (auto& entry : entries) {
+            auto entity = ResolveCatalogEntity(*access.store, entry.entity_id);
+            if (entity.IsOk()) {
+                entry.entity_id = entity.Value().id.Value();
+            } else if (entity.Error().category != ErrorCategory::NotFound &&
+                       entity.Error().message.rfind("Several entities", 0) == 0) {
+                fmt.PrintError(entity.Error());
+                return entity.Error().ExitCode();
+            }
+        }
+        result = ApplyOverlay(*access.store, entries, curated_by);
+    }
 
     // Re-embed curated entities (HLD: curating changes semantic-search
     // behavior — the embedding must be refreshed on every annotate, not
@@ -3470,6 +3565,7 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
     int reembedded_count = 0;
     std::vector<std::string> embed_warnings;
     if (provider && result.applied_count > 0) {
+        auto& store = access.store;
         for (const auto& entry : entries) {
             auto id = EntityId::Create(entry.entity_id);
             if (id.IsErr()) continue;  // an orphan, already reported
@@ -3512,7 +3608,9 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
     } else {
         std::cout << "Applied: " << result.applied_count << "  Orphans: " << result.orphan_ids.size()
                   << "  Errors: " << result.write_errors.size() << "\n";
-        for (const auto& id : result.orphan_ids) std::cout << "  orphan: " << id << "\n";
+        for (const auto& id : result.orphan_ids) {
+            std::cout << "  orphan: " << id << " (no such entity)\n";
+        }
         for (const auto& err : result.write_errors) std::cout << "  error: " << err << "\n";
         if (provider) {
             std::cout << "Embeddings refreshed: " << reembedded_count << "\n";
@@ -3522,12 +3620,186 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
             fmt.PrintWarnings(embed_warnings);
         }
     }
-    return result.write_errors.empty() ? 0 : 99;
+    if (!result.write_errors.empty()) return 99;
+    return result.orphan_ids.empty() ? 0 : 2;  // 2: not found
+}
+
+// ---------------------------------------------------------------------------
+// catalog stats
+// ---------------------------------------------------------------------------
+int HandleCatalogStats(const CommandArgs& args) {
+    OutputFormatter fmt(JsonMode(args), ColorMode(args));
+    const auto db = args.positional.empty() ? GetFlag(args, "db") : args.positional[0];
+    if (db.empty()) {
+        fmt.PrintError(MakeValidationError("Usage: erpl-adt catalog stats <path.duckdb>"));
+        return 99;
+    }
+    auto opened = OpenCatalogAccess(db, /*read_only=*/true);
+    if (opened.IsErr()) {
+        fmt.PrintError(opened.Error());
+        return opened.Error().ExitCode();
+    }
+    const auto access = std::move(opened).Value();
+    auto stats = CallCatalogTool(access, "catalog_stats", nlohmann::json::object());
+    auto types = CallCatalogTool(access, "catalog_object_types", nlohmann::json::object());
+    for (const auto* answer : {&stats, &types}) {
+        if (answer->IsErr()) {
+            fmt.PrintError(answer->Error());
+            return answer->Error().ExitCode();
+        }
+    }
+    auto j = stats.Value();
+    j["object_types"] = types.Value().value("types", nlohmann::json::array());
+    if (fmt.IsJsonMode()) {
+        fmt.PrintJson(j.dump());
+        return 0;
+    }
+    const auto text = [&j](const char* key) {
+        const auto value = j.value(key, nlohmann::json());
+        return value.is_string() ? value.get<std::string>()
+               : value.is_null() ? std::string("-")
+                                 : value.dump();
+    };
+    std::cout << "Catalog " << db << "\n"
+              << "  entities:         " << text("entity_count") << "\n"
+              << "  fields:           " << text("field_count") << "\n"
+              << "  edges:            " << text("edge_count") << " ("
+              << text("unresolved_edge_count") << " unresolved)\n"
+              << "  curated entities: " << text("curated_entity_count") << "\n"
+              << "  SAP system:       " << text("system_sid") << "\n"
+              << "  last full sync:   " << text("cache_synced_at") << "\n";
+    for (const auto& type : j["object_types"]) {
+        std::cout << "    " << type.value("domain", "") << " " << type.value("object_type", "")
+                  << ": " << type.value("count", 0) << "\n";
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
+// catalog export
+// ---------------------------------------------------------------------------
+int HandleCatalogExport(const CommandArgs& args) {
+    OutputFormatter fmt(JsonMode(args), ColorMode(args));
+    const auto db = args.positional.empty() ? GetFlag(args, "db") : args.positional[0];
+    if (db.empty()) {
+        fmt.PrintError(MakeValidationError(
+            "Usage: erpl-adt catalog export --db <path.duckdb> [--format "
+            "json|csv|openmetadata|mermaid] [--infoarea <a> | --package <p>] [--no-curation] "
+            "[--out <file>]"));
+        return 99;
+    }
+    CatalogStoreExportOptions options;
+    options.format = GetFlag(args, "format", "json");
+    if (HasFlag(args, "infoarea")) options.infoarea = GetFlag(args, "infoarea");
+    if (HasFlag(args, "package")) options.package = GetFlag(args, "package");
+    options.include_curation = !HasFlag(args, "no-curation");
+
+    auto opened = OpenCatalogAccess(db, /*read_only=*/true);
+    if (opened.IsErr()) {
+        fmt.PrintError(opened.Error());
+        return opened.Error().ExitCode();
+    }
+    const auto access = std::move(opened).Value();
+
+    std::string text;
+    if (access.remote) {
+        nlohmann::json arguments = {{"format", options.format},
+                                    {"include_curation", options.include_curation}};
+        if (options.infoarea) arguments["scope"]["infoarea"] = *options.infoarea;
+        if (options.package) arguments["scope"]["package"] = *options.package;
+        auto answer = access.remote->CallTool("catalog_export", arguments);
+        if (answer.IsErr()) {
+            fmt.PrintError(answer.Error());
+            return answer.Error().ExitCode();
+        }
+        text = answer.Value().value("text", std::string());
+    } else {
+        auto exported = ExportCatalogStore(*access.store, options);
+        if (exported.IsErr()) {
+            fmt.PrintError(exported.Error());
+            return exported.Error().ExitCode();
+        }
+        text = std::move(exported).Value().text;
+    }
+    // Why something is missing belongs in front of the reader, not only in the file.
+    if (options.format == "openmetadata") {
+        const auto parsed = nlohmann::json::parse(text, nullptr, false);
+        if (parsed.is_object() && parsed.contains("warnings")) {
+            for (const auto& warning : parsed["warnings"]) {
+                std::cerr << "Warning: " << warning.get<std::string>() << "\n";
+            }
+        }
+    }
+    const auto out = GetFlag(args, "out");
+    if (out.empty()) {
+        std::cout << text << (text.empty() || text.back() == '\n' ? "" : "\n");
+        return 0;
+    }
+    std::ofstream file(out, std::ios::binary);
+    file << text;
+    file.close();
+    if (!file) {
+        fmt.PrintError(MakeValidationError("Cannot write --out: " + out));
+        return 99;
+    }
+    std::cerr << "Written to " << out << "\n";
+    return 0;
 }
 
 // ---------------------------------------------------------------------------
 // catalog sync
 // ---------------------------------------------------------------------------
+
+// What Ctrl-C prints during a sync, kept ready: a signal handler may only
+// write and leave. What a package or infoarea holds is committed when it is
+// done, so the file is consistent however the process ends.
+char g_interrupt_text[1024];
+std::atomic<std::size_t> g_interrupt_length{0};
+char g_interrupt_remove[2][1024];  // files of a catalog with nothing in it yet
+
+extern "C" void OnSyncInterrupt(int) {
+    const auto length = g_interrupt_length.load();
+#ifdef _WIN32
+    _write(2, g_interrupt_text, static_cast<unsigned>(length));
+    for (const auto& path : g_interrupt_remove) {
+        if (path[0] != '\0') _unlink(path);
+    }
+    _exit(130);
+#else
+    const auto written = ::write(2, g_interrupt_text, length);
+    static_cast<void>(written);
+    for (const auto& path : g_interrupt_remove) {
+        if (path[0] != '\0') ::unlink(path);
+    }
+    ::_exit(130);
+#endif
+}
+
+void SetInterruptText(const std::string& text) {
+    g_interrupt_length.store(0);
+    const auto length = std::min(text.size(), sizeof(g_interrupt_text));
+    std::copy_n(text.data(), length, g_interrupt_text);
+    g_interrupt_length.store(length);
+}
+
+std::string InterruptText(const std::vector<std::string>& committed, int total) {
+    std::string names;
+    for (const auto& name : committed) names += (names.empty() ? "" : ", ") + name;
+    return "\nInterrupted. Committed to the catalog: " + std::to_string(committed.size()) +
+           " of " + std::to_string(total) + " packages/infoareas" +
+           (names.empty() ? std::string() : " (" + names + ")") +
+           ".\nThe one in progress is not written: a package or infoarea is committed as a "
+           "whole.\n" +
+           (committed.empty() ? std::string()
+                              : "Repeat the command with --resume to continue behind them.\n");
+}
+
+void RemoveCatalogFiles(const std::string& db) {
+    std::error_code ec;
+    std::filesystem::remove(db, ec);
+    std::filesystem::remove(db + ".wal", ec);
+}
+
 int HandleCatalogSync(const CommandArgs& args) {
     OutputFormatter fmt(JsonMode(args), ColorMode(args));
 
@@ -3540,12 +3812,15 @@ int HandleCatalogSync(const CommandArgs& args) {
             "--package <pkg>[,<pkg>...]"));
         return 99;
     }
+    const auto db = args.positional[0];
 
     auto session_result = RequireSession(args, fmt);
     if (session_result.IsErr()) return session_result.Error().ExitCode();
     auto session = std::move(session_result).Value();
 
-    auto store_result = DuckDbCatalogStore::Open(args.positional[0]);
+    std::error_code ec;
+    const bool existed = std::filesystem::exists(db, ec);
+    auto store_result = OpenCatalogForWriting(db);
     if (store_result.IsErr()) {
         fmt.PrintError(store_result.Error());
         return store_result.Error().ExitCode();
@@ -3561,6 +3836,16 @@ int HandleCatalogSync(const CommandArgs& args) {
         scope_label += scope_parts[i];
     }
 
+    const int total = static_cast<int>(scope_parts.size());
+    std::vector<std::string> committed;
+    SetInterruptText(InterruptText(committed, total));
+    if (!existed && db.size() + 5 < sizeof(g_interrupt_remove[0])) {
+        const auto wal = db + ".wal";
+        std::copy_n(db.c_str(), db.size() + 1, g_interrupt_remove[0]);
+        std::copy_n(wal.c_str(), wal.size() + 1, g_interrupt_remove[1]);
+    }
+    std::signal(SIGINT, OnSyncInterrupt);
+
     CatalogSyncPipelineOptions pipeline;
     pipeline.resume = HasFlag(args, "resume");
     pipeline.on_notice = [](const std::string& text) { std::cerr << text << "\n"; };
@@ -3574,19 +3859,43 @@ int HandleCatalogSync(const CommandArgs& args) {
         std::cerr << "[" << p.index << "/" << p.total << "] " << p.item_kind << " " << p.item_name
                   << " (elapsed " << FormatDuration(static_cast<long>(elapsed_s)) << ", ETA "
                   << FormatDuration(eta_s) << ")\n";
+        committed.push_back(p.item_kind + " " + p.item_name);
+        g_interrupt_remove[0][0] = '\0';
+        g_interrupt_remove[1][0] = '\0';
+        SetInterruptText(InterruptText(committed, total));
+    };
+    options->on_object = [](std::size_t done) {
+        if (done % 25 == 0) std::cerr << "  read " << done << " objects\n";
     };
 
     auto result = CatalogSync(*session, *store, *options, scope_label, pipeline);
+    std::signal(SIGINT, SIG_DFL);
+    const bool nothing_stored = [&] {
+        const auto count = store->EntityCount();
+        return count.IsOk() && count.Value() == 0;
+    }();
+    // A run that failed must not leave behind a catalog it created for nothing.
+    const auto discard_new = [&](bool failed) {
+        if (!failed || existed || !nothing_stored) return false;
+        store.reset();
+        RemoveCatalogFiles(db);
+        return true;
+    };
     if (result.IsErr()) {
         auto error = result.Error();
-        if (!error.hint.has_value()) {
+        discard_new(true);
+        // With nothing committed there is nothing to continue behind.
+        if ((!committed.empty() || pipeline.resume) && !error.hint.has_value()) {
             error.hint = "Repeat the same command with --resume to continue behind the last "
                          "completed package/infoarea.";
         }
         fmt.PrintError(error);
+        if (!committed.empty()) std::cerr << InterruptText(committed, total);
         return error.ExitCode();
     }
     const auto& summary = result.Value();
+    const bool failed = summary.status == "failed";
+    const bool discarded = discard_new(failed);
 
     if (fmt.IsJsonMode()) {
         nlohmann::json j;
@@ -3599,28 +3908,54 @@ int HandleCatalogSync(const CommandArgs& args) {
         j["unchanged"] = summary.unchanged;
         j["status"] = summary.status;
         j["incomplete_scopes"] = summary.incomplete_scopes;
+        j["missing_scopes"] = summary.missing_scopes;
         j["warnings"] = summary.warnings;
         fmt.PrintJson(j.dump());
     } else {
         std::cout << "Sync " << summary.status << ": +" << summary.added << " ~" << summary.changed
                   << " =" << summary.unchanged << " -" << summary.removed
                   << " (scope: " << summary.scope << ")\n";
-        for (const auto& scope : summary.incomplete_scopes) {
-            std::cout << "  not completely read: " << scope << "\n";
+        for (const auto& scope : summary.missing_scopes) {
+            std::cout << "  does not exist in SAP: " << scope << " (check the name)\n";
         }
-        if (!summary.incomplete_scopes.empty()) {
+        const auto missing = [&summary](const std::string& scope) {
+            return std::find(summary.missing_scopes.begin(), summary.missing_scopes.end(), scope) !=
+                   summary.missing_scopes.end();
+        };
+        for (const auto& scope : summary.incomplete_scopes) {
+            if (!missing(scope)) std::cout << "  not completely read: " << scope << "\n";
+        }
+        if (summary.incomplete_scopes.size() > summary.missing_scopes.size()) {
             std::cout << "What was not read is unchanged in the catalog. If the cause was "
                          "temporary, repeat the same command with --resume to read these scopes "
                          "again; the warnings name the causes.\n";
         }
+        if (discarded) std::cout << "Nothing was read, so no catalog file was created.\n";
         fmt.PrintWarnings(summary.warnings);
     }
-    return 0;
+    if (!summary.missing_scopes.empty()) return 2;  // not found
+    return failed ? 1 : 0;
 }
 
 // ---------------------------------------------------------------------------
 // catalog webui
 // ---------------------------------------------------------------------------
+// The token as the fragment of a URL; a fragment is never sent to a server.
+std::string UrlFragmentValue(const std::string& text) {
+    static const char* hex = "0123456789ABCDEF";
+    std::string out;
+    for (unsigned char c : text) {
+        if (std::isalnum(c) || c == '-' || c == '.' || c == '_' || c == '~') {
+            out += static_cast<char>(c);
+        } else {
+            out += '%';
+            out += hex[c >> 4];
+            out += hex[c & 15];
+        }
+    }
+    return out;
+}
+
 int HandleCatalogWebui(const CommandArgs& args) {
     OutputFormatter fmt(JsonMode(args), ColorMode(args));
 
@@ -3645,16 +3980,26 @@ int HandleCatalogWebui(const CommandArgs& args) {
 
     // Opened read-write, not read-only: catalog_annotate (curation) shares
     // this same connection, same rationale as `erpl-adt mcp --http
-    // --catalog-db` in main.cpp.
-    auto store_result = DuckDbCatalogStore::Open(catalog_db);
-    if (store_result.IsErr()) {
-        fmt.PrintError(store_result.Error());
-        return store_result.Error().ExitCode();
+    // --catalog-db` in main.cpp. Never creates: a mistyped path is an error.
+    auto opened = OpenCatalogAccess(catalog_db, /*read_only=*/false);
+    if (opened.IsErr()) {
+        fmt.PrintError(opened.Error());
+        return opened.Error().ExitCode();
     }
-    std::shared_ptr<DuckDbCatalogStore> store(std::move(store_result).Value());
+    const auto access = std::move(opened).Value();
+    if (access.remote) {
+        Error error{"catalog webui", catalog_db, std::nullopt,
+                    "The catalog is already served by process " +
+                        std::to_string(access.remote->info().pid) + " on " +
+                        access.remote->info().Url() + ".",
+                    std::nullopt, ErrorCategory::LockConflict};
+        error.hint = "Use that one, or stop it first.";
+        fmt.PrintError(error);
+        return error.ExitCode();
+    }
 
     ToolRegistry registry;
-    RegisterCatalogStoreTools(registry, store);
+    RegisterCatalogStoreTools(registry, access.store, nullptr, "web");
 
     HttpSecurityFlagValues security_flags;
     security_flags.cors_origin = GetFlag(args, "cors-origin");
@@ -3669,12 +4014,21 @@ int HandleCatalogWebui(const CommandArgs& args) {
     }
 
     McpHttpServer server(std::move(registry), /*serve_webui=*/true, *security);
-    std::cerr << "erpl-adt catalog web UI listening on http://" << host << ":" << port << "/\n";
-    PrintHttpSecurityPosture(*security, std::cerr);
-    if (!server.Run(host, port)) {
-        fmt.PrintError(Error{"CatalogWebui", "", std::nullopt,
-                             "Failed to bind " + host + ":" + std::to_string(port), std::nullopt});
-        return 99;
+    const auto served = ServeCatalog(
+        server, host, port, catalog_db, security->auth_token, [&] {
+            const std::string shown = host == "0.0.0.0" || host == "::" ? "127.0.0.1" : host;
+            const auto url = CatalogServerInfo{0, shown, port, "", ""}.Url() + "/";
+            std::cerr << "erpl-adt catalog web UI listening on " << url << "\n";
+            if (!security->auth_token.empty()) {
+                std::cerr << "Open " << url << "#token="
+                          << UrlFragmentValue(security->auth_token)
+                          << "  (the page takes the token from the address and removes it)\n";
+            }
+            PrintHttpSecurityPosture(*security, std::cerr);
+        });
+    if (served.IsErr()) {
+        fmt.PrintError(served.Error());
+        return served.Error().ExitCode();
     }
     return 0;
 }
@@ -9409,13 +9763,14 @@ void RegisterAllCommands(CommandRouter& router) {
             "value' turns a search for \"procurement spend\" into a real hit. Never touches "
             "SAP — it only writes to the DuckDB file's business-overlay columns. An overlay "
             "entry referencing an unknown entity_id is reported as an orphan, not silently "
-            "dropped. An entry that cannot be written is reported and ends the command with exit "
+            "dropped, and ends the command with exit code 2; a technical name stands for the "
+            "id when only one entity has it. An entry that cannot be written is reported and ends the command with exit "
             "code 99, after the other entries were written. --embed re-embeds curated entities "
             "so semantic search reflects the new definition immediately; what could not be "
             "re-embedded is reported as a warning.";
         help.flags = {
             {"file", "<path>", "Bulk overlay YAML, keyed by entity_id", false},
-            {"id", "<id>", "Single entity ID to curate", false},
+            {"id", "<id|name>", "Entity ID or technical name to curate", false},
             {"definition", "<text>", "Business definition", false},
             {"owner", "<text>", "Business owner/contact", false},
             {"lob", "<text>", "Line of Business", false},
@@ -9536,6 +9891,47 @@ void RegisterAllCommands(CommandRouter& router) {
         };
         router.Register("catalog", "webui", "Serve the embedded web catalog client + API (blocking)",
                          HandleCatalogWebui, std::move(help));
+    }
+
+    // -----------------------------------------------------------------------
+    // catalog stats / catalog export: what the catalog holds, no SAP
+    // -----------------------------------------------------------------------
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt catalog stats <path.duckdb>";
+        help.args_description = "<path.duckdb>    Catalog file";
+        help.long_description =
+            "Counts of the stored catalog: entities, fields, edges, curated entities, the SAP "
+            "system and the last complete sync. No SAP connection.";
+        help.flags = {{"db", "<path.duckdb>", "Catalog file, instead of the argument", false}};
+        help.examples = {"erpl-adt catalog stats catalog.duckdb",
+                         "erpl-adt --json catalog stats catalog.duckdb"};
+        router.Register("catalog", "stats", "Show what the catalog holds", HandleCatalogStats,
+                        std::move(help));
+    }
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt catalog export --db <path.duckdb> [--format "
+                     "json|csv|openmetadata|mermaid] [--infoarea <a> | --package <p>] [--out <f>]";
+        help.args_description = "<path.duckdb>    Catalog file (or --db)";
+        help.long_description =
+            "Writes the stored catalog, with what was curated, to stdout or a file. It reads "
+            "the file only, never SAP. openmetadata holds DDIC and CDS tables; a scope "
+            "without any says so. csv has one row per object.";
+        help.flags = {
+            {"db", "<path.duckdb>", "Catalog file, instead of the argument", false},
+            {"format", "<f>", "json (default) | csv | openmetadata | mermaid", false},
+            {"infoarea", "<area>", "Only the objects of this BW InfoArea", false},
+            {"package", "<pkg>", "Only the objects of this ABAP package", false},
+            {"no-curation", "", "Leave out curated definitions, owners, LoB, confidentiality", false},
+            {"out", "<file>", "Write to this file instead of stdout", false},
+        };
+        help.examples = {
+            "erpl-adt catalog export --db catalog.duckdb --format csv --out catalog.csv",
+            "erpl-adt catalog export --db catalog.duckdb --format mermaid --infoarea ZSALES",
+        };
+        router.Register("catalog", "export", "Export the stored catalog (no SAP)",
+                        HandleCatalogExport, std::move(help));
     }
 
     // -----------------------------------------------------------------------

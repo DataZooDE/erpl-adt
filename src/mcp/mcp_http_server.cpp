@@ -355,6 +355,23 @@ bool McpHttpServer::Run(const std::string& host, uint16_t port) {
     return impl_->http.listen(host, port);
 }
 
+bool McpHttpServer::Bind(const std::string& host, uint16_t port) {
+    // httplib's default sets SO_REUSEPORT: a second server on a taken port would
+    // start and take over part of the requests.
+    impl_->http.set_socket_options([](socket_t sock) {
+#ifdef _WIN32
+        const int option = SO_EXCLUSIVEADDRUSE;
+#else
+        const int option = SO_REUSEADDR;
+#endif
+        const int yes = 1;
+        ::setsockopt(sock, SOL_SOCKET, option, reinterpret_cast<const char*>(&yes), sizeof(yes));
+    });
+    return impl_->http.bind_to_port(host, port);
+}
+
+bool McpHttpServer::Serve() { return impl_->http.listen_after_bind(); }
+
 void McpHttpServer::Stop() { impl_->http.stop(); }
 
 } // namespace erpl_adt

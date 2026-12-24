@@ -20,9 +20,24 @@ namespace erpl_adt {
 // this group has no IAdtSession dependency at all.
 // ---------------------------------------------------------------------------
 // `renderer` draws catalog_lineage_diagram; anofox from the environment when
-// null.
+// null. `default_curated_by` is who catalog_annotate records when the call
+// does not say: "web" for the web UI, "mcp" for an MCP client.
 void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogStore> store,
-                               std::shared_ptr<IDiagramRenderer> renderer = nullptr);
+                               std::shared_ptr<IDiagramRenderer> renderer = nullptr,
+                               const std::string& default_curated_by = "mcp");
+
+// The entity a caller means: `id`, else the one entity with `technical_name`
+// (of `object_type`, if given). An id nothing has is tried as a name. NotFound
+// and ambiguity (the candidates are listed) are errors.
+[[nodiscard]] Result<CatalogEntity, Error> ResolveCatalogEntity(
+    ICatalogStore& store, const std::string& id, const std::string& technical_name = "",
+    const std::string& object_type = "");
+
+// catalog_get's answer: `full` cut to what `sections` asks for (empty: fields
+// and BW details) and paged so that its text stays small. ["all"] is `full`.
+[[nodiscard]] Result<nlohmann::json, std::string> ShapeCatalogEntity(
+    const nlohmann::json& full, const std::vector<std::string>& sections, int max_items,
+    int cursor);
 
 inline constexpr int kMaxDiagramDepth = 8;
 

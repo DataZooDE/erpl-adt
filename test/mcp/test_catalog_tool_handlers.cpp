@@ -134,7 +134,7 @@ bool FtsAvailable() {
 
 } // anonymous namespace
 
-TEST_CASE("RegisterCatalogStoreTools: registers all 12 catalog tools",
+TEST_CASE("RegisterCatalogStoreTools: registers all 13 catalog tools",
           "[mcp][catalog][handlers]") {
     auto store = MakeSeededStore();
     ToolRegistry registry;
@@ -146,7 +146,7 @@ TEST_CASE("RegisterCatalogStoreTools: registers all 12 catalog tools",
                               "catalog_annotate", "catalog_edges", "catalog_lineage_diagram"}) {
         CHECK(registry.HasTool(name));
     }
-    CHECK(registry.Tools().size() == 12);
+    CHECK(registry.Tools().size() == 13);
 }
 
 TEST_CASE("catalog_annotate: curates business fields onto a known entity",
@@ -798,8 +798,12 @@ TEST_CASE("catalog_edges: outgoing by default, incoming on request",
     j = Call(store, "catalog_edges", {{"id", Id("DAY").Value()}, {"direction", "in"}});
     CHECK(EdgeIds(j["edges"]) == std::vector<std::string>{"e1", "e4"});
 
-    j = Call(store, "catalog_edges", {{"id", "nonexistent"}});
-    CHECK(j["edges"].empty());
+    // An end only the edges know is a node; an id nothing knows is an error.
+    j = Call(store, "catalog_edges", {{"id", Id("GONE").Value()}, {"direction", "in"}});
+    CHECK(EdgeIds(j["edges"]) == std::vector<std::string>{"e2"});
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+    CHECK(CallTool(registry, "catalog_edges", {{"id", "nonexistent"}}).is_error);
 }
 
 TEST_CASE("catalog_edges: names resolved ends, null for a dangling one",
@@ -1032,4 +1036,66 @@ TEST_CASE("catalog_lineage: an entity stored as feeding itself shows no loop",
     const auto j = ParseContent(
         CallTool(registry, "catalog_lineage", {{"id", mpro.Value()}}));
     CHECK(j["chain"].empty());
+}
+
+TEST_CASE("Catalog tools: an unknown entity is an error everywhere, a name stands for an id",
+          "[mcp][catalog][ids]") {
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, MakeSeededStore());
+
+    for (const std::string tool : {"catalog_get", "catalog_where_used", "catalog_edges",
+                                   "catalog_lineage", "catalog_lineage_diagram",
+                                   "catalog_driver_tree", "catalog_annotate"}) {
+        INFO(tool);
+        for (const char* key : {"id", "technical_name"}) {
+            const auto result = CallTool(registry, tool, {{key, "ZNOPE"}, {"owner", "x"}});
+            CHECK(result.is_error);
+            CHECK(result.content.at(0)["text"].get<std::string>().find("No entity with") !=
+                  std::string::npos);
+        }
+    }
+    for (const char* tool : {"catalog_get", "catalog_where_used", "catalog_edges",
+                             "catalog_lineage"}) {
+        INFO(tool);
+        CHECK_FALSE(CallTool(registry, tool, {{"technical_name", "sflight"}}).is_error);
+    }
+}
+
+TEST_CASE("catalog_get answers a large entity in parts", "[mcp][catalog][get]") {
+    std::shared_ptr<DuckDbCatalogStore> store(DuckDbCatalogStore::Open(":memory:").Value());
+    CatalogFeed feed;
+    feed.system_sid = "A4H";
+    feed.built_at = "2026-07-19T10:00:00Z";
+    const auto id = DeriveEntityId("A4H", CatalogDomain::Ddic, "TABL", "ZWIDE");
+    CatalogEntity entity(id);
+    entity.system_sid = "A4H";
+    entity.domain = CatalogDomain::Ddic;
+    entity.object_type = "TABL";
+    entity.technical_name = "ZWIDE";
+    entity.extracted_at = feed.built_at;
+    feed.entities.push_back(entity);
+    for (int i = 0; i < 2000; ++i) {
+        CatalogField field(id);
+        field.name = "F" + std::to_string(10000 + i);
+        field.id = id.Value() + "#" + field.name;
+        field.description = "A field of a very wide table";
+        feed.fields.push_back(std::move(field));
+    }
+    REQUIRE(store->WriteFeed(feed).IsOk());
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+
+    const auto part = CallTool(registry, "catalog_get", {{"technical_name", "ZWIDE"}});
+    REQUIRE_FALSE(part.is_error);
+    CHECK(part.content.at(0)["text"].get<std::string>().size() < 60000);
+    const auto json = ParseContent(part);
+    CHECK(json["truncated"].get<bool>());
+    CHECK(json["counts"]["fields"] == 2000);
+    CHECK(json["fields"].size() < 2000);
+
+    const auto whole = CallTool(registry, "catalog_get",
+                                {{"id", id.Value()}, {"sections", {"all"}}});
+    CHECK(ParseContent(whole)["fields"].size() == 2000);
+    CHECK(CallTool(registry, "catalog_get", {{"id", id.Value()}, {"sections", {"nope"}}})
+              .is_error);
 }
