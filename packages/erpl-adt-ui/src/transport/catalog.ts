@@ -1,6 +1,7 @@
 // What all transports share: the tool names, their arguments and the reading of a tools/call
 // result. A transport only has to deliver that result.
 import {
+  parseDiagram,
   parseDriverTree,
   parseEdgePage,
   parseEntity,
@@ -20,6 +21,7 @@ import type {
   PageOptions,
   SearchOptions,
 } from './types';
+import type { LineageDirection } from '../models';
 
 /** The arguments that were given; absent ones are left to the server's defaults. */
 const given = (args: JsonObject): JsonObject =>
@@ -110,9 +112,18 @@ export abstract class McpCatalogTransport implements CatalogTransport {
     );
   }
 
-  async lineage(id: string, options: { maxDepth?: number } = {}) {
-    const args = { id, max_depth: options.maxDepth };
+  async lineage(id: string, options: { maxDepth?: number; direction?: 'down' | 'up' } = {}) {
+    const args = { id, max_depth: options.maxDepth, direction: options.direction };
     return parseLineage(await this.callTool('catalog_lineage', args));
+  }
+
+  async lineageDiagram(
+    id: string,
+    options: { direction?: LineageDirection; maxDepth?: number; variant?: 'light' | 'dark' } = {},
+  ) {
+    const { direction, maxDepth, variant } = options;
+    const args = { id, direction, max_depth: maxDepth, variant };
+    return parseDiagram(await this.callTool('catalog_lineage_diagram', args));
   }
 
   async driverTree(id: string) {

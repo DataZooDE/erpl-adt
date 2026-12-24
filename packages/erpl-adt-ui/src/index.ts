@@ -4,6 +4,7 @@ export * from './components/curate';
 export * from './components/discover';
 export * from './components/entity';
 export * from './components/export';
+export * from './components/lineage';
 export * from './components/relationships';
 export * from './components/shared';
 export * from './components/shell';

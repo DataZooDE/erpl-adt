@@ -11,6 +11,8 @@ import type {
   CatalogSyncRun,
   DriverTreeField,
   JsonObject,
+  LineageDiagram,
+  LineageDirection,
 } from '../models';
 
 export interface PageOptions {
@@ -49,8 +51,13 @@ export interface CatalogTransport {
   whereUsed(id: string, options?: PageOptions): Promise<CatalogEdgePage>;
   /** The edges from the entity: what it depends on. */
   edgesFrom(id: string, options?: EdgeOptions): Promise<CatalogEdgePage>;
-  /** The data flow downstream of the entity. */
-  lineage(id: string, options?: { maxDepth?: number }): Promise<CatalogLineage>;
+  /** The data flow downstream of the entity, or with direction `up` into it. */
+  lineage(id: string, options?: { maxDepth?: number; direction?: 'down' | 'up' }): Promise<CatalogLineage>;
+  /** The data flow around the entity as a picture. */
+  lineageDiagram(
+    id: string,
+    options?: { direction?: LineageDirection; maxDepth?: number; variant?: 'light' | 'dark' },
+  ): Promise<LineageDiagram>;
   driverTree(id: string): Promise<DriverTreeField[]>;
   /** Newest first. */
   syncStatus(options?: { maxResults?: number }): Promise<CatalogSyncRun[]>;

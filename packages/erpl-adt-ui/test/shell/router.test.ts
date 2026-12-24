@@ -61,3 +61,15 @@ describe('Router', () => {
     expect(seen).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('the view of a data flow lens', () => {
+  it('is part of the address', () => {
+    const route = { name: 'relate', id: 'a b', lens: 'lineage', view: 'table' } as const;
+    expect(routePath(route)).toBe('/entity/a%20b/relate?lens=lineage&view=table');
+    expect(parseRoute(routePath(route))).toEqual(route);
+  });
+
+  it('is left out when unknown', () => {
+    expect(parseRoute('/entity/x/relate?lens=downstream&view=cloud')).toEqual({ name: 'relate', id: 'x', lens: 'downstream' });
+  });
+});
