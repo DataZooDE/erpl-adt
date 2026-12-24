@@ -104,3 +104,23 @@ TEST_CASE("BwQuery: the dimensions of the axes are typed", "[adt][bw][query]") {
     CHECK(text.find("Columns: ZSTRUC\n") != std::string::npos);
     CHECK(text.find("Free Characteristics: 0MATERIAL, 0PLANT\n") != std::string::npos);
 }
+
+TEST_CASE("BwQuery: members keep their formula, calculation and conversion", "[adt][bw][query]") {
+    const auto d = ReadComponent("STRUCTURE", Document(
+        "<Qry:mainComponent xsi:type=\"Qry:CustomDimension\" technicalName=\"ZS\">"
+        "<Qry:members xsi:type=\"Qry:MemberFormula\" id=\"M1\">"
+        "<Qry:formulaDefinition><Qry:formulaToken xsi:type=\"Qry:FormulaInfixOperator\" code=\"/\">"
+        "<Qry:childToken xsi:type=\"Qry:FormulaIObjectOperand\" infoObject=\"0A\"/>"
+        "<Qry:childToken xsi:type=\"Qry:FormulaConstant\" value=\"100\"/>"
+        "</Qry:formulaToken></Qry:formulaDefinition>"
+        "<Qry:calculation default=\"false\"><Qry:applyToResult>true</Qry:applyToResult>"
+        "</Qry:calculation></Qry:members></Qry:mainComponent>"));
+    const auto member = BwQueryComponentToJson(d).at("main_component").at("members").at(0);
+    CHECK(member.at("kind") == "MemberFormula");
+    const auto& token = member.at("formula_definition").at("formula_token");
+    CHECK(token.at("code") == "/");
+    REQUIRE(token.at("child_token").size() == 2);
+    CHECK(token.at("child_token")[0].at("info_object") == "0A");
+    CHECK(member.at("calculation").at("default") == false);
+    CHECK(member.at("calculation").at("apply_to_result") == true);
+}
