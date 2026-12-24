@@ -1,0 +1,60 @@
+{
+ "calls": [
+  {
+   "arguments": {},
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "curated_entity_count": 0,
+    "edge_count": 47,
+    "entity_count": 50,
+    "field_count": 49,
+    "schema_version": 4,
+    "unresolved_edge_count": 0
+   },
+   "tool": "catalog_stats"
+  },
+  {
+   "arguments": {},
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "schema_version": 4,
+    "types": [
+     {
+      "count": 3,
+      "domain": "BW",
+      "object_type": "ADSO"
+     },
+     {
+      "count": 1,
+      "domain": "BW",
+      "object_type": "HCPR"
+     },
+     {
+      "count": 45,
+      "domain": "BW",
+      "object_type": "IOBJ"
+     },
+     {
+      "count": 1,
+      "domain": "BW",
+      "object_type": "TRFN"
+     }
+    ]
+   },
+   "tool": "catalog_object_types"
+  }
+ ],
+ "case": "v1_sidebar"
+}
