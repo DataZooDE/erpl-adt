@@ -103,6 +103,15 @@ export class ErplSidebar extends LitElement {
         font-variant-numeric: tabular-nums;
         color: var(--ink-subtle-on-sidebar);
       }
+      @media (max-width: 899px) {
+        :host { flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0;
+          border-bottom: 1px solid var(--line); }
+        .brand { padding: var(--space-xs) var(--space-sm); }
+        nav { display: flex; flex-wrap: wrap; flex: 1; overflow: visible; padding: var(--space-xxs); }
+        section { display: flex; flex-wrap: wrap; margin: 0; }
+        erpl-section-label, footer { display: none; }
+        a.empty { display: none; }
+      }
     `,
   ];
 

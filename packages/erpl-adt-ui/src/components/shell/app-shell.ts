@@ -10,9 +10,11 @@ import { provide } from '@lit/context';
 import { css, html, LitElement, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 
+import type { ErplCurate } from '../curate';
 import { Router, type Route } from '../../shell/router';
 import { base } from '../../theme/shared';
 import type { CatalogTransport } from '../../transport/types';
+import { TITLE_EVENT, type TitleEvent } from '../shared/events';
 import { NAVIGATE_EVENT, type NavigateEvent } from '../shared/navigate';
 import { transportContext } from '../shared/transport-context';
 
@@ -24,6 +26,8 @@ export class ErplAppShell extends LitElement {
 
   @state() private route: Route = { name: 'discover' };
   private router?: Router;
+  /** Where the reader wants to go while an edit is unsaved; undefined: no question open. */
+  @state() private leaving?: Route;
 
   static override styles = [
     base,
@@ -39,6 +43,18 @@ export class ErplAppShell extends LitElement {
       main { min-width: 0; overflow: auto; padding: var(--space-page-padding); }
       /* Discover draws its columns edge to edge and pads them itself. */
       main.flush { padding: 0; }
+      .ask { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center;
+        background: rgb(0 0 0 / 0.4); }
+      .ask > div { max-width: 360px; padding: var(--space-lg); border: 1px solid var(--line-strong);
+        border-radius: var(--radius-lg); background: var(--canvas-bg); }
+      .ask p { margin: var(--space-xs) 0 var(--space-md); }
+      .ask footer { display: flex; justify-content: flex-end; gap: var(--space-xs); }
+      .ask button { padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+        background: var(--canvas-bg); color: var(--ink); font: inherit; cursor: pointer; }
+      /* A narrow window puts the sidebar above the view. */
+      @media (max-width: 899px) {
+        :host { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+      }
     `,
   ];
 
@@ -46,15 +62,52 @@ export class ErplAppShell extends LitElement {
     super();
     this.addEventListener(NAVIGATE_EVENT, (event) => {
       event.stopPropagation();
-      this.router?.navigate((event as NavigateEvent).detail.route);
+      const { route } = (event as NavigateEvent).detail;
+      if (this.unsaved() && !(route.name === 'curate' && this.route.name === 'curate' && route.id === this.route.id)) {
+        this.leaving = route;
+      } else {
+        this.router?.navigate(route);
+      }
     });
+    this.addEventListener(TITLE_EVENT, (event) => this.name((event as TitleEvent).detail.title));
+  }
+
+  private unsaved(): boolean {
+    return !!this.renderRoot?.querySelector<ErplCurate>('erpl-curate')?.dirty;
+  }
+
+  private name(title: string): void {
+    document.title = title ? `${title} · erpl-adt catalog` : 'erpl-adt catalog';
+  }
+
+  private show(route: Route): void {
+    // Back and Forward have moved the address already: put it back and ask.
+    const from = this.route;
+    if (from.name === 'curate' && !(route.name === 'curate' && route.id === from.id) && this.unsaved()) {
+      this.leaving = route;
+      this.router?.navigate(from);
+      return;
+    }
+    this.route = route;
+    // Entity views name themselves once they know the object.
+    if (route.name === 'sync') this.name('Sync status');
+    else if (route.name === 'feed') this.name('Export');
+    else if (route.name === 'discover') this.name(route.domain ?? '');
+  }
+
+  private discard(): void {
+    const route = this.leaving!;
+    this.leaving = undefined;
+    this.route = route;
+    this.router?.navigate(route);
   }
 
   override connectedCallback() {
     super.connectedCallback();
     this.router = new Router();
     this.route = this.router.route;
-    this.router.subscribe((route) => (this.route = route));
+    this.router.subscribe((route) => this.show(route));
+    this.show(this.route);
   }
 
   override disconnectedCallback() {
@@ -65,7 +118,22 @@ export class ErplAppShell extends LitElement {
   override render() {
     const flush = this.route.name === 'discover' || this.route.name === 'entity';
     return html`<erpl-sidebar .route=${this.route}></erpl-sidebar>
-      <main class=${flush ? 'flush' : ''}>${this.view(this.route)}</main>`;
+      <main class=${flush ? 'flush' : ''}>${this.view(this.route)}</main>
+      ${this.leaving ? this.renderQuestion() : nothing}`;
+  }
+
+  private renderQuestion() {
+    const keep = () => (this.leaving = undefined);
+    return html`<div class="ask">
+      <div role="alertdialog" aria-labelledby="ask-title" @keydown=${(e: KeyboardEvent) => e.key === 'Escape' && keep()}>
+        <strong id="ask-title">Discard unsaved changes?</strong>
+        <p>Your edits to this entry are not saved.</p>
+        <footer>
+          <button type="button" autofocus @click=${keep}>Keep editing</button>
+          <button type="button" @click=${() => this.discard()}>Discard changes</button>
+        </footer>
+      </div>
+    </div>`;
   }
 
   private view(route: Route) {
@@ -85,7 +153,7 @@ export class ErplAppShell extends LitElement {
       case 'sync':
         return html`<erpl-sync-status></erpl-sync-status>`;
       case 'feed':
-        return html`<erpl-feed-export></erpl-feed-export>`;
+        return html`<erpl-feed-export entity-id=${route.entity ?? ''}></erpl-feed-export>`;
     }
   }
 }

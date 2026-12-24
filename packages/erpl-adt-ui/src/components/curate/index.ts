@@ -7,6 +7,7 @@ import { live } from 'lit/directives/live.js';
 import type { CatalogEntity } from '../../models';
 import { base } from '../../theme/shared';
 import type { Annotation, CatalogTransport } from '../../transport/types';
+import { emit, TITLE_EVENT } from '../shared/events';
 import { emitNavigate } from '../shared/navigate';
 import '../shared/page-header';
 import '../shared/pill';
@@ -89,6 +90,27 @@ export class ErplCurate extends LitElement {
     `,
   ];
 
+  /** There are edits that leaving would lose. */
+  get dirty(): boolean {
+    return !this.saved && !!this.entity && Object.keys(this.changes()).length > 0;
+  }
+
+  private saved = false;
+
+  private readonly onUnload = (event: Event) => {
+    if (this.dirty) event.preventDefault();
+  };
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    window.addEventListener('beforeunload', this.onUnload);
+  }
+
+  override disconnectedCallback(): void {
+    window.removeEventListener('beforeunload', this.onUnload);
+    super.disconnectedCallback();
+  }
+
   override willUpdate(changed: Map<PropertyKey, unknown>): void {
     if (changed.has('transport') || changed.has('entityId')) void this.load();
   }
@@ -102,6 +124,7 @@ export class ErplCurate extends LitElement {
   private async load(): Promise<void> {
     const { transport, entityId } = this;
     this.entity = undefined;
+    this.saved = false;
     this.saving = false;
     this.error = '';
     if (!transport || !entityId) return;
@@ -111,6 +134,7 @@ export class ErplCurate extends LitElement {
       if (!current()) return;
       if (entity) this.initial = this.draft = stored(entity);
       this.entity = entity;
+      if (entity) emit(this, TITLE_EVENT, { title: entity.technicalName });
     } catch (error) {
       if (current()) this.error = message(error);
     }
@@ -140,7 +164,10 @@ export class ErplCurate extends LitElement {
     try {
       await transport.annotate(entityId, changes);
       // The view may show another entity by now.
-      if (entityId === this.entityId) this.back();
+      if (entityId === this.entityId) {
+        this.saved = true;
+        this.back();
+      }
     } catch (error) {
       if (entityId === this.entityId) this.error = `Save failed: ${message(error)}`;
     } finally {
