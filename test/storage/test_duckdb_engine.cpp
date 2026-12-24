@@ -53,7 +53,7 @@ std::string Scalar(duckdb::Connection& con, const std::string& sql) {
     INFO(sql);
     if (result->HasError()) FAIL(result->GetError());
     REQUIRE(result->RowCount() == 1);
-    return result->GetValue(0, 0).ToString();
+    return result->Collection().GetRows().GetValue(0, 0).ToString();
 }
 
 // The extensions linked into the binary are registered when the store is first
@@ -124,6 +124,24 @@ TEST_CASE("DuckDB engine: a catalog written by DuckDB 1.4.3 opens read-only",
     auto store = DuckDbCatalogStore::Open(old.path.string(), /*read_only=*/true);
     REQUIRE(store.IsOk());
     CheckStoredCatalog(*store.Value());
+}
+
+// The file carries the full-text index of the build that wrote it.
+TEST_CASE("DuckDB engine: full-text search on a catalog written by DuckDB 1.4.3",
+          "[storage][duckdb-engine]") {
+    OldCatalog old;
+    auto store = DuckDbCatalogStore::Open(old.path.string(), /*read_only=*/true);
+    REQUIRE(store.IsOk());
+    // fts is downloaded; without network and cache there is nothing to check.
+    OpenStoreOnce();
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    if (con.Query("INSTALL fts; LOAD fts;")->HasError()) SKIP("fts extension unavailable");
+
+    auto hits = store.Value()->SearchFts("ZSDR01", 10);
+    REQUIRE(hits.IsOk());
+    REQUIRE_FALSE(hits.Value().empty());
+    CHECK(hits.Value().front().entity.technical_name == "ZSDR01");
 }
 
 TEST_CASE("DuckDB engine: a catalog written by DuckDB 1.4.3 opens for writing",

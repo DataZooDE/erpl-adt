@@ -1,7 +1,7 @@
 """SQL against a catalog file through the `duckdb` CLI (read-only).
 
 The Python duckdb module is not used. The CLI must read files written by the
-DuckDB that erpl-adt links (1.4.x); 2.0.1 does.
+DuckDB that erpl-adt links (2.0.1), so it has to be 2.0 or newer.
 """
 
 import json

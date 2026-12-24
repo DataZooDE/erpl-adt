@@ -1147,10 +1147,11 @@ public:
         INFO(result->GetError());
         REQUIRE_FALSE(result->HasError());
         Names rows;
+        const auto cells = result->Collection().GetRows();
         for (duckdb::idx_t r = 0; r < result->RowCount(); ++r) {
             std::string row;
             for (duckdb::idx_t c = 0; c < result->ColumnCount(); ++c) {
-                row += (c > 0 ? "|" : "") + result->GetValue(c, r).ToString();
+                row += (c > 0 ? "|" : "") + cells.GetValue(c, r).ToString();
             }
             rows.push_back(std::move(row));
         }
@@ -1230,9 +1231,13 @@ TEST_CASE("CatalogSync: only the object that changed is written",
     CatalogFile file;
     const auto options = Areas({"0AREA"}, {"ZA"});
     file.Run(sap, options);
-    const std::string adso_rows =
-        "SELECT rowid FROM entities WHERE technical_name IN ('ZADSO', 'ZQUERY') ORDER BY 1";
-    const auto before = file.Query(adso_rows);
+    // A row that is written again is written from the feed, which has no author:
+    // a mark on the stored row survives only where nothing is written. (rowid
+    // does not tell: DuckDB renumbers rows when others are deleted.)
+    file.Query("UPDATE entities SET created_by = 'untouched'");
+    const std::string marked =
+        "SELECT technical_name FROM entities WHERE created_by = 'untouched' AND "
+        "technical_name IN ('ZTAB', 'ZADSO', 'ZQUERY') ORDER BY 1";
 
     SECTION("a field") {
         sap.Route("/ddic/tables/ZTAB/source/main", 200,
@@ -1245,7 +1250,7 @@ TEST_CASE("CatalogSync: only the object that changed is written",
     const auto run = file.Run(sap, options);
     CHECK(run.changed == 1);
     CHECK(run.unchanged == 2);
-    CHECK(file.Query(adso_rows) == before);
+    CHECK(file.Query(marked) == Names{"ZADSO", "ZQUERY"});
 }
 
 TEST_CASE("CatalogSync: rows without a hash are written once",
