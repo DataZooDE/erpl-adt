@@ -605,6 +605,36 @@ TEST_CASE("catalog_lineage: follows every branch of the data flow", "[mcp][catal
     CHECK(j["truncated"] == false);
 }
 
+TEST_CASE("catalog_lineage: direction up walks the incoming data flow", "[mcp][catalog][handlers]") {
+    auto store = MakeGraphStore({{"A", "B", "lineage"}, {"A", "C", "uses"}, {"B", "D", "xref"},
+                                 {"C", "D", "elem-provider"}, {"D", "A", "lineage"},
+                                 {"T", "D", "fk"}});
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+
+    auto j = ParseContent(CallTool(registry, "catalog_lineage",
+                                   {{"id", Id("D").Value()}, {"direction", "up"}}));
+    CHECK(EdgeIds(j["chain"]) ==
+          std::vector<std::string>{"B->D", "C->D", "A->B", "A->C", "D->A"});
+    CHECK(j["direction"] == "up");
+    CHECK(j["chain"][0]["depth"] == 1);
+    CHECK(j["chain"][2]["depth"] == 2);
+    CHECK(j["truncated"] == false);
+
+    j = ParseContent(CallTool(
+        registry, "catalog_lineage",
+        {{"id", Id("D").Value()}, {"direction", "up"}, {"max_depth", 1}}));
+    CHECK(EdgeIds(j["chain"]) == std::vector<std::string>{"B->D", "C->D"});
+    CHECK(j["truncated_by"] == "max_depth");
+
+    j = ParseContent(CallTool(registry, "catalog_lineage", {{"id", Id("A").Value()}}));
+    CHECK(j["direction"] == "down");
+
+    CHECK(CallTool(registry, "catalog_lineage",
+                   {{"id", Id("A").Value()}, {"direction", "sideways"}})
+              .is_error);
+}
+
 TEST_CASE("catalog_lineage: a very wide flow is cut with a sign", "[mcp][catalog][handlers]") {
     std::vector<std::array<std::string, 3>> edges;
     for (int i = 0; i < 1200; ++i) edges.push_back({"A", "B" + std::to_string(i), "lineage"});

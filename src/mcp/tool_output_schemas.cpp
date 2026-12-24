@@ -251,10 +251,11 @@ json CatalogEdgeSchema(json extra = json::object()) {
 json CatalogLineageSchema() {
     const json edge =
         CatalogEdgeSchema({{"depth", Int("Hops from the start entity, 1 is a direct edge")}});
-    return Obj({{"chain", ArrayOf(edge, "Lineage edges of all branches, nearest first")},
+    return Obj({{"direction", Str("down or up, as walked")},
+                {"chain", ArrayOf(edge, "Lineage edges of all branches, nearest first")},
                 {"truncated", Bool("True when the flow goes on behind the last edges shown")},
                 {"truncated_by", Str("max_depth or max_edges, when truncated")}},
-               {"chain", "truncated"});
+               {"direction", "chain", "truncated"});
 }
 
 json CatalogEdgesSchema() {

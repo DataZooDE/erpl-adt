@@ -477,14 +477,19 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
 
     registry.Register(
         "catalog_lineage",
-        "End-to-end lineage from the cache: every outgoing data flow edge (what this entity feeds "
-        "into, on all branches) up to max_depth hops — no ADT/SAP call. In BW this includes the "
-        "CompositeProviders built on an InfoProvider (hcpr_input). Foreign keys, CDS "
+        "End-to-end lineage from the cache: every data flow edge up to max_depth hops, on all "
+        "branches — no ADT/SAP call. direction \"down\" (default) gives what this entity feeds "
+        "into, \"up\" what it is fed by. In BW this includes transformations, DTPs, queries and "
+        "the CompositeProviders built on an InfoProvider (hcpr_input). Foreign keys, CDS "
         "associations and InfoObject usage are no data flow and are not followed. When truncated "
         "is true the flow goes on behind max_depth or the limit of 1000 edges (see truncated_by): "
         "call again with a higher max_depth, or with the id where it stopped.",
         MakeSchema(
             {{"id", StringProp("Entity ID")},
+             {"direction",
+              {{"type", "string"},
+               {"enum", {"down", "up"}},
+               {"description", "down (default): what the entity feeds into; up: what feeds it"}}},
              {"max_depth", IntProp("Max hops to follow (default: 5)")}},
             {"id"}),
         [store](const nlohmann::json& params) -> ToolResult {
@@ -494,6 +499,14 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             auto start_id = EntityId::Create(*id_str);
             if (start_id.IsErr()) return MakeParamError(start_id.Error());
             const int max_depth = OptInt(params, "max_depth", 5);
+            const auto direction =
+                params.value("direction", nlohmann::json("down")).is_string()
+                    ? params.value("direction", std::string("down"))
+                    : std::string();
+            if (direction != "down" && direction != "up") {
+                return MakeParamError("direction must be \"down\" or \"up\"");
+            }
+            const bool up = direction == "up";
 
             static const std::set<std::string> kDataFlow = {"lineage", "field_mapping", "uses",
                                                             "xref", "elem-provider",
@@ -509,7 +522,8 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             for (int depth = 1; !level.empty() && truncated_by.empty(); ++depth) {
                 std::vector<EntityId> next_level;
                 for (const auto& from : level) {
-                    auto edges = store->GetEdgesFrom(from, std::numeric_limits<int>::max());
+                    auto edges = up ? store->GetEdgesTo(from, std::numeric_limits<int>::max())
+                                    : store->GetEdgesFrom(from, std::numeric_limits<int>::max());
                     if (edges.IsErr()) return MakeErrorResult(edges.Error());
                     for (const auto& edge : edges.Value()) {
                         if (kDataFlow.count(edge.kind) == 0) continue;
@@ -522,8 +536,9 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                         auto ej = std::move(converted).Value();
                         ej["depth"] = depth;
                         chain.push_back(std::move(ej));
-                        if (visited.insert(edge.to_id.Value()).second) {
-                            next_level.push_back(edge.to_id);
+                        const auto& next = up ? edge.from_id : edge.to_id;
+                        if (visited.insert(next.Value()).second) {
+                            next_level.push_back(next);
                         }
                     }
                     if (!truncated_by.empty()) break;
@@ -532,6 +547,7 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             }
 
             nlohmann::json j;
+            j["direction"] = direction;
             j["chain"] = std::move(chain);
             j["truncated"] = !truncated_by.empty();
             if (!truncated_by.empty()) j["truncated_by"] = truncated_by;
