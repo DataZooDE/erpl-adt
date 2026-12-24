@@ -5,6 +5,7 @@
 
 #include "bw_tree.hpp"
 
+#include "bw_adso_options.hpp"
 #include "bw_iobj_options.hpp"
 
 #include <cctype>
@@ -767,6 +768,7 @@ json BwAdsoDetailToJson(const BwAdsoDetail& detail) {
     j["fields"] = std::move(fields);
     j["settings"] = detail.settings;
     Put(j, "model_type", detail.model_type);
+    bw_adso::AddOptionsJson(detail, j);
     Put(j, "media_type", detail.media_type);
     j["warnings"] = detail.warnings;
     PutUnknownParts(j, detail.unknown_parts, detail.extra);
@@ -800,6 +802,7 @@ BwLines BwAdsoLines(const BwAdsoDetail& detail) {
         AddLine(lines, f.name + " navigation", Join(attributes));
         AddElementLines(lines, f.name, f.element);
     }
+    bw_adso::AddOptionsLines(detail, lines);
     AddUnknownParts(lines, detail.unknown_parts);
     AddLine(lines, "Media Type", detail.media_type);
     return lines;

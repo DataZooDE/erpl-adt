@@ -1,74 +1,74 @@
 # path	schema_class	status_today	json_today
-/dataStore@schemaVersion	ST	raw	.settings.schemaVersion
-/dataStore@name	ST	lost	
-/dataStore@nameQualifier	ST	raw	.settings.nameQualifier
-/dataStore@objectType	ST	raw	.settings.objectType
-/dataStore@dataCategory	ST	raw	.settings.dataCategory
-/dataStore@deploymentSchemaName	ST	raw	.settings.deploymentSchemaName
-/dataStore@physicalSchemaName	ST	raw	.settings.physicalSchemaName
-/dataStore@readOnly	ST	raw	.settings.readOnly
-/dataStore@withHanaModel	ST	raw	.settings.withHanaModel
-/dataStore@fieldNamePrefix	ST	raw	.settings.fieldNamePrefix
-/dataStore@activateData	ST	raw	.settings.activateData
-/dataStore@writeChangelog	ST	raw	.settings.writeChangelog
-/dataStore@uniqueDataRecords	ST	raw	.settings.uniqueDataRecords
-/dataStore@ncumtim	ST	raw	.settings.ncumtim
-/dataStore@cubeDeltaOnly	ST	raw	.settings.cubeDeltaOnly
-/dataStore@noAqDeletion	ST	raw	.settings.noAqDeletion
-/dataStore@checkDeltaConsistency	ST	raw	.settings.checkDeltaConsistency
-/dataStore@planningMode	ST	raw	.settings.planningMode
-/dataStore@conversionNecessary	ST	raw	.settings.conversionNecessary
-/dataStore@extendedAqTable	ST	raw	.settings.extendedAqTable
-/dataStore@dynamicTieringPerPartition	ST	raw	.settings.dynamicTieringPerPartition
+/dataStore@schemaVersion	ST	member	.schema_version
+/dataStore@name	ST	member	.document_name
+/dataStore@nameQualifier	ST	member	.name_qualifier
+/dataStore@objectType	ST	member	.object_type
+/dataStore@dataCategory	ST	member	.data_category
+/dataStore@deploymentSchemaName	ST	member	.deployment_schema_name
+/dataStore@physicalSchemaName	ST	member	.physical_schema_name
+/dataStore@readOnly	ST	member	.read_only
+/dataStore@withHanaModel	ST	member	.with_hana_model
+/dataStore@fieldNamePrefix	ST	member	.field_name_prefix
+/dataStore@activateData	ST	member	.activate_data
+/dataStore@writeChangelog	ST	member	.write_changelog
+/dataStore@uniqueDataRecords	ST	member	.unique_data_records
+/dataStore@ncumtim	ST	member	.ncum_time
+/dataStore@cubeDeltaOnly	ST	member	.cube_delta_only
+/dataStore@noAqDeletion	ST	member	.no_aq_deletion
+/dataStore@checkDeltaConsistency	ST	member	.check_delta_consistency
+/dataStore@planningMode	ST	member	.planning_mode
+/dataStore@conversionNecessary	ST	member	.conversion_necessary
+/dataStore@extendedAqTable	ST	member	.extended_aq_table
+/dataStore@dynamicTieringPerPartition	ST	member	.dynamic_tiering_per_partition
 /dataStore@directUpdate	ST	member	.model_type
-/dataStore@uomObject	ST	raw	.settings.uomObject
-/dataStore@snapShotScenario	ST	raw	.settings.snapShotScenario
-/dataStore@isNcum	ST	raw	.settings.isNcum
-/dataStore@forceNoConcat	ST	raw	.settings.forceNoConcat
-/dataStore@compatibilityViews	ST	raw	.settings.compatibilityViews
-/dataStore@autorefresh	ST	raw	.settings.autorefresh
-/dataStore/descriptions@textType	ST	lost	
-/dataStore/descriptions@label	ST	lost	
-/dataStore/descriptions@quickInfo	ST	lost	
-/dataStore/endUserTexts@textType	ST	lost	
+/dataStore@uomObject	ST	member	.uom_object
+/dataStore@snapShotScenario	ST	member	.snap_shot_scenario
+/dataStore@isNcum	ST	member	.is_ncum
+/dataStore@forceNoConcat	ST	member	.force_no_concat
+/dataStore@compatibilityViews	ST	member	.compatibility_views
+/dataStore@autorefresh	ST	member	.autorefresh
+/dataStore/descriptions@textType	ST	member	.descriptions.text_type
+/dataStore/descriptions@label	ST	member	.descriptions.label
+/dataStore/descriptions@quickInfo	ST	member	.descriptions.quick_info
+/dataStore/endUserTexts@textType	ST	member	.end_user_texts.text_type
 /dataStore/endUserTexts@label	ST	member	.description
-/dataStore/endUserTexts@quickInfo	ST	lost	
-/dataStore/tlogoProperties@responsible	ST	lost	
-/dataStore/tlogoProperties@masterLanguage	ST	lost	
-/dataStore/tlogoProperties@masterSystem	ST	lost	
-/dataStore/tlogoProperties@abapLanguageVersion	ST	lost	
-/dataStore/tlogoProperties@name	ST	lost	
-/dataStore/tlogoProperties@changedAt	ST	lost	
-/dataStore/tlogoProperties@version	ST	lost	
-/dataStore/tlogoProperties@createdAt	ST	lost	
-/dataStore/tlogoProperties@changedBy	ST	lost	
-/dataStore/tlogoProperties@createdBy	ST	lost	
-/dataStore/tlogoProperties@description	ST	lost	
-/dataStore/tlogoProperties@descriptionTextLimit	ST	lost	
-/dataStore/tlogoProperties@language	ST	lost	
-/dataStore/tlogoProperties/containerRef@uri	ST	lost	
-/dataStore/tlogoProperties/containerRef@name	ST	lost	
-/dataStore/tlogoProperties/containerRef@parentUri	ST	lost	
-/dataStore/tlogoProperties/containerRef@packageName	ST	lost	
-/dataStore/tlogoProperties/containerRef@description	ST	lost	
-/dataStore/tlogoProperties/link@href	ST	lost	
-/dataStore/tlogoProperties/link@rel	ST	lost	
-/dataStore/tlogoProperties/link@hreflang	ST	lost	
-/dataStore/tlogoProperties/link@title	ST	lost	
-/dataStore/tlogoProperties/link@length	ST	lost	
-/dataStore/tlogoProperties/adtTemplate@name	ST	lost	
-/dataStore/tlogoProperties/adtTemplate/adtProperty@key	ST	lost	
-/dataStore/tlogoProperties/adtTemplate/adtProperty	ST	lost	
-/dataStore/tlogoProperties/packageRef@uri	ST	lost	
-/dataStore/tlogoProperties/packageRef@name	ST	lost	
-/dataStore/tlogoProperties/packageRef@parentUri	ST	lost	
-/dataStore/tlogoProperties/packageRef@packageName	ST	lost	
-/dataStore/tlogoProperties/packageRef@description	ST	lost	
-/dataStore/tlogoProperties/infoArea	ST	lost	
-/dataStore/tlogoProperties/applicationComponent	ST	lost	
-/dataStore/tlogoProperties/objectVersion	ST	lost	
-/dataStore/tlogoProperties/objectStatus	ST	lost	
-/dataStore/tlogoProperties/contentState	ST	lost	
+/dataStore/endUserTexts@quickInfo	ST	member	.end_user_texts.quick_info
+/dataStore/tlogoProperties@responsible	ST	member	.tlogo_properties.responsible
+/dataStore/tlogoProperties@masterLanguage	ST	member	.tlogo_properties.master_language
+/dataStore/tlogoProperties@masterSystem	ST	member	.tlogo_properties.master_system
+/dataStore/tlogoProperties@abapLanguageVersion	ST	member	.tlogo_properties.abap_language_version
+/dataStore/tlogoProperties@name	ST	member	.tlogo_properties.name
+/dataStore/tlogoProperties@changedAt	ST	member	.tlogo_properties.changed_at
+/dataStore/tlogoProperties@version	ST	member	.tlogo_properties.version
+/dataStore/tlogoProperties@createdAt	ST	member	.tlogo_properties.created_at
+/dataStore/tlogoProperties@changedBy	ST	member	.tlogo_properties.changed_by
+/dataStore/tlogoProperties@createdBy	ST	member	.tlogo_properties.created_by
+/dataStore/tlogoProperties@description	ST	member	.tlogo_properties.description
+/dataStore/tlogoProperties@descriptionTextLimit	ST	member	.tlogo_properties.description_text_limit
+/dataStore/tlogoProperties@language	ST	member	.tlogo_properties.language
+/dataStore/tlogoProperties/containerRef@uri	ST	member	.tlogo_properties.container_ref.uri
+/dataStore/tlogoProperties/containerRef@name	ST	member	.tlogo_properties.container_ref.name
+/dataStore/tlogoProperties/containerRef@parentUri	ST	member	.tlogo_properties.container_ref.parent_uri
+/dataStore/tlogoProperties/containerRef@packageName	ST	member	.tlogo_properties.container_ref.package_name
+/dataStore/tlogoProperties/containerRef@description	ST	member	.tlogo_properties.container_ref.description
+/dataStore/tlogoProperties/link@href	ST	member	.tlogo_properties.link[0].href
+/dataStore/tlogoProperties/link@rel	ST	member	.tlogo_properties.link[0].rel
+/dataStore/tlogoProperties/link@hreflang	ST	member	.tlogo_properties.link[0].hreflang
+/dataStore/tlogoProperties/link@title	ST	member	.tlogo_properties.link[0].title
+/dataStore/tlogoProperties/link@length	ST	member	.tlogo_properties.link[0].length
+/dataStore/tlogoProperties/adtTemplate@name	ST	member	.tlogo_properties.adt_template.name
+/dataStore/tlogoProperties/adtTemplate/adtProperty@key	ST	member	.tlogo_properties.adt_template.adt_property[0].key
+/dataStore/tlogoProperties/adtTemplate/adtProperty	ST	member	.tlogo_properties.adt_template.adt_property[0]
+/dataStore/tlogoProperties/packageRef@uri	ST	member	.tlogo_properties.package_ref.uri
+/dataStore/tlogoProperties/packageRef@name	ST	member	.tlogo_properties.package_ref.name
+/dataStore/tlogoProperties/packageRef@parentUri	ST	member	.tlogo_properties.package_ref.parent_uri
+/dataStore/tlogoProperties/packageRef@packageName	ST	member	.tlogo_properties.package_ref.package_name
+/dataStore/tlogoProperties/packageRef@description	ST	member	.tlogo_properties.package_ref.description
+/dataStore/tlogoProperties/infoArea	ST	member	.tlogo_properties.info_area
+/dataStore/tlogoProperties/applicationComponent	ST	member	.tlogo_properties.application_component
+/dataStore/tlogoProperties/objectVersion	ST	member	.tlogo_properties.object_version
+/dataStore/tlogoProperties/objectStatus	ST	member	.tlogo_properties.object_status
+/dataStore/tlogoProperties/contentState	ST	member	.tlogo_properties.content_state
 /dataStore/template@objectName	ST	lost	
 /dataStore/template@tlogo	ST	lost	
 /dataStore/element@navigationalAttribute	ST	member	.fields[0].navigational_attribute

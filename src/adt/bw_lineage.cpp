@@ -2,6 +2,7 @@
 
 #include "adt_utils.hpp"
 #include "atom_parser.hpp"
+#include "bw_adso_options.hpp"
 #include "bw_element.hpp"
 #include "bw_tree.hpp"
 #include "bw_read.hpp"
@@ -549,6 +550,8 @@ Result<BwAdsoDetail, Error> BwReadAdsoDetail(
         field.key = field.element.is_key;
         detail.fields.push_back(std::move(field));
     }
+
+    bw_adso::ReadOptions(root, detail);
 
     bw_element::FindUnknownParts(root, bw_element::BwDocument::Adso, detail.unknown_parts,
                                  detail.extra);
