@@ -6,7 +6,12 @@ import { ReplayTransport, type ReplayPayload } from '../../../src/transport/repl
 import { deepQueryAll, mount, settle, visibleText } from '../../support/mount';
 import { expected, fixture } from '../../support/replay';
 
-type Page = HTMLElement & { entityId: string; now?: Date; transport?: unknown };
+type Page = HTMLElement & {
+  entityId: string;
+  now?: Date;
+  transport?: unknown;
+  updateComplete: Promise<boolean>;
+};
 
 /** 09:00 is when the pinned fixture was extracted. */
 const SAME_DAY = new Date('2026-12-24T12:00:00');
@@ -78,12 +83,15 @@ describe('erpl-entity-page', () => {
       biz_lob: 'Sales',
       biz_confidentiality: 'internal',
       biz_curated_by: 'steward',
+      biz_curated_at: '2026-12-24 11:30:43.272409',
     });
     const text = visibleText(page);
     expect(text).toContain('Definition Price per base unit, averaged per calendar day (AV0)');
     expect(text).toContain('Owner Sales Controlling');
     expect(text).toContain('Line of business Sales');
     expect(text).toContain('Confidentiality Internal');
+    expect(text).toContain('Curated at 2026-12-24 11:30');
+    expect(text).not.toContain('272409');
     expect(text).not.toContain('Not curated yet');
   });
 
