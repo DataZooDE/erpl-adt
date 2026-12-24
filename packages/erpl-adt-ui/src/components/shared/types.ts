@@ -2,6 +2,9 @@
 // which technical names say nothing to a reader.
 import type { CatalogTransport } from '../../transport/types';
 
+/** Types whose subtypes are what a reader means: REP, RKF, CKF; CHA, KYF. */
+export const SUBTYPED: ReadonlySet<string> = new Set(['ELEM', 'IOBJ']);
+
 export interface Term {
   code: string;
   meaning: string;

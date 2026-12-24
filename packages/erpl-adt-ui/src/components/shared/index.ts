@@ -1,7 +1,6 @@
 export * from './divided-table';
 export * from './format';
 export * from './kv-table';
-export * from './meta';
 export * from './navigate';
 export * from './page-header';
 export * from './pill';

@@ -8,6 +8,7 @@ import { customElement, state } from 'lit/decorators.js';
 import { base } from './theme/shared';
 import { ErplAppShell } from './components/shell';
 import { TauriTransport, type TauriInvoke } from './transport/tauri';
+import { errorMessage } from './components/shared/error-message';
 
 const STATUS_EVENT = 'erpl-adt://status-changed';
 /** The tray's "Open catalog…": asked of the page, which may hold an unsaved edit. */
@@ -43,7 +44,6 @@ function host(): { invoke: TauriInvoke; listen: Listen | undefined } {
 }
 
 const WORDS = { stopped: 'Stopped', starting: 'Starting', running: 'Running', error: 'Error' } as const;
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 @customElement('erpl-desktop')
 export class ErplDesktop extends LitElement {
@@ -133,7 +133,7 @@ export class ErplDesktop extends LitElement {
       const status = (await invoke('get_status_cmd')) as DesktopStatus;
       if (!changed) this.show(status);
     } catch (error) {
-      this.failure = message(error);
+      this.failure = errorMessage(error);
     }
   }
 
@@ -162,7 +162,7 @@ export class ErplDesktop extends LitElement {
       // The outcome arrives as status events; the answer is the last of them.
       if (chosen) this.show((await invoke('open_catalog_cmd', { path: chosen })) as DesktopStatus);
     } catch (error) {
-      this.failure = message(error);
+      this.failure = errorMessage(error);
     }
   }
 
@@ -172,7 +172,7 @@ export class ErplDesktop extends LitElement {
       await host().invoke('copy_claude_config_cmd');
       this.copied = true;
     } catch (error) {
-      this.failure = message(error);
+      this.failure = errorMessage(error);
     }
   }
 

@@ -132,15 +132,6 @@ describe('erpl-page-header', () => {
   });
 });
 
-describe('erpl-meta', () => {
-  it('shows its content small and subtle', async () => {
-    document.body.innerHTML = '<erpl-meta>extracted today</erpl-meta>';
-    await settle(document.body.firstElementChild!);
-    expect(visibleText(document.body)).toBe('extracted today');
-    expect(styles('erpl-meta')).toContain('var(--ink-subtle)');
-  });
-});
-
 describe('narrow tables', () => {
   const styles = (tag: string) =>
     (customElements.get(tag) as any).elementStyles.map((s: any) => s.cssText).join('');

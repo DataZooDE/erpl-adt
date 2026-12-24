@@ -14,15 +14,13 @@ import type { CatalogTransport, SearchOptions } from '../../transport/types';
 import { emitNavigate, followLink } from '../shared/navigate';
 import { transportContext } from '../shared/transport-context';
 import { scopeLabel } from '../shared/scope';
-import { entityLabel, typeCode } from '../shared/types';
+import { entityLabel, SUBTYPED, typeCode } from '../shared/types';
 
 const TYPE_PAGE = 100;
 const SEARCH_PAGE = 50;
 const DEBOUNCE_MS = 150;
 /** Pages read at most to show the row of the entity on screen. */
 const REVEAL_PAGES = 30;
-/** Types whose subtypes are what a reader means: REP, RKF, CKF; CHA, KYF. */
-const SUBTYPED = new Set(['ELEM', 'IOBJ']);
 
 /** The entities loaded so far for one tree node or for the search. */
 interface Listing {

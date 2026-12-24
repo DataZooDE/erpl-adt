@@ -6,6 +6,7 @@ import { isObject } from '../../models/values';
 import { formatRelative, localTime, serverTime } from '../shared/format';
 import type { KvEntry } from '../shared/kv-table';
 import type { PillKind } from '../shared/pill';
+import { confidentiality } from '../shared/confidentiality';
 
 const STALE_AFTER_DAYS = 7;
 
@@ -35,14 +36,6 @@ export function status(entity: CatalogEntity, now: Date): { kind: PillKind; labe
   return null;
 }
 
-const CONFIDENTIALITY = ['Public', 'Internal', 'Confidential'];
-
-/** Older curations may have stored the level in another case. */
-function confidentiality(stored: string | null): string | null {
-  const level = CONFIDENTIALITY.find((c) => c.toLowerCase() === stored?.toLowerCase());
-  return level ?? stored;
-}
-
 const present = (entries: KvEntry[]): KvEntry[] => entries.filter((entry) => !!entry.value);
 
 export function businessContext(entity: CatalogEntity): KvEntry[] {
@@ -50,7 +43,7 @@ export function businessContext(entity: CatalogEntity): KvEntry[] {
     { label: 'Definition', value: entity.bizDefinition, multiline: true },
     { label: 'Owner', value: entity.bizOwner },
     { label: 'Line of business', value: entity.bizLob },
-    { label: 'Confidentiality', value: confidentiality(entity.bizConfidentiality) },
+    { label: 'Confidentiality', value: entity.bizConfidentiality && confidentiality(entity.bizConfidentiality) },
     { label: 'Curated by', value: entity.bizCuratedBy },
     { label: 'Curated at', value: localTime(entity.bizCuratedAt) },
   ]);

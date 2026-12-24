@@ -11,26 +11,20 @@ import { emit, TITLE_EVENT } from '../shared/events';
 import { emitNavigate } from '../shared/navigate';
 import '../shared/page-header';
 import '../shared/pill';
+import { CONFIDENTIALITY, confidentiality } from '../shared/confidentiality';
+import { errorMessage } from '../shared/error-message';
 import { transportContext } from '../shared/transport-context';
-
-const CONFIDENTIALITY = ['Public', 'Internal', 'Confidential'];
 
 const FIELDS = ['definition', 'owner', 'lob', 'confidentiality'] as const;
 type Field = (typeof FIELDS)[number];
 type Values = Record<Field, string>;
 
-/** The canonical item of a stored value, whatever its case; another value is kept as it is. */
-const canonical = (value: string) =>
-  CONFIDENTIALITY.find((item) => item.toLowerCase() === value.toLowerCase()) ?? value;
-
 const stored = (entity: CatalogEntity): Values => ({
   definition: entity.bizDefinition ?? '',
   owner: entity.bizOwner ?? '',
   lob: entity.bizLob ?? '',
-  confidentiality: canonical(entity.bizConfidentiality ?? ''),
+  confidentiality: confidentiality(entity.bizConfidentiality ?? ''),
 });
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 @customElement('erpl-curate')
 export class ErplCurate extends LitElement {
@@ -138,7 +132,7 @@ export class ErplCurate extends LitElement {
       this.entity = entity;
       if (entity) emit(this, TITLE_EVENT, { title: entity.technicalName });
     } catch (error) {
-      if (current()) this.error = message(error);
+      if (current()) this.error = errorMessage(error);
     }
   }
 
@@ -171,7 +165,7 @@ export class ErplCurate extends LitElement {
         this.back();
       }
     } catch (error) {
-      if (entityId === this.entityId) this.error = `Save failed: ${message(error)}`;
+      if (entityId === this.entityId) this.error = `Save failed: ${errorMessage(error)}`;
     } finally {
       if (entityId === this.entityId) this.saving = false;
     }

@@ -6,9 +6,9 @@ import type { Neighbor, Side } from './edges';
 import { kindLabel } from './format';
 import { order } from './order';
 import { entityLabel, subtypesOf, typeCode } from './types';
+import { SUBTYPED } from './types';
 
 /** Types whose subtype is what a reader means. */
-const SUBTYPED = ['ELEM', 'IOBJ'];
 
 export interface Related {
   id: string;
@@ -79,7 +79,7 @@ export function matches(row: Related, subtypes: Map<string, string>, needle: str
 
 /** id -> subtype for the rows a server named by type only. */
 export async function missingSubtypes(transport: CatalogTransport, rows: Related[]): Promise<Map<string, string>> {
-  const types = SUBTYPED.filter((type) => rows.some((r) => r.objectType === type && !r.subtype && r.name !== null));
+  const types = [...SUBTYPED].filter((type) => rows.some((r) => r.objectType === type && !r.subtype && r.name !== null));
   const maps = await Promise.all(types.map((type) => subtypesOf(transport, type)));
   return new Map(maps.flatMap((map) => [...map]));
 }

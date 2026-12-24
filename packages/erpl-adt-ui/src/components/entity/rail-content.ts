@@ -1,5 +1,5 @@
 // What the entity rail says about an entity, as plain functions of the tool answers.
-import type { CatalogEdgePage, CatalogEdgeRef } from '../../models';
+import type { CatalogEdgeRef } from '../../models';
 import { string, type JsonObject } from '../../models/values';
 import { localTime } from '../shared/format';
 import type { KvEntry } from '../shared/kv-table';
@@ -31,16 +31,6 @@ export function provenance(entity: JsonObject): KvEntry[] {
     { label: 'Changed at', value: localTime(string(entity.changed_at)) },
     { label: 'Extracted', value: localTime(string(entity.extracted_at)) },
   ].filter((entry) => !!entry.value);
-}
-
-export async function allEdges(page: (cursor?: number) => Promise<CatalogEdgePage>): Promise<CatalogEdgeRef[]> {
-  let next = await page();
-  const edges = [...next.edges];
-  while (next.nextCursor !== null) {
-    next = await page(next.nextCursor);
-    edges.push(...next.edges);
-  }
-  return edges;
 }
 
 /** One row per other entity, by type and name, with every relation it has. */

@@ -1,6 +1,6 @@
 // Which end of an edge depends on the other. The server's from -> to says either "from uses to" or
 // "data moves from `from` to `to`"; the rail and the Relationships view both ask here.
-import type { CatalogEdgeRef } from '../../models';
+import type { CatalogEdgePage, CatalogEdgeRef } from '../../models';
 
 export type Relation = 'depends-on' | 'used-by';
 
@@ -37,4 +37,15 @@ export function neighbors(relation: Relation, outgoing: CatalogEdgeRef[], incomi
     ...outgoing.filter((edge) => isDataFlow(edge) !== depends).map((edge) => ({ edge, side: 'to' as const })),
     ...incoming.filter((edge) => isDataFlow(edge) === depends).map((edge) => ({ edge, side: 'from' as const })),
   ];
+}
+
+/** Every edge of a paged read. */
+export async function allEdges(page: (cursor?: number) => Promise<CatalogEdgePage>): Promise<CatalogEdgeRef[]> {
+  let next = await page();
+  const edges = [...next.edges];
+  while (next.nextCursor !== null) {
+    next = await page(next.nextCursor);
+    edges.push(...next.edges);
+  }
+  return edges;
 }

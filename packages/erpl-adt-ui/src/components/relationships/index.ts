@@ -27,6 +27,7 @@ import {
   type Listed,
   type Table,
 } from './rows';
+import { errorMessage } from '../shared/error-message';
 
 /** Longer lists get a filter box. */
 const FILTERED = 8;
@@ -57,7 +58,6 @@ type Data =
 
 const VIEW_LABELS: Record<RelationView, string> = { graph: 'Graph', table: 'Table' };
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 @customElement('erpl-relationships')
 export class ErplRelationships extends LitElement {
@@ -207,7 +207,7 @@ export class ErplRelationships extends LitElement {
       this.data = data;
       void this.complete(this.transport, data, request);
     } catch (error) {
-      if (request === this.request) this.failure = message(error);
+      if (request === this.request) this.failure = errorMessage(error);
     }
   }
 
@@ -252,7 +252,7 @@ export class ErplRelationships extends LitElement {
       this.data = { lens: data.lens, neighbors: [...data.neighbors, ...page.neighbors], next: page.next };
       void this.complete(this.transport, this.data, request);
     } catch (error) {
-      if (request === this.request) this.moreFailure = message(error);
+      if (request === this.request) this.moreFailure = errorMessage(error);
     }
     if (request === this.request) this.loadingMore = false;
   }

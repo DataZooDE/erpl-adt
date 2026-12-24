@@ -8,6 +8,7 @@ import { base } from '../../theme/shared';
 import type { CatalogTransport } from '../../transport/types';
 import '../lineage';
 import { neighbors, type Relation } from '../shared/edges';
+import { errorMessage } from '../shared/error-message';
 import '../shared/kv-table';
 import type { KvEntry } from '../shared/kv-table';
 import { followLink } from '../shared/navigate';
@@ -15,7 +16,8 @@ import '../shared/section-label';
 import { transportContext } from '../shared/transport-context';
 import { matches, missingSubtypes, related, type Related } from '../shared/related';
 import '../shared/type-badge';
-import { allEdges, downstream, downstreamRows, edgeRows, provenance, type RailRow } from './rail-content';
+import { downstream, downstreamRows, edgeRows, provenance, type RailRow } from './rail-content';
+import { allEdges } from '../shared/edges';
 
 const PAGE = 500;
 const DEPTH = 3;
@@ -108,7 +110,7 @@ export class ErplEntityRail extends LitElement {
         const value = await work();
         if (request === this.request) this.loaded = { ...this.loaded, [section]: value };
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        const message = errorMessage(error);
         if (request === this.request) this.failures = { ...this.failures, [section]: message };
       }
     };
