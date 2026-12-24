@@ -992,6 +992,7 @@ TEST_CASE("DuckDbCatalogStore: RecordSyncRun then RecentSyncRuns round-trips",
     run.added = 3;
     run.changed = 1;
     run.removed = 0;
+    run.unchanged = 250;
     run.status = "ok";
 
     REQUIRE(store->RecordSyncRun(run).IsOk());
@@ -1001,6 +1002,7 @@ TEST_CASE("DuckDbCatalogStore: RecordSyncRun then RecentSyncRuns round-trips",
     REQUIRE(runs.Value().size() == 1);
     CHECK(runs.Value()[0].id == "run-1");
     CHECK(runs.Value()[0].added == 3);
+    CHECK(runs.Value()[0].unchanged == 250);
     CHECK(runs.Value()[0].mode == "incremental");
 }
 
@@ -1238,7 +1240,7 @@ TEST_CASE("DuckDbCatalogStore: routine source that a run did not fetch does not 
     CHECK(CatalogContentHash(entity, {}) == hash);
 }
 
-TEST_CASE("DuckDbCatalogStore: a file of schema version 3 gets the hash column and keeps its data",
+TEST_CASE("DuckDbCatalogStore: a file of schema version 3 gets the new columns and keeps its data",
           "[storage][duckdb][unchanged]") {
     const auto path =
         (std::filesystem::temp_directory_path() / "erpl_adt_test_schema_v3.duckdb").string();
@@ -1252,22 +1254,37 @@ TEST_CASE("DuckDbCatalogStore: a file of schema version 3 gets the hash column a
         feed.entities = {entity};
         auto store = DuckDbCatalogStore::Open(path).Value();
         REQUIRE(store->WriteFeed(feed).IsOk());
+        CatalogSyncRunSummary run;
+        run.id = "run-1";
+        run.started_at = "2026-07-19T12:00:00Z";
+        run.finished_at = "2026-07-19T12:00:05Z";
+        run.added = 3;
+        REQUIRE(store->RecordSyncRun(run).IsOk());
     }
     {
         duckdb::DuckDB db(path);
         duckdb::Connection con(db);
-        const auto result = con.Query("ALTER TABLE entities DROP COLUMN content_hash");
-        INFO(result->GetError());
-        REQUIRE_FALSE(result->HasError());
+        for (const auto* sql : {"ALTER TABLE entities DROP COLUMN content_hash",
+                                "ALTER TABLE sync_runs DROP COLUMN unchanged"}) {
+            const auto result = con.Query(sql);
+            INFO(result->GetError());
+            REQUIRE_FALSE(result->HasError());
+        }
     }
     SECTION("read-only, without migration") {
         auto store = DuckDbCatalogStore::Open(path, true).Value();
         CHECK(store->GetEntity(id).Value().has_value());
+        const auto runs = store->RecentSyncRuns(10);
+        REQUIRE(runs.IsOk());
+        CHECK(runs.Value().at(0).added == 3);
+        CHECK(runs.Value().at(0).unchanged == 0);
     }
     SECTION("migrated") {
         auto store = DuckDbCatalogStore::Open(path).Value();
         CHECK(store->GetEntity(id).Value().has_value());
         CHECK(store->GetContentHashes({id}).Value().empty());
+        CHECK(store->RecentSyncRuns(10).Value().at(0).added == 3);
+        CHECK(store->RecentSyncRuns(10).Value().at(0).unchanged == 0);
     }
     std::filesystem::remove(path);
 }

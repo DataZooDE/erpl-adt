@@ -243,8 +243,6 @@ Different from the plan above:
 - Live catalog assertions use `0D_NW_DEMO` and `0RSFC_AE_DEMO`; only the latter has non-cumulative key figures,
   exception aggregation and stock coverage.
 - `catalog sync` additionally removes referenced InfoObjects nothing refers to any more.
-- `changed` in a sync summary still counts every stored entity that was written again, as before; there is no
-  comparison of contents.
 
 Different from §8, as built:
 
@@ -262,8 +260,16 @@ Different from §8, as built:
 - §8.4, `bw_trfn_settings` and `bw_trfn_fields` (with a `side` column, `source`/`target`) are part of schema v4 and
   filled already. The generated TRFN document names no structure elements (the EMF models leave out `name`), so
   those rows are tested with the fixture built from the specification.
-- §8.5, `content_hash` and `sync_runs.unchanged` are not part of this step; the slice that adds them does so with
-  `ADD COLUMN IF NOT EXISTS` under version 4, which is not released yet.
+- §8.5, the hash covers the entity, its fields and its `bw_*` rows, not the edges. An edge can be read from an object
+  that is not the one it starts at, and a run can read only part of an owner's edges, so edges are compared with the
+  stored ones (`GetStoredEdges`) and written per owner. An owner with a different edge counts as `changed`.
+- §8.5, `content_hash` has two parts, entity with fields and `bw_*` rows: an object whose definition was not read
+  keeps the second. `bw_raw` is left out (the XML is in `raw_json`), routine source a run did not fetch is taken from
+  the store before hashing, and a timestamp counts the same with and without `T`/`Z`.
+- §8.5, `changed` and `unchanged` compare the state before and after the run, so an object listed in two scopes is
+  counted once. `unchanged` leaves out objects whose definition could not be read. A reference to an object that is
+  already stored is not counted at all.
+- §8.5, the web UI part (`CatalogSyncRun.unchanged`) is slice W4 and not part of S1 to S3.
 
 ## 8. Follow-up: full parser coverage, sync unchanged count, web UI
 

@@ -5,6 +5,10 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 ## Unreleased
 
+- **[feature] !** `catalog sync` no longer writes an object that is stored as it was read, and reports these as
+  `unchanged` (text: `+added ~changed =unchanged -removed`; also in `catalog_sync_status`). `changed` now counts real
+  changes only; it used to count every object that was read again. The first sync of an existing catalog file writes
+  every object once, and so reports them as changed.
 - **[feature]** The catalog captures how BW objects behave: corrected field roles, keys, aggregation and units,
   referenced InfoObjects as entities, new edge kinds (also the delta key figure of value-change non-cumulatives,
   reference characteristics and stock-coverage time granularity), and dedicated `bw_*` tables (schema version 4, migrated in

@@ -343,17 +343,28 @@ public:
 
     [[nodiscard]] int Added() const { return static_cast<int>(added_.size()); }
 
+    [[nodiscard]] int Changed() const { return static_cast<int>(ChangedIds().size()); }
+
+    // Read again, and neither new nor changed. An object that could not be
+    // read is not counted: nothing was compared.
+    [[nodiscard]] int Unchanged() const {
+        const auto changed = ChangedIds();
+        return static_cast<int>(std::count_if(read_.begin(), read_.end(), [&](const auto& id) {
+            return added_.count(id) == 0 && changed.count(id) == 0;
+        }));
+    }
+
+private:
     // Stored before the run, and different now.
-    [[nodiscard]] int Changed() const {
+    [[nodiscard]] std::set<std::string> ChangedIds() const {
         auto changed = edges_changed_;
         for (const auto& [id, hash] : after_) {
             if (before_.at(id) != hash) changed.insert(id);
         }
         for (const auto& id : added_) changed.erase(id);
-        return static_cast<int>(changed.size());
+        return changed;
     }
 
-private:
     void ChangedEdgeOf(const std::string& owner) {
         const auto id = owner.substr(0, owner.find('#'));
         if (stored_ids_.count(id) != 0) edges_changed_.insert(id);
@@ -564,6 +575,7 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
         summary.status = "interrupted";
         summary.added = delta.Added();
         summary.changed = delta.Changed();
+        summary.unchanged = delta.Unchanged();
         summary.removed = 0;
         summary.finished_at = UtcTimestampNow();
         (void)store.MarkSyncCheckpointInterrupted(interrupt_error.ToString());  // best-effort
@@ -637,6 +649,7 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
 
     summary.added = delta.Added();
     summary.changed = delta.Changed();
+    summary.unchanged = delta.Unchanged();
     summary.removed = removed_total;
     summary.status = summary.incomplete_scopes.empty() ? "ok" : "partial";
     summary.finished_at = UtcTimestampNow();

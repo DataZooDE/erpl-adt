@@ -175,6 +175,7 @@ struct CatalogSyncRunSummary {
     int added = 0;
     int changed = 0;
     int removed = 0;
+    int unchanged = 0;  // read again, and stored as read
     // ok | partial (something in scope could not be read; nothing was removed
     // there) | interrupted
     std::string status;

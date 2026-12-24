@@ -1213,6 +1213,9 @@ TEST_CASE("CatalogSync: the same content a second time is not written again",
     CHECK(run.added == 0);
     CHECK(run.changed == 0);
     CHECK(run.removed == 0);
+    CHECK(run.unchanged == 3);
+    CHECK(file.Query("SELECT added, changed, unchanged FROM sync_runs ORDER BY started_at DESC, "
+                     "id DESC LIMIT 1") == Names{"0|0|3"});
     CHECK(file.Positions() == before);
     // Everything that was read again says so.
     CHECK(file.Query("SELECT count(*) FROM entities WHERE technical_name IN ('ZTAB', 'ZADSO', "
@@ -1241,6 +1244,7 @@ TEST_CASE("CatalogSync: only the object that changed is written",
     }
     const auto run = file.Run(sap, options);
     CHECK(run.changed == 1);
+    CHECK(run.unchanged == 2);
     CHECK(file.Query(adso_rows) == before);
 }
 
@@ -1253,7 +1257,9 @@ TEST_CASE("CatalogSync: rows without a hash are written once",
     file.Run(sap, options);
     // As a file of schema version 3 has them.
     file.Query("UPDATE entities SET content_hash = NULL");
-    CHECK(file.Run(sap, options).changed == 3);
+    const auto first = file.Run(sap, options);
+    CHECK(first.changed == 3);
+    CHECK(first.unchanged == 0);
     CHECK(Stored(file.Run(sap, options)) == 0);
 }
 
@@ -1267,7 +1273,9 @@ TEST_CASE("CatalogSync: a definition that cannot be read is no change",
     const auto before = file.Positions();
 
     sap.Route("/modeling/adso/ZADSO/", 500);
-    CHECK(Stored(file.Run(sap, options)) == 0);
+    const auto run = file.Run(sap, options);
+    CHECK(Stored(run) == 0);
+    CHECK(run.unchanged == 2);  // the table and the query; the ADSO was not read
     CHECK(file.Positions() == before);
     // And the next read finds what it left.
     RouteAdso(sap, "ZADSO", "CALMONTH");
@@ -1284,4 +1292,21 @@ TEST_CASE("CatalogSync: a sync right after a build finds nothing to write",
     REQUIRE(feed.IsOk());
     auto store = StoreWith(feed.Value());
     CHECK(Stored(Sync(sap, *store, options)) == 0);
+}
+
+TEST_CASE("CatalogSync: an object listed in two scopes does not change by being listed twice",
+          "[adt][catalog][sync][unchanged]") {
+    SapStub sap;
+    RouteArea(sap, "0A", {{"ADSO", "ZADSO"}});
+    RouteArea(sap, "0B", {{"ADSO", "ZADSO"}});
+    RouteAdso(sap, "ZADSO", "CALMONTH");
+    RouteUsers(sap, "ZADSO", {});
+    auto store = EmptyStore();
+    const auto first = Sync(sap, *store, Areas({"0A", "0B"}));
+    CHECK(first.added == 1);
+    CHECK(first.changed == 0);
+    const auto second = Sync(sap, *store, Areas({"0A", "0B"}));
+    CHECK(second.added == 0);
+    CHECK(second.changed == 0);
+    CHECK(second.unchanged == 1);
 }

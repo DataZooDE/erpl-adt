@@ -19,7 +19,8 @@ namespace erpl_adt {
 namespace {
 
 // 4: a `definition` column (the typed JSON) on the bw_* tables, bw_trfn_settings,
-// bw_trfn_fields, bw_unknown_parts and entities.content_hash, all additive. Rows
+// bw_trfn_fields, bw_unknown_parts, entities.content_hash and sync_runs.unchanged,
+// all additive. Rows
 // stored before have no definition and no hash until the object is read again.
 // 3: the bw_* tables (kBwTables), all additive.
 // 2: entities.abap_package, edges.owner_id, sync_checkpoint.read_options. The
@@ -33,6 +34,7 @@ ALTER TABLE entities ADD COLUMN IF NOT EXISTS abap_package VARCHAR;
 ALTER TABLE edges ADD COLUMN IF NOT EXISTS owner_id VARCHAR;
 ALTER TABLE sync_checkpoint ADD COLUMN IF NOT EXISTS read_options VARCHAR;
 ALTER TABLE entities ADD COLUMN IF NOT EXISTS content_hash VARCHAR;
+ALTER TABLE sync_runs ADD COLUMN IF NOT EXISTS unchanged INTEGER DEFAULT 0;
 )sql";
 
 const char* kSchemaDdl = R"sql(
@@ -107,7 +109,8 @@ CREATE TABLE IF NOT EXISTS sync_runs (
     changed       INTEGER,
     removed       INTEGER,
     status        VARCHAR,
-    manifest_json VARCHAR
+    manifest_json VARCHAR,
+    unchanged     INTEGER DEFAULT 0
 );
 
 -- At most one row: the currently in-progress/interrupted/completed
@@ -1212,9 +1215,19 @@ Result<std::vector<CatalogEdge>, Error> DuckDbCatalogStore::GetEdgesFrom(const E
 Result<std::vector<CatalogSyncRunSummary>, Error> DuckDbCatalogStore::RecentSyncRuns(
     int max_results, const std::string& status) {
     try {
+        // A file of an older version opened read-only has no `unchanged`.
+        auto listed = impl_->con->Query(
+            "SELECT count(*) FROM duckdb_columns() WHERE table_name = 'sync_runs' "
+            "AND column_name = 'unchanged'");
+        if (listed->HasError()) {
+            return Result<std::vector<CatalogSyncRunSummary>, Error>::Err(
+                MakeStoreError("RecentSyncRuns", listed->GetError()));
+        }
+        const std::string unchanged =
+            listed->GetValue(0, 0).GetValue<int64_t>() > 0 ? "unchanged" : "0";
         auto stmt = impl_->con->Prepare(
             "SELECT id, started_at, finished_at, mode, scope, added, changed, removed, status, "
-            "manifest_json "
+            "manifest_json, " + unchanged + " "
             "FROM sync_runs WHERE $2 = '' OR status = $2 ORDER BY started_at DESC, id DESC LIMIT $1");
         if (stmt->HasError()) {
             return Result<std::vector<CatalogSyncRunSummary>, Error>::Err(
@@ -1238,6 +1251,7 @@ Result<std::vector<CatalogSyncRunSummary>, Error> DuckDbCatalogStore::RecentSync
             run.changed = ValueToOptInt(result->GetValue(6, row)).value_or(0);
             run.removed = ValueToOptInt(result->GetValue(7, row)).value_or(0);
             run.status = ValueToStringOrEmpty(result->GetValue(8, row));
+            run.unchanged = ValueToOptInt(result->GetValue(10, row)).value_or(0);
             const auto manifest = nlohmann::json::parse(
                 ValueToStringOrEmpty(result->GetValue(9, row)), nullptr, false);
             if (manifest.is_object()) {
@@ -1818,7 +1832,9 @@ Result<void, Error> DuckDbCatalogStore::UpsertEdges(
 Result<void, Error> DuckDbCatalogStore::RecordSyncRun(const CatalogSyncRunSummary& run) {
     try {
         auto stmt = impl_->con->Prepare(
-            "INSERT INTO sync_runs VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)");
+            "INSERT INTO sync_runs (id, started_at, finished_at, mode, scope, added, changed, "
+            "removed, status, manifest_json, unchanged) "
+            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)");
         if (stmt->HasError()) {
             return Result<void, Error>::Err(MakeStoreError("RecordSyncRun", stmt->GetError()));
         }
@@ -1836,6 +1852,7 @@ Result<void, Error> DuckDbCatalogStore::RecordSyncRun(const CatalogSyncRunSummar
                                          {"warnings", run.warnings}};
         params.push_back(duckdb::Value(
             manifest.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace)));
+        params.push_back(duckdb::Value::INTEGER(run.unchanged));
 
         auto result = ExecuteMaterializedParams(*stmt, std::move(params));
         if (result->HasError()) {

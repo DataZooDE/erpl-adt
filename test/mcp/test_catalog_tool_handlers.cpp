@@ -643,6 +643,7 @@ TEST_CASE("catalog tools: only a complete sync makes the cache look synced",
     auto partial = Run("ZNEW", "2026-07-21", "partial");
     partial.incomplete_scopes = {"package:ZNEW"};
     partial.warnings = std::vector<std::string>(60, "table ZTAB: HTTP 500");
+    partial.unchanged = 250;
     REQUIRE(store->RecordSyncRun(partial).IsOk());
     auto j = ParseContent(CallTool(registry, "catalog_stats", nlohmann::json::object()));
     CHECK(j["cache_synced_at"].is_null());
@@ -659,5 +660,7 @@ TEST_CASE("catalog tools: only a complete sync makes the cache look synced",
     REQUIRE(j["runs"].size() == 2);
     CHECK(j["runs"][0]["incomplete_scopes"] == nlohmann::json{"package:ZNEW"});
     CHECK(j["runs"][0]["warning_count"] == 60);
+    CHECK(j["runs"][0]["unchanged"] == 250);
+    CHECK(j["runs"][1]["unchanged"] == 0);
     CHECK(j["runs"][0]["warnings"].size() == 20);
 }
