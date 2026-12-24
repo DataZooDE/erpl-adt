@@ -297,9 +297,14 @@ TEST_CASE("BwRsds: source system, type, delta, segment fields and field properti
     CHECK(d.type == "TRAN");
     CHECK(d.application_component == "SD");
     CHECK(d.delta_process == "AIMD");
-    CHECK(d.delta_properties.at("realTime") == "false");
-    CHECK(d.generic_delta.at("genDeltaType") == "D");
-    CHECK(d.conversion_properties.at("decimalCharacter") == ".");
+    REQUIRE(d.delta_properties);
+    CHECK(d.delta_properties->real_time == std::optional<bool>{false});
+    REQUIRE(d.generic_delta_properties);
+    CHECK(d.generic_delta_properties->gen_delta_type == "D");
+    REQUIRE(d.conversion_properties);
+    CHECK(d.conversion_properties->decimal_character == ".");
+    REQUIRE(d.segments[0].technical_segment_info);
+    CHECK(d.segments[0].technical_segment_info->psa_version == "001");
     CHECK(d.adapter.at("name") == "ODP");
     CHECK(d.adapter.at("semantics") == "F");
     CHECK(d.adapter.at("CONTEXT") == "SAPI");

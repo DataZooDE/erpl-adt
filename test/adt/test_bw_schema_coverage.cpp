@@ -54,7 +54,7 @@ const std::map<std::string, std::size_t> kMinMember = {
     {"query_rkf", 5},
     {"query_structure", 14},
     {"query_variable", 8},
-    {"rsds", 113},
+    {"rsds", 193},
     {"trfn", 434},
 };
 
@@ -80,7 +80,7 @@ const std::map<std::string, std::size_t> kMaxLost = {
     {"query_rkf", 735},
     {"query_structure", 678},
     {"query_variable", 611},
-    {"rsds", 89},
+    {"rsds", 33},
     {"trfn", 135},
 };
 

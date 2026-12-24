@@ -50,6 +50,74 @@ std::map<std::string, std::string> Adapter(const Element* element) {
     return adapter;
 }
 
+std::vector<BwAtomLink> Links(const Element* element) {
+    std::vector<BwAtomLink> links;
+    for (auto* child = element->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        if (HasLocalName(child, "adtLink")) links.push_back(bw_element::ParseAtomLink(child));
+    }
+    return links;
+}
+
+std::vector<BwRsdsGenericProperty> GenericProperties(const Element* element) {
+    std::vector<BwRsdsGenericProperty> properties;
+    for (auto* child = element->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        if (!HasLocalName(child, "genericProperty")) continue;
+        properties.push_back({Attr(child, "attribute"), Attr(child, "value")});
+    }
+    return properties;
+}
+
+// The root attributes and the blocks below the root, apart from the segments
+// and the adapter.
+void ReadRoot(const Element* root, BwRsdsDetail& d) {
+    const auto flag = [&](const Element* element, const char* name, const char* key) {
+        return bw_element::OptBool(Attr(element, name), key, d.extra);
+    };
+    d.document_source_system = Attr(root, "sourceSystem");
+    d.data_reconciliation = Attr(root, "dataReconciliation");
+    d.duplicate_records = Attr(root, "duplicateRecords");
+    d.hybrid_access = Attr(root, "hybridAccess");
+    d.direct_access = Attr(root, "directAccess");
+    d.opening_balance = Attr(root, "openingBalance");
+    d.extended_table = flag(root, "extendedTable", "extendedTable");
+    d.psa_in_char_format = flag(root, "psaInCharFormat", "psaInCharFormat");
+    d.description_text = bw_element::LocalizedText(root, "description");
+    d.tlogo_properties = bw_element::ParseTlogo(root);
+    d.generic_property = GenericProperties(root);
+
+    if (const auto* e = FirstChildByLocalName(root, "deltaProperties")) {
+        BwRsdsDeltaProperties p;
+        p.delta = Attr(e, "delta");
+        p.zero_downtime = flag(e, "zeroDowntime", "deltaProperties@zeroDowntime");
+        p.init_without_data = flag(e, "initWithoutData", "deltaProperties@initWithoutData");
+        p.real_time = flag(e, "realTime", "deltaProperties@realTime");
+        d.delta_process = p.delta;
+        d.delta_properties = std::move(p);
+    }
+    if (const auto* e = FirstChildByLocalName(root, "genericDeltaProperties")) {
+        d.generic_delta_properties = BwRsdsGenericDeltaProperties{
+            Attr(e, "genDeltaField"), Attr(e, "genDeltaType"), Attr(e, "timeZone"),
+            Attr(e, "upperBound"), Attr(e, "lowerBound")};
+    }
+    if (const auto* e = FirstChildByLocalName(root, "conversionProperties")) {
+        d.conversion_properties = BwRsdsConversionProperties{
+            Attr(e, "thousandSeparator"), Attr(e, "decimalCharacter"),
+            Attr(e, "conversionLanguage")};
+    }
+    if (const auto* e = FirstChildByLocalName(root, "contentInfo")) {
+        d.content_info = BwRsdsContentInfo{Attr(e, "contentVersion"), Attr(e, "contentType")};
+    }
+    if (const auto* e = FirstChildByLocalName(root, "technicalHeaderInfo")) {
+        d.technical_header_info = BwRsdsTechnicalHeaderInfo{
+            Attr(e, "sizeCategoryPsa"),      Attr(e, "dataClassPsa"),
+            Attr(e, "applicationStructure"), Attr(e, "characterStructure"),
+            Attr(e, "generatedProgram"),     Attr(e, "primarySegmentID"),
+            Links(e)};
+    }
+}
+
 BwRsdsField ParseField(const Element* el, const Element* segment) {
     BwRsdsField field;
     field.segment_id = Attr(segment, "ID");
@@ -116,13 +184,7 @@ Result<BwRsdsDetail, Error> ParseBwRsds(const std::string& xml, const std::strin
     detail.description = bw_element::Label(root, "description");
     detail.package_name = bw_element::PackageName(root);
     detail.header = bw_element::ReadHeader(root);
-    detail.delta_properties = DataAttributes(FirstChildByLocalName(root, "deltaProperties"));
-    const auto delta = detail.delta_properties.find("delta");
-    if (delta != detail.delta_properties.end()) detail.delta_process = delta->second;
-    detail.generic_delta =
-        DataAttributes(FirstChildByLocalName(root, "genericDeltaProperties"));
-    detail.conversion_properties =
-        DataAttributes(FirstChildByLocalName(root, "conversionProperties"));
+    ReadRoot(root, detail);
     detail.adapter = Adapter(FirstChildByLocalName(root, "adapter"));
 
     for (auto* element = root->FirstChildElement(); element;
@@ -134,8 +196,13 @@ Result<BwRsdsDetail, Error> ParseBwRsds(const std::string& xml, const std::strin
         segment.language_field = FieldName(Attr(element, "languageField"));
         segment.date_from_field = FieldName(Attr(element, "dateFromField"));
         segment.date_to_field = FieldName(Attr(element, "dateToField"));
-        segment.technical =
-            DataAttributes(FirstChildByLocalName(element, "technicalSegmentInfo"));
+        segment.description_text = bw_element::LocalizedText(element, "description");
+        if (const auto* e = FirstChildByLocalName(element, "technicalSegmentInfo")) {
+            segment.technical_segment_info = BwRsdsTechnicalSegmentInfo{
+                Attr(e, "psaVersion"),         Attr(e, "psaName"),
+                Attr(e, "psaTechnicalName"),   Attr(e, "characterStructure"),
+                Attr(e, "applicationStructure"), Links(e)};
+        }
         detail.segments.push_back(std::move(segment));
         for (auto* el = element->FirstChildElement(); el; el = el->NextSiblingElement()) {
             if (!HasLocalName(el, "field") || Attr(el, "name").empty()) continue;

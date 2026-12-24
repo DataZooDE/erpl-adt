@@ -1,56 +1,56 @@
 # path	schema_class	status_today	json_today
-/dataSource@duplicateRecords	ST	raw	.settings.duplicateRecords
-/dataSource@hybridAccess	ST	raw	.settings.hybridAccess
-/dataSource@directAccess	ST	raw	.settings.directAccess
-/dataSource@openingBalance	ST	raw	.settings.openingBalance
-/dataSource@dataReconciliation	ST	raw	.settings.dataReconciliation
-/dataSource@extendedTable	ST	raw	.settings.extendedTable
-/dataSource@psaInCharFormat	ST	raw	.settings.psaInCharFormat
+/dataSource@duplicateRecords	ST	member	.duplicate_records
+/dataSource@hybridAccess	ST	member	.hybrid_access
+/dataSource@directAccess	ST	member	.direct_access
+/dataSource@openingBalance	ST	member	.opening_balance
+/dataSource@dataReconciliation	ST	member	.data_reconciliation
+/dataSource@extendedTable	ST	member	.extended_table
+/dataSource@psaInCharFormat	ST	member	.psa_in_char_format
 /dataSource@applicationComponent	ST	member	.application_component
 /dataSource@sourceSystemName	ST	member	.source_system_name
-/dataSource@sourceSystem	ST	raw	.settings.sourceSystem
+/dataSource@sourceSystem	ST	member	.document_source_system
 /dataSource@name	ST	lost	
-/dataSource/description@textType	ST	lost	
+/dataSource/description@textType	ST	member	.description_text.text_type
 /dataSource/description@label	ST	member	.description
-/dataSource/description@quickInfo	ST	lost	
-/dataSource/deltaProperties@zeroDowntime	ST	raw	.delta_properties.zeroDowntime
-/dataSource/deltaProperties@initWithoutData	ST	raw	.delta_properties.initWithoutData
-/dataSource/deltaProperties@realTime	ST	raw	.delta_properties.realTime
+/dataSource/description@quickInfo	ST	member	.description_text.quick_info
+/dataSource/deltaProperties@zeroDowntime	ST	member	.delta_properties.zero_downtime
+/dataSource/deltaProperties@initWithoutData	ST	member	.delta_properties.init_without_data
+/dataSource/deltaProperties@realTime	ST	member	.delta_properties.real_time
 /dataSource/deltaProperties@delta	ST	member	.delta_process
-/dataSource/genericDeltaProperties@timeZone	ST	raw	.generic_delta.timeZone
-/dataSource/genericDeltaProperties@upperBound	ST	raw	.generic_delta.upperBound
-/dataSource/genericDeltaProperties@lowerBound	ST	raw	.generic_delta.lowerBound
-/dataSource/genericDeltaProperties@genDeltaField	ST	raw	.generic_delta.genDeltaField
-/dataSource/genericDeltaProperties@genDeltaType	ST	raw	.generic_delta.genDeltaType
-/dataSource/conversionProperties@thousandSeparator	ST	raw	.conversion_properties.thousandSeparator
-/dataSource/conversionProperties@decimalCharacter	ST	raw	.conversion_properties.decimalCharacter
-/dataSource/conversionProperties@conversionLanguage	ST	raw	.conversion_properties.conversionLanguage
-/dataSource/contentInfo@contentVersion	ST	lost	
-/dataSource/contentInfo@contentType	ST	lost	
-/dataSource/technicalHeaderInfo@sizeCategoryPsa	ST	lost	
-/dataSource/technicalHeaderInfo@dataClassPsa	ST	lost	
-/dataSource/technicalHeaderInfo@applicationStructure	ST	lost	
-/dataSource/technicalHeaderInfo@characterStructure	ST	lost	
-/dataSource/technicalHeaderInfo@generatedProgram	ST	lost	
-/dataSource/technicalHeaderInfo@primarySegmentID	ST	lost	
-/dataSource/technicalHeaderInfo/adtLink@href	ST	lost	
-/dataSource/technicalHeaderInfo/adtLink@rel	ST	lost	
-/dataSource/technicalHeaderInfo/adtLink@title	ST	lost	
+/dataSource/genericDeltaProperties@timeZone	ST	member	.generic_delta_properties.time_zone
+/dataSource/genericDeltaProperties@upperBound	ST	member	.generic_delta_properties.upper_bound
+/dataSource/genericDeltaProperties@lowerBound	ST	member	.generic_delta_properties.lower_bound
+/dataSource/genericDeltaProperties@genDeltaField	ST	member	.generic_delta_properties.gen_delta_field
+/dataSource/genericDeltaProperties@genDeltaType	ST	member	.generic_delta_properties.gen_delta_type
+/dataSource/conversionProperties@thousandSeparator	ST	member	.conversion_properties.thousand_separator
+/dataSource/conversionProperties@decimalCharacter	ST	member	.conversion_properties.decimal_character
+/dataSource/conversionProperties@conversionLanguage	ST	member	.conversion_properties.conversion_language
+/dataSource/contentInfo@contentVersion	ST	member	.content_info.content_version
+/dataSource/contentInfo@contentType	ST	member	.content_info.content_type
+/dataSource/technicalHeaderInfo@sizeCategoryPsa	ST	member	.technical_header_info.size_category_psa
+/dataSource/technicalHeaderInfo@dataClassPsa	ST	member	.technical_header_info.data_class_psa
+/dataSource/technicalHeaderInfo@applicationStructure	ST	member	.technical_header_info.application_structure
+/dataSource/technicalHeaderInfo@characterStructure	ST	member	.technical_header_info.character_structure
+/dataSource/technicalHeaderInfo@generatedProgram	ST	member	.technical_header_info.generated_program
+/dataSource/technicalHeaderInfo@primarySegmentID	ST	member	.technical_header_info.primary_segment_id
+/dataSource/technicalHeaderInfo/adtLink@href	ST	member	.technical_header_info.adt_link[0].href
+/dataSource/technicalHeaderInfo/adtLink@rel	ST	member	.technical_header_info.adt_link[0].rel
+/dataSource/technicalHeaderInfo/adtLink@title	ST	member	.technical_header_info.adt_link[0].title
 /dataSource/segment@dateToField	ST	member	.segments[0].date_to_field
 /dataSource/segment@dateFromField	ST	member	.segments[0].date_from_field
 /dataSource/segment@languageField	ST	member	.segments[0].language_field
 /dataSource/segment@ID	ST	member	.fields[0].segment_id
-/dataSource/segment/description@textType	ST	lost	
+/dataSource/segment/description@textType	ST	member	.segments[0].description_text.text_type
 /dataSource/segment/description@label	ST	member	.segments[0].description
-/dataSource/segment/description@quickInfo	ST	lost	
-/dataSource/segment/technicalSegmentInfo@psaVersion	ST	raw	.segments[0].technical.psaVersion
-/dataSource/segment/technicalSegmentInfo@psaName	ST	raw	.segments[0].technical.psaName
-/dataSource/segment/technicalSegmentInfo@psaTechnicalName	ST	raw	.segments[0].technical.psaTechnicalName
-/dataSource/segment/technicalSegmentInfo@characterStructure	ST	raw	.segments[0].technical.characterStructure
-/dataSource/segment/technicalSegmentInfo@applicationStructure	ST	raw	.segments[0].technical.applicationStructure
-/dataSource/segment/technicalSegmentInfo/adtLink@href	ST	lost	
-/dataSource/segment/technicalSegmentInfo/adtLink@rel	ST	lost	
-/dataSource/segment/technicalSegmentInfo/adtLink@title	ST	lost	
+/dataSource/segment/description@quickInfo	ST	member	.segments[0].description_text.quick_info
+/dataSource/segment/technicalSegmentInfo@psaVersion	ST	member	.segments[0].technical_segment_info.psa_version
+/dataSource/segment/technicalSegmentInfo@psaName	ST	member	.segments[0].technical_segment_info.psa_name
+/dataSource/segment/technicalSegmentInfo@psaTechnicalName	ST	member	.segments[0].technical_segment_info.psa_technical_name
+/dataSource/segment/technicalSegmentInfo@characterStructure	ST	member	.segments[0].technical_segment_info.character_structure
+/dataSource/segment/technicalSegmentInfo@applicationStructure	ST	member	.segments[0].technical_segment_info.application_structure
+/dataSource/segment/technicalSegmentInfo/adtLink@href	ST	member	.segments[0].technical_segment_info.adt_link[0].href
+/dataSource/segment/technicalSegmentInfo/adtLink@rel	ST	member	.segments[0].technical_segment_info.adt_link[0].rel
+/dataSource/segment/technicalSegmentInfo/adtLink@title	ST	member	.segments[0].technical_segment_info.adt_link[0].title
 /dataSource/segment/field@name	ST	member	.fields[0].name
 /dataSource/segment/field@aggregationBehavior	ST	member	.fields[0].aggregation
 /dataSource/segment/field@infoObjectName	ST	member	.fields[0].info_object
@@ -217,41 +217,41 @@
 /dataSource/adapter/segmentMapping/artefactHANA@status	ST	lost	
 /dataSource/adapter/segmentMapping/genericProperty@value	ST	lost	
 /dataSource/adapter/segmentMapping/genericProperty@attribute	ST	lost	
-/dataSource/tlogoProperties@responsible	ST	lost	
-/dataSource/tlogoProperties@masterLanguage	ST	lost	
-/dataSource/tlogoProperties@masterSystem	ST	lost	
-/dataSource/tlogoProperties@abapLanguageVersion	ST	lost	
-/dataSource/tlogoProperties@name	ST	lost	
-/dataSource/tlogoProperties@changedAt	ST	lost	
-/dataSource/tlogoProperties@version	ST	lost	
-/dataSource/tlogoProperties@createdAt	ST	lost	
-/dataSource/tlogoProperties@changedBy	ST	lost	
-/dataSource/tlogoProperties@createdBy	ST	lost	
-/dataSource/tlogoProperties@description	ST	lost	
-/dataSource/tlogoProperties@descriptionTextLimit	ST	lost	
-/dataSource/tlogoProperties@language	ST	lost	
-/dataSource/tlogoProperties/containerRef@uri	ST	lost	
-/dataSource/tlogoProperties/containerRef@name	ST	lost	
-/dataSource/tlogoProperties/containerRef@parentUri	ST	lost	
-/dataSource/tlogoProperties/containerRef@packageName	ST	lost	
-/dataSource/tlogoProperties/containerRef@description	ST	lost	
-/dataSource/tlogoProperties/link@href	ST	lost	
-/dataSource/tlogoProperties/link@rel	ST	lost	
-/dataSource/tlogoProperties/link@hreflang	ST	lost	
-/dataSource/tlogoProperties/link@title	ST	lost	
-/dataSource/tlogoProperties/link@length	ST	lost	
-/dataSource/tlogoProperties/adtTemplate@name	ST	lost	
-/dataSource/tlogoProperties/adtTemplate/adtProperty@key	ST	lost	
-/dataSource/tlogoProperties/adtTemplate/adtProperty	ST	lost	
-/dataSource/tlogoProperties/packageRef@uri	ST	lost	
-/dataSource/tlogoProperties/packageRef@name	ST	lost	
-/dataSource/tlogoProperties/packageRef@parentUri	ST	lost	
-/dataSource/tlogoProperties/packageRef@packageName	ST	lost	
-/dataSource/tlogoProperties/packageRef@description	ST	lost	
-/dataSource/tlogoProperties/infoArea	ST	lost	
-/dataSource/tlogoProperties/applicationComponent	ST	lost	
-/dataSource/tlogoProperties/objectVersion	ST	lost	
-/dataSource/tlogoProperties/objectStatus	ST	lost	
-/dataSource/tlogoProperties/contentState	ST	lost	
-/dataSource/genericProperty@value	ST	lost	
-/dataSource/genericProperty@attribute	ST	lost	
+/dataSource/tlogoProperties@responsible	ST	member	.tlogo_properties.responsible
+/dataSource/tlogoProperties@masterLanguage	ST	member	.tlogo_properties.master_language
+/dataSource/tlogoProperties@masterSystem	ST	member	.tlogo_properties.master_system
+/dataSource/tlogoProperties@abapLanguageVersion	ST	member	.tlogo_properties.abap_language_version
+/dataSource/tlogoProperties@name	ST	member	.tlogo_properties.name
+/dataSource/tlogoProperties@changedAt	ST	member	.tlogo_properties.changed_at
+/dataSource/tlogoProperties@version	ST	member	.tlogo_properties.version
+/dataSource/tlogoProperties@createdAt	ST	member	.tlogo_properties.created_at
+/dataSource/tlogoProperties@changedBy	ST	member	.tlogo_properties.changed_by
+/dataSource/tlogoProperties@createdBy	ST	member	.tlogo_properties.created_by
+/dataSource/tlogoProperties@description	ST	member	.tlogo_properties.description
+/dataSource/tlogoProperties@descriptionTextLimit	ST	member	.tlogo_properties.description_text_limit
+/dataSource/tlogoProperties@language	ST	member	.tlogo_properties.language
+/dataSource/tlogoProperties/containerRef@uri	ST	member	.tlogo_properties.container_ref.uri
+/dataSource/tlogoProperties/containerRef@name	ST	member	.tlogo_properties.container_ref.name
+/dataSource/tlogoProperties/containerRef@parentUri	ST	member	.tlogo_properties.container_ref.parent_uri
+/dataSource/tlogoProperties/containerRef@packageName	ST	member	.tlogo_properties.container_ref.package_name
+/dataSource/tlogoProperties/containerRef@description	ST	member	.tlogo_properties.container_ref.description
+/dataSource/tlogoProperties/link@href	ST	member	.tlogo_properties.link[0].href
+/dataSource/tlogoProperties/link@rel	ST	member	.tlogo_properties.link[0].rel
+/dataSource/tlogoProperties/link@hreflang	ST	member	.tlogo_properties.link[0].hreflang
+/dataSource/tlogoProperties/link@title	ST	member	.tlogo_properties.link[0].title
+/dataSource/tlogoProperties/link@length	ST	member	.tlogo_properties.link[0].length
+/dataSource/tlogoProperties/adtTemplate@name	ST	member	.tlogo_properties.adt_template.name
+/dataSource/tlogoProperties/adtTemplate/adtProperty@key	ST	member	.tlogo_properties.adt_template.adt_property[0].key
+/dataSource/tlogoProperties/adtTemplate/adtProperty	ST	member	.tlogo_properties.adt_template.adt_property[0].value
+/dataSource/tlogoProperties/packageRef@uri	ST	member	.tlogo_properties.package_ref.uri
+/dataSource/tlogoProperties/packageRef@name	ST	member	.tlogo_properties.package_ref.name
+/dataSource/tlogoProperties/packageRef@parentUri	ST	member	.tlogo_properties.package_ref.parent_uri
+/dataSource/tlogoProperties/packageRef@packageName	ST	member	.tlogo_properties.package_ref.package_name
+/dataSource/tlogoProperties/packageRef@description	ST	member	.tlogo_properties.package_ref.description
+/dataSource/tlogoProperties/infoArea	ST	member	.tlogo_properties.info_area
+/dataSource/tlogoProperties/applicationComponent	ST	member	.tlogo_properties.application_component
+/dataSource/tlogoProperties/objectVersion	ST	member	.tlogo_properties.object_version
+/dataSource/tlogoProperties/objectStatus	ST	member	.tlogo_properties.object_status
+/dataSource/tlogoProperties/contentState	ST	member	.tlogo_properties.content_state
+/dataSource/genericProperty@value	ST	member	.generic_property[0].value
+/dataSource/genericProperty@attribute	ST	member	.generic_property[0].attribute

@@ -1274,6 +1274,100 @@ BwLines BwDtpLines(const BwDtpDetail& d) {
     return lines;
 }
 
+namespace {
+
+json LinksToJson(const std::vector<BwAtomLink>& links) {
+    json out = json::array();
+    for (const auto& link : links) out.push_back(LinkToJson(link));
+    return out;
+}
+
+json GenericPropertiesToJson(const std::vector<BwRsdsGenericProperty>& properties) {
+    json out = json::array();
+    for (const auto& p : properties) {
+        json j = json::object();
+        Put(j, "attribute", p.attribute);
+        Put(j, "value", p.value);
+        out.push_back(std::move(j));
+    }
+    return out;
+}
+
+// The blocks below the root of a DataSource, apart from segments and adapter.
+void AddRsdsRootJson(const BwRsdsDetail& d, json& j) {
+    Put(j, "document_source_system", d.document_source_system);
+    Put(j, "data_reconciliation", d.data_reconciliation);
+    Put(j, "duplicate_records", d.duplicate_records);
+    Put(j, "hybrid_access", d.hybrid_access);
+    Put(j, "direct_access", d.direct_access);
+    Put(j, "opening_balance", d.opening_balance);
+    PutFlag(j, "extended_table", d.extended_table);
+    PutFlag(j, "psa_in_char_format", d.psa_in_char_format);
+    PutText(j, "description_text", d.description_text);
+    if (d.delta_properties) {
+        const auto& p = *d.delta_properties;
+        json out = json::object();
+        Put(out, "delta", p.delta);
+        PutFlag(out, "zero_downtime", p.zero_downtime);
+        PutFlag(out, "init_without_data", p.init_without_data);
+        PutFlag(out, "real_time", p.real_time);
+        j["delta_properties"] = std::move(out);
+    }
+    if (d.generic_delta_properties) {
+        const auto& p = *d.generic_delta_properties;
+        json out = json::object();
+        Put(out, "gen_delta_field", p.gen_delta_field);
+        Put(out, "gen_delta_type", p.gen_delta_type);
+        Put(out, "time_zone", p.time_zone);
+        Put(out, "upper_bound", p.upper_bound);
+        Put(out, "lower_bound", p.lower_bound);
+        j["generic_delta_properties"] = std::move(out);
+    }
+    if (d.conversion_properties) {
+        const auto& p = *d.conversion_properties;
+        json out = json::object();
+        Put(out, "thousand_separator", p.thousand_separator);
+        Put(out, "decimal_character", p.decimal_character);
+        Put(out, "conversion_language", p.conversion_language);
+        j["conversion_properties"] = std::move(out);
+    }
+    if (d.content_info) {
+        json out = json::object();
+        Put(out, "content_version", d.content_info->content_version);
+        Put(out, "content_type", d.content_info->content_type);
+        j["content_info"] = std::move(out);
+    }
+    if (d.technical_header_info) {
+        const auto& p = *d.technical_header_info;
+        json out = json::object();
+        Put(out, "size_category_psa", p.size_category_psa);
+        Put(out, "data_class_psa", p.data_class_psa);
+        Put(out, "application_structure", p.application_structure);
+        Put(out, "character_structure", p.character_structure);
+        Put(out, "generated_program", p.generated_program);
+        Put(out, "primary_segment_id", p.primary_segment_id);
+        if (!p.adt_link.empty()) out["adt_link"] = LinksToJson(p.adt_link);
+        j["technical_header_info"] = std::move(out);
+    }
+    if (!d.generic_property.empty()) {
+        j["generic_property"] = GenericPropertiesToJson(d.generic_property);
+    }
+    if (d.tlogo_properties) j["tlogo_properties"] = TlogoToJson(*d.tlogo_properties);
+}
+
+json TechnicalSegmentToJson(const BwRsdsTechnicalSegmentInfo& t) {
+    json out = json::object();
+    Put(out, "psa_version", t.psa_version);
+    Put(out, "psa_name", t.psa_name);
+    Put(out, "psa_technical_name", t.psa_technical_name);
+    Put(out, "character_structure", t.character_structure);
+    Put(out, "application_structure", t.application_structure);
+    if (!t.adt_link.empty()) out["adt_link"] = LinksToJson(t.adt_link);
+    return out;
+}
+
+}  // namespace
+
 json BwRsdsToJson(const BwRsdsDetail& d) {
     json j = {{"name", d.name},
               {"source_system", d.source_system},
@@ -1289,9 +1383,7 @@ json BwRsdsToJson(const BwRsdsDetail& d) {
     const auto map = [&j](const char* key, const std::map<std::string, std::string>& values) {
         if (!values.empty()) j[key] = values;
     };
-    map("delta_properties", d.delta_properties);
-    map("generic_delta", d.generic_delta);
-    map("conversion_properties", d.conversion_properties);
+    AddRsdsRootJson(d, j);
     map("adapter", d.adapter);
     json segments = json::array();
     for (const auto& s : d.segments) {
@@ -1300,7 +1392,10 @@ json BwRsdsToJson(const BwRsdsDetail& d) {
         Put(segment, "language_field", s.language_field);
         Put(segment, "date_from_field", s.date_from_field);
         Put(segment, "date_to_field", s.date_to_field);
-        if (!s.technical.empty()) segment["technical"] = s.technical;
+        PutText(segment, "description_text", s.description_text);
+        if (s.technical_segment_info) {
+            segment["technical_segment_info"] = TechnicalSegmentToJson(*s.technical_segment_info);
+        }
         segments.push_back(std::move(segment));
     }
     j["segments"] = std::move(segments);
@@ -1329,11 +1424,23 @@ BwLines BwRsdsLines(const BwRsdsDetail& d) {
     AddLine(lines, "Type", d.type);
     AddLine(lines, "Delta process", d.delta_process);
     AddLine(lines, "Application component", d.application_component);
-    AddLine(lines, "Generic delta", Pairs(d.generic_delta));
-    AddLine(lines, "Conversion", Pairs(d.conversion_properties));
+    if (d.generic_delta_properties) {
+        AddLine(lines, "Generic delta", d.generic_delta_properties->gen_delta_type + " " +
+                                            d.generic_delta_properties->gen_delta_field);
+    }
+    if (d.conversion_properties) {
+        AddLine(lines, "Decimal character", d.conversion_properties->decimal_character);
+    }
+    if (d.tlogo_properties) {
+        AddLine(lines, "Changed by", d.tlogo_properties->changed_by);
+        AddLine(lines, "Changed at", d.tlogo_properties->changed_at);
+    }
     AddLine(lines, "Adapter", Pairs(d.adapter));
     for (const auto& s : d.segments) {
         AddLine(lines, "Segment " + s.id, s.description);
+        if (s.technical_segment_info) {
+            AddLine(lines, "Segment " + s.id + " PSA", s.technical_segment_info->psa_name);
+        }
         AddLine(lines, "Segment " + s.id + " language field", s.language_field);
         AddLine(lines, "Segment " + s.id + " date from", s.date_from_field);
         AddLine(lines, "Segment " + s.id + " date to", s.date_to_field);

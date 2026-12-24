@@ -982,9 +982,12 @@ void MapRsds(Mapper& m, const BwRsdsDetail& d) {
     Put(row, "delta_process", d.delta_process);
     Put(row, "application_component", d.application_component);
     json delta = json::object();
-    Put(delta, "properties", d.delta_properties);
-    Put(delta, "generic_delta", d.generic_delta);
-    Put(delta, "conversion", d.conversion_properties);
+    for (const auto& [key, part] :
+         {std::pair<const char*, const char*>{"delta_properties", "properties"},
+          {"generic_delta_properties", "generic_delta"},
+          {"conversion_properties", "conversion"}}) {
+        if (as_json.contains(key)) delta[part] = as_json.at(key);
+    }
     if (!delta.empty()) row["delta"] = delta;
     Put(row, "adapter", d.adapter);
     Put(row, "media_type", d.media_type);
