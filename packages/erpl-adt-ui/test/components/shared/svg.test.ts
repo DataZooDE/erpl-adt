@@ -55,6 +55,41 @@ describe('sanitizeSvg', () => {
     expect(attributes(clean).filter(([, value]) => value.includes('evil'))).toEqual([]);
   });
 
+  it('keeps drawing attributes and style properties only', () => {
+    const clean = sanitizeSvg(svg(
+      `<rect id="r" width="1" tabindex="1" autofocus="" class="c" data-node="n" made-up="1"
+         style="fill:red; position:fixed; inset:0; z-index:2147483647; stroke-width:2; background-image:none"/>`,
+      `style="background-image:image-set('https://evil.example/p' 1x);position:fixed;inset:0"`,
+    ))!;
+    const rect = clean.querySelector('#r')!;
+    expect([...rect.attributes].map((a) => a.name).sort()).toEqual(['class', 'data-node', 'id', 'style', 'width']);
+    expect(rect.getAttribute('style')).toBe('fill:red; stroke-width:2');
+    expect(clean.getAttribute('style')).toBeNull();
+  });
+
+  it('refuses what can load or be escaped, in every value', () => {
+    for (const value of [
+      "image-set('https://evil.example/p' 1x)", "-webkit-image-set('//evil.example/p')", "image('//evil.example/p')",
+      "cross-fade(url(#a), 'x')", '\\75rl(//evil.example/p)', 'url(//evil.example/p)',
+    ]) {
+      const quoted = value.replaceAll('"', '&quot;');
+      const clean = sanitizeSvg(svg(
+        `<rect id="r" fill="${quoted}" stroke="${quoted}" style="fill:${quoted}" data-x="${quoted}" class="${quoted}"/>`,
+      ))!;
+      expect([...clean.querySelector('#r')!.attributes].map((a) => a.name), value).toEqual(['id']);
+    }
+  });
+
+  it('leaves the drawing the server makes as it was', () => {
+    const { calls } = fixture<{ calls: { structuredContent: { svg: string } }[] }>(
+      'c4_diagram_zsdc01_both.payload.json');
+    const drawn = calls[0]!.structuredContent.svg;
+    const names = (root: Element) => all(root).flatMap((e) => [...e.attributes].map((a) => a.name))
+      .filter((name) => !name.startsWith('xmlns'));
+    const source = new DOMParser().parseFromString(drawn, 'image/svg+xml').documentElement;
+    expect(names(sanitizeSvg(drawn)!)).toEqual(names(source));
+  });
+
   it('returns nothing for what is not an SVG document', () => {
     for (const text of ['', '<div onclick="x()">hi</div>', '<html><svg/></html>', 'not markup']) {
       expect(sanitizeSvg(text)).toBeNull();

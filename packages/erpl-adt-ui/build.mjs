@@ -25,10 +25,16 @@ const FAVICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
 </svg>
 `;
 
+// The web UI loads its own files and talks to its own origin, as the desktop app's CSP says.
+// style-src-attr: some templates size their cells inline.
+const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; style-src-attr 'unsafe-inline'; " +
+  "script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";
+
 const WEB_INDEX = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${CSP}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>erpl-adt catalog</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -128,8 +134,8 @@ export async function build({ root = PACKAGE_ROOT } = {}) {
   for (const [file, text] of outputs) {
     assertSelfContained(file, text, { singleFile: file.startsWith('dist/mcp-apps/') });
   }
-  // dist/mcp-apps is not wiped: it also holds the stubs of apps that have no entry yet.
-  for (const dir of ['dist/web', 'dist/desktop']) rmSync(at(dir), { recursive: true, force: true });
+  // Every target from empty: a file left from an earlier build would still be embedded.
+  for (const dir of ['dist/web', 'dist/desktop', 'dist/mcp-apps']) rmSync(at(dir), { recursive: true, force: true });
   for (const [file, text] of outputs) {
     mkdirSync(dirname(at(file)), { recursive: true });
     writeFileSync(at(file), text, 'utf8');

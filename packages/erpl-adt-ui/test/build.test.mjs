@@ -44,19 +44,30 @@ describe('build.mjs', () => {
       .not.toThrow();
   });
 
+  it('gives the web page a policy that lets it load only its own files', async () => {
+    const dir = root({ 'src/web-entry.ts': 'console.log(1);\n' });
+    await build({ root: dir });
+    const html = readFileSync(join(dir, 'dist/web/index.html'), 'utf8');
+    const policy = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html)?.[1];
+    expect(policy).toContain("default-src 'self'");
+    expect(policy).toContain("script-src 'self'");
+    expect(policy).toContain("object-src 'none'");
+    expect(policy).not.toContain('unsafe-eval');
+  });
+
   it('lets an XML namespace through, which names but fetches nothing', () => {
     expect(() => assertSelfContained('f.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>'))
       .not.toThrow();
   });
 
-  it('writes each MCP app as one self-contained HTML file, and leaves others alone', async () => {
+  it('writes each MCP app as one self-contained HTML file, and removes stale ones', async () => {
     const dir = root({
       'src/theme/tokens.css': ':root{--ink:#091D2E}\n',
       'src/mcp-apps/demo-app.ts': "document.body.textContent = '</script>';\n",
-      'dist/mcp-apps/stub.html': '<!doctype html>\n',
+      'dist/mcp-apps/gone.html': '<!doctype html>\n',
     });
     await build({ root: dir });
-    expect(readdirSync(join(dir, 'dist/mcp-apps')).sort()).toEqual(['demo.html', 'stub.html']);
+    expect(readdirSync(join(dir, 'dist/mcp-apps')).sort()).toEqual(['demo.html']);
     const html = readFileSync(join(dir, 'dist/mcp-apps/demo.html'), 'utf8');
     expect(html).toContain('--ink:#091D2E');
     expect(html.match(/<\/script>/g)).toHaveLength(1);
