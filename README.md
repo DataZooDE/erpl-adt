@@ -409,9 +409,9 @@ and the address bound are served, and a browser asking for any other name is ref
 you name it with `--allowed-hosts` (or `ERPL_ADT_ALLOWED_HOSTS`, or `http.allowed_hosts`
 in a `--config` file). See [docs/cli-usage.md](docs/cli-usage.md#http-transport-and-access-control).
 
-The web UI ([`flutter/erpl_catalog_kit`](flutter/erpl_catalog_kit), compiled and embedded straight into the `erpl-adt` binary — see [Building from source](#building-from-source)) is **read-only against the cache except for curation**: Search, Browse, Entity Detail, Lineage, and Driver Tree all query the same fast `catalog_*` MCP tools the CLI and AI agents use; the Curate screen is the only one that writes, via `catalog_annotate`. There's no build/sync button — `catalog webui` doesn't hold a live SAP connection, so building, exporting, and syncing stay CLI-only operations. The Sync Status screen shows past sync runs and cache health, and Feed Export surfaces the exact `erpl-adt catalog build --format ...` command to run for each format, rather than re-implementing either client-side.
+The web UI ([`packages/erpl-adt-ui`](packages/erpl-adt-ui), compiled and embedded straight into the `erpl-adt` binary — see [Building from source](#building-from-source)) is **read-only against the cache except for curation**: Discover, the entity pages and Relationships all query the same fast `catalog_*` MCP tools the CLI and AI agents use; the Curate screen is the only one that writes, via `catalog_annotate`. There's no build/sync button — `catalog webui` doesn't hold a live SAP connection, so building, exporting, and syncing stay CLI-only operations. The Sync Status screen shows past sync runs and cache health, and Export surfaces the exact `erpl-adt catalog build --format ...` command to run for each format, rather than re-implementing either client-side.
 
-![catalog explorer](docs/demos/catalog-explorer.png)
+The same components also run in a Tauri desktop app (`apps/erpl-adt-desktop`) and as MCP apps inside an agent's chat.
 
 ## Classic GUI objects from git (abapGit files)
 
@@ -493,14 +493,12 @@ Linux builds also require MIT Kerberos development headers (`libkrb5-dev` on Deb
 
 macOS builds compile the pinned MIT Kerberos vcpkg port statically and use the system Kerberos framework for native credential caches. The build needs Autoconf, Automake, Libtool and pkg-config; the resulting binary does not require Homebrew Kerberos. Windows uses the system Kerberos SSPI package. See the [SSO configuration guide](docs/sso.md#http-negotiate--kerberos) for credential selection and the remaining acceptance limits.
 
-To also embed the [catalog web UI](#catalog) into the binary (optional — not required for the CLI/MCP server), build the Flutter client first, then rebuild:
+The [catalog web UI](#catalog) is embedded into the binary from its committed build in `packages/erpl-adt-ui/dist/web`, so building from source needs no Node toolchain. After changing the UI, rebuild it first:
 
 ```bash
-make webui      # flutter build web — requires the Flutter SDK
-make release    # picks up the build output and embeds it via CMakeRC
+make ui         # builds the Lit kit — requires Node.js
+make release    # embeds the build output via CMakeRC
 ```
-
-Without `make webui`, `erpl-adt catalog webui` still builds and runs, but serves an instructional message instead of the app.
 
 To run the tests:
 

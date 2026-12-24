@@ -27,9 +27,9 @@ std::string ToLowerAscii(std::string s) {
 }
 
 #ifdef ERPL_ADT_HAVE_WEBUI
-// Maps a request path's extension to a Content-Type. Flutter web's build
-// output relies on the browser trusting these — a missing/wrong .wasm or
-// .js mapping is the kind of thing that fails silently as a blank page.
+// Maps a request path's extension to a Content-Type. The browser loads the web
+// UI as an ES module, which it refuses without a JavaScript type — a wrong
+// mapping fails silently as a blank page.
 std::string_view MimeTypeForPath(const std::string& path) {
     auto dot = path.find_last_of('.');
     if (dot == std::string::npos) {
@@ -49,7 +49,6 @@ std::string_view MimeTypeForPath(const std::string& path) {
     if (ext == ".woff") return "font/woff";
     if (ext == ".woff2") return "font/woff2";
     if (ext == ".ttf") return "font/ttf";
-    if (ext == ".symbols") return "text/plain";
     return "application/octet-stream";
 }
 #endif
@@ -162,8 +161,8 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui)
 McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
                              HttpSecurityOptions security)
     : impl_(std::make_unique<Impl>(std::move(registry), std::move(security))) {
-    // CORS + Origin validation. A browser-based client (erpl_catalog_kit's
-    // Flutter web build, HLD.md §4 hosted mode) needs CORS headers to reach
+    // CORS + Origin validation. A browser-based client (the catalog web
+    // UI served elsewhere, HLD.md §4 hosted mode) needs CORS headers to reach
     // /mcp at all — but this endpoint executes SAP writes, so the origin
     // asking has to be one we accept, and the answer is never "*" unless the
     // operator asked for it. What is allowed by default (same-origin,
@@ -327,12 +326,12 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
             // "assets/foo.png"), not absolute.
             std::string path = req.path.empty() ? "" : req.path.substr(1);
             if (!fs.is_file(path)) {
-                // SPA fallback: go_router does client-side path routing (e.g.
+                // SPA fallback: the app does client-side path routing (e.g.
                 // /entity/<id>), so a hard refresh or deep link on any such path
                 // must still serve index.html — the app's own router resolves it
                 // client-side. A real missing asset (e.g. a stale cached path)
                 // also falls through here, but that's indistinguishable from a
-                // valid deep link without duplicating the Flutter route table.
+                // valid deep link without duplicating the app's route table.
                 path = "index.html";
             }
             auto file = fs.open(path);
@@ -342,8 +341,8 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
         impl_->http.Get(".*", [](const httplib::Request&, httplib::Response& res) {
             res.status = 501;
             res.set_content(
-                "Web UI not embedded in this build. Run 'make webui' (requires the "
-                "Flutter SDK) and rebuild erpl-adt.\n",
+                "Web UI not embedded in this build. Run 'make ui' (requires "
+                "Node) and rebuild erpl-adt.\n",
                 "text/plain");
         });
 #endif

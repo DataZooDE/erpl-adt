@@ -1,4 +1,4 @@
-// Ports the behaviours of the Dart BW model tests; the fixtures are catalog_get answers captured
+// The BW views of the catalog models; the fixtures are catalog_get answers captured
 // from a catalog built of test/testdata/bw.
 import { describe, expect, it } from 'vitest';
 

@@ -92,13 +92,12 @@ if(ERPL_ADT_HAVE_TELEMETRY)
         ${CMAKE_SOURCE_DIR}/third_party/posthog-telemetry/include)
 endif()
 
-# --- Embedded web UI (Flutter web build baked into the binary via CMakeRC) ---
-# Optional: the C++ build must not require the Flutter/Dart toolchain. If
-# `make webui` (flutter build web) hasn't been run, WEBUI_WEB_DIR won't
-# contain index.html and we skip the resource library entirely — `erpl-adt
-# catalog webui` still builds, it just serves an instructional message
-# instead of the app. See ERPL_ADT_HAVE_WEBUI below.
-set(WEBUI_WEB_DIR "${CMAKE_SOURCE_DIR}/flutter/erpl_catalog_kit/example/build/web")
+# --- Embedded web UI (the Lit kit's web build baked into the binary via CMakeRC) ---
+# packages/erpl-adt-ui/dist/web is committed, so the C++ build needs no Node
+# toolchain; `make ui` rebuilds it. In a tree without it we skip the resource
+# library entirely — `erpl-adt catalog webui` still builds, it just serves an
+# instructional message instead of the app. See ERPL_ADT_HAVE_WEBUI below.
+set(WEBUI_WEB_DIR "${CMAKE_SOURCE_DIR}/packages/erpl-adt-ui/dist/web")
 if(EXISTS "${WEBUI_WEB_DIR}/index.html")
     # CMakeRC.cmake's own cmake_minimum_required(3.12) predates CMP0091 — same
     # issue as the posthog-telemetry submodule above — so force the policy NEW
@@ -124,7 +123,7 @@ if(EXISTS "${WEBUI_WEB_DIR}/index.html")
     message(STATUS "Web UI: embedding ${WEBUI_WEB_DIR} into the binary")
 else()
     set(ERPL_ADT_HAVE_WEBUI FALSE)
-    message(STATUS "Web UI: no build output at ${WEBUI_WEB_DIR} — run 'make webui' to embed it. "
+    message(STATUS "Web UI: no build output at ${WEBUI_WEB_DIR} — run 'make ui' to embed it. "
                     "'erpl-adt catalog webui' will build but serve an instructional message instead of the app.")
 endif()
 

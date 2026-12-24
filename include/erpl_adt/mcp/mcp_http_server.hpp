@@ -27,7 +27,7 @@ public:
     // holds any JSON-RPC call, a large ABAP source included.
     static constexpr std::size_t kMaxRequestBodyBytes = 16u * 1024u * 1024u;
 
-    // serve_webui: also serve the embedded Flutter web client (erpl_adt_catalog_kit)
+    // serve_webui: also serve the embedded catalog web UI (packages/erpl-adt-ui)
     // at every path other than /mcp and /healthz, same-origin with the JSON-RPC
     // endpoint (erpl-adt catalog webui). If the binary was built without the web
     // UI embedded (see CMakeLists.txt's ERPL_ADT_HAVE_WEBUI guard), those routes

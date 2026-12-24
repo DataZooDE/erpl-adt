@@ -522,7 +522,7 @@ TEST_CASE("catalog_search declares an outputSchema and returns structured conten
     auto result = registry.Execute("catalog_search", {{"query", "sales"}});
     REQUIRE(!result.is_error);
     // The payload arrives as data, not only as a JSON string in a text block:
-    // this is what the Flutter client used to reconstruct by hand.
+    // this is what the web client used to reconstruct by hand.
     REQUIRE(!result.structured.is_null());
     CHECK(result.structured.contains("hits"));
     CHECK(result.structured.contains("has_more"));

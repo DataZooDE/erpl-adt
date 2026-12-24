@@ -9372,11 +9372,11 @@ void RegisterAllCommands(CommandRouter& router) {
         help.usage = "erpl-adt catalog webui <path.duckdb> [--port <n>] [--host <addr>]";
         help.args_description = "<path.duckdb>    Path to a DuckDB file written by `catalog build --db`";
         help.long_description =
-            "Starts a single blocking server exposing the Flutter web catalog client "
-            "(erpl_catalog_kit) and its JSON-RPC catalog API on the same origin — the web "
+            "Starts a single blocking server exposing the catalog web UI "
+            "and its JSON-RPC catalog API on the same origin — the web "
             "UI is compiled into the erpl-adt binary itself, so no separate static file "
-            "server or CORS setup is needed. If the binary was built without 'make webui' "
-            "having been run first, this serves an instructional message instead of the app.\n\n"
+            "server or CORS setup is needed. If the binary was built without the web UI "
+            "(see 'make ui'), this serves an instructional message instead of the app.\n\n"
             "Access control: requests without an Origin header (curl, native clients), "
             "same-origin requests and loopback origins are allowed; any other browser "
             "origin is refused with 403 unless named with --cors-origin. Origin alone "

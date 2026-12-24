@@ -168,7 +168,7 @@ Everything captured must also be shown by the existing everyday commands. New fi
 | `bw read-query` / `bw_read_query_component` | structured exception aggregation, main-component definition, local members |
 | `bw read-trfn`, `read-dtp`, `read-rsds` | rule semantics, routine source (flag), DTP delta/filter, RSDS settings |
 | `bw export-area/-cube/-query` (catalog shape) | field role, key, aggregation, unit, exception aggregation; formulas kept |
-| `catalog get/search`, MCP `catalog_get`, web UI | corrected generic fields; `get` adds a `bw` block from the bw_* tables; the web UI shows it on a BW tab (§8.6) |
+| `catalog get/search`, MCP `catalog_get`, web UI | corrected generic fields; `get` adds a `bw` block from the bw_* tables; the web UI shows it on the entity page (§8.6) |
 
 ### 3.6 Newer document formats (user requirement)
 
@@ -1143,23 +1143,22 @@ Today `process_item` in `src/adt/catalog_sync.cpp` counts every entity that is a
 
 ### 8.6 Web UI
 
-The web UI is the Flutter web app `flutter/erpl_catalog_kit`. `make webui` builds it, it is embedded with
+The web UI is the Lit component kit `packages/erpl-adt-ui`. `make ui` builds it, its web build is embedded with
 CMakeRC, and `erpl-adt catalog webui` serves it (`McpHttpServer` with `serve_webui`). It reads everything through MCP
-JSON-RPC over HTTP. `McpHttpCatalogClient.getEntity` calls `catalog_get`, which already returns the `bw` block
-(`CatalogBwToJson`). **No server change is needed**, only the client.
+JSON-RPC over HTTP. `catalog_get` already returns the `bw` block (`CatalogBwToJson`). **No server change is
+needed**, only the client.
 
 - **Model.**
-  - `CatalogEntity` gets `final Map<String, dynamic>? bw` from `json['bw']`.
-  - A new `lib/client/catalog_bw_models.dart` holds read-only views with tolerant `fromJson`: unknown keys are
-    ignored, and missing keys give `null`.
-    - `BwInfoObjectInfo`, from `bw.infoobject`: `aggregation`, `exception_aggregation`, `exception_ref_iobj`,
+  - The TypeScript catalog entity keeps `bw` from the payload.
+  - Read-only views parse it tolerantly: unknown keys are ignored, and missing keys give `null`.
+    - InfoObject, from `bw.infoobject`: `aggregation`, `exception_aggregation`, `exception_ref_iobj`,
       `unit_iobj`, `fixed_unit`, `fixed_currency`, `decimals`, `inventory_type`, `inflow_iobj`, `outflow_iobj`,
       `value_change_iobj`, `stock_coverage`, master data, text and hierarchy flags, `compounding`, `attributes`.
-    - `BwAdsoSettings`, from `bw.adso_settings`: `model_type` and the flags.
-    - `BwHcprInfo`, from `bw.hcpr_settings`, `hcpr_nodes`, `hcpr_inputs` and `hcpr_mappings`.
-    - `BwTrfnInfo`, from `bw.trfn_rules` and `trfn_routines`.
-    - `schemaComplete`, from `bw.schema_complete`, and `unknownParts`.
-- **View.** `EntityDetailView` gets a fifth tab, **BW**, only when `entity.bw != null`. It has one card per
+    - ADSO settings, from `bw.adso_settings`: `model_type` and the flags.
+    - CompositeProvider, from `bw.hcpr_settings`, `hcpr_nodes`, `hcpr_inputs` and `hcpr_mappings`.
+    - Transformation, from `bw.trfn_rules` and `trfn_routines`.
+    - `schema_complete`, from `bw.schema_complete`, and `unknown_parts`.
+- **View.** The entity page gets a **BW** part, only when the entity has a `bw` block. It has one section per
   block that is present:
   - **InfoObject**:
     - key figure: aggregation, exception aggregation with its reference characteristic, unit or fixed
@@ -1171,17 +1170,17 @@ JSON-RPC over HTTP. `McpHttpCatalogClient.getEntity` calls `catalog_get`, which 
     then a mapping table (target ← source or constant) with a filter field.
   - **Transformation**: a rule table (target ← source, rule type, formula, constant or lookup) and the routines
     (kind, class/method, with the ABAP source in a collapsible monospace block when it was read).
-  - If `schemaComplete == false`, the tab shows a warning: "This object has parts this erpl-adt version does not
+  - If `schemaComplete == false`, the page shows a warning: "This object has parts this erpl-adt version does not
     know", listing the unknown parts.
-- **Fields tab.** The field annotations already carry `exception_aggregation` and `non_cumulative`. `_FieldsTab`
-  shows them as chips next to the aggregation (`EXC: LAST by 0CALDAY`, `non-cumulative`).
-- **Tests.** In `flutter/erpl_catalog_kit/test`, red first:
-  - `fromJson` with and without `bw`, including unknown keys.
-  - Widget tests: a KYF entity shows aggregation, exception aggregation and units; an HCPR shows inputs and
-    mappings; a TRFN shows rules; an entity without `bw` has no BW tab; `schema_complete: false` shows the warning.
+- **Fields.** The field annotations already carry `exception_aggregation` and `non_cumulative`. The field table
+  shows them as pills next to the aggregation (`EXC: LAST by 0CALDAY`, `non-cumulative`).
+- **Tests.** In `packages/erpl-adt-ui/test`, red first:
+  - Parsing with and without `bw`, including unknown keys.
+  - Component tests: a KYF entity shows aggregation, exception aggregation and units; an HCPR shows inputs and
+    mappings; a TRFN shows rules; an entity without `bw` has no BW part; `schema_complete: false` shows the warning.
   - Sync status shows `unchanged`, and a run without the key shows 0.
 
-  `scripts/ci/webui_smoke.py` stays as it is. One assertion is added: `catalog_get` for an InfoObject in the
+  `scripts/ci/webui_smoke.py` gets one assertion: `catalog_get` for an InfoObject in the
   smoke catalog contains `bw.infoobject`.
 - **§7 deviation.** The first bullet ("The web UI does not show the `bw` block yet") is removed when this ships.
 

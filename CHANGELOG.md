@@ -9,6 +9,9 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
   downstream of an ADSO now lists the CompositeProviders built on it and what they feed. Every client of the tool gets
   more edges than before for BW objects. Structural edges (`uses_iobj`, `attribute`, `unit_of`, `trfn_lookup`, ...) are
   still not followed.
+- **[feature] !** The catalog web UI is rewritten as a Lit component kit (`packages/erpl-adt-ui`) that also serves
+  a Tauri desktop app and MCP apps; Flutter is removed. `make ui` replaces `make webui`. The built assets are
+  committed, so building `erpl-adt` from source needs no UI toolchain and every such build embeds the web UI.
 - **[feature] !** `catalog sync` no longer writes an object that is stored as it was read, and reports these as
   `unchanged` (text: `+added ~changed =unchanged -removed`; also in `catalog_sync_status`). `changed` now counts real
   changes only; it used to count every object that was read again. The first sync of an existing catalog file writes

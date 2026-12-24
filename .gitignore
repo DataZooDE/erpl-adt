@@ -2,6 +2,9 @@
 build/
 vcpkg_installed/
 
+# Catalog UI kit
+packages/erpl-adt-ui/node_modules/
+
 # IDE / tools
 .cache/
 .vscode/
