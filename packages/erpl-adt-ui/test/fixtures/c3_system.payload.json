@@ -11,9 +11,9 @@
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
     "curated_entity_count": 0,
-    "edge_count": 47,
-    "entity_count": 50,
-    "field_count": 49,
+    "edge_count": 66,
+    "entity_count": 59,
+    "field_count": 70,
     "schema_version": 4,
     "system_sid": "A4H",
     "system_sids": [

@@ -70,6 +70,16 @@
    "technical_name": "0D_FC_CUST"
   },
   {
+   "display_name": "0D_FC_DAREA",
+   "object_subtype": null,
+   "technical_name": "0D_FC_DAREA"
+  },
+  {
+   "display_name": "0D_FC_DREG",
+   "object_subtype": null,
+   "technical_name": "0D_FC_DREG"
+  },
+  {
    "display_name": "0D_FC_INDUS",
    "object_subtype": null,
    "technical_name": "0D_FC_INDUS"
@@ -85,6 +95,11 @@
    "technical_name": "0D_FC_K_OUT"
   },
   {
+   "display_name": "0D_FC_NETSA",
+   "object_subtype": null,
+   "technical_name": "0D_FC_NETSA"
+  },
+  {
    "display_name": "Stock Balance (Analytic Engine - Demo)",
    "object_subtype": "KYF",
    "technical_name": "0D_FC_N_STK"
@@ -93,6 +108,11 @@
    "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
    "object_subtype": "KYF",
    "technical_name": "0D_FC_PRICE"
+  },
+  {
+   "display_name": "0D_NW_NETV",
+   "object_subtype": null,
+   "technical_name": "0D_NW_NETV"
   },
   {
    "display_name": "0MATERIAL",
@@ -299,12 +319,27 @@
   {
    "domain": "BW",
    "n": 1,
+   "object_type": "DTPA"
+  },
+  {
+   "domain": "BW",
+   "n": 3,
+   "object_type": "ELEM"
+  },
+  {
+   "domain": "BW",
+   "n": 1,
    "object_type": "HCPR"
   },
   {
    "domain": "BW",
-   "n": 45,
+   "n": 49,
    "object_type": "IOBJ"
+  },
+  {
+   "domain": "BW",
+   "n": 1,
+   "object_type": "RSDS"
   },
   {
    "domain": "BW",

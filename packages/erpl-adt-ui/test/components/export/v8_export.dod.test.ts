@@ -26,7 +26,7 @@ async function nameSystem(el: Element, sid: string) {
 describe('erpl-feed-export against SQL', () => {
   it('offers one row per scope of the catalog, with its object count', async () => {
     const { scopes } = expected('v8_export');
-    expect(scopes).toEqual([{ domain: 'BW', scope: 'ZFIXTURES', n: 6 }]);
+    expect(scopes).toEqual([{ domain: 'BW', scope: 'ZFIXTURES', n: 11 }]);
     const el = await view();
     expect(deepQueryAll(el, '.scope').map(visibleText)).toEqual(
       scopes.map((s: { domain: string; scope: string; n: number }) => `${s.scope} InfoArea ${s.domain} ${s.n} objects`),

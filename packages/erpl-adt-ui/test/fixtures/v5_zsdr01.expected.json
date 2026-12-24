@@ -1,9 +1,36 @@
 {
- "depends_on": [],
+ "depends_on": [
+  {
+   "display_name": "Load sales from ERP",
+   "flow": true,
+   "kind": "lineage",
+   "technical_name": "ZDTP_ERP_SALES"
+  },
+  {
+   "display_name": "ERP Source",
+   "flow": true,
+   "kind": "lineage",
+   "technical_name": "ZRSDS_ERP"
+  },
+  {
+   "display_name": "Complex Transformation",
+   "flow": true,
+   "kind": "lineage",
+   "technical_name": "ZTRFN_COMPLEX"
+  }
+ ],
  "downstream": [
   {
    "depth": 1,
    "technical_name": "ZSDC01"
+  },
+  {
+   "depth": 2,
+   "technical_name": "ZQ_SALES_BY_CUSTOMER"
+  },
+  {
+   "depth": 2,
+   "technical_name": "ZQ_SALES_OVERVIEW"
   }
  ],
  "drivers": [],

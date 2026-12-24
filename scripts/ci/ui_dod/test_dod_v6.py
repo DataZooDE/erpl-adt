@@ -57,7 +57,7 @@ def test_view_in_the_browser_equals_sql(sql, mcp, tmp_path):
     assert shutil.which("node"), "needs node and `npm ci` in packages/erpl-adt-ui"
     _page(tmp_path)
     labels = [r["label"] for r in sql("run_labels")]
-    assert labels == ["2 changed · 6 unchanged", "8 unchanged", "50 added"]
+    assert labels == ["2 changed · 11 unchanged", "13 unchanged", "59 added"]
     with devserve.serving(mcp.base_url, web_dir=tmp_path) as url:
         lines = browser.text(url, actions=[{"wait": labels[0]}])
     stats = sql("stats")[0]

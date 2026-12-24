@@ -50,7 +50,7 @@ def _run(binary, command, cwd):
 
 def _check_output(sql, fmt, output):
     names = [r["technical_name"] for r in sql("v8_scope_names", scope=fake_bw_sap.INFOAREA)]
-    assert len(names) == 6
+    assert len(names) == 11
     if fmt == "openmetadata":
         # OpenMetadata is DDIC and CDS only; this catalog has neither.
         assert {r["domain"] for r in sql("v8_scopes")} == {"BW"}
@@ -68,7 +68,7 @@ def test_payload_equals_sql(sql, mcp):
             key = (hit["domain"], hit["package_or_infoarea"])
             counts[key] = counts.get(key, 0) + 1
     want = [((r["domain"], r["scope"]), r["n"]) for r in sql("v8_scopes")]
-    assert sorted(counts.items()) == want == [(("BW", "ZFIXTURES"), 6)]
+    assert sorted(counts.items()) == want == [(("BW", "ZFIXTURES"), 11)]
 
 
 def test_build_takes_an_infoarea_in_every_format(erpl_binary, sql, tmp_path):

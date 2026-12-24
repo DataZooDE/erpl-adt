@@ -20,12 +20,27 @@
      {
       "count": 1,
       "domain": "BW",
+      "object_type": "DTPA"
+     },
+     {
+      "count": 3,
+      "domain": "BW",
+      "object_type": "ELEM"
+     },
+     {
+      "count": 1,
+      "domain": "BW",
       "object_type": "HCPR"
      },
      {
-      "count": 45,
+      "count": 49,
       "domain": "BW",
       "object_type": "IOBJ"
+     },
+     {
+      "count": 1,
+      "domain": "BW",
+      "object_type": "RSDS"
      },
      {
       "count": 1,
@@ -281,6 +296,26 @@
       "technical_name": "0D_FC_CUST"
      },
      {
+      "display_name": "0D_FC_DAREA",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "d110460186feeb0bd10eb66ea6b72b91464c2a03d55da46bb6e8227d44bdfb09",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_DAREA"
+     },
+     {
+      "display_name": "0D_FC_DREG",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "e6f171193d1f5e980d3baa9fd9f4840a12f9ef4cd24d4695be5dc2afc9524aeb",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_DREG"
+     },
+     {
       "display_name": "0D_FC_INDUS",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -311,6 +346,16 @@
       "technical_name": "0D_FC_K_OUT"
      },
      {
+      "display_name": "0D_FC_NETSA",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "8cfb3fb393e4db89c62aae8055495b494f8b097534eee1f239dbe77a1b54ade1",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_NETSA"
+     },
+     {
       "changed_at": "2017-07-13 09:39:21",
       "display_name": "Stock Balance (Analytic Engine - Demo)",
       "domain": "BW",
@@ -335,6 +380,16 @@
       "score": 1.0,
       "system_sid": "A4H",
       "technical_name": "0D_FC_PRICE"
+     },
+     {
+      "display_name": "0D_NW_NETV",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "acf5995bc483264079ab18f91da7aeaf527fed5d158d609326a2727eefe9ad36",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "system_sid": "A4H",
+      "technical_name": "0D_NW_NETV"
      },
      {
       "display_name": "0MATERIAL",
@@ -869,7 +924,7 @@
       "object_subtype": "KYF",
       "object_type": "IOBJ",
       "package_or_infoarea": "ZFIXTURES",
-      "score": 2.002781813909242,
+      "score": 2.1078202583174135,
       "system_sid": "A4H",
       "technical_name": "0D_FC_PRICE"
      },
@@ -879,7 +934,7 @@
       "extracted_at": "2026-12-24 09:00:00",
       "id": "5bb359e234f87a3c38c800765a91d76e41d719053feb5a4fcc4e3f9db49a3ac0",
       "object_type": "IOBJ",
-      "score": 1.202630324830848,
+      "score": 1.1140691099265139,
       "system_sid": "A4H",
       "technical_name": "0D_FC_K_OUT"
      },
@@ -889,7 +944,7 @@
       "extracted_at": "2026-12-24 09:00:00",
       "id": "9f33c698b310c7afa6d56bfd2c2272921792923f1a1906a9221a10363bb21443",
       "object_type": "IOBJ",
-      "score": 1.202630324830848,
+      "score": 1.1140691099265139,
       "system_sid": "A4H",
       "technical_name": "0D_FC_K_IN"
      },
@@ -899,9 +954,19 @@
       "extracted_at": "2026-12-24 09:00:00",
       "id": "1b48b3595cabb2c9349446c302a2e235557d240bbf68669073230737c346dd1b",
       "object_type": "IOBJ",
-      "score": 1.0338532638067155,
+      "score": 0.9655824891004648,
       "system_sid": "A4H",
       "technical_name": "0D_FC_COUN"
+     },
+     {
+      "display_name": "0D_FC_NETSA",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "8cfb3fb393e4db89c62aae8055495b494f8b097534eee1f239dbe77a1b54ade1",
+      "object_type": "IOBJ",
+      "score": 0.9655824891004648,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_NETSA"
      },
      {
       "display_name": "0D_FC_INDUS",
@@ -909,9 +974,29 @@
       "extracted_at": "2026-12-24 09:00:00",
       "id": "dda8b563f3d5963e843258213df4a5fae82d731ef413efb8428203372fcd3f26",
       "object_type": "IOBJ",
-      "score": 1.0338532638067155,
+      "score": 0.9655824891004648,
       "system_sid": "A4H",
       "technical_name": "0D_FC_INDUS"
+     },
+     {
+      "display_name": "0D_FC_DREG",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "e6f171193d1f5e980d3baa9fd9f4840a12f9ef4cd24d4695be5dc2afc9524aeb",
+      "object_type": "IOBJ",
+      "score": 0.9655824891004648,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_DREG"
+     },
+     {
+      "display_name": "0D_FC_DAREA",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "d110460186feeb0bd10eb66ea6b72b91464c2a03d55da46bb6e8227d44bdfb09",
+      "object_type": "IOBJ",
+      "score": 0.9655824891004648,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_DAREA"
      },
      {
       "changed_at": "2017-07-13 09:39:21",
@@ -922,7 +1007,7 @@
       "object_subtype": "KYF",
       "object_type": "IOBJ",
       "package_or_infoarea": "ZFIXTURES",
-      "score": 0.556870567847511,
+      "score": 0.5305310490382363,
       "system_sid": "A4H",
       "technical_name": "0D_FC_N_STK"
      },
@@ -935,7 +1020,7 @@
       "object_subtype": "CHA",
       "object_type": "IOBJ",
       "package_or_infoarea": "ZFIXTURES",
-      "score": 0.556870567847511,
+      "score": 0.5305310490382363,
       "system_sid": "A4H",
       "technical_name": "0D_FC_CUST"
      }
@@ -970,7 +1055,7 @@
       "object_subtype": "KYF",
       "object_type": "IOBJ",
       "package_or_infoarea": "ZFIXTURES",
-      "score": 2.002781813909242,
+      "score": 2.1078202583174135,
       "system_sid": "A4H",
       "technical_name": "0D_FC_PRICE"
      },
@@ -980,7 +1065,7 @@
       "extracted_at": "2026-12-24 09:00:00",
       "id": "5bb359e234f87a3c38c800765a91d76e41d719053feb5a4fcc4e3f9db49a3ac0",
       "object_type": "IOBJ",
-      "score": 1.202630324830848,
+      "score": 1.1140691099265139,
       "system_sid": "A4H",
       "technical_name": "0D_FC_K_OUT"
      },
@@ -990,7 +1075,7 @@
       "extracted_at": "2026-12-24 09:00:00",
       "id": "9f33c698b310c7afa6d56bfd2c2272921792923f1a1906a9221a10363bb21443",
       "object_type": "IOBJ",
-      "score": 1.202630324830848,
+      "score": 1.1140691099265139,
       "system_sid": "A4H",
       "technical_name": "0D_FC_K_IN"
      },
@@ -1000,9 +1085,19 @@
       "extracted_at": "2026-12-24 09:00:00",
       "id": "1b48b3595cabb2c9349446c302a2e235557d240bbf68669073230737c346dd1b",
       "object_type": "IOBJ",
-      "score": 1.0338532638067155,
+      "score": 0.9655824891004648,
       "system_sid": "A4H",
       "technical_name": "0D_FC_COUN"
+     },
+     {
+      "display_name": "0D_FC_NETSA",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "8cfb3fb393e4db89c62aae8055495b494f8b097534eee1f239dbe77a1b54ade1",
+      "object_type": "IOBJ",
+      "score": 0.9655824891004648,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_NETSA"
      },
      {
       "display_name": "0D_FC_INDUS",
@@ -1010,9 +1105,29 @@
       "extracted_at": "2026-12-24 09:00:00",
       "id": "dda8b563f3d5963e843258213df4a5fae82d731ef413efb8428203372fcd3f26",
       "object_type": "IOBJ",
-      "score": 1.0338532638067155,
+      "score": 0.9655824891004648,
       "system_sid": "A4H",
       "technical_name": "0D_FC_INDUS"
+     },
+     {
+      "display_name": "0D_FC_DREG",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "e6f171193d1f5e980d3baa9fd9f4840a12f9ef4cd24d4695be5dc2afc9524aeb",
+      "object_type": "IOBJ",
+      "score": 0.9655824891004648,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_DREG"
+     },
+     {
+      "display_name": "0D_FC_DAREA",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "d110460186feeb0bd10eb66ea6b72b91464c2a03d55da46bb6e8227d44bdfb09",
+      "object_type": "IOBJ",
+      "score": 0.9655824891004648,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_DAREA"
      },
      {
       "changed_at": "2017-07-13 09:39:21",
@@ -1023,7 +1138,7 @@
       "object_subtype": "KYF",
       "object_type": "IOBJ",
       "package_or_infoarea": "ZFIXTURES",
-      "score": 0.556870567847511,
+      "score": 0.5305310490382363,
       "system_sid": "A4H",
       "technical_name": "0D_FC_N_STK"
      },
@@ -1036,7 +1151,7 @@
       "object_subtype": "CHA",
       "object_type": "IOBJ",
       "package_or_infoarea": "ZFIXTURES",
-      "score": 0.556870567847511,
+      "score": 0.5305310490382363,
       "system_sid": "A4H",
       "technical_name": "0D_FC_CUST"
      }

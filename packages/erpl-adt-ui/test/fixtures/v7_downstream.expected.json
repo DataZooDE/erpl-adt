@@ -1,7 +1,7 @@
 {
  "counts": [
   {
-   "depends_on": 0,
+   "depends_on": 3,
    "used_by": 1
   }
  ],
@@ -18,6 +18,14 @@
   {
    "depth": 1,
    "technical_name": "ZSDC01"
+  },
+  {
+   "depth": 2,
+   "technical_name": "ZQ_SALES_BY_CUSTOMER"
+  },
+  {
+   "depth": 2,
+   "technical_name": "ZQ_SALES_OVERVIEW"
   }
  ]
 }

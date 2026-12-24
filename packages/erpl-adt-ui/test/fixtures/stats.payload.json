@@ -11,9 +11,9 @@
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
     "curated_entity_count": 0,
-    "edge_count": 47,
-    "entity_count": 50,
-    "field_count": 49,
+    "edge_count": 66,
+    "entity_count": 59,
+    "field_count": 70,
     "schema_version": 4,
     "system_sid": "A4H",
     "system_sids": [
@@ -47,7 +47,7 @@
       "scope": "infoarea:ZFIXTURES",
       "started_at": "2026-12-24 09:10:00",
       "status": "ok",
-      "unchanged": 6,
+      "unchanged": 11,
       "warning_count": 41,
       "warnings": [
        "infoarea ZFIXTURES: IOBJ 0CALDAY: HTTP 404 for BW object IOBJ 0CALDAY; this does not prove that it is missing",
@@ -83,7 +83,7 @@
       "scope": "infoarea:ZFIXTURES",
       "started_at": "2026-12-24 09:05:00",
       "status": "ok",
-      "unchanged": 8,
+      "unchanged": 13,
       "warning_count": 41,
       "warnings": [
        "infoarea ZFIXTURES: IOBJ 0CALDAY: HTTP 404 for BW object IOBJ 0CALDAY; this does not prove that it is missing",
@@ -109,7 +109,7 @@
       ]
      },
      {
-      "added": 50,
+      "added": 59,
       "changed": 0,
       "finished_at": "2026-12-24 09:00:00",
       "id": "sync-pinned-1",

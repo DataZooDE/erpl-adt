@@ -230,7 +230,7 @@ def main() -> int:
         db_path = Path(scratch_dir) / "smoke.duckdb"
         try:
             seed_catalog(binary, db_path)
-            want = {"entity_count": sql_value(db_path, ENTITY_COUNT_SQL, 50),
+            want = {"entity_count": sql_value(db_path, ENTITY_COUNT_SQL, 59),
                     "exception_aggregation": sql_value(db_path, EXCEPTION_AGGREGATION_SQL, "AV0")}
         except (AssertionError, subprocess.TimeoutExpired) as e:
             print(f"FAIL: {e}", file=sys.stderr)

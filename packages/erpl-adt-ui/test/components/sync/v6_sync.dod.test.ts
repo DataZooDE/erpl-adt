@@ -32,9 +32,9 @@ describe('erpl-sync-status against SQL', () => {
     const { run_labels, v6_runs } = expected('v6_sync');
     const view = await mount('erpl-sync-status', {}, replay('v6_sync'));
     expect(run_labels.map((r: { label: string }) => r.label)).toEqual([
-      '2 changed · 6 unchanged',
-      '8 unchanged',
-      '50 added',
+      '2 changed · 11 unchanged',
+      '13 unchanged',
+      '59 added',
     ]);
     expect(deepQueryAll(view, '.item').map(visibleText)).toEqual(
       v6_runs.map(

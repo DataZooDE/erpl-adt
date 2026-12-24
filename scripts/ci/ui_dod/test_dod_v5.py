@@ -133,7 +133,8 @@ def test_downstream_on_screen_and_no_drivers(sql, web):
     want = sql("downstream", id=sql.id_of("ZSDR01"), max_depth=3)
     lines = _section(sql, web, "ZSDR01", "downstream")
     for row in want:
-        assert (row["technical_name"], f"{row['depth']} hop") in set(zip(lines, lines[1:]))
+        hops = f"{row['depth']} hop{'s' if row['depth'] > 1 else ''}"
+        assert (row["technical_name"], hops) in set(zip(lines, lines[1:]))
     assert sql("v5_drivers", name="ZSDR01") == []
     assert _section(sql, web, "ZSDR01", "drivers") == []
 

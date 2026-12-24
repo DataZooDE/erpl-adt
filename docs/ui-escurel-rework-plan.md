@@ -90,17 +90,22 @@ component task would change at once. Feature tasks **do not commit them**. After
 ## 2. Fixture catalog and SQL DoD harness (T0, merged)
 
 ### 2.1 Fixture
-`scripts/ci/ui_dod/fixture_catalog.py` syncs InfoArea `ZFIXTURES` from `fake_bw_sap.py` three times: run 1 50 added;
-run 2 8 unchanged; run 3 (`overrides` mutate `0D_FC_PRICE`, `ZSDC01`) 2 changed · 6 unchanged. `pin_clock.sql` makes
+`scripts/ci/ui_dod/fixture_catalog.py` syncs InfoArea `ZFIXTURES` from `fake_bw_sap.py` three times: run 1 59 added;
+run 2 13 unchanged; run 3 (`overrides` mutate `0D_FC_PRICE`, `ZSDC01`) 2 changed · 11 unchanged. `pin_clock.sql` makes
 the pinned copy used for checked-in L2 fixtures.
 
-Orientation facts (SQL is the authority): 50 BW entities — IOBJ 45, ADSO 3 (ZT133E1, ZSDR01, ZSDR02), HCPR 1 (ZSDC01
-"Sales: orders and billing"), TRFN 1 (ZTRFN_COMPLEX). `0D_FC_PRICE` KYF/CURR/SUM, exception aggregation AV0 by
-0CALDAY, unit 0CURRENCY. `0D_FC_N_STK` LAS, inflow 0D_FC_K_IN, outflow 0D_FC_K_OUT. Edges all resolved: uses_iobj 32,
-attribute 8, noncumulative_flow 2, hcpr_input 2 (ZSDR01/ZSDR02→ZSDC01), exception_ref 0D_FC_PRICE→0CALDAY, unit_of
-0D_FC_PRICE→0CURRENCY, trfn_lookup ZTRFN_COMPLEX→0MATERIAL. 0CALDAY used by 0D_FC_PRICE, ZSDC01, ZT133E1; 0CURRENCY
-by 0D_FC_PRICE, ZSDC01. ZSDC01 union U1: ZSDR01 22 mappings, ZSDR02 21; 36 fields. ZTRFN_COMPLEX unknown parts
-`newerFlag`, `source.segment.element@newAttr`. No curated entities, formulas, unresolved edges, ABAP/DDIC/CDS (R4).
+Orientation facts (SQL is the authority): 59 BW entities — IOBJ 49, ADSO 3 (ZT133E1, ZSDR01, ZSDR02), HCPR 1 (ZSDC01
+"Sales: orders and billing"), ELEM 3 (ZQ_SALES_BY_CUSTOMER, ZQ_SALES_OVERVIEW, ZQ_STOCK_BY_PERIOD), RSDS 1
+(ZRSDS_ERP), DTPA 1 (ZDTP_ERP_SALES), TRFN 1 (ZTRFN_COMPLEX). Data flow: ZRSDS_ERP → ZTRFN_COMPLEX → ZSDR01 and
+ZRSDS_ERP → ZDTP_ERP_SALES → ZSDR01 (`lineage`; also a direct ZRSDS_ERP → ZSDR01 with the field mappings),
+ZSDR01/ZSDR02 → ZSDC01 (`hcpr_input`), ZSDC01 → ZQ_SALES_OVERVIEW (`xref`) and ZQ_SALES_BY_CUSTOMER
+(`elem-provider`, listed in the InfoArea), ZT133E1 → ZQ_STOCK_BY_PERIOD (`xref`). `0D_FC_PRICE` KYF/CURR/SUM,
+exception aggregation AV0 by 0CALDAY, unit 0CURRENCY. `0D_FC_N_STK` LAS, inflow 0D_FC_K_IN, outflow 0D_FC_K_OUT. 66
+edges, all resolved: uses_iobj 43, attribute 8, lineage 5, noncumulative_flow 2, hcpr_input 2, xref 2, elem-provider 1,
+exception_ref 0D_FC_PRICE→0CALDAY, unit_of 0D_FC_PRICE→0CURRENCY, trfn_lookup ZTRFN_COMPLEX→0MATERIAL. 0CALDAY used
+by 0D_FC_PRICE, ZSDC01, ZT133E1; 0CURRENCY by 0D_FC_PRICE, ZSDC01. ZSDC01 union U1: ZSDR01 22 mappings, ZSDR02 21;
+36 fields. ZTRFN_COMPLEX unknown parts `newerFlag`, `source.segment.element@newAttr`. No curated entities, formulas,
+unresolved edges, ABAP/DDIC/CDS (R4).
 
 ### 2.2 Three DoD layers (always against SQL)
 | layer | compares | where | needs |
@@ -148,11 +153,11 @@ it('USED BY of 0CALDAY equals SQL', async () => {
   `BW · IOBJ · 0D_FC_PRICE · extracted today`; BW section AV0 by 0CALDAY, unit 0CURRENCY; DEPENDS ON 0CALDAY
   (exception ref), 0CURRENCY (unit of); opens 0CALDAY → USED BY 0D_FC_PRICE, ZSDC01, ZT133E1; follows ZSDC01.
 - **UC2.** `0CURRENCY` USED BY ZSDC01 (uses), 0D_FC_PRICE (unit of).
-- **UC3 Analyst.** DOMAINS → BW (50) → HCPR (1) → ZSDC01: union U1, ZSDR01 22 / ZSDR02 21 mappings; 36 fields.
+- **UC3 Analyst.** DOMAINS → BW (59) → HCPR (1) → ZSDC01: union U1, ZSDR01 22 / ZSDR02 21 mappings; 36 fields.
 - **UC4.** `0D_FC_N_STK`: LAS, inflow 0D_FC_K_IN, outflow 0D_FC_K_OUT.
 - **UC5.** `ZTRFN_COMPLEX`: pill "Incomplete", "2 parts not read", expand shows both paths.
-- **UC6 Admin.** Sync status: strip (50 entities, …, unresolved 0, curated 0); runs "2 changed · 6 unchanged",
-  "8 unchanged", "50 added".
+- **UC6 Admin.** Sync status: strip (59 entities, …, unresolved 0, curated 0); runs "2 changed · 11 unchanged",
+  "13 unchanged", "59 added".
 - **UC7 Steward.** Curates 0D_FC_PRICE: definition "Price per base unit, averaged per calendar day (AV0)", owner
   "Sales Controlling", LOB "Sales", confidentiality "Internal" → pill "Curated".
 - **UC8 Integrator.** Export → InfoArea ZFIXTURES → OpenMetadata → `erpl-adt catalog build --sid A4H --infoarea
@@ -160,10 +165,11 @@ it('USED BY of 0CALDAY equals SQL', async () => {
 - **UC9 Claude Desktop.** `erpl-adt mcp --catalog-db fixture.duckdb`: `catalog_get` has
   `_meta.ui.resourceUri=ui://erpl-adt/entity`; the entity app renders 0D_FC_PRICE and loads USED BY via `tools/call`;
   same for search, lineage, sync.
-- **UC10 Lineage.** ZSDR01 DOWNSTREAM → ZSDC01 (C2).
+- **UC10 Lineage.** ZSDR01 DOWNSTREAM → ZSDC01 and its two queries (C2). `catalog_lineage` `direction: "up"` from
+  ZSDC01 reaches ZRSDS_ERP; downstream of ZRSDS_ERP reaches the queries.
 - **UC11 Desktop user.** Opens "erpl-adt Catalog", first run "Open catalog…" → `fixture.duckdb`; the app starts
   `catalog webui` on a free loopback port with a random token and shows the same Discover view; tray "Running · A4H ·
-  50 objects", "Copy Claude Desktop config" (stdio `erpl-adt mcp --catalog-db <db>`), Quit stops the child. The token
+  59 objects", "Copy Claude Desktop config" (stdio `erpl-adt mcp --catalog-db <db>`), Quit stops the child. The token
   is nowhere in page JS, argv or the page's network log.
 
 ---
@@ -387,7 +393,7 @@ partial/interrupted; Export), DOMAINS (ABAP, DDIC, CDS, BW with counts, 0 muted;
   ```sql
   -- v1_domain_counts.sql
   SELECT d.domain, coalesce(n,0) n FROM (VALUES ('ABAP'),('DDIC'),('CDS'),('BW')) d(domain)
-  LEFT JOIN (SELECT domain, count(*) n FROM entities GROUP BY domain) c USING (domain);   -- BW 50, others 0
+  LEFT JOIN (SELECT domain, count(*) n FROM entities GROUP BY domain) c USING (domain);   -- BW 59, others 0
   -- v1_footer.sql
   SELECT (SELECT max(version) FROM schema_version) schema_version,
          (SELECT strftime(finished_at,'%H:%M') FROM sync_runs ORDER BY started_at DESC, id DESC LIMIT 1) synced;
@@ -460,7 +466,7 @@ filter for the rest); TRFN rules + routines; Incomplete: one muted line "N parts
 `<erpl-page-header>` with last run, pill only when not ok; stat strip (Entities · Fields · Edges · Unresolved ·
 Curated); runs as divided rows with `changeLabel`; no cards, no green icons.
 - Red: label rule table; `v6_sync.dod.test.ts`.
-- SQL DoD (L1+L2+L3): `run_labels.sql` (T0; '2 changed · 6 unchanged' | '8 unchanged' | '50 added') and `stats.sql`
+- SQL DoD (L1+L2+L3): `run_labels.sql` (T0; '2 changed · 11 unchanged' | '13 unchanged' | '59 added') and `stats.sql`
   (T0; same predicates as `DuckDbCatalogStore::Stats()`: unresolved = `resolution != 'resolved'`, curated =
   `biz_definition IS NOT NULL`).
 

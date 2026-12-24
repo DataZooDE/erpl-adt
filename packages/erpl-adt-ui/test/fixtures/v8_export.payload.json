@@ -113,6 +113,26 @@
       "technical_name": "0D_FC_CUST"
      },
      {
+      "display_name": "0D_FC_DAREA",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "d110460186feeb0bd10eb66ea6b72b91464c2a03d55da46bb6e8227d44bdfb09",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_DAREA"
+     },
+     {
+      "display_name": "0D_FC_DREG",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "e6f171193d1f5e980d3baa9fd9f4840a12f9ef4cd24d4695be5dc2afc9524aeb",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_DREG"
+     },
+     {
       "display_name": "0D_FC_INDUS",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -143,6 +163,16 @@
       "technical_name": "0D_FC_K_OUT"
      },
      {
+      "display_name": "0D_FC_NETSA",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "8cfb3fb393e4db89c62aae8055495b494f8b097534eee1f239dbe77a1b54ade1",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "system_sid": "A4H",
+      "technical_name": "0D_FC_NETSA"
+     },
+     {
       "changed_at": "2017-07-13 09:39:21",
       "display_name": "Stock Balance (Analytic Engine - Demo)",
       "domain": "BW",
@@ -167,6 +197,16 @@
       "score": 1.0,
       "system_sid": "A4H",
       "technical_name": "0D_FC_PRICE"
+     },
+     {
+      "display_name": "0D_NW_NETV",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "acf5995bc483264079ab18f91da7aeaf527fed5d158d609326a2727eefe9ad36",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "system_sid": "A4H",
+      "technical_name": "0D_NW_NETV"
      },
      {
       "display_name": "0MATERIAL",
@@ -329,6 +369,17 @@
       "technical_name": "ZDOCTYPE"
      },
      {
+      "display_name": "Load sales from ERP",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+      "object_type": "DTPA",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 1.0,
+      "system_sid": "A4H",
+      "technical_name": "ZDTP_ERP_SALES"
+     },
+     {
       "display_name": "ZMARGIN",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -419,6 +470,42 @@
       "technical_name": "ZPRODH"
      },
      {
+      "changed_at": "2017-07-13 09:38:44",
+      "display_name": "Sales by customer",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
+      "object_type": "ELEM",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 1.0,
+      "system_sid": "A4H",
+      "technical_name": "ZQ_SALES_BY_CUSTOMER"
+     },
+     {
+      "changed_at": "2017-07-13 09:43:13",
+      "display_name": "Sales overview",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
+      "object_type": "ELEM",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 1.0,
+      "system_sid": "A4H",
+      "technical_name": "ZQ_SALES_OVERVIEW"
+     },
+     {
+      "changed_at": "2017-07-13 09:38:50",
+      "display_name": "Stock by period",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2",
+      "object_type": "ELEM",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 1.0,
+      "system_sid": "A4H",
+      "technical_name": "ZQ_STOCK_BY_PERIOD"
+     },
+     {
       "display_name": "ZREGION",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -447,6 +534,17 @@
       "score": 1.0,
       "system_sid": "A4H",
       "technical_name": "ZREJVAL"
+     },
+     {
+      "display_name": "ERP Source",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+      "object_type": "RSDS",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 1.0,
+      "system_sid": "A4H",
+      "technical_name": "ZRSDS_ERP"
      },
      {
       "display_name": "ZSALESDST",

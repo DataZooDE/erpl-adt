@@ -764,7 +764,7 @@
          "type": "C"
         }
        ],
-       "target_name": "ZADSO_STAGE",
+       "target_name": "ZSDR01",
        "target_type": "ADSO",
        "unknown_parts": [
         "newerFlag",
@@ -791,7 +791,7 @@
       },
       "source_name": "ZRSDS_ERP",
       "source_type": "RSDS",
-      "target_name": "ZADSO_STAGE",
+      "target_name": "ZSDR01",
       "target_type": "ADSO"
      },
      "unknown_parts": [

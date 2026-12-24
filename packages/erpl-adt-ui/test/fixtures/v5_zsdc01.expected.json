@@ -199,7 +199,16 @@
    "technical_name": "ZSALESORG"
   }
  ],
- "downstream": [],
+ "downstream": [
+  {
+   "depth": 1,
+   "technical_name": "ZQ_SALES_BY_CUSTOMER"
+  },
+  {
+   "depth": 1,
+   "technical_name": "ZQ_SALES_OVERVIEW"
+  }
+ ],
  "drivers": [],
  "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
  "provenance": [
@@ -212,5 +221,18 @@
    "system_sid": "A4H"
   }
  ],
- "used_by": []
+ "used_by": [
+  {
+   "display_name": "Sales by customer",
+   "flow": true,
+   "kind": "elem-provider",
+   "technical_name": "ZQ_SALES_BY_CUSTOMER"
+  },
+  {
+   "display_name": "Sales overview",
+   "flow": true,
+   "kind": "xref",
+   "technical_name": "ZQ_SALES_OVERVIEW"
+  }
+ ]
 }
