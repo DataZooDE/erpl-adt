@@ -108,10 +108,22 @@ BwTransformationStep ParseStep(const tinyxml2::XMLElement* element) {
                                     child->GetText());
         }
     }
+    step.id = xml_utils::Attr(element, "id");
+    step.rank = xml_utils::Attr(element, "rank");
+    step.step_type = xml_utils::Attr(element, "type");
+    step.time_dependency_value = AttrOrChild(element, "timeDependencyValue");
+    if (const auto value = AttrOrChild(element, "hanaRuntime"); !value.empty()) {
+        std::map<std::string, std::string> invalid;
+        step.hana_runtime = bw_element::OptBool(value, "hanaRuntime", invalid);
+    }
     for (auto* child = element->FirstChildElement(); child != nullptr;
          child = child->NextSiblingElement()) {
         const bool input = atom_parser::HasLocalName(child, "input");
         if (!input && !atom_parser::HasLocalName(child, "output")) continue;
+        auto& parameters = input ? step.inputs : step.outputs;
+        parameters.push_back({xml_utils::Attr(child, "id"),
+                              atom_parser::ChildTextByLocalName(child, input ? "output"
+                                                                             : "input")});
         auto& elements = input ? step.input_elements : step.output_elements;
         for (auto* el = child->FirstChildElement(); el != nullptr; el = el->NextSiblingElement()) {
             if (atom_parser::HasLocalName(el, "element")) {
@@ -204,6 +216,18 @@ std::vector<BwTransformationField> ParseStructureFields(
     return fields;
 }
 
+BwTransformationRuleEnd ParseRuleEnd(const tinyxml2::XMLElement* element, const char* reference,
+                                     std::map<std::string, std::string>& extra) {
+    BwTransformationRuleEnd end;
+    end.id = xml_utils::Attr(element, "id");
+    end.reference = atom_parser::ChildTextByLocalName(element, reference);
+    end.element_ref = atom_parser::ChildTextByLocalName(element, "elementRef");
+    end.execute_transfer_routine = bw_element::OptBool(
+        xml_utils::Attr(element, "executeTransferRoutine"), "executeTransferRoutine", extra);
+    end.perform_conversion_exit = xml_utils::Attr(element, "performConversionExit");
+    return end;
+}
+
 BwTransformationRule ParseTrfnRule(const tinyxml2::XMLElement* rule_el,
                                    const tinyxml2::XMLElement* group_el) {
     BwTransformationRule rule;
@@ -217,9 +241,11 @@ BwTransformationRule ParseTrfnRule(const tinyxml2::XMLElement* rule_el,
         if (atom_parser::HasLocalName(child, "source")) {
             auto field = ExtractFieldRef(child);
             if (!field.empty()) rule.source_fields.push_back(std::move(field));
+            rule.sources.push_back(ParseRuleEnd(child, "input", rule.extra));
         } else if (atom_parser::HasLocalName(child, "target")) {
             auto field = ExtractFieldRef(child);
             if (!field.empty()) rule.target_fields.push_back(std::move(field));
+            rule.targets.push_back(ParseRuleEnd(child, "output", rule.extra));
         } else if (atom_parser::HasLocalName(child, "step")) {
             auto step = ParseStep(child);
             if (rule.step.type.empty()) {
@@ -233,7 +259,16 @@ BwTransformationRule ParseTrfnRule(const tinyxml2::XMLElement* rule_el,
             }
         }
     }
-    rule.extra = DataAttributes(rule_el, {"id"});
+    rule.description = xml_utils::Attr(rule_el, "description");
+    rule.conversion_type = xml_utils::Attr(rule_el, "conversiontype");
+    rule.routine_type = xml_utils::Attr(rule_el, "routinetype");
+    rule.read_only = bw_element::OptBool(xml_utils::Attr(rule_el, "readOnly"), "readOnly",
+                                         rule.extra);
+    rule.ref_rule = atom_parser::ChildTextByLocalName(rule_el, "refRule");
+    for (auto& [key, value] : DataAttributes(
+             rule_el, {"id", "description", "conversiontype", "routinetype", "readOnly"})) {
+        rule.extra.emplace(key, value);
+    }
 
     if (!rule.source_fields.empty()) rule.source_field = rule.source_fields.front();
     if (!rule.target_fields.empty()) rule.target_field = rule.target_fields.front();
@@ -344,6 +379,11 @@ Result<BwTransformationDetail, Error> ParseBwTransformation(const std::string& x
     for (auto* group = root->FirstChildElement(); group != nullptr;
          group = group->NextSiblingElement()) {
         if (!atom_parser::HasLocalName(group, "group")) continue;
+        detail.groups.push_back({xml_utils::Attr(group, "id"),
+                                 xml_utils::Attr(group, "description"),
+                                 xml_utils::Attr(group, "type"),
+                                 xml_utils::Attr(group, "sourceSegment"),
+                                 xml_utils::Attr(group, "targetSegment")});
         for (auto* rule = group->FirstChildElement(); rule != nullptr;
              rule = rule->NextSiblingElement()) {
             if (!atom_parser::HasLocalName(rule, "rule")) continue;

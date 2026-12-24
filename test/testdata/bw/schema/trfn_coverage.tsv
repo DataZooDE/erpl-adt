@@ -89,28 +89,28 @@
 /transformation/target@type	trfn:Structure	member	.target_type
 /transformation/group@id	trfn:IdContainer	member	.rules[0].group_id
 /transformation/group@description	trfn:Group	member	.rules[0].group_description
-/transformation/group@sourceSegment	trfn:Group	lost	
-/transformation/group@targetSegment	trfn:Group	lost	
+/transformation/group@sourceSegment	trfn:Group	member	.groups[0].source_segment
+/transformation/group@targetSegment	trfn:Group	member	.groups[0].target_segment
 /transformation/group@type	trfn:Group	member	.rules[0].group_type
 /transformation/group/rule@id	trfn:IdContainer	member	.routines[3].rule_id
-/transformation/group/rule@conversiontype	trfn:Rule	raw	.rules[0].extra.conversiontype
-/transformation/group/rule@description	trfn:Rule	raw	.rules[0].extra.description
-/transformation/group/rule@readOnly	trfn:Rule	raw	.rules[0].extra.readOnly
-/transformation/group/rule@routinetype	trfn:Rule	raw	.rules[0].extra.routinetype
-/transformation/group/rule/refRule	trfn:Rule	lost	
-/transformation/group/rule/source@id	trfn:IdContainer	lost	
-/transformation/group/rule/source/input	trfn:OutParameter	lost	
-/transformation/group/rule/source/elementRef	trfn:Source	lost	
-/transformation/group/rule/target@id	trfn:IdContainer	lost	
-/transformation/group/rule/target@executeTransferRoutine	trfn:Target	lost	
-/transformation/group/rule/target@performConversionExit	trfn:Target	lost	
-/transformation/group/rule/target/output	trfn:InParameter	lost	
-/transformation/group/rule/target/elementRef	trfn:Target	lost	
-/transformation/group/rule/step[Step]@id	trfn:IdContainer	raw	.rules[0].step_attributes.id
-/transformation/group/rule/step[Step]@rank	trfn:Step	raw	.rules[0].step_attributes.rank
-/transformation/group/rule/step[Step]@type	trfn:Step	raw	.rules[0].step_attributes.type
-/transformation/group/rule/step[Step]/input@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[Step]/input/output	trfn:InParameter	lost	
+/transformation/group/rule@conversiontype	trfn:Rule	member	.rules[0].conversion_type
+/transformation/group/rule@description	trfn:Rule	member	.rules[0].description
+/transformation/group/rule@readOnly	trfn:Rule	member	.rules[0].read_only
+/transformation/group/rule@routinetype	trfn:Rule	member	.rules[0].routine_type
+/transformation/group/rule/refRule	trfn:Rule	member	.rules[0].ref_rule
+/transformation/group/rule/source@id	trfn:IdContainer	member	.rules[0].sources[0].id
+/transformation/group/rule/source/input	trfn:OutParameter	member	.rules[0].sources[0].input
+/transformation/group/rule/source/elementRef	trfn:Source	member	.rules[0].sources[0].element_ref
+/transformation/group/rule/target@id	trfn:IdContainer	member	.rules[0].targets[0].id
+/transformation/group/rule/target@executeTransferRoutine	trfn:Target	member	.rules[0].targets[0].execute_transfer_routine
+/transformation/group/rule/target@performConversionExit	trfn:Target	member	.rules[0].targets[0].perform_conversion_exit
+/transformation/group/rule/target/output	trfn:InParameter	member	.rules[0].targets[0].output
+/transformation/group/rule/target/elementRef	trfn:Target	member	.rules[0].targets[0].element_ref
+/transformation/group/rule/step[Step]@id	trfn:IdContainer	member	.rules[0].step.id
+/transformation/group/rule/step[Step]@rank	trfn:Step	member	.rules[0].step.rank
+/transformation/group/rule/step[Step]@type	trfn:Step	member	.rules[0].step.step_type
+/transformation/group/rule/step[Step]/input@id	trfn:IdContainer	member	.rules[0].step.inputs[0].id
+/transformation/group/rule/step[Step]/input/output	trfn:InParameter	member	.rules[0].step.inputs[0].output
 /transformation/group/rule/step[Step]/input/element[BwElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.input_elements[0].association_last_changed
 /transformation/group/rule/step[Step]/input/element[BwElement]@baseInfoObjectName	bwcore:BwElement	member	.rules[0].step.input_elements[0].base_iobj
 /transformation/group/rule/step[Step]/input/element[BwElement]@conversionRoutine	bwcore:BwElement	member	.rules[0].step.input_elements[0].conversion_routine
@@ -333,8 +333,8 @@
 /transformation/group/rule/step[Step]/input/element[AdsoElement]/navigationAttribute/filterValueSelection	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[6].nav_attributes[0].filter_value_selection
 /transformation/group/rule/step[Step]/input/element[AdsoElement]/navigationAttribute/compoundingParent	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[6].nav_attributes[0].compounding_parent
 /transformation/group/rule/step[Step]/input/element[AdsoElement]/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[6].nav_attributes[0].alias
-/transformation/group/rule/step[Step]/output@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[Step]/output/input	trfn:OutParameter	lost	
+/transformation/group/rule/step[Step]/output@id	trfn:IdContainer	member	.rules[0].step.outputs[0].id
+/transformation/group/rule/step[Step]/output/input	trfn:OutParameter	member	.rules[0].step.outputs[0].input
 /transformation/group/rule/step[Step]/output/element[BwElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.output_elements[0].association_last_changed
 /transformation/group/rule/step[Step]/output/element[BwElement]@baseInfoObjectName	bwcore:BwElement	member	.rules[0].step.output_elements[0].base_iobj
 /transformation/group/rule/step[Step]/output/element[BwElement]@conversionRoutine	bwcore:BwElement	member	.rules[0].step.output_elements[0].conversion_routine
@@ -468,120 +468,120 @@
 /transformation/group/rule/step[Step]/output/element[AdsoElement]/associationType	bwcore:BwElement	member	.rules[0].step.output_elements[6].association_type
 /transformation/group/rule/step[Step]/output/element[AdsoElement]/associationValid	bwcore:BwElement	member	.rules[0].step.output_elements[6].association_valid
 /transformation/group/rule/step[Step]/output/element[AdsoElement]/temporalJoinField	bwcore:BwElement	member	.rules[0].step.output_elements[6].temporal_join_field
-/transformation/group/rule/step[StepConstant]@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepConstant]@rank	trfn:Step	lost	
-/transformation/group/rule/step[StepConstant]@type	trfn:Step	lost	
+/transformation/group/rule/step[StepConstant]@id	trfn:IdContainer	member	.rules[0].further_steps[0].id
+/transformation/group/rule/step[StepConstant]@rank	trfn:Step	member	.rules[0].further_steps[0].rank
+/transformation/group/rule/step[StepConstant]@type	trfn:Step	member	.rules[0].further_steps[0].step_type
 /transformation/group/rule/step[StepConstant]@constant	trfn:StepConstant	member	.rules[0].further_steps[0].constant
-/transformation/group/rule/step[StepConstant]/input@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepConstant]/input/output	trfn:InParameter	lost	
-/transformation/group/rule/step[StepConstant]/output@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepConstant]/output/input	trfn:OutParameter	lost	
-/transformation/group/rule/step[StepConversion]@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepConversion]@rank	trfn:Step	lost	
-/transformation/group/rule/step[StepConversion]@type	trfn:Step	lost	
+/transformation/group/rule/step[StepConstant]/input@id	trfn:IdContainer	member	.rules[0].further_steps[0].inputs[0].id
+/transformation/group/rule/step[StepConstant]/input/output	trfn:InParameter	member	.rules[0].further_steps[0].inputs[0].output
+/transformation/group/rule/step[StepConstant]/output@id	trfn:IdContainer	member	.rules[0].further_steps[0].outputs[0].id
+/transformation/group/rule/step[StepConstant]/output/input	trfn:OutParameter	member	.rules[0].further_steps[0].outputs[0].input
+/transformation/group/rule/step[StepConversion]@id	trfn:IdContainer	member	.rules[0].further_steps[1].id
+/transformation/group/rule/step[StepConversion]@rank	trfn:Step	member	.rules[0].further_steps[1].rank
+/transformation/group/rule/step[StepConversion]@type	trfn:Step	member	.rules[0].further_steps[1].step_type
 /transformation/group/rule/step[StepConversion]@conversionTlogo	trfn:StepConversion	member	.rules[0].further_steps[1].conversion_tlogo
 /transformation/group/rule/step[StepConversion]@conversionType	trfn:StepConversion	member	.rules[0].further_steps[1].conversion_type
-/transformation/group/rule/step[StepConversion]/input@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepConversion]/input/output	trfn:InParameter	lost	
-/transformation/group/rule/step[StepConversion]/output@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepConversion]/output/input	trfn:OutParameter	lost	
-/transformation/group/rule/step[StepDeriveHierarchyCharacteristic]@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepDeriveHierarchyCharacteristic]@rank	trfn:Step	lost	
-/transformation/group/rule/step[StepDeriveHierarchyCharacteristic]@type	trfn:Step	lost	
-/transformation/group/rule/step[StepDeriveHierarchyCharacteristic]/input@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepDeriveHierarchyCharacteristic]/input/output	trfn:InParameter	lost	
-/transformation/group/rule/step[StepDeriveHierarchyCharacteristic]/output@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepDeriveHierarchyCharacteristic]/output/input	trfn:OutParameter	lost	
-/transformation/group/rule/step[StepDirect]@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepDirect]@rank	trfn:Step	lost	
-/transformation/group/rule/step[StepDirect]@type	trfn:Step	lost	
-/transformation/group/rule/step[StepDirect]/input@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepDirect]/input/output	trfn:InParameter	lost	
-/transformation/group/rule/step[StepDirect]/output@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepDirect]/output/input	trfn:OutParameter	lost	
-/transformation/group/rule/step[StepFillFromHierarchyInterval]@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepFillFromHierarchyInterval]@rank	trfn:Step	lost	
-/transformation/group/rule/step[StepFillFromHierarchyInterval]@type	trfn:Step	lost	
-/transformation/group/rule/step[StepFillFromHierarchyInterval]/input@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepFillFromHierarchyInterval]/input/output	trfn:InParameter	lost	
-/transformation/group/rule/step[StepFillFromHierarchyInterval]/output@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepFillFromHierarchyInterval]/output/input	trfn:OutParameter	lost	
-/transformation/group/rule/step[StepHierarchySplit]@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepHierarchySplit]@rank	trfn:Step	lost	
-/transformation/group/rule/step[StepHierarchySplit]@type	trfn:Step	lost	
-/transformation/group/rule/step[StepHierarchySplit]/input@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepHierarchySplit]/input/output	trfn:InParameter	lost	
-/transformation/group/rule/step[StepHierarchySplit]/output@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepHierarchySplit]/output/input	trfn:OutParameter	lost	
-/transformation/group/rule/step[StepInitial]@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepInitial]@rank	trfn:Step	lost	
-/transformation/group/rule/step[StepInitial]@type	trfn:Step	lost	
-/transformation/group/rule/step[StepInitial]/input@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepInitial]/input/output	trfn:InParameter	lost	
-/transformation/group/rule/step[StepInitial]/output@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepInitial]/output/input	trfn:OutParameter	lost	
-/transformation/group/rule/step[StepNoUpdate]@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepNoUpdate]@rank	trfn:Step	lost	
-/transformation/group/rule/step[StepNoUpdate]@type	trfn:Step	lost	
-/transformation/group/rule/step[StepNoUpdate]/input@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepNoUpdate]/input/output	trfn:InParameter	lost	
-/transformation/group/rule/step[StepNoUpdate]/output@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepNoUpdate]/output/input	trfn:OutParameter	lost	
-/transformation/group/rule/step[StepODQMode]@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepODQMode]@rank	trfn:Step	lost	
-/transformation/group/rule/step[StepODQMode]@type	trfn:Step	lost	
-/transformation/group/rule/step[StepODQMode]/input@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepODQMode]/input/output	trfn:InParameter	lost	
-/transformation/group/rule/step[StepODQMode]/output@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepODQMode]/output/input	trfn:OutParameter	lost	
-/transformation/group/rule/step[StepRead]@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepRead]@rank	trfn:Step	lost	
-/transformation/group/rule/step[StepRead]@type	trfn:Step	lost	
+/transformation/group/rule/step[StepConversion]/input@id	trfn:IdContainer	member	.rules[0].further_steps[1].inputs[0].id
+/transformation/group/rule/step[StepConversion]/input/output	trfn:InParameter	member	.rules[0].further_steps[1].inputs[0].output
+/transformation/group/rule/step[StepConversion]/output@id	trfn:IdContainer	member	.rules[0].further_steps[1].outputs[0].id
+/transformation/group/rule/step[StepConversion]/output/input	trfn:OutParameter	member	.rules[0].further_steps[1].outputs[0].input
+/transformation/group/rule/step[StepDeriveHierarchyCharacteristic]@id	trfn:IdContainer	member	.rules[0].further_steps[2].id
+/transformation/group/rule/step[StepDeriveHierarchyCharacteristic]@rank	trfn:Step	member	.rules[0].further_steps[2].rank
+/transformation/group/rule/step[StepDeriveHierarchyCharacteristic]@type	trfn:Step	member	.rules[0].further_steps[2].step_type
+/transformation/group/rule/step[StepDeriveHierarchyCharacteristic]/input@id	trfn:IdContainer	member	.rules[0].further_steps[2].inputs[0].id
+/transformation/group/rule/step[StepDeriveHierarchyCharacteristic]/input/output	trfn:InParameter	member	.rules[0].further_steps[2].inputs[0].output
+/transformation/group/rule/step[StepDeriveHierarchyCharacteristic]/output@id	trfn:IdContainer	member	.rules[0].further_steps[2].outputs[0].id
+/transformation/group/rule/step[StepDeriveHierarchyCharacteristic]/output/input	trfn:OutParameter	member	.rules[0].further_steps[2].outputs[0].input
+/transformation/group/rule/step[StepDirect]@id	trfn:IdContainer	member	.rules[0].further_steps[3].id
+/transformation/group/rule/step[StepDirect]@rank	trfn:Step	member	.rules[0].further_steps[3].rank
+/transformation/group/rule/step[StepDirect]@type	trfn:Step	member	.rules[0].further_steps[3].step_type
+/transformation/group/rule/step[StepDirect]/input@id	trfn:IdContainer	member	.rules[0].further_steps[3].inputs[0].id
+/transformation/group/rule/step[StepDirect]/input/output	trfn:InParameter	member	.rules[0].further_steps[3].inputs[0].output
+/transformation/group/rule/step[StepDirect]/output@id	trfn:IdContainer	member	.rules[0].further_steps[3].outputs[0].id
+/transformation/group/rule/step[StepDirect]/output/input	trfn:OutParameter	member	.rules[0].further_steps[3].outputs[0].input
+/transformation/group/rule/step[StepFillFromHierarchyInterval]@id	trfn:IdContainer	member	.rules[0].further_steps[4].id
+/transformation/group/rule/step[StepFillFromHierarchyInterval]@rank	trfn:Step	member	.rules[0].further_steps[4].rank
+/transformation/group/rule/step[StepFillFromHierarchyInterval]@type	trfn:Step	member	.rules[0].further_steps[4].step_type
+/transformation/group/rule/step[StepFillFromHierarchyInterval]/input@id	trfn:IdContainer	member	.rules[0].further_steps[4].inputs[0].id
+/transformation/group/rule/step[StepFillFromHierarchyInterval]/input/output	trfn:InParameter	member	.rules[0].further_steps[4].inputs[0].output
+/transformation/group/rule/step[StepFillFromHierarchyInterval]/output@id	trfn:IdContainer	member	.rules[0].further_steps[4].outputs[0].id
+/transformation/group/rule/step[StepFillFromHierarchyInterval]/output/input	trfn:OutParameter	member	.rules[0].further_steps[4].outputs[0].input
+/transformation/group/rule/step[StepHierarchySplit]@id	trfn:IdContainer	member	.rules[0].further_steps[5].id
+/transformation/group/rule/step[StepHierarchySplit]@rank	trfn:Step	member	.rules[0].further_steps[5].rank
+/transformation/group/rule/step[StepHierarchySplit]@type	trfn:Step	member	.rules[0].further_steps[5].step_type
+/transformation/group/rule/step[StepHierarchySplit]/input@id	trfn:IdContainer	member	.rules[0].further_steps[5].inputs[0].id
+/transformation/group/rule/step[StepHierarchySplit]/input/output	trfn:InParameter	member	.rules[0].further_steps[5].inputs[0].output
+/transformation/group/rule/step[StepHierarchySplit]/output@id	trfn:IdContainer	member	.rules[0].further_steps[5].outputs[0].id
+/transformation/group/rule/step[StepHierarchySplit]/output/input	trfn:OutParameter	member	.rules[0].further_steps[5].outputs[0].input
+/transformation/group/rule/step[StepInitial]@id	trfn:IdContainer	member	.rules[0].further_steps[6].id
+/transformation/group/rule/step[StepInitial]@rank	trfn:Step	member	.rules[0].further_steps[6].rank
+/transformation/group/rule/step[StepInitial]@type	trfn:Step	member	.rules[0].further_steps[6].step_type
+/transformation/group/rule/step[StepInitial]/input@id	trfn:IdContainer	member	.rules[0].further_steps[6].inputs[0].id
+/transformation/group/rule/step[StepInitial]/input/output	trfn:InParameter	member	.rules[0].further_steps[6].inputs[0].output
+/transformation/group/rule/step[StepInitial]/output@id	trfn:IdContainer	member	.rules[0].further_steps[6].outputs[0].id
+/transformation/group/rule/step[StepInitial]/output/input	trfn:OutParameter	member	.rules[0].further_steps[6].outputs[0].input
+/transformation/group/rule/step[StepNoUpdate]@id	trfn:IdContainer	member	.rules[0].further_steps[7].id
+/transformation/group/rule/step[StepNoUpdate]@rank	trfn:Step	member	.rules[0].further_steps[7].rank
+/transformation/group/rule/step[StepNoUpdate]@type	trfn:Step	member	.rules[0].further_steps[7].step_type
+/transformation/group/rule/step[StepNoUpdate]/input@id	trfn:IdContainer	member	.rules[0].further_steps[7].inputs[0].id
+/transformation/group/rule/step[StepNoUpdate]/input/output	trfn:InParameter	member	.rules[0].further_steps[7].inputs[0].output
+/transformation/group/rule/step[StepNoUpdate]/output@id	trfn:IdContainer	member	.rules[0].further_steps[7].outputs[0].id
+/transformation/group/rule/step[StepNoUpdate]/output/input	trfn:OutParameter	member	.rules[0].further_steps[7].outputs[0].input
+/transformation/group/rule/step[StepODQMode]@id	trfn:IdContainer	member	.rules[0].further_steps[8].id
+/transformation/group/rule/step[StepODQMode]@rank	trfn:Step	member	.rules[0].further_steps[8].rank
+/transformation/group/rule/step[StepODQMode]@type	trfn:Step	member	.rules[0].further_steps[8].step_type
+/transformation/group/rule/step[StepODQMode]/input@id	trfn:IdContainer	member	.rules[0].further_steps[8].inputs[0].id
+/transformation/group/rule/step[StepODQMode]/input/output	trfn:InParameter	member	.rules[0].further_steps[8].inputs[0].output
+/transformation/group/rule/step[StepODQMode]/output@id	trfn:IdContainer	member	.rules[0].further_steps[8].outputs[0].id
+/transformation/group/rule/step[StepODQMode]/output/input	trfn:OutParameter	member	.rules[0].further_steps[8].outputs[0].input
+/transformation/group/rule/step[StepRead]@id	trfn:IdContainer	member	.rules[0].further_steps[9].id
+/transformation/group/rule/step[StepRead]@rank	trfn:Step	member	.rules[0].further_steps[9].rank
+/transformation/group/rule/step[StepRead]@type	trfn:Step	member	.rules[0].further_steps[9].step_type
 /transformation/group/rule/step[StepRead]@constant	trfn:StepRead	member	.rules[0].further_steps[9].constant
 /transformation/group/rule/step[StepRead]@errorHandling	trfn:StepRead	member	.rules[0].further_steps[9].error_handling
 /transformation/group/rule/step[StepRead]@objectName	trfn:StepRead	member	.rules[0].further_steps[9].lookup_object
 /transformation/group/rule/step[StepRead]@objectType	trfn:StepRead	member	.rules[0].further_steps[9].lookup_type
 /transformation/group/rule/step[StepRead]@timeDependencyType	trfn:StepRead	member	.rules[0].further_steps[9].time_dependency
-/transformation/group/rule/step[StepRead]@timeDependencyValue	trfn:StepRead	lost	
-/transformation/group/rule/step[StepRead]/input@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepRead]/input/output	trfn:InParameter	lost	
-/transformation/group/rule/step[StepRead]/output@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepRead]/output/input	trfn:OutParameter	lost	
-/transformation/group/rule/step[StepRoutine]@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepRoutine]@rank	trfn:Step	lost	
-/transformation/group/rule/step[StepRoutine]@type	trfn:Step	lost	
+/transformation/group/rule/step[StepRead]@timeDependencyValue	trfn:StepRead	member	.rules[0].further_steps[9].time_dependency_value
+/transformation/group/rule/step[StepRead]/input@id	trfn:IdContainer	member	.rules[0].further_steps[9].inputs[0].id
+/transformation/group/rule/step[StepRead]/input/output	trfn:InParameter	member	.rules[0].further_steps[9].inputs[0].output
+/transformation/group/rule/step[StepRead]/output@id	trfn:IdContainer	member	.rules[0].further_steps[9].outputs[0].id
+/transformation/group/rule/step[StepRead]/output/input	trfn:OutParameter	member	.rules[0].further_steps[9].outputs[0].input
+/transformation/group/rule/step[StepRoutine]@id	trfn:IdContainer	member	.rules[0].further_steps[10].id
+/transformation/group/rule/step[StepRoutine]@rank	trfn:Step	member	.rules[0].further_steps[10].rank
+/transformation/group/rule/step[StepRoutine]@type	trfn:Step	member	.rules[0].further_steps[10].step_type
 /transformation/group/rule/step[StepRoutine]@classNameM	trfn:StepRoutine	member	.routines[3].class
-/transformation/group/rule/step[StepRoutine]@hanaRuntime	trfn:StepRoutine	lost	
+/transformation/group/rule/step[StepRoutine]@hanaRuntime	trfn:StepRoutine	member	.rules[0].further_steps[10].hana_runtime
 /transformation/group/rule/step[StepRoutine]@methodNameM	trfn:StepRoutine	member	.routines[3].method
-/transformation/group/rule/step[StepRoutine]/input@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepRoutine]/input/output	trfn:InParameter	lost	
-/transformation/group/rule/step[StepRoutine]/output@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepRoutine]/output/input	trfn:OutParameter	lost	
-/transformation/group/rule/step[StepExpert]@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepExpert]@rank	trfn:Step	lost	
-/transformation/group/rule/step[StepExpert]@type	trfn:Step	lost	
+/transformation/group/rule/step[StepRoutine]/input@id	trfn:IdContainer	member	.rules[0].further_steps[10].inputs[0].id
+/transformation/group/rule/step[StepRoutine]/input/output	trfn:InParameter	member	.rules[0].further_steps[10].inputs[0].output
+/transformation/group/rule/step[StepRoutine]/output@id	trfn:IdContainer	member	.rules[0].further_steps[10].outputs[0].id
+/transformation/group/rule/step[StepRoutine]/output/input	trfn:OutParameter	member	.rules[0].further_steps[10].outputs[0].input
+/transformation/group/rule/step[StepExpert]@id	trfn:IdContainer	member	.rules[0].further_steps[11].id
+/transformation/group/rule/step[StepExpert]@rank	trfn:Step	member	.rules[0].further_steps[11].rank
+/transformation/group/rule/step[StepExpert]@type	trfn:Step	member	.rules[0].further_steps[11].step_type
 /transformation/group/rule/step[StepExpert]@classNameM	trfn:StepRoutine	member	.rules[0].further_steps[11].routine_class
-/transformation/group/rule/step[StepExpert]@hanaRuntime	trfn:StepRoutine	lost	
+/transformation/group/rule/step[StepExpert]@hanaRuntime	trfn:StepRoutine	member	.rules[0].further_steps[11].hana_runtime
 /transformation/group/rule/step[StepExpert]@methodNameM	trfn:StepRoutine	member	.rules[0].further_steps[11].routine_method
-/transformation/group/rule/step[StepExpert]/input@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepExpert]/input/output	trfn:InParameter	lost	
-/transformation/group/rule/step[StepExpert]/output@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepExpert]/output/input	trfn:OutParameter	lost	
-/transformation/group/rule/step[StepFormula]@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepFormula]@rank	trfn:Step	lost	
-/transformation/group/rule/step[StepFormula]@type	trfn:Step	lost	
+/transformation/group/rule/step[StepExpert]/input@id	trfn:IdContainer	member	.rules[0].further_steps[11].inputs[0].id
+/transformation/group/rule/step[StepExpert]/input/output	trfn:InParameter	member	.rules[0].further_steps[11].inputs[0].output
+/transformation/group/rule/step[StepExpert]/output@id	trfn:IdContainer	member	.rules[0].further_steps[11].outputs[0].id
+/transformation/group/rule/step[StepExpert]/output/input	trfn:OutParameter	member	.rules[0].further_steps[11].outputs[0].input
+/transformation/group/rule/step[StepFormula]@id	trfn:IdContainer	member	.rules[0].further_steps[12].id
+/transformation/group/rule/step[StepFormula]@rank	trfn:Step	member	.rules[0].further_steps[12].rank
+/transformation/group/rule/step[StepFormula]@type	trfn:Step	member	.rules[0].further_steps[12].step_type
 /transformation/group/rule/step[StepFormula]@classNameM	trfn:StepRoutine	member	.rules[0].further_steps[12].routine_class
-/transformation/group/rule/step[StepFormula]@hanaRuntime	trfn:StepRoutine	lost	
+/transformation/group/rule/step[StepFormula]@hanaRuntime	trfn:StepRoutine	member	.rules[0].further_steps[12].hana_runtime
 /transformation/group/rule/step[StepFormula]@methodNameM	trfn:StepRoutine	member	.rules[0].further_steps[12].routine_method
 /transformation/group/rule/step[StepFormula]@formula	trfn:StepFormula	member	.rules[0].further_steps[12].formula
-/transformation/group/rule/step[StepFormula]/input@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepFormula]/input/output	trfn:InParameter	lost	
-/transformation/group/rule/step[StepFormula]/output@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepFormula]/output/input	trfn:OutParameter	lost	
-/transformation/group/rule/step[StepTime]@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepTime]@rank	trfn:Step	lost	
-/transformation/group/rule/step[StepTime]@type	trfn:Step	lost	
-/transformation/group/rule/step[StepTime]/input@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepTime]/input/output	trfn:InParameter	lost	
-/transformation/group/rule/step[StepTime]/output@id	trfn:IdContainer	lost	
-/transformation/group/rule/step[StepTime]/output/input	trfn:OutParameter	lost	
+/transformation/group/rule/step[StepFormula]/input@id	trfn:IdContainer	member	.rules[0].further_steps[12].inputs[0].id
+/transformation/group/rule/step[StepFormula]/input/output	trfn:InParameter	member	.rules[0].further_steps[12].inputs[0].output
+/transformation/group/rule/step[StepFormula]/output@id	trfn:IdContainer	member	.rules[0].further_steps[12].outputs[0].id
+/transformation/group/rule/step[StepFormula]/output/input	trfn:OutParameter	member	.rules[0].further_steps[12].outputs[0].input
+/transformation/group/rule/step[StepTime]@id	trfn:IdContainer	member	.rules[0].further_steps[13].id
+/transformation/group/rule/step[StepTime]@rank	trfn:Step	member	.rules[0].further_steps[13].rank
+/transformation/group/rule/step[StepTime]@type	trfn:Step	member	.rules[0].further_steps[13].step_type
+/transformation/group/rule/step[StepTime]/input@id	trfn:IdContainer	member	.rules[0].further_steps[13].inputs[0].id
+/transformation/group/rule/step[StepTime]/input/output	trfn:InParameter	member	.rules[0].further_steps[13].inputs[0].output
+/transformation/group/rule/step[StepTime]/output@id	trfn:IdContainer	member	.rules[0].further_steps[13].outputs[0].id
+/transformation/group/rule/step[StepTime]/output/input	trfn:OutParameter	member	.rules[0].further_steps[13].outputs[0].input

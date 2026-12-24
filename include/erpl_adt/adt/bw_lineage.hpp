@@ -5,6 +5,7 @@
 #include <erpl_adt/core/result.hpp>
 
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,6 +27,29 @@ struct BwTransformationField {
     BwElementDetail element;                   // the field as a BW element
 };
 
+// <input>/<output> of a step: a parameter and the end it is wired to.
+struct BwTransformationParameter {
+    std::string id;
+    std::string reference;  // <output> of an input, <input> of an output
+};
+
+// <source>/<target> of a rule: a parameter bound to a structure element.
+struct BwTransformationRuleEnd {
+    std::string id;
+    std::string reference;  // <input> of a source, <output> of a target
+    std::string element_ref;
+    std::optional<bool> execute_transfer_routine;  // targets
+    std::string perform_conversion_exit;           // targets
+};
+
+struct BwTransformationGroup {
+    std::string id;
+    std::string description;
+    std::string type;
+    std::string source_segment;
+    std::string target_segment;
+};
+
 // What a rule does with its source fields.
 struct BwTransformationStep {
     std::string kind;  // direct, constant, formula, conversion, routine, read, time,
@@ -44,6 +68,13 @@ struct BwTransformationStep {
     std::map<std::string, std::string> attributes;  // everything, as sent
     std::vector<BwElementDetail> input_elements;    // <input><element>
     std::vector<BwElementDetail> output_elements;
+    std::string id;
+    std::string rank;
+    std::string step_type;  // @type
+    std::string time_dependency_value;
+    std::optional<bool> hana_runtime;
+    std::vector<BwTransformationParameter> inputs;
+    std::vector<BwTransformationParameter> outputs;
 };
 
 struct BwTransformationRule {
@@ -62,6 +93,13 @@ struct BwTransformationRule {
     BwTransformationStep step;  // the first step
     std::vector<BwTransformationStep> further_steps;
     std::map<std::string, std::string> extra;
+    std::string description;
+    std::string conversion_type;
+    std::string routine_type;
+    std::optional<bool> read_only;
+    std::string ref_rule;
+    std::vector<BwTransformationRuleEnd> sources;
+    std::vector<BwTransformationRuleEnd> targets;
 };
 
 // A routine of a transformation and, if it was asked for, its ABAP source.
@@ -91,6 +129,7 @@ struct BwTransformationDetail {
     std::string target_type;
     std::vector<BwTransformationField> source_fields;
     std::vector<BwTransformationField> target_fields;
+    std::vector<BwTransformationGroup> groups;
     std::vector<BwTransformationRule> rules;
     std::string media_type;  // the document format that was served
     std::vector<std::string> warnings;  // what the answer should have held but did not

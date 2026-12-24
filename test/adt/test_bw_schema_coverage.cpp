@@ -55,7 +55,7 @@ const std::map<std::string, std::size_t> kMinMember = {
     {"query_structure", 14},
     {"query_variable", 8},
     {"rsds", 255},
-    {"trfn", 434},
+    {"trfn", 558},
 };
 
 // The number of `lost` rows each file had: a slice lowers it, nothing raises it.
@@ -81,7 +81,7 @@ const std::map<std::string, std::size_t> kMaxLost = {
     {"query_structure", 678},
     {"query_variable", 611},
     {"rsds", 1},
-    {"trfn", 135},
+    {"trfn", 18},
 };
 
 std::string SchemaDir() {
@@ -369,6 +369,8 @@ std::string Mutated(const std::string& xml, const XmlPath& path, const char* val
             continue;
         }
         for (auto* a = element->FirstAttribute(); a != nullptr; a = a->Next()) {
+            // xsi:type names the class; a row "@type" is the attribute of that name.
+            if (std::string_view(a->Name()).rfind("xsi:", 0) == 0) continue;
             if (Local(a->Name()) != path.attribute) continue;
             const std::string name = a->Name();
             if (value != nullptr) {

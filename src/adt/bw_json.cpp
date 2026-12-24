@@ -1,4 +1,5 @@
 #include <erpl_adt/adt/bw_json.hpp>
+#include <tuple>
 
 #include "bw_rsds_tables.hpp"
 
@@ -1087,6 +1088,24 @@ json StepToJson(const BwTransformationStep& step) {
     Put(j, "routine_method", step.routine_method);
     Put(j, "conversion_tlogo", step.conversion_tlogo);
     Put(j, "conversion_type", step.conversion_type);
+    Put(j, "id", step.id);
+    Put(j, "rank", step.rank);
+    Put(j, "step_type", step.step_type);
+    Put(j, "time_dependency_value", step.time_dependency_value);
+    PutFlag(j, "hana_runtime", step.hana_runtime);
+    for (const auto& [key, reference, parameters] :
+         {std::tuple<const char*, const char*, const std::vector<BwTransformationParameter>&>{
+              "inputs", "output", step.inputs},
+          {"outputs", "input", step.outputs}}) {
+        json out = json::array();
+        for (const auto& p : parameters) {
+            json parameter = json::object();
+            Put(parameter, "id", p.id);
+            Put(parameter, reference, p.reference);
+            out.push_back(std::move(parameter));
+        }
+        if (!out.empty()) j[key] = std::move(out);
+    }
     if (!step.input_elements.empty()) {
         j["input_elements"] = BwElementsToJson(step.input_elements);
     }
@@ -1094,6 +1113,20 @@ json StepToJson(const BwTransformationStep& step) {
         j["output_elements"] = BwElementsToJson(step.output_elements);
     }
     return j;
+}
+
+json RuleEndsToJson(const std::vector<BwTransformationRuleEnd>& ends, const char* reference) {
+    json out = json::array();
+    for (const auto& e : ends) {
+        json end = json::object();
+        Put(end, "id", e.id);
+        Put(end, reference, e.reference);
+        Put(end, "element_ref", e.element_ref);
+        PutFlag(end, "execute_transfer_routine", e.execute_transfer_routine);
+        Put(end, "perform_conversion_exit", e.perform_conversion_exit);
+        out.push_back(std::move(end));
+    }
+    return out;
 }
 
 std::string StepText(const BwTransformationStep& step) {
@@ -1160,9 +1193,27 @@ json BwTransformationToJson(const BwTransformationDetail& d) {
             rule["further_steps"] = std::move(further);
         }
         if (!r.extra.empty()) rule["extra"] = r.extra;
+        Put(rule, "description", r.description);
+        Put(rule, "conversion_type", r.conversion_type);
+        Put(rule, "routine_type", r.routine_type);
+        PutFlag(rule, "read_only", r.read_only);
+        Put(rule, "ref_rule", r.ref_rule);
+        if (!r.sources.empty()) rule["sources"] = RuleEndsToJson(r.sources, "input");
+        if (!r.targets.empty()) rule["targets"] = RuleEndsToJson(r.targets, "output");
         rules.push_back(std::move(rule));
     }
     j["rules"] = std::move(rules);
+    json groups = json::array();
+    for (const auto& g : d.groups) {
+        json group = json::object();
+        Put(group, "id", g.id);
+        Put(group, "description", g.description);
+        Put(group, "type", g.type);
+        Put(group, "source_segment", g.source_segment);
+        Put(group, "target_segment", g.target_segment);
+        groups.push_back(std::move(group));
+    }
+    if (!groups.empty()) j["groups"] = std::move(groups);
 
     json routines = json::array();
     for (const auto& r : d.routines) {
@@ -1188,11 +1239,18 @@ BwLines BwTransformationLines(const BwTransformationDetail& d) {
     for (const auto& [name, value] : d.settings) {
         if (name != "description") AddLine(lines, name, value);
     }
+    for (const auto& g : d.groups) {
+        AddLine(lines, "Group " + g.id + " segments",
+                g.source_segment.empty() && g.target_segment.empty()
+                    ? std::string()
+                    : g.source_segment + " -> " + g.target_segment);
+    }
     for (std::size_t i = 0; i < d.rules.size(); ++i) {
         const auto& r = d.rules[i];
         std::string text = Join(r.source_fields) + " -> " + Join(r.target_fields) + ": " +
                            StepText(r.step);
         for (const auto& step : r.further_steps) text += "; " + StepText(step);
+        if (!r.conversion_type.empty()) text += " [" + r.conversion_type + "]";
         AddLine(lines, "Rule " + (r.id.empty() ? std::to_string(i + 1) : r.id), text);
     }
     for (const auto& r : d.routines) {
