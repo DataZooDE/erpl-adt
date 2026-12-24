@@ -39,6 +39,31 @@ output is in `catalog-server.log` in the app's log directory.
 `erpl-adt catalog sync`. The app remembers it and opens it again on the next
 start.
 
+## Attach to a running server
+
+Instead of starting its own server, the app can use one that is already running. There is no
+screen for it: add this to `settings.json` and restart the app.
+
+```json
+{
+  "attach": {
+    "url": "https://catalog.example.com",
+    "token": "<the server's access token>"
+  }
+}
+```
+
+- `url` must be `https`, or `http` on `127.0.0.1`, `localhost` or `[::1]`, so that the token never
+  crosses a network unencrypted. Redirects are not followed.
+- `token` is the value of the server's `--auth-token`; leave it out for a server without one. It is
+  stored in plain text. The app writes `settings.json` readable by you only; if you create the
+  file by hand, set that yourself (`chmod 600`).
+- While `attach` is set, the app starts no server of its own. "Open catalog…" removes it again.
+
+## Save an export
+
+"Download" on the Export page asks where to save the file and says "Saved" once it is written.
+
 ## Copy Claude config
 
 "Copy Claude config" (window) or "Copy Claude Desktop config" (tray) puts an
