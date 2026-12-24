@@ -795,3 +795,76 @@ TEST_CASE("BwQueryGraph, JSON and lines show exception aggregation, definition a
     }));
     CHECK(graph.nodes[0].attributes.at("exception_aggregation") == "SUM");
 }
+
+namespace {
+
+nlohmann::json ReadCapture(const std::string& name) {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, LoadFixture("bw/live_query_0BWTCT_" + name + ".xml")}));
+    auto result = BwReadQueryComponent(mock, "QUERY", name);
+    REQUIRE(result.IsOk());
+    return BwQueryComponentToJson(result.Value());
+}
+
+}  // namespace
+
+TEST_CASE("BwReadQueryComponent: the 0BWTCT queries hold no unknown parts",
+          "[adt][bw][query]") {
+    for (const char* name : {"0TCT_MC11_Q0140", "0TCT_MC01_Q0114", "0TCT_MCWS_Q0107",
+                             "0D_FC_NW_C01_Q0011"}) {
+        INFO(name);
+        const auto document = ReadCapture(name);
+        CHECK(document.value("unknown_parts", nlohmann::json::array()) ==
+              nlohmann::json::array());
+    }
+}
+
+TEST_CASE("BwReadQueryComponent: exceptions of a query are typed", "[adt][bw][query]") {
+    const auto document = ReadCapture("0TCT_MC11_Q0140");
+    const auto& exception = document.at("main_component").at("exceptions").at(0);
+    CHECK(exception.at("description").at("default") == false);
+    CHECK(exception.at("default_hint").at("type") == "Constant");
+    CHECK(exception.at("defined_cell_first_struc").at("data_cell_mode") == "GivenElement");
+    CHECK(exception.at("defined_cell_first_struc").at("member").is_string());
+    CHECK(exception.at("data_cell_first_struc").at("data_cell_mode") == "EvaluatedElement");
+    const auto& token = exception.at("tokens").at(0);
+    CHECK(token.at("kind") == "SelectionTokenForException");
+    CHECK(token.at("alert_level") == "Critical1");
+    CHECK(token.at("operator") == "Between");
+    CHECK(token.at("from_value").at("value") == "1");
+    CHECK(token.at("to_value").at("value") == "2");
+}
+
+TEST_CASE("BwReadQueryComponent: member priorities of a query are numbers",
+          "[adt][bw][query]") {
+    // The backend writes priority="11 ", with a blank behind the number.
+    const auto priority = [](const nlohmann::json& document, const char* kind) {
+        return document.at("main_component")
+            .at("priorities")
+            .at(kind)
+            .at("tokens")
+            .at(0)
+            .at("priority");
+    };
+    const auto exceptions = ReadCapture("0TCT_MC11_Q0140");
+    CHECK(priority(exceptions, "emphasize") == 11);
+    CHECK(priority(exceptions, "single_values_as").is_number_integer());
+    CHECK(priority(ReadCapture("0TCT_MC01_Q0114"), "decimals").is_number_integer());
+    const auto signs = ReadCapture("0TCT_MCWS_Q0107");
+    CHECK(priority(signs, "sign_inversion") == 2);
+    CHECK(priority(signs, "formula_collision") == 5);
+}
+
+TEST_CASE("BwReadQueryComponent: a hierarchy's date by variable is read", "[adt][bw][query]") {
+    const auto document = ReadCapture("0D_FC_NW_C01_Q0011");
+    nlohmann::json date_to;
+    for (const auto& row : document.at("main_component").at("rows")) {
+        if (row.contains("hierarchy") && row.at("hierarchy").contains("date_to")) {
+            date_to = row.at("hierarchy").at("date_to");
+        }
+    }
+    CHECK(date_to.value("value", "") == "0D_NW_KEYD");
+    CHECK(date_to.value("type", "") == "VariableCIN");
+    CHECK(date_to.value("variable", "") == "00O2TM3G7VWQM0SGVPY0P77F0");
+}
