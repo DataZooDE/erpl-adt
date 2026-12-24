@@ -76,9 +76,12 @@ def test_a_hit_opens_in_the_app_and_back_returns(sql, host):
 def test_the_tree_and_its_rows_equal_sql(sql, host):
     url = host("search", "catalog_object_types", {})
     row = sql("v2_rows_by_type", domain="BW", type="HCPR")[0]
-    lines = browser.text(url, actions=[{"click": "HCPR"}, {"wait": row["technical_name"]}])
+    types = browser.text(url, actions=[{"wait": "HCPR"}])
     for t in sql("v2_type_tree"):
-        assert follows(lines, t["object_type"], str(t["n"])), lines
+        assert follows(types, t["object_type"], str(t["n"])), types
+    assert row["technical_name"] not in types, "a type list, not an entity search"
+
+    lines = browser.text(url, actions=[{"click": "HCPR"}, {"wait": row["technical_name"]}])
     assert follows(lines, row["technical_name"], row["display_name"]), lines
 
 
