@@ -140,7 +140,26 @@
       "activate_data": true,
       "cube_delta_only": false,
       "definition": {
+       "activate_data": true,
+       "check_delta_consistency": false,
+       "conversion_necessary": false,
+       "cube_delta_only": false,
        "description": "erpl-adt field reader test",
+       "dimension": [
+        {
+         "descriptions": {
+          "label": "Group 1"
+         },
+         "name": "GROUP1"
+        }
+       ],
+       "direct_update": false,
+       "document_name": "ZT133E1",
+       "end_user_texts": {
+        "label": "erpl-adt field reader test"
+       },
+       "extended_aq_table": false,
+       "field_name_prefix": "4ZT133E1",
        "fields": [
         {
          "association_last_changed": "2017-07-13T09:27:00Z",
@@ -233,10 +252,15 @@
          "scale": 3
         }
        ],
+       "is_ncum": false,
        "media_type": "application/vnd.sap.bw.modeling.adso-v1_2_0+xml",
        "model_type": "standard",
        "name": "ZT133E1",
+       "no_aq_deletion": false,
        "package": "$TMP",
+       "physical_schema_name": "SAPA4H",
+       "planning_mode": false,
+       "read_only": true,
        "settings": {
         "activateData": "true",
         "checkDeltaConsistency": "false",
@@ -257,7 +281,63 @@
         "uomObject": "",
         "writeChangelog": "true"
        },
-       "warnings": []
+       "snap_shot_scenario": false,
+       "tables": [
+        {
+         "ddic_status": "A",
+         "table_name": "/BIC/AZT133E11",
+         "table_type": "AQ"
+        },
+        {
+         "ddic_status": "A",
+         "table_name": "/BIC/AZT133E12",
+         "table_type": "AT"
+        },
+        {
+         "ddic_status": "A",
+         "table_name": "/BIC/AZT133E13",
+         "table_type": "CL"
+        },
+        {
+         "ddic_status": "A",
+         "table_name": "/BIC/AZT133E17",
+         "table_type": "VR"
+        },
+        {
+         "ddic_status": "A",
+         "table_name": "/BIC/AZT133E16",
+         "table_type": "VE"
+        }
+       ],
+       "tlogo_properties": {
+        "changed_at": "2026-12-02T08:34:24Z",
+        "changed_by": "DEVELOPER",
+        "content_state": "ACT",
+        "created_at": "2026-12-02T08:33:18Z",
+        "created_by": "DEVELOPER",
+        "info_area": "NODESNOTCONNECTED",
+        "link": [
+         {
+          "href": "/sap/bw/modeling/adso/zt133e1/m",
+          "rel": "self"
+         }
+        ],
+        "master_language": "EN",
+        "master_system": "A4H",
+        "name": "ZT133E1",
+        "object_status": "active",
+        "object_version": "A",
+        "package_ref": {
+         "name": "$TMP",
+         "type": "DEVC/K",
+         "uri": "/sap/bc/adt/packages/%24tmp"
+        },
+        "responsible": "DEVELOPER",
+        "version": "active"
+       },
+       "unique_data_records": false,
+       "warnings": [],
+       "write_changelog": true
       },
       "direct_update": false,
       "is_ncum": false,
@@ -492,32 +572,43 @@
        "changed_by": "BWDEVELOPER",
        "created_at": "2017-07-13T00:00:00Z",
        "data_element": "/BI0/OID_FC_PRICE",
+       "data_element_status": "A",
        "data_type": "CURR",
        "decimals": 2,
        "description": "Price per Unit of Measure (Analytic Engine - Demo)",
+       "display_properties": {
+        "bex_description": "0",
+        "decimal_places": 2,
+        "digits_to_display": 0
+       },
+       "document_name": "0D_FC_PRICE",
        "exception_aggregation": {
         "ref_characteristic": "0CALDAY",
+        "referenced_characteristic": [
+         {
+          "description": "Calendar Day",
+          "info_object_type": "TIM",
+          "name": "0CALDAY",
+          "short_description": "Calendar Day"
+         }
+        ],
         "type": "AV0"
-       },
-       "extra": {
-        "displayProperties.bexDescription": "0",
-        "displayProperties.digitsToDisplay": "0",
-        "keyFigureSemantic": "_",
-        "objectSpecificDataType": "CURR",
-        "semantics": "AMO",
-        "shortDescriptionSet": "true"
        },
        "field_name": "D_FC_PRICE",
        "info_area": "NODESNOTCONNECTED",
        "inventory": "cumulative",
        "inventory_type": "0",
        "iobj_type": "KYF",
+       "keyfigure_semantic": "_",
        "keyfigure_type": "AMO",
        "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
        "name": "0D_FC_PRICE",
+       "object_specific_data_type": "CURR",
        "precision": 17,
        "scale": 2,
+       "semantics": "AMO",
        "short_description": "Price per UM",
+       "short_description_set": true,
        "subtype": "Keyfigure",
        "texts": [
         {
@@ -531,19 +622,37 @@
          "short": "Price per UM"
         }
        ],
+       "tlogo_properties": {
+        "changed_at": "2017-07-13T09:37:15Z",
+        "changed_by": "BWDEVELOPER",
+        "content_state": "ACT",
+        "created_at": "2017-07-13T00:00:00Z",
+        "description": "Price per Unit of Measure (Analytic Engine - Demo)",
+        "info_area": "NODESNOTCONNECTED",
+        "language": "EN",
+        "link": [
+         {
+          "href": "/sap/bw/modeling/iobj/0d_fc_price/m",
+          "rel": "self",
+          "title": "self"
+         }
+        ],
+        "name": "0D_FC_PRICE",
+        "object_status": "active",
+        "object_version": "A",
+        "responsible": "SAP"
+       },
+       "unit_currency_info_object_ref": {
+        "description": "Currency Key",
+        "info_object_type": "UNI",
+        "name": "0CURRENCY",
+        "short_description": "Currency"
+       },
        "unit_iobj": "0CURRENCY",
        "warnings": []
       },
       "exception_aggregation": "AV0",
       "exception_ref_iobj": "0CALDAY",
-      "extra": {
-       "displayProperties.bexDescription": "0",
-       "displayProperties.digitsToDisplay": "0",
-       "keyFigureSemantic": "_",
-       "objectSpecificDataType": "CURR",
-       "semantics": "AMO",
-       "shortDescriptionSet": "true"
-      },
       "field_name": "D_FC_PRICE",
       "info_area": "NODESNOTCONNECTED",
       "inventory": "cumulative",

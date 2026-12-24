@@ -16,30 +16,46 @@
        "changed_by": "BWDEVELOPER",
        "created_at": "2017-07-13T00:00:00Z",
        "data_element": "/BI0/OID_FC_N_STK",
+       "data_element_status": "A",
        "data_type": "INT4",
        "description": "Stock Balance (Analytic Engine - Demo)",
+       "display_properties": {
+        "bex_description": "0"
+       },
+       "document_name": "0D_FC_N_STK",
        "exception_aggregation": {
         "type": "LAS"
-       },
-       "extra": {
-        "displayProperties.bexDescription": "0",
-        "keyFigureSemantic": "_",
-        "objectSpecificDataType": "INT4",
-        "semantics": "INT",
-        "shortDescriptionSet": "true"
        },
        "field_name": "D_FC_N_STK",
        "inflow": "0D_FC_K_IN",
        "info_area": "NODESNOTCONNECTED",
        "inventory": "noncumulative_inflow_outflow",
+       "inventory_context": {
+        "in_flow_ref": {
+         "description": "Inflow (Analytic Engine - Demo)",
+         "info_object_type": "KYF",
+         "name": "0D_FC_K_IN",
+         "short_description": "Inflow"
+        },
+        "out_flow_ref": {
+         "description": "Outflow (Analytic Engine - Demo)",
+         "info_object_type": "KYF",
+         "name": "0D_FC_K_OUT",
+         "short_description": "Outflow"
+        }
+       },
        "inventory_type": "2",
        "iobj_type": "KYF",
+       "keyfigure_semantic": "_",
        "keyfigure_type": "INT",
        "length": 10,
        "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
        "name": "0D_FC_N_STK",
+       "object_specific_data_type": "INT4",
        "outflow": "0D_FC_K_OUT",
+       "semantics": "INT",
        "short_description": "Stock Balance (Analy",
+       "short_description_set": true,
        "subtype": "Keyfigure",
        "texts": [
         {
@@ -53,16 +69,32 @@
          "short": "Stock Balance (Analy"
         }
        ],
+       "tlogo_properties": {
+        "changed_at": "2017-07-13T09:39:21Z",
+        "changed_by": "BWDEVELOPER",
+        "content_state": "ACT",
+        "created_at": "2017-07-13T00:00:00Z",
+        "description": "Stock Balance (Analytic Engine - Demo)",
+        "info_area": "NODESNOTCONNECTED",
+        "language": "EN",
+        "link": [
+         {
+          "href": "/sap/bw/modeling/iobj/0d_fc_n_stk/m",
+          "rel": "self",
+          "title": "self"
+         }
+        ],
+        "name": "0D_FC_N_STK",
+        "object_status": "active",
+        "object_version": "A",
+        "responsible": "SAP"
+       },
+       "unit_currency_info_object_ref": {
+        "info_object_type": "CHA"
+       },
        "warnings": []
       },
       "exception_aggregation": "LAS",
-      "extra": {
-       "displayProperties.bexDescription": "0",
-       "keyFigureSemantic": "_",
-       "objectSpecificDataType": "INT4",
-       "semantics": "INT",
-       "shortDescriptionSet": "true"
-      },
       "field_name": "D_FC_N_STK",
       "inflow_iobj": "0D_FC_K_IN",
       "info_area": "NODESNOTCONNECTED",

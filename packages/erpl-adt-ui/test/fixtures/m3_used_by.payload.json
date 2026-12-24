@@ -14,19 +14,35 @@
        "changed_by": "DDIC",
        "created_at": "2017-07-13T00:00:00Z",
        "data_element": "/BI0/OICURRENCY",
+       "data_element_status": "A",
        "data_type": "CUKY",
        "description": "Currency Key",
-       "extra": {
-        "displayProperties.bexDescription": "0",
-        "displayProperties.display": "1",
-        "shortDescriptionSet": "true",
-        "unitType": "CUR"
+       "display_properties": {
+        "bex_description": "0",
+        "display": "1"
        },
+       "document_name": "0CURRENCY",
        "field_name": "CURRENCY",
        "hierarchies": {
         "enabled": false,
+        "hierarchy_interval_table": {
+         "name": "/BI0/JCURRENCY",
+         "status": "E"
+        },
+        "hierarchy_sid_table": {
+         "name": "/BI0/KCURRENCY",
+         "status": "E"
+        },
+        "hierarchy_table": {
+         "name": "/BI0/HCURRENCY",
+         "status": "E"
+        },
         "intervals": false,
         "reverse_sign": false,
+        "sid_hierarchy_structure_table": {
+         "name": "/BI0/ICURRENCY",
+         "status": "E"
+        },
         "time_dependency": "NONE",
         "version_dependent": false
        },
@@ -38,6 +54,11 @@
        "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
        "name": "0CURRENCY",
        "short_description": "Currency",
+       "short_description_set": true,
+       "sid_table": {
+        "name": "/BI0/SCURRENCY",
+        "status": "A"
+       },
        "subtype": "Unit",
        "text_properties": {
         "enabled": false,
@@ -59,13 +80,28 @@
          "short": "Currency"
         }
        ],
+       "tlogo_properties": {
+        "changed_at": "2017-07-13T09:25:40Z",
+        "changed_by": "DDIC",
+        "content_state": "ACT",
+        "created_at": "2017-07-13T00:00:00Z",
+        "description": "Currency Key",
+        "info_area": "NODESNOTCONNECTED",
+        "language": "EN",
+        "link": [
+         {
+          "href": "/sap/bw/modeling/iobj/0currency/m",
+          "rel": "self",
+          "title": "self"
+         }
+        ],
+        "name": "0CURRENCY",
+        "object_status": "active",
+        "object_version": "A",
+        "responsible": "SAP"
+       },
+       "unit_type": "CUR",
        "warnings": []
-      },
-      "extra": {
-       "displayProperties.bexDescription": "0",
-       "displayProperties.display": "1",
-       "shortDescriptionSet": "true",
-       "unitType": "CUR"
       },
       "field_name": "CURRENCY",
       "has_hierarchies": false,

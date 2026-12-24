@@ -12,11 +12,8 @@
        "alias": "U1.ADSO.1",
        "definition": {
         "alias": "U1.ADSO.1",
-        "extra": {
-         "hiddenTemporalFields": "false",
-         "lastModified": "2026-12-23T19:13:04Z",
-         "selectAll": "false"
-        },
+        "hidden_temporal_fields": false,
+        "last_modified": "2026-12-23T19:13:04Z",
         "mappings": [
          {
           "source": "0CALDAY",
@@ -131,12 +128,8 @@
         ],
         "name": "ZSDR01",
         "provider": "ZSDR01",
-        "provider_type": "ADSO"
-       },
-       "extra": {
-        "hiddenTemporalFields": "false",
-        "lastModified": "2026-12-23T19:13:04Z",
-        "selectAll": "false"
+        "provider_type": "ADSO",
+        "select_all": false
        },
        "input": "ZSDR01",
        "node": "U1",
@@ -148,11 +141,8 @@
        "alias": "U1.ADSO.2",
        "definition": {
         "alias": "U1.ADSO.2",
-        "extra": {
-         "hiddenTemporalFields": "false",
-         "lastModified": "2026-12-23T19:13:04Z",
-         "selectAll": "false"
-        },
+        "hidden_temporal_fields": false,
+        "last_modified": "2026-12-23T19:13:04Z",
         "mappings": [
          {
           "source": "0CALDAY",
@@ -262,12 +252,8 @@
         ],
         "name": "ZSDR02",
         "provider": "ZSDR02",
-        "provider_type": "ADSO"
-       },
-       "extra": {
-        "hiddenTemporalFields": "false",
-        "lastModified": "2026-12-23T19:13:04Z",
-        "selectAll": "false"
+        "provider_type": "ADSO",
+        "select_all": false
        },
        "input": "ZSDR02",
        "node": "U1",
@@ -2130,11 +2116,8 @@
         "inputs": [
          {
           "alias": "U1.ADSO.1",
-          "extra": {
-           "hiddenTemporalFields": "false",
-           "lastModified": "2026-12-23T19:13:04Z",
-           "selectAll": "false"
-          },
+          "hidden_temporal_fields": false,
+          "last_modified": "2026-12-23T19:13:04Z",
           "mappings": [
            {
             "source": "0CALDAY",
@@ -2249,15 +2232,13 @@
           ],
           "name": "ZSDR01",
           "provider": "ZSDR01",
-          "provider_type": "ADSO"
+          "provider_type": "ADSO",
+          "select_all": false
          },
          {
           "alias": "U1.ADSO.2",
-          "extra": {
-           "hiddenTemporalFields": "false",
-           "lastModified": "2026-12-23T19:13:04Z",
-           "selectAll": "false"
-          },
+          "hidden_temporal_fields": false,
+          "last_modified": "2026-12-23T19:13:04Z",
           "mappings": [
            {
             "source": "0CALDAY",
@@ -2367,7 +2348,8 @@
           ],
           "name": "ZSDR02",
           "provider": "ZSDR02",
-          "provider_type": "ADSO"
+          "provider_type": "ADSO",
+          "select_all": false
          }
         ],
         "name": "U1",
@@ -2411,6 +2393,8 @@
      "hcpr_settings": {
       "default_node": "U1",
       "definition": {
+       "additional_grouping_before_join": false,
+       "client_dependent": false,
        "default_node": "U1",
        "description": "Sales: orders and billing",
        "dimensions": [
@@ -2418,6 +2402,10 @@
          "name": "DEFAULT"
         }
        ],
+       "end_user_texts": {
+        "label": "Sales: orders and billing"
+       },
+       "field_name_prefix": "4ZSDC01",
        "fields": [
         {
          "association_last_changed": "2017-07-13T09:27:00Z",
@@ -3664,7 +3652,9 @@
        ],
        "fields_node": "U1",
        "info_area": "ZPN_SD",
+       "left_outer_on_condition": false,
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml",
+       "mpro_compatibility_mode": false,
        "name": "ZSDC01",
        "nodes": [
         {
@@ -4915,11 +4905,8 @@
          "inputs": [
           {
            "alias": "U1.ADSO.1",
-           "extra": {
-            "hiddenTemporalFields": "false",
-            "lastModified": "2026-12-23T19:13:04Z",
-            "selectAll": "false"
-           },
+           "hidden_temporal_fields": false,
+           "last_modified": "2026-12-23T19:13:04Z",
            "mappings": [
             {
              "source": "0CALDAY",
@@ -5034,15 +5021,13 @@
            ],
            "name": "ZSDR01",
            "provider": "ZSDR01",
-           "provider_type": "ADSO"
+           "provider_type": "ADSO",
+           "select_all": false
           },
           {
            "alias": "U1.ADSO.2",
-           "extra": {
-            "hiddenTemporalFields": "false",
-            "lastModified": "2026-12-23T19:13:04Z",
-            "selectAll": "false"
-           },
+           "hidden_temporal_fields": false,
+           "last_modified": "2026-12-23T19:13:04Z",
            "mappings": [
             {
              "source": "0CALDAY",
@@ -5152,7 +5137,8 @@
            ],
            "name": "ZSDR02",
            "provider": "ZSDR02",
-           "provider_type": "ADSO"
+           "provider_type": "ADSO",
+           "select_all": false
           }
          ],
          "name": "U1",
@@ -5160,6 +5146,10 @@
         }
        ],
        "package": "$TMP",
+       "physical_schema_name": "SAPA4H",
+       "read_only": true,
+       "runtime_properties": {},
+       "schema_version": "1.13",
        "settings": {
         "additionalGroupingBeforeJoin": "false",
         "clientDependent": "false",
@@ -5174,6 +5164,36 @@
         "temporalJoin": "false",
         "visibleAuditCharacteristics": "false"
        },
+       "stackable": false,
+       "temporal_join": false,
+       "tlogo_properties": {
+        "changed_at": "2026-12-23T09:41:45Z",
+        "changed_by": "DEVELOPER",
+        "content_state": "ACT",
+        "created_at": "2026-12-23T09:41:45Z",
+        "created_by": "DEVELOPER",
+        "description": "Sales: orders and billing",
+        "info_area": "ZPN_SD",
+        "link": [
+         {
+          "href": "/sap/bw/modeling/hcpr/zsdc01/m",
+          "rel": "self"
+         }
+        ],
+        "master_language": "EN",
+        "master_system": "A4H",
+        "name": "ZSDC01",
+        "object_status": "active",
+        "object_version": "A",
+        "package_ref": {
+         "name": "$TMP",
+         "type": "DEVC/K",
+         "uri": "/sap/bc/adt/packages/%24tmp"
+        },
+        "responsible": "DEVELOPER",
+        "version": "active"
+       },
+       "visible_audit_characteristics": false,
        "warnings": []
       },
       "fields_node": "U1",

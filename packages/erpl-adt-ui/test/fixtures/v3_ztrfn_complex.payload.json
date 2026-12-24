@@ -206,6 +206,9 @@
         "source_fields": [
          "MATNR"
         ],
+        "sources": [
+         {}
+        ],
         "step": {
          "kind": "direct",
          "type": "StepDirect"
@@ -216,6 +219,9 @@
         "target_field": "MATERIAL",
         "target_fields": [
          "MATERIAL"
+        ],
+        "targets": [
+         {}
         ]
        },
        "group_id": "10",
@@ -248,6 +254,9 @@
         "source_fields": [
          "WERKS"
         ],
+        "sources": [
+         {}
+        ],
         "step": {
          "conversion_tlogo": "UNIT",
          "conversion_type": "CONVERSION_EXIT_ALPHA",
@@ -262,6 +271,9 @@
         "target_field": "PLANT",
         "target_fields": [
          "PLANT"
+        ],
+        "targets": [
+         {}
         ]
        },
        "group_id": "10",
@@ -294,6 +306,10 @@
          "AMOUNT",
          "WAERS"
         ],
+        "sources": [
+         {},
+         {}
+        ],
         "step": {
          "formula": "SOURCE_FIELDS-AMOUNT * 1.19",
          "kind": "formula",
@@ -306,6 +322,9 @@
         "target_field": "AMOUNT_LOC",
         "target_fields": [
          "AMOUNT_LOC"
+        ],
+        "targets": [
+         {}
         ]
        },
        "formula": "SOURCE_FIELDS-AMOUNT * 1.19",
@@ -350,6 +369,9 @@
         "target_field": "FIXED_FLAG",
         "target_fields": [
          "FIXED_FLAG"
+        ],
+        "targets": [
+         {}
         ]
        },
        "group_id": "20",
@@ -381,7 +403,11 @@
         "source_fields": [
          "MATERIAL"
         ],
+        "sources": [
+         {}
+        ],
         "step": {
+         "hana_runtime": true,
          "kind": "routine",
          "routine_class": "ZCL_TRFN_ROUTINE",
          "routine_method": "MAP_FIELD",
@@ -396,6 +422,9 @@
         "target_field": "MATERIAL",
         "target_fields": [
          "MATERIAL"
+        ],
+        "targets": [
+         {}
         ]
        },
        "group_id": "20",
@@ -432,6 +461,9 @@
         "source_fields": [
          "MATERIAL"
         ],
+        "sources": [
+         {}
+        ],
         "step": {
          "error_handling": "NO_ERROR",
          "kind": "read",
@@ -450,6 +482,9 @@
         "target_field": "MATERIAL",
         "target_fields": [
          "MATERIAL"
+        ],
+        "targets": [
+         {}
         ]
        },
        "group_id": "20",
@@ -470,16 +505,31 @@
      "trfn_settings": {
       "definition": {
        "abap_program": "GPZTRFN",
+       "check_units_for_consistency": true,
        "class_name_a": "ZCL_TRFN_GEN",
        "class_name_m": "ZCL_TRFN_ROUTINE",
        "description": "Complex Transformation",
+       "enable_error_handling_in_routines": false,
        "end_routine": "END_FORM",
        "expert_routine": "EXPERT_FORM",
        "extra": {
         "newerFlag": "7",
         "source.segment.element@newAttr": "n"
        },
+       "groups": [
+        {
+         "description": "Business",
+         "id": "10",
+         "type": "STANDARD"
+        },
+        {
+         "description": "Technical",
+         "id": "20",
+         "type": "TECHNICAL"
+        }
+       ],
        "hana_runtime": true,
+       "initialize_null_values": true,
        "media_type": "application/vnd.sap.bw.modeling.trfn-v1_0_0+xml",
        "name": "ZTRFN_COMPLEX",
        "routines": [
@@ -519,6 +569,9 @@
          "source_fields": [
           "MATNR"
          ],
+         "sources": [
+          {}
+         ],
          "step": {
           "kind": "direct",
           "type": "StepDirect"
@@ -529,6 +582,9 @@
          "target_field": "MATERIAL",
          "target_fields": [
           "MATERIAL"
+         ],
+         "targets": [
+          {}
          ]
         },
         {
@@ -542,6 +598,9 @@
          "source_field": "WERKS",
          "source_fields": [
           "WERKS"
+         ],
+         "sources": [
+          {}
          ],
          "step": {
           "conversion_tlogo": "UNIT",
@@ -557,6 +616,9 @@
          "target_field": "PLANT",
          "target_fields": [
           "PLANT"
+         ],
+         "targets": [
+          {}
          ]
         },
         {
@@ -572,6 +634,10 @@
           "AMOUNT",
           "WAERS"
          ],
+         "sources": [
+          {},
+          {}
+         ],
          "step": {
           "formula": "SOURCE_FIELDS-AMOUNT * 1.19",
           "kind": "formula",
@@ -584,6 +650,9 @@
          "target_field": "AMOUNT_LOC",
          "target_fields": [
           "AMOUNT_LOC"
+         ],
+         "targets": [
+          {}
          ]
         },
         {
@@ -608,6 +677,9 @@
          "target_field": "FIXED_FLAG",
          "target_fields": [
           "FIXED_FLAG"
+         ],
+         "targets": [
+          {}
          ]
         },
         {
@@ -622,7 +694,11 @@
          "source_fields": [
           "MATERIAL"
          ],
+         "sources": [
+          {}
+         ],
          "step": {
+          "hana_runtime": true,
           "kind": "routine",
           "routine_class": "ZCL_TRFN_ROUTINE",
           "routine_method": "MAP_FIELD",
@@ -637,6 +713,9 @@
          "target_field": "MATERIAL",
          "target_fields": [
           "MATERIAL"
+         ],
+         "targets": [
+          {}
          ]
         },
         {
@@ -650,6 +729,9 @@
          "source_field": "MATERIAL",
          "source_fields": [
           "MATERIAL"
+         ],
+         "sources": [
+          {}
          ],
          "step": {
           "error_handling": "NO_ERROR",
@@ -669,9 +751,13 @@
          "target_field": "MATERIAL",
          "target_fields": [
           "MATERIAL"
+         ],
+         "targets": [
+          {}
          ]
         }
        ],
+       "sap_hana_execution_possible": "MUST_NOT",
        "schema_complete": false,
        "settings": {
         "HANARuntime": "true",
@@ -687,6 +773,14 @@
         "newerFlag": "7",
         "sapHANAExecutionPossible": "MUST_NOT",
         "startRoutine": "START_FORM"
+       },
+       "source": {
+        "description": "ERP Source",
+        "name": "ZRSDS_ERP",
+        "segments": [
+         {}
+        ],
+        "type": "RSDS"
        },
        "source_fields": [
         {
@@ -733,6 +827,14 @@
        "source_name": "ZRSDS_ERP",
        "source_type": "RSDS",
        "start_routine": "START_FORM",
+       "target": {
+        "description": "Sales orders",
+        "name": "ZSDR01",
+        "segments": [
+         {}
+        ],
+        "type": "ADSO"
+       },
        "target_fields": [
         {
          "aggregation": "",
