@@ -5,10 +5,13 @@ import { css, html, LitElement, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 
 import type { LineageDiagram, LineageDirection } from '../../models';
+import { PanelSize } from '../../shell/panel-size';
 import { routePath, type Route } from '../../shell/router';
 import { base } from '../../theme/shared';
 import type { CatalogTransport } from '../../transport/types';
 import { emitNavigate, followLink } from '../shared/navigate';
+import { PanelsController } from '../shared/panels';
+import '../shared/splitter';
 import { sanitizeSvg } from '../shared/svg';
 import { transportContext } from '../shared/transport-context';
 
@@ -41,6 +44,8 @@ export class ErplLineageGraph extends LitElement {
   @property({ type: Number }) depth = 3;
   /** A small picture that links to the graph; its nodes lead nowhere themselves. */
   @property({ type: Boolean, reflect: true }) thumbnail = false;
+  /** A handle under the graph sets its height (the web and desktop UI; an MCP app has no room). */
+  @property({ type: Boolean, reflect: true }) resizable = false;
   @consume({ context: transportContext, subscribe: true })
   @property({ attribute: false }) transport?: CatalogTransport;
 
@@ -50,11 +55,16 @@ export class ErplLineageGraph extends LitElement {
   /** Null: fitted to the width. */
   @state() private zoom: number | null = null;
 
-  /** The drawing's own width. */
+  /** The drawing's own size. */
   private natural = 0;
+  private naturalHeight = 0;
   private resize?: ResizeObserver;
-  /** The current node is brought into view once per picture. */
-  private centred?: Picture;
+  /** The picture, width and height the current node was last brought into view for. */
+  private centred = '';
+  private shown?: Picture;
+  /** The canvas's height on screen: where a drag of its handle starts. */
+  @state() private tall = 0;
+  private readonly height = new PanelSize({ name: 'height.lineage', min: 200, max: () => window.innerHeight * 3 });
 
   // Answers to an earlier question are dropped.
   private request = 0;
@@ -65,6 +75,8 @@ export class ErplLineageGraph extends LitElement {
     base,
     css`
       .canvas { overflow: auto; max-height: var(--erpl-graph-max-height, 75vh); }
+      :host([data-sized]) .canvas { height: var(--graph-height); max-height: none; }
+      :host([thumbnail]) .canvas { max-height: none; }
       .tools { display: flex; justify-content: flex-end; gap: var(--space-xxs); margin-bottom: var(--space-xs); }
       .tools button { min-width: 28px; height: 26px; border: 1px solid var(--line-strong);
         border-radius: var(--radius-sm); background: var(--canvas-bg); color: var(--ink); font: inherit; cursor: pointer; }
@@ -81,6 +93,11 @@ export class ErplLineageGraph extends LitElement {
       .note { margin-top: var(--space-xs); }
     `,
   ];
+
+  constructor() {
+    super();
+    new PanelsController(this, [this.height]);
+  }
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -106,7 +123,11 @@ export class ErplLineageGraph extends LitElement {
 
   /** `data-state`: loading, ready, empty (a picture without any flow) or none. */
   protected override updated(): void {
+    const height = this.resizable ? this.height.size : undefined;
+    this.toggleAttribute('data-sized', height !== undefined);
+    if (height !== undefined) this.style.setProperty('--graph-height', `${height}px`);
     this.size();
+    if (this.resizable) this.tall = this.renderRoot.querySelector<HTMLElement>('.canvas')?.offsetHeight ?? 0;
     const next = this.unavailable ? 'none' : !this.picture ? 'loading'
       : this.picture.diagram.edges.length ? 'ready' : 'empty';
     if (this.dataset.state === next) return;
@@ -124,16 +145,34 @@ export class ErplLineageGraph extends LitElement {
       this.resize.observe(this);
     }
     const room = canvas.clientWidth;
-    const scale = this.scale(room);
+    const scale = this.scale(canvas);
     svg.style.width = `${Math.round(this.natural * scale)}px`;
-    if (room && this.centred !== this.picture) {
-      this.centred = this.picture;
+    // Once per picture, and again after a fit: a change of the room loses the scroll position.
+    const fitted = this.zoom === null ? `${room}x${this.highest(canvas)}` : this.centred;
+    if (room && (this.shown !== this.picture || this.centred !== fitted)) {
+      this.shown = this.picture;
+      this.centred = fitted;
       this.centre(canvas);
     }
   }
 
-  private scale(room: number): number {
-    return this.zoom ?? (room ? Math.min(MAX_FIT, Math.max(MIN_FIT, room / this.natural)) : 1);
+  /** The most the canvas can show: the height the reader gave it, else its cap. */
+  private highest(canvas: HTMLElement): number {
+    return (this.resizable ? this.height.size : undefined)
+      ?? (Number.parseFloat(getComputedStyle(canvas).maxHeight) || 0);
+  }
+
+  /** Fitted: as wide as the room, and no taller than the canvas, so that the current node shows. */
+  private scale(canvas: HTMLElement | null): number {
+    if (this.zoom !== null) return this.zoom;
+    const room = canvas?.clientWidth ?? 0;
+    if (!room) return 1;
+    let high = this.highest(canvas!);
+    // A canvas made taller than the window still fits its drawing into the part that shows.
+    const visible = this.resizable ? window.innerHeight - canvas!.getBoundingClientRect().top : 0;
+    if (visible > this.height.min) high = Math.min(high || visible, visible);
+    const tallest = high && this.naturalHeight ? high / this.naturalHeight : Infinity;
+    return Math.min(MAX_FIT, Math.max(MIN_FIT, Math.min(room / this.natural, tallest)));
   }
 
   /** Scrolls the canvas, not the page, to put a current node that is out of sight in its middle. */
@@ -149,13 +188,13 @@ export class ErplLineageGraph extends LitElement {
 
   private zoomBy(factor: number): void {
     const canvas = this.renderRoot.querySelector<HTMLElement>('.canvas');
-    const scale = this.scale(canvas?.clientWidth ?? 0) * factor;
+    const scale = this.scale(canvas) * factor;
     this.zoom = Math.min(4, Math.max(0.2, Math.round(scale * 100) / 100));
   }
 
   private fit(): void {
     this.zoom = null;
-    this.centred = undefined;
+    this.centred = '';
   }
 
   /** The picture on screen stays until the next one is there (a change of the colour scheme). */
@@ -184,6 +223,7 @@ export class ErplLineageGraph extends LitElement {
   /** Makes the drawing sizeable and its nodes reachable; `size` sets the width of the full graph. */
   private prepare(svg: SVGSVGElement, diagram: LineageDiagram): SVGSVGElement {
     this.natural = Number.parseFloat(svg.getAttribute('width') ?? '') || 0;
+    this.naturalHeight = Number.parseFloat(svg.getAttribute('height') ?? '') || 0;
     svg.removeAttribute('height');
     svg.setAttribute('width', '100%');
     svg.setAttribute('role', 'group');
@@ -243,6 +283,10 @@ export class ErplLineageGraph extends LitElement {
       </div>
       <div class="canvas" tabindex="0" aria-label="Lineage graph; plus, minus and 0 zoom"
         @click=${this.open} @keydown=${this.onKey}>${svg}</div>
+      ${this.resizable
+        ? html`<erpl-splitter pane="above" label="Resize lineage graph height" .panel=${this.height}
+            .now=${this.tall} .limit=${this.height.max}></erpl-splitter>`
+        : nothing}
       ${diagram.edges.length ? nothing : html`<p class="meta note">No data flow is recorded for this entity.</p>`}
       ${diagram.truncated
         ? html`<p class="meta note">Not everything is shown: the lineage goes on beyond this graph.</p>`

@@ -357,7 +357,7 @@ export class ErplRelationships extends LitElement {
   /** The table stands in when there is no picture. */
   private renderPanel() {
     if (!this.isFlow || this.shownAs === 'table') return this.renderLens();
-    return html`<erpl-lineage-graph entity-id=${this.entityId} depth=${this.depth}
+    return html`<erpl-lineage-graph resizable entity-id=${this.entityId} depth=${this.depth}
       direction=${this.current === 'downstream' ? 'down' : this.current === 'upstream' ? 'up' : this.direction} .transport=${this.transport}>
       <div slot="fallback">${this.renderLens()}</div>
     </erpl-lineage-graph>`;
