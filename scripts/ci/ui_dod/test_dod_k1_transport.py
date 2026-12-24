@@ -34,4 +34,4 @@ def test_http_transport_stats_equal_sql(sql, mcp):
     assert got["schemaVersion"] == want["schema_version"]
     assert got["entityCount"] == want["entity_count"]
     assert got["cacheSyncedAt"] == want["synced_at"]
-    assert got["cacheLastRun"]["status"] == "ok"
+    assert got["cacheLastRun"]["status"] == "partial"

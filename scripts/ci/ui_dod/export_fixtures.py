@@ -87,6 +87,9 @@ def export(binary: Path, pinned_db: Path, out_dir: Path = FIXTURES_DIR,
             calls = []
             for tool, arguments in case.calls:
                 arguments = _resolve(arguments, sql)
+                if tool == "catalog_get":
+                    # As the UI kit asks: the default answer is cut for models.
+                    arguments = {"sections": ["all"], **arguments}
                 result = server.call(tool, arguments)
                 record = {"tool": tool, "arguments": arguments}
                 if result.get("isError"):

@@ -2,13 +2,16 @@
  "calls": [
   {
    "arguments": {
-    "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046"
+    "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+    "sections": [
+     "all"
+    ]
    },
    "structuredContent": {
     "cache_last_run": {
      "finished_at": "2026-12-24 09:10:00",
      "scope": "infoarea:ZFIXTURES",
-     "status": "ok"
+     "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
@@ -34,7 +37,7 @@
     "cache_last_run": {
      "finished_at": "2026-12-24 09:10:00",
      "scope": "infoarea:ZFIXTURES",
-     "status": "ok"
+     "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
@@ -166,7 +169,7 @@
     "cache_last_run": {
      "finished_at": "2026-12-24 09:10:00",
      "scope": "infoarea:ZFIXTURES",
-     "status": "ok"
+     "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
@@ -259,7 +262,7 @@
     "cache_last_run": {
      "finished_at": "2026-12-24 09:10:00",
      "scope": "infoarea:ZFIXTURES",
-     "status": "ok"
+     "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
@@ -416,7 +419,7 @@
     "cache_last_run": {
      "finished_at": "2026-12-24 09:10:00",
      "scope": "infoarea:ZFIXTURES",
-     "status": "ok"
+     "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",

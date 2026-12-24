@@ -8,7 +8,7 @@
     "cache_last_run": {
      "finished_at": "2026-12-24 09:10:00",
      "scope": "infoarea:ZFIXTURES",
-     "status": "ok"
+     "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
@@ -23,9 +23,9 @@
       "removed": 0,
       "scope": "infoarea:ZFIXTURES",
       "started_at": "2026-12-24 09:10:00",
-      "status": "ok",
-      "unchanged": 11,
-      "warning_count": 41,
+      "status": "partial",
+      "unchanged": 57,
+      "warning_count": 42,
       "warnings": [
        "infoarea ZFIXTURES: IOBJ 0CALDAY: HTTP 404 for BW object IOBJ 0CALDAY; this does not prove that it is missing",
        "infoarea ZFIXTURES: IOBJ 0D_FC_K_IN: HTTP 404 for BW object IOBJ 0D_FC_K_IN; this does not prove that it is missing",
@@ -59,9 +59,9 @@
       "removed": 0,
       "scope": "infoarea:ZFIXTURES",
       "started_at": "2026-12-24 09:05:00",
-      "status": "ok",
-      "unchanged": 13,
-      "warning_count": 41,
+      "status": "partial",
+      "unchanged": 59,
+      "warning_count": 42,
       "warnings": [
        "infoarea ZFIXTURES: IOBJ 0CALDAY: HTTP 404 for BW object IOBJ 0CALDAY; this does not prove that it is missing",
        "infoarea ZFIXTURES: IOBJ 0D_FC_K_IN: HTTP 404 for BW object IOBJ 0D_FC_K_IN; this does not prove that it is missing",
@@ -95,9 +95,9 @@
       "removed": 0,
       "scope": "infoarea:ZFIXTURES",
       "started_at": "2026-12-24 09:00:00",
-      "status": "ok",
+      "status": "partial",
       "unchanged": 0,
-      "warning_count": 41,
+      "warning_count": 42,
       "warnings": [
        "infoarea ZFIXTURES: IOBJ 0CALDAY: HTTP 404 for BW object IOBJ 0CALDAY; this does not prove that it is missing",
        "infoarea ZFIXTURES: IOBJ 0D_FC_K_IN: HTTP 404 for BW object IOBJ 0D_FC_K_IN; this does not prove that it is missing",
@@ -132,7 +132,7 @@
     "cache_last_run": {
      "finished_at": "2026-12-24 09:10:00",
      "scope": "infoarea:ZFIXTURES",
-     "status": "ok"
+     "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",

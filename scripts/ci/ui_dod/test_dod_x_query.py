@@ -17,7 +17,7 @@ AXES = {"rows": "Rows", "columns": "Columns", "free": "Free"}
 
 
 def _get(sql, mcp, name):
-    return mcp.tool("catalog_get", {"id": sql.id_of(name)})["bw"]["query_components"]
+    return mcp.tool("catalog_get", {"id": sql.id_of(name), "sections": ["all"]})["bw"]["query_components"]
 
 
 @pytest.mark.parametrize("name", QUERIES)

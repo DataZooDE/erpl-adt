@@ -2,7 +2,10 @@
  "calls": [
   {
    "arguments": {
-    "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059"
+    "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
+    "sections": [
+     "all"
+    ]
    },
    "structuredContent": {
     "bw": {
@@ -854,7 +857,7 @@
     "cache_last_run": {
      "finished_at": "2026-12-24 09:10:00",
      "scope": "infoarea:ZFIXTURES",
-     "status": "ok"
+     "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
@@ -900,7 +903,7 @@
     "cache_last_run": {
      "finished_at": "2026-12-24 09:10:00",
      "scope": "infoarea:ZFIXTURES",
-     "status": "ok"
+     "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
@@ -969,7 +972,7 @@
     "cache_last_run": {
      "finished_at": "2026-12-24 09:10:00",
      "scope": "infoarea:ZFIXTURES",
-     "status": "ok"
+     "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",

@@ -14,7 +14,8 @@ import sqlq
 
 def test_three_sync_runs(sql):
     runs = sql("sync_runs")  # newest first
-    assert [r["status"] for r in runs] == ["ok", "ok", "ok"]
+    # The fake BW answers 404 for most InfoObject definitions.
+    assert [r["status"] for r in runs] == ["partial", "partial", "partial"]
     first, second, third = reversed(runs)
     assert first["added"] > 0 and first["changed"] == 0 and first["unchanged"] == 0
     assert second["added"] == 0 and second["changed"] == 0 and second["unchanged"] > 0

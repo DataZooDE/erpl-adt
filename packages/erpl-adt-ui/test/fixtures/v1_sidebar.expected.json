@@ -20,7 +20,7 @@
  "v1_footer": [
   {
    "entity_count": 59,
-   "last_status": "ok",
+   "last_status": "partial",
    "schema_version": 4,
    "synced": "09:10"
   }
