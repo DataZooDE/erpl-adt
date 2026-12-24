@@ -250,6 +250,12 @@ Result<BwInfoObjectDetail, Error> ParseBwInfoObject(const std::string& xml,
     d.created_at = atom_parser::AttrByLocalName(properties, "createdAt");
     d.changed_by = atom_parser::AttrByLocalName(properties, "changedBy");
     d.changed_at = atom_parser::AttrByLocalName(properties, "changedAt");
+    // A generated InfoObject (1CUDIM) is stamped with the time of the request and
+    // no user. Kept, it would differ on every read and count as a change.
+    if (d.created_by.empty() && d.changed_by.empty()) {
+        d.created_at.clear();
+        d.changed_at.clear();
+    }
 
     ParseKeyFigure(root, d);
     ParseCharacteristic(root, d);

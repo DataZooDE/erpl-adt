@@ -238,3 +238,21 @@ TEST_CASE("BwReadInfoObjectDetail: elements without a member are kept", "[adt][b
         CHECK(key.find("link") == std::string::npos);
     }
 }
+
+// 1CUDIM and other meta InfoObjects are generated on each read: SAP puts the
+// time of the request there, and no user.
+TEST_CASE("ParseBwInfoObject: change stamps without a user are not kept", "[adt][bw][iobj]") {
+    const auto read = [](const std::string& users) {
+        auto d = ParseBwInfoObject(
+            "<infoObject><tlogoProperties " + users +
+                " createdAt=\"2026-12-24T00:00:00Z\" changedAt=\"2026-12-24T09:48:37Z\"/>"
+                "</infoObject>",
+            "1CUDIM");
+        REQUIRE(d.IsOk());
+        return std::move(d).Value();
+    };
+    CHECK(read("").changed_at == "");
+    CHECK(read("").created_at == "");
+    CHECK(read("changedBy=\"SAP\"").changed_at == "2026-12-24T09:48:37Z");
+    CHECK(read("createdBy=\"SAP\"").created_at == "2026-12-24T00:00:00Z");
+}
