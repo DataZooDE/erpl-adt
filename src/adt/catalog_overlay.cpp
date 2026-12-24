@@ -102,6 +102,11 @@ ApplyOverlayResult ApplyOverlay(ICatalogStore& store, const std::vector<OverlayE
         ++result.applied_count;
     }
 
+    if (result.applied_count > 0) {
+        auto refreshed = store.RefreshSearchIndex();
+        if (refreshed.IsErr()) result.write_errors.push_back(refreshed.Error().ToString());
+    }
+
     return result;
 }
 

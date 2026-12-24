@@ -68,7 +68,7 @@ describe('erpl-discover', () => {
 
   it('moves with the arrow keys from the search box through the results', async () => {
     const view = await open();
-    await search(view, top.technical_name);
+    await search(view, '0D_FC');
     searchInput(view).focus();
     await press(view, searchInput(view), 'ArrowDown');
     expect(focused(view)).toBe(items(view)[0]);

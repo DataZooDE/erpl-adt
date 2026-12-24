@@ -43,6 +43,7 @@ public:
         const std::string& query = "") override;
     [[nodiscard]] Result<void, Error> ApplyOverlay(
         const EntityId& id, const OverlayFields& fields, const std::string& curated_by) override;
+    [[nodiscard]] Result<void, Error> RefreshSearchIndex() override;
     [[nodiscard]] Result<std::vector<std::string>, Error> ListEntityIds(
         const std::vector<std::string>& package_or_infoarea_filter = {},
         CatalogScopeKind kind = CatalogScopeKind::Any) override;

@@ -201,9 +201,10 @@ json CatalogEntitySchema(bool with_score) {
         {"changed_by", Str("Who last changed it in SAP; search hits do not carry it")},
         {"changed_at", Str("Last change timestamp in SAP, ISO 8601")},
         {"source_table", Str("Source table the row came from")},
+        {"curated", Bool("Whether a steward has curated this entity")},
     };
     if (with_score) {
-        properties["score"] = Num("Relevance score for this hit");
+        properties["score"] = Num("Relevance score for this hit; higher ranks first");
     }
     return Obj(std::move(properties), {"id", "technical_name"});
 }

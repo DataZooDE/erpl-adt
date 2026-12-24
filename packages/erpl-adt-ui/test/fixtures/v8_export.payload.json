@@ -16,6 +16,7 @@
     "has_more": false,
     "hits": [
      {
+      "curated": false,
       "display_name": "0CALDAY",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -27,6 +28,7 @@
      },
      {
       "changed_at": "2017-07-13 09:27:01",
+      "curated": false,
       "display_name": "Calendar Year/Month",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -38,6 +40,7 @@
       "technical_name": "0CALMONTH"
      },
      {
+      "curated": false,
       "display_name": "0CALMONTH2",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -48,6 +51,7 @@
       "technical_name": "0CALMONTH2"
      },
      {
+      "curated": false,
       "display_name": "0CALYEAR",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -59,6 +63,7 @@
      },
      {
       "changed_at": "2017-07-13 09:25:40",
+      "curated": false,
       "display_name": "Currency Key",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -70,6 +75,7 @@
       "technical_name": "0CURRENCY"
      },
      {
+      "curated": false,
       "display_name": "0DATEFROM",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -80,6 +86,7 @@
       "technical_name": "0DATEFROM"
      },
      {
+      "curated": false,
       "display_name": "0DATETO",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -90,6 +97,7 @@
       "technical_name": "0DATETO"
      },
      {
+      "curated": false,
       "display_name": "0D_FC_COUN",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -101,6 +109,7 @@
      },
      {
       "changed_at": "2017-07-13 09:37:12",
+      "curated": false,
       "display_name": "Customer Number (Analytic Engine - DEMO)",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -113,6 +122,7 @@
       "technical_name": "0D_FC_CUST"
      },
      {
+      "curated": false,
       "display_name": "0D_FC_DAREA",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -123,6 +133,7 @@
       "technical_name": "0D_FC_DAREA"
      },
      {
+      "curated": false,
       "display_name": "0D_FC_DREG",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -133,6 +144,7 @@
       "technical_name": "0D_FC_DREG"
      },
      {
+      "curated": false,
       "display_name": "0D_FC_INDUS",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -143,6 +155,7 @@
       "technical_name": "0D_FC_INDUS"
      },
      {
+      "curated": false,
       "display_name": "0D_FC_K_IN",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -153,6 +166,7 @@
       "technical_name": "0D_FC_K_IN"
      },
      {
+      "curated": false,
       "display_name": "0D_FC_K_OUT",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -163,6 +177,7 @@
       "technical_name": "0D_FC_K_OUT"
      },
      {
+      "curated": false,
       "display_name": "0D_FC_NETSA",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -174,6 +189,7 @@
      },
      {
       "changed_at": "2017-07-13 09:39:21",
+      "curated": false,
       "display_name": "Stock Balance (Analytic Engine - Demo)",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -187,6 +203,7 @@
      },
      {
       "changed_at": "2017-07-13 09:37:15",
+      "curated": false,
       "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -199,6 +216,7 @@
       "technical_name": "0D_FC_PRICE"
      },
      {
+      "curated": false,
       "display_name": "0D_NW_NETV",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -209,6 +227,7 @@
       "technical_name": "0D_NW_NETV"
      },
      {
+      "curated": false,
       "display_name": "0MATERIAL",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -219,6 +238,7 @@
       "technical_name": "0MATERIAL"
      },
      {
+      "curated": false,
       "display_name": "0NUMDAY",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -229,6 +249,7 @@
       "technical_name": "0NUMDAY"
      },
      {
+      "curated": false,
       "display_name": "0NUMWDAY",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -239,6 +260,7 @@
       "technical_name": "0NUMWDAY"
      },
      {
+      "curated": false,
       "display_name": "0UNIT",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -249,6 +271,7 @@
       "technical_name": "0UNIT"
      },
      {
+      "curated": false,
       "display_name": "ZBILCOST",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -259,6 +282,7 @@
       "technical_name": "ZBILCOST"
      },
      {
+      "curated": false,
       "display_name": "ZBILQTY",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -269,6 +293,7 @@
       "technical_name": "ZBILQTY"
      },
      {
+      "curated": false,
       "display_name": "ZBILUSD",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -279,6 +304,7 @@
       "technical_name": "ZBILUSD"
      },
      {
+      "curated": false,
       "display_name": "ZBILVAL",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -289,6 +315,7 @@
       "technical_name": "ZBILVAL"
      },
      {
+      "curated": false,
       "display_name": "ZCOUNTER",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -299,6 +326,7 @@
       "technical_name": "ZCOUNTER"
      },
      {
+      "curated": false,
       "display_name": "ZCOUNTRY",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -309,6 +337,7 @@
       "technical_name": "ZCOUNTRY"
      },
      {
+      "curated": false,
       "display_name": "ZCUSTGRP",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -319,6 +348,7 @@
       "technical_name": "ZCUSTGRP"
      },
      {
+      "curated": false,
       "display_name": "ZCUSTOMER",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -329,6 +359,7 @@
       "technical_name": "ZCUSTOMER"
      },
      {
+      "curated": false,
       "display_name": "ZCUSTSALE",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -339,6 +370,7 @@
       "technical_name": "ZCUSTSALE"
      },
      {
+      "curated": false,
       "display_name": "ZDISTRCH",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -349,6 +381,7 @@
       "technical_name": "ZDISTRCH"
      },
      {
+      "curated": false,
       "display_name": "ZDIVISION",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -359,6 +392,7 @@
       "technical_name": "ZDIVISION"
      },
      {
+      "curated": false,
       "display_name": "ZDOCTYPE",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -369,6 +403,7 @@
       "technical_name": "ZDOCTYPE"
      },
      {
+      "curated": false,
       "display_name": "Load sales from ERP",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -380,6 +415,7 @@
       "technical_name": "ZDTP_ERP_SALES"
      },
      {
+      "curated": false,
       "display_name": "ZMARGIN",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -390,6 +426,7 @@
       "technical_name": "ZMARGIN"
      },
      {
+      "curated": false,
       "display_name": "ZMATERIAL",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -400,6 +437,7 @@
       "technical_name": "ZMATERIAL"
      },
      {
+      "curated": false,
       "display_name": "ZMATLGRP",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -410,6 +448,7 @@
       "technical_name": "ZMATLGRP"
      },
      {
+      "curated": false,
       "display_name": "ZMATLTYPE",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -420,6 +459,7 @@
       "technical_name": "ZMATLTYPE"
      },
      {
+      "curated": false,
       "display_name": "ZORDCOST",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -430,6 +470,7 @@
       "technical_name": "ZORDCOST"
      },
      {
+      "curated": false,
       "display_name": "ZORDQTY",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -440,6 +481,7 @@
       "technical_name": "ZORDQTY"
      },
      {
+      "curated": false,
       "display_name": "ZORDVAL",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -450,6 +492,7 @@
       "technical_name": "ZORDVAL"
      },
      {
+      "curated": false,
       "display_name": "ZPLANT",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -460,6 +503,7 @@
       "technical_name": "ZPLANT"
      },
      {
+      "curated": false,
       "display_name": "ZPRODH",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -471,6 +515,7 @@
      },
      {
       "changed_at": "2017-07-13 09:38:44",
+      "curated": false,
       "display_name": "Sales by customer",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -483,6 +528,7 @@
      },
      {
       "changed_at": "2017-07-13 09:43:13",
+      "curated": false,
       "display_name": "Sales overview",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -495,6 +541,7 @@
      },
      {
       "changed_at": "2017-07-13 09:38:50",
+      "curated": false,
       "display_name": "Stock by period",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -506,6 +553,7 @@
       "technical_name": "ZQ_STOCK_BY_PERIOD"
      },
      {
+      "curated": false,
       "display_name": "ZREGION",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -516,6 +564,7 @@
       "technical_name": "ZREGION"
      },
      {
+      "curated": false,
       "display_name": "ZREJREAS",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -526,6 +575,7 @@
       "technical_name": "ZREJREAS"
      },
      {
+      "curated": false,
       "display_name": "ZREJVAL",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -536,6 +586,7 @@
       "technical_name": "ZREJVAL"
      },
      {
+      "curated": false,
       "display_name": "ERP Source",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -547,6 +598,7 @@
       "technical_name": "ZRSDS_ERP"
      },
      {
+      "curated": false,
       "display_name": "ZSALESDST",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -557,6 +609,7 @@
       "technical_name": "ZSALESDST"
      },
      {
+      "curated": false,
       "display_name": "ZSALESOFF",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -567,6 +620,7 @@
       "technical_name": "ZSALESOFF"
      },
      {
+      "curated": false,
       "display_name": "ZSALESORG",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -578,6 +632,7 @@
      },
      {
       "changed_at": "2026-12-23 09:41:45",
+      "curated": false,
       "display_name": "Sales: orders and billing",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -589,6 +644,7 @@
       "technical_name": "ZSDC01"
      },
      {
+      "curated": false,
       "display_name": "ZSDR01",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -599,6 +655,7 @@
       "technical_name": "ZSDR01"
      },
      {
+      "curated": false,
       "display_name": "ZSDR02",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -610,6 +667,7 @@
      },
      {
       "changed_at": "2026-12-02 08:34:24",
+      "curated": false,
       "display_name": "erpl-adt field reader test",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",
@@ -621,6 +679,7 @@
       "technical_name": "ZT133E1"
      },
      {
+      "curated": false,
       "display_name": "Complex Transformation",
       "domain": "BW",
       "extracted_at": "2026-12-24 09:00:00",

@@ -137,6 +137,10 @@ public:
     [[nodiscard]] virtual Result<void, Error> ApplyOverlay(
         const EntityId& id, const OverlayFields& fields, const std::string& curated_by) = 0;
 
+    // Makes what ApplyOverlay wrote searchable. It rebuilds the whole text
+    // index, so call it once after a batch.
+    [[nodiscard]] virtual Result<void, Error> RefreshSearchIndex() = 0;
+
     // --- Incremental sync (P4) -----------------------------------------
     // Currently-stored entity IDs, for diffing against a freshly built
     // feed (added = in feed, not here; removed = here, not in feed).
@@ -216,9 +220,10 @@ public:
 
     [[nodiscard]] virtual Result<SyncCheckpointState, Error> LoadSyncCheckpoint() = 0;
 
-    // Full-text search over technical_name/display_name/object_type
-    // (BM25-ranked), highest score first. An empty (or "*") query browses
-    // all entities in technical-name order instead of ranking a match.
+    // Ranked search, best first: the technical name, a prefix or part of it,
+    // BM25 over name, description and curation, then over field texts, and, when
+    // that finds next to nothing, typos. Ties go by technical name. An empty
+    // (or "*") query browses all entities in technical-name order.
     [[nodiscard]] virtual Result<std::vector<CatalogSearchHit>, Error> SearchFts(
         const std::string& query, int max_results) = 0;
 

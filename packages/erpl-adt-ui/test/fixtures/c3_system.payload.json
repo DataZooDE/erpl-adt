@@ -165,6 +165,7 @@
     "cache_synced_scope": "infoarea:ZFIXTURES",
     "changed_at": "2017-07-13 09:37:15",
     "changed_by": "BWDEVELOPER",
+    "curated": false,
     "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
     "domain": "BW",
     "extracted_at": "2026-12-24 09:00:00",
