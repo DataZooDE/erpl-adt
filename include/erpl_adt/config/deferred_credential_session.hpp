@@ -18,6 +18,7 @@ namespace erpl_adt {
 // credential store unlocked in the meantime is picked up without a restart.
 class DeferredCredentialSession final : public IAdtSession {
 public:
+    [[nodiscard]] BwDiscoveryCache* DiscoveryCache() override { return &discovery_cache_; }
     using Factory = std::function<Result<std::unique_ptr<IAdtSession>, Error>()>;
 
     // `user` is the configured SAP user, returned by LogonUserName() before the
@@ -45,6 +46,7 @@ public:
                                                               std::chrono::seconds timeout) override;
 
 private:
+    BwDiscoveryCache discovery_cache_;
     [[nodiscard]] Result<IAdtSession*, Error> Inner();
 
     Factory factory_;

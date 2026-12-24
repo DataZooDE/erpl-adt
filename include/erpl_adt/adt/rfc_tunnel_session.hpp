@@ -27,6 +27,7 @@ public:
 
 class RfcTunnelSession final : public IAdtSession {
 public:
+    [[nodiscard]] BwDiscoveryCache* DiscoveryCache() override { return &discovery_cache_; }
     explicit RfcTunnelSession(std::unique_ptr<IRfcTunnelClient> client,
                              std::chrono::seconds poll_interval = std::chrono::seconds{2},
                              std::string expected_user = {});
@@ -51,6 +52,7 @@ public:
     [[nodiscard]] Result<PollResult, Error> PollUntilComplete(std::string_view location_url,
         std::chrono::seconds timeout) override;
 private:
+    BwDiscoveryCache discovery_cache_;
     [[nodiscard]] Result<void, Error> EnsureIdentity() const;
     [[nodiscard]] Result<HttpResponse, Error> Request(std::string_view method,
         std::string_view path, std::string_view body, std::string_view content_type,

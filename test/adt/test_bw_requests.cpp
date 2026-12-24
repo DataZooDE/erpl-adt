@@ -356,7 +356,7 @@ TEST_CASE("BW writes: a refused media type is named and not retried", "[adt][bw]
     REQUIRE(result.IsErr());
     CHECK(mock.PostCallCount() == 1);
     REQUIRE(result.Error().hint.has_value());
-    CHECK(result.Error().hint->find("iobj-v2_1_0") != std::string::npos);
+    CHECK(result.Error().hint->find("iobj-v2_3_0") != std::string::npos);
 }
 
 // ---------------------------------------------------------------------------

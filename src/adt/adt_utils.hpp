@@ -14,6 +14,12 @@
 
 namespace erpl_adt::adt_utils {
 
+// ASCII lower case, as SAP names and keywords are compared.
+inline std::string Lower(std::string value) {
+    for (auto& c : value) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return value;
+}
+
 // The "#start=line,column" position of an ADT URI fragment, e.g.
 // ".../source/main#start=7,16;end=7,31" -> {7, 16}; a start without a
 // column gives column 0. nullopt when there is no start position.

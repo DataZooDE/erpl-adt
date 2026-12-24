@@ -66,6 +66,7 @@ struct AdtSessionOptions {
 // ---------------------------------------------------------------------------
 class AdtSession : public IAdtSession {
 public:
+    [[nodiscard]] BwDiscoveryCache* DiscoveryCache() override { return &discovery_cache_; }
     AdtSession(const std::string& host,
                uint16_t port,
                bool use_https,
@@ -133,6 +134,7 @@ public:
     bool RecoverForNextOperation() override;
 
 private:
+    BwDiscoveryCache discovery_cache_;
     struct Impl;
     // Logs off on the server (ends the logon and any stateful context).
     bool EndServerSession();

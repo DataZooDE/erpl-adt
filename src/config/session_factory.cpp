@@ -52,6 +52,7 @@ Result<int, Error> Integer(const std::string& value, int maximum, const std::str
 // keeps callers from confusing a configured name with a certificate mapping.
 class IdentifiedSession final : public IAdtSession {
 public:
+    [[nodiscard]] BwDiscoveryCache* DiscoveryCache() override { return &discovery_cache_; }
     IdentifiedSession(std::unique_ptr<IAdtSession> session, std::string client, std::string expected_user, AuthenticationMode mode)
         : session_(std::move(session)), client_(std::move(client)), expected_user_(std::move(expected_user)), mode_(mode) {}
     Result<void, Error> Identify() const {
@@ -152,6 +153,7 @@ public:
         return false;
     }
 private:
+    BwDiscoveryCache discovery_cache_;
     void RecoverPending() const {
         if (recovery_pending_) {
             const bool invalidated = session_->RecoverForNextOperation();
