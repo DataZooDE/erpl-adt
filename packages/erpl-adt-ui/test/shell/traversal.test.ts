@@ -3,6 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { Router, type Route } from '../../src/shell/router';
 
+/** Lets the traversals, each a timer that may set the next, run out. */
+async function quiet() {
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 2));
+}
+
 /** A window with a history that can be travelled, as a browser's: popstate comes later. */
 function browser(path: string) {
   const entries: { path: string; state: unknown }[] = [{ path, state: null }];
@@ -30,7 +35,7 @@ function browser(path: string) {
   };
   const travel = async (delta: number) => {
     win.history.go(delta);
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await quiet();
   };
   return { win: win as unknown as Window, travel, paths: () => entries.map((e) => e.path), current: () => entries[at]!.path };
 }
@@ -63,7 +68,7 @@ describe('Router with a guard', () => {
     const page = start();
     await page.travel(-1);
     page.asked[0]!();
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await quiet();
     expect(page.current()).toBe('/entity/x');
     expect(page.router.route).toEqual({ name: 'entity', id: 'x' });
     page.router.guard(() => false);

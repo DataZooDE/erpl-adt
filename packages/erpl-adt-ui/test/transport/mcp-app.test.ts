@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { McpAppTransport, type McpAppWindowLike } from '../../src/transport/mcp-app';
 import { ok, toolError } from './fake-server';
@@ -117,5 +117,29 @@ describe('McpAppTransport', () => {
     transport.dispose();
     await expect(pending).rejects.toMatchObject({ kind: 'transport' });
     await expect(transport.stats()).rejects.toMatchObject({ kind: 'transport' });
+  });
+});
+
+describe('the answers an app keeps', () => {
+  it('are few and short-lived', async () => {
+    vi.useFakeTimers();
+    const { win, sent, say } = frame();
+    const transport = new McpAppTransport({ targetWindow: win });
+    const ask = async (id: string) => {
+      const before = sent.length;
+      const answer = transport.callTool('catalog_get', { id });
+      const request = sent[before] as { id: number } | undefined;
+      if (request) say({ jsonrpc: '2.0', id: request.id, result: { structuredContent: { id } } });
+      await answer;
+      return sent.length - before;
+    };
+    expect(await ask('a')).toBe(1);
+    expect(await ask('a')).toBe(0);
+    vi.advanceTimersByTime(31_000);
+    expect(await ask('a')).toBe(1);
+    for (let i = 0; i < 100; i++) await ask(`n${i}`);
+    expect(await ask('a')).toBe(1);
+    transport.dispose();
+    vi.useRealTimers();
   });
 });

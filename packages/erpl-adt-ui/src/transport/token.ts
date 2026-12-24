@@ -90,7 +90,10 @@ export class PageTokenSource implements TokenSource {
     dialog.append(form);
     doc.body.append(dialog);
     return new Promise((resolve) => {
+      let over = false;
       const done = (token: string | null) => {
+        if (over) return;
+        over = true;
         dialog.remove();
         if (token) this.keep(token);
         resolve(token);
@@ -101,6 +104,8 @@ export class PageTokenSource implements TokenSource {
         if (token) done(token);
       });
       dialog.addEventListener('cancel', () => done(null));
+      // A browser may close a dialog without `cancel`; the waiting calls must still hear.
+      dialog.addEventListener('close', () => done(null));
       if (typeof dialog.showModal === 'function') dialog.showModal();
       else dialog.setAttribute('open', '');
       input.focus();

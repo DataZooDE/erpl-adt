@@ -45,6 +45,10 @@ interface Pending {
   reject(error: CatalogError): void;
 }
 
+/** How many answers are kept, and for how long: the catalog may change under an open app. */
+const ANSWERS = 100;
+const ANSWER_TTL_MS = 30_000;
+
 export class McpAppTransport extends McpCatalogTransport {
   readonly timeoutMs: number;
   /** The host context of ui/initialize, with every later change merged in. */
@@ -57,8 +61,8 @@ export class McpAppTransport extends McpCatalogTransport {
   private readonly cancelListeners = new Set<(params: JsonObject) => void>();
   private readonly contextListeners = new Set<(context: JsonObject) => void>();
   private readonly failureListeners = new Set<(failure: McpAppCallFailure) => void>();
-  /** Answers of this session by tool and arguments: the views of one app ask alike. */
-  private readonly answers = new Map<string, Promise<unknown>>();
+  /** Recent answers by tool and arguments, least recently used first: the views of one app ask alike. */
+  private readonly answers = new Map<string, { answer: Promise<unknown>; at: number }>();
   private nextId = 1;
   private disposed = false;
 
@@ -137,13 +141,20 @@ export class McpAppTransport extends McpCatalogTransport {
   }
 
   protected toolsCall(name: string, args: JsonObject): Promise<unknown> {
-    // The views show all of an entity; the server trims catalog_get unless asked for it.
-    const sent = name === 'catalog_get' ? { ...args, sections: ['all'] } : args;
-    const key = `${name} ${JSON.stringify(sent)}`;
+    // A write is sent every time, and makes what was read old.
+    if (name === 'catalog_annotate') {
+      return this.request('tools/call', { name, arguments: args }).finally(() => this.answers.clear());
+    }
+    const key = `${name} ${JSON.stringify(args)}`;
     const known = this.answers.get(key);
-    if (known) return known;
-    const answer = this.request('tools/call', { name, arguments: sent });
-    this.answers.set(key, answer);
+    this.answers.delete(key);
+    if (known && Date.now() - known.at < ANSWER_TTL_MS) {
+      this.answers.set(key, known);
+      return known.answer;
+    }
+    const answer = this.request('tools/call', { name, arguments: args });
+    this.answers.set(key, { answer, at: Date.now() });
+    if (this.answers.size > ANSWERS) this.answers.delete(this.answers.keys().next().value!);
     const failed = (message: string) => {
       // A retry has to ask again.
       this.answers.delete(key);

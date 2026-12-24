@@ -30,6 +30,10 @@ interface Listing {
   nextCursor: number | null;
   /** Every hit of a search is only a similar spelling. */
   similar?: boolean;
+  /** What a tree node is read with. */
+  options?: SearchOptions;
+  /** Which search the hits answer. */
+  run?: number;
 }
 
 /** A type the hits can be narrowed to. */
@@ -45,6 +49,7 @@ interface Memory {
   only: Chip | null;
   toggled: Set<string>;
   listings: Map<string, Listing>;
+  revision?: number;
 }
 
 // Per transport, that is per catalog.
@@ -150,7 +155,9 @@ export class ErplCatalogExplorer extends LitElement {
       this.hits = null;
       this.chips = [];
       this.revealed = '';
+      this.watch();
       void this.loadTree();
+      if (memory && memory.revision !== this.transport?.revision) void this.reread();
     }
     if (changed.has('query') && this.query) this.text = this.query.trim();
     if ((changed.has('transport') || changed.has('domain') || changed.has('query')) && this.text) {
@@ -161,7 +168,7 @@ export class ErplCatalogExplorer extends LitElement {
   override updated(): void {
     if (this.transport) {
       const { text, only, toggled, listings } = this;
-      memories.set(this.transport, { text, only, toggled, listings });
+      memories.set(this.transport, { text, only, toggled, listings, revision: this.transport.revision });
     }
     const { reveal } = this;
     if (reveal && reveal.id === this.selectedId && this.revealed !== reveal.id && this.types && !this.text) {
@@ -188,18 +195,43 @@ export class ErplCatalogExplorer extends LitElement {
     this.renderRoot.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' });
   }
 
+  private unwatch?: () => void;
+
+  private watch(): void {
+    this.unwatch?.();
+    this.unwatch = this.transport?.onInvalidate?.(() => {
+      void this.loadTree();
+      void this.reread();
+      if (this.text) void this.runSearch();
+    });
+  }
+
+  /** The catalog changed: the rows of the branches that were open are read again. */
+  private async reread(): Promise<void> {
+    const old = [...this.listings];
+    this.listings = new Map();
+    await Promise.all(old.map(([key, listing]) => this.loadRows(key, listing.options!)));
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    if (this.hasUpdated) this.watch();
+  }
+
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.unwatch?.();
     clearTimeout(this.timer);
     this.timer = undefined;
   }
 
-  private async attempt(work: () => Promise<void>): Promise<void> {
+  /** `current` says whether anybody still waits for this work, so also for its failure. */
+  private async attempt(work: () => Promise<void>, current: () => boolean = () => true): Promise<void> {
     this.error = '';
     try {
       await work();
     } catch (error) {
-      this.error = error instanceof Error ? error.message : String(error);
+      if (current()) this.error = error instanceof Error ? error.message : String(error);
     }
   }
 
@@ -229,8 +261,9 @@ export class ErplCatalogExplorer extends LitElement {
       this.listings = new Map(this.listings).set(key, {
         entities: [...(before?.entities ?? []), ...page.hits.map((hit) => hit.entity)],
         nextCursor: page.hasMore ? page.nextCursor : null,
+        options,
       });
-    });
+    }, () => transport === this.transport);
   }
 
   private async runSearch(more = false): Promise<void> {
@@ -262,8 +295,9 @@ export class ErplCatalogExplorer extends LitElement {
         similar: page.hits.length > 0 && page.hits.every((hit) => hit.similar) && (before?.similar ?? true),
         entities: [...(before?.entities ?? []), ...page.hits.map((hit) => hit.entity)],
         nextCursor: page.hasMore ? page.nextCursor : null,
+        run,
       };
-    });
+    }, () => run === this.searches);
   }
 
   /** The types among the matches. A server that cannot count them leaves the hits unfiltered. */
@@ -327,7 +361,8 @@ export class ErplCatalogExplorer extends LitElement {
     } else if (key === 'Enter' && target === this.input) {
       // A search still waiting for the typing to stop runs now; else open the best hit.
       if (this.timer !== undefined) void this.runSearch();
-      else if (this.hits?.entities[0]) emitNavigate(this, { name: 'entity', id: this.hits.entities[0].id });
+      // Never a hit of what was typed before.
+      else if (this.hits?.run === this.searches && this.hits.entities[0]) emitNavigate(this, { name: 'entity', id: this.hits.entities[0].id });
     } else if (
       (key === 'ArrowRight' && target.getAttribute('aria-expanded') === 'false') ||
       (key === 'ArrowLeft' && target.getAttribute('aria-expanded') === 'true')

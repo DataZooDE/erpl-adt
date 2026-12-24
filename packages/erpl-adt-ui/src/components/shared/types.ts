@@ -57,7 +57,10 @@ const cache = new WeakMap<CatalogTransport, Map<string, Promise<Map<string, stri
  */
 export function subtypesOf(transport: CatalogTransport, objectType: string): Promise<Map<string, string>> {
   let known = cache.get(transport);
-  if (!known) cache.set(transport, (known = new Map()));
+  if (!known) {
+    cache.set(transport, (known = new Map()));
+    const stop = transport.onInvalidate?.(() => (cache.delete(transport), stop?.()));
+  }
   let found = known.get(objectType);
   if (!found) {
     found = (async () => {
@@ -71,7 +74,11 @@ export function subtypesOf(transport: CatalogTransport, objectType: string): Pro
         cursor = page.hasMore ? (page.nextCursor ?? undefined) : undefined;
       } while (cursor !== undefined);
       return subtypes;
-    })().catch(() => new Map<string, string>());
+    })().catch(() => {
+      // Not an answer: the next list asks again.
+      known.delete(objectType);
+      return new Map<string, string>();
+    });
     known.set(objectType, found);
   }
   return found;

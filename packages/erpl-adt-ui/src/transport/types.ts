@@ -68,6 +68,9 @@ export interface CatalogTransport {
   annotate(id: string, annotation: Annotation): Promise<void>;
   /** The structured content of any tool. */
   callTool(name: string, args?: JsonObject): Promise<JsonObject>;
+  /** Grows with every change of the catalog this transport learns of: what was read before is old. */
+  readonly revision?: number;
+  onInvalidate?(listener: () => void): () => void;
   /** The arguments a tool takes on this server; empty when the host cannot say. */
   toolArguments?(name: string): Promise<string[]>;
   /**

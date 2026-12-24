@@ -77,3 +77,13 @@ describe('HttpTransport with a token', () => {
     await expect(transport.syncStatus()).rejects.toThrow('needs an access token');
   });
 });
+
+describe('a token question closed by the browser', () => {
+  it('gives up instead of leaving every call waiting', async () => {
+    const tokens = new PageTokenSource(window);
+    const answer = tokens.ask('');
+    document.querySelector('dialog')!.dispatchEvent(new Event('close'));
+    expect(await answer).toBeNull();
+    expect(document.querySelector('[data-erpl-token]')).toBeNull();
+  });
+});

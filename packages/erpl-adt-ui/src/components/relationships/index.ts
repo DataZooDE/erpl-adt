@@ -80,7 +80,7 @@ export class ErplRelationships extends LitElement {
   @state() private subtypes = new Map<string, string>();
   @state() private needle = '';
   /** How many use the entity, when nothing flows on from it. */
-  @state() private users = 0;
+  @state() private users = '';
 
   // Answers to an earlier question are dropped.
   private headerRequest = 0;
@@ -199,7 +199,7 @@ export class ErplRelationships extends LitElement {
     this.moreFailure = '';
     this.loadingMore = false;
     this.needle = '';
-    this.users = 0;
+    this.users = '';
     if (!this.transport || !this.entityId) return;
     try {
       const data = await this.fetch(this.transport, this.current);
@@ -233,8 +233,8 @@ export class ErplRelationships extends LitElement {
     if (request === this.request && found.size) this.subtypes = new Map([...this.subtypes, ...found]);
     if (data.lens !== 'downstream' || data.lineage.chain.length) return;
     try {
-      const { neighbors: users } = await this.page(transport, 'used-by');
-      if (request === this.request) this.users = listedEdges(users).rows.length;
+      const { neighbors: users, next } = await this.page(transport, 'used-by');
+      if (request === this.request) this.users = `${listedEdges(users).rows.length}${more(next) ? '+' : ''}`;
     } catch {
       // Only the pointer to Used by is missing then.
     }
@@ -313,16 +313,18 @@ export class ErplRelationships extends LitElement {
     const table = this.table(data);
     const listed = this.listed(data);
     const count = listed?.rows.length ?? 0;
+    // Of a list read in part, the filter only searches what is here.
+    const partial = 'neighbors' in data && more(data.next);
     // keyed: each lens has its own columns, and no row state carries over.
     return html`
       ${count > FILTERED
-        ? html`<input type="search" aria-label="Filter the list" placeholder="Filter ${count} by name or type"
+        ? html`<input type="search" aria-label="Filter the list" placeholder="Filter ${partial ? `the ${count} loaded` : count} by name or type"
             .value=${this.needle} @input=${(e: Event) => (this.needle = (e.target as HTMLInputElement).value)} />`
         : nothing}
       ${keyed(
         data.lens,
         html`<erpl-divided-table .header=${table.header} .columns=${table.columns} .rows=${table.rows}
-          empty-text=${this.needle ? 'No match' : TABS[data.lens].empty}></erpl-divided-table>`,
+          empty-text=${this.needle ? (partial ? `No match in the ${count} loaded` : 'No match') : TABS[data.lens].empty}></erpl-divided-table>`,
       )}
       ${this.users
         ? html`<p class="after">No data flows on from here.

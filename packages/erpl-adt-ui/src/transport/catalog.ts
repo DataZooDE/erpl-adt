@@ -68,6 +68,20 @@ export abstract class McpCatalogTransport implements CatalogTransport {
   /** Sends another MCP request, where the host lets the page do that. */
   protected rpc?(method: string, params: JsonObject): Promise<unknown>;
 
+  revision = 0;
+  private syncedAt: unknown;
+  private readonly invalidated = new Set<() => void>();
+
+  onInvalidate(listener: () => void): () => void {
+    this.invalidated.add(listener);
+    return () => this.invalidated.delete(listener);
+  }
+
+  private invalidate(): void {
+    this.revision += 1;
+    for (const listener of [...this.invalidated]) listener();
+  }
+
   async toolArguments(name: string): Promise<string[]> {
     const listed = await this.rpc?.('tools/list', {});
     const tool = rows(isObject(listed) ? listed.tools : undefined).find((t) => t.name === name);
@@ -146,7 +160,12 @@ export abstract class McpCatalogTransport implements CatalogTransport {
   }
 
   async stats() {
-    return parseStats(await this.callTool('catalog_stats'));
+    const stats = parseStats(await this.callTool('catalog_stats'));
+    // A sync since the last look.
+    const changed = this.syncedAt !== undefined && stats.cacheSyncedAt !== this.syncedAt;
+    this.syncedAt = stats.cacheSyncedAt;
+    if (changed) this.invalidate();
+    return stats;
   }
 
   async objectTypes(query?: string) {
@@ -162,5 +181,6 @@ export abstract class McpCatalogTransport implements CatalogTransport {
   async annotate(id: string, annotation: Annotation) {
     const { definition, owner, lob, confidentiality } = annotation;
     await this.callTool('catalog_annotate', { id, definition, owner, lob, confidentiality });
+    this.invalidate();
   }
 }

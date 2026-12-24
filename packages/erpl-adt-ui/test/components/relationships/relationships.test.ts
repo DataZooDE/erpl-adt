@@ -229,3 +229,30 @@ describe('erpl-relationships', () => {
     expect(button(view, 'Retry')).toBeDefined();
   });
 });
+
+describe('a list that is not all there', () => {
+  const many = Array.from({ length: 10 }, (_, i) => edge(i));
+  const placeholder = (view: Element) => deepQueryAll<HTMLInputElement>(view, 'input[type="search"]')[0]!;
+
+  it('words the filter and its empty text as of the loaded rows', async () => {
+    const view = await open('used-by', transport(usedBy(many, 10)));
+    expect(placeholder(view).placeholder).toBe('Filter the 10 loaded by name or type');
+    placeholder(view).value = 'nothing like this';
+    placeholder(view).dispatchEvent(new Event('input'));
+    await settle(view);
+    expect(visibleText(view)).toContain('No match in the 10 loaded');
+  });
+
+  it('drops the qualification once everything is there', async () => {
+    const view = await open('used-by', transport(usedBy(many)));
+    expect(placeholder(view).placeholder).toBe('Filter 10 by name or type');
+  });
+
+  it('counts the users of the end of a flow as N+ while there are more', async () => {
+    const downstream: RecordedCall = { tool: 'catalog_lineage', arguments: { id: 'e1' }, structuredContent: { chain: [] } };
+    const view = await mount<View & { view: string }>('erpl-relationships',
+      { entityId: 'e1', lens: 'downstream', view: 'table' }, transport(downstream, usedBy(many, 10)));
+    await settle(view);
+    expect(visibleText(view)).toContain('See Used by (10+)');
+  });
+});

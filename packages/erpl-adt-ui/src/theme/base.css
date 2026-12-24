@@ -11,3 +11,28 @@ html, body {
 html {
   scrollbar-color: var(--line-strong) transparent;
 }
+
+/* The access token question is put in the page itself, outside every component. */
+dialog[data-erpl-token] {
+  max-width: 360px;
+  padding: var(--space-lg);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--canvas-bg);
+  color: var(--ink);
+  font: inherit;
+}
+dialog[data-erpl-token]::backdrop { background: rgb(0 0 0 / 0.4); }
+dialog[data-erpl-token] p { margin: 0 0 var(--space-md); }
+dialog[data-erpl-token] input,
+dialog[data-erpl-token] button {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--canvas-bg);
+  color: var(--ink);
+  font: inherit;
+}
+dialog[data-erpl-token] button { margin-top: var(--space-xs); cursor: pointer; }
