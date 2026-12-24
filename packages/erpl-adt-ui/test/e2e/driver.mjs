@@ -171,12 +171,16 @@ async function mockTauri(page, { catalogs, open = null, pick = null }) {
     window.__ERPL_MOCK_TAURI__ = {
       async invoke(command, args) {
         const { result, events = [] } = await window.__erplHost(command, args ?? null);
-        for (const payload of events) listeners.forEach((listener) => listener({ payload }));
+        // The events of a command are status changes.
+        for (const payload of events) {
+          listeners.forEach(([name, listener]) => name === "erpl-adt://status-changed" && listener({ payload }));
+        }
         return result;
       },
-      async listen(_name, listener) {
-        listeners.push(listener);
-        return () => listeners.splice(listeners.indexOf(listener), 1);
+      async listen(name, listener) {
+        const entry = [name, listener];
+        listeners.push(entry);
+        return () => listeners.splice(listeners.indexOf(entry), 1);
       },
     };
   });
