@@ -1,5 +1,7 @@
 // Read-only views of the `bw` block of `catalog_get` (src/adt/catalog_bw.cpp, CatalogBwToJson:
 // one key per bw_* table).
+import { parseBwDtp, parseBwRsds, type BwDtp, type BwRsds } from './bw-flow';
+import { parseBwQuery, type BwQuery } from './bw-query';
 import { boolean, integer, isObject, object, rows, text, texts, type JsonObject } from './values';
 
 export interface BwStockCoverage {
@@ -133,6 +135,9 @@ export interface BwDetails {
   adso: BwAdso | null;
   hcpr: BwHcpr | null;
   trfn: BwTrfn | null;
+  query: BwQuery | null;
+  dtp: BwDtp | null;
+  rsds: BwRsds | null;
   /** False when the definition has parts this erpl-adt version does not know. */
   schemaComplete: boolean;
   unknownParts: string[];
@@ -226,6 +231,8 @@ function parseJoin(j: JsonObject): BwJoin {
     const value = text(raw);
     if (value !== null) properties[key] = value;
   }
+  // The server adds its typed `join_type` next to the definition's own `joinType`.
+  if (properties.join_type === properties.joinType) delete properties.join_type;
   return { leftFields: texts(j.left_fields), rightFields: texts(j.right_fields), properties };
 }
 
@@ -300,6 +307,9 @@ export function parseBwDetails(value: unknown): BwDetails | null {
     adso: parseAdso(value),
     hcpr: parseHcpr(value),
     trfn: parseTrfn(value),
+    query: parseBwQuery(value),
+    dtp: parseBwDtp(value),
+    rsds: parseBwRsds(value),
     schemaComplete: boolean(value.schema_complete) ?? true,
     unknownParts,
     unknownPartsTotal: integer(value.unknown_parts_total) ?? unknownParts.length,

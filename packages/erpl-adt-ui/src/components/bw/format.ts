@@ -2,6 +2,17 @@
 import { html } from 'lit';
 
 import type { BwHcprMapping, BwJoin, BwTrfnRoutine, BwTrfnRule } from '../../models';
+import type { KvEntry } from '../shared/kv-table';
+
+/** What the views of one kind draw with: a flat block, and a name linked when it leads somewhere. */
+export interface BwBlocks {
+  block(id: string, label: string, content: unknown): unknown;
+  name(name: string | null | undefined): unknown;
+}
+
+/** The entries that have a value. */
+export const present = (entries: KvEntry[]): KvEntry[] =>
+  entries.filter((e) => e.value !== null && e.value !== undefined && e.value !== '');
 
 export function yesNo(value: boolean | null, detail?: string | null): string | null {
   if (value === null) return null;

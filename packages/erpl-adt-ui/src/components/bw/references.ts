@@ -13,6 +13,7 @@ export interface BwReferences {
 export const noReferences = (): BwReferences => ({ refs: new Map(), inputs: new Map() });
 
 const PAGE = 500;
+const FEEDS = new Set(['lineage', 'xref', 'elem-provider']);
 
 async function allEdges(page: (cursor?: number) => Promise<CatalogEdgePage>) {
   let next = await page();
@@ -28,7 +29,8 @@ async function allEdges(page: (cursor?: number) => Promise<CatalogEdgePage>) {
 export async function loadReferences(transport: CatalogTransport, entity: CatalogEntity): Promise<BwReferences> {
   const found = noReferences();
   const { id, bw } = entity;
-  if (!bw || !(bw.infoObject || bw.hcpr || bw.trfn)) return found;
+  const flows = bw && (bw.query || bw.trfn || bw.dtp);
+  if (!bw || !(bw.infoObject || bw.hcpr || flows)) return found;
 
   const outgoing = async () => {
     const edges = await allEdges((cursor) => transport.edgesFrom(id, { maxResults: PAGE, cursor }));
@@ -39,9 +41,12 @@ export async function loadReferences(transport: CatalogTransport, entity: Catalo
   const incoming = async () => {
     const edges = await allEdges((cursor) => transport.whereUsed(id, { maxResults: PAGE, cursor }));
     for (const edge of edges) {
-      if (edge.kind === 'hcpr_input' && edge.fromTechnicalName) found.inputs.set(edge.fromTechnicalName, edge.fromId);
+      if (!edge.fromTechnicalName) continue;
+      if (edge.kind === 'hcpr_input') found.inputs.set(edge.fromTechnicalName, edge.fromId);
+      // A query's provider and a load's source feed the entity.
+      else if (flows && FEEDS.has(edge.kind)) found.refs.set(edge.fromTechnicalName, edge.fromId);
     }
   };
-  await Promise.allSettled([outgoing(), bw.hcpr ? incoming() : Promise.resolve()]);
+  await Promise.allSettled([outgoing(), bw.hcpr || flows ? incoming() : Promise.resolve()]);
   return found;
 }

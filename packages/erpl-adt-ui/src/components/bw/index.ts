@@ -14,17 +14,15 @@ import type { DividedRow } from '../shared/divided-table';
 import type { KvEntry } from '../shared/kv-table';
 import { followLink } from '../shared/navigate';
 import { transportContext } from '../shared/transport-context';
-import { joinText, mappingValue, objectText, routineText, ruleDetail, yesNo } from './format';
+import { dtpBlocks, rsdsBlocks } from './flow';
+import { joinText, mappingValue, objectText, present, routineText, ruleDetail, yesNo } from './format';
+import { queryBlocks } from './query';
 import { loadReferences, noReferences, type BwReferences } from './references';
 
 /** Large views have thousands of mappings; a table that long stalls the page. */
 const MAX_MAPPINGS = 200;
 
 const ATTRIBUTE_KINDS: Record<string, string> = { NAV: 'navigation', DIS: 'display' };
-
-/** The entries that have a value. */
-const present = (entries: KvEntry[]): KvEntry[] =>
-  entries.filter((e) => e.value !== null && e.value !== undefined && e.value !== '');
 
 @customElement('erpl-bw-section')
 export class ErplBwSection extends LitElement {
@@ -285,7 +283,7 @@ export class ErplBwSection extends LitElement {
 
   /** Blocks of a kind this kit has no view for. */
   private other(bw: BwDetails) {
-    if (bw.infoObject || bw.adso || bw.hcpr || bw.trfn) return nothing;
+    if (bw.infoObject || bw.adso || bw.hcpr || bw.trfn || bw.query || bw.dtp || bw.rsds) return nothing;
     const keys = Object.keys(bw.raw).filter((k) => k !== 'schema_complete' && !k.startsWith('unknown_parts'));
     if (!keys.length) return nothing;
     return this.block('other', 'BW details', html`<p class="muted">
@@ -299,8 +297,15 @@ export class ErplBwSection extends LitElement {
     const settings = bw.adso
       ? present([{ label: 'Model type', value: bw.adso.modelType }, ...bw.adso.rows])
       : [];
+    const blocks = {
+      block: (id: string, label: string, content: unknown) => this.block(id, label, content),
+      name: (n: string | null | undefined) => this.name(n),
+    };
     return html`
       ${this.unread(bw)}
+      ${bw.query ? queryBlocks(bw.query, blocks) : nothing}
+      ${bw.dtp ? dtpBlocks(bw.dtp, blocks) : nothing}
+      ${bw.rsds ? rsdsBlocks(bw.rsds, blocks) : nothing}
       ${bw.infoObject ? this.infoObject(bw.infoObject) : nothing}
       ${bw.adso ? this.block('settings', 'Settings', html`<erpl-kv-table .entries=${settings}></erpl-kv-table>`) : nothing}
       ${bw.hcpr ? [this.nodes(bw.hcpr), this.mappings(bw.hcpr)] : nothing}
