@@ -25,7 +25,8 @@ struct BwRsdsField {
     std::optional<bool> transfer;
     std::string conversion_routine;
     std::map<std::string, std::string> properties;  // the other field properties
-    std::map<std::string, std::string> extra;       // the other field attributes
+    std::map<std::string, std::string> extra;       // what the element does not know
+    BwElementDetail element;                        // the field as a BW element
 };
 
 struct BwRsdsSegment {

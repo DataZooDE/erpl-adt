@@ -217,6 +217,122 @@ BwLines BwQueryLines(const BwQueryComponentDetail& d) {
     return lines;
 }
 
+namespace {
+
+void PutFlag(json& j, const char* key, const std::optional<bool>& value) {
+    if (value) j[key] = *value;
+}
+
+void PutNumber(json& j, const char* key, const std::optional<int>& value) {
+    if (value) j[key] = *value;
+}
+
+json InlineTypeToJson(const BwInlineType& t) {
+    json j = json::object();
+    Put(j, "name", t.name);
+    Put(j, "data_element_name", t.data_element_name);
+    Put(j, "primitive_type", t.primitive_type);
+    Put(j, "global_element_name", t.global_element_name);
+    Put(j, "semantic_type", t.semantic_type);
+    PutNumber(j, "length", t.length);
+    PutNumber(j, "precision", t.precision);
+    PutNumber(j, "scale", t.scale);
+    return j;
+}
+
+void PutText(json& j, const char* key, const std::optional<BwLocalizedText>& text) {
+    if (!text) return;
+    json t = json::object();
+    Put(t, "text_type", text->text_type);
+    Put(t, "label", text->label);
+    Put(t, "quick_info", text->quick_info);
+    j[key] = std::move(t);
+}
+
+// The options of an element that have no place in the generic field.
+void AddElementOptionsJson(const BwElementDetail& e, json& field) {
+    if (e.inline_type) field["inline_type"] = InlineTypeToJson(*e.inline_type);
+    PutText(field, "description_text", e.description_text);
+    PutText(field, "descriptions", e.descriptions);
+    PutText(field, "end_user_texts", e.end_user_texts);
+    if (!e.links.empty()) {
+        json links = json::array();
+        for (const auto& l : e.links) {
+            json link = json::object();
+            Put(link, "href", l.href);
+            Put(link, "rel", l.rel);
+            Put(link, "hreflang", l.hreflang);
+            Put(link, "title", l.title);
+            Put(link, "length", l.length);
+            links.push_back(std::move(link));
+        }
+        field["link"] = std::move(links);
+    }
+    Put(field, "conversion_type", e.conversion_type);
+    Put(field, "sid_determination_mode", e.sid_determination_mode);
+    Put(field, "sid_keyfigure", e.sid_keyfigure);
+    Put(field, "uuid", e.uuid);
+    Put(field, "association_last_changed", e.association_last_changed);
+    Put(field, "association_type", e.association_type);
+    PutFlag(field, "association_valid", e.association_valid);
+    Put(field, "semantic_description_type", e.semantic_description_type);
+    Put(field, "semantics", e.semantics);
+    Put(field, "short_description", e.short_description);
+    Put(field, "temporal_join_field", e.temporal_join_field);
+    Put(field, "fixed_unit_int_value", e.fixed_unit_int_value);
+    PutFlag(field, "hidden", e.hidden);
+    PutFlag(field, "lower_case", e.lower_case);
+    PutFlag(field, "navigational_attribute", e.navigational_attribute);
+    PutFlag(field, "forced_group_by", e.forced_group_by);
+    PutFlag(field, "staging_only_field", e.staging_only_field);
+    PutFlag(field, "use_short_description", e.use_short_description);
+    PutNumber(field, "output_length", e.output_length);
+    PutFlag(field, "aggregation_can_be_overwritten", e.aggregation_can_be_overwritten);
+    PutFlag(field, "grouped_extraction", e.grouped_extraction);
+    PutFlag(field, "perform_master_data_check", e.perform_master_data_check);
+    Put(field, "aggregation_type", e.aggregation_type);
+    Put(field, "default_aggregation_type", e.default_aggregation_type);
+    Put(field, "int_type", e.int_type);
+    Put(field, "master_data_check_object_name", e.master_data_check_object_name);
+    Put(field, "master_data_check_object_type", e.master_data_check_object_type);
+    Put(field, "transfer_routine", e.transfer_routine);
+    Put(field, "posit", e.posit);
+}
+
+}  // namespace
+
+namespace {
+
+// What an element says beyond the columns of the field table, on one line.
+std::string ElementOptions(const BwElementDetail& e) {
+    std::vector<std::string> parts;
+    const auto add = [&parts](const char* label, const std::string& value) {
+        if (!value.empty()) parts.push_back(std::string(label) + "=" + value);
+    };
+    const auto flag = [&parts](const char* label, const std::optional<bool>& value) {
+        if (value.value_or(false)) parts.push_back(label);
+    };
+    if (e.inline_type) {
+        add("data element", e.inline_type->data_element_name);
+        add("semantic type", e.inline_type->semantic_type);
+    }
+    flag("lower case", e.lower_case);
+    flag("hidden", e.hidden);
+    flag("forced group by", e.forced_group_by);
+    flag("staging only", e.staging_only_field);
+    add("semantics", e.semantics);
+    add("temporal join field", e.temporal_join_field);
+    add("transfer routine", e.transfer_routine);
+    add("master data check", e.master_data_check_object_name);
+    return Join(parts);
+}
+
+void AddElementLines(BwLines& lines, const std::string& name, const BwElementDetail& e) {
+    AddLine(lines, name + " options", ElementOptions(e));
+}
+
+}  // namespace
+
 void BwAddElementJson(const BwElementDetail& e, json& field) {
     Put(field, "info_object", e.info_object);
     Put(field, "description", e.description);
@@ -246,6 +362,7 @@ void BwAddElementJson(const BwElementDetail& e, json& field) {
     if (e.decimals.has_value()) field["decimal_places"] = *e.decimals;
     Put(field, "dimension", e.dimension);
     Put(field, "non_cumulative", e.non_cumulative);
+    AddElementOptionsJson(e, field);
     if (!e.extra.empty()) field["extra"] = e.extra;
 }
 
@@ -427,6 +544,7 @@ BwLines BwAdsoLines(const BwAdsoDetail& detail) {
         std::vector<std::string> attributes;
         for (const auto& a : f.element.nav_attributes) attributes.push_back(a.alias);
         AddLine(lines, f.name + " navigation", Join(attributes));
+        AddElementLines(lines, f.name, f.element);
     }
     AddUnknownParts(lines, detail.unknown_parts);
     AddLine(lines, "Media Type", detail.media_type);
@@ -516,6 +634,9 @@ json BwHcprToJson(const BwHcprDetail& d) {
     put_parts("temporal_join_providers", d.temporal_join_providers);
     put_parts("temporal_operands", d.temporal_operands);
     put_parts("dimensions", d.dimensions);
+    if (!d.required_entity_elements.empty()) {
+        j["required_entity"]["elements"] = BwElementsToJson(d.required_entity_elements);
+    }
     if (!d.global_temporal_elements.empty()) {
         j["global_temporal_elements"] = BwElementsToJson(d.global_temporal_elements);
     }
@@ -563,6 +684,7 @@ BwLines BwHcprLines(const BwHcprDetail& d) {
         for (const auto& a : f.nav_attributes) attributes.push_back(a.alias);
         AddLine(lines, f.name + " navigation", Join(attributes));
     }
+    for (const auto& f : d.fields) AddElementLines(lines, f.name, f);
     AddUnknownParts(lines, d.unknown_parts);
     AddLine(lines, "Media Type", d.media_type);
     return lines;
@@ -605,7 +727,7 @@ json TrfnFieldsToJson(const std::vector<BwTransformationField>& fields) {
                       {"aggregation", f.aggregation}, {"key", f.key}};
         Put(field, "posit", f.posit);
         Put(field, "default_aggregation", f.default_aggregation);
-        if (!f.extra.empty()) field["extra"] = f.extra;
+        BwAddElementJson(f.element, field);
         out.push_back(std::move(field));
     }
     return out;
@@ -623,6 +745,12 @@ json StepToJson(const BwTransformationStep& step) {
     Put(j, "routine_method", step.routine_method);
     Put(j, "conversion_tlogo", step.conversion_tlogo);
     Put(j, "conversion_type", step.conversion_type);
+    if (!step.input_elements.empty()) {
+        j["input_elements"] = BwElementsToJson(step.input_elements);
+    }
+    if (!step.output_elements.empty()) {
+        j["output_elements"] = BwElementsToJson(step.output_elements);
+    }
     return j;
 }
 
@@ -730,6 +858,8 @@ BwLines BwTransformationLines(const BwTransformationDetail& d) {
                 (r.class_name.empty() ? std::string() : r.class_name + "=>") + r.method);
         AddLine(lines, r.kind + " source", r.source.empty() ? "" : "\n" + r.source);
     }
+    for (const auto& f : d.source_fields) AddElementLines(lines, "source " + f.name, f.element);
+    for (const auto& f : d.target_fields) AddElementLines(lines, "target " + f.name, f.element);
     AddUnknownParts(lines, d.unknown_parts);
     AddLine(lines, "Media Type", d.media_type);
     return lines;
@@ -851,7 +981,7 @@ json BwRsdsToJson(const BwRsdsDetail& d) {
         if (f.transfer.has_value()) field["transfer"] = *f.transfer;
         Put(field, "conversion_routine", f.conversion_routine);
         if (!f.properties.empty()) field["properties"] = f.properties;
-        if (!f.extra.empty()) field["extra"] = f.extra;
+        BwAddElementJson(f.element, field);
         fields.push_back(std::move(field));
     }
     j["fields"] = std::move(fields);
@@ -875,6 +1005,7 @@ BwLines BwRsdsLines(const BwRsdsDetail& d) {
         AddLine(lines, "Segment " + s.id + " date from", s.date_from_field);
         AddLine(lines, "Segment " + s.id + " date to", s.date_to_field);
     }
+    for (const auto& f : d.fields) AddElementLines(lines, f.name, f.element);
     AddUnknownParts(lines, d.unknown_parts);
     AddLine(lines, "Media Type", d.media_type);
     return lines;

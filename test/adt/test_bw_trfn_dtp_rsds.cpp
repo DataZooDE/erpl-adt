@@ -103,9 +103,9 @@ TEST_CASE("BwTrfn: element extras", "[adt][bw][trfn]") {
     const auto d = Complex();
     const auto& matnr = d.source_fields.at(0);
     CHECK(matnr.posit == 1);
-    CHECK(matnr.extra.at("performMasterDataCheck") == "true");
-    CHECK(matnr.extra.at("masterDataCheckObjectName") == "0MATERIAL");
-    CHECK(matnr.extra.at("transferRoutine") == "CONV");
+    CHECK(matnr.element.perform_master_data_check == true);
+    CHECK(matnr.element.master_data_check_object_name == "0MATERIAL");
+    CHECK(matnr.element.transfer_routine == "CONV");
     CHECK(matnr.extra.at("newAttr") == "n");
     CHECK(d.source_fields.at(2).default_aggregation == "MAX");
 }

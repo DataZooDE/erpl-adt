@@ -31,10 +31,10 @@ namespace {
 
 // The number of `member` rows each file had when a slice last raised it.
 const std::map<std::string, std::size_t> kMinMember = {
-    {"adso", 24},
-    {"adso_st", 24},
+    {"adso", 44},
+    {"adso_st", 50},
     {"dtpa", 9},
-    {"hcpr", 102},
+    {"hcpr", 230},
     {"iobj_characteristic", 34},
     {"iobj_keyfigure", 31},
     {"iobj_st_cha", 32},
@@ -50,8 +50,8 @@ const std::map<std::string, std::size_t> kMinMember = {
     {"query_rkf", 5},
     {"query_structure", 14},
     {"query_variable", 8},
-    {"rsds", 19},
-    {"trfn", 30},
+    {"rsds", 54},
+    {"trfn", 328},
 };
 
 std::string SchemaDir() {

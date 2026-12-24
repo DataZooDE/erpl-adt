@@ -25,6 +25,34 @@ struct BwExceptionAggregation {
     bool exclude = false;
 };
 
+// <inlineType>: the ABAP type behind a field.
+struct BwInlineType {
+    std::string name;  // CHAR, DEC, CURR, ...
+    std::string data_element_name;
+    std::string primitive_type;
+    std::string global_element_name;
+    std::string semantic_type;
+    std::optional<int> length;
+    std::optional<int> precision;
+    std::optional<int> scale;
+};
+
+// <descriptions>, <endUserTexts>, <description>: one text of an element.
+struct BwLocalizedText {
+    std::string text_type;
+    std::string label;
+    std::string quick_info;
+};
+
+// An atom link: where a part can be fetched.
+struct BwAtomLink {
+    std::string href;
+    std::string rel;
+    std::string hreflang;
+    std::string title;
+    std::string length;
+};
+
 // A navigation attribute a provider offers for one of its characteristics.
 struct BwNavigationAttribute {
     std::string info_object;  // the attribute alone
@@ -65,6 +93,43 @@ struct BwElementDetail {
     std::optional<int> decimals;  // decimal places shown
     std::string dimension;
     bool non_cumulative = false;
+
+    std::optional<BwInlineType> inline_type;
+    std::optional<BwLocalizedText> description_text;  // <description>
+    std::optional<BwLocalizedText> descriptions;
+    std::optional<BwLocalizedText> end_user_texts;
+    std::vector<BwAtomLink> links;
+    std::string conversion_type;
+    std::string sid_determination_mode;
+    std::string sid_keyfigure;
+    std::string uuid;
+    std::string association_last_changed;
+    std::string association_type;
+    std::string semantic_description_type;
+    std::string semantics;
+    std::string short_description;
+    std::string temporal_join_field;
+    std::string fixed_unit_int_value;
+    std::optional<bool> association_valid;
+    std::optional<bool> hidden;
+    std::optional<bool> lower_case;
+    std::optional<bool> navigational_attribute;
+    std::optional<bool> forced_group_by;
+    std::optional<bool> staging_only_field;
+    std::optional<bool> use_short_description;
+    std::optional<int> output_length;
+    // The fields of a transformation's structure (TransformationElement).
+    std::optional<bool> aggregation_can_be_overwritten;
+    std::optional<bool> grouped_extraction;
+    std::optional<bool> perform_master_data_check;
+    std::string aggregation_type;
+    std::string default_aggregation_type;
+    std::string int_type;
+    std::string master_data_check_object_name;
+    std::string master_data_check_object_type;
+    std::string transfer_routine;
+    std::string posit;
+
     std::map<std::string, std::string> extra;  // attributes without a member
 };
 

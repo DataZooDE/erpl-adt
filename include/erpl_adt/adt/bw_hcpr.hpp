@@ -68,6 +68,8 @@ struct BwHcprDetail {
     std::vector<std::map<std::string, std::string>> temporal_operands;
     std::vector<std::map<std::string, std::string>> dimensions;
     std::vector<BwElementDetail> global_temporal_elements;
+    // <requiredEntity>: what the view needs of its parts, field by field.
+    std::vector<BwElementDetail> required_entity_elements;
     std::map<std::string, std::string> extra;  // whatever else the view holds
     std::string default_node;  // as the document names it
     std::string fields_node;   // the default node, or the last one if there is no such node

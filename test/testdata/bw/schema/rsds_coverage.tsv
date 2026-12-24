@@ -52,35 +52,35 @@
 /dataSource/segment/technicalSegmentInfo/adtLink@rel	ST	lost	
 /dataSource/segment/technicalSegmentInfo/adtLink@title	ST	lost	
 /dataSource/segment/field@name	ST	member	.fields[0].name
-/dataSource/segment/field@aggregationBehavior	ST	raw	.fields[0].extra.aggregationBehavior
-/dataSource/segment/field@infoObjectName	ST	raw	.fields[0].extra.infoObjectName
-/dataSource/segment/field@dimension	ST	raw	.fields[0].extra.dimension
-/dataSource/segment/field@baseInfoObjectName	ST	raw	.fields[0].extra.baseInfoObjectName
-/dataSource/segment/field@sidDeterminationMode	ST	raw	.fields[0].extra.sidDeterminationMode
-/dataSource/segment/field@sidKeyfigure	ST	raw	.fields[0].extra.sidKeyfigure
+/dataSource/segment/field@aggregationBehavior	ST	member	.fields[0].aggregation
+/dataSource/segment/field@infoObjectName	ST	member	.fields[0].info_object
+/dataSource/segment/field@dimension	ST	member	.fields[0].dimension
+/dataSource/segment/field@baseInfoObjectName	ST	member	.fields[0].base_iobj
+/dataSource/segment/field@sidDeterminationMode	ST	member	.fields[0].sid_determination_mode
+/dataSource/segment/field@sidKeyfigure	ST	member	.fields[0].sid_keyfigure
 /dataSource/segment/field@conversionRoutine	ST	member	.fields[0].conversion_routine
-/dataSource/segment/field@conversionType	ST	raw	.fields[0].extra.conversionType
-/dataSource/segment/field@lowerCase	ST	raw	.fields[0].extra.lowerCase
-/dataSource/segment/field@timeDependent	ST	raw	.fields[0].extra.timeDependent
-/dataSource/segment/field@hidden	ST	raw	.fields[0].extra.hidden
-/dataSource/segment/field@uuid	ST	raw	.fields[0].extra.uuid
-/dataSource/segment/field@associationLastChanged	ST	raw	.fields[0].extra.associationLastChanged
-/dataSource/segment/field/descriptions@textType	ST	lost	
-/dataSource/segment/field/descriptions@label	ST	lost	
-/dataSource/segment/field/descriptions@quickInfo	ST	lost	
-/dataSource/segment/field/endUserTexts@textType	ST	lost	
-/dataSource/segment/field/endUserTexts@label	ST	lost	
-/dataSource/segment/field/endUserTexts@quickInfo	ST	lost	
+/dataSource/segment/field@conversionType	ST	member	.fields[0].conversion_type
+/dataSource/segment/field@lowerCase	ST	member	.fields[0].lower_case
+/dataSource/segment/field@timeDependent	ST	member	.fields[0].time_dependent
+/dataSource/segment/field@hidden	ST	member	.fields[0].hidden
+/dataSource/segment/field@uuid	ST	member	.fields[0].uuid
+/dataSource/segment/field@associationLastChanged	ST	member	.fields[0].association_last_changed
+/dataSource/segment/field/descriptions@textType	ST	member	.fields[0].descriptions.text_type
+/dataSource/segment/field/descriptions@label	ST	member	.fields[0].descriptions.label
+/dataSource/segment/field/descriptions@quickInfo	ST	member	.fields[0].descriptions.quick_info
+/dataSource/segment/field/endUserTexts@textType	ST	member	.fields[0].end_user_texts.text_type
+/dataSource/segment/field/endUserTexts@label	ST	member	.fields[0].end_user_texts.label
+/dataSource/segment/field/endUserTexts@quickInfo	ST	member	.fields[0].end_user_texts.quick_info
 /dataSource/segment/field/inlineType@name	ST	member	.fields[0].data_type
-/dataSource/segment/field/inlineType@primitiveType	ST	lost	
+/dataSource/segment/field/inlineType@primitiveType	ST	member	.fields[0].inline_type.primitive_type
 /dataSource/segment/field/inlineType@length	ST	member	.fields[0].length
-/dataSource/segment/field/inlineType@globalElementName	ST	lost	
+/dataSource/segment/field/inlineType@globalElementName	ST	member	.fields[0].inline_type.global_element_name
 /dataSource/segment/field/inlineType@precision	ST	member	.fields[0].length
 /dataSource/segment/field/inlineType@scale	ST	member	.fields[0].decimals
-/dataSource/segment/field/inlineType@semanticType	ST	lost	
-/dataSource/segment/field/inlineType/dataElementName	ST	lost	
-/dataSource/segment/field/fixedUnit@intValue	ST	lost	
-/dataSource/segment/field/fixedUnit	ST	lost	
+/dataSource/segment/field/inlineType@semanticType	ST	member	.fields[0].inline_type.semantic_type
+/dataSource/segment/field/inlineType/dataElementName	ST	member	.fields[0].inline_type.data_element_name
+/dataSource/segment/field/fixedUnit@intValue	ST	member	.fields[0].fixed_unit_int_value
+/dataSource/segment/field/fixedUnit	ST	member	.fields[0].fixed_unit
 /dataSource/segment/field/restriction@element	ST	lost	
 /dataSource/segment/field/restriction/valueFilter@value	ST	lost	
 /dataSource/segment/field/restriction/valueFilter@valueInt	ST	lost	
@@ -123,14 +123,14 @@
 /dataSource/segment/field/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	lost	
 /dataSource/segment/field/navigationAttribute/localProperties/display	ST	lost	
 /dataSource/segment/field/navigationAttribute/localProperties/filterValueSelectionMode	ST	lost	
-/dataSource/segment/field/compoundInfoObject	ST	lost	
-/dataSource/segment/field/link@href	ST	lost	
-/dataSource/segment/field/link@rel	ST	lost	
-/dataSource/segment/field/link@hreflang	ST	lost	
-/dataSource/segment/field/link@title	ST	lost	
-/dataSource/segment/field/link@length	ST	lost	
-/dataSource/segment/field/associationType	ST	lost	
-/dataSource/segment/field/associationValid	ST	lost	
+/dataSource/segment/field/compoundInfoObject	ST	member	.fields[0].compounding[0]
+/dataSource/segment/field/link@href	ST	member	.fields[0].link[0].href
+/dataSource/segment/field/link@rel	ST	member	.fields[0].link[0].rel
+/dataSource/segment/field/link@hreflang	ST	member	.fields[0].link[0].hreflang
+/dataSource/segment/field/link@title	ST	member	.fields[0].link[0].title
+/dataSource/segment/field/link@length	ST	member	.fields[0].link[0].length
+/dataSource/segment/field/associationType	ST	member	.fields[0].association_type
+/dataSource/segment/field/associationValid	ST	member	.fields[0].association_valid
 /dataSource/segment/field/consumptionViewProperties@objectType	ST	lost	
 /dataSource/segment/field/consumptionViewProperties@metaObject	ST	lost	
 /dataSource/segment/field/consumptionViewProperties@odsOnly	ST	lost	
@@ -145,9 +145,9 @@
 /dataSource/segment/field/Parameter/defaultExpression@nil	ST	lost	
 /dataSource/segment/field/Parameter/defaultExpression@language	ST	lost	
 /dataSource/segment/field/Parameter/defaultExpression/formula	ST	lost	
-/dataSource/segment/field/description@textType	ST	lost	
-/dataSource/segment/field/description@label	ST	lost	
-/dataSource/segment/field/description@quickInfo	ST	lost	
+/dataSource/segment/field/description@textType	ST	member	.fields[0].description_text.text_type
+/dataSource/segment/field/description@label	ST	member	.fields[0].description_text.label
+/dataSource/segment/field/description@quickInfo	ST	member	.fields[0].description_text.quick_info
 /dataSource/segment/field/fieldProperties@outputLength	ST	member	.fields[0].output_length
 /dataSource/segment/field/fieldProperties@conversionExitSource	ST	raw	.fields[0].properties.conversionExitSource
 /dataSource/segment/field/fieldProperties@selectionOptions	ST	raw	.fields[0].properties.selectionOptions

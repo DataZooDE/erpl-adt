@@ -22,7 +22,8 @@ struct BwTransformationField {
     bool key = false;
     int posit = 0;
     std::string default_aggregation;
-    std::map<std::string, std::string> extra;  // the remaining attributes
+    std::map<std::string, std::string> extra;  // what the element does not know
+    BwElementDetail element;                   // the field as a BW element
 };
 
 // What a rule does with its source fields.
@@ -41,6 +42,8 @@ struct BwTransformationStep {
     std::string conversion_tlogo;  // conversion
     std::string conversion_type;
     std::map<std::string, std::string> attributes;  // everything, as sent
+    std::vector<BwElementDetail> input_elements;    // <input><element>
+    std::vector<BwElementDetail> output_elements;
 };
 
 struct BwTransformationRule {

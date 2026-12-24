@@ -59,7 +59,10 @@ BwRsdsField ParseField(const Element* el, const Element* segment) {
     field.key = bw_element::IsReferenced(segment, "keyField", field.name);
     field.name = FieldName(field.name);
     field.conversion_routine = Attr(el, "conversionRoutine");
-    field.extra = DataAttributes(el, {"name", "conversionRoutine"});
+    field.element = bw_element::ParseBwElement(el, segment);
+    field.element.is_key = field.key;
+    field.element.name = field.name;
+    field.extra = field.element.extra;
 
     const auto* properties = FirstChildByLocalName(el, "fieldProperties");
     field.position = xml_utils::AttrIntOr(properties, "position", 0);

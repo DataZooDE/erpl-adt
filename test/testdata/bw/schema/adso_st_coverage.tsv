@@ -71,36 +71,36 @@
 /dataStore/tlogoProperties/contentState	ST	lost	
 /dataStore/template@objectName	ST	lost	
 /dataStore/template@tlogo	ST	lost	
-/dataStore/element@navigationalAttribute	ST	raw	.fields[0].extra.navigationalAttribute
+/dataStore/element@navigationalAttribute	ST	member	.fields[0].navigational_attribute
 /dataStore/element@name	ST	member	.fields[0].key
 /dataStore/element@aggregationBehavior	ST	member	.fields[0].aggregation
 /dataStore/element@infoObjectName	ST	member	.fields[0].info_object
 /dataStore/element@dimension	ST	member	.fields[0].dimension
 /dataStore/element@baseInfoObjectName	ST	member	.fields[0].base_iobj
-/dataStore/element@sidDeterminationMode	ST	raw	.fields[0].extra.sidDeterminationMode
-/dataStore/element@sidKeyfigure	ST	raw	.fields[0].extra.sidKeyfigure
+/dataStore/element@sidDeterminationMode	ST	member	.fields[0].sid_determination_mode
+/dataStore/element@sidKeyfigure	ST	member	.fields[0].sid_keyfigure
 /dataStore/element@conversionRoutine	ST	member	.fields[0].conversion_routine
-/dataStore/element@conversionType	ST	raw	.fields[0].extra.conversionType
-/dataStore/element@lowerCase	ST	raw	.fields[0].extra.lowerCase
+/dataStore/element@conversionType	ST	member	.fields[0].conversion_type
+/dataStore/element@lowerCase	ST	member	.fields[0].lower_case
 /dataStore/element@timeDependent	ST	member	.fields[0].time_dependent
-/dataStore/element@hidden	ST	raw	.fields[0].extra.hidden
-/dataStore/element@uuid	ST	raw	.fields[0].extra.uuid
-/dataStore/element@associationLastChanged	ST	raw	.fields[0].extra.associationLastChanged
-/dataStore/element/descriptions@textType	ST	raw	.fields[0].extra.descriptions@textType
-/dataStore/element/descriptions@label	ST	raw	.fields[0].extra.descriptions@label
-/dataStore/element/descriptions@quickInfo	ST	raw	.fields[0].extra.descriptions@quickInfo
-/dataStore/element/endUserTexts@textType	ST	lost	
-/dataStore/element/endUserTexts@label	ST	lost	
-/dataStore/element/endUserTexts@quickInfo	ST	lost	
+/dataStore/element@hidden	ST	member	.fields[0].hidden
+/dataStore/element@uuid	ST	member	.fields[0].uuid
+/dataStore/element@associationLastChanged	ST	member	.fields[0].association_last_changed
+/dataStore/element/descriptions@textType	ST	member	.fields[0].descriptions.text_type
+/dataStore/element/descriptions@label	ST	member	.fields[0].descriptions.label
+/dataStore/element/descriptions@quickInfo	ST	member	.fields[0].descriptions.quick_info
+/dataStore/element/endUserTexts@textType	ST	member	.fields[0].end_user_texts.text_type
+/dataStore/element/endUserTexts@label	ST	member	.fields[0].end_user_texts.label
+/dataStore/element/endUserTexts@quickInfo	ST	member	.fields[0].end_user_texts.quick_info
 /dataStore/element/inlineType@name	ST	member	.fields[0].data_type
-/dataStore/element/inlineType@primitiveType	ST	lost	
+/dataStore/element/inlineType@primitiveType	ST	member	.fields[0].inline_type.primitive_type
 /dataStore/element/inlineType@length	ST	member	.fields[0].length
-/dataStore/element/inlineType@globalElementName	ST	lost	
+/dataStore/element/inlineType@globalElementName	ST	member	.fields[0].inline_type.global_element_name
 /dataStore/element/inlineType@precision	ST	member	.fields[0].length
 /dataStore/element/inlineType@scale	ST	member	.fields[0].decimals
-/dataStore/element/inlineType@semanticType	ST	lost	
-/dataStore/element/inlineType/dataElementName	ST	lost	
-/dataStore/element/fixedUnit@intValue	ST	lost	
+/dataStore/element/inlineType@semanticType	ST	member	.fields[0].inline_type.semantic_type
+/dataStore/element/inlineType/dataElementName	ST	member	.fields[0].inline_type.data_element_name
+/dataStore/element/fixedUnit@intValue	ST	member	.fields[0].fixed_unit_int_value
 /dataStore/element/fixedUnit	ST	member	.fields[0].fixed_unit
 /dataStore/element/restriction@element	ST	raw	.fields[0].extra.restriction@element
 /dataStore/element/restriction/valueFilter@value	ST	raw	.fields[0].extra.restriction.valueFilter@value
@@ -145,13 +145,13 @@
 /dataStore/element/navigationAttribute/localProperties/display	ST	member	.fields[0].nav_attributes[0].display
 /dataStore/element/navigationAttribute/localProperties/filterValueSelectionMode	ST	lost	
 /dataStore/element/compoundInfoObject	ST	member	.fields[0].compounding[0]
-/dataStore/element/link@href	ST	lost	
-/dataStore/element/link@rel	ST	lost	
-/dataStore/element/link@hreflang	ST	lost	
-/dataStore/element/link@title	ST	lost	
-/dataStore/element/link@length	ST	lost	
-/dataStore/element/associationType	ST	raw	.fields[0].extra.associationType
-/dataStore/element/associationValid	ST	raw	.fields[0].extra.associationValid
+/dataStore/element/link@href	ST	member	.fields[0].link[0].href
+/dataStore/element/link@rel	ST	member	.fields[0].link[0].rel
+/dataStore/element/link@hreflang	ST	member	.fields[0].link[0].hreflang
+/dataStore/element/link@title	ST	member	.fields[0].link[0].title
+/dataStore/element/link@length	ST	member	.fields[0].link[0].length
+/dataStore/element/associationType	ST	member	.fields[0].association_type
+/dataStore/element/associationValid	ST	member	.fields[0].association_valid
 /dataStore/element/consumptionViewProperties@objectType	ST	member	.fields[0].non_cumulative
 /dataStore/element/consumptionViewProperties@metaObject	ST	raw	.fields[0].extra.consumptionViewProperties@metaObject
 /dataStore/element/consumptionViewProperties@odsOnly	ST	raw	.fields[0].extra.consumptionViewProperties@odsOnly

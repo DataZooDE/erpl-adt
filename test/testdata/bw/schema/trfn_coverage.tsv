@@ -30,37 +30,37 @@
 /transformation/source@type	trfn:Structure	member	.source_type
 /transformation/source/segment@id	trfn:IdContainer	lost	
 /transformation/source/segment@name	trfn:Segment	lost	
-/transformation/source/segment/element@associationLastChanged	bwcore:BwElement	lost	
-/transformation/source/segment/element@baseInfoObjectName	bwcore:BwElement	lost	
-/transformation/source/segment/element@conversionRoutine	bwcore:BwElement	lost	
-/transformation/source/segment/element@conversionType	bwcore:BwElement	lost	
-/transformation/source/segment/element@dimension	bwcore:BwElement	lost	
-/transformation/source/segment/element@forcedGroupBy	bwcore:BwElement	lost	
-/transformation/source/segment/element@lowerCase	bwcore:BwElement	lost	
-/transformation/source/segment/element@outputLength	bwcore:BwElement	lost	
-/transformation/source/segment/element@semanticDescriptionType	bwcore:BwElement	lost	
-/transformation/source/segment/element@shortDescription	bwcore:BwElement	lost	
-/transformation/source/segment/element@sidKeyfigure	bwcore:BwElement	lost	
-/transformation/source/segment/element@stagingOnlyField	bwcore:BwElement	lost	
-/transformation/source/segment/element@timeDependent	bwcore:BwElement	lost	
-/transformation/source/segment/element@useShortDescription	bwcore:BwElement	lost	
-/transformation/source/segment/element@uuid	bwcore:BwElement	lost	
-/transformation/source/segment/element@aggregationCanBeOverwritten	trfn:TransformationElement	lost	
-/transformation/source/segment/element@aggregationType	trfn:TransformationElement	lost	
-/transformation/source/segment/element@defaultAggregationType	trfn:TransformationElement	lost	
-/transformation/source/segment/element@groupedExtraction	trfn:TransformationElement	lost	
-/transformation/source/segment/element@intType	trfn:TransformationElement	lost	
-/transformation/source/segment/element@key	trfn:TransformationElement	lost	
-/transformation/source/segment/element@masterDataCheckObjectName	trfn:TransformationElement	lost	
-/transformation/source/segment/element@masterDataCheckObjectType	trfn:TransformationElement	lost	
-/transformation/source/segment/element@performMasterDataCheck	trfn:TransformationElement	lost	
-/transformation/source/segment/element@posit	trfn:TransformationElement	lost	
-/transformation/source/segment/element@transferRoutine	trfn:TransformationElement	lost	
-/transformation/source/segment/element/compoundInfoObject	bwcore:BwElement	lost	
-/transformation/source/segment/element/semantics	bwcore:BwElement	lost	
-/transformation/source/segment/element/associationType	bwcore:BwElement	lost	
-/transformation/source/segment/element/associationValid	bwcore:BwElement	lost	
-/transformation/source/segment/element/temporalJoinField	bwcore:BwElement	lost	
+/transformation/source/segment/element@associationLastChanged	bwcore:BwElement	member	.source_fields[0].association_last_changed
+/transformation/source/segment/element@baseInfoObjectName	bwcore:BwElement	member	.source_fields[0].base_iobj
+/transformation/source/segment/element@conversionRoutine	bwcore:BwElement	member	.source_fields[0].conversion_routine
+/transformation/source/segment/element@conversionType	bwcore:BwElement	member	.source_fields[0].conversion_type
+/transformation/source/segment/element@dimension	bwcore:BwElement	member	.source_fields[0].dimension
+/transformation/source/segment/element@forcedGroupBy	bwcore:BwElement	member	.source_fields[0].forced_group_by
+/transformation/source/segment/element@lowerCase	bwcore:BwElement	member	.source_fields[0].lower_case
+/transformation/source/segment/element@outputLength	bwcore:BwElement	member	.source_fields[0].output_length
+/transformation/source/segment/element@semanticDescriptionType	bwcore:BwElement	member	.source_fields[0].semantic_description_type
+/transformation/source/segment/element@shortDescription	bwcore:BwElement	member	.source_fields[0].short_description
+/transformation/source/segment/element@sidKeyfigure	bwcore:BwElement	member	.source_fields[0].sid_keyfigure
+/transformation/source/segment/element@stagingOnlyField	bwcore:BwElement	member	.source_fields[0].staging_only_field
+/transformation/source/segment/element@timeDependent	bwcore:BwElement	member	.source_fields[0].time_dependent
+/transformation/source/segment/element@useShortDescription	bwcore:BwElement	member	.source_fields[0].use_short_description
+/transformation/source/segment/element@uuid	bwcore:BwElement	member	.source_fields[0].uuid
+/transformation/source/segment/element@aggregationCanBeOverwritten	trfn:TransformationElement	member	.source_fields[0].aggregation_can_be_overwritten
+/transformation/source/segment/element@aggregationType	trfn:TransformationElement	member	.source_fields[0].aggregation_type
+/transformation/source/segment/element@defaultAggregationType	trfn:TransformationElement	member	.source_fields[0].default_aggregation_type
+/transformation/source/segment/element@groupedExtraction	trfn:TransformationElement	member	.source_fields[0].grouped_extraction
+/transformation/source/segment/element@intType	trfn:TransformationElement	member	.source_fields[0].int_type
+/transformation/source/segment/element@key	trfn:TransformationElement	member	.source_fields[0].key
+/transformation/source/segment/element@masterDataCheckObjectName	trfn:TransformationElement	member	.source_fields[0].master_data_check_object_name
+/transformation/source/segment/element@masterDataCheckObjectType	trfn:TransformationElement	member	.source_fields[0].master_data_check_object_type
+/transformation/source/segment/element@performMasterDataCheck	trfn:TransformationElement	member	.source_fields[0].perform_master_data_check
+/transformation/source/segment/element@posit	trfn:TransformationElement	member	.source_fields[0].posit
+/transformation/source/segment/element@transferRoutine	trfn:TransformationElement	member	.source_fields[0].transfer_routine
+/transformation/source/segment/element/compoundInfoObject	bwcore:BwElement	member	.source_fields[0].compounding[0]
+/transformation/source/segment/element/semantics	bwcore:BwElement	member	.source_fields[0].semantics
+/transformation/source/segment/element/associationType	bwcore:BwElement	member	.source_fields[0].association_type
+/transformation/source/segment/element/associationValid	bwcore:BwElement	member	.source_fields[0].association_valid
+/transformation/source/segment/element/temporalJoinField	bwcore:BwElement	member	.source_fields[0].temporal_join_field
 /transformation/source/segment/element/localProperties[LocalCharacteristicProperties]/documentProperty	bwcore:LocalCharacteristicProperties	lost	
 /transformation/source/segment/element/localProperties[LocalCharacteristicProperties]/display	bwcore:LocalCharacteristicProperties	lost	
 /transformation/source/segment/element/localProperties[LocalCharacteristicProperties]/selection	bwcore:LocalCharacteristicProperties	lost	
@@ -111,26 +111,26 @@
 /transformation/group/rule/step[Step]@type	trfn:Step	raw	.rules[0].step_attributes.type
 /transformation/group/rule/step[Step]/input@id	trfn:IdContainer	lost	
 /transformation/group/rule/step[Step]/input/output	trfn:InParameter	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]@associationLastChanged	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]@baseInfoObjectName	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]@conversionRoutine	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]@conversionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]@dimension	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]@forcedGroupBy	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]@lowerCase	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]@outputLength	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]@semanticDescriptionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]@shortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]@sidKeyfigure	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]@stagingOnlyField	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]@timeDependent	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]@useShortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]@uuid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/compoundInfoObject	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/semantics	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/associationType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/associationValid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[BwElement]/temporalJoinField	bwcore:BwElement	lost	
+/transformation/group/rule/step[Step]/input/element[BwElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.input_elements[0].association_last_changed
+/transformation/group/rule/step[Step]/input/element[BwElement]@baseInfoObjectName	bwcore:BwElement	member	.rules[0].step.input_elements[0].base_iobj
+/transformation/group/rule/step[Step]/input/element[BwElement]@conversionRoutine	bwcore:BwElement	member	.rules[0].step.input_elements[0].conversion_routine
+/transformation/group/rule/step[Step]/input/element[BwElement]@conversionType	bwcore:BwElement	member	.rules[0].step.input_elements[0].conversion_type
+/transformation/group/rule/step[Step]/input/element[BwElement]@dimension	bwcore:BwElement	member	.rules[0].step.input_elements[0].dimension
+/transformation/group/rule/step[Step]/input/element[BwElement]@forcedGroupBy	bwcore:BwElement	member	.rules[0].step.input_elements[0].forced_group_by
+/transformation/group/rule/step[Step]/input/element[BwElement]@lowerCase	bwcore:BwElement	member	.rules[0].step.input_elements[0].lower_case
+/transformation/group/rule/step[Step]/input/element[BwElement]@outputLength	bwcore:BwElement	member	.rules[0].step.input_elements[0].output_length
+/transformation/group/rule/step[Step]/input/element[BwElement]@semanticDescriptionType	bwcore:BwElement	member	.rules[0].step.input_elements[0].semantic_description_type
+/transformation/group/rule/step[Step]/input/element[BwElement]@shortDescription	bwcore:BwElement	member	.rules[0].step.input_elements[0].short_description
+/transformation/group/rule/step[Step]/input/element[BwElement]@sidKeyfigure	bwcore:BwElement	member	.rules[0].step.input_elements[0].sid_keyfigure
+/transformation/group/rule/step[Step]/input/element[BwElement]@stagingOnlyField	bwcore:BwElement	member	.rules[0].step.input_elements[0].staging_only_field
+/transformation/group/rule/step[Step]/input/element[BwElement]@timeDependent	bwcore:BwElement	member	.rules[0].step.input_elements[0].time_dependent
+/transformation/group/rule/step[Step]/input/element[BwElement]@useShortDescription	bwcore:BwElement	member	.rules[0].step.input_elements[0].use_short_description
+/transformation/group/rule/step[Step]/input/element[BwElement]@uuid	bwcore:BwElement	member	.rules[0].step.input_elements[0].uuid
+/transformation/group/rule/step[Step]/input/element[BwElement]/compoundInfoObject	bwcore:BwElement	member	.rules[0].step.input_elements[0].compounding[0]
+/transformation/group/rule/step[Step]/input/element[BwElement]/semantics	bwcore:BwElement	member	.rules[0].step.input_elements[0].semantics
+/transformation/group/rule/step[Step]/input/element[BwElement]/associationType	bwcore:BwElement	member	.rules[0].step.input_elements[0].association_type
+/transformation/group/rule/step[Step]/input/element[BwElement]/associationValid	bwcore:BwElement	member	.rules[0].step.input_elements[0].association_valid
+/transformation/group/rule/step[Step]/input/element[BwElement]/temporalJoinField	bwcore:BwElement	member	.rules[0].step.input_elements[0].temporal_join_field
 /transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalCharacteristicProperties]/documentProperty	bwcore:LocalCharacteristicProperties	lost	
 /transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalCharacteristicProperties]/display	bwcore:LocalCharacteristicProperties	lost	
 /transformation/group/rule/step[Step]/input/element[BwElement]/localProperties[LocalCharacteristicProperties]/selection	bwcore:LocalCharacteristicProperties	lost	
@@ -147,26 +147,26 @@
 /transformation/group/rule/step[Step]/input/element[BwElement]/navigationAttribute/filterValueSelection	bwcore:InfoProviderNavigationAttribute	lost	
 /transformation/group/rule/step[Step]/input/element[BwElement]/navigationAttribute/compoundingParent	bwcore:InfoProviderNavigationAttribute	lost	
 /transformation/group/rule/step[Step]/input/element[BwElement]/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@associationLastChanged	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@baseInfoObjectName	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@conversionRoutine	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@conversionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@dimension	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@forcedGroupBy	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@lowerCase	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@outputLength	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@semanticDescriptionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@shortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@sidKeyfigure	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@stagingOnlyField	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@timeDependent	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@useShortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@uuid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/compoundInfoObject	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/semantics	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/associationType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/associationValid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/temporalJoinField	bwcore:BwElement	lost	
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.input_elements[1].association_last_changed
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@baseInfoObjectName	bwcore:BwElement	member	.rules[0].step.input_elements[1].base_iobj
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@conversionRoutine	bwcore:BwElement	member	.rules[0].step.input_elements[1].conversion_routine
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@conversionType	bwcore:BwElement	member	.rules[0].step.input_elements[1].conversion_type
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@dimension	bwcore:BwElement	member	.rules[0].step.input_elements[1].dimension
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@forcedGroupBy	bwcore:BwElement	member	.rules[0].step.input_elements[1].forced_group_by
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@lowerCase	bwcore:BwElement	member	.rules[0].step.input_elements[1].lower_case
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@outputLength	bwcore:BwElement	member	.rules[0].step.input_elements[1].output_length
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@semanticDescriptionType	bwcore:BwElement	member	.rules[0].step.input_elements[1].semantic_description_type
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@shortDescription	bwcore:BwElement	member	.rules[0].step.input_elements[1].short_description
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@sidKeyfigure	bwcore:BwElement	member	.rules[0].step.input_elements[1].sid_keyfigure
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@stagingOnlyField	bwcore:BwElement	member	.rules[0].step.input_elements[1].staging_only_field
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@timeDependent	bwcore:BwElement	member	.rules[0].step.input_elements[1].time_dependent
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@useShortDescription	bwcore:BwElement	member	.rules[0].step.input_elements[1].use_short_description
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]@uuid	bwcore:BwElement	member	.rules[0].step.input_elements[1].uuid
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/compoundInfoObject	bwcore:BwElement	member	.rules[0].step.input_elements[1].compounding[0]
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/semantics	bwcore:BwElement	member	.rules[0].step.input_elements[1].semantics
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/associationType	bwcore:BwElement	member	.rules[0].step.input_elements[1].association_type
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/associationValid	bwcore:BwElement	member	.rules[0].step.input_elements[1].association_valid
+/transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/temporalJoinField	bwcore:BwElement	member	.rules[0].step.input_elements[1].temporal_join_field
 /transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalCharacteristicProperties]/documentProperty	bwcore:LocalCharacteristicProperties	lost	
 /transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalCharacteristicProperties]/display	bwcore:LocalCharacteristicProperties	lost	
 /transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/localProperties[LocalCharacteristicProperties]/selection	bwcore:LocalCharacteristicProperties	lost	
@@ -183,26 +183,26 @@
 /transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/navigationAttribute/filterValueSelection	bwcore:InfoProviderNavigationAttribute	lost	
 /transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/navigationAttribute/compoundingParent	bwcore:InfoProviderNavigationAttribute	lost	
 /transformation/group/rule/step[Step]/input/element[CalculatedBwElement]/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@associationLastChanged	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@baseInfoObjectName	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@conversionRoutine	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@conversionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@dimension	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@forcedGroupBy	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@lowerCase	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@outputLength	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@semanticDescriptionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@shortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@sidKeyfigure	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@stagingOnlyField	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@timeDependent	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@useShortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@uuid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/compoundInfoObject	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/semantics	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/associationType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/associationValid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/temporalJoinField	bwcore:BwElement	lost	
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.input_elements[2].association_last_changed
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@baseInfoObjectName	bwcore:BwElement	member	.rules[0].step.input_elements[2].base_iobj
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@conversionRoutine	bwcore:BwElement	member	.rules[0].step.input_elements[2].conversion_routine
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@conversionType	bwcore:BwElement	member	.rules[0].step.input_elements[2].conversion_type
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@dimension	bwcore:BwElement	member	.rules[0].step.input_elements[2].dimension
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@forcedGroupBy	bwcore:BwElement	member	.rules[0].step.input_elements[2].forced_group_by
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@lowerCase	bwcore:BwElement	member	.rules[0].step.input_elements[2].lower_case
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@outputLength	bwcore:BwElement	member	.rules[0].step.input_elements[2].output_length
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@semanticDescriptionType	bwcore:BwElement	member	.rules[0].step.input_elements[2].semantic_description_type
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@shortDescription	bwcore:BwElement	member	.rules[0].step.input_elements[2].short_description
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@sidKeyfigure	bwcore:BwElement	member	.rules[0].step.input_elements[2].sid_keyfigure
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@stagingOnlyField	bwcore:BwElement	member	.rules[0].step.input_elements[2].staging_only_field
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@timeDependent	bwcore:BwElement	member	.rules[0].step.input_elements[2].time_dependent
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@useShortDescription	bwcore:BwElement	member	.rules[0].step.input_elements[2].use_short_description
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]@uuid	bwcore:BwElement	member	.rules[0].step.input_elements[2].uuid
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/compoundInfoObject	bwcore:BwElement	member	.rules[0].step.input_elements[2].compounding[0]
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/semantics	bwcore:BwElement	member	.rules[0].step.input_elements[2].semantics
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/associationType	bwcore:BwElement	member	.rules[0].step.input_elements[2].association_type
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/associationValid	bwcore:BwElement	member	.rules[0].step.input_elements[2].association_valid
+/transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/temporalJoinField	bwcore:BwElement	member	.rules[0].step.input_elements[2].temporal_join_field
 /transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalCharacteristicProperties]/documentProperty	bwcore:LocalCharacteristicProperties	lost	
 /transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalCharacteristicProperties]/display	bwcore:LocalCharacteristicProperties	lost	
 /transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/localProperties[LocalCharacteristicProperties]/selection	bwcore:LocalCharacteristicProperties	lost	
@@ -219,57 +219,57 @@
 /transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/navigationAttribute/filterValueSelection	bwcore:InfoProviderNavigationAttribute	lost	
 /transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/navigationAttribute/compoundingParent	bwcore:InfoProviderNavigationAttribute	lost	
 /transformation/group/rule/step[Step]/input/element[RestrictedBwElement]/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@associationLastChanged	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@baseInfoObjectName	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@conversionRoutine	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@conversionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@dimension	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@forcedGroupBy	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@lowerCase	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@outputLength	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@semanticDescriptionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@shortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@sidKeyfigure	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@stagingOnlyField	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@timeDependent	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@useShortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@uuid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@aggregationCanBeOverwritten	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@aggregationType	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@defaultAggregationType	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@groupedExtraction	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@intType	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@key	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@masterDataCheckObjectName	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@masterDataCheckObjectType	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@performMasterDataCheck	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@posit	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]@transferRoutine	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]/compoundInfoObject	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]/semantics	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]/associationType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]/associationValid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[TransformationElement]/temporalJoinField	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]@associationLastChanged	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]@baseInfoObjectName	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]@conversionRoutine	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]@conversionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]@dimension	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]@forcedGroupBy	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]@lowerCase	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]@outputLength	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]@semanticDescriptionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]@shortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]@sidKeyfigure	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]@stagingOnlyField	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]@timeDependent	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]@useShortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]@uuid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/compoundInfoObject	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/semantics	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/associationType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/associationValid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/temporalJoinField	bwcore:BwElement	lost	
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.input_elements[3].association_last_changed
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@baseInfoObjectName	bwcore:BwElement	member	.rules[0].step.input_elements[3].base_iobj
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@conversionRoutine	bwcore:BwElement	member	.rules[0].step.input_elements[3].conversion_routine
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@conversionType	bwcore:BwElement	member	.rules[0].step.input_elements[3].conversion_type
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@dimension	bwcore:BwElement	member	.rules[0].step.input_elements[3].dimension
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@forcedGroupBy	bwcore:BwElement	member	.rules[0].step.input_elements[3].forced_group_by
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@lowerCase	bwcore:BwElement	member	.rules[0].step.input_elements[3].lower_case
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@outputLength	bwcore:BwElement	member	.rules[0].step.input_elements[3].output_length
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@semanticDescriptionType	bwcore:BwElement	member	.rules[0].step.input_elements[3].semantic_description_type
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@shortDescription	bwcore:BwElement	member	.rules[0].step.input_elements[3].short_description
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@sidKeyfigure	bwcore:BwElement	member	.rules[0].step.input_elements[3].sid_keyfigure
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@stagingOnlyField	bwcore:BwElement	member	.rules[0].step.input_elements[3].staging_only_field
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@timeDependent	bwcore:BwElement	member	.rules[0].step.input_elements[3].time_dependent
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@useShortDescription	bwcore:BwElement	member	.rules[0].step.input_elements[3].use_short_description
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@uuid	bwcore:BwElement	member	.rules[0].step.input_elements[3].uuid
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@aggregationCanBeOverwritten	trfn:TransformationElement	member	.rules[0].step.input_elements[3].aggregation_can_be_overwritten
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@aggregationType	trfn:TransformationElement	member	.rules[0].step.input_elements[3].aggregation_type
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@defaultAggregationType	trfn:TransformationElement	member	.rules[0].step.input_elements[3].default_aggregation_type
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@groupedExtraction	trfn:TransformationElement	member	.rules[0].step.input_elements[3].grouped_extraction
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@intType	trfn:TransformationElement	member	.rules[0].step.input_elements[3].int_type
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@key	trfn:TransformationElement	member	.rules[0].step.input_elements[3].key
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@masterDataCheckObjectName	trfn:TransformationElement	member	.rules[0].step.input_elements[3].master_data_check_object_name
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@masterDataCheckObjectType	trfn:TransformationElement	member	.rules[0].step.input_elements[3].master_data_check_object_type
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@performMasterDataCheck	trfn:TransformationElement	member	.rules[0].step.input_elements[3].perform_master_data_check
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@posit	trfn:TransformationElement	member	.rules[0].step.input_elements[3].posit
+/transformation/group/rule/step[Step]/input/element[TransformationElement]@transferRoutine	trfn:TransformationElement	member	.rules[0].step.input_elements[3].transfer_routine
+/transformation/group/rule/step[Step]/input/element[TransformationElement]/compoundInfoObject	bwcore:BwElement	member	.rules[0].step.input_elements[3].compounding[0]
+/transformation/group/rule/step[Step]/input/element[TransformationElement]/semantics	bwcore:BwElement	member	.rules[0].step.input_elements[3].semantics
+/transformation/group/rule/step[Step]/input/element[TransformationElement]/associationType	bwcore:BwElement	member	.rules[0].step.input_elements[3].association_type
+/transformation/group/rule/step[Step]/input/element[TransformationElement]/associationValid	bwcore:BwElement	member	.rules[0].step.input_elements[3].association_valid
+/transformation/group/rule/step[Step]/input/element[TransformationElement]/temporalJoinField	bwcore:BwElement	member	.rules[0].step.input_elements[3].temporal_join_field
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.input_elements[4].association_last_changed
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]@baseInfoObjectName	bwcore:BwElement	member	.rules[0].step.input_elements[4].base_iobj
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]@conversionRoutine	bwcore:BwElement	member	.rules[0].step.input_elements[4].conversion_routine
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]@conversionType	bwcore:BwElement	member	.rules[0].step.input_elements[4].conversion_type
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]@dimension	bwcore:BwElement	member	.rules[0].step.input_elements[4].dimension
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]@forcedGroupBy	bwcore:BwElement	member	.rules[0].step.input_elements[4].forced_group_by
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]@lowerCase	bwcore:BwElement	member	.rules[0].step.input_elements[4].lower_case
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]@outputLength	bwcore:BwElement	member	.rules[0].step.input_elements[4].output_length
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]@semanticDescriptionType	bwcore:BwElement	member	.rules[0].step.input_elements[4].semantic_description_type
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]@shortDescription	bwcore:BwElement	member	.rules[0].step.input_elements[4].short_description
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]@sidKeyfigure	bwcore:BwElement	member	.rules[0].step.input_elements[4].sid_keyfigure
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]@stagingOnlyField	bwcore:BwElement	member	.rules[0].step.input_elements[4].staging_only_field
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]@timeDependent	bwcore:BwElement	member	.rules[0].step.input_elements[4].time_dependent
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]@useShortDescription	bwcore:BwElement	member	.rules[0].step.input_elements[4].use_short_description
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]@uuid	bwcore:BwElement	member	.rules[0].step.input_elements[4].uuid
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/compoundInfoObject	bwcore:BwElement	member	.rules[0].step.input_elements[4].compounding[0]
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/semantics	bwcore:BwElement	member	.rules[0].step.input_elements[4].semantics
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/associationType	bwcore:BwElement	member	.rules[0].step.input_elements[4].association_type
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/associationValid	bwcore:BwElement	member	.rules[0].step.input_elements[4].association_valid
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/temporalJoinField	bwcore:BwElement	member	.rules[0].step.input_elements[4].temporal_join_field
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalCharacteristicProperties]/documentProperty	bwcore:LocalCharacteristicProperties	lost	
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalCharacteristicProperties]/display	bwcore:LocalCharacteristicProperties	lost	
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/localProperties[LocalCharacteristicProperties]/selection	bwcore:LocalCharacteristicProperties	lost	
@@ -286,7 +286,7 @@
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/navigationAttribute/filterValueSelection	bwcore:InfoProviderNavigationAttribute	lost	
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/navigationAttribute/compoundingParent	bwcore:InfoProviderNavigationAttribute	lost	
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/description@textType	bwcore:LocalizedBwText	lost	
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/description@textType	bwcore:LocalizedBwText	member	.rules[0].step.input_elements[4].description_text.text_type
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@conversionExitSource	rsds:FieldProperties	lost	
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@outputLength	rsds:FieldProperties	lost	
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@position	rsds:FieldProperties	lost	
@@ -295,28 +295,28 @@
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@selectionType	rsds:FieldProperties	lost	
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@transfer	rsds:FieldProperties	lost	
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@transferNotAllowed	rsds:FieldProperties	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]@associationLastChanged	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]@baseInfoObjectName	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]@conversionRoutine	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]@conversionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]@dimension	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]@forcedGroupBy	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]@lowerCase	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]@outputLength	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]@semanticDescriptionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]@shortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]@sidKeyfigure	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]@stagingOnlyField	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]@timeDependent	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]@useShortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]@uuid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]@navigationalAttribute	adso:AdsoElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]@sidDeterminationMode	adso:AdsoElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/compoundInfoObject	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/semantics	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/associationType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/associationValid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/input/element[AdsoElement]/temporalJoinField	bwcore:BwElement	lost	
+/transformation/group/rule/step[Step]/input/element[AdsoElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.input_elements[6].association_last_changed
+/transformation/group/rule/step[Step]/input/element[AdsoElement]@baseInfoObjectName	bwcore:BwElement	member	.rules[0].step.input_elements[6].base_iobj
+/transformation/group/rule/step[Step]/input/element[AdsoElement]@conversionRoutine	bwcore:BwElement	member	.rules[0].step.input_elements[6].conversion_routine
+/transformation/group/rule/step[Step]/input/element[AdsoElement]@conversionType	bwcore:BwElement	member	.rules[0].step.input_elements[6].conversion_type
+/transformation/group/rule/step[Step]/input/element[AdsoElement]@dimension	bwcore:BwElement	member	.rules[0].step.input_elements[6].dimension
+/transformation/group/rule/step[Step]/input/element[AdsoElement]@forcedGroupBy	bwcore:BwElement	member	.rules[0].step.input_elements[6].forced_group_by
+/transformation/group/rule/step[Step]/input/element[AdsoElement]@lowerCase	bwcore:BwElement	member	.rules[0].step.input_elements[6].lower_case
+/transformation/group/rule/step[Step]/input/element[AdsoElement]@outputLength	bwcore:BwElement	member	.rules[0].step.input_elements[6].output_length
+/transformation/group/rule/step[Step]/input/element[AdsoElement]@semanticDescriptionType	bwcore:BwElement	member	.rules[0].step.input_elements[6].semantic_description_type
+/transformation/group/rule/step[Step]/input/element[AdsoElement]@shortDescription	bwcore:BwElement	member	.rules[0].step.input_elements[6].short_description
+/transformation/group/rule/step[Step]/input/element[AdsoElement]@sidKeyfigure	bwcore:BwElement	member	.rules[0].step.input_elements[6].sid_keyfigure
+/transformation/group/rule/step[Step]/input/element[AdsoElement]@stagingOnlyField	bwcore:BwElement	member	.rules[0].step.input_elements[6].staging_only_field
+/transformation/group/rule/step[Step]/input/element[AdsoElement]@timeDependent	bwcore:BwElement	member	.rules[0].step.input_elements[6].time_dependent
+/transformation/group/rule/step[Step]/input/element[AdsoElement]@useShortDescription	bwcore:BwElement	member	.rules[0].step.input_elements[6].use_short_description
+/transformation/group/rule/step[Step]/input/element[AdsoElement]@uuid	bwcore:BwElement	member	.rules[0].step.input_elements[6].uuid
+/transformation/group/rule/step[Step]/input/element[AdsoElement]@navigationalAttribute	adso:AdsoElement	member	.rules[0].step.input_elements[6].navigational_attribute
+/transformation/group/rule/step[Step]/input/element[AdsoElement]@sidDeterminationMode	adso:AdsoElement	member	.rules[0].step.input_elements[6].sid_determination_mode
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/compoundInfoObject	bwcore:BwElement	member	.rules[0].step.input_elements[6].compounding[0]
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/semantics	bwcore:BwElement	member	.rules[0].step.input_elements[6].semantics
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/associationType	bwcore:BwElement	member	.rules[0].step.input_elements[6].association_type
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/associationValid	bwcore:BwElement	member	.rules[0].step.input_elements[6].association_valid
+/transformation/group/rule/step[Step]/input/element[AdsoElement]/temporalJoinField	bwcore:BwElement	member	.rules[0].step.input_elements[6].temporal_join_field
 /transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalCharacteristicProperties]/documentProperty	bwcore:LocalCharacteristicProperties	lost	
 /transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalCharacteristicProperties]/display	bwcore:LocalCharacteristicProperties	lost	
 /transformation/group/rule/step[Step]/input/element[AdsoElement]/localProperties[LocalCharacteristicProperties]/selection	bwcore:LocalCharacteristicProperties	lost	
@@ -335,139 +335,139 @@
 /transformation/group/rule/step[Step]/input/element[AdsoElement]/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	lost	
 /transformation/group/rule/step[Step]/output@id	trfn:IdContainer	lost	
 /transformation/group/rule/step[Step]/output/input	trfn:OutParameter	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]@associationLastChanged	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]@baseInfoObjectName	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]@conversionRoutine	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]@conversionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]@dimension	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]@forcedGroupBy	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]@lowerCase	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]@outputLength	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]@semanticDescriptionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]@shortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]@sidKeyfigure	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]@stagingOnlyField	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]@timeDependent	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]@useShortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]@uuid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]/compoundInfoObject	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]/semantics	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]/associationType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]/associationValid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[BwElement]/temporalJoinField	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@associationLastChanged	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@baseInfoObjectName	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@conversionRoutine	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@conversionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@dimension	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@forcedGroupBy	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@lowerCase	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@outputLength	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@semanticDescriptionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@shortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@sidKeyfigure	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@stagingOnlyField	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@timeDependent	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@useShortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@uuid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]/compoundInfoObject	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]/semantics	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]/associationType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]/associationValid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]/temporalJoinField	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@associationLastChanged	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@baseInfoObjectName	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@conversionRoutine	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@conversionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@dimension	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@forcedGroupBy	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@lowerCase	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@outputLength	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@semanticDescriptionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@shortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@sidKeyfigure	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@stagingOnlyField	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@timeDependent	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@useShortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@uuid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]/compoundInfoObject	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]/semantics	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]/associationType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]/associationValid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]/temporalJoinField	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@associationLastChanged	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@baseInfoObjectName	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@conversionRoutine	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@conversionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@dimension	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@forcedGroupBy	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@lowerCase	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@outputLength	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@semanticDescriptionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@shortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@sidKeyfigure	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@stagingOnlyField	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@timeDependent	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@useShortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@uuid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@aggregationCanBeOverwritten	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@aggregationType	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@defaultAggregationType	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@groupedExtraction	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@intType	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@key	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@masterDataCheckObjectName	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@masterDataCheckObjectType	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@performMasterDataCheck	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@posit	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]@transferRoutine	trfn:TransformationElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]/compoundInfoObject	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]/semantics	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]/associationType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]/associationValid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[TransformationElement]/temporalJoinField	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]@associationLastChanged	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]@baseInfoObjectName	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]@conversionRoutine	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]@conversionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]@dimension	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]@forcedGroupBy	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]@lowerCase	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]@outputLength	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]@semanticDescriptionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]@shortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]@sidKeyfigure	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]@stagingOnlyField	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]@timeDependent	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]@useShortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]@uuid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]/compoundInfoObject	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]/semantics	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]/associationType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]/associationValid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[DataSourceElement]/temporalJoinField	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]@associationLastChanged	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]@baseInfoObjectName	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]@conversionRoutine	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]@conversionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]@dimension	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]@forcedGroupBy	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]@lowerCase	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]@outputLength	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]@semanticDescriptionType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]@shortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]@sidKeyfigure	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]@stagingOnlyField	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]@timeDependent	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]@useShortDescription	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]@uuid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]@navigationalAttribute	adso:AdsoElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]@sidDeterminationMode	adso:AdsoElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]/compoundInfoObject	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]/semantics	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]/associationType	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]/associationValid	bwcore:BwElement	lost	
-/transformation/group/rule/step[Step]/output/element[AdsoElement]/temporalJoinField	bwcore:BwElement	lost	
+/transformation/group/rule/step[Step]/output/element[BwElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.output_elements[0].association_last_changed
+/transformation/group/rule/step[Step]/output/element[BwElement]@baseInfoObjectName	bwcore:BwElement	member	.rules[0].step.output_elements[0].base_iobj
+/transformation/group/rule/step[Step]/output/element[BwElement]@conversionRoutine	bwcore:BwElement	member	.rules[0].step.output_elements[0].conversion_routine
+/transformation/group/rule/step[Step]/output/element[BwElement]@conversionType	bwcore:BwElement	member	.rules[0].step.output_elements[0].conversion_type
+/transformation/group/rule/step[Step]/output/element[BwElement]@dimension	bwcore:BwElement	member	.rules[0].step.output_elements[0].dimension
+/transformation/group/rule/step[Step]/output/element[BwElement]@forcedGroupBy	bwcore:BwElement	member	.rules[0].step.output_elements[0].forced_group_by
+/transformation/group/rule/step[Step]/output/element[BwElement]@lowerCase	bwcore:BwElement	member	.rules[0].step.output_elements[0].lower_case
+/transformation/group/rule/step[Step]/output/element[BwElement]@outputLength	bwcore:BwElement	member	.rules[0].step.output_elements[0].output_length
+/transformation/group/rule/step[Step]/output/element[BwElement]@semanticDescriptionType	bwcore:BwElement	member	.rules[0].step.output_elements[0].semantic_description_type
+/transformation/group/rule/step[Step]/output/element[BwElement]@shortDescription	bwcore:BwElement	member	.rules[0].step.output_elements[0].short_description
+/transformation/group/rule/step[Step]/output/element[BwElement]@sidKeyfigure	bwcore:BwElement	member	.rules[0].step.output_elements[0].sid_keyfigure
+/transformation/group/rule/step[Step]/output/element[BwElement]@stagingOnlyField	bwcore:BwElement	member	.rules[0].step.output_elements[0].staging_only_field
+/transformation/group/rule/step[Step]/output/element[BwElement]@timeDependent	bwcore:BwElement	member	.rules[0].step.output_elements[0].time_dependent
+/transformation/group/rule/step[Step]/output/element[BwElement]@useShortDescription	bwcore:BwElement	member	.rules[0].step.output_elements[0].use_short_description
+/transformation/group/rule/step[Step]/output/element[BwElement]@uuid	bwcore:BwElement	member	.rules[0].step.output_elements[0].uuid
+/transformation/group/rule/step[Step]/output/element[BwElement]/compoundInfoObject	bwcore:BwElement	member	.rules[0].step.output_elements[0].compounding[0]
+/transformation/group/rule/step[Step]/output/element[BwElement]/semantics	bwcore:BwElement	member	.rules[0].step.output_elements[0].semantics
+/transformation/group/rule/step[Step]/output/element[BwElement]/associationType	bwcore:BwElement	member	.rules[0].step.output_elements[0].association_type
+/transformation/group/rule/step[Step]/output/element[BwElement]/associationValid	bwcore:BwElement	member	.rules[0].step.output_elements[0].association_valid
+/transformation/group/rule/step[Step]/output/element[BwElement]/temporalJoinField	bwcore:BwElement	member	.rules[0].step.output_elements[0].temporal_join_field
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.output_elements[1].association_last_changed
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@baseInfoObjectName	bwcore:BwElement	member	.rules[0].step.output_elements[1].base_iobj
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@conversionRoutine	bwcore:BwElement	member	.rules[0].step.output_elements[1].conversion_routine
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@conversionType	bwcore:BwElement	member	.rules[0].step.output_elements[1].conversion_type
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@dimension	bwcore:BwElement	member	.rules[0].step.output_elements[1].dimension
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@forcedGroupBy	bwcore:BwElement	member	.rules[0].step.output_elements[1].forced_group_by
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@lowerCase	bwcore:BwElement	member	.rules[0].step.output_elements[1].lower_case
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@outputLength	bwcore:BwElement	member	.rules[0].step.output_elements[1].output_length
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@semanticDescriptionType	bwcore:BwElement	member	.rules[0].step.output_elements[1].semantic_description_type
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@shortDescription	bwcore:BwElement	member	.rules[0].step.output_elements[1].short_description
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@sidKeyfigure	bwcore:BwElement	member	.rules[0].step.output_elements[1].sid_keyfigure
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@stagingOnlyField	bwcore:BwElement	member	.rules[0].step.output_elements[1].staging_only_field
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@timeDependent	bwcore:BwElement	member	.rules[0].step.output_elements[1].time_dependent
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@useShortDescription	bwcore:BwElement	member	.rules[0].step.output_elements[1].use_short_description
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]@uuid	bwcore:BwElement	member	.rules[0].step.output_elements[1].uuid
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]/compoundInfoObject	bwcore:BwElement	member	.rules[0].step.output_elements[1].compounding[0]
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]/semantics	bwcore:BwElement	member	.rules[0].step.output_elements[1].semantics
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]/associationType	bwcore:BwElement	member	.rules[0].step.output_elements[1].association_type
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]/associationValid	bwcore:BwElement	member	.rules[0].step.output_elements[1].association_valid
+/transformation/group/rule/step[Step]/output/element[CalculatedBwElement]/temporalJoinField	bwcore:BwElement	member	.rules[0].step.output_elements[1].temporal_join_field
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.output_elements[2].association_last_changed
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@baseInfoObjectName	bwcore:BwElement	member	.rules[0].step.output_elements[2].base_iobj
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@conversionRoutine	bwcore:BwElement	member	.rules[0].step.output_elements[2].conversion_routine
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@conversionType	bwcore:BwElement	member	.rules[0].step.output_elements[2].conversion_type
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@dimension	bwcore:BwElement	member	.rules[0].step.output_elements[2].dimension
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@forcedGroupBy	bwcore:BwElement	member	.rules[0].step.output_elements[2].forced_group_by
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@lowerCase	bwcore:BwElement	member	.rules[0].step.output_elements[2].lower_case
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@outputLength	bwcore:BwElement	member	.rules[0].step.output_elements[2].output_length
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@semanticDescriptionType	bwcore:BwElement	member	.rules[0].step.output_elements[2].semantic_description_type
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@shortDescription	bwcore:BwElement	member	.rules[0].step.output_elements[2].short_description
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@sidKeyfigure	bwcore:BwElement	member	.rules[0].step.output_elements[2].sid_keyfigure
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@stagingOnlyField	bwcore:BwElement	member	.rules[0].step.output_elements[2].staging_only_field
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@timeDependent	bwcore:BwElement	member	.rules[0].step.output_elements[2].time_dependent
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@useShortDescription	bwcore:BwElement	member	.rules[0].step.output_elements[2].use_short_description
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]@uuid	bwcore:BwElement	member	.rules[0].step.output_elements[2].uuid
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]/compoundInfoObject	bwcore:BwElement	member	.rules[0].step.output_elements[2].compounding[0]
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]/semantics	bwcore:BwElement	member	.rules[0].step.output_elements[2].semantics
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]/associationType	bwcore:BwElement	member	.rules[0].step.output_elements[2].association_type
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]/associationValid	bwcore:BwElement	member	.rules[0].step.output_elements[2].association_valid
+/transformation/group/rule/step[Step]/output/element[RestrictedBwElement]/temporalJoinField	bwcore:BwElement	member	.rules[0].step.output_elements[2].temporal_join_field
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.output_elements[3].association_last_changed
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@baseInfoObjectName	bwcore:BwElement	member	.rules[0].step.output_elements[3].base_iobj
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@conversionRoutine	bwcore:BwElement	member	.rules[0].step.output_elements[3].conversion_routine
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@conversionType	bwcore:BwElement	member	.rules[0].step.output_elements[3].conversion_type
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@dimension	bwcore:BwElement	member	.rules[0].step.output_elements[3].dimension
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@forcedGroupBy	bwcore:BwElement	member	.rules[0].step.output_elements[3].forced_group_by
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@lowerCase	bwcore:BwElement	member	.rules[0].step.output_elements[3].lower_case
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@outputLength	bwcore:BwElement	member	.rules[0].step.output_elements[3].output_length
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@semanticDescriptionType	bwcore:BwElement	member	.rules[0].step.output_elements[3].semantic_description_type
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@shortDescription	bwcore:BwElement	member	.rules[0].step.output_elements[3].short_description
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@sidKeyfigure	bwcore:BwElement	member	.rules[0].step.output_elements[3].sid_keyfigure
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@stagingOnlyField	bwcore:BwElement	member	.rules[0].step.output_elements[3].staging_only_field
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@timeDependent	bwcore:BwElement	member	.rules[0].step.output_elements[3].time_dependent
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@useShortDescription	bwcore:BwElement	member	.rules[0].step.output_elements[3].use_short_description
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@uuid	bwcore:BwElement	member	.rules[0].step.output_elements[3].uuid
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@aggregationCanBeOverwritten	trfn:TransformationElement	member	.rules[0].step.output_elements[3].aggregation_can_be_overwritten
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@aggregationType	trfn:TransformationElement	member	.rules[0].step.output_elements[3].aggregation_type
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@defaultAggregationType	trfn:TransformationElement	member	.rules[0].step.output_elements[3].default_aggregation_type
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@groupedExtraction	trfn:TransformationElement	member	.rules[0].step.output_elements[3].grouped_extraction
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@intType	trfn:TransformationElement	member	.rules[0].step.output_elements[3].int_type
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@key	trfn:TransformationElement	member	.rules[0].step.output_elements[3].key
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@masterDataCheckObjectName	trfn:TransformationElement	member	.rules[0].step.output_elements[3].master_data_check_object_name
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@masterDataCheckObjectType	trfn:TransformationElement	member	.rules[0].step.output_elements[3].master_data_check_object_type
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@performMasterDataCheck	trfn:TransformationElement	member	.rules[0].step.output_elements[3].perform_master_data_check
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@posit	trfn:TransformationElement	member	.rules[0].step.output_elements[3].posit
+/transformation/group/rule/step[Step]/output/element[TransformationElement]@transferRoutine	trfn:TransformationElement	member	.rules[0].step.output_elements[3].transfer_routine
+/transformation/group/rule/step[Step]/output/element[TransformationElement]/compoundInfoObject	bwcore:BwElement	member	.rules[0].step.output_elements[3].compounding[0]
+/transformation/group/rule/step[Step]/output/element[TransformationElement]/semantics	bwcore:BwElement	member	.rules[0].step.output_elements[3].semantics
+/transformation/group/rule/step[Step]/output/element[TransformationElement]/associationType	bwcore:BwElement	member	.rules[0].step.output_elements[3].association_type
+/transformation/group/rule/step[Step]/output/element[TransformationElement]/associationValid	bwcore:BwElement	member	.rules[0].step.output_elements[3].association_valid
+/transformation/group/rule/step[Step]/output/element[TransformationElement]/temporalJoinField	bwcore:BwElement	member	.rules[0].step.output_elements[3].temporal_join_field
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.output_elements[4].association_last_changed
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]@baseInfoObjectName	bwcore:BwElement	member	.rules[0].step.output_elements[4].base_iobj
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]@conversionRoutine	bwcore:BwElement	member	.rules[0].step.output_elements[4].conversion_routine
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]@conversionType	bwcore:BwElement	member	.rules[0].step.output_elements[4].conversion_type
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]@dimension	bwcore:BwElement	member	.rules[0].step.output_elements[4].dimension
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]@forcedGroupBy	bwcore:BwElement	member	.rules[0].step.output_elements[4].forced_group_by
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]@lowerCase	bwcore:BwElement	member	.rules[0].step.output_elements[4].lower_case
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]@outputLength	bwcore:BwElement	member	.rules[0].step.output_elements[4].output_length
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]@semanticDescriptionType	bwcore:BwElement	member	.rules[0].step.output_elements[4].semantic_description_type
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]@shortDescription	bwcore:BwElement	member	.rules[0].step.output_elements[4].short_description
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]@sidKeyfigure	bwcore:BwElement	member	.rules[0].step.output_elements[4].sid_keyfigure
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]@stagingOnlyField	bwcore:BwElement	member	.rules[0].step.output_elements[4].staging_only_field
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]@timeDependent	bwcore:BwElement	member	.rules[0].step.output_elements[4].time_dependent
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]@useShortDescription	bwcore:BwElement	member	.rules[0].step.output_elements[4].use_short_description
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]@uuid	bwcore:BwElement	member	.rules[0].step.output_elements[4].uuid
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]/compoundInfoObject	bwcore:BwElement	member	.rules[0].step.output_elements[4].compounding[0]
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]/semantics	bwcore:BwElement	member	.rules[0].step.output_elements[4].semantics
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]/associationType	bwcore:BwElement	member	.rules[0].step.output_elements[4].association_type
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]/associationValid	bwcore:BwElement	member	.rules[0].step.output_elements[4].association_valid
+/transformation/group/rule/step[Step]/output/element[DataSourceElement]/temporalJoinField	bwcore:BwElement	member	.rules[0].step.output_elements[4].temporal_join_field
+/transformation/group/rule/step[Step]/output/element[AdsoElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.output_elements[6].association_last_changed
+/transformation/group/rule/step[Step]/output/element[AdsoElement]@baseInfoObjectName	bwcore:BwElement	member	.rules[0].step.output_elements[6].base_iobj
+/transformation/group/rule/step[Step]/output/element[AdsoElement]@conversionRoutine	bwcore:BwElement	member	.rules[0].step.output_elements[6].conversion_routine
+/transformation/group/rule/step[Step]/output/element[AdsoElement]@conversionType	bwcore:BwElement	member	.rules[0].step.output_elements[6].conversion_type
+/transformation/group/rule/step[Step]/output/element[AdsoElement]@dimension	bwcore:BwElement	member	.rules[0].step.output_elements[6].dimension
+/transformation/group/rule/step[Step]/output/element[AdsoElement]@forcedGroupBy	bwcore:BwElement	member	.rules[0].step.output_elements[6].forced_group_by
+/transformation/group/rule/step[Step]/output/element[AdsoElement]@lowerCase	bwcore:BwElement	member	.rules[0].step.output_elements[6].lower_case
+/transformation/group/rule/step[Step]/output/element[AdsoElement]@outputLength	bwcore:BwElement	member	.rules[0].step.output_elements[6].output_length
+/transformation/group/rule/step[Step]/output/element[AdsoElement]@semanticDescriptionType	bwcore:BwElement	member	.rules[0].step.output_elements[6].semantic_description_type
+/transformation/group/rule/step[Step]/output/element[AdsoElement]@shortDescription	bwcore:BwElement	member	.rules[0].step.output_elements[6].short_description
+/transformation/group/rule/step[Step]/output/element[AdsoElement]@sidKeyfigure	bwcore:BwElement	member	.rules[0].step.output_elements[6].sid_keyfigure
+/transformation/group/rule/step[Step]/output/element[AdsoElement]@stagingOnlyField	bwcore:BwElement	member	.rules[0].step.output_elements[6].staging_only_field
+/transformation/group/rule/step[Step]/output/element[AdsoElement]@timeDependent	bwcore:BwElement	member	.rules[0].step.output_elements[6].time_dependent
+/transformation/group/rule/step[Step]/output/element[AdsoElement]@useShortDescription	bwcore:BwElement	member	.rules[0].step.output_elements[6].use_short_description
+/transformation/group/rule/step[Step]/output/element[AdsoElement]@uuid	bwcore:BwElement	member	.rules[0].step.output_elements[6].uuid
+/transformation/group/rule/step[Step]/output/element[AdsoElement]@navigationalAttribute	adso:AdsoElement	member	.rules[0].step.output_elements[6].navigational_attribute
+/transformation/group/rule/step[Step]/output/element[AdsoElement]@sidDeterminationMode	adso:AdsoElement	member	.rules[0].step.output_elements[6].sid_determination_mode
+/transformation/group/rule/step[Step]/output/element[AdsoElement]/compoundInfoObject	bwcore:BwElement	member	.rules[0].step.output_elements[6].compounding[0]
+/transformation/group/rule/step[Step]/output/element[AdsoElement]/semantics	bwcore:BwElement	member	.rules[0].step.output_elements[6].semantics
+/transformation/group/rule/step[Step]/output/element[AdsoElement]/associationType	bwcore:BwElement	member	.rules[0].step.output_elements[6].association_type
+/transformation/group/rule/step[Step]/output/element[AdsoElement]/associationValid	bwcore:BwElement	member	.rules[0].step.output_elements[6].association_valid
+/transformation/group/rule/step[Step]/output/element[AdsoElement]/temporalJoinField	bwcore:BwElement	member	.rules[0].step.output_elements[6].temporal_join_field
 /transformation/group/rule/step[StepConstant]@id	trfn:IdContainer	lost	
 /transformation/group/rule/step[StepConstant]@rank	trfn:Step	lost	
 /transformation/group/rule/step[StepConstant]@type	trfn:Step	lost	

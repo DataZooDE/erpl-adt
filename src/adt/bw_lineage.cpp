@@ -108,6 +108,17 @@ BwTransformationStep ParseStep(const tinyxml2::XMLElement* element) {
                                     child->GetText());
         }
     }
+    for (auto* child = element->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        const bool input = atom_parser::HasLocalName(child, "input");
+        if (!input && !atom_parser::HasLocalName(child, "output")) continue;
+        auto& elements = input ? step.input_elements : step.output_elements;
+        for (auto* el = child->FirstChildElement(); el != nullptr; el = el->NextSiblingElement()) {
+            if (atom_parser::HasLocalName(el, "element")) {
+                elements.push_back(bw_element::ParseBwElement(el, child));
+            }
+        }
+    }
     step.formula = AttrOrChild(element, "formula");
     step.constant = AttrOrChild(element, "constant");
     if (step.kind == "read") {
@@ -183,9 +194,11 @@ std::vector<BwTransformationField> ParseStructureFields(
             field.key = IsTruthy(xml_utils::Attr(el, "key"));
             field.posit = xml_utils::AttrIntOr(el, "posit", 0);
             field.default_aggregation = xml_utils::Attr(el, "defaultAggregationType");
-            field.extra = DataAttributes(el, {"name", "intType", "aggregationType", "key",
-                                              "posit", "defaultAggregationType"});
-            if (!field.name.empty()) fields.push_back(std::move(field));
+            field.element = bw_element::ParseBwElement(el, segment);
+            field.element.is_key = field.key;
+            field.extra = field.element.extra;
+            // Kept without a name too: a list that may be incomplete must not look complete.
+            fields.push_back(std::move(field));
         }
     }
     return fields;

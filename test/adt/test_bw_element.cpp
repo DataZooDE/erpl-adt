@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <erpl_adt/adt/bw_json.hpp>
 #include <erpl_adt/adt/bw_lineage.hpp>
 #include "../../test/mocks/mock_adt_session.hpp"
 
@@ -115,7 +116,7 @@ TEST_CASE("BwElement: ADSO fields, including plain fields without InfoObject",
     CHECK(day.is_key);
     CHECK(day.base_iobj == "0DATE");
     CHECK(day.dimension == "GROUP1");
-    CHECK(day.extra.at("sidDeterminationMode") == "S");
+    CHECK(day.sid_determination_mode == "S");
     CHECK(Element(adso, "DOCNO").role == "characteristic");
     CHECK(Element(adso, "DOCNO").is_key);
     CHECK(Element(adso, "DOCNO").aggregation == "NONE");
@@ -187,7 +188,7 @@ TEST_CASE("BwElement: other prefixes and unknown additions of a newer release",
 TEST_CASE("BwElement: child elements without a member are kept", "[adt][bw][element]") {
     const auto cube = Cube(LoadFixture("bw_object_infoprov_cube.xml"));
     const auto& month = Element(cube, "0CALMONTH");
-    CHECK(month.extra.at("associationType") == "1");
+    CHECK(month.association_type == "1");
     CHECK(month.extra.at("localProperties.filterValueSelectionMode") == "Q");
     CHECK(month.extra.at("localProperties.authorizationRelevant") == "N");
     CHECK(month.extra.at("consumptionViewProperties@sidConversionType") == "V");
@@ -202,4 +203,44 @@ TEST_CASE("BwElement: child elements without a member are kept", "[adt][bw][elem
             CHECK(key.find("navigationAttribute") == std::string::npos);
         }
     }
+}
+
+namespace {
+
+// An ADSO with one field that holds `body`.
+BwAdsoDetail OneField(const std::string& attributes, const std::string& body) {
+    return Adso(R"(<?xml version="1.0"?><adso:dataStore xmlns:adso="http://www.sap.com/bw/modeling/BwAdso.ecore" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" name="ZT133E1"><element name="F1" )" +
+                attributes + ">" + body + "</element></adso:dataStore>");
+}
+
+std::string Lines(const BwAdsoDetail& detail) {
+    std::string text;
+    for (const auto& [label, value] : BwAdsoLines(detail)) text += label + ": " + value + "\n";
+    return text;
+}
+
+}  // namespace
+
+TEST_CASE("BwElement: inline type and texts are typed", "[adt][bw][element]") {
+    const auto adso = OneField(
+        R"(lowerCase="true" conversionType="I")",
+        R"(<descriptions label="Long" quickInfo="Quick"/><inlineType name="CHAR" length="10" semanticType="email"><dataElementName>ZDE</dataElementName></inlineType>)");
+    const auto& e = Element(adso, "F1");
+    REQUIRE(e.inline_type.has_value());
+    CHECK(e.inline_type->data_element_name == "ZDE");
+    CHECK(e.inline_type->semantic_type == "email");
+    CHECK(e.lower_case == true);
+    REQUIRE(e.descriptions.has_value());
+    CHECK(e.descriptions->quick_info == "Quick");
+    CHECK(e.extra.empty());
+    CHECK(Lines(adso).find("F1 options: data element=ZDE, semantic type=email, lower case") !=
+          std::string::npos);
+}
+
+TEST_CASE("BwElement: a value of the wrong kind stays in extra", "[adt][bw][element]") {
+    const auto adso = OneField(R"(lowerCase="maybe" outputLength="x")", "");
+    const auto& e = Element(adso, "F1");
+    CHECK_FALSE(e.lower_case.has_value());
+    CHECK(e.extra.at("lowerCase") == "maybe");
+    CHECK(e.extra.at("outputLength") == "x");
 }

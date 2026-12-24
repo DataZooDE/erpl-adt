@@ -29,30 +29,30 @@
 /compositeView/viewNode/element@infoObjectName	ST	member	.fields[0].info_object
 /compositeView/viewNode/element@dimension	ST	member	.fields[0].dimension
 /compositeView/viewNode/element@baseInfoObjectName	ST	member	.fields[0].base_iobj
-/compositeView/viewNode/element@sidDeterminationMode	ST	raw	.fields[0].extra.sidDeterminationMode
-/compositeView/viewNode/element@sidKeyfigure	ST	raw	.fields[0].extra.sidKeyfigure
+/compositeView/viewNode/element@sidDeterminationMode	ST	member	.fields[0].sid_determination_mode
+/compositeView/viewNode/element@sidKeyfigure	ST	member	.fields[0].sid_keyfigure
 /compositeView/viewNode/element@conversionRoutine	ST	member	.fields[0].conversion_routine
-/compositeView/viewNode/element@conversionType	ST	raw	.fields[0].extra.conversionType
-/compositeView/viewNode/element@lowerCase	ST	raw	.fields[0].extra.lowerCase
+/compositeView/viewNode/element@conversionType	ST	member	.fields[0].conversion_type
+/compositeView/viewNode/element@lowerCase	ST	member	.fields[0].lower_case
 /compositeView/viewNode/element@timeDependent	ST	member	.fields[0].time_dependent
-/compositeView/viewNode/element@hidden	ST	raw	.fields[0].extra.hidden
-/compositeView/viewNode/element@uuid	ST	raw	.fields[0].extra.uuid
-/compositeView/viewNode/element@associationLastChanged	ST	raw	.fields[0].extra.associationLastChanged
-/compositeView/viewNode/element/descriptions@textType	ST	raw	.fields[0].extra.descriptions@textType
-/compositeView/viewNode/element/descriptions@label	ST	raw	.fields[0].extra.descriptions@label
-/compositeView/viewNode/element/descriptions@quickInfo	ST	raw	.fields[0].extra.descriptions@quickInfo
-/compositeView/viewNode/element/endUserTexts@textType	ST	lost	
-/compositeView/viewNode/element/endUserTexts@label	ST	lost	
-/compositeView/viewNode/element/endUserTexts@quickInfo	ST	lost	
+/compositeView/viewNode/element@hidden	ST	member	.fields[0].hidden
+/compositeView/viewNode/element@uuid	ST	member	.fields[0].uuid
+/compositeView/viewNode/element@associationLastChanged	ST	member	.fields[0].association_last_changed
+/compositeView/viewNode/element/descriptions@textType	ST	member	.fields[0].descriptions.text_type
+/compositeView/viewNode/element/descriptions@label	ST	member	.fields[0].descriptions.label
+/compositeView/viewNode/element/descriptions@quickInfo	ST	member	.fields[0].descriptions.quick_info
+/compositeView/viewNode/element/endUserTexts@textType	ST	member	.fields[0].end_user_texts.text_type
+/compositeView/viewNode/element/endUserTexts@label	ST	member	.fields[0].end_user_texts.label
+/compositeView/viewNode/element/endUserTexts@quickInfo	ST	member	.fields[0].end_user_texts.quick_info
 /compositeView/viewNode/element/inlineType@name	ST	member	.fields[0].data_type
-/compositeView/viewNode/element/inlineType@primitiveType	ST	lost	
+/compositeView/viewNode/element/inlineType@primitiveType	ST	member	.fields[0].inline_type.primitive_type
 /compositeView/viewNode/element/inlineType@length	ST	member	.fields[0].length
-/compositeView/viewNode/element/inlineType@globalElementName	ST	lost	
+/compositeView/viewNode/element/inlineType@globalElementName	ST	member	.fields[0].inline_type.global_element_name
 /compositeView/viewNode/element/inlineType@precision	ST	member	.fields[0].precision
 /compositeView/viewNode/element/inlineType@scale	ST	member	.fields[0].scale
-/compositeView/viewNode/element/inlineType@semanticType	ST	lost	
-/compositeView/viewNode/element/inlineType/dataElementName	ST	lost	
-/compositeView/viewNode/element/fixedUnit@intValue	ST	lost	
+/compositeView/viewNode/element/inlineType@semanticType	ST	member	.fields[0].inline_type.semantic_type
+/compositeView/viewNode/element/inlineType/dataElementName	ST	member	.fields[0].inline_type.data_element_name
+/compositeView/viewNode/element/fixedUnit@intValue	ST	member	.fields[0].fixed_unit_int_value
 /compositeView/viewNode/element/fixedUnit	ST	member	.fields[0].fixed_unit
 /compositeView/viewNode/element/restriction@element	ST	raw	.fields[0].extra.restriction@element
 /compositeView/viewNode/element/restriction/valueFilter@value	ST	raw	.fields[0].extra.restriction.valueFilter@value
@@ -97,13 +97,13 @@
 /compositeView/viewNode/element/navigationAttribute/localProperties/display	ST	member	.fields[0].nav_attributes[0].display
 /compositeView/viewNode/element/navigationAttribute/localProperties/filterValueSelectionMode	ST	lost	
 /compositeView/viewNode/element/compoundInfoObject	ST	member	.fields[0].compounding[0]
-/compositeView/viewNode/element/link@href	ST	lost	
-/compositeView/viewNode/element/link@rel	ST	lost	
-/compositeView/viewNode/element/link@hreflang	ST	lost	
-/compositeView/viewNode/element/link@title	ST	lost	
-/compositeView/viewNode/element/link@length	ST	lost	
-/compositeView/viewNode/element/associationType	ST	raw	.fields[0].extra.associationType
-/compositeView/viewNode/element/associationValid	ST	raw	.fields[0].extra.associationValid
+/compositeView/viewNode/element/link@href	ST	member	.fields[0].link[0].href
+/compositeView/viewNode/element/link@rel	ST	member	.fields[0].link[0].rel
+/compositeView/viewNode/element/link@hreflang	ST	member	.fields[0].link[0].hreflang
+/compositeView/viewNode/element/link@title	ST	member	.fields[0].link[0].title
+/compositeView/viewNode/element/link@length	ST	member	.fields[0].link[0].length
+/compositeView/viewNode/element/associationType	ST	member	.fields[0].association_type
+/compositeView/viewNode/element/associationValid	ST	member	.fields[0].association_valid
 /compositeView/viewNode/element/consumptionViewProperties@objectType	ST	member	.fields[0].non_cumulative
 /compositeView/viewNode/element/consumptionViewProperties@metaObject	ST	raw	.fields[0].extra.consumptionViewProperties@metaObject
 /compositeView/viewNode/element/consumptionViewProperties@odsOnly	ST	raw	.fields[0].extra.consumptionViewProperties@odsOnly
@@ -153,30 +153,30 @@
 /compositeView/viewNode/input/temporalElement@infoObjectName	ST	member	.nodes[0].inputs[0].temporal_elements[0].info_object
 /compositeView/viewNode/input/temporalElement@dimension	ST	member	.nodes[0].inputs[0].temporal_elements[0].dimension
 /compositeView/viewNode/input/temporalElement@baseInfoObjectName	ST	member	.nodes[0].inputs[0].temporal_elements[0].base_iobj
-/compositeView/viewNode/input/temporalElement@sidDeterminationMode	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.sidDeterminationMode
-/compositeView/viewNode/input/temporalElement@sidKeyfigure	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.sidKeyfigure
+/compositeView/viewNode/input/temporalElement@sidDeterminationMode	ST	member	.nodes[0].inputs[0].temporal_elements[0].sid_determination_mode
+/compositeView/viewNode/input/temporalElement@sidKeyfigure	ST	member	.nodes[0].inputs[0].temporal_elements[0].sid_keyfigure
 /compositeView/viewNode/input/temporalElement@conversionRoutine	ST	member	.nodes[0].inputs[0].temporal_elements[0].conversion_routine
-/compositeView/viewNode/input/temporalElement@conversionType	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.conversionType
-/compositeView/viewNode/input/temporalElement@lowerCase	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.lowerCase
+/compositeView/viewNode/input/temporalElement@conversionType	ST	member	.nodes[0].inputs[0].temporal_elements[0].conversion_type
+/compositeView/viewNode/input/temporalElement@lowerCase	ST	member	.nodes[0].inputs[0].temporal_elements[0].lower_case
 /compositeView/viewNode/input/temporalElement@timeDependent	ST	member	.nodes[0].inputs[0].temporal_elements[0].time_dependent
-/compositeView/viewNode/input/temporalElement@hidden	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.hidden
-/compositeView/viewNode/input/temporalElement@uuid	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.uuid
-/compositeView/viewNode/input/temporalElement@associationLastChanged	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.associationLastChanged
-/compositeView/viewNode/input/temporalElement/descriptions@textType	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.descriptions@textType
-/compositeView/viewNode/input/temporalElement/descriptions@label	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.descriptions@label
-/compositeView/viewNode/input/temporalElement/descriptions@quickInfo	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.descriptions@quickInfo
-/compositeView/viewNode/input/temporalElement/endUserTexts@textType	ST	lost	
-/compositeView/viewNode/input/temporalElement/endUserTexts@label	ST	lost	
-/compositeView/viewNode/input/temporalElement/endUserTexts@quickInfo	ST	lost	
+/compositeView/viewNode/input/temporalElement@hidden	ST	member	.nodes[0].inputs[0].temporal_elements[0].hidden
+/compositeView/viewNode/input/temporalElement@uuid	ST	member	.nodes[0].inputs[0].temporal_elements[0].uuid
+/compositeView/viewNode/input/temporalElement@associationLastChanged	ST	member	.nodes[0].inputs[0].temporal_elements[0].association_last_changed
+/compositeView/viewNode/input/temporalElement/descriptions@textType	ST	member	.nodes[0].inputs[0].temporal_elements[0].descriptions.text_type
+/compositeView/viewNode/input/temporalElement/descriptions@label	ST	member	.nodes[0].inputs[0].temporal_elements[0].descriptions.label
+/compositeView/viewNode/input/temporalElement/descriptions@quickInfo	ST	member	.nodes[0].inputs[0].temporal_elements[0].descriptions.quick_info
+/compositeView/viewNode/input/temporalElement/endUserTexts@textType	ST	member	.nodes[0].inputs[0].temporal_elements[0].end_user_texts.text_type
+/compositeView/viewNode/input/temporalElement/endUserTexts@label	ST	member	.nodes[0].inputs[0].temporal_elements[0].end_user_texts.label
+/compositeView/viewNode/input/temporalElement/endUserTexts@quickInfo	ST	member	.nodes[0].inputs[0].temporal_elements[0].end_user_texts.quick_info
 /compositeView/viewNode/input/temporalElement/inlineType@name	ST	member	.nodes[0].inputs[0].temporal_elements[0].data_type
-/compositeView/viewNode/input/temporalElement/inlineType@primitiveType	ST	lost	
+/compositeView/viewNode/input/temporalElement/inlineType@primitiveType	ST	member	.nodes[0].inputs[0].temporal_elements[0].inline_type.primitive_type
 /compositeView/viewNode/input/temporalElement/inlineType@length	ST	member	.nodes[0].inputs[0].temporal_elements[0].length
-/compositeView/viewNode/input/temporalElement/inlineType@globalElementName	ST	lost	
+/compositeView/viewNode/input/temporalElement/inlineType@globalElementName	ST	member	.nodes[0].inputs[0].temporal_elements[0].inline_type.global_element_name
 /compositeView/viewNode/input/temporalElement/inlineType@precision	ST	member	.nodes[0].inputs[0].temporal_elements[0].precision
 /compositeView/viewNode/input/temporalElement/inlineType@scale	ST	member	.nodes[0].inputs[0].temporal_elements[0].scale
-/compositeView/viewNode/input/temporalElement/inlineType@semanticType	ST	lost	
-/compositeView/viewNode/input/temporalElement/inlineType/dataElementName	ST	lost	
-/compositeView/viewNode/input/temporalElement/fixedUnit@intValue	ST	lost	
+/compositeView/viewNode/input/temporalElement/inlineType@semanticType	ST	member	.nodes[0].inputs[0].temporal_elements[0].inline_type.semantic_type
+/compositeView/viewNode/input/temporalElement/inlineType/dataElementName	ST	member	.nodes[0].inputs[0].temporal_elements[0].inline_type.data_element_name
+/compositeView/viewNode/input/temporalElement/fixedUnit@intValue	ST	member	.nodes[0].inputs[0].temporal_elements[0].fixed_unit_int_value
 /compositeView/viewNode/input/temporalElement/fixedUnit	ST	member	.nodes[0].inputs[0].temporal_elements[0].fixed_unit
 /compositeView/viewNode/input/temporalElement/restriction@element	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.restriction@element
 /compositeView/viewNode/input/temporalElement/restriction/valueFilter@value	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.restriction.valueFilter@value
@@ -221,13 +221,13 @@
 /compositeView/viewNode/input/temporalElement/navigationAttribute/localProperties/display	ST	member	.nodes[0].inputs[0].temporal_elements[0].nav_attributes[0].display
 /compositeView/viewNode/input/temporalElement/navigationAttribute/localProperties/filterValueSelectionMode	ST	lost	
 /compositeView/viewNode/input/temporalElement/compoundInfoObject	ST	member	.nodes[0].inputs[0].temporal_elements[0].compounding[0]
-/compositeView/viewNode/input/temporalElement/link@href	ST	lost	
-/compositeView/viewNode/input/temporalElement/link@rel	ST	lost	
-/compositeView/viewNode/input/temporalElement/link@hreflang	ST	lost	
-/compositeView/viewNode/input/temporalElement/link@title	ST	lost	
-/compositeView/viewNode/input/temporalElement/link@length	ST	lost	
-/compositeView/viewNode/input/temporalElement/associationType	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.associationType
-/compositeView/viewNode/input/temporalElement/associationValid	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.associationValid
+/compositeView/viewNode/input/temporalElement/link@href	ST	member	.nodes[0].inputs[0].temporal_elements[0].link[0].href
+/compositeView/viewNode/input/temporalElement/link@rel	ST	member	.nodes[0].inputs[0].temporal_elements[0].link[0].rel
+/compositeView/viewNode/input/temporalElement/link@hreflang	ST	member	.nodes[0].inputs[0].temporal_elements[0].link[0].hreflang
+/compositeView/viewNode/input/temporalElement/link@title	ST	member	.nodes[0].inputs[0].temporal_elements[0].link[0].title
+/compositeView/viewNode/input/temporalElement/link@length	ST	member	.nodes[0].inputs[0].temporal_elements[0].link[0].length
+/compositeView/viewNode/input/temporalElement/associationType	ST	member	.nodes[0].inputs[0].temporal_elements[0].association_type
+/compositeView/viewNode/input/temporalElement/associationValid	ST	member	.nodes[0].inputs[0].temporal_elements[0].association_valid
 /compositeView/viewNode/input/temporalElement/consumptionViewProperties@objectType	ST	member	.nodes[0].inputs[0].temporal_elements[0].non_cumulative
 /compositeView/viewNode/input/temporalElement/consumptionViewProperties@metaObject	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.consumptionViewProperties@metaObject
 /compositeView/viewNode/input/temporalElement/consumptionViewProperties@odsOnly	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.consumptionViewProperties@odsOnly
@@ -248,30 +248,30 @@
 /compositeView/viewNode/input/technicalElement@infoObjectName	ST	member	.nodes[0].inputs[0].technical_elements[0].info_object
 /compositeView/viewNode/input/technicalElement@dimension	ST	member	.nodes[0].inputs[0].technical_elements[0].dimension
 /compositeView/viewNode/input/technicalElement@baseInfoObjectName	ST	member	.nodes[0].inputs[0].technical_elements[0].base_iobj
-/compositeView/viewNode/input/technicalElement@sidDeterminationMode	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.sidDeterminationMode
-/compositeView/viewNode/input/technicalElement@sidKeyfigure	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.sidKeyfigure
+/compositeView/viewNode/input/technicalElement@sidDeterminationMode	ST	member	.nodes[0].inputs[0].technical_elements[0].sid_determination_mode
+/compositeView/viewNode/input/technicalElement@sidKeyfigure	ST	member	.nodes[0].inputs[0].technical_elements[0].sid_keyfigure
 /compositeView/viewNode/input/technicalElement@conversionRoutine	ST	member	.nodes[0].inputs[0].technical_elements[0].conversion_routine
-/compositeView/viewNode/input/technicalElement@conversionType	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.conversionType
-/compositeView/viewNode/input/technicalElement@lowerCase	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.lowerCase
+/compositeView/viewNode/input/technicalElement@conversionType	ST	member	.nodes[0].inputs[0].technical_elements[0].conversion_type
+/compositeView/viewNode/input/technicalElement@lowerCase	ST	member	.nodes[0].inputs[0].technical_elements[0].lower_case
 /compositeView/viewNode/input/technicalElement@timeDependent	ST	member	.nodes[0].inputs[0].technical_elements[0].time_dependent
-/compositeView/viewNode/input/technicalElement@hidden	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.hidden
-/compositeView/viewNode/input/technicalElement@uuid	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.uuid
-/compositeView/viewNode/input/technicalElement@associationLastChanged	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.associationLastChanged
-/compositeView/viewNode/input/technicalElement/descriptions@textType	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.descriptions@textType
-/compositeView/viewNode/input/technicalElement/descriptions@label	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.descriptions@label
-/compositeView/viewNode/input/technicalElement/descriptions@quickInfo	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.descriptions@quickInfo
-/compositeView/viewNode/input/technicalElement/endUserTexts@textType	ST	lost	
-/compositeView/viewNode/input/technicalElement/endUserTexts@label	ST	lost	
-/compositeView/viewNode/input/technicalElement/endUserTexts@quickInfo	ST	lost	
+/compositeView/viewNode/input/technicalElement@hidden	ST	member	.nodes[0].inputs[0].technical_elements[0].hidden
+/compositeView/viewNode/input/technicalElement@uuid	ST	member	.nodes[0].inputs[0].technical_elements[0].uuid
+/compositeView/viewNode/input/technicalElement@associationLastChanged	ST	member	.nodes[0].inputs[0].technical_elements[0].association_last_changed
+/compositeView/viewNode/input/technicalElement/descriptions@textType	ST	member	.nodes[0].inputs[0].technical_elements[0].descriptions.text_type
+/compositeView/viewNode/input/technicalElement/descriptions@label	ST	member	.nodes[0].inputs[0].technical_elements[0].descriptions.label
+/compositeView/viewNode/input/technicalElement/descriptions@quickInfo	ST	member	.nodes[0].inputs[0].technical_elements[0].descriptions.quick_info
+/compositeView/viewNode/input/technicalElement/endUserTexts@textType	ST	member	.nodes[0].inputs[0].technical_elements[0].end_user_texts.text_type
+/compositeView/viewNode/input/technicalElement/endUserTexts@label	ST	member	.nodes[0].inputs[0].technical_elements[0].end_user_texts.label
+/compositeView/viewNode/input/technicalElement/endUserTexts@quickInfo	ST	member	.nodes[0].inputs[0].technical_elements[0].end_user_texts.quick_info
 /compositeView/viewNode/input/technicalElement/inlineType@name	ST	member	.nodes[0].inputs[0].technical_elements[0].data_type
-/compositeView/viewNode/input/technicalElement/inlineType@primitiveType	ST	lost	
+/compositeView/viewNode/input/technicalElement/inlineType@primitiveType	ST	member	.nodes[0].inputs[0].technical_elements[0].inline_type.primitive_type
 /compositeView/viewNode/input/technicalElement/inlineType@length	ST	member	.nodes[0].inputs[0].technical_elements[0].length
-/compositeView/viewNode/input/technicalElement/inlineType@globalElementName	ST	lost	
+/compositeView/viewNode/input/technicalElement/inlineType@globalElementName	ST	member	.nodes[0].inputs[0].technical_elements[0].inline_type.global_element_name
 /compositeView/viewNode/input/technicalElement/inlineType@precision	ST	member	.nodes[0].inputs[0].technical_elements[0].precision
 /compositeView/viewNode/input/technicalElement/inlineType@scale	ST	member	.nodes[0].inputs[0].technical_elements[0].scale
-/compositeView/viewNode/input/technicalElement/inlineType@semanticType	ST	lost	
-/compositeView/viewNode/input/technicalElement/inlineType/dataElementName	ST	lost	
-/compositeView/viewNode/input/technicalElement/fixedUnit@intValue	ST	lost	
+/compositeView/viewNode/input/technicalElement/inlineType@semanticType	ST	member	.nodes[0].inputs[0].technical_elements[0].inline_type.semantic_type
+/compositeView/viewNode/input/technicalElement/inlineType/dataElementName	ST	member	.nodes[0].inputs[0].technical_elements[0].inline_type.data_element_name
+/compositeView/viewNode/input/technicalElement/fixedUnit@intValue	ST	member	.nodes[0].inputs[0].technical_elements[0].fixed_unit_int_value
 /compositeView/viewNode/input/technicalElement/fixedUnit	ST	member	.nodes[0].inputs[0].technical_elements[0].fixed_unit
 /compositeView/viewNode/input/technicalElement/restriction@element	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.restriction@element
 /compositeView/viewNode/input/technicalElement/restriction/valueFilter@value	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.restriction.valueFilter@value
@@ -316,13 +316,13 @@
 /compositeView/viewNode/input/technicalElement/navigationAttribute/localProperties/display	ST	member	.nodes[0].inputs[0].technical_elements[0].nav_attributes[0].display
 /compositeView/viewNode/input/technicalElement/navigationAttribute/localProperties/filterValueSelectionMode	ST	lost	
 /compositeView/viewNode/input/technicalElement/compoundInfoObject	ST	member	.nodes[0].inputs[0].technical_elements[0].compounding[0]
-/compositeView/viewNode/input/technicalElement/link@href	ST	lost	
-/compositeView/viewNode/input/technicalElement/link@rel	ST	lost	
-/compositeView/viewNode/input/technicalElement/link@hreflang	ST	lost	
-/compositeView/viewNode/input/technicalElement/link@title	ST	lost	
-/compositeView/viewNode/input/technicalElement/link@length	ST	lost	
-/compositeView/viewNode/input/technicalElement/associationType	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.associationType
-/compositeView/viewNode/input/technicalElement/associationValid	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.associationValid
+/compositeView/viewNode/input/technicalElement/link@href	ST	member	.nodes[0].inputs[0].technical_elements[0].link[0].href
+/compositeView/viewNode/input/technicalElement/link@rel	ST	member	.nodes[0].inputs[0].technical_elements[0].link[0].rel
+/compositeView/viewNode/input/technicalElement/link@hreflang	ST	member	.nodes[0].inputs[0].technical_elements[0].link[0].hreflang
+/compositeView/viewNode/input/technicalElement/link@title	ST	member	.nodes[0].inputs[0].technical_elements[0].link[0].title
+/compositeView/viewNode/input/technicalElement/link@length	ST	member	.nodes[0].inputs[0].technical_elements[0].link[0].length
+/compositeView/viewNode/input/technicalElement/associationType	ST	member	.nodes[0].inputs[0].technical_elements[0].association_type
+/compositeView/viewNode/input/technicalElement/associationValid	ST	member	.nodes[0].inputs[0].technical_elements[0].association_valid
 /compositeView/viewNode/input/technicalElement/consumptionViewProperties@objectType	ST	member	.nodes[0].inputs[0].technical_elements[0].non_cumulative
 /compositeView/viewNode/input/technicalElement/consumptionViewProperties@metaObject	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.consumptionViewProperties@metaObject
 /compositeView/viewNode/input/technicalElement/consumptionViewProperties@odsOnly	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.consumptionViewProperties@odsOnly
@@ -424,30 +424,30 @@
 /compositeView/globalTemporalElement@infoObjectName	ST	member	.global_temporal_elements[0].info_object
 /compositeView/globalTemporalElement@dimension	ST	member	.global_temporal_elements[0].dimension
 /compositeView/globalTemporalElement@baseInfoObjectName	ST	member	.global_temporal_elements[0].base_iobj
-/compositeView/globalTemporalElement@sidDeterminationMode	ST	raw	.global_temporal_elements[0].extra.sidDeterminationMode
-/compositeView/globalTemporalElement@sidKeyfigure	ST	raw	.global_temporal_elements[0].extra.sidKeyfigure
+/compositeView/globalTemporalElement@sidDeterminationMode	ST	member	.global_temporal_elements[0].sid_determination_mode
+/compositeView/globalTemporalElement@sidKeyfigure	ST	member	.global_temporal_elements[0].sid_keyfigure
 /compositeView/globalTemporalElement@conversionRoutine	ST	member	.global_temporal_elements[0].conversion_routine
-/compositeView/globalTemporalElement@conversionType	ST	raw	.global_temporal_elements[0].extra.conversionType
-/compositeView/globalTemporalElement@lowerCase	ST	raw	.global_temporal_elements[0].extra.lowerCase
+/compositeView/globalTemporalElement@conversionType	ST	member	.global_temporal_elements[0].conversion_type
+/compositeView/globalTemporalElement@lowerCase	ST	member	.global_temporal_elements[0].lower_case
 /compositeView/globalTemporalElement@timeDependent	ST	member	.global_temporal_elements[0].time_dependent
-/compositeView/globalTemporalElement@hidden	ST	raw	.global_temporal_elements[0].extra.hidden
-/compositeView/globalTemporalElement@uuid	ST	raw	.global_temporal_elements[0].extra.uuid
-/compositeView/globalTemporalElement@associationLastChanged	ST	raw	.global_temporal_elements[0].extra.associationLastChanged
-/compositeView/globalTemporalElement/descriptions@textType	ST	raw	.global_temporal_elements[0].extra.descriptions@textType
-/compositeView/globalTemporalElement/descriptions@label	ST	raw	.global_temporal_elements[0].extra.descriptions@label
-/compositeView/globalTemporalElement/descriptions@quickInfo	ST	raw	.global_temporal_elements[0].extra.descriptions@quickInfo
-/compositeView/globalTemporalElement/endUserTexts@textType	ST	lost	
-/compositeView/globalTemporalElement/endUserTexts@label	ST	lost	
-/compositeView/globalTemporalElement/endUserTexts@quickInfo	ST	lost	
+/compositeView/globalTemporalElement@hidden	ST	member	.global_temporal_elements[0].hidden
+/compositeView/globalTemporalElement@uuid	ST	member	.global_temporal_elements[0].uuid
+/compositeView/globalTemporalElement@associationLastChanged	ST	member	.global_temporal_elements[0].association_last_changed
+/compositeView/globalTemporalElement/descriptions@textType	ST	member	.global_temporal_elements[0].descriptions.text_type
+/compositeView/globalTemporalElement/descriptions@label	ST	member	.global_temporal_elements[0].descriptions.label
+/compositeView/globalTemporalElement/descriptions@quickInfo	ST	member	.global_temporal_elements[0].descriptions.quick_info
+/compositeView/globalTemporalElement/endUserTexts@textType	ST	member	.global_temporal_elements[0].end_user_texts.text_type
+/compositeView/globalTemporalElement/endUserTexts@label	ST	member	.global_temporal_elements[0].end_user_texts.label
+/compositeView/globalTemporalElement/endUserTexts@quickInfo	ST	member	.global_temporal_elements[0].end_user_texts.quick_info
 /compositeView/globalTemporalElement/inlineType@name	ST	member	.global_temporal_elements[0].data_type
-/compositeView/globalTemporalElement/inlineType@primitiveType	ST	lost	
+/compositeView/globalTemporalElement/inlineType@primitiveType	ST	member	.global_temporal_elements[0].inline_type.primitive_type
 /compositeView/globalTemporalElement/inlineType@length	ST	member	.global_temporal_elements[0].length
-/compositeView/globalTemporalElement/inlineType@globalElementName	ST	lost	
+/compositeView/globalTemporalElement/inlineType@globalElementName	ST	member	.global_temporal_elements[0].inline_type.global_element_name
 /compositeView/globalTemporalElement/inlineType@precision	ST	member	.global_temporal_elements[0].precision
 /compositeView/globalTemporalElement/inlineType@scale	ST	member	.global_temporal_elements[0].scale
-/compositeView/globalTemporalElement/inlineType@semanticType	ST	lost	
-/compositeView/globalTemporalElement/inlineType/dataElementName	ST	lost	
-/compositeView/globalTemporalElement/fixedUnit@intValue	ST	lost	
+/compositeView/globalTemporalElement/inlineType@semanticType	ST	member	.global_temporal_elements[0].inline_type.semantic_type
+/compositeView/globalTemporalElement/inlineType/dataElementName	ST	member	.global_temporal_elements[0].inline_type.data_element_name
+/compositeView/globalTemporalElement/fixedUnit@intValue	ST	member	.global_temporal_elements[0].fixed_unit_int_value
 /compositeView/globalTemporalElement/fixedUnit	ST	member	.global_temporal_elements[0].fixed_unit
 /compositeView/globalTemporalElement/restriction@element	ST	raw	.global_temporal_elements[0].extra.restriction@element
 /compositeView/globalTemporalElement/restriction/valueFilter@value	ST	raw	.global_temporal_elements[0].extra.restriction.valueFilter@value
@@ -492,13 +492,13 @@
 /compositeView/globalTemporalElement/navigationAttribute/localProperties/display	ST	member	.global_temporal_elements[0].nav_attributes[0].display
 /compositeView/globalTemporalElement/navigationAttribute/localProperties/filterValueSelectionMode	ST	lost	
 /compositeView/globalTemporalElement/compoundInfoObject	ST	member	.global_temporal_elements[0].compounding[0]
-/compositeView/globalTemporalElement/link@href	ST	lost	
-/compositeView/globalTemporalElement/link@rel	ST	lost	
-/compositeView/globalTemporalElement/link@hreflang	ST	lost	
-/compositeView/globalTemporalElement/link@title	ST	lost	
-/compositeView/globalTemporalElement/link@length	ST	lost	
-/compositeView/globalTemporalElement/associationType	ST	raw	.global_temporal_elements[0].extra.associationType
-/compositeView/globalTemporalElement/associationValid	ST	raw	.global_temporal_elements[0].extra.associationValid
+/compositeView/globalTemporalElement/link@href	ST	member	.global_temporal_elements[0].link[0].href
+/compositeView/globalTemporalElement/link@rel	ST	member	.global_temporal_elements[0].link[0].rel
+/compositeView/globalTemporalElement/link@hreflang	ST	member	.global_temporal_elements[0].link[0].hreflang
+/compositeView/globalTemporalElement/link@title	ST	member	.global_temporal_elements[0].link[0].title
+/compositeView/globalTemporalElement/link@length	ST	member	.global_temporal_elements[0].link[0].length
+/compositeView/globalTemporalElement/associationType	ST	member	.global_temporal_elements[0].association_type
+/compositeView/globalTemporalElement/associationValid	ST	member	.global_temporal_elements[0].association_valid
 /compositeView/globalTemporalElement/consumptionViewProperties@objectType	ST	member	.global_temporal_elements[0].non_cumulative
 /compositeView/globalTemporalElement/consumptionViewProperties@metaObject	ST	raw	.global_temporal_elements[0].extra.consumptionViewProperties@metaObject
 /compositeView/globalTemporalElement/consumptionViewProperties@odsOnly	ST	raw	.global_temporal_elements[0].extra.consumptionViewProperties@odsOnly
@@ -525,27 +525,27 @@
 /compositeView/requiredEntity@virtualNavigationAttributes	ST	lost	
 /compositeView/requiredEntity@setableRuntimeProperties	ST	lost	
 /compositeView/requiredEntity/endUserTexts@label	ST	lost	
-/compositeView/requiredEntity/element@name	ST	lost	
-/compositeView/requiredEntity/element@infoObjectName	ST	lost	
-/compositeView/requiredEntity/element@associationLastChanged	ST	lost	
-/compositeView/requiredEntity/element@useShortDescription	ST	lost	
-/compositeView/requiredEntity/element@shortDescription	ST	lost	
-/compositeView/requiredEntity/element@aggregationBehavior	ST	lost	
-/compositeView/requiredEntity/element@dimension	ST	lost	
-/compositeView/requiredEntity/element@baseInfoObjectName	ST	lost	
-/compositeView/requiredEntity/element@timeDependent	ST	lost	
-/compositeView/requiredEntity/element@conversionRoutine	ST	lost	
-/compositeView/requiredEntity/element@uuid	ST	lost	
-/compositeView/requiredEntity/element@sidKeyfigure	ST	lost	
-/compositeView/requiredEntity/element/endUserTexts@label	ST	lost	
-/compositeView/requiredEntity/element/inlineType@name	ST	lost	
-/compositeView/requiredEntity/element/inlineType@globalElementName	ST	lost	
-/compositeView/requiredEntity/element/inlineType@precision	ST	lost	
-/compositeView/requiredEntity/element/inlineType@scale	ST	lost	
-/compositeView/requiredEntity/element/inlineType@length	ST	lost	
-/compositeView/requiredEntity/element/inlineType@semanticType	ST	lost	
-/compositeView/requiredEntity/element/inlineType/dataElementName	ST	lost	
-/compositeView/requiredEntity/element/unitCurrencyElement	ST	lost	
+/compositeView/requiredEntity/element@name	ST	member	.required_entity.elements[0].name
+/compositeView/requiredEntity/element@infoObjectName	ST	member	.required_entity.elements[0].info_object
+/compositeView/requiredEntity/element@associationLastChanged	ST	member	.required_entity.elements[0].association_last_changed
+/compositeView/requiredEntity/element@useShortDescription	ST	member	.required_entity.elements[0].use_short_description
+/compositeView/requiredEntity/element@shortDescription	ST	member	.required_entity.elements[0].short_description
+/compositeView/requiredEntity/element@aggregationBehavior	ST	member	.required_entity.elements[0].aggregation
+/compositeView/requiredEntity/element@dimension	ST	member	.required_entity.elements[0].dimension
+/compositeView/requiredEntity/element@baseInfoObjectName	ST	member	.required_entity.elements[0].base_iobj
+/compositeView/requiredEntity/element@timeDependent	ST	member	.required_entity.elements[0].time_dependent
+/compositeView/requiredEntity/element@conversionRoutine	ST	member	.required_entity.elements[0].conversion_routine
+/compositeView/requiredEntity/element@uuid	ST	member	.required_entity.elements[0].uuid
+/compositeView/requiredEntity/element@sidKeyfigure	ST	member	.required_entity.elements[0].sid_keyfigure
+/compositeView/requiredEntity/element/endUserTexts@label	ST	member	.required_entity.elements[0].end_user_texts.label
+/compositeView/requiredEntity/element/inlineType@name	ST	member	.required_entity.elements[0].inline_type.name
+/compositeView/requiredEntity/element/inlineType@globalElementName	ST	member	.required_entity.elements[0].inline_type.global_element_name
+/compositeView/requiredEntity/element/inlineType@precision	ST	member	.required_entity.elements[0].inline_type.precision
+/compositeView/requiredEntity/element/inlineType@scale	ST	member	.required_entity.elements[0].inline_type.scale
+/compositeView/requiredEntity/element/inlineType@length	ST	member	.required_entity.elements[0].inline_type.length
+/compositeView/requiredEntity/element/inlineType@semanticType	ST	member	.required_entity.elements[0].inline_type.semantic_type
+/compositeView/requiredEntity/element/inlineType/dataElementName	ST	member	.required_entity.elements[0].inline_type.data_element_name
+/compositeView/requiredEntity/element/unitCurrencyElement	ST	member	.required_entity.elements[0].unit_element
 /compositeView/requiredEntity/element/restriction@element	ST	lost	
 /compositeView/requiredEntity/element/restriction/valueFilter@value	ST	lost	
 /compositeView/requiredEntity/element/localProperties/descriptions@textType	ST	lost	
@@ -587,13 +587,13 @@
 /compositeView/requiredEntity/element/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	lost	
 /compositeView/requiredEntity/element/navigationAttribute/localProperties/display	ST	lost	
 /compositeView/requiredEntity/element/navigationAttribute/localProperties/filterValueSelectionMode	ST	lost	
-/compositeView/requiredEntity/element/compoundInfoObject	ST	lost	
-/compositeView/requiredEntity/element/link@href	ST	lost	
-/compositeView/requiredEntity/element/link@rel	ST	lost	
-/compositeView/requiredEntity/element/link@hreflang	ST	lost	
-/compositeView/requiredEntity/element/link@title	ST	lost	
-/compositeView/requiredEntity/element/link@length	ST	lost	
-/compositeView/requiredEntity/element/associationType	ST	lost	
+/compositeView/requiredEntity/element/compoundInfoObject	ST	member	.required_entity.elements[0].compounding[0]
+/compositeView/requiredEntity/element/link@href	ST	member	.required_entity.elements[0].link[0].href
+/compositeView/requiredEntity/element/link@rel	ST	member	.required_entity.elements[0].link[0].rel
+/compositeView/requiredEntity/element/link@hreflang	ST	member	.required_entity.elements[0].link[0].hreflang
+/compositeView/requiredEntity/element/link@title	ST	member	.required_entity.elements[0].link[0].title
+/compositeView/requiredEntity/element/link@length	ST	member	.required_entity.elements[0].link[0].length
+/compositeView/requiredEntity/element/associationType	ST	member	.required_entity.elements[0].association_type
 /compositeView/requiredEntity/element/consumptionViewProperties@objectType	ST	lost	
 /compositeView/requiredEntity/element/consumptionViewProperties@metaObject	ST	lost	
 /compositeView/requiredEntity/element/consumptionViewProperties@odsOnly	ST	lost	

@@ -211,10 +211,16 @@ Result<BwHcprDetail, Error> ParseBwCompositeProvider(const std::string& xml,
             d.dimensions.push_back(flattened());
         } else if (HasLocalName(child, "globalTemporalElement")) {
             d.global_temporal_elements.push_back(bw_element::ParseBwElement(child, root));
+        } else if (HasLocalName(child, "requiredEntity")) {
+            for (auto* el = child->FirstChildElement(); el != nullptr;
+                 el = el->NextSiblingElement()) {
+                if (HasLocalName(el, "element")) {
+                    d.required_entity_elements.push_back(
+                        bw_element::ParseBwElement(el, child));
+                }
+            }
         } else if (!HasLocalName(child, "endUserTexts") &&
-                   !HasLocalName(child, "tlogoProperties") &&
-                   // Part providers that the client loads along: not the definition.
-                   !HasLocalName(child, "requiredEntity")) {
+                   !HasLocalName(child, "tlogoProperties")) {
             bw_element::Flatten(child, std::string(atom_parser::LocalName(child->Name())),
                                 d.extra);
         }
