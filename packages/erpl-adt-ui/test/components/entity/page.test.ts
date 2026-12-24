@@ -107,6 +107,19 @@ describe('erpl-entity-page', () => {
     expect(links.filter((href) => href === curate)).toHaveLength(2); // the button and the link
   });
 
+  it('read-only: no Curate, no menu, no offer to add context', async () => {
+    const page = await mount(
+      'erpl-entity-page',
+      { entityId: expected('v3_zsdc01').id, readOnly: true, now: SAME_DAY },
+      variant('v3_zsdc01', {}),
+    );
+    expect(visibleText(page)).toContain('Not curated yet');
+    expect(visibleText(page)).not.toContain('Curate ');
+    expect(visibleText(page)).not.toContain('Add business context');
+    expect(one(page, 'a.primary')).toBeUndefined();
+    expect(one(page, 'button[aria-label="More actions"]')).toBeUndefined();
+  });
+
   it('curates, exports and relates from the header', async () => {
     const id = expected('v3_zsdc01').id as string;
     const page = await open('v3_zsdc01');

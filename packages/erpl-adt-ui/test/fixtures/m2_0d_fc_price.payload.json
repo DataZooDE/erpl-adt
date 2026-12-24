@@ -1,0 +1,258 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5"
+   },
+   "structuredContent": {
+    "bw": {
+     "infoobject": {
+      "aggregation": "SUM",
+      "data_element": "/BI0/OID_FC_PRICE",
+      "data_type": "CURR",
+      "decimals": 2,
+      "definition": {
+       "aggregation": "SUM",
+       "changed_at": "2017-07-13T09:37:15Z",
+       "changed_by": "BWDEVELOPER",
+       "created_at": "2017-07-13T00:00:00Z",
+       "data_element": "/BI0/OID_FC_PRICE",
+       "data_type": "CURR",
+       "decimals": 2,
+       "description": "Price per Unit of Measure (Analytic Engine - Demo)",
+       "exception_aggregation": {
+        "ref_characteristic": "0CALDAY",
+        "type": "AV0"
+       },
+       "extra": {
+        "displayProperties.bexDescription": "0",
+        "displayProperties.digitsToDisplay": "0",
+        "keyFigureSemantic": "_",
+        "objectSpecificDataType": "CURR",
+        "semantics": "AMO",
+        "shortDescriptionSet": "true"
+       },
+       "field_name": "D_FC_PRICE",
+       "info_area": "NODESNOTCONNECTED",
+       "inventory": "cumulative",
+       "inventory_type": "0",
+       "iobj_type": "KYF",
+       "keyfigure_type": "AMO",
+       "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
+       "name": "0D_FC_PRICE",
+       "precision": 17,
+       "scale": 2,
+       "short_description": "Price per UM",
+       "subtype": "Keyfigure",
+       "texts": [
+        {
+         "language": "D",
+         "long": "Preis pro Mengeneinheit (Analytic Engine - Demo)",
+         "short": "Preis pro ME"
+        },
+        {
+         "language": "E",
+         "long": "Price per Unit of Measure (Analytic Engine - Demo)",
+         "short": "Price per UM"
+        }
+       ],
+       "unit_iobj": "0CURRENCY",
+       "warnings": []
+      },
+      "exception_aggregation": "AV0",
+      "exception_ref_iobj": "0CALDAY",
+      "extra": {
+       "displayProperties.bexDescription": "0",
+       "displayProperties.digitsToDisplay": "0",
+       "keyFigureSemantic": "_",
+       "objectSpecificDataType": "CURR",
+       "semantics": "AMO",
+       "shortDescriptionSet": "true"
+      },
+      "field_name": "D_FC_PRICE",
+      "info_area": "NODESNOTCONNECTED",
+      "inventory": "cumulative",
+      "inventory_type": "0",
+      "iobj_type": "KYF",
+      "keyfigure_type": "AMO",
+      "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
+      "precision": 17,
+      "scale": 2,
+      "subtype": "Keyfigure",
+      "unit_iobj": "0CURRENCY"
+     },
+     "texts": [
+      {
+       "definition": {
+        "language": "D",
+        "long": "Preis pro Mengeneinheit (Analytic Engine - Demo)",
+        "short": "Preis pro ME"
+       },
+       "language": "D",
+       "long_text": "Preis pro Mengeneinheit (Analytic Engine - Demo)",
+       "short_text": "Preis pro ME"
+      },
+      {
+       "definition": {
+        "language": "E",
+        "long": "Price per Unit of Measure (Analytic Engine - Demo)",
+        "short": "Price per UM"
+       },
+       "language": "E",
+       "long_text": "Price per Unit of Measure (Analytic Engine - Demo)",
+       "short_text": "Price per UM"
+      }
+     ]
+    },
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "changed_at": "2017-07-13 09:37:15",
+    "changed_by": "BWDEVELOPER",
+    "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+    "domain": "BW",
+    "extracted_at": "2026-12-24 09:00:00",
+    "fields": [
+     {
+      "aggregation": "SUM",
+      "annotations": {
+       "exception_aggregation": {
+        "ref_characteristic": "0CALDAY",
+        "type": "AV0"
+       },
+       "info_object": "0D_FC_PRICE",
+       "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
+       "precision": 17,
+       "scale": 2
+      },
+      "data_type": "CURR",
+      "decimals": 2,
+      "description": "Price per Unit of Measure (Analytic Engine - Demo)",
+      "name": "0D_FC_PRICE",
+      "role": "key_figure",
+      "unit": "0CURRENCY"
+     }
+    ],
+    "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+    "object_subtype": "KYF",
+    "object_type": "IOBJ",
+    "package_or_infoarea": "ZFIXTURES",
+    "schema_version": 4,
+    "system_sid": "A4H",
+    "technical_name": "0D_FC_PRICE"
+   },
+   "tool": "catalog_get"
+  },
+  {
+   "arguments": {
+    "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+    "max_results": 500
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "edges": [
+     {
+      "from_display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+      "from_id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+      "from_object_type": "IOBJ",
+      "from_technical_name": "0D_FC_PRICE",
+      "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5->9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c#unit_of",
+      "kind": "unit_of",
+      "resolution": "resolved",
+      "to_display_name": "Currency Key",
+      "to_id": "9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0CURRENCY"
+     },
+     {
+      "detail": {
+       "aggregation": "AV0"
+      },
+      "from_display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+      "from_id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+      "from_object_type": "IOBJ",
+      "from_technical_name": "0D_FC_PRICE",
+      "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5->cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065#exception_ref",
+      "kind": "exception_ref",
+      "resolution": "resolved",
+      "to_display_name": "0CALDAY",
+      "to_id": "cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0CALDAY"
+     }
+    ],
+    "has_more": false,
+    "next_cursor": null,
+    "schema_version": 4
+   },
+   "tool": "catalog_edges"
+  },
+  {
+   "arguments": {
+    "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+    "max_results": 500
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "edges": [],
+    "has_more": false,
+    "next_cursor": null,
+    "schema_version": 4
+   },
+   "tool": "catalog_where_used"
+  },
+  {
+   "arguments": {
+    "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+    "max_depth": 3
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "chain": [],
+    "schema_version": 4,
+    "truncated": false
+   },
+   "tool": "catalog_lineage"
+  },
+  {
+   "arguments": {
+    "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "fields": [],
+    "schema_version": 4
+   },
+   "tool": "catalog_driver_tree"
+  }
+ ],
+ "case": "m2_0d_fc_price"
+}

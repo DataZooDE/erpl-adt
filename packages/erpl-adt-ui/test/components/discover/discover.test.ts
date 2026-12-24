@@ -148,6 +148,13 @@ describe('erpl-discover', () => {
     expect(labels(view)).toEqual(['BW 2', 'IOBJ 2', 'ZFIRST', 'ZSECOND']);
   });
 
+  it('searches for a query it is given', async () => {
+    const view = await mount('erpl-catalog-explorer', { query: '0D_FC_PRICE' }, replay('v2_discover'));
+    const box = deepQueryAll<HTMLInputElement>(view, 'input')[0]!;
+    expect(box.value).toBe('0D_FC_PRICE');
+    expect(visibleText(deepQueryAll(view, '[data-item]')[0]!)).toContain(top.technical_name);
+  });
+
   it('says what failed', async () => {
     const view = await mount('erpl-discover', {}, new ReplayTransport({ calls: [] }));
     expect(visibleText(explorer(view))).toContain('no recorded call');

@@ -1,0 +1,34 @@
+{
+ "depends_on": [
+  {
+   "kind": "trfn_lookup",
+   "to_display_name": "0MATERIAL",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "0MATERIAL"
+  }
+ ],
+ "header": [
+  {
+   "curated": false,
+   "display_name": "Complex Transformation",
+   "domain": "BW",
+   "extracted_at": "2026-12-24 09:00:00",
+   "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+   "incomplete": true,
+   "object_type": "TRFN",
+   "technical_name": "ZTRFN_COMPLEX"
+  }
+ ],
+ "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+ "unknown": [
+  {
+   "path": "newerFlag",
+   "total": 2
+  },
+  {
+   "path": "source.segment.element@newAttr",
+   "total": 2
+  }
+ ],
+ "used_by": []
+}

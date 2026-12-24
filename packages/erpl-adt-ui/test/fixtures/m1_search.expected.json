@@ -1,0 +1,45 @@
+{
+ "hits": [
+  {
+   "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+   "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+   "technical_name": "0D_FC_PRICE"
+  }
+ ],
+ "rows_HCPR": [
+  {
+   "display_name": "Sales: orders and billing",
+   "object_subtype": null,
+   "technical_name": "ZSDC01"
+  }
+ ],
+ "top": [
+  {
+   "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+   "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+   "technical_name": "0D_FC_PRICE"
+  }
+ ],
+ "types": [
+  {
+   "domain": "BW",
+   "n": 3,
+   "object_type": "ADSO"
+  },
+  {
+   "domain": "BW",
+   "n": 1,
+   "object_type": "HCPR"
+  },
+  {
+   "domain": "BW",
+   "n": 45,
+   "object_type": "IOBJ"
+  },
+  {
+   "domain": "BW",
+   "n": 1,
+   "object_type": "TRFN"
+  }
+ ]
+}
