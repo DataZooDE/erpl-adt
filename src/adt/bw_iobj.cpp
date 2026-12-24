@@ -3,6 +3,7 @@
 #include "adt_utils.hpp"
 #include "atom_parser.hpp"
 #include "bw_element.hpp"
+#include "bw_iobj_options.hpp"
 #include "bw_read.hpp"
 #include "xml_utils.hpp"
 #include <erpl_adt/adt/bw_media_types.hpp>
@@ -175,7 +176,9 @@ void KeepUnhandled(const Element* root, BwInfoObjectDetail& d) {
               "attributeN", "compoundInfoObject", "compoundInfoObjects", "compounding",
               "compoundParent", "aggregationType", "exceptionAggregation",
               "unitCurrencyInfoObjectRef", "fixedUnit", "fixedCurrency", "inventoryContext",
-              "stockCoverageProperties", "masterDataAccess",
+              "stockCoverageProperties", "masterDataAccess", "constant",
+              "authorizationRelevant", "documentProperty", "highCardinality",
+              "referencedInfoObject", "ralDomainBusinessArea",
               // read in part, the rest is kept below
               "displayProperties", "masterDataProperties", "textProperties",
               "hierarchyProperties",
@@ -260,11 +263,22 @@ Result<BwInfoObjectDetail, Error> ParseBwInfoObject(const std::string& xml,
     ParseKeyFigure(root, d);
     ParseCharacteristic(root, d);
     KeepUnhandled(root, d);
+    bw_iobj::ReadOptions(root, d);
 
     bw_element::KeepUnknownAttributes(
         root,
         Names{"name", "fieldName", "conversionRoutine", "outputLength", "keyfigureType",
-              "inventoryType", "baseInfoObjectName"},
+              "inventoryType", "baseInfoObjectName", "version", "applicationComponent",
+              "authorizationField", "enhancedMasterDataUpdate", "fixedUnitOfMeasure",
+              "systemAliasForOBN", "transferRoutineClassNameM", "transferRoutineCodeId",
+              "objectSpecificDataType", "keyFigureSemantic", "unitType", "mimeType", "uuid",
+              "metaObject", "sidConversionType", "technicalInfoObject", "attributeOnly",
+              "readAccessLoggingEnabled", "shortDescriptionSet", "dataPrivacyPersonalData",
+              "exportDataSource", "includeInitialValueinSortingSequence", "infoProvider",
+              "infoSourceWithDirectUpdate", "inputable",
+              "masterDataMaintenanceWithAuthorityCheck", "oDataGen", "pushIObj",
+              "ralOutputLoggingEnabled", "realTimeDataAquisitionProcessPermitted",
+              "withLowerCaseLetters", "withTransferRoutine"},
         d.extra);
 
     bw_element::FindUnknownParts(root, bw_element::BwDocument::InfoObject, d.unknown_parts,

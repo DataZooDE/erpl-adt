@@ -81,7 +81,7 @@ TEST_CASE("BwReadInfoObjectDetail: exception aggregation and currency of a key f
     CHECK(d.inventory == "cumulative");
     CHECK_FALSE(d.stock_coverage.has_value());
     // Attributes without a member of their own are not lost.
-    CHECK(d.extra.at("keyFigureSemantic") == "_");
+    CHECK(d.options.root.keyfigure_semantic == "_");
 }
 
 TEST_CASE("BwReadInfoObjectDetail: non-cumulative key figures", "[adt][bw][iobj]") {

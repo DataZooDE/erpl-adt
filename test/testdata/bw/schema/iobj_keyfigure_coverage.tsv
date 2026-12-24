@@ -1,15 +1,15 @@
 # path	schema_class	status_today	json_today
-/infoObject[Keyfigure]@attributeOnly	iobj:InfoObject	raw	.extra.attributeOnly
+/infoObject[Keyfigure]@attributeOnly	iobj:InfoObject	member	.attribute_only
 /infoObject[Keyfigure]@baseInfoObjectName	iobj:InfoObject	member	.reference_iobj
-/infoObject[Keyfigure]@name	iobj:InfoObject	lost	
-/infoObject[Keyfigure]@readAccessLoggingEnabled	iobj:InfoObject	raw	.extra.readAccessLoggingEnabled
-/infoObject[Keyfigure]@shortDescriptionSet	iobj:InfoObject	raw	.extra.shortDescriptionSet
-/infoObject[Keyfigure]@version	iobj:InfoObject	raw	.extra.version
+/infoObject[Keyfigure]@name	iobj:InfoObject	member	.document_name
+/infoObject[Keyfigure]@readAccessLoggingEnabled	iobj:InfoObject	member	.read_access_logging_enabled
+/infoObject[Keyfigure]@shortDescriptionSet	iobj:InfoObject	member	.short_description_set
+/infoObject[Keyfigure]@version	iobj:InfoObject	member	.version
 /infoObject[Keyfigure]@inventoryType	iobj:Keyfigure	member	.inventory
-/infoObject[Keyfigure]@keyFigureSemantic	iobj:Keyfigure	raw	.extra.keyFigureSemantic
+/infoObject[Keyfigure]@keyFigureSemantic	iobj:Keyfigure	member	.keyfigure_semantic
 /infoObject[Keyfigure]@keyfigureType	iobj:Keyfigure	member	.keyfigure_type
-/infoObject[Keyfigure]@objectSpecificDataType	iobj:Keyfigure	raw	.extra.objectSpecificDataType
-/infoObject[Keyfigure]/infoObjectType	iobj:InfoObject	member	.aggregation
+/infoObject[Keyfigure]@objectSpecificDataType	iobj:Keyfigure	member	.object_specific_data_type
+/infoObject[Keyfigure]/infoObjectType	iobj:InfoObject	member	.iobj_type
 /infoObject[Keyfigure]/dataType	iobj:InfoObject	member	.data_type
 /infoObject[Keyfigure]/longDescription	iobj:InfoObject	member	.description
 /infoObject[Keyfigure]/shortDescription	iobj:InfoObject	member	.short_description
@@ -24,23 +24,23 @@
 /infoObject[Keyfigure]/fixedUnit	iobj:Keyfigure	member	.fixed_unit
 /infoObject[Keyfigure]/unitCurrencyInfoObject	iobj:Keyfigure	raw	.extra.unitCurrencyInfoObject
 /infoObject[Keyfigure]/dataElement@name	iobj:DDICElement	member	.data_element
-/infoObject[Keyfigure]/dataElement@status	iobj:DDICElement	lost	
-/infoObject[Keyfigure]/dataElement@uri	iobj:DDICElement	lost	
+/infoObject[Keyfigure]/dataElement@status	iobj:DDICElement	member	.data_element_status
+/infoObject[Keyfigure]/dataElement@uri	iobj:DDICElement	member	.data_element_uri
 /infoObject[Keyfigure]/texts@language	iobj:Texts	member	.texts[0].language
 /infoObject[Keyfigure]/texts@longText	iobj:Texts	member	.texts[0].long
 /infoObject[Keyfigure]/texts@shortText	iobj:Texts	member	.texts[0].short
 /infoObject[Keyfigure]/tlogoProperties/infoArea	bwcore:BwEntityProperties	member	.info_area
-/infoObject[Keyfigure]/tlogoProperties/applicationComponent	bwcore:BwEntityProperties	lost	
-/infoObject[Keyfigure]/tlogoProperties/objectVersion	bwcore:BwEntityProperties	lost	
-/infoObject[Keyfigure]/tlogoProperties/objectStatus	bwcore:BwEntityProperties	lost	
-/infoObject[Keyfigure]/tlogoProperties/contentState	bwcore:BwEntityProperties	lost	
-/infoObject[Keyfigure]/referencedInfoObject@description	iobj:InfoObjectReference	raw	.extra.referencedInfoObject@description
-/infoObject[Keyfigure]/referencedInfoObject@infoObjectType	iobj:InfoObjectReference	raw	.extra.referencedInfoObject@infoObjectType
-/infoObject[Keyfigure]/referencedInfoObject@name	iobj:InfoObjectReference	raw	.extra.referencedInfoObject@name
-/infoObject[Keyfigure]/referencedInfoObject@ref	iobj:InfoObjectReference	raw	.extra.referencedInfoObject@ref
-/infoObject[Keyfigure]/referencedInfoObject@shortDescription	iobj:InfoObjectReference	raw	.extra.referencedInfoObject@shortDescription
-/infoObject[Keyfigure]/ralDomainBusinessArea@businessArea	iobj:RalDomainBusinessArea	raw	.extra.ralDomainBusinessArea@businessArea
-/infoObject[Keyfigure]/ralDomainBusinessArea@domain	iobj:RalDomainBusinessArea	raw	.extra.ralDomainBusinessArea@domain
+/infoObject[Keyfigure]/tlogoProperties/applicationComponent	bwcore:BwEntityProperties	member	.tlogo_properties.application_component
+/infoObject[Keyfigure]/tlogoProperties/objectVersion	bwcore:BwEntityProperties	member	.tlogo_properties.object_version
+/infoObject[Keyfigure]/tlogoProperties/objectStatus	bwcore:BwEntityProperties	member	.tlogo_properties.object_status
+/infoObject[Keyfigure]/tlogoProperties/contentState	bwcore:BwEntityProperties	member	.tlogo_properties.content_state
+/infoObject[Keyfigure]/referencedInfoObject@description	iobj:InfoObjectReference	member	.referenced_info_object.description
+/infoObject[Keyfigure]/referencedInfoObject@infoObjectType	iobj:InfoObjectReference	member	.referenced_info_object.info_object_type
+/infoObject[Keyfigure]/referencedInfoObject@name	iobj:InfoObjectReference	member	.referenced_info_object.name
+/infoObject[Keyfigure]/referencedInfoObject@ref	iobj:InfoObjectReference	member	.referenced_info_object.ref
+/infoObject[Keyfigure]/referencedInfoObject@shortDescription	iobj:InfoObjectReference	member	.referenced_info_object.short_description
+/infoObject[Keyfigure]/ralDomainBusinessArea@businessArea	iobj:RalDomainBusinessArea	member	.ral_domain_business_area.business_area
+/infoObject[Keyfigure]/ralDomainBusinessArea@domain	iobj:RalDomainBusinessArea	member	.ral_domain_business_area.domain
 /infoObject[Keyfigure]/exceptionAggregation/aggregationType	iobj:ExceptionAggregation	member	.exception_aggregation.type
 /infoObject[Keyfigure]/exceptionAggregation/referencedCharacteristic@description	iobj:InfoObjectReference	lost	
 /infoObject[Keyfigure]/exceptionAggregation/referencedCharacteristic@infoObjectType	iobj:InfoObjectReference	lost	

@@ -5,6 +5,8 @@
 
 #include "bw_tree.hpp"
 
+#include "bw_iobj_options.hpp"
+
 #include <cctype>
 #include <type_traits>
 
@@ -638,31 +640,30 @@ json BwInfoObjectToJson(const BwInfoObjectDetail& d) {
     Put(j, "changed_by", d.changed_by);
     Put(j, "changed_at", d.changed_at);
 
-    if (d.iobj_type == "KYF") {
-        Put(j, "keyfigure_type", d.keyfigure_type);
-        Put(j, "aggregation", d.aggregation);
-        if (!d.exception_aggregation.type.empty()) {
-            j["exception_aggregation"] = BwExceptionAggregationToJson(d.exception_aggregation);
-        }
-        Put(j, "unit_iobj", d.unit_iobj);
-        Put(j, "fixed_unit", d.fixed_unit);
-        Put(j, "fixed_currency", d.fixed_currency);
-        if (d.decimals.has_value()) j["decimals"] = *d.decimals;
-        Put(j, "inventory_type", d.inventory_type);
-        Put(j, "inventory", d.inventory);
-        Put(j, "inflow", d.inflow);
-        Put(j, "outflow", d.outflow);
-        Put(j, "value_change", d.value_change);
-        if (d.stock_coverage.has_value()) {
-            j["stock_coverage"] = BwStockCoverageToJson(*d.stock_coverage);
-        }
-    } else {
+    Put(j, "keyfigure_type", d.keyfigure_type);
+    Put(j, "aggregation", d.aggregation);
+    if (!d.exception_aggregation.type.empty()) {
+        j["exception_aggregation"] = BwExceptionAggregationToJson(d.exception_aggregation);
+    }
+    Put(j, "unit_iobj", d.unit_iobj);
+    Put(j, "fixed_unit", d.fixed_unit);
+    Put(j, "fixed_currency", d.fixed_currency);
+    if (d.decimals.has_value()) j["decimals"] = *d.decimals;
+    Put(j, "inventory_type", d.inventory_type);
+    Put(j, "inventory", d.inventory);
+    Put(j, "inflow", d.inflow);
+    Put(j, "outflow", d.outflow);
+    Put(j, "value_change", d.value_change);
+    if (d.stock_coverage.has_value()) {
+        j["stock_coverage"] = BwStockCoverageToJson(*d.stock_coverage);
+    }
+    if (d.iobj_type != "KYF") {
         j["master_data"] = MasterDataToJson(d.master_data);
         j["text_properties"] = TextPropertiesToJson(d.text_properties);
         j["hierarchies"] = BwHierarchiesToJson(d.hierarchies);
-        Put(j, "master_data_access", d.master_data_access);
-        Put(j, "master_data_read_class", d.master_data_read_class);
     }
+    Put(j, "master_data_access", d.master_data_access);
+    Put(j, "master_data_read_class", d.master_data_read_class);
     if (!d.compounding.empty()) j["compounding"] = d.compounding;
     Put(j, "reference_iobj", d.reference_iobj);
     if (!d.attributes.empty()) {
@@ -678,6 +679,7 @@ json BwInfoObjectToJson(const BwInfoObjectDetail& d) {
         }
         j["attributes"] = std::move(attributes);
     }
+    bw_iobj::AddOptionsJson(d, j);
     if (!d.extra.empty()) j["extra"] = d.extra;
     Put(j, "media_type", d.media_type);
     j["warnings"] = d.warnings;
@@ -732,6 +734,7 @@ BwLines BwInfoObjectLines(const BwInfoObjectDetail& d) {
         AddLine(lines, "Hierarchies", d.hierarchies.enabled ? "yes" : "no");
         AddLine(lines, "Read Class", d.master_data_read_class);
     }
+    bw_iobj::AddOptionsLines(d, lines);
     AddUnknownParts(lines, d.unknown_parts);
     AddLine(lines, "Media Type", d.media_type);
     return lines;

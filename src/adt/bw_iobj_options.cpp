@@ -1,0 +1,194 @@
+#include "bw_iobj_options.hpp"
+
+#include "bw_element.hpp"
+#include "bw_typed.hpp"
+
+namespace erpl_adt::bw_iobj {
+
+namespace {
+
+using Element = tinyxml2::XMLElement;
+using atom_parser::FirstChildByLocalName;
+using bw_typed::Children;
+using bw_typed::Field;
+using nlohmann::json;
+
+using Root = BwIobjRootOptions;
+const Field<Root> kRoot[] = {
+    {"@name", "document_name", &Root::document_name},
+    {"@version", "version", &Root::version},
+    {"@applicationComponent", "application_component", &Root::application_component},
+    {"@authorizationField", "authorization_field", &Root::authorization_field},
+    {"@enhancedMasterDataUpdate", "enhanced_master_data_update",
+     &Root::enhanced_master_data_update},
+    {"@fixedUnitOfMeasure", "fixed_unit_of_measure", &Root::fixed_unit_of_measure},
+    {"@systemAliasForOBN", "system_alias_for_obn", &Root::system_alias_for_obn},
+    {"@transferRoutineClassNameM", "transfer_routine_class_name_m",
+     &Root::transfer_routine_class_name_m},
+    {"@transferRoutineCodeId", "transfer_routine_code_id", &Root::transfer_routine_code_id},
+    {"@objectSpecificDataType", "object_specific_data_type", &Root::object_specific_data_type},
+    {"@keyFigureSemantic", "keyfigure_semantic", &Root::keyfigure_semantic},
+    {"@unitType", "unit_type", &Root::unit_type},
+    {"@mimeType", "mime_type", &Root::mime_type},
+    {"@uuid", "uuid", &Root::uuid},
+    {"@metaObject", "meta_object", &Root::meta_object},
+    {"@sidConversionType", "sid_conversion_type", &Root::sid_conversion_type},
+    {"@technicalInfoObject", "technical_info_object", &Root::technical_info_object},
+    {"@attributeOnly", "attribute_only", &Root::attribute_only},
+    {"@readAccessLoggingEnabled", "read_access_logging_enabled",
+     &Root::read_access_logging_enabled},
+    {"@shortDescriptionSet", "short_description_set", &Root::short_description_set},
+    {"@dataPrivacyPersonalData", "data_privacy_personal_data",
+     &Root::data_privacy_personal_data},
+    {"@exportDataSource", "export_data_source", &Root::export_data_source},
+    {"@includeInitialValueinSortingSequence", "include_initial_value_in_sorting_sequence",
+     &Root::include_initial_value_in_sorting_sequence},
+    {"@infoProvider", "info_provider", &Root::info_provider},
+    {"@infoSourceWithDirectUpdate", "info_source_with_direct_update",
+     &Root::info_source_with_direct_update},
+    {"@inputable", "inputable", &Root::inputable},
+    {"@masterDataMaintenanceWithAuthorityCheck", "master_data_maintenance_with_authority_check",
+     &Root::master_data_maintenance_with_authority_check},
+    {"@oDataGen", "odata_gen", &Root::odata_gen},
+    {"@pushIObj", "push_iobj", &Root::push_iobj},
+    {"@ralOutputLoggingEnabled", "ral_output_logging_enabled", &Root::ral_output_logging_enabled},
+    {"@realTimeDataAquisitionProcessPermitted", "real_time_data_acquisition_process_permitted",
+     &Root::real_time_data_acquisition_process_permitted},
+    {"@withLowerCaseLetters", "with_lower_case_letters", &Root::with_lower_case_letters},
+    {"@withTransferRoutine", "with_transfer_routine", &Root::with_transfer_routine},
+    {"constant", "constant", &Root::constant},
+    {"authorizationRelevant", "authorization_relevant", &Root::authorization_relevant},
+    {"documentProperty", "document_property", &Root::document_property},
+    {"highCardinality", "high_cardinality", &Root::high_cardinality},
+};
+
+using Ref = BwIobjRef;
+const Field<Ref> kRef[] = {
+    {"@name", "name", &Ref::name},
+    {"@description", "description", &Ref::description},
+    {"@shortDescription", "short_description", &Ref::short_description},
+    {"@infoObjectType", "info_object_type", &Ref::info_object_type},
+    {"@ref", "ref", &Ref::ref},
+    {"@type", "type", &Ref::type},
+    {"@dataType", "data_type", &Ref::data_type},
+    {"@mimeType", "mime_type", &Ref::mime_type},
+    {"@inventoryType", "inventory_type", &Ref::inventory_type},
+    {"@constant", "constant", &Ref::constant},
+    {"@derivedPath", "derived_path", &Ref::derived_path},
+    {"@navigationAttributeName", "navigation_attribute_name", &Ref::navigation_attribute_name},
+    {"@navigationAttributeDescription", "navigation_attribute_description",
+     &Ref::navigation_attribute_description},
+    {"@navigationAttributeShortDescription", "navigation_attribute_short_description",
+     &Ref::navigation_attribute_short_description},
+    {"@length", "length", &Ref::length},
+    {"@f4HelpOrder", "f4_help_order", &Ref::f4_help_order},
+    {"@authorizationRelevant", "authorization_relevant", &Ref::authorization_relevant},
+    {"@calculationScenarioNavigationAttribute", "calculation_scenario_navigation_attribute",
+     &Ref::calculation_scenario_navigation_attribute},
+    {"@displayInQuery", "display_in_query", &Ref::display_in_query},
+    {"@hasAttributes", "has_attributes", &Ref::has_attributes},
+    {"@hasNavigationAttributes", "has_navigation_attributes", &Ref::has_navigation_attributes},
+    {"@partOfIndex", "part_of_index", &Ref::part_of_index},
+    {"@shortDescriptionSet", "short_description_set", &Ref::short_description_set},
+    {"@sidKeyFigure", "sid_key_figure", &Ref::sid_key_figure},
+    {"@timeDependent", "time_dependent", &Ref::time_dependent},
+    {"@useTextOfOriginalCharacteristic", "use_text_of_original_characteristic",
+     &Ref::use_text_of_original_characteristic},
+};
+
+BwIobjRef ReadRef(const Element* element, bw_typed::Extra& extra, const std::string& prefix) {
+    BwIobjRef ref;
+    ref.kind = bw_element::XsiType(element);
+    bw_typed::Read(element, ref, kRef, extra, prefix);
+    for (const auto& [name, list] :
+         {std::pair{"compoundParent", &ref.compound_parent},
+          std::pair{"navigationParent", &ref.navigation_parent},
+          std::pair{"referencedCharacteristic", &ref.referenced_characteristic}}) {
+        for (const auto* child : Children(element, name)) {
+            list->push_back(ReadRef(child, extra, prefix + "." + name));
+        }
+    }
+    return ref;
+}
+
+json RefToJson(const BwIobjRef& ref) {
+    json j = json::object();
+    if (!ref.kind.empty()) j["kind"] = ref.kind;
+    bw_typed::Write(ref, j, kRef);
+    for (const auto& [name, list] :
+         {std::pair{"compound_parent", &ref.compound_parent},
+          std::pair{"navigation_parent", &ref.navigation_parent},
+          std::pair{"referenced_characteristic", &ref.referenced_characteristic}}) {
+        for (const auto& child : *list) j[name].push_back(RefToJson(child));
+    }
+    return j;
+}
+
+std::optional<BwIobjRef> OptionalRef(const Element* parent, const char* name,
+                                     bw_typed::Extra& extra) {
+    const auto* element = FirstChildByLocalName(parent, name);
+    if (element == nullptr) return std::nullopt;
+    return ReadRef(element, extra, name);
+}
+
+void PutRef(json& j, const char* key, const std::optional<BwIobjRef>& ref) {
+    if (ref) j[key] = RefToJson(*ref);
+}
+
+// TABLES
+
+}  // namespace
+
+void ReadOptions(const Element* root, BwInfoObjectDetail& d) {
+    auto& o = d.options;
+    bw_typed::Read(root, o.root, kRoot, d.extra, "");
+    const auto* data_element = FirstChildByLocalName(root, "dataElement");
+    o.data_element_status = xml_utils::Attr(data_element, "status");
+    o.data_element_uri = xml_utils::Attr(data_element, "uri");
+    o.referenced_info_object = OptionalRef(root, "referencedInfoObject", d.extra);
+    if (const auto* ral = FirstChildByLocalName(root, "ralDomainBusinessArea")) {
+        o.ral_domain_business_area = BwRalDomainBusinessArea{
+            xml_utils::Attr(ral, "domain"), xml_utils::Attr(ral, "businessArea")};
+    }
+    o.tlogo_properties = ReadBwTlogoProperties(root, d.extra);
+    // READ
+}
+
+void AddOptionsJson(const BwInfoObjectDetail& d, json& j) {
+    const auto& o = d.options;
+    bw_typed::Write(o.root, j, kRoot);
+    if (!o.data_element_status.empty()) j["data_element_status"] = o.data_element_status;
+    if (!o.data_element_uri.empty()) j["data_element_uri"] = o.data_element_uri;
+    PutRef(j, "referenced_info_object", o.referenced_info_object);
+    if (o.ral_domain_business_area) {
+        j["ral_domain_business_area"] = {{"domain", o.ral_domain_business_area->domain},
+                                         {"business_area",
+                                          o.ral_domain_business_area->business_area}};
+    }
+    if (o.tlogo_properties) {
+        j["tlogo_properties"] = BwTlogoPropertiesToJson(*o.tlogo_properties);
+    }
+    // JSON
+}
+
+void AddOptionsLines(const BwInfoObjectDetail& d, BwLines& lines) {
+    const auto& o = d.options;
+    const auto add = [&lines](const char* label, const std::string& value) {
+        if (!value.empty()) lines.emplace_back(label, value);
+    };
+    const auto yes = [&add](const char* label, const std::optional<bool>& value) {
+        if (value.value_or(false)) add(label, "yes");
+    };
+    add("Application Component", o.root.application_component);
+    yes("Lower Case Letters", o.root.with_lower_case_letters);
+    yes("Authorization Relevant", o.root.authorization_relevant);
+    if (o.root.with_transfer_routine.value_or(false)) {
+        add("Transfer Routine", o.root.transfer_routine_code_id.empty()
+                                    ? std::string("yes")
+                                    : o.root.transfer_routine_code_id);
+    }
+    if (o.tlogo_properties) add("Changed By", o.tlogo_properties->changed_by);
+    // LINES
+}
+
+}  // namespace erpl_adt::bw_iobj

@@ -1,82 +1,82 @@
 # path	schema_class	status_today	json_today
-/infoObject@name	ST	lost	
-/infoObject@attributeOnly	ST	raw	.extra.attributeOnly
-/infoObject@metaObject	ST	raw	.extra.metaObject
-/infoObject@technicalInfoObject	ST	raw	.extra.technicalInfoObject
+/infoObject@name	ST	member	.document_name
+/infoObject@attributeOnly	ST	member	.attribute_only
+/infoObject@metaObject	ST	member	.meta_object
+/infoObject@technicalInfoObject	ST	member	.technical_info_object
 /infoObject@fieldName	ST	member	.field_name
-/infoObject@shortDescriptionSet	ST	raw	.extra.shortDescriptionSet
+/infoObject@shortDescriptionSet	ST	member	.short_description_set
 /infoObject@conversionRoutine	ST	member	.conversion_routine
-/infoObject@sidConversionType	ST	raw	.extra.sidConversionType
-/infoObject@applicationComponent	ST	raw	.extra.applicationComponent
-/infoObject@infoSourceWithDirectUpdate	ST	raw	.extra.infoSourceWithDirectUpdate
-/infoObject@exportDataSource	ST	raw	.extra.exportDataSource
-/infoObject@realTimeDataAquisitionProcessPermitted	ST	raw	.extra.realTimeDataAquisitionProcessPermitted
-/infoObject@withLowerCaseLetters	ST	raw	.extra.withLowerCaseLetters
-/infoObject@withTransferRoutine	ST	raw	.extra.withTransferRoutine
-/infoObject@systemAliasForOBN	ST	raw	.extra.systemAliasForOBN
-/infoObject@authorizationField	ST	raw	.extra.authorizationField
+/infoObject@sidConversionType	ST	member	.sid_conversion_type
+/infoObject@applicationComponent	ST	member	.application_component
+/infoObject@infoSourceWithDirectUpdate	ST	member	.info_source_with_direct_update
+/infoObject@exportDataSource	ST	member	.export_data_source
+/infoObject@realTimeDataAquisitionProcessPermitted	ST	member	.real_time_data_acquisition_process_permitted
+/infoObject@withLowerCaseLetters	ST	member	.with_lower_case_letters
+/infoObject@withTransferRoutine	ST	member	.with_transfer_routine
+/infoObject@systemAliasForOBN	ST	member	.system_alias_for_obn
+/infoObject@authorizationField	ST	member	.authorization_field
 /infoObject@outputLength	ST	member	.output_length
-/infoObject@fixedUnitOfMeasure	ST	raw	.extra.fixedUnitOfMeasure
-/infoObject@infoProvider	ST	raw	.extra.infoProvider
-/infoObject@masterDataMaintenanceWithAuthorityCheck	ST	raw	.extra.masterDataMaintenanceWithAuthorityCheck
-/infoObject@includeInitialValueinSortingSequence	ST	raw	.extra.includeInitialValueinSortingSequence
-/infoObject@enhancedMasterDataUpdate	ST	raw	.extra.enhancedMasterDataUpdate
-/infoObject@inputable	ST	raw	.extra.inputable
+/infoObject@fixedUnitOfMeasure	ST	member	.fixed_unit_of_measure
+/infoObject@infoProvider	ST	member	.info_provider
+/infoObject@masterDataMaintenanceWithAuthorityCheck	ST	member	.master_data_maintenance_with_authority_check
+/infoObject@includeInitialValueinSortingSequence	ST	member	.include_initial_value_in_sorting_sequence
+/infoObject@enhancedMasterDataUpdate	ST	member	.enhanced_master_data_update
+/infoObject@inputable	ST	member	.inputable
 /infoObject@objectSpecificDataType	ST	member	.data_type
-/infoObject@uuid	ST	raw	.extra.uuid
-/infoObject@keyfigureType	ST	lost	
-/infoObject@keyFigureSemantic	ST	raw	.extra.keyFigureSemantic
-/infoObject@inventoryType	ST	lost	
-/infoObject@unitType	ST	raw	.extra.unitType
-/infoObject@mimeType	ST	raw	.extra.mimeType
-/infoObject/infoObjectType	ST	lost	
+/infoObject@uuid	ST	member	.uuid
+/infoObject@keyfigureType	ST	member	.keyfigure_type
+/infoObject@keyFigureSemantic	ST	member	.keyfigure_semantic
+/infoObject@inventoryType	ST	member	.inventory
+/infoObject@unitType	ST	member	.unit_type
+/infoObject@mimeType	ST	member	.mime_type
+/infoObject/infoObjectType	ST	member	.iobj_type
 /infoObject/dataElement@name	ST	member	.data_element
-/infoObject/dataElement@status	ST	lost	
+/infoObject/dataElement@status	ST	member	.data_element_status
 /infoObject/texts@language	ST	member	.texts[0].language
 /infoObject/texts@shortText	ST	member	.texts[0].short
 /infoObject/texts@longText	ST	member	.texts[0].long
 /infoObject/compoundInfoObject	ST	member	.compounding[0]
-/infoObject/tlogoProperties@responsible	ST	lost	
-/infoObject/tlogoProperties@masterLanguage	ST	lost	
-/infoObject/tlogoProperties@masterSystem	ST	lost	
-/infoObject/tlogoProperties@abapLanguageVersion	ST	lost	
-/infoObject/tlogoProperties@name	ST	lost	
+/infoObject/tlogoProperties@responsible	ST	member	.tlogo_properties.responsible
+/infoObject/tlogoProperties@masterLanguage	ST	member	.tlogo_properties.master_language
+/infoObject/tlogoProperties@masterSystem	ST	member	.tlogo_properties.master_system
+/infoObject/tlogoProperties@abapLanguageVersion	ST	member	.tlogo_properties.abap_language_version
+/infoObject/tlogoProperties@name	ST	member	.tlogo_properties.name
 /infoObject/tlogoProperties@changedAt	ST	member	.changed_at
-/infoObject/tlogoProperties@version	ST	lost	
+/infoObject/tlogoProperties@version	ST	member	.tlogo_properties.version
 /infoObject/tlogoProperties@createdAt	ST	member	.created_at
 /infoObject/tlogoProperties@changedBy	ST	member	.changed_by
 /infoObject/tlogoProperties@createdBy	ST	member	.created_by
-/infoObject/tlogoProperties@description	ST	lost	
-/infoObject/tlogoProperties@descriptionTextLimit	ST	lost	
-/infoObject/tlogoProperties@language	ST	lost	
-/infoObject/tlogoProperties/containerRef@uri	ST	lost	
-/infoObject/tlogoProperties/containerRef@name	ST	lost	
-/infoObject/tlogoProperties/containerRef@parentUri	ST	lost	
-/infoObject/tlogoProperties/containerRef@packageName	ST	lost	
-/infoObject/tlogoProperties/containerRef@description	ST	lost	
-/infoObject/tlogoProperties/link@href	ST	lost	
-/infoObject/tlogoProperties/link@rel	ST	lost	
-/infoObject/tlogoProperties/link@hreflang	ST	lost	
-/infoObject/tlogoProperties/link@title	ST	lost	
-/infoObject/tlogoProperties/link@length	ST	lost	
-/infoObject/tlogoProperties/adtTemplate@name	ST	lost	
-/infoObject/tlogoProperties/adtTemplate/adtProperty@key	ST	lost	
-/infoObject/tlogoProperties/adtTemplate/adtProperty	ST	lost	
-/infoObject/tlogoProperties/packageRef@uri	ST	lost	
-/infoObject/tlogoProperties/packageRef@name	ST	lost	
-/infoObject/tlogoProperties/packageRef@parentUri	ST	lost	
-/infoObject/tlogoProperties/packageRef@packageName	ST	lost	
-/infoObject/tlogoProperties/packageRef@description	ST	lost	
+/infoObject/tlogoProperties@description	ST	member	.tlogo_properties.description
+/infoObject/tlogoProperties@descriptionTextLimit	ST	member	.tlogo_properties.description_text_limit
+/infoObject/tlogoProperties@language	ST	member	.tlogo_properties.language
+/infoObject/tlogoProperties/containerRef@uri	ST	member	.tlogo_properties.container_ref.uri
+/infoObject/tlogoProperties/containerRef@name	ST	member	.tlogo_properties.container_ref.name
+/infoObject/tlogoProperties/containerRef@parentUri	ST	member	.tlogo_properties.container_ref.parent_uri
+/infoObject/tlogoProperties/containerRef@packageName	ST	member	.tlogo_properties.container_ref.package_name
+/infoObject/tlogoProperties/containerRef@description	ST	member	.tlogo_properties.container_ref.description
+/infoObject/tlogoProperties/link@href	ST	member	.tlogo_properties.link[0].href
+/infoObject/tlogoProperties/link@rel	ST	member	.tlogo_properties.link[0].rel
+/infoObject/tlogoProperties/link@hreflang	ST	member	.tlogo_properties.link[0].hreflang
+/infoObject/tlogoProperties/link@title	ST	member	.tlogo_properties.link[0].title
+/infoObject/tlogoProperties/link@length	ST	member	.tlogo_properties.link[0].length
+/infoObject/tlogoProperties/adtTemplate@name	ST	member	.tlogo_properties.adt_template.name
+/infoObject/tlogoProperties/adtTemplate/adtProperty@key	ST	member	.tlogo_properties.adt_template.adt_property[0].key
+/infoObject/tlogoProperties/adtTemplate/adtProperty	ST	member	.tlogo_properties.adt_template.adt_property[0]
+/infoObject/tlogoProperties/packageRef@uri	ST	member	.tlogo_properties.package_ref.uri
+/infoObject/tlogoProperties/packageRef@name	ST	member	.tlogo_properties.package_ref.name
+/infoObject/tlogoProperties/packageRef@parentUri	ST	member	.tlogo_properties.package_ref.parent_uri
+/infoObject/tlogoProperties/packageRef@packageName	ST	member	.tlogo_properties.package_ref.package_name
+/infoObject/tlogoProperties/packageRef@description	ST	member	.tlogo_properties.package_ref.description
 /infoObject/tlogoProperties/infoArea	ST	member	.info_area
-/infoObject/tlogoProperties/applicationComponent	ST	lost	
-/infoObject/tlogoProperties/objectVersion	ST	lost	
-/infoObject/tlogoProperties/objectStatus	ST	lost	
-/infoObject/tlogoProperties/contentState	ST	lost	
-/infoObject/referencedInfoObject@ref	ST	raw	.extra.referencedInfoObject@ref
-/infoObject/referencedInfoObject@name	ST	raw	.extra.referencedInfoObject@name
-/infoObject/referencedInfoObject@infoObjectType	ST	raw	.extra.referencedInfoObject@infoObjectType
-/infoObject/referencedInfoObject@description	ST	raw	.extra.referencedInfoObject@description
-/infoObject/referencedInfoObject@shortDescription	ST	raw	.extra.referencedInfoObject@shortDescription
+/infoObject/tlogoProperties/applicationComponent	ST	member	.tlogo_properties.application_component
+/infoObject/tlogoProperties/objectVersion	ST	member	.tlogo_properties.object_version
+/infoObject/tlogoProperties/objectStatus	ST	member	.tlogo_properties.object_status
+/infoObject/tlogoProperties/contentState	ST	member	.tlogo_properties.content_state
+/infoObject/referencedInfoObject@ref	ST	member	.referenced_info_object.ref
+/infoObject/referencedInfoObject@name	ST	member	.referenced_info_object.name
+/infoObject/referencedInfoObject@infoObjectType	ST	member	.referenced_info_object.info_object_type
+/infoObject/referencedInfoObject@description	ST	member	.referenced_info_object.description
+/infoObject/referencedInfoObject@shortDescription	ST	member	.referenced_info_object.short_description
 /infoObject/queryFilterValue@forQueryDefinition	ST	raw	.extra.queryFilterValue@forQueryDefinition
 /infoObject/queryFilterValue@forQueryExecution	ST	raw	.extra.queryFilterValue@forQueryExecution
 /infoObject/queryFilterValue@duringQueryExecution	ST	raw	.extra.queryFilterValue@duringQueryExecution

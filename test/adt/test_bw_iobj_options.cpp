@@ -1,0 +1,81 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <erpl_adt/adt/bw_iobj.hpp>
+#include <erpl_adt/adt/bw_json.hpp>
+
+#include <string>
+
+using namespace erpl_adt;
+using nlohmann::json;
+
+namespace {
+
+std::string Lines(const BwInfoObjectDetail& d) {
+    std::string text;
+    for (const auto& [label, value] : BwInfoObjectLines(d)) text += label + ": " + value + "\n";
+    return text;
+}
+
+bool Says(const BwInfoObjectDetail& d, const std::string& line) {
+    return Lines(d).find(line + "\n") != std::string::npos;
+}
+
+BwInfoObjectDetail ParseIobj(const std::string& attributes, const std::string& children) {
+    const auto xml =
+        "<iobj:infoObject xmlns:iobj=\"http://www.sap.com/bw/modeling/BwIobj.ecore\" "
+        "xmlns:adtcore=\"http://www.sap.com/adt/core\" "
+        "xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" "
+        "xsi:type=\"iobj:Characteristic\" " +
+        attributes + "><infoObjectType>CHA</infoObjectType><dataType>CHAR</dataType>" + children +
+        "</iobj:infoObject>";
+    auto d = ParseBwInfoObject(xml, "ZCH");
+    REQUIRE(d.IsOk());
+    return std::move(d).Value();
+}
+
+}  // namespace
+
+TEST_CASE("ParseBwInfoObject: root options are typed", "[adt][bw][iobj]") {
+    const auto d = ParseIobj(
+        R"(name="ZCH" attributeOnly="true" withLowerCaseLetters="false" applicationComponent="BW"
+           authorizationField="ZAUTH" transferRoutineCodeId="ID1" withTransferRoutine="true"
+           enhancedMasterDataUpdate="1")",
+        R"(<constant>X</constant><authorizationRelevant>true</authorizationRelevant>
+           <highCardinality>false</highCardinality>
+           <dataElement name="/BI0/OIX" status="A" uri="/u"/>
+           <referencedInfoObject name="ZREF" infoObjectType="CHA" shortDescription="Ref"/>
+           <ralDomainBusinessArea domain="D1" businessArea="B1"/>
+           <tlogoProperties adtcore:responsible="DEV" adtcore:createdBy="DEV"
+               adtcore:changedBy="DEV" adtcore:masterLanguage="EN">
+             <adtcore:packageRef adtcore:name="ZPKG" adtcore:uri="/p"/>
+             <infoArea>ZAREA</infoArea><objectStatus>active</objectStatus>
+           </tlogoProperties>)");
+    const auto j = BwInfoObjectToJson(d);
+    CHECK(j.at("document_name") == "ZCH");
+    CHECK(j.at("attribute_only") == true);
+    CHECK(j.at("with_lower_case_letters") == false);
+    CHECK(j.at("application_component") == "BW");
+    CHECK(j.at("authorization_field") == "ZAUTH");
+    CHECK(j.at("with_transfer_routine") == true);
+    CHECK(j.at("enhanced_master_data_update") == "1");
+    CHECK(j.at("constant") == "X");
+    CHECK(j.at("authorization_relevant") == true);
+    CHECK(j.at("high_cardinality") == false);
+    CHECK(j.at("data_element_status") == "A");
+    CHECK(j.at("referenced_info_object").at("name") == "ZREF");
+    CHECK(j.at("ral_domain_business_area").at("business_area") == "B1");
+    CHECK(j.at("tlogo_properties").at("responsible") == "DEV");
+    CHECK(j.at("tlogo_properties").at("package_ref").at("name") == "ZPKG");
+    CHECK(j.at("tlogo_properties").at("object_status") == "active");
+}
+
+TEST_CASE("BwInfoObjectLines: the important root options", "[adt][bw][iobj]") {
+    const auto d = ParseIobj(
+        R"(applicationComponent="BW" withLowerCaseLetters="true" transferRoutineCodeId="ID1"
+           withTransferRoutine="true")",
+        R"(<authorizationRelevant>true</authorizationRelevant>)");
+    CHECK(Says(d, "Application Component: BW"));
+    CHECK(Says(d, "Lower Case Letters: yes"));
+    CHECK(Says(d, "Authorization Relevant: yes"));
+    CHECK(Says(d, "Transfer Routine: ID1"));
+}

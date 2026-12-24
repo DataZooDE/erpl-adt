@@ -1,38 +1,38 @@
 # path	schema_class	status_today	json_today
-/infoObject[Unit]@attributeOnly	iobj:InfoObject	raw	.extra.attributeOnly
+/infoObject[Unit]@attributeOnly	iobj:InfoObject	member	.attribute_only
 /infoObject[Unit]@baseInfoObjectName	iobj:InfoObject	member	.reference_iobj
-/infoObject[Unit]@name	iobj:InfoObject	lost	
-/infoObject[Unit]@readAccessLoggingEnabled	iobj:InfoObject	raw	.extra.readAccessLoggingEnabled
-/infoObject[Unit]@shortDescriptionSet	iobj:InfoObject	raw	.extra.shortDescriptionSet
-/infoObject[Unit]@version	iobj:InfoObject	raw	.extra.version
+/infoObject[Unit]@name	iobj:InfoObject	member	.document_name
+/infoObject[Unit]@readAccessLoggingEnabled	iobj:InfoObject	member	.read_access_logging_enabled
+/infoObject[Unit]@shortDescriptionSet	iobj:InfoObject	member	.short_description_set
+/infoObject[Unit]@version	iobj:InfoObject	member	.version
 /infoObject[Unit]@conversionRoutine	iobj:Unit	member	.conversion_routine
-/infoObject[Unit]@transferRoutineClassNameM	iobj:Unit	raw	.extra.transferRoutineClassNameM
-/infoObject[Unit]@transferRoutineCodeId	iobj:Unit	raw	.extra.transferRoutineCodeId
-/infoObject[Unit]@unitType	iobj:Unit	raw	.extra.unitType
-/infoObject[Unit]@withTransferRoutine	iobj:Unit	raw	.extra.withTransferRoutine
+/infoObject[Unit]@transferRoutineClassNameM	iobj:Unit	member	.transfer_routine_class_name_m
+/infoObject[Unit]@transferRoutineCodeId	iobj:Unit	member	.transfer_routine_code_id
+/infoObject[Unit]@unitType	iobj:Unit	member	.unit_type
+/infoObject[Unit]@withTransferRoutine	iobj:Unit	member	.with_transfer_routine
 /infoObject[Unit]/infoObjectType	iobj:InfoObject	member	.iobj_type
 /infoObject[Unit]/dataType	iobj:InfoObject	member	.data_type
 /infoObject[Unit]/longDescription	iobj:InfoObject	member	.description
 /infoObject[Unit]/shortDescription	iobj:InfoObject	member	.short_description
 /infoObject[Unit]/compoundInfoObject	iobj:InfoObject	member	.compounding[0]
 /infoObject[Unit]/dataElement@name	iobj:DDICElement	member	.data_element
-/infoObject[Unit]/dataElement@status	iobj:DDICElement	lost	
-/infoObject[Unit]/dataElement@uri	iobj:DDICElement	lost	
+/infoObject[Unit]/dataElement@status	iobj:DDICElement	member	.data_element_status
+/infoObject[Unit]/dataElement@uri	iobj:DDICElement	member	.data_element_uri
 /infoObject[Unit]/texts@language	iobj:Texts	member	.texts[0].language
 /infoObject[Unit]/texts@longText	iobj:Texts	member	.texts[0].long
 /infoObject[Unit]/texts@shortText	iobj:Texts	member	.texts[0].short
 /infoObject[Unit]/tlogoProperties/infoArea	bwcore:BwEntityProperties	member	.info_area
-/infoObject[Unit]/tlogoProperties/applicationComponent	bwcore:BwEntityProperties	lost	
-/infoObject[Unit]/tlogoProperties/objectVersion	bwcore:BwEntityProperties	lost	
-/infoObject[Unit]/tlogoProperties/objectStatus	bwcore:BwEntityProperties	lost	
-/infoObject[Unit]/tlogoProperties/contentState	bwcore:BwEntityProperties	lost	
-/infoObject[Unit]/referencedInfoObject@description	iobj:InfoObjectReference	raw	.extra.referencedInfoObject@description
-/infoObject[Unit]/referencedInfoObject@infoObjectType	iobj:InfoObjectReference	raw	.extra.referencedInfoObject@infoObjectType
-/infoObject[Unit]/referencedInfoObject@name	iobj:InfoObjectReference	raw	.extra.referencedInfoObject@name
-/infoObject[Unit]/referencedInfoObject@ref	iobj:InfoObjectReference	raw	.extra.referencedInfoObject@ref
-/infoObject[Unit]/referencedInfoObject@shortDescription	iobj:InfoObjectReference	raw	.extra.referencedInfoObject@shortDescription
-/infoObject[Unit]/ralDomainBusinessArea@businessArea	iobj:RalDomainBusinessArea	raw	.extra.ralDomainBusinessArea@businessArea
-/infoObject[Unit]/ralDomainBusinessArea@domain	iobj:RalDomainBusinessArea	raw	.extra.ralDomainBusinessArea@domain
+/infoObject[Unit]/tlogoProperties/applicationComponent	bwcore:BwEntityProperties	member	.tlogo_properties.application_component
+/infoObject[Unit]/tlogoProperties/objectVersion	bwcore:BwEntityProperties	member	.tlogo_properties.object_version
+/infoObject[Unit]/tlogoProperties/objectStatus	bwcore:BwEntityProperties	member	.tlogo_properties.object_status
+/infoObject[Unit]/tlogoProperties/contentState	bwcore:BwEntityProperties	member	.tlogo_properties.content_state
+/infoObject[Unit]/referencedInfoObject@description	iobj:InfoObjectReference	member	.referenced_info_object.description
+/infoObject[Unit]/referencedInfoObject@infoObjectType	iobj:InfoObjectReference	member	.referenced_info_object.info_object_type
+/infoObject[Unit]/referencedInfoObject@name	iobj:InfoObjectReference	member	.referenced_info_object.name
+/infoObject[Unit]/referencedInfoObject@ref	iobj:InfoObjectReference	member	.referenced_info_object.ref
+/infoObject[Unit]/referencedInfoObject@shortDescription	iobj:InfoObjectReference	member	.referenced_info_object.short_description
+/infoObject[Unit]/ralDomainBusinessArea@businessArea	iobj:RalDomainBusinessArea	member	.ral_domain_business_area.business_area
+/infoObject[Unit]/ralDomainBusinessArea@domain	iobj:RalDomainBusinessArea	member	.ral_domain_business_area.domain
 /infoObject[Unit]/displayProperties/bexDescription	iobj:InfoObjectDisplayProperties	raw	.extra.displayProperties.bexDescription
 /infoObject[Unit]/displayProperties/display	iobj:UnitDisplayProperties	raw	.extra.displayProperties.display
 /infoObject[Unit]/hierarchyProperties@biaStatus	iobj:MasterDataHierarchyProperties	raw	.extra.hierarchyProperties@biaStatus
