@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import '../../src/index';
 import { transportContext } from '../../src/components/shared';
+import type { CatalogTransport } from '../../src/transport/types';
 import { mount, settle, visibleText } from '../support/mount';
 
 // The fixed contract of the kit: tag -> attribute of each property.
@@ -31,11 +32,11 @@ describe('component contracts', () => {
   });
 
   it('take the transport from a provider above, or from the property', async () => {
-    const own = {};
+    const own = {} as CatalogTransport;
     const standalone = await mount<HTMLElement & { transport?: unknown }>('erpl-entity-page', {}, own);
     expect(standalone.transport).toBe(own);
 
-    const provided = {};
+    const provided = {} as CatalogTransport;
     const host = document.createElement('div');
     document.body.replaceChildren(host);
     new ContextProvider(host, { context: transportContext, initialValue: provided });
