@@ -216,7 +216,56 @@ private:
     std::map<std::string, Names> names_;
 };
 
+nlohmann::json LineageDiagramJson(const LineageGraph& graph,
+                                  const Result<std::string, std::string>& svg) {
+    nlohmann::json j;
+    j["svg"] = svg.IsOk() ? nlohmann::json(svg.Value()) : nlohmann::json(nullptr);
+    j["renderer"] = svg.IsOk() ? "anofox" : "none";
+    if (svg.IsErr()) j["reason"] = svg.Error();
+    j["nodes"] = nlohmann::json::array();
+    for (const auto& node : graph.nodes) {
+        j["nodes"].push_back({{"id", node.id},
+                              {"technical_name", node.technical_name},
+                              {"object_type", node.object_type},
+                              {"display_name", node.display_name},
+                              {"depth", node.depth},
+                              {"lane", node.lane}});
+    }
+    j["edges"] = nlohmann::json::array();
+    for (const auto& edge : graph.edges) {
+        j["edges"].push_back(
+            {{"from_id", edge.from_id}, {"to_id", edge.to_id}, {"kind", edge.kind}});
+    }
+    j["truncated"] = graph.truncated;
+    return j;
+}
+
 } // anonymous namespace
+
+Result<std::optional<nlohmann::json>, Error> CatalogLineageDiagramJson(
+    ICatalogStore& store, IDiagramRenderer& renderer, const EntityId& id,
+    LineageDirection direction, int max_depth, DiagramVariant variant) {
+    using R = Result<std::optional<nlohmann::json>, Error>;
+    auto graph = BuildLineageGraph(store, id, direction,
+                                   std::clamp(max_depth, 1, kMaxDiagramDepth));
+    if (graph.IsErr()) return R::Err(std::move(graph).Error());
+    if (!graph.Value().has_value()) return R::Ok(std::nullopt);
+    const auto& found = *graph.Value();
+    return R::Ok(LineageDiagramJson(found, renderer.RenderSvg(found, variant)));
+}
+
+std::optional<LineageDirection> ParseLineageDirection(const std::string& text) {
+    if (text == "down") return LineageDirection::Down;
+    if (text == "up") return LineageDirection::Up;
+    if (text == "both") return LineageDirection::Both;
+    return std::nullopt;
+}
+
+std::optional<DiagramVariant> ParseDiagramVariant(const std::string& text) {
+    if (text == "light") return DiagramVariant::Light;
+    if (text == "dark") return DiagramVariant::Dark;
+    return std::nullopt;
+}
 
 Result<std::optional<nlohmann::json>, Error> CatalogGetJson(ICatalogStore& store,
                                                             const EntityId& id) {
@@ -258,7 +307,10 @@ Result<std::optional<nlohmann::json>, Error> CatalogGetJson(ICatalogStore& store
     return R::Ok(std::move(j));
 }
 
-void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogStore> store) {
+void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogStore> store,
+                               std::shared_ptr<IDiagramRenderer> renderer) {
+    if (!renderer) renderer = MakeAnofoxDiagramRenderer();
+
     registry.Register(
         "catalog_search",
         "Fast full-text/semantic search over an already-sunk catalog cache — no ADT/SAP call. "
@@ -508,43 +560,19 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             }
             const bool up = direction == "up";
 
-            static const std::set<std::string> kDataFlow = {"lineage", "field_mapping", "uses",
-                                                            "xref", "elem-provider",
-                                                            "hcpr_input"};
-            constexpr size_t kMaxEdges = 1000;
-
+            auto walk = WalkDataFlow(*store, start_id.Value(), up, max_depth,
+                                     [](const CatalogEdge&) { return true; });
+            if (walk.IsErr()) return MakeErrorResult(walk.Error());
             nlohmann::json chain = nlohmann::json::array();
             NamedEdges named(*store);
-            std::string truncated_by;
-            std::set<std::string> visited = {start_id.Value().Value()};
-            std::vector<EntityId> level = {start_id.Value()};
-            // One level more than asked for, only to see if the flow goes on.
-            for (int depth = 1; !level.empty() && truncated_by.empty(); ++depth) {
-                std::vector<EntityId> next_level;
-                for (const auto& from : level) {
-                    auto edges = up ? store->GetEdgesTo(from, std::numeric_limits<int>::max())
-                                    : store->GetEdgesFrom(from, std::numeric_limits<int>::max());
-                    if (edges.IsErr()) return MakeErrorResult(edges.Error());
-                    for (const auto& edge : edges.Value()) {
-                        if (kDataFlow.count(edge.kind) == 0) continue;
-                        if (depth > max_depth || chain.size() == kMaxEdges) {
-                            truncated_by = depth > max_depth ? "max_depth" : "max_edges";
-                            break;
-                        }
-                        auto converted = named.ToJson(edge);
-                        if (converted.IsErr()) return MakeErrorResult(converted.Error());
-                        auto ej = std::move(converted).Value();
-                        ej["depth"] = depth;
-                        chain.push_back(std::move(ej));
-                        const auto& next = up ? edge.from_id : edge.to_id;
-                        if (visited.insert(next.Value()).second) {
-                            next_level.push_back(next);
-                        }
-                    }
-                    if (!truncated_by.empty()) break;
-                }
-                level = std::move(next_level);
+            for (const auto& step : walk.Value().steps) {
+                auto converted = named.ToJson(step.edge);
+                if (converted.IsErr()) return MakeErrorResult(converted.Error());
+                auto ej = std::move(converted).Value();
+                ej["depth"] = step.depth;
+                chain.push_back(std::move(ej));
             }
+            const auto& truncated_by = walk.Value().truncated_by;
 
             nlohmann::json j;
             j["direction"] = direction;
@@ -553,6 +581,58 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             if (!truncated_by.empty()) j["truncated_by"] = truncated_by;
             AttachCacheMeta(*store, j);
             return MakeOkResult(j);
+        });
+
+    registry.Register(
+        "catalog_lineage_diagram",
+        "The data flow around one entity as a picture: nodes (with their BW layer as lane), "
+        "edges and an SVG drawn by the optional anofox_visualization DuckDB extension, from the "
+        "cache — no ADT/SAP call. Follows the same edges as catalog_lineage. Every node box of "
+        "the SVG carries data-node with the entity id. Without the extension renderer is "
+        "\"none\", svg is null and reason says why; nodes and edges are still there. truncated "
+        "is true when the flow goes on behind max_depth or 150 nodes / 300 edges.",
+        MakeSchema(
+            {{"id", StringProp("Entity ID")},
+             {"direction",
+              {{"type", "string"},
+               {"enum", {"down", "up", "both"}},
+               {"description", "both (default), down: what it feeds into, up: what feeds it"}}},
+             {"max_depth", IntProp("Max hops to follow (default: 3, max: 8)")},
+             {"variant",
+              {{"type", "string"},
+               {"enum", {"light", "dark"}},
+               {"description", "Colours of the SVG (default: light)"}}}},
+            {"id"}),
+        [store, renderer](const nlohmann::json& params) -> ToolResult {
+            ToolResult err;
+            auto id_str = RequireString(params, "id", err);
+            if (!id_str) return err;
+            auto id = EntityId::Create(*id_str);
+            if (id.IsErr()) return MakeParamError(id.Error());
+            const auto direction = ParseLineageDirection(OptString(params, "direction", "both"));
+            if (!direction) {
+                return MakeParamError("direction must be \"down\", \"up\" or \"both\"");
+            }
+            const auto variant = ParseDiagramVariant(OptString(params, "variant", "light"));
+            if (!variant) return MakeParamError("variant must be \"light\" or \"dark\"");
+
+            auto t0 = std::chrono::steady_clock::now();
+            auto diagram =
+                CatalogLineageDiagramJson(*store, *renderer, id.Value(), *direction,
+                                          OptInt(params, "max_depth", 3), *variant);
+            if (diagram.IsErr()) return MakeErrorResult(diagram.Error());
+            if (!diagram.Value().has_value()) {
+                return MakeParamError("No entity with id: " + *id_str);
+            }
+            nlohmann::json j = std::move(*std::move(diagram).Value());
+            LogToolLatency("catalog_lineage_diagram", t0, j["nodes"].size());
+            AttachCacheMeta(*store, j);
+            ToolResult result = MakeOkResult(j);
+            // The picture is for a view, not for a model to read: once is enough.
+            nlohmann::json text = j;
+            if (text["svg"].is_string()) text["svg"] = "(in structuredContent)";
+            result.content[0]["text"] = text.dump();
+            return result;
         });
 
     registry.Register(

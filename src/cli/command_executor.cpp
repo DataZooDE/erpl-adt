@@ -3302,6 +3302,99 @@ int HandleCatalogGet(const CommandArgs& args) {
 }
 
 // ---------------------------------------------------------------------------
+// catalog lineage
+// ---------------------------------------------------------------------------
+
+// An entity id as given, else the one entity with this technical name.
+Result<EntityId, Error> ResolveCatalogEntity(ICatalogStore& store, const std::string& text) {
+    using R = Result<EntityId, Error>;
+    const auto fail = [&text](const std::string& message, ErrorCategory category) {
+        return R::Err(Error{"catalog lineage", text, std::nullopt, message, std::nullopt,
+                            category});
+    };
+    auto id = EntityId::Create(text);
+    if (id.IsErr()) return fail(id.Error(), ErrorCategory::Internal);
+    auto entity = store.GetEntity(id.Value());
+    if (entity.IsErr()) return R::Err(std::move(entity).Error());
+    if (entity.Value().has_value()) return R::Ok(std::move(id).Value());
+
+    ICatalogStore::SearchOptions options;
+    options.max_results = std::numeric_limits<int>::max() - 1;  // the store adds one
+    auto page = store.SearchFtsPage("", options);               // "" lists
+    if (page.IsErr()) return R::Err(std::move(page).Error());
+    std::vector<EntityId> found;
+    std::string listed;
+    for (const auto& hit : page.Value().hits) {
+        if (ToLowerCopy(hit.entity.technical_name) != ToLowerCopy(text)) continue;
+        found.push_back(hit.entity.id);
+        listed += " " + hit.entity.object_type + "=" + hit.entity.id.Value();
+    }
+    if (found.empty()) return fail("No entity with this id or name", ErrorCategory::NotFound);
+    if (found.size() > 1) {
+        return fail("Several entities have this name, give the id:" + listed,
+                    ErrorCategory::Internal);
+    }
+    return R::Ok(found.front());
+}
+
+int HandleCatalogLineage(const CommandArgs& args) {
+    OutputFormatter fmt(JsonMode(args), ColorMode(args));
+    const auto format = GetFlag(args, "format", fmt.IsJsonMode() ? "json" : "svg");
+    const auto direction = ParseLineageDirection(GetFlag(args, "direction", "both"));
+    const auto variant = ParseDiagramVariant(GetFlag(args, "variant", "light"));
+    int depth = 3;
+    const auto depth_text = GetFlag(args, "depth", "3");
+    const auto parsed =
+        std::from_chars(depth_text.data(), depth_text.data() + depth_text.size(), depth);
+    const bool depth_ok = parsed.ec == std::errc{} &&
+                          parsed.ptr == depth_text.data() + depth_text.size() && depth >= 1 &&
+                          depth <= kMaxDiagramDepth;
+    if (args.positional.empty() || !HasFlag(args, "id") || !direction || !variant || !depth_ok ||
+        (format != "svg" && format != "json")) {
+        fmt.PrintError(MakeValidationError(
+            "Usage: erpl-adt catalog lineage <path.duckdb> --id <id|technical name> "
+            "[--format svg|json] [--direction down|up|both] [--depth 1..8] "
+            "[--variant light|dark]"));
+        return 99;
+    }
+    auto store_result = DuckDbCatalogStore::Open(args.positional[0], /*read_only=*/true);
+    if (store_result.IsErr()) {
+        fmt.PrintError(store_result.Error());
+        return store_result.Error().ExitCode();
+    }
+    auto store = std::move(store_result).Value();
+    auto id = ResolveCatalogEntity(*store, GetFlag(args, "id"));
+    if (id.IsErr()) {
+        fmt.PrintError(id.Error());
+        return id.Error().ExitCode();
+    }
+    auto renderer = MakeAnofoxDiagramRenderer();
+    auto diagram = CatalogLineageDiagramJson(*store, *renderer, id.Value(), *direction, depth,
+                                             *variant);
+    if (diagram.IsErr()) {
+        fmt.PrintError(diagram.Error());
+        return diagram.Error().ExitCode();
+    }
+    // The entity was just resolved, so there is a diagram.
+    const auto& json = *diagram.Value();
+    if (format == "json") {
+        std::cout << json.dump() << "\n";
+        return 0;
+    }
+    if (json.at("svg").is_null()) {
+        Error error{"catalog lineage", args.positional[0], std::nullopt,
+                    json.value("reason", "no picture"), std::nullopt, ErrorCategory::Internal};
+        fmt.PrintError(error);
+        return error.ExitCode();
+    }
+    if (json.at("truncated").get<bool>()) {
+        std::cerr << "note: the flow goes on behind what is drawn\n";
+    }
+    std::cout << json.at("svg").get<std::string>() << "\n";
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
 // catalog annotate
 // ---------------------------------------------------------------------------
 int HandleCatalogAnnotate(const CommandArgs& args) {
@@ -9261,6 +9354,37 @@ void RegisterAllCommands(CommandRouter& router) {
         };
         router.Register("catalog", "get", "Show one cached entity with its fields and BW details",
                          HandleCatalogGet, std::move(help));
+    }
+
+    // -----------------------------------------------------------------------
+    // catalog lineage
+    // -----------------------------------------------------------------------
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt catalog lineage <path.duckdb> --id <id|technical name> "
+                     "[--format svg|json] [--direction down|up|both] [--depth <n>] "
+                     "[--variant light|dark]";
+        help.args_description = "<path.duckdb>    Path to a DuckDB file written by `catalog build --db`";
+        help.long_description =
+            "Draws the data flow around one entity (DataSource, transformation, provider, "
+            "query) from the cache — no ADT/SAP round-trip. The picture is drawn by the "
+            "optional anofox_visualization DuckDB extension (BSL-1.1, not part of erpl-adt), "
+            "installed from the DuckDB community repository on first use; set "
+            "ERPL_ADT_NO_EXTENSION_INSTALL=1 to only load an installed one. --format json "
+            "gives the nodes and edges too, with or without the extension.";
+        help.flags = {
+            {"id", "<id|name>", "Entity id or technical name", true},
+            {"format", "<svg|json>", "Output (default: svg, json with --json)", false},
+            {"direction", "<down|up|both>", "Which side of the flow (default: both)", false},
+            {"depth", "<n>", "Hops to follow, 1..8 (default: 3)", false},
+            {"variant", "<light|dark>", "Colours of the picture (default: light)", false},
+        };
+        help.examples = {
+            "erpl-adt catalog lineage catalog.duckdb --id ZSDC01 > lineage.svg",
+            "erpl-adt catalog lineage catalog.duckdb --id ZSDC01 --direction up --format json",
+        };
+        router.Register("catalog", "lineage", "Draw the data flow around one entity",
+                         HandleCatalogLineage, std::move(help));
     }
 
     // -----------------------------------------------------------------------
