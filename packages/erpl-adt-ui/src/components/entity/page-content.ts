@@ -47,7 +47,7 @@ const present = (entries: KvEntry[]): KvEntry[] => entries.filter((entry) => !!e
 
 export function businessContext(entity: CatalogEntity): KvEntry[] {
   return present([
-    { label: 'Definition', value: entity.bizDefinition },
+    { label: 'Definition', value: entity.bizDefinition, multiline: true },
     { label: 'Owner', value: entity.bizOwner },
     { label: 'Line of business', value: entity.bizLob },
     { label: 'Confidentiality', value: confidentiality(entity.bizConfidentiality) },

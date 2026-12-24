@@ -16,6 +16,7 @@ import { emitNavigate, followLink } from '../shared/navigate';
 import '../shared/page-header';
 import '../shared/pill';
 import '../shared/section-label';
+import { emit, ENTITY_EVENT, TITLE_EVENT } from '../shared/events';
 import { transportContext } from '../shared/transport-context';
 import { businessContext, fieldDetail, fieldType, status, subtitle } from './page-content';
 
@@ -88,7 +89,10 @@ export class ErplEntityPage extends LitElement {
     if (!this.transport || !this.entityId) return;
     try {
       const entity = await this.transport.getEntity(this.entityId);
-      if (request === this.request) this.entity = entity;
+      if (request !== this.request) return;
+      this.entity = entity;
+      emit(this, ENTITY_EVENT, { id: this.entityId, entity });
+      emit(this, TITLE_EVENT, { title: entity ? entity.technicalName : 'Not found' });
     } catch (error) {
       if (request === this.request) this.failure = error instanceof Error ? error.message : String(error);
     }
@@ -124,7 +128,7 @@ export class ErplEntityPage extends LitElement {
               @click=${() => (this.menuOpen = !this.menuOpen)}>…</button>
             ${this.menuOpen
               ? html`<div role="menu">
-                  ${this.menuItem('Export', { name: 'feed' })}
+                  ${this.menuItem('Export', { name: 'feed', entity: entity.id })}
                   ${this.menuItem('Relationships', { name: 'relate', id: entity.id })}
                 </div>`
               : nothing}
@@ -149,16 +153,21 @@ export class ErplEntityPage extends LitElement {
 
   private renderFields(entity: CatalogEntity) {
     if (!entity.fields.length) return nothing;
+    // A column no field has a value for says nothing: a query states neither types nor descriptions.
+    const role = entity.fields.some((f) => f.role);
+    const type = entity.fields.some((f) => f.dataType);
+    const described = entity.fields.some((f) => f.description);
+    const shown = <T>(...cells: [boolean, T][]) => cells.filter(([on]) => on).map(([, cell]) => cell);
     const rows: DividedRow[] = entity.fields.map((field) => {
       const detail = fieldDetail(field);
       return {
         id: field.name,
-        cells: [
-          html`<span class="mono">${field.name}</span>${field.isKey ? html` <span class="meta">key</span>` : nothing}`,
-          field.role?.replace(/_/g, ' ') ?? '',
-          html`<span class="mono">${fieldType(field)}</span>`,
-          field.description ?? '',
-        ],
+        cells: shown<unknown>(
+          [true, html`<span class="mono">${field.name}</span>${field.isKey ? html` <span class="meta">key</span>` : nothing}`],
+          [role, field.role?.replace(/_/g, ' ') ?? ''],
+          [type, html`<span class="mono">${fieldType(field)}</span>`],
+          [described, field.description ?? ''],
+        ),
         detail: detail.length ? html`<erpl-kv-table .entries=${detail}></erpl-kv-table>` : undefined,
       };
     });
@@ -167,8 +176,9 @@ export class ErplEntityPage extends LitElement {
       <erpl-section-label text="Fields"></erpl-section-label>
       ${keyed(
         entity.id,
-        html`<erpl-divided-table .header=${['Name', 'Role', 'Type', 'Description']}
-          .columns=${[3, 2, 2, 4]} .rows=${rows}></erpl-divided-table>`,
+        html`<erpl-divided-table
+          .header=${shown([true, 'Name'], [role, 'Role'], [type, 'Type'], [described, 'Description'])}
+          .columns=${shown([true, 3], [role, 2], [type, 2], [described, 4])} .rows=${rows}></erpl-divided-table>`,
       )}
     </section>`;
   }
@@ -183,7 +193,13 @@ export class ErplEntityPage extends LitElement {
     }
     const entity = this.entity;
     if (entity === undefined) return html`<p class="note">Loading…</p>`;
-    if (entity === null) return html`<p class="note">This entity is not in the catalog.</p>`;
+    if (entity === null) {
+      return html`<div class="note">
+        <p>This entity is not in the catalog.</p>
+        <p>It may not have been synced, or the link is from another catalog.</p>
+        <slot name="missing"></slot>
+      </div>`;
+    }
     const now = this.now ?? new Date();
     return html`<div class="page">
       ${this.renderHeader(entity, now)} ${this.renderContext(entity)}

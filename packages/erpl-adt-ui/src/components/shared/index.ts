@@ -11,3 +11,4 @@ export * from './transport-context';
 export * from './scope';
 export * from './type-badge';
 export * from './types';
+export * from './events';

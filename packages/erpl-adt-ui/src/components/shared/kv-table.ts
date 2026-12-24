@@ -9,6 +9,8 @@ export interface KvEntry {
   value?: unknown;
   /** Technical identifiers are shown in the monospace face. */
   mono?: boolean;
+  /** Keeps the line breaks of the text. */
+  multiline?: boolean;
 }
 
 /** Key/value lines: muted keys, primary values. Callers leave out the entries they do not have. */
@@ -21,13 +23,14 @@ export class ErplKvTable extends LitElement {
     css`
       dl { display: grid; grid-template-columns: var(--kv-key-width, 160px) minmax(0, 1fr); margin: 0; }
       dt, dd { margin: 0; padding: 3px 0; overflow-wrap: anywhere; }
+      .multiline { white-space: pre-wrap; }
     `,
   ];
 
   override render() {
     return html`<dl>
       ${this.entries.map(
-        (e) => html`<dt class="muted">${e.label}</dt><dd class=${e.mono ? 'mono' : ''}>${e.value ?? ''}</dd>`,
+        (e) => html`<dt class="muted">${e.label}</dt><dd class="${e.mono ? 'mono' : ''} ${e.multiline ? 'multiline' : ''}">${e.value ?? ''}</dd>`,
       )}
     </dl>`;
   }

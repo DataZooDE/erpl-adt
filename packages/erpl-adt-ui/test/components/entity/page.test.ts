@@ -141,7 +141,7 @@ describe('erpl-entity-page', () => {
       expect(items()).toHaveLength(0);
     }
     document.body.removeEventListener(NAVIGATE_EVENT, listen);
-    expect(routes).toEqual([{ name: 'curate', id }, { name: 'feed' }, { name: 'relate', id }]);
+    expect(routes).toEqual([{ name: 'curate', id }, { name: 'feed', entity: id }, { name: 'relate', id }]);
   });
 
   it('closes the menu with Escape and by a click elsewhere', async () => {
@@ -220,7 +220,7 @@ describe('erpl-entity-page', () => {
       calls: [{ tool: 'catalog_get', arguments: { id: 'gone' }, isError: true, text: 'No entity with id gone' }],
     });
     const page = await mount<Page>('erpl-entity-page', { entityId: 'gone' }, transport);
-    expect(visibleText(page)).toBe('This entity is not in the catalog.');
+    expect(visibleText(page)).toContain('This entity is not in the catalog.');
   });
 
   it('reports a failed load and tries again', async () => {

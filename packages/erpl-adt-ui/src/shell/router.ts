@@ -13,7 +13,8 @@ export type Route =
   | { name: 'relate'; id: string; lens?: RelationLens; view?: RelationView }
   | { name: 'curate'; id: string }
   | { name: 'sync' }
-  | { name: 'feed' };
+  /** `entity`: preselect the scope that holds it. */
+  | { name: 'feed'; entity?: string };
 
 const DISCOVER: Route = { name: 'discover' };
 
@@ -32,7 +33,11 @@ export function parseRoute(path: string): Route {
     const domain = params.get('domain');
     return domain ? { name: 'discover', domain } : DISCOVER;
   }
-  if (head === 'admin' && parts.length === 2 && (id === 'sync' || id === 'feed')) return { name: id };
+  if (head === 'admin' && parts.length === 2 && id === 'sync') return { name: id };
+  if (head === 'admin' && parts.length === 2 && id === 'feed') {
+    const entity = params.get('entity');
+    return entity ? { name: id, entity } : { name: id };
+  }
   if (head === 'curate' && id && parts.length === 2) return { name: 'curate', id };
   if (head === 'entity' && id && parts.length === 2) return { name: 'entity', id };
   if (head === 'entity' && id && parts.length === 3 && tail === 'relate') {
@@ -62,7 +67,7 @@ export function routePath(route: Route): string {
     case 'sync':
       return '/admin/sync';
     case 'feed':
-      return '/admin/feed';
+      return route.entity ? `/admin/feed?${new URLSearchParams({ entity: route.entity })}` : '/admin/feed';
   }
 }
 
