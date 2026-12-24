@@ -212,6 +212,207 @@
   }
  ],
  "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+ "rail_depends_on": [
+  {
+   "display_name": "ZSDR01",
+   "flow": true,
+   "kind": "hcpr_input",
+   "technical_name": "ZSDR01"
+  },
+  {
+   "display_name": "ZSDR02",
+   "flow": true,
+   "kind": "hcpr_input",
+   "technical_name": "ZSDR02"
+  },
+  {
+   "display_name": "0CALDAY",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "0CALDAY"
+  },
+  {
+   "display_name": "Calendar Year/Month",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "0CALMONTH"
+  },
+  {
+   "display_name": "Currency Key",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "0CURRENCY"
+  },
+  {
+   "display_name": "0UNIT",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "0UNIT"
+  },
+  {
+   "display_name": "ZBILCOST",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZBILCOST"
+  },
+  {
+   "display_name": "ZBILQTY",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZBILQTY"
+  },
+  {
+   "display_name": "ZBILUSD",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZBILUSD"
+  },
+  {
+   "display_name": "ZBILVAL",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZBILVAL"
+  },
+  {
+   "display_name": "ZCOUNTER",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZCOUNTER"
+  },
+  {
+   "display_name": "ZCOUNTRY",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZCOUNTRY"
+  },
+  {
+   "display_name": "ZCUSTGRP",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZCUSTGRP"
+  },
+  {
+   "display_name": "ZCUSTOMER",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZCUSTOMER"
+  },
+  {
+   "display_name": "ZCUSTSALE",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZCUSTSALE"
+  },
+  {
+   "display_name": "ZDISTRCH",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZDISTRCH"
+  },
+  {
+   "display_name": "ZDIVISION",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZDIVISION"
+  },
+  {
+   "display_name": "ZDOCTYPE",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZDOCTYPE"
+  },
+  {
+   "display_name": "ZMARGIN",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZMARGIN"
+  },
+  {
+   "display_name": "ZMATERIAL",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZMATERIAL"
+  },
+  {
+   "display_name": "ZMATLGRP",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZMATLGRP"
+  },
+  {
+   "display_name": "ZMATLTYPE",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZMATLTYPE"
+  },
+  {
+   "display_name": "ZORDCOST",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZORDCOST"
+  },
+  {
+   "display_name": "ZORDQTY",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZORDQTY"
+  },
+  {
+   "display_name": "ZORDVAL",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZORDVAL"
+  },
+  {
+   "display_name": "ZPLANT",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZPLANT"
+  },
+  {
+   "display_name": "ZPRODH",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZPRODH"
+  },
+  {
+   "display_name": "ZREGION",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZREGION"
+  },
+  {
+   "display_name": "ZREJREAS",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZREJREAS"
+  },
+  {
+   "display_name": "ZREJVAL",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZREJVAL"
+  },
+  {
+   "display_name": "ZSALESDST",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZSALESDST"
+  },
+  {
+   "display_name": "ZSALESOFF",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZSALESOFF"
+  },
+  {
+   "display_name": "ZSALESORG",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZSALESORG"
+  }
+ ],
+ "rail_used_by": [],
  "used_by": [
   {
    "from_display_name": "ZSDR01",

@@ -27,6 +27,9 @@ def _case(entity: str, extra: list) -> Case:
                 queries=[("header", "v3_header", name),
                          ("used_by", "c3_used_by", name),
                          ("depends_on", "c3_depends_on", name),
+                         # What the rail shows: the edges read in the direction of dependency.
+                         ("rail_used_by", "v5_used_by", name),
+                         ("rail_depends_on", "v5_depends_on", name),
                          *[(q.split("_", 1)[1], q, name) for q in extra]],
                 ids={"id": entity})
 

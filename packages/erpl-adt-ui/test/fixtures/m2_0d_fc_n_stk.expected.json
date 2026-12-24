@@ -41,5 +41,20 @@
    "unit_iobj": null
   }
  ],
+ "rail_depends_on": [
+  {
+   "display_name": "0D_FC_K_IN",
+   "flow": false,
+   "kind": "noncumulative_flow",
+   "technical_name": "0D_FC_K_IN"
+  },
+  {
+   "display_name": "0D_FC_K_OUT",
+   "flow": false,
+   "kind": "noncumulative_flow",
+   "technical_name": "0D_FC_K_OUT"
+  }
+ ],
+ "rail_used_by": [],
  "used_by": []
 }

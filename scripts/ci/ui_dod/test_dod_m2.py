@@ -73,8 +73,8 @@ def test_the_app_shows_what_sql_says(sql, host, name):
     assert "Curate" not in lines and "NAVIGATE" not in [line.upper() for line in lines]
     # The rail stands under the page. A long section shows its first rows.
     used_by = mcp_apps.section(lines, "USED BY", "DOWNSTREAM")
-    for row in sql("c3_used_by", name=name)[:20]:
-        assert row["from_technical_name"] in used_by or any(
+    for row in sql("v5_used_by", name=name)[:20]:
+        assert row["technical_name"] in used_by or any(
             line.startswith("Show all") for line in used_by), (row, lines)
 
 
@@ -82,12 +82,12 @@ def test_the_app_shows_what_sql_says(sql, host, name):
 def test_used_by_loads_that_entity_in_the_app(sql, host):
     """0CALDAY -> USED BY 0D_FC_PRICE, and back."""
     target = sql("v3_header", name="0D_FC_PRICE")[0]
-    assert "0D_FC_PRICE" in [r["from_technical_name"] for r in sql("c3_used_by", name="0CALDAY")]
+    assert "0D_FC_PRICE" in [r["technical_name"] for r in sql("v5_used_by", name="0CALDAY")]
     actions = [{"click": "0D_FC_PRICE"}, {"wait": "BW · IOBJ · 0D_FC_PRICE"}, {"wait": "AV0"}]
     lines = browser.text(entity(sql, host, "0CALDAY"), actions=actions)
     assert target["display_name"] in lines, lines
-    for row in sql("c3_depends_on", name="0D_FC_PRICE"):
-        assert row["to_technical_name"] in mcp_apps.section(lines, "DEPENDS ON", "USED BY"), lines
+    for row in sql("v5_depends_on", name="0D_FC_PRICE"):
+        assert row["technical_name"] in mcp_apps.section(lines, "DEPENDS ON", "USED BY"), lines
 
     back = browser.text(entity(sql, host, "0CALDAY"), actions=[*actions, {"click": "← Back"}])
     assert any(line.startswith("BW · IOBJ · 0CALDAY") for line in back), back

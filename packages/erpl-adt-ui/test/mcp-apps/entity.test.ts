@@ -31,8 +31,8 @@ describe('entity app', () => {
     expect(deepQueryAll(view, 'erpl-pill').map(visibleText)).toEqual(header.incomplete ? ['Incomplete'] : []);
     for (const button of deepQueryAll<HTMLElement>(view, '[data-section] button')) button.click();
     await idle(view);
-    expect(railNames(view, 'used-by').sort()).toEqual(names(want.used_by, 'from_technical_name'));
-    expect(railNames(view, 'depends-on').sort()).toEqual(names(want.depends_on, 'to_technical_name'));
+    expect(railNames(view, 'used-by').sort()).toEqual(names(want.rail_used_by, 'technical_name'));
+    expect(railNames(view, 'depends-on').sort()).toEqual(names(want.rail_depends_on, 'technical_name'));
     expect(one(view, 'erpl-sidebar')).toBeUndefined();
     expect(one(view, 'button.back')).toBeUndefined();
   });
@@ -74,7 +74,7 @@ describe('entity app', () => {
     await follow(view, 'used-by', '0D_FC_PRICE');
     expect(host.calls).toContainEqual({ name: 'catalog_get', arguments: { id: price.id } });
     expect(title(view)).toEqual([price.header[0].display_name]);
-    expect(railNames(view, 'depends-on').sort()).toEqual(names(price.depends_on, 'to_technical_name'));
+    expect(railNames(view, 'depends-on').sort()).toEqual(names(price.rail_depends_on, 'technical_name'));
 
     one(view, 'button.back')!.click();
     await idle(view);
