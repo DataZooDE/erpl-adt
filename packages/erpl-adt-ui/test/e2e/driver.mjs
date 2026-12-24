@@ -90,7 +90,9 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
 });
 try {
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({
+    viewport: { width, height }, deviceScaleFactor: 1, colorScheme: request.colorScheme ?? "light",
+  });
   await page.goto(request.url, { waitUntil: "networkidle", timeout: TIMEOUT });
   const ready = () => settle(page);
   await ready();
@@ -99,6 +101,9 @@ try {
     else if (action.click !== undefined) await click(page, action.click, action.exact ?? true);
     else if (action.type !== undefined) await page.keyboard.type(action.type, { delay: 20 });
     else if (action.press !== undefined) await page.keyboard.press(action.press);
+    else if (action.tap !== undefined) await page.locator(action.tap).first().click();
+    else if (action.focus !== undefined) await page.locator(action.focus).first().focus();
+    else if (action.colorScheme !== undefined) await page.emulateMedia({ colorScheme: action.colorScheme });
     else if (action.scroll !== undefined) {
       await page.mouse.move(width / 2, height / 2);
       await page.mouse.wheel(0, action.scroll);
@@ -109,7 +114,16 @@ try {
   const answer = request.selector
     ? (await selected(page, request.selector)).map((t) => t.trim()).filter(Boolean)
     : await texts(page);
-  process.stdout.write(JSON.stringify({ texts: answer }));
+  const attributes = [];
+  if (request.attribute) {
+    const [selector, name] = request.attribute;
+    for (const frame of page.frames()) {
+      for (const element of await frame.locator(selector).elementHandles()) {
+        attributes.push(await element.getAttribute(name));
+      }
+    }
+  }
+  process.stdout.write(JSON.stringify({ texts: answer, attributes, url: page.url() }));
 } finally {
   await browser.close();
 }

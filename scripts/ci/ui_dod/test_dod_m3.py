@@ -42,10 +42,10 @@ def test_downstream_payload_equals_sql(sql, mcp):
     assert want[0] == "ZSDC01" and {"ZQ_SALES_BY_CUSTOMER", "ZQ_SALES_OVERVIEW"} <= set(want)
 
 
-def _show(url, path):
+def _show(url, path, actions=None):
     if SHOTS:
-        browser.screenshot(url, Path(SHOTS) / path, viewport=(760, 420))
-    return browser.text(url)
+        browser.screenshot(url, Path(SHOTS) / path, viewport=(760, 420), actions=actions)
+    return browser.text(url, actions=actions)
 
 
 @browser.browser_test
@@ -63,7 +63,7 @@ def test_downstream_in_the_host_equals_sql(sql, mcp, apps):
     start = sql.id_of("ZSDR01")
     with devserve.serving(mcp.base_url, apps_dir=apps) as base:
         url = m34_apps.host_url(base, "lineage", "catalog_lineage", {"id": start})
-        lines = _show(url, "app-lineage-ZSDR01-downstream.png")
+        lines = _show(url, "app-lineage-ZSDR01-downstream.png", actions=[{"click": "Table"}])
     assert "HOPS" in lines, lines
     for row in sql("downstream", id=start, max_depth=5):
         assert row["technical_name"] in lines

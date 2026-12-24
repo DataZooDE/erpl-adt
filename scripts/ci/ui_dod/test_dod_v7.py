@@ -73,7 +73,7 @@ def test_the_lenses_in_the_browser_equal_sql(sql, mcp, app_dir):
                                actions=[{"wait": "ZT133E1"}])
         downstream = browser.text(f"{url}/entity/{adso}/relate?lens=used-by",
                                   actions=[{"wait": "Downstream"}, {"click": "Downstream"},
-                                           {"wait": "ZSDC01"}])
+                                           {"click": "Table"}, {"wait": "ZSDC01"}])
         inputs = browser.text(f"{url}/entity/{sql.id_of('ZSDC01')}/relate?lens=depends-on",
                               actions=[{"wait": "ZSDR02"}])
     for row in sql("v7_used_by", name="0CALDAY"):

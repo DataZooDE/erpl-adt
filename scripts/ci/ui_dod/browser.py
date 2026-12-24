@@ -8,6 +8,9 @@ Actions run in order before the text is read:
   {"type": "text"}     type into the focused element
   {"press": "Enter"}   press a key
   {"scroll": 600}      mouse wheel, in pixels
+  {"tap": "css"}       click the first element matching the selector (pierces shadow roots)
+  {"focus": "css"}     focus it
+  {"colorScheme": "dark"}  switch the preferred colour scheme
 """
 
 import json
@@ -54,7 +57,17 @@ def text(url: str, selector: str | None = None, actions: list | None = None,
                    "viewport": list(viewport)})["texts"]
 
 
-def screenshot(url: str, path: Path, viewport=DESKTOP, actions: list | None = None) -> None:
+def screenshot(url: str, path: Path, viewport=DESKTOP, actions: list | None = None,
+               color_scheme: str = "light") -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     _drive({"url": url, "screenshot": str(path), "actions": actions or [],
-            "viewport": list(viewport)})
+            "viewport": list(viewport), "colorScheme": color_scheme})
+
+
+def read(url: str, attribute: tuple[str, str] | None = None, actions: list | None = None,
+         viewport=DESKTOP, color_scheme: str = "light") -> dict:
+    """After the actions: {"texts", "attributes" of the elements matching attribute[0],
+    "url"}."""
+    return _drive({"url": url, "attribute": list(attribute) if attribute else None,
+                   "actions": actions or [], "viewport": list(viewport),
+                   "colorScheme": color_scheme})
