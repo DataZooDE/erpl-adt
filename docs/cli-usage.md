@@ -589,6 +589,22 @@ feeding a CompositeProvider). Structural relationships are not data flow and are
 associations, and the BW kinds `uses_iobj`, `attribute`, `compounding`, `unit_of`, `reference`, `exception_ref`,
 `noncumulative_flow`, `stock_coverage` and `trfn_lookup`. `catalog_where_used` still lists all of them.
 
+### catalog -- lineage diagram (`catalog lineage`, MCP tool `catalog_lineage_diagram`)
+
+```bash
+erpl-adt catalog lineage catalog.duckdb --id ZSDC01 > lineage.svg          # both directions, 3 hops
+erpl-adt catalog lineage catalog.duckdb --id ZSDC01 --direction up --depth 8 --format json
+```
+
+The same data flow as `catalog_lineage`, upstream (negative `depth`) and downstream, with every node's BW layer as
+its `lane`. `uses` from a function module is a dependency and is left out. At most 150 nodes and 300 edges
+(`truncated`). The SVG is drawn by `anofox_plot_diagram` of the
+[anofox_visualization](https://duckdb.org/community_extensions/extensions/anofox_visualization) DuckDB extension
+(BSL-1.1; not part of erpl-adt). It is installed from the community repository on first use;
+`ERPL_ADT_NO_EXTENSION_INSTALL=1` only loads an installed one, `ERPL_ADT_DUCKDB_EXTENSION_DIR` says where. Without it
+`renderer` is `none`, `reason` says why, and nodes and edges are still answered. In the SVG every node box has
+`data-node="<entity id>"`, every edge `data-from` / `data-to`.
+
 ### catalog, login -- see the built-in help
 
 `erpl-adt bw --help`, `erpl-adt catalog --help` and `erpl-adt login --help` list every action with its flags

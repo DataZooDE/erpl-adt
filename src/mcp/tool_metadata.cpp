@@ -139,6 +139,7 @@ const std::vector<ToolMetadata>& ToolMetadataTable() {
         {"catalog_where_used",     "Find catalog usages",           Reads()},
         {"catalog_edges",          "Read catalog edges",            Reads()},
         {"catalog_lineage",        "Read catalog lineage",          Reads()},
+        {"catalog_lineage_diagram", "Draw catalog lineage",         Reads()},
         {"catalog_driver_tree",    "Read catalog driver tree",      Reads()},
         {"catalog_sync_status",    "Read catalog sync status",      Reads()},
         {"catalog_stats",          "Read catalog statistics",       Reads()},

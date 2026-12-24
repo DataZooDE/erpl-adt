@@ -258,6 +258,28 @@ json CatalogLineageSchema() {
                {"direction", "chain", "truncated"});
 }
 
+json CatalogLineageDiagramSchema() {
+    const json node = Obj({{"id", Str("Entity id, as in the data-node attribute of the SVG")},
+                           {"technical_name", Str("Technical name, the id when not in the catalog")},
+                           {"object_type", Str("Object type")},
+                           {"display_name", Str("Display name")},
+                           {"depth", Int("Hops from the start entity, negative upstream")},
+                           {"lane", Str("Source, Transformation, Storage, Virtual, Query or Other")}},
+                          {"id", "technical_name", "depth", "lane"});
+    const json edge = Obj({{"from_id", Str("Source entity id")},
+                           {"to_id", Str("Target entity id")},
+                           {"kind", Str("Relationship kind")}},
+                          {"from_id", "to_id", "kind"});
+    return Obj({{"svg", {{"type", json::array({"string", "null"})},
+                         {"description", "The diagram, null when renderer is none"}}},
+                {"renderer", Str("anofox or none")},
+                {"reason", Str("Why there is no picture, when renderer is none")},
+                {"nodes", ArrayOf(node, "Entities of the diagram, by lane and depth")},
+                {"edges", ArrayOf(edge, "Data flow edges between them")},
+                {"truncated", Bool("True when the flow goes on behind what is shown")}},
+               {"svg", "renderer", "nodes", "edges", "truncated"});
+}
+
 json CatalogEdgesSchema() {
     return Obj(
         {{"edges", ArrayOf(CatalogEdgeSchema(), "Direct edges of the entity, by edge id")},
@@ -492,6 +514,7 @@ size_t ApplyToolOutputSchemas(ToolRegistry& registry) {
         {"adt_unpublish_service", ServicePublishSchema()},
         {"catalog_search", CatalogSearchSchema()},
         {"catalog_lineage", CatalogLineageSchema()},
+        {"catalog_lineage_diagram", CatalogLineageDiagramSchema()},
         {"catalog_edges", CatalogEdgesSchema()},
         {"abapgit_status", AbapGitReportSchema()},
         {"abapgit_deploy", AbapGitReportSchema()},

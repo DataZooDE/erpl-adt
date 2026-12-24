@@ -134,7 +134,7 @@ bool FtsAvailable() {
 
 } // anonymous namespace
 
-TEST_CASE("RegisterCatalogStoreTools: registers all 11 catalog tools",
+TEST_CASE("RegisterCatalogStoreTools: registers all 12 catalog tools",
           "[mcp][catalog][handlers]") {
     auto store = MakeSeededStore();
     ToolRegistry registry;
@@ -143,10 +143,10 @@ TEST_CASE("RegisterCatalogStoreTools: registers all 11 catalog tools",
     for (const auto* name : {"catalog_search", "catalog_get", "catalog_where_used",
                               "catalog_lineage", "catalog_driver_tree", "catalog_sync_status",
                               "catalog_stats", "catalog_object_types", "catalog_object_subtypes",
-                              "catalog_annotate", "catalog_edges"}) {
+                              "catalog_annotate", "catalog_edges", "catalog_lineage_diagram"}) {
         CHECK(registry.HasTool(name));
     }
-    CHECK(registry.Tools().size() == 11);
+    CHECK(registry.Tools().size() == 12);
 }
 
 TEST_CASE("catalog_annotate: curates business fields onto a known entity",

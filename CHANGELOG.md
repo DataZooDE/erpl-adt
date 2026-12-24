@@ -5,6 +5,9 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 ## Unreleased
 
+- **[feature]** `catalog lineage` and the MCP tool `catalog_lineage_diagram` draw the data flow around an entity,
+  from DataSource to query. The SVG comes from the optional `anofox_visualization` DuckDB extension (BSL-1.1),
+  loaded at runtime and never shipped with `erpl-adt`; without it the nodes and edges are answered alone.
 - **[feature] !** The catalog is stored with DuckDB 2.0.1 (was 1.4.3). Existing catalog files open and keep their
   storage format. Catalog files created by this version cannot be opened by older `erpl-adt` builds or by a `duckdb`
   CLI older than 2.0 ("Trying to read a database file with version number 999").

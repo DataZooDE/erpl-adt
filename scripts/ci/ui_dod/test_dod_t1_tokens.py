@@ -30,6 +30,7 @@ def test_checked_in_outputs_match_the_source():
     tokens = gen.load()
     assert CSS.read_text(encoding="utf-8") == gen.render_css(tokens)
     assert MODULE.read_text(encoding="utf-8") == gen.render_module(tokens)
+    assert gen.ANOFOX.read_text(encoding="utf-8") == gen.render_anofox(tokens)
 
 
 def test_check_mode_passes_on_a_clean_tree():
