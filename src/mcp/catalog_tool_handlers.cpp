@@ -339,9 +339,10 @@ Result<CatalogEntity, Error> ResolveCatalogEntity(ICatalogStore& store, const st
     // A name given as the id is taken as the name.
     const auto& name = technical_name.empty() ? id : technical_name;
     const std::string missing =
-        technical_name.empty() ? "No entity with id: " + id
-                               : "No entity with technical_name: " + technical_name +
-                                     (object_type.empty() ? "" : " of type " + object_type);
+        (technical_name.empty() ? "No entity with id: " + id
+                                : "No entity with technical_name: " + technical_name +
+                                      (object_type.empty() ? "" : " of type " + object_type)) +
+        " (not in the catalog)";
     auto ids = store.FindEntitiesByName(name, object_type);
     if (ids.IsErr()) return R::Err(std::move(ids).Error());
     std::vector<CatalogEntity> found;
