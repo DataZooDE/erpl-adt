@@ -457,6 +457,110 @@ void BuildDataflowGraph(BwInfoareaExport& exp) {
     }
 }
 
+// Transformations and DTPs move data. A where-used list names them without
+// saying whether they write into the object or read from it.
+bool IsFlowObject(const std::string& type) { return type == "TRFN" || type == "DTPA"; }
+
+// The object a where-used entry names. A DataSource comes with its source
+// system behind the name ("ZDS      ZSYS"); it is known by the name alone.
+std::string XrefName(const BwXrefEntry& entry) {
+    return entry.type == "RSDS" ? entry.name.substr(0, entry.name.find(' ')) : entry.name;
+}
+
+// Add the object of a where-used entry to the export if not there yet.
+// Returns its index if it was added.
+std::optional<std::size_t> AddXrefObject(const BwXrefEntry& entry,
+                                         std::set<std::string>& known_keys,
+                                         BwInfoareaExport& exp) {
+    const auto name = XrefName(entry);
+    if (!known_keys.insert(entry.type + ":" + name).second) return std::nullopt;
+    BwExportedObject obj;
+    obj.name = name;
+    obj.type = entry.type;
+    obj.subtype = entry.subtype;
+    obj.status = entry.status;
+    obj.description = entry.description;
+    obj.uri = entry.uri;
+    exp.objects.push_back(std::move(obj));
+    return exp.objects.size() - 1;
+}
+
+// ---------------------------------------------------------------------------
+// CollectDataFlowEnds — for every transformation and DTP that is only known
+// from a where-used list, ask what it receives data from (association 005) and
+// sends data to (004). Not every release serves TRFN and DTPA documents (the
+// A4H trial serves neither), and these lists are what says the direction.
+// A DataSource found this way is read: no InfoArea lists it.
+// ---------------------------------------------------------------------------
+void CollectDataFlowEnds(IAdtSession& session, const BwExportOptions& options,
+                         BwInfoareaExport& exp) {
+    std::set<std::string> known_keys;
+    for (const auto& obj : exp.objects) known_keys.insert(obj.type + ":" + obj.name);
+    std::set<std::string> seen_edges;
+    for (const auto& e : exp.dataflow_edges) seen_edges.insert(e.from + "->" + e.to);
+    int edge_idx = static_cast<int>(exp.dataflow_edges.size());
+
+    // The vector grows while it is walked: a transformation names its DTPs.
+    for (std::size_t i = 0; i < exp.objects.size(); ++i) {
+        const auto name = exp.objects[i].name;
+        const auto type = exp.objects[i].type;
+        if (!IsFlowObject(type) || exp.objects[i].definition == BwDefinition::Read) continue;
+
+        bool complete = true;
+        for (const bool incoming : {true, false}) {
+            BwXrefOptions xref;
+            xref.object_type = type;
+            xref.object_name = name;
+            xref.object_version = "A";
+            xref.association = incoming ? "005" : "004";
+
+            const std::string endpoint = "/sap/bw/modeling/repo/is/xref?objectType=" + type +
+                                         "&objectName=" + UrlEncode(name) +
+                                         "&association=" + *xref.association;
+            auto res = BwGetXrefsDetailed(session, xref);
+            exp.provenance.push_back({"BwGetXrefs", endpoint, res.IsOk() ? "ok" : "error"});
+            if (res.IsErr() || res.Value().feed_incomplete) {
+                complete = false;
+                exp.incomplete_lists.push_back("data flow of " + type + " " + name);
+                exp.warnings.push_back("xref " + type + " " + name + ": " +
+                                       (res.IsErr() ? res.Error().message
+                                                    : "SAP cut the list, there is more data flow"));
+                if (res.IsErr()) continue;
+            }
+
+            for (const auto& entry : res.Value().entries) {
+                if (entry.name.empty() || entry.type.empty()) continue;
+                const auto other = XrefName(entry);
+                const auto added = AddXrefObject(entry, known_keys, exp);
+                if (IsFlowObject(entry.type)) continue;  // the pipe, not an end of it
+
+                if (added && entry.type == "RSDS") {
+                    BwNodeEntry node;
+                    node.name = other;
+                    node.type = entry.type;
+                    node.uri = entry.uri;
+                    BwExportedObject source = exp.objects[*added];
+                    CollectObjectDetail(session, node, options, source, exp);
+                    exp.objects[*added] = std::move(source);
+                }
+
+                const auto& from = incoming ? other : name;
+                const auto& to = incoming ? name : other;
+                if (!seen_edges.insert(from + "->" + to).second) continue;
+                BwLineageEdge edge;
+                edge.id = "edge:flow:" + std::to_string(++edge_idx);
+                edge.from = from;
+                edge.to = to;
+                edge.type = "lineage";
+                edge.attributes["from_type"] = incoming ? entry.type : type;
+                edge.attributes["to_type"] = incoming ? type : entry.type;
+                exp.dataflow_edges.push_back(std::move(edge));
+            }
+        }
+        exp.objects[i].dataflow_read = complete;
+    }
+}
+
 // ---------------------------------------------------------------------------
 // CollectInfoproviderXrefEdges — for each CUBE/MPRO/ADSO/HCPR in exp.objects,
 // call the xref API to get consuming queries and add them as dataflow edges.
@@ -467,10 +571,9 @@ void CollectInfoproviderXrefEdges(IAdtSession& session, BwInfoareaExport& exp) {
         "ODSO", "HYBR", "ISET", "ALVL", "COPR",
     };
 
-    // Build index of objects already known (type:name → ptr)
-    std::map<std::string, bool> known_keys;
+    std::set<std::string> known_keys;
     for (const auto& obj : exp.objects) {
-        known_keys[obj.type + ":" + obj.name] = true;
+        known_keys.insert(obj.type + ":" + obj.name);
     }
 
     // Track edges already added
@@ -514,27 +617,18 @@ void CollectInfoproviderXrefEdges(IAdtSession& session, BwInfoareaExport& exp) {
         for (const auto& entry : xres.Value().entries) {
             if (entry.name.empty() || entry.type.empty()) continue;
 
-            // Add the xref target as an object if not yet in the export.
-            std::string key = entry.type + ":" + entry.name;
-            if (!known_keys.count(key)) {
-                BwExportedObject new_obj;
-                new_obj.name = entry.name;
-                new_obj.type = entry.type;
-                new_obj.subtype = entry.subtype;
-                new_obj.status = entry.status;
-                new_obj.description = entry.description;
-                new_obj.uri = entry.uri;
-                exp.objects.push_back(std::move(new_obj));
-                known_keys[key] = true;
-            }
+            AddXrefObject(entry, known_keys, exp);
+            // Which way the data goes: CollectDataFlowEnds.
+            if (IsFlowObject(entry.type)) continue;
 
             // Add edge infoprovider → consumer
-            std::string edge_key = prov.name + "->" + entry.name;
+            const auto consumer = XrefName(entry);
+            std::string edge_key = prov.name + "->" + consumer;
             if (seen_edges.insert(edge_key).second) {
                 BwLineageEdge edge;
                 edge.id = "edge:xref:" + std::to_string(++edge_idx);
                 edge.from = prov.name;
-                edge.to = entry.name;
+                edge.to = consumer;
                 edge.type = "xref";
                 exp.dataflow_edges.push_back(std::move(edge));
             }
@@ -955,6 +1049,7 @@ Result<BwInfoareaExport, Error> BwExportInfoarea(
 
     if (options.include_xref_edges) {
         CollectInfoproviderXrefEdges(session, exp);
+        CollectDataFlowEnds(session, options, exp);
     }
     if (options.include_elem_provider_edges || options.include_iobj_refs) {
         CollectOrphanElemEdges(session, options.version, exp,
@@ -1022,6 +1117,7 @@ Result<BwInfoareaExport, Error> BwExportQuery(
 
     if (options.include_xref_edges) {
         CollectInfoproviderXrefEdges(session, exp);
+        CollectDataFlowEnds(session, options, exp);
     }
     if (options.include_elem_provider_edges || options.include_iobj_refs) {
         CollectOrphanElemEdges(session, options.version, exp,
@@ -1069,6 +1165,11 @@ Result<BwInfoareaExport, Error> BwExportCube(
             node.uri = obj.uri;
             CollectObjectDetail(session, node, options, obj, exp);
         }
+    }
+
+    // After the DTPs above: what was read says its ends itself.
+    if (options.include_xref_edges) {
+        CollectDataFlowEnds(session, options, exp);
     }
 
     // Fill iobj_refs for ELEM objects discovered via xref.
