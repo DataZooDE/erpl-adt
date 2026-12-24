@@ -28,6 +28,8 @@ public:
         const EntityId& id) override;
     [[nodiscard]] Result<std::vector<CatalogField>, Error> GetFields(
         const EntityId& entity_id) override;
+    [[nodiscard]] Result<std::vector<CatalogBwRow>, Error> GetBwRows(
+        const EntityId& entity_id) override;
     [[nodiscard]] Result<std::vector<CatalogEdge>, Error> GetEdgesTo(
         const EntityId& id, int max_results, int offset = 0) override;
     [[nodiscard]] Result<std::vector<CatalogEdge>, Error> GetEdgesFrom(
@@ -44,6 +46,8 @@ public:
     [[nodiscard]] Result<std::vector<std::string>, Error> ListEntityIds(
         const std::vector<std::string>& package_or_infoarea_filter = {},
         CatalogScopeKind kind = CatalogScopeKind::Any) override;
+    [[nodiscard]] Result<std::vector<std::string>, Error> ListUnreferencedInfoObjects()
+        override;
     [[nodiscard]] Result<void, Error> UpsertEntitiesAndFields(
         const std::vector<CatalogEntity>& entities, const std::vector<CatalogField>& fields) override;
     [[nodiscard]] Result<void, Error> DeleteEntities(const std::vector<EntityId>& ids) override;

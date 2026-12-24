@@ -2,6 +2,8 @@
 
 #include <erpl_adt/core/catalog_types.hpp>
 
+#include <nlohmann/json.hpp>
+
 #include <optional>
 #include <string>
 #include <vector>
@@ -15,6 +17,20 @@ enum class CatalogDetail {
     FieldsMissing,  // some fields were not looked up: the stored ones stay
     None,           // the definition could not be read: all stored details stay
     Reference,      // only mentioned by another object: never replaces a stored entity
+};
+
+// ---------------------------------------------------------------------------
+// BW behaviour that the generic entity/field/edge shape cannot hold: rows of the
+// store's bw_* tables. `values` maps column name to value; the store adds
+// entity_id and rejects an unknown table or column and a value of the wrong type.
+// ---------------------------------------------------------------------------
+struct CatalogBwRow {
+    std::string table;  // e.g. "bw_adso_settings"
+    nlohmann::json values;
+};
+
+struct CatalogBwDetail {
+    std::vector<CatalogBwRow> rows;
 };
 
 // ---------------------------------------------------------------------------
@@ -54,6 +70,9 @@ struct CatalogEntity {
     std::string raw_json;          // full source payload, for drill-down (may be empty)
 
     CatalogDetail detail = CatalogDetail::Full;
+
+    // Set when a BW definition was read: it replaces the stored rows.
+    std::optional<CatalogBwDetail> bw{};
 };
 
 // ---------------------------------------------------------------------------
@@ -83,7 +102,20 @@ struct CatalogField {
     // Not stored: these attributes were not looked up, empty does not mean none.
     bool type_details_unknown = false;  // length, decimals, description
     bool fixed_values_unknown = false;
+    // What a BW field takes from its InfoObject is unknown, the InfoObject was
+    // not read; role_guessed: so is its role.
+    bool inherited_unknown = false;
+    bool role_guessed = false;
 };
+
+// An edge read from the definition of an object is owned by this, not by the
+// object's id, which owns the edges of its dataflow: the two are read, and so
+// replaced, independently.
+inline constexpr const char* kDefinitionOwnerSuffix = "#def";
+
+[[nodiscard]] inline std::string DefinitionOwnerId(const EntityId& id) {
+    return id.Value() + kDefinitionOwnerSuffix;
+}
 
 // ---------------------------------------------------------------------------
 // CatalogEdge — a relationship between two entities.

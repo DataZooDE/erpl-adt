@@ -10,16 +10,18 @@
 #include <cstdlib>
 #include <map>
 #include <sstream>
+#include <stdexcept>
 #include <unordered_set>
 
 namespace erpl_adt {
 
 namespace {
 
+// 3: the bw_* tables (kBwTables), all additive.
 // 2: entities.abap_package, edges.owner_id, sync_checkpoint.read_options. The
 // scope of a BW object, the origin of an edge and the options of a checkpoint
 // decide what a sync may delete or skip; they cannot be derived from the rest.
-constexpr int kSchemaVersion = 2;
+constexpr int kSchemaVersion = 3;
 
 // For files of version 1. New files have the columns from the start.
 const char* kMigrationDdl = R"sql(
@@ -163,6 +165,247 @@ std::optional<int> ValueToOptInt(const duckdb::Value& v) {
     return v.GetValue<int32_t>();
 }
 
+// ---------------------------------------------------------------------------
+// The bw_* tables: how BW objects behave. All are keyed by entity_id; this list
+// is the only place that names their columns.
+// ---------------------------------------------------------------------------
+enum class ColumnType { Text, Int, Bool, Json };
+
+struct BwColumn {
+    const char* name;
+    ColumnType type;
+};
+
+struct BwTable {
+    const char* name;
+    std::vector<BwColumn> columns;  // without entity_id
+};
+
+const std::vector<BwTable>& BwTables() {
+    constexpr auto T = ColumnType::Text;
+    constexpr auto I = ColumnType::Int;
+    constexpr auto B = ColumnType::Bool;
+    constexpr auto J = ColumnType::Json;
+    static const std::vector<BwTable> tables = {
+        {"bw_infoobjects",
+         {{"iobj_type", T}, {"subtype", T}, {"data_type", T}, {"length", I}, {"precision", I},
+          {"scale", I}, {"output_length", I}, {"conversion_routine", T}, {"field_name", T},
+          {"data_element", T}, {"reference_iobj", T}, {"keyfigure_type", T}, {"aggregation", T},
+          {"exception_aggregation", T}, {"exception_ref_iobj", T}, {"unit_iobj", T},
+          {"fixed_unit", T}, {"fixed_currency", T}, {"decimals", I}, {"inventory_type", T},
+          {"inventory", T}, {"inflow_iobj", T}, {"outflow_iobj", T}, {"stock_coverage", J},
+          {"has_master_data", B}, {"master_data_tables", J}, {"has_texts", B},
+          {"texts_language_dependent", B}, {"texts_time_dependent", B}, {"text_lengths", J},
+          {"has_hierarchies", B}, {"hierarchy_props", J}, {"master_data_access", T},
+          {"master_data_read_class", T},
+          {"info_area", T}, {"media_type", T}, {"extra", J}, {"value_change_iobj", T}}},
+        {"bw_iobj_attributes",
+         {{"ordinal", I}, {"attribute_iobj", T}, {"attr_type", T}, {"time_dependent", B},
+          {"nav_name", T}, {"f4_order", I}, {"extra", J}}},
+        {"bw_iobj_compounding", {{"ordinal", I}, {"compound_iobj", T}}},
+        {"bw_texts", {{"language", T}, {"short_text", T}, {"long_text", T}}},
+        {"bw_provider_fields",
+         {{"ordinal", I}, {"name", T}, {"info_object", T}, {"description", T}, {"role", T},
+          {"is_key", B}, {"aggregation", T}, {"unit_element", T}, {"fixed_unit", T},
+          {"fixed_currency", T}, {"data_type", T}, {"length", I}, {"precision", I},
+          {"scale", I}, {"decimals", I}, {"dimension", T}, {"conversion_routine", T},
+          {"base_iobj", T}, {"time_dependent", B}, {"non_cumulative", B},
+          {"nav_attribute_of", T}, {"alias", T}, {"compounding", J}, {"extra", J}}},
+        {"bw_adso_settings",
+         {{"model_type", T}, {"activate_data", B}, {"write_changelog", B}, {"unique_records", B},
+          {"direct_update", B}, {"planning_mode", B}, {"is_ncum", B}, {"ncum_time", T},
+          {"snapshot", B}, {"cube_delta_only", B}, {"media_type", T}, {"settings", J}}},
+        {"bw_hcpr_settings",
+         {{"default_node", T}, {"fields_node", T}, {"media_type", T}, {"settings", J}}},
+        {"bw_hcpr_nodes",
+         {{"ordinal", I}, {"node", T}, {"node_type", T}, {"is_default", B}, {"joins", J},
+          {"properties", J}, {"elements", J}}},
+        {"bw_hcpr_inputs",
+         {{"node", T}, {"ordinal", I}, {"input", T}, {"alias", T}, {"provider", T},
+          {"provider_type", T}, {"runtime_properties", J}, {"temporal_elements", J},
+          {"extra", J}}},
+        {"bw_hcpr_mappings",
+         {{"node", T}, {"input", T}, {"ordinal", I}, {"target_field", T}, {"source_field", T},
+          {"constant", T}, {"is_null", B}, {"mapping_type", T}, {"extra", J}}},
+        {"bw_query_components",
+         {{"ordinal", I}, {"name", T}, {"component_type", T}, {"role", T}, {"axis", T},
+          {"key_figure", T}, {"formula", T}, {"exception_aggregation", T},
+          {"exception_ref_iobj", T}, {"restrictions", J}, {"calculation", J},
+          {"conversions", J}, {"attributes", J}}},
+        {"bw_trfn_rules",
+         {{"ordinal", I}, {"group_id", T}, {"rule_id", T}, {"rule_type", T}, {"kind", T},
+          {"source_fields", J}, {"target_fields", J}, {"formula", T}, {"constant", T},
+          {"lookup_object", T}, {"lookup_type", T}, {"routine_class", T},
+          {"routine_method", T}, {"steps", J}, {"attributes", J}}},
+        {"bw_trfn_routines",
+         {{"ordinal", I}, {"kind", T}, {"class_name", T}, {"method", T}, {"field", T},
+          {"rule_id", T}, {"abap_source", T}, {"source_uri", T}, {"extracted", B}}},
+        {"bw_dtp_settings",
+         {{"dtp_type", T}, {"source_name", T}, {"source_type", T}, {"target_name", T},
+          {"target_type", T}, {"source_system", T}, {"request_selection_mode", T},
+          {"request_selection", J}, {"extraction", J}, {"execution", J}, {"runtime", J},
+          {"error_handling", J}, {"dtp_execution", J}, {"semantic_groups", J},
+          {"filter_routine", T}, {"settings", J}, {"media_type", T}}},
+        {"bw_dtp_filters",
+         {{"ordinal", I}, {"field", T}, {"name", T}, {"selected", B}, {"selection_type", T},
+          {"low", T}, {"high", T}, {"op", T}, {"excluding", B}, {"routine", T}, {"extra", J}}},
+        {"bw_rsds_fields",
+         {{"ordinal", I}, {"segment", T}, {"name", T}, {"description", T}, {"position", I},
+          {"transfer", B}, {"is_key", B}, {"data_type", T}, {"length", I}, {"decimals", I},
+          {"output_length", I}, {"conversion_routine", T}, {"properties", J}}},
+        {"bw_rsds_settings",
+         {{"source_system", T}, {"rsds_type", T}, {"delta_process", T},
+          {"application_component", T}, {"segments", J}, {"delta", J}, {"adapter", J},
+          {"settings", J}, {"media_type", T}}},
+        {"bw_raw", {{"media_type", T}, {"xml", T}}},
+    };
+    return tables;
+}
+
+const char* SqlType(ColumnType type) {
+    switch (type) {
+        case ColumnType::Int: return "BIGINT";
+        case ColumnType::Bool: return "BOOLEAN";
+        case ColumnType::Text:
+        case ColumnType::Json: break;
+    }
+    return "VARCHAR";
+}
+
+// Column names are quoted: "length", "position" and "precision" are words of SQL.
+std::string BwTableDdl() {
+    std::ostringstream ddl;
+    for (const auto& table : BwTables()) {
+        ddl << "CREATE TABLE IF NOT EXISTS " << table.name << " (entity_id VARCHAR NOT NULL";
+        for (const auto& column : table.columns) {
+            ddl << ", \"" << column.name << "\" " << SqlType(column.type);
+        }
+        ddl << ");\n";
+        // A file of an earlier build may lack a column added since.
+        for (const auto& column : table.columns) {
+            ddl << "ALTER TABLE " << table.name << " ADD COLUMN IF NOT EXISTS \"" << column.name
+                << "\" " << SqlType(column.type) << ";\n";
+        }
+    }
+    return ddl.str();
+}
+
+void AppendBwValue(duckdb::Appender& app, const nlohmann::json& values, const BwColumn& column) {
+    const auto it = values.find(column.name);
+    if (it == values.end() || it->is_null()) {
+        app.Append<std::nullptr_t>(nullptr);
+    } else if (column.type == ColumnType::Int) {
+        app.Append<int64_t>(it->get<int64_t>());
+    } else if (column.type == ColumnType::Bool) {
+        app.Append<bool>(it->get<bool>());
+    } else {
+        const auto text = column.type == ColumnType::Text
+                              ? it->get<std::string>()
+                              : it->dump(-1, ' ', false,
+                                         nlohmann::json::error_handler_t::replace);
+        app.Append(duckdb::Value(text));
+    }
+}
+
+void DeleteBwRows(duckdb::Connection& con, const std::string& table, const std::string& id) {
+    auto stmt = con.Prepare("DELETE FROM " + table + " WHERE entity_id = $1");
+    if (stmt->HasError()) throw std::runtime_error(stmt->GetError());
+    duckdb::vector<duckdb::Value> params{duckdb::Value(id)};
+    auto result = stmt->Execute(params, false);
+    if (result->HasError()) throw std::runtime_error(result->GetError());
+}
+
+using BwRowsByTable = std::map<std::string, std::vector<std::pair<std::string, nlohmann::json>>>;
+
+// Appends the rows collected per table as (entity_id, values).
+void AppendBwRows(duckdb::Connection& con, const BwRowsByTable& rows) {
+    for (const auto& table : BwTables()) {
+        const auto it = rows.find(table.name);
+        if (it == rows.end()) continue;
+        duckdb::Appender app(con, table.name);
+        // By name: a column added to an existing file is at its end.
+        app.AddColumn("entity_id");
+        for (const auto& column : table.columns) app.AddColumn(column.name);
+        for (const auto& [id, values] : it->second) {
+            app.BeginRow();
+            app.Append(duckdb::Value(id));
+            for (const auto& column : table.columns) AppendBwValue(app, values, column);
+            app.EndRow();
+        }
+        app.Close();
+    }
+}
+
+// A row the tables cannot hold is a mistake of its writer. Storing what fits of
+// it would lose the rest without a word.
+void CheckBwRow(const CatalogBwRow& row) {
+    const auto fail = [&](const std::string& what) {
+        throw std::runtime_error(row.table + ": " + what);
+    };
+    const auto& tables = BwTables();
+    const auto table = std::find_if(tables.begin(), tables.end(),
+                                    [&](const BwTable& t) { return row.table == t.name; });
+    if (table == tables.end()) fail("there is no such bw table");
+    if (!row.values.is_object()) fail("the values are not an object");
+    for (const auto& item : row.values.items()) {
+        const auto column =
+            std::find_if(table->columns.begin(), table->columns.end(),
+                         [&](const BwColumn& c) { return item.key() == c.name; });
+        if (column == table->columns.end()) fail("there is no column " + item.key());
+        const auto& value = item.value();
+        const bool fits = value.is_null() || column->type == ColumnType::Json ||
+                          (column->type == ColumnType::Text && value.is_string()) ||
+                          (column->type == ColumnType::Int && value.is_number_integer()) ||
+                          (column->type == ColumnType::Bool && value.is_boolean());
+        if (!fits) {
+            fail("column " + item.key() + " cannot hold a " + std::string(value.type_name()));
+        }
+    }
+}
+
+void CollectBwRows(const CatalogEntity& entity, BwRowsByTable& rows) {
+    if (!entity.bw.has_value()) return;
+    for (const auto& row : entity.bw->rows) {
+        CheckBwRow(row);
+        rows[row.table].emplace_back(entity.id.Value(), row.values);
+    }
+}
+
+// Source text that a run without the option did not fetch stays: the raw XML,
+// and the ABAP source of a routine that is still there.
+void KeepStoredSource(duckdb::Connection& con, CatalogEntity& entity) {
+    if (!entity.bw.has_value()) return;
+    auto stmt = con.Prepare(
+        "SELECT kind, method, field, rule_id, abap_source, source_uri, extracted, class_name "
+        "FROM bw_trfn_routines WHERE entity_id = $1 AND abap_source IS NOT NULL");
+    if (stmt->HasError()) throw std::runtime_error(stmt->GetError());
+    duckdb::vector<duckdb::Value> params{duckdb::Value(entity.id.Value())};
+    auto result = stmt->Execute(params, false);
+    if (result->HasError()) throw std::runtime_error(result->GetError());
+    auto& stored = static_cast<duckdb::MaterializedQueryResult&>(*result);
+    const auto text = [](const nlohmann::json& values, const char* key) {
+        const auto it = values.find(key);
+        return it != values.end() && it->is_string() ? it->get<std::string>() : std::string();
+    };
+    for (auto& row : entity.bw->rows) {
+        if (row.table != "bw_trfn_routines" || row.values.contains("abap_source")) continue;
+        for (idx_t r = 0; r < stored.RowCount(); ++r) {
+            if (text(row.values, "kind") != ValueToStringOrEmpty(stored.GetValue(0, r)) ||
+                text(row.values, "method") != ValueToStringOrEmpty(stored.GetValue(1, r)) ||
+                text(row.values, "field") != ValueToStringOrEmpty(stored.GetValue(2, r)) ||
+                text(row.values, "rule_id") != ValueToStringOrEmpty(stored.GetValue(3, r)) ||
+                text(row.values, "class_name") != ValueToStringOrEmpty(stored.GetValue(7, r))) {
+                continue;
+            }
+            row.values["abap_source"] = ValueToStringOrEmpty(stored.GetValue(4, r));
+            row.values["source_uri"] = ValueToStringOrEmpty(stored.GetValue(5, r));
+            const auto extracted = stored.GetValue(6, r);
+            if (!extracted.IsNull()) row.values["extracted"] = extracted.GetValue<bool>();
+            break;
+        }
+    }
+}
+
 // PreparedStatement::Execute(args...) returns the base QueryResult type
 // (which may stream). Forcing allow_stream_result=false guarantees a
 // MaterializedQueryResult, which is what exposes RowCount()/GetValue() —
@@ -302,6 +545,12 @@ Result<std::unique_ptr<DuckDbCatalogStore>, Error> DuckDbCatalogStore::Open(
                     MakeStoreError("DuckDbCatalogStore::Open", result->GetError()));
             }
 
+            auto bw_tables = store->impl_->con->Query(BwTableDdl());
+            if (bw_tables->HasError()) {
+                return Result<std::unique_ptr<DuckDbCatalogStore>, Error>::Err(
+                    MakeStoreError("DuckDbCatalogStore::Open", bw_tables->GetError()));
+            }
+
             auto migrated = store->impl_->con->Query(kMigrationDdl);
             if (migrated->HasError()) {
                 return Result<std::unique_ptr<DuckDbCatalogStore>, Error>::Err(
@@ -363,7 +612,11 @@ Result<void, Error> DuckDbCatalogStore::WriteFeed(const CatalogFeed& feed) {
         con.Query("DELETE FROM edges");
         con.Query("DELETE FROM fields");
         con.Query("DELETE FROM entities");
+        for (const auto& table : BwTables()) {
+            con.Query("DELETE FROM " + std::string(table.name));
+        }
 
+        BwRowsByTable bw_rows;
         {
             duckdb::Appender app(con, "entities");
             // The `id` column is the PRIMARY KEY; a feed that carries the same
@@ -373,6 +626,7 @@ Result<void, Error> DuckDbCatalogStore::WriteFeed(const CatalogFeed& feed) {
             std::unordered_set<std::string> seen_entity_ids;
             for (const auto& e : feed.entities) {
                 if (!seen_entity_ids.insert(e.id.Value()).second) continue;
+                CollectBwRows(e, bw_rows);
                 app.BeginRow();
                 app.Append<const char*>(e.id.Value().c_str());
                 app.Append<const char*>(e.system_sid.c_str());
@@ -459,6 +713,7 @@ Result<void, Error> DuckDbCatalogStore::WriteFeed(const CatalogFeed& feed) {
             app.Close();
         }
 
+        AppendBwRows(con, bw_rows);
         con.Commit();
 
         // Rebuild the search text + FTS index AFTER the data commit — never
@@ -569,6 +824,75 @@ Result<std::vector<CatalogField>, Error> DuckDbCatalogStore::GetFields(const Ent
         return Result<std::vector<CatalogField>, Error>::Ok(std::move(fields));
     } catch (const std::exception& ex) {
         return Result<std::vector<CatalogField>, Error>::Err(MakeStoreError("GetFields", ex.what()));
+    }
+}
+
+Result<std::vector<CatalogBwRow>, Error> DuckDbCatalogStore::GetBwRows(
+    const EntityId& entity_id) {
+    using R = Result<std::vector<CatalogBwRow>, Error>;
+    try {
+        // A file of an older version opened read-only has not all tables and columns.
+        std::map<std::string, std::unordered_set<std::string>> present;
+        auto listed = impl_->con->Query("SELECT table_name, column_name FROM duckdb_columns()");
+        if (listed->HasError()) return R::Err(MakeStoreError("GetBwRows", listed->GetError()));
+        for (idx_t row = 0; row < listed->RowCount(); ++row) {
+            present[ValueToStringOrEmpty(listed->GetValue(0, row))].insert(
+                ValueToStringOrEmpty(listed->GetValue(1, row)));
+        }
+
+        std::vector<CatalogBwRow> rows;
+        for (const auto& table : BwTables()) {
+            const auto columns = present.find(table.name);
+            if (columns == present.end()) continue;
+            std::ostringstream sql;
+            sql << "SELECT ";
+            for (std::size_t i = 0; i < table.columns.size(); ++i) {
+                sql << (i > 0 ? ", " : "");
+                if (columns->second.count(table.columns[i].name) == 0) sql << "NULL AS ";
+                sql << '"' << table.columns[i].name << '"';
+            }
+            sql << " FROM " << table.name << " WHERE entity_id = $1";
+            const std::string name = table.name;
+            if (name == "bw_hcpr_inputs") {
+                sql << " ORDER BY node, ordinal";
+            } else if (name == "bw_hcpr_mappings") {
+                sql << " ORDER BY node, input, ordinal";
+            } else if (std::string(table.columns.front().name) == "ordinal") {
+                sql << " ORDER BY ordinal";
+            }
+            auto stmt = impl_->con->Prepare(sql.str());
+            if (stmt->HasError()) return R::Err(MakeStoreError("GetBwRows", stmt->GetError()));
+            auto result = ExecuteMaterialized(*stmt, entity_id.Value());
+            if (result->HasError()) {
+                return R::Err(MakeStoreError("GetBwRows", result->GetError()));
+            }
+            for (idx_t r = 0; r < result->RowCount(); ++r) {
+                CatalogBwRow row;
+                row.table = table.name;
+                row.values = nlohmann::json::object();
+                for (std::size_t i = 0; i < table.columns.size(); ++i) {
+                    const auto value = result->GetValue(i, r);
+                    if (value.IsNull()) continue;
+                    const auto& column = table.columns[i];
+                    if (column.type == ColumnType::Int) {
+                        row.values[column.name] = value.GetValue<int64_t>();
+                    } else if (column.type == ColumnType::Bool) {
+                        row.values[column.name] = value.GetValue<bool>();
+                    } else if (column.type == ColumnType::Json) {
+                        auto parsed =
+                            nlohmann::json::parse(value.ToString(), nullptr, false);
+                        row.values[column.name] =
+                            parsed.is_discarded() ? nlohmann::json(value.ToString()) : parsed;
+                    } else {
+                        row.values[column.name] = value.ToString();
+                    }
+                }
+                rows.push_back(std::move(row));
+            }
+        }
+        return R::Ok(std::move(rows));
+    } catch (const std::exception& ex) {
+        return R::Err(MakeStoreError("GetBwRows", ex.what()));
     }
 }
 
@@ -1122,6 +1446,45 @@ Result<std::vector<std::string>, Error> DuckDbCatalogStore::ListEntityIds(
     }
 }
 
+Result<std::vector<std::string>, Error> DuckDbCatalogStore::ListUnreferencedInfoObjects() {
+    using R = Result<std::vector<std::string>, Error>;
+    try {
+        // Kept: what an edge of any other object touches, and what a kept one
+        // leads to. Reachability rather than a count, as InfoObjects can refer
+        // to each other in circles.
+        const std::string suffix = kDefinitionOwnerSuffix;
+        auto result = impl_->con->Query(R"sql(
+WITH RECURSIVE
+candidates AS (
+    SELECT id FROM entities
+    WHERE domain = 'BW' AND object_type = 'IOBJ' AND package_or_infoarea IS NULL),
+links AS (
+    SELECT from_id, to_id,
+           regexp_replace(coalesce(owner_id, from_id), ')sql" + suffix + R"sql($', '') AS owner
+    FROM edges),
+kept(id) AS (
+    SELECT c.id FROM candidates c
+    JOIN links l ON (l.from_id = c.id OR l.to_id = c.id)
+    WHERE l.owner NOT IN (SELECT id FROM candidates)
+    UNION
+    SELECT l.to_id FROM kept k
+    JOIN links l ON l.from_id = k.id
+    WHERE l.to_id IN (SELECT id FROM candidates))
+SELECT id FROM candidates WHERE id NOT IN (SELECT id FROM kept) ORDER BY id
+)sql");
+        if (result->HasError()) {
+            return R::Err(MakeStoreError("ListUnreferencedInfoObjects", result->GetError()));
+        }
+        std::vector<std::string> ids;
+        for (idx_t row = 0; row < result->RowCount(); ++row) {
+            ids.push_back(ValueToStringOrEmpty(result->GetValue(0, row)));
+        }
+        return R::Ok(std::move(ids));
+    } catch (const std::exception& ex) {
+        return R::Err(MakeStoreError("ListUnreferencedInfoObjects", ex.what()));
+    }
+}
+
 Result<void, Error> DuckDbCatalogStore::UpsertEntitiesAndFields(
     const std::vector<CatalogEntity>& entities, const std::vector<CatalogField>& fields) {
     auto& con = *impl_->con;
@@ -1155,17 +1518,29 @@ Result<void, Error> DuckDbCatalogStore::UpsertEntitiesAndFields(
 
         auto delete_entity_stmt = con.Prepare("DELETE FROM entities WHERE id = $1");
         auto delete_fields_stmt = con.Prepare("DELETE FROM fields WHERE entity_id = $1");
-        for (const auto& e : merged_entities) {
+        for (auto& e : merged_entities) {
             ExecuteMaterialized(*delete_entity_stmt, e.id.Value());
             ExecuteMaterialized(*delete_fields_stmt, e.id.Value());
+            // Detail that was not read says nothing about the stored rows.
+            if (!e.bw.has_value()) continue;
+            KeepStoredSource(con, e);
+            const bool has_raw =
+                std::any_of(e.bw->rows.begin(), e.bw->rows.end(),
+                            [](const CatalogBwRow& row) { return row.table == "bw_raw"; });
+            for (const auto& table : BwTables()) {
+                if (!has_raw && std::string(table.name) == "bw_raw") continue;
+                DeleteBwRows(con, table.name, e.id.Value());
+            }
         }
 
+        BwRowsByTable bw_rows;
         {
             duckdb::Appender app(con, "entities");
             // Skip duplicate entity ids (PRIMARY KEY) — see WriteFeed.
             std::unordered_set<std::string> seen_entity_ids;
             for (const auto& e : merged_entities) {
                 if (!seen_entity_ids.insert(e.id.Value()).second) continue;
+                CollectBwRows(e, bw_rows);
                 app.BeginRow();
                 app.Append<const char*>(e.id.Value().c_str());
                 app.Append<const char*>(e.system_sid.c_str());
@@ -1224,6 +1599,7 @@ Result<void, Error> DuckDbCatalogStore::UpsertEntitiesAndFields(
             app.Close();
         }
 
+        AppendBwRows(con, bw_rows);
         con.Commit();
 
         // FTS rebuild must run after the commit — see RebuildFtsIndex (#27).
@@ -1241,9 +1617,12 @@ Result<void, Error> DuckDbCatalogStore::DeleteEntities(const std::vector<EntityI
         con.BeginTransaction();
         auto delete_entity_stmt = con.Prepare("DELETE FROM entities WHERE id = $1");
         auto delete_fields_stmt = con.Prepare("DELETE FROM fields WHERE entity_id = $1");
-        auto delete_edges_stmt =
-            con.Prepare("DELETE FROM edges WHERE owner_id = $1 OR from_id = $1");
+        // Also the edges read from the definition of the object.
+        auto delete_edges_stmt = con.Prepare(
+            std::string("DELETE FROM edges WHERE owner_id = $1 OR owner_id = $1 || '") +
+            kDefinitionOwnerSuffix + "' OR from_id = $1");
         for (const auto& id : ids) {
+            for (const auto& table : BwTables()) DeleteBwRows(con, table.name, id.Value());
             ExecuteMaterialized(*delete_entity_stmt, id.Value());
             ExecuteMaterialized(*delete_fields_stmt, id.Value());
             ExecuteMaterialized(*delete_edges_stmt, id.Value());

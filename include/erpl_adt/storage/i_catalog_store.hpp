@@ -63,6 +63,11 @@ public:
     [[nodiscard]] virtual Result<std::vector<CatalogField>, Error> GetFields(
         const EntityId& entity_id) = 0;
 
+    // The rows of the bw_* tables for one entity; empty for a non-BW entity
+    // and for a file written before these tables existed.
+    [[nodiscard]] virtual Result<std::vector<CatalogBwRow>, Error> GetBwRows(
+        const EntityId& entity_id) = 0;
+
     // Edges pointing AT `id` (catalog-wide where-used) and edges pointing
     // FROM `id` (outgoing lineage/uses), ordered by edge id and each capped at
     // `max_results`. `offset` continues where a former call stopped.
@@ -143,6 +148,12 @@ public:
     [[nodiscard]] virtual Result<std::vector<std::string>, Error> ListEntityIds(
         const std::vector<std::string>& package_or_infoarea_filter = {},
         CatalogScopeKind kind = CatalogScopeKind::Any) = 0;
+
+    // BW InfoObjects that no scope lists (no package_or_infoarea) and that no
+    // other object leads to, directly or through other InfoObjects. They were
+    // read because something referred to them, and nothing does any more.
+    [[nodiscard]] virtual Result<std::vector<std::string>, Error>
+        ListUnreferencedInfoObjects() = 0;
 
     // Upserts exactly these entities (replacing any existing row with the
     // same id) and replaces their fields wholesale — for the "added" and
