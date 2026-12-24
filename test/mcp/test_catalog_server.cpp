@@ -4,6 +4,7 @@
 #include <erpl_adt/adt/catalog_store_export.hpp>
 #include <erpl_adt/mcp/catalog_server.hpp>
 #include <erpl_adt/mcp/catalog_tool_handlers.hpp>
+#include <erpl_adt/mcp/mcp_http_server.hpp>
 #include <erpl_adt/storage/duckdb_catalog_store.hpp>
 
 #include <nlohmann/json.hpp>
@@ -11,6 +12,8 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <set>
+#include <thread>
 
 using namespace erpl_adt;
 
@@ -113,4 +116,92 @@ TEST_CASE("The stored catalog exports with its curation", "[mcp][catalog_export]
     auto none = ExportCatalogStore(*store, options);
     REQUIRE(none.IsErr());
     CHECK(none.Error().category == ErrorCategory::NotFound);
+}
+
+namespace {
+
+// A tool that says where it ran.
+void RegisterMarker(ToolRegistry& registry, const std::string& name, const std::string& where) {
+    registry.Register(name, where, {{"type", "object"}},
+                      [where](const nlohmann::json&) {
+                          return ToolResult{false, nlohmann::json::array(
+                                                       {{{"type", "text"}, {"text", where}}})};
+                      });
+}
+
+}  // namespace
+
+TEST_CASE("Bridging to a served catalog keeps one tool per name and the live tools here",
+          "[mcp][catalog_server]") {
+    // What the other process serves: an `mcp --http` with SAP has all of these.
+    ToolRegistry served;
+    for (const char* name : {"catalog_search", "catalog_export", "catalog_build"}) {
+        RegisterMarker(served, name, "served");
+    }
+    McpHttpServer server(std::move(served));
+    const uint16_t port = 18563;
+    REQUIRE(server.Bind("127.0.0.1", port));
+    std::thread serving([&] { (void)server.Serve(); });
+
+    ToolRegistry registry;
+    RegisterMarker(registry, "catalog_export", "live");
+    RegisterMarker(registry, "catalog_build", "live");
+    auto remote = std::make_shared<RemoteCatalog>(
+        CatalogServerInfo{CurrentProcessId(), "127.0.0.1", port, "", ""});
+    const auto registered = RegisterRemoteCatalogTools(registry, remote, "mcp");
+
+    std::multiset<std::string> names;
+    for (const auto& tool : registry.Tools()) names.insert(tool.name);
+    const auto text = [&](const std::string& name, const nlohmann::json& args) {
+        return registry.Execute(name, args).content[0].value("text", std::string());
+    };
+    const auto with_sid = text("catalog_export", {{"sid", "A4H"}});
+    const auto without_sid = text("catalog_export", nlohmann::json::object());
+    const auto build = text("catalog_build", {{"sid", "A4H"}});
+    const auto search = text("catalog_search", {{"query", "x"}});
+    server.Stop();
+    serving.join();
+
+    REQUIRE(registered.IsOk());
+    CHECK(names == std::multiset<std::string>{"catalog_build", "catalog_export",
+                                              "catalog_search"});
+    CHECK(with_sid == "live");
+    CHECK(without_sid == "served");
+    CHECK(build == "live");
+    CHECK(search == "served");
+}
+
+TEST_CASE("A server file that names another machine is ignored", "[mcp][catalog_server]") {
+    const auto dir = FreshDir("server-host");
+    const auto db = (dir / "catalog.duckdb").string();
+    for (const char* host : {"198.51.100.7", "example.invalid"}) {
+        std::ofstream(CatalogServerFilePath(db))
+            << RenderCatalogServerInfo({CurrentProcessId(), host, 8383, "tok", ""});
+#ifndef _WIN32
+        std::filesystem::permissions(CatalogServerFilePath(db),
+                                     std::filesystem::perms::owner_read |
+                                         std::filesystem::perms::owner_write);
+#endif
+        CHECK_FALSE(FindCatalogServer(db).has_value());
+    }
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Opening a catalog for writing removes a server file left behind",
+          "[mcp][catalog_server]") {
+    const auto dir = FreshDir("server-left");
+    const auto db = (dir / "catalog.duckdb").string();
+    REQUIRE(DuckDbCatalogStore::Open(db).IsOk());
+    const auto left = RenderCatalogServerInfo({999999999, "127.0.0.1", 1, "tok", ""});
+    SECTION("by catalog commands and mcp") {
+        std::ofstream(CatalogServerFilePath(db)) << left;
+        REQUIRE(OpenCatalogAccess(db, /*read_only=*/false).IsOk());
+        CHECK_FALSE(std::filesystem::exists(CatalogServerFilePath(db)));
+    }
+    SECTION("by a sync or build") {
+        std::ofstream(CatalogServerFilePath(db)) << left;
+        REQUIRE(OpenCatalogForWriting(db).IsOk());
+        CHECK_FALSE(std::filesystem::exists(CatalogServerFilePath(db)));
+    }
+    std::filesystem::remove_all(dir);
 }
