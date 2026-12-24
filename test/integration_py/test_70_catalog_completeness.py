@@ -366,7 +366,7 @@ class TestSyncRemovesOnlyWhatIsGone:
 
         cli.run_ok("object", "delete", uri)
         data = sync()
-        assert (data["added"], data["changed"], data["removed"]) == (0, 1, 1)
+        assert (data["added"], data["changed"], data["unchanged"], data["removed"]) == (0, 0, 1, 1)
         assert names() == {"ZT133F_KEPT"}
 
     def test_without_resolve_ddic_types_after_with(self, cli, tmp_path):
@@ -404,7 +404,7 @@ class TestSyncRemovesOnlyWhatIsGone:
             requests = list(runner.proxied)
         assert code == 0, err
         assert "Nothing to resume" in err
-        assert json.loads(out)["changed"] > 0
+        assert json.loads(out)["unchanged"] > 0
         assert any("nodestructure" in path for _, path in requests)
 
         # An open scope is only continued with the same options.

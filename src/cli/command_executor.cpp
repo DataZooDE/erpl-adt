@@ -3487,13 +3487,15 @@ int HandleCatalogSync(const CommandArgs& args) {
         j["added"] = summary.added;
         j["changed"] = summary.changed;
         j["removed"] = summary.removed;
+        j["unchanged"] = summary.unchanged;
         j["status"] = summary.status;
         j["incomplete_scopes"] = summary.incomplete_scopes;
         j["warnings"] = summary.warnings;
         fmt.PrintJson(j.dump());
     } else {
         std::cout << "Sync " << summary.status << ": +" << summary.added << " ~" << summary.changed
-                  << " -" << summary.removed << " (scope: " << summary.scope << ")\n";
+                  << " =" << summary.unchanged << " -" << summary.removed
+                  << " (scope: " << summary.scope << ")\n";
         for (const auto& scope : summary.incomplete_scopes) {
             std::cout << "  not completely read: " << scope << "\n";
         }
@@ -9324,6 +9326,11 @@ void RegisterAllCommands(CommandRouter& router) {
             "--resolve-ddic-types is kept as well, and that is no partial run. "
             "--resume needs the same scope and read options as the run it continues; when "
             "nothing is open it starts a new sync. "
+            "An object that is stored as it was read is not written again; only the time it was "
+            "read is updated. The summary line reads +added ~changed =unchanged -removed: "
+            "changed objects differ in what is stored of them (fields, relationships, BW "
+            "details), unchanged ones were read and are the same; curation made with catalog "
+            "annotate does not count. "
             "Records one sync_runs row per invocation (status ok/partial/interrupted), surfaced "
             "via the catalog_sync_status MCP tool.";
         help.flags = {

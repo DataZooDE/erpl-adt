@@ -48,6 +48,12 @@ public:
         CatalogScopeKind kind = CatalogScopeKind::Any) override;
     [[nodiscard]] Result<std::vector<std::string>, Error> ListUnreferencedInfoObjects()
         override;
+    [[nodiscard]] Result<std::map<std::string, std::string>, Error> GetContentHashes(
+        const std::vector<EntityId>& ids) override;
+    [[nodiscard]] Result<void, Error> RefreshExtractedAt(
+        const std::vector<EntityId>& ids, const std::string& extracted_at) override;
+    [[nodiscard]] Result<std::vector<CatalogEdge>, Error> GetStoredEdges(
+        const std::vector<std::string>& ids, const std::vector<std::string>& owners) override;
     [[nodiscard]] Result<void, Error> UpsertEntitiesAndFields(
         const std::vector<CatalogEntity>& entities, const std::vector<CatalogField>& fields) override;
     [[nodiscard]] Result<void, Error> DeleteEntities(const std::vector<EntityId>& ids) override;

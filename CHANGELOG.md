@@ -5,6 +5,10 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 ## Unreleased
 
+- **[feature] !** `catalog sync` no longer writes an object that is stored as it was read, and reports these as
+  `unchanged` (text: `+added ~changed =unchanged -removed`; also in `catalog_sync_status`). `changed` now counts real
+  changes only; it used to count every object that was read again. The first sync of an existing catalog file writes
+  every object once, and so reports them as changed.
 - **[feature]** The catalog captures how BW objects behave: corrected field roles, keys, aggregation and units,
   referenced InfoObjects as entities, new edge kinds (also the delta key figure of value-change non-cumulatives,
   reference characteristics and stock-coverage time granularity), and dedicated `bw_*` tables (schema version 4, migrated in
@@ -13,6 +17,8 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
   restriction, consumption view and field properties) is read for ADSOs, CompositeProviders, DataSources and
   transformations, shown by `bw read` and stored in the `definition` of the `bw_*` tables.
 - **[feature]** `catalog get <db> <id>`; `catalog_get` returns a `bw` block.
+- **[feature]** The web UI shows the `bw` block on a BW tab (InfoObject, ADSO, CompositeProvider, transformation),
+  marks incomplete definitions, and lists unchanged objects per sync run.
 - **[feature]** `bw read-iobj`, `bw read-hcpr` and richer ADSO, query, transformation, DTP and DataSource readers;
   newer BW media types are negotiated.
 - **[feature]** `catalog sync` removes InfoObjects that were only read because something referred to them, once

@@ -5,8 +5,12 @@
 #include <erpl_adt/storage/duckdb_catalog_store.hpp>
 #include "../../test/mocks/mock_adt_session.hpp"
 
+#include <duckdb.hpp>
+
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <filesystem>
 #include <string>
 #include <utility>
 #include <vector>
@@ -486,7 +490,7 @@ TEST_CASE("CatalogSync: a resumed run refreshes what the interrupted one did not
     pipeline.resume = true;
     auto result = CatalogSync(mock, *store, options, "", pipeline);
     REQUIRE(result.IsOk());
-    CHECK(result.Value().changed == 1);
+    CHECK(result.Value().changed == 0);  // read again, and the same
     CHECK(store->GetEntity(stale.id).Value()->extracted_at != stale.extracted_at);
 }
 
@@ -906,7 +910,7 @@ TEST_CASE("CatalogSync: an object deleted from a sub-package is removed",
     sap.Route("parent_name=ZSUB", 200, Tree({{"PROG/P", "ZKEPT", "/p/b"}}));
     const auto run = Sync(sap, *store, Scope({"ZA"}));
     CHECK(run.added == 0);
-    CHECK(run.changed == 2);
+    CHECK(run.changed == 0);
     CHECK(run.removed == 1);
     CHECK(Fields(*store, CatalogDomain::Abap, "PROG/P", "ZGONE") == kNotStored);
     CHECK(Fields(*store, CatalogDomain::Abap, "PROG/P", "ZKEPT").empty());
@@ -1078,7 +1082,7 @@ TEST_CASE("CatalogSync: --resume without an open scope is a new sync",
     sap.requests.clear();
     const auto run = Sync(sap, *store, Scope({"ZA"}), /*resume=*/true);
     CHECK_FALSE(sap.requests.empty());
-    CHECK(run.changed == 1);
+    CHECK(run.changed == 0);
     CHECK(run.removed == 1);
 }
 
@@ -1107,4 +1111,202 @@ TEST_CASE("CatalogSync: --resume refuses to mix read options", "[adt][catalog][s
     sap.requests.clear();
     Sync(sap, *store, options, true);
     for (const auto& request : sap.requests) CHECK(request.find("ZA") == std::string::npos);
+}
+
+// ===========================================================================
+// An object with the same content is not written again
+// ===========================================================================
+
+namespace {
+
+// A catalog file that can be looked into between two syncs.
+class CatalogFile {
+public:
+    // A name of its own: ctest runs the test cases side by side.
+    CatalogFile()
+        : path_((std::filesystem::temp_directory_path() /
+                 ("erpl_adt_test_unchanged_" +
+                  std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
+                  ".duckdb"))
+                    .string()) {}
+    ~CatalogFile() {
+        std::error_code ignored;
+        std::filesystem::remove(path_, ignored);
+    }
+
+    CatalogSyncRunSummary Run(SapStub& sap, const CatalogBuildOptions& options) {
+        auto store = DuckDbCatalogStore::Open(path_).Value();
+        return Sync(sap, *store, options);
+    }
+
+    // One text per row, the columns separated by '|'.
+    Names Query(const std::string& sql) {
+        duckdb::DuckDB db(path_);
+        duckdb::Connection con(db);
+        const auto result = con.Query(sql);
+        INFO(result->GetError());
+        REQUIRE_FALSE(result->HasError());
+        Names rows;
+        for (duckdb::idx_t r = 0; r < result->RowCount(); ++r) {
+            std::string row;
+            for (duckdb::idx_t c = 0; c < result->ColumnCount(); ++c) {
+                row += (c > 0 ? "|" : "") + result->GetValue(c, r).ToString();
+            }
+            rows.push_back(std::move(row));
+        }
+        return rows;
+    }
+
+    // Where each row is: a row that was written again is somewhere else.
+    Names Positions() {
+        Names out;
+        for (const auto* sql :
+             {"SELECT 'entity', rowid, id FROM entities ORDER BY id",
+              "SELECT 'field', rowid, id FROM fields ORDER BY id",
+              "SELECT 'edge', rowid, id FROM edges ORDER BY id",
+              "SELECT 'bw', rowid, entity_id, name FROM bw_provider_fields ORDER BY entity_id"}) {
+            const auto rows = Query(sql);
+            out.insert(out.end(), rows.begin(), rows.end());
+        }
+        return out;
+    }
+
+private:
+    std::string path_;
+};
+
+// A table with a foreign key in package ZA, a DataStore object with a query in
+// infoarea 0AREA.
+void RouteBoth(SapStub& sap) {
+    sap.Route("parent_name=ZA&", 200, Tree({{"TABL/DT", "ZTAB", "/t"}}));
+    sap.Route("/ddic/tables/ZTAB", 200,
+              R"(<blue:blueSource xmlns:blue="http://www.sap.com/wbobj/blue" name="ZTAB"/>)");
+    sap.Route("/ddic/tables/ZTAB/source/main", 200,
+              "define table ztab { a : s_a with foreign key scarr; }");
+    RouteArea(sap, "0AREA", {{"ADSO", "ZADSO"}});
+    RouteAdso(sap, "ZADSO", "CALMONTH");
+    RouteUsers(sap, "ZADSO", {{"ELEM", "ZQUERY"}});
+    sap.Route("/query/ZQUERY/", 200, QueryXml("ZQUERY", "0CALDAY"));
+}
+
+int Stored(const CatalogSyncRunSummary& run) { return run.added + run.changed; }
+
+const std::string kOldTime = "2020-01-01 00:00:00";
+
+} // anonymous namespace
+
+TEST_CASE("CatalogSync: the same content a second time is not written again",
+          "[adt][catalog][sync][unchanged]") {
+    SapStub sap;
+    RouteBoth(sap);
+    CatalogFile file;
+    const auto options = Areas({"0AREA"}, {"ZA"});
+    REQUIRE(file.Run(sap, options).added > 2);
+
+    // A curated annotation and the time of the last read are no content.
+    file.Query("UPDATE entities SET biz_definition = 'curated', extracted_at = '" + kOldTime +
+               "'");
+    const auto before = file.Positions();
+    REQUIRE_FALSE(before.empty());
+    const auto run = file.Run(sap, options);
+    CHECK(run.status == "ok");
+    CHECK(run.added == 0);
+    CHECK(run.changed == 0);
+    CHECK(run.removed == 0);
+    CHECK(run.unchanged == 3);
+    CHECK(file.Query("SELECT added, changed, unchanged FROM sync_runs ORDER BY started_at DESC, "
+                     "id DESC LIMIT 1") == Names{"0|0|3"});
+    CHECK(file.Positions() == before);
+    // Everything that was read again says so.
+    CHECK(file.Query("SELECT count(*) FROM entities WHERE technical_name IN ('ZTAB', 'ZADSO', "
+                     "'ZQUERY') AND extracted_at > '" + kOldTime + "'") == Names{"3"});
+    CHECK(file.Query("SELECT DISTINCT biz_definition FROM entities") == Names{"curated"});
+}
+
+TEST_CASE("CatalogSync: only the object that changed is written",
+          "[adt][catalog][sync][unchanged]") {
+    SapStub sap;
+    RouteBoth(sap);
+    CatalogFile file;
+    const auto options = Areas({"0AREA"}, {"ZA"});
+    file.Run(sap, options);
+    const std::string adso_rows =
+        "SELECT rowid FROM entities WHERE technical_name IN ('ZADSO', 'ZQUERY') ORDER BY 1";
+    const auto before = file.Query(adso_rows);
+
+    SECTION("a field") {
+        sap.Route("/ddic/tables/ZTAB/source/main", 200,
+                  "define table ztab { b : s_a with foreign key scarr; }");
+    }
+    SECTION("a relationship only") {
+        sap.Route("/ddic/tables/ZTAB/source/main", 200,
+                  "define table ztab { a : s_a with foreign key t000; }");
+    }
+    const auto run = file.Run(sap, options);
+    CHECK(run.changed == 1);
+    CHECK(run.unchanged == 2);
+    CHECK(file.Query(adso_rows) == before);
+}
+
+TEST_CASE("CatalogSync: rows without a hash are written once",
+          "[adt][catalog][sync][unchanged]") {
+    SapStub sap;
+    RouteBoth(sap);
+    CatalogFile file;
+    const auto options = Areas({"0AREA"}, {"ZA"});
+    file.Run(sap, options);
+    // As a file of schema version 3 has them.
+    file.Query("UPDATE entities SET content_hash = NULL");
+    const auto first = file.Run(sap, options);
+    CHECK(first.changed == 3);
+    CHECK(first.unchanged == 0);
+    CHECK(Stored(file.Run(sap, options)) == 0);
+}
+
+TEST_CASE("CatalogSync: a definition that cannot be read is no change",
+          "[adt][catalog][sync][unchanged]") {
+    SapStub sap;
+    RouteBoth(sap);
+    CatalogFile file;
+    const auto options = Areas({"0AREA"}, {"ZA"});
+    file.Run(sap, options);
+    const auto before = file.Positions();
+
+    sap.Route("/modeling/adso/ZADSO/", 500);
+    const auto run = file.Run(sap, options);
+    CHECK(Stored(run) == 0);
+    CHECK(run.unchanged == 2);  // the table and the query; the ADSO was not read
+    CHECK(file.Positions() == before);
+    // And the next read finds what it left.
+    RouteAdso(sap, "ZADSO", "CALMONTH");
+    CHECK(Stored(file.Run(sap, options)) == 0);
+    CHECK(file.Positions() == before);
+}
+
+TEST_CASE("CatalogSync: a sync right after a build finds nothing to write",
+          "[adt][catalog][sync][unchanged]") {
+    SapStub sap;
+    RouteBoth(sap);
+    const auto options = Areas({"0AREA"}, {"ZA"});
+    auto feed = CatalogBuild(sap, options);
+    REQUIRE(feed.IsOk());
+    auto store = StoreWith(feed.Value());
+    CHECK(Stored(Sync(sap, *store, options)) == 0);
+}
+
+TEST_CASE("CatalogSync: an object listed in two scopes does not change by being listed twice",
+          "[adt][catalog][sync][unchanged]") {
+    SapStub sap;
+    RouteArea(sap, "0A", {{"ADSO", "ZADSO"}});
+    RouteArea(sap, "0B", {{"ADSO", "ZADSO"}});
+    RouteAdso(sap, "ZADSO", "CALMONTH");
+    RouteUsers(sap, "ZADSO", {});
+    auto store = EmptyStore();
+    const auto first = Sync(sap, *store, Areas({"0A", "0B"}));
+    CHECK(first.added == 1);
+    CHECK(first.changed == 0);
+    const auto second = Sync(sap, *store, Areas({"0A", "0B"}));
+    CHECK(second.added == 0);
+    CHECK(second.changed == 0);
+    CHECK(second.unchanged == 1);
 }

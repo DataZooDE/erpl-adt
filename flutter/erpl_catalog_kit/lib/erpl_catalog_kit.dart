@@ -7,6 +7,7 @@
 /// runnable standalone (see example/).
 library;
 
+export 'client/catalog_bw_models.dart';
 export 'client/catalog_client.dart';
 export 'client/catalog_models.dart';
 export 'client/mcp_http_catalog_client.dart';

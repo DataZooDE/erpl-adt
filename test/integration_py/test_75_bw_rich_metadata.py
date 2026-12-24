@@ -250,7 +250,9 @@ class TestCatalog:
         result = cli.run("catalog", "sync", catalog_db, "--sid", "A4H",
                          "--infoarea", NW_AREA, "--infoarea", AE_AREA, timeout=900)
         expect_exit(result)
-        assert json.loads(result.stdout)["removed"] == 0
+        data = json.loads(result.stdout)
+        assert (data["added"], data["changed"], data["removed"]) == (0, 0, 0)
+        assert data["unchanged"] > 0
 
 
 # ---------------------------------------------------------------------------

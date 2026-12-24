@@ -9,9 +9,11 @@ import '../theme/catalog_theme.dart';
 import '../theme/catalog_tokens.dart';
 import '../widgets/catalog_widgets.dart';
 import '../widgets/relationship_lens_view.dart';
+import 'bw/bw_incomplete.dart';
+import 'bw/bw_tab.dart';
 
 /// S3 Entity Detail — 4 tabs (Overview / Fields / Business context /
-/// Relationships), deep-linkable via go_router at /entity/:id. Overview
+/// Relationships) plus BW where the entity has BW details, deep-linkable via go_router at /entity/:id. Overview
 /// deliberately visually separates technical facts (what SAP says) from
 /// curated business facts (what a person said) — conflating them was
 /// flagged as a real trust problem in the functional spec this screen was
@@ -31,8 +33,10 @@ class EntityDetailView extends ConsumerWidget {
         if (entity == null) {
           return const Center(child: Text('Entity not found in the cached catalog.'));
         }
+        final bw = entity.bw;
         return DefaultTabController(
-          length: 4,
+          key: ValueKey(bw != null),
+          length: bw == null ? 4 : 5,
           child: Column(
             children: [
               _Header(entity: entity),
@@ -41,6 +45,7 @@ class EntityDetailView extends ConsumerWidget {
                 Tab(text: 'Fields (${entity.fields.length})'),
                 const Tab(text: 'Business context'),
                 const Tab(text: 'Relationships'),
+                if (bw != null) const Tab(text: 'BW'),
               ]),
               Expanded(
                 child: TabBarView(children: [
@@ -52,6 +57,7 @@ class EntityDetailView extends ConsumerWidget {
                     lens: RelationshipLens.whereUsed,
                     compact: true,
                   ),
+                  if (bw != null) BwTab(details: bw),
                 ]),
               ),
             ],
@@ -95,6 +101,10 @@ class _Header extends StatelessWidget {
                   ],
                 ),
               ),
+              if (entity.bw?.schemaComplete == false) ...[
+                const BwIncompleteBadge(),
+                const SizedBox(width: 8),
+              ],
               ConfidentialityBadge(level: entity.bizConfidentiality),
               const SizedBox(width: 8),
               ProvenanceBadge(curated: entity.isCurated),
@@ -414,6 +424,20 @@ class _FieldsTab extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (field.exceptionAggregation != null) ...[
+                  const SizedBox(width: 8),
+                  Chip(
+                    label: Text('EXC: ${field.exceptionAggregation}'),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+                if (field.nonCumulative) ...[
+                  const SizedBox(width: 8),
+                  const Chip(
+                    label: Text('non-cumulative'),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
                 if (field.role != null) ...[
                   const SizedBox(width: 8),
                   Chip(label: Text(field.role!), visualDensity: VisualDensity.compact),

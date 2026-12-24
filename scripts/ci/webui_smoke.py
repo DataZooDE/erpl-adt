@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """CI smoke check: does the embedded catalog Explorer web UI actually start?
 
-Starts `<binary> catalog webui <scratch>.duckdb --port <n>`, polls /healthz,
-then asserts the embedded Flutter app is served (not the 501 "not embedded"
-fallback that a build without `make webui` first would silently return).
+Fills a scratch catalog with `catalog sync`, starts `<binary> catalog webui
+<scratch>.duckdb --port <n>`, polls /healthz, then asserts the embedded Flutter
+app is served (not the 501 "not embedded" fallback that a build without
+`make webui` first would silently return) and that `catalog_get` returns the BW
+details the app's BW tab shows.
 
-No SAP system involved — DuckDbCatalogStore::Open creates a fresh schema for
-a nonexistent path, so a brand-new scratch file is enough. Deliberately not a
+No SAP system involved — the sync reads from fake_bw_sap.py, which answers from
+test/testdata/bw. Deliberately not a
 pytest file under test/integration_py/: every fixture there requires or pulls
 in SAP_PASSWORD, and this is a CI-infra check, not an ADT integration test.
 
@@ -15,6 +17,8 @@ Usage:
 """
 
 import argparse
+import json
+import os
 import socket
 import subprocess
 import sys
@@ -24,6 +28,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import fake_bw_sap
+
+SYNC_TIMEOUT_SECONDS = 60
 HEALTHZ_TIMEOUT_SECONDS = 15
 HEALTHZ_POLL_INTERVAL_SECONDS = 0.5
 PROCESS_TERMINATE_TIMEOUT_SECONDS = 5
@@ -74,6 +81,41 @@ def wait_for_healthz(base_url: str, proc: subprocess.Popen) -> None:
             last_error = str(e)
         time.sleep(HEALTHZ_POLL_INTERVAL_SECONDS)
     raise AssertionError(f"/healthz never returned 200 within {HEALTHZ_TIMEOUT_SECONDS}s: {last_error}")
+
+
+def seed_catalog(binary: Path, db_path: Path) -> None:
+    """Sync the fixture InfoArea into db_path."""
+    server = fake_bw_sap.serve()
+    try:
+        result = subprocess.run(
+            [str(binary), "--host", "127.0.0.1", "--port", str(server.server_port),
+             "--user", "SMOKE", "--password", "smoke", "--client", "001",
+             "catalog", "sync", str(db_path), "--sid", "A4H",
+             "--infoarea", fake_bw_sap.INFOAREA],
+            capture_output=True, text=True, timeout=SYNC_TIMEOUT_SECONDS,
+            cwd=db_path.parent, env=dict(os.environ, DATAZOO_DISABLE_TELEMETRY="1"),
+        )
+    finally:
+        server.shutdown()
+    assert result.returncode == 0, f"catalog sync failed: {result.stderr[-2000:]}"
+
+
+def call_tool(base_url: str, name: str, arguments: dict) -> dict:
+    request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+               "params": {"name": name, "arguments": arguments}}
+    status, _, body = post(f"{base_url}/mcp", json.dumps(request), {})
+    assert status == 200, f"{name} returned {status}: {body[:500]}"
+    return json.loads(json.loads(body)["result"]["content"][0]["text"])
+
+
+def check_bw_details(base_url: str) -> None:
+    hits = call_tool(base_url, "catalog_search", {"query": "", "object_type": "IOBJ",
+                                                  "max_results": 100})["hits"]
+    ids = [h["id"] for h in hits if h["technical_name"] == "0D_FC_PRICE"]
+    assert ids, "the synced InfoObject 0D_FC_PRICE is not in the catalog"
+    entity = call_tool(base_url, "catalog_get", {"id": ids[0]})
+    assert "infoobject" in entity.get("bw", {}), (
+        f"catalog_get returned no bw.infoobject: {json.dumps(entity)[:500]}")
 
 
 def run_checks(base_url: str) -> None:
@@ -157,6 +199,11 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="erpl-adt-webui-smoke-") as scratch_dir:
         db_path = Path(scratch_dir) / "smoke.duckdb"
+        try:
+            seed_catalog(binary, db_path)
+        except (AssertionError, subprocess.TimeoutExpired) as e:
+            print(f"FAIL: {e}", file=sys.stderr)
+            return 1
         proc = subprocess.Popen(
             [str(binary), "catalog", "webui", str(db_path), "--port", str(port), "--host", args.host],
             stdout=subprocess.PIPE,
@@ -166,6 +213,7 @@ def main() -> int:
         try:
             wait_for_healthz(base_url, proc)
             run_checks(base_url)
+            check_bw_details(base_url)
         except AssertionError as e:
             print(f"FAIL: {e}", file=sys.stderr)
             if proc.poll() is not None and proc.stdout is not None:
@@ -181,7 +229,7 @@ def main() -> int:
                 proc.wait(timeout=PROCESS_TERMINATE_TIMEOUT_SECONDS)
 
     print("PASS: embedded catalog web UI serves index.html, main.dart.js, the SPA "
-          "fallback, and refuses a rebound Host")
+          "fallback, refuses a rebound Host, and catalog_get returns the BW details")
     return 0
 
 

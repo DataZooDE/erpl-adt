@@ -27,7 +27,7 @@ user-invocable: false
 
 ```bash
 erpl-adt catalog build --sid A4H --package ZTEST,ZERPL --infoarea 0D_NW_DEMO --db catalog.duckdb
-erpl-adt catalog sync catalog.duckdb --sid A4H --package ZTEST --resume
+erpl-adt catalog sync catalog.duckdb --sid A4H --package ZTEST --resume   # summary: +added ~changed =unchanged -removed
 erpl-adt --json catalog search catalog.duckdb 'flight booking' --mode fts --max 20   # local full-text, no Gemini
 erpl-adt catalog build --sid A4H --package ZTEST --format openmetadata > catalog.json
 erpl-adt --json catalog get catalog.duckdb <id>   # one entity: fields and, for BW, the `bw` block

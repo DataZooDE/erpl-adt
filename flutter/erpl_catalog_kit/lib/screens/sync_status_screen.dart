@@ -56,7 +56,11 @@ class SyncStatusScreen extends ConsumerWidget {
                             color: run.status == 'ok' ? Colors.green : Colors.red),
                         title: Text('${run.mode} · ${run.scope}'),
                         subtitle: Text('${run.startedAt} → ${run.finishedAt}'),
-                        trailing: Text('+${run.added} ~${run.changed} -${run.removed}'),
+                        trailing: Tooltip(
+                          message: 'added, changed, unchanged, removed',
+                          child: Text(
+                              '+${run.added} ~${run.changed} =${run.unchanged} -${run.removed}'),
+                        ),
                       ),
                     ),
                 ],

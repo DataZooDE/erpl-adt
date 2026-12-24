@@ -425,7 +425,9 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
         "catalog_sync_status",
         "Recent `catalog sync` run history (sync_runs) — no ADT/SAP call. Status is ok, partial "
         "(incomplete_scopes could not be read completely and keep their old content there) or "
-        "interrupted. Shows up to 20 warnings per run; warning_count has the number of all.",
+        "interrupted. changed counts objects whose stored content differs, unchanged those read "
+        "again and found as stored. Shows up to 20 warnings per run; warning_count has the number "
+        "of all.",
         MakeSchema({{"max_results", IntProp("Maximum runs to return (default: 10)")}}, {}),
         [store](const nlohmann::json& params) -> ToolResult {
             int max_results = OptInt(params, "max_results", 10);
@@ -444,6 +446,7 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                                      {"added", run.added},
                                      {"changed", run.changed},
                                      {"removed", run.removed},
+                                     {"unchanged", run.unchanged},
                                      {"status", run.status},
                                      {"incomplete_scopes", run.incomplete_scopes},
                                      {"warning_count", run.warnings.size()},

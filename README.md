@@ -372,6 +372,7 @@ Opening a catalog file migrates it to the current schema; an older erpl-adt can 
 ```bash
 # Incremental sync — diffs against what's already stored, writes only the delta
 erpl-adt catalog sync catalog.duckdb --sid A4H --package ZMY_PACKAGE
+# Sync ok: +3 ~1 =250 -0 (scope: ...)   <- added, changed, unchanged, removed
 
 # Curate business context — optional; the catalog works fine without it.
 # Technical metadata gives you the *what* (a table's fields); this adds the
