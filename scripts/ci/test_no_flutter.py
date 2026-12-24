@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Spelled in two parts so this file does not match itself.
 WORD = "flut" + "ter"
 # The changelog is history; the rework plan is deleted before the pull request.
-ALLOWED = {"CHANGELOG.md", "docs/ui-escurel-rework-plan.md"}
+ALLOWED = {"CHANGELOG.md"}
 
 
 def git(*args: str) -> list[str]:
