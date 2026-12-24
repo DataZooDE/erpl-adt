@@ -11,9 +11,12 @@ Actions run in order before the text is read:
   {"scroll": 600}      mouse wheel, in pixels
   {"tap": "css"}       click the first element matching the selector (pierces shadow roots)
   {"focus": "css"}     focus it
+  {"hover": "css"}     move the mouse over it
+  {"tabThrough": 40}   press Tab up to that often; the stops are in the answer
   {"colorScheme": "dark"}  switch the preferred colour scheme
 """
 
+import contextlib
 import json
 import os
 import subprocess
@@ -78,3 +81,49 @@ def read(url: str, attribute: tuple[str, str] | None = None, actions: list | Non
                    "actions": actions or [], "viewport": list(viewport),
                    "colorScheme": color_scheme, "tauri": tauri,
                    "screenshot": str(screenshot_to) if screenshot_to else None})
+
+
+class Session:
+    """One browser and one page for many reads. A read without a url goes on where the
+    last one stopped."""
+
+    def __init__(self, timezone: str):
+        self.timezone = timezone
+        self._process = subprocess.Popen(["node", str(DRIVER), "--session"], text=True,
+                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                         env=os.environ)
+
+    def read(self, url: str | None = None, actions: list | None = None, selector: str | None = None,
+             attribute: tuple[str, str] | None = None, viewport=DESKTOP, color_scheme="light",
+             screenshot: Path | None = None) -> dict:
+        """As `read`, with "errors" (of the page since the last read), "focused", "stops" and
+        "backgrounds" (of the body of every frame). An attribute "style:x" reads a computed
+        style."""
+        if screenshot:
+            Path(screenshot).parent.mkdir(parents=True, exist_ok=True)
+        request = {"url": url, "actions": actions or [], "selector": selector,
+                   "attribute": list(attribute) if attribute else None, "viewport": list(viewport),
+                   "colorScheme": color_scheme, "timezone": self.timezone,
+                   "screenshot": str(screenshot) if screenshot else None}
+        self._process.stdin.write(json.dumps(request) + "\n")
+        self._process.stdin.flush()
+        line = self._process.stdout.readline()
+        if not line:
+            raise RuntimeError("the browser driver stopped")
+        answer = json.loads(line)
+        if "failure" in answer:
+            raise RuntimeError(f"browser driver failed: {answer['failure'][-3000:]}")
+        return answer
+
+    def close(self) -> None:
+        self._process.stdin.close()
+        self._process.wait(timeout=30)
+
+
+@contextlib.contextmanager
+def session(timezone: str = "UTC"):
+    open_session = Session(timezone)
+    try:
+        yield open_session
+    finally:
+        open_session.close()

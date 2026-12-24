@@ -66,4 +66,4 @@ def test_view_in_the_browser_equals_sql(sql, mcp, tmp_path):
         [line for label, key in STRIP for line in (label, str(stats[key]))]
     assert [line for line in lines if line in labels] == labels
     for run in sql("v6_runs"):
-        assert run["finished"] in lines
+        assert f"{run['finished']} UTC" in lines

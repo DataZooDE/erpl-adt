@@ -1,11 +1,10 @@
 // Browser driver of the DoD harness (scripts/ci/ui_dod/browser.py): one JSON
-// request on stdin, one JSON answer on stdout.
+// request on stdin, one JSON answer on stdout. With --session, one request per
+// line, all of them in one browser and one page; a request without a url goes on
+// where the last one stopped.
+import { createInterface } from "node:readline";
 import { chromium } from "playwright-core";
 
-const chunks = [];
-for await (const chunk of process.stdin) chunks.push(chunk);
-const request = JSON.parse(Buffer.concat(chunks).toString());
-const [width, height] = request.viewport;
 const TIMEOUT = 45_000;
 
 // The lines of text of an element's flat tree (shadow roots and slots). Block boxes end a line.
@@ -86,6 +85,41 @@ async function settle(page) {
   }
 }
 
+// What shows where the keyboard is: the element that has the focus and its ring.
+function focused() {
+  let at = document.activeElement;
+  while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+  if (!at || at === document.body) return null;
+  const style = getComputedStyle(at);
+  const ringed = [at, at.closest("label")].filter(Boolean).find((element) => {
+    const s = getComputedStyle(element);
+    return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2;
+  });
+  const ring = ringed && getComputedStyle(ringed);
+  // An inset ring in the colour of the element's own fill cannot be seen.
+  const hidden = ring && parseFloat(ring.outlineOffset) < 0 && ring.outlineColor === ring.backgroundColor;
+  const stroked = at instanceof SVGElement && parseFloat(style.strokeWidth) >= 4;
+  const name = at.getAttribute("aria-label") || at.textContent.replace(/\s+/g, " ").trim()
+    || at.getAttribute("name") || at.getAttribute("type") || "";
+  return {
+    what: `${at.localName} ${name}`.trim().slice(0, 60),
+    keyboard: at.matches(":focus-visible"),
+    ring: Boolean(stroked || (ringed && !hidden)),
+  };
+}
+
+// Presses Tab until the focus comes round again, and says what each stop looked like.
+async function tabThrough(page, limit) {
+  const stops = [];
+  for (let i = 0; i < limit; i++) {
+    await page.keyboard.press("Tab");
+    const stop = await page.evaluate(focused);
+    if (!stop) break;
+    stops.push(stop);
+  }
+  return stops;
+}
+
 // The desktop app's side of the page: a `__ERPL_MOCK_TAURI__` whose commands are answered here, in
 // Node, so that the page itself never talks to a catalog server. `request.tauri` is
 // {catalogs: {path: baseUrl}, open: path | null, pick: path | null}.
@@ -152,16 +186,37 @@ async function mockTauri(page, { catalogs, open = null, pick = null }) {
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
 });
-try {
-  const page = await browser.newPage({
-    viewport: { width, height }, deviceScaleFactor: 1, colorScheme: request.colorScheme ?? "light",
-  });
-  const requests = [];
-  page.on("request", (sent) => requests.push(sent.url()));
-  const calls = request.tauri ? await mockTauri(page, request.tauri) : [];
-  await page.goto(request.url, { waitUntil: "networkidle", timeout: TIMEOUT });
+let page;
+let errors = [];
+// What the page asked for, and what it asked its mock desktop host.
+let requests = [];
+let calls = [];
+
+async function open(request) {
+  const [width, height] = request.viewport;
+  if (!page) {
+    page = await browser.newPage({
+      viewport: { width, height }, deviceScaleFactor: 1,
+      timezoneId: request.timezone ?? "UTC",
+    });
+    page.on("pageerror", (error) => errors.push(String(error)));
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    page.on("request", (sent) => requests.push(sent.url()));
+    if (request.tauri) calls = await mockTauri(page, request.tauri);
+  }
+  await page.setViewportSize({ width, height });
+  await page.emulateMedia({ colorScheme: request.colorScheme ?? "light" });
+  if (request.url) await page.goto(request.url, { waitUntil: "networkidle", timeout: TIMEOUT });
+}
+
+async function handle(request) {
+  const [width, height] = request.viewport;
+  await open(request);
   const ready = () => settle(page);
   await ready();
+  let stops;
   for (const action of request.actions) {
     if (action.wait !== undefined) await waitFor(page, action.wait);
     else if (action.click !== undefined) await click(page, action.click, action.exact ?? true);
@@ -175,8 +230,10 @@ try {
     }
     else if (action.press !== undefined) await page.keyboard.press(action.press);
     else if (action.tap !== undefined) await page.locator(action.tap).first().click();
+    else if (action.hover !== undefined) await page.locator(action.hover).first().hover();
     else if (action.focus !== undefined) await page.locator(action.focus).first().focus();
     else if (action.colorScheme !== undefined) await page.emulateMedia({ colorScheme: action.colorScheme });
+    else if (action.tabThrough !== undefined) stops = await tabThrough(page, action.tabThrough);
     else if (action.scroll !== undefined) {
       await page.mouse.move(width / 2, height / 2);
       await page.mouse.wheel(0, action.scroll);
@@ -192,13 +249,44 @@ try {
     const [selector, name] = request.attribute;
     for (const frame of page.frames()) {
       for (const element of await frame.locator(selector).elementHandles()) {
-        attributes.push(await element.getAttribute(name));
+        attributes.push(name.startsWith("style:")
+          ? await element.evaluate((node, property) => getComputedStyle(node)[property], name.slice(6))
+          : await element.getAttribute(name));
       }
     }
   }
+  const active = await page.evaluate(focused);
+  const backgrounds = [];
+  for (const frame of page.frames()) {
+    const body = await frame.$("body");
+    if (body) backgrounds.push(await body.evaluate((node) => getComputedStyle(node).backgroundColor));
+  }
   const violations = await page.evaluate(() => window.__cspViolations ?? []);
-  process.stdout.write(JSON.stringify(
-    { texts: answer, attributes, url: page.url(), requests, calls, violations }));
+  const seen = { errors, requests };
+  errors = [];
+  requests = [];
+  return {
+    texts: answer, attributes, url: page.url(), ...seen, calls, violations,
+    focused: active, stops, backgrounds,
+  };
+}
+
+try {
+  if (process.argv.includes("--session")) {
+    for await (const line of createInterface({ input: process.stdin })) {
+      let answer;
+      try {
+        answer = await handle(JSON.parse(line));
+      } catch (error) {
+        answer = { failure: String(error?.message ?? error) };
+      }
+      process.stdout.write(`${JSON.stringify(answer)}\n`);
+    }
+  } else {
+    const chunks = [];
+    for await (const chunk of process.stdin) chunks.push(chunk);
+    process.stdout.write(JSON.stringify(await handle(JSON.parse(Buffer.concat(chunks).toString()))));
+  }
 } finally {
   await browser.close();
 }

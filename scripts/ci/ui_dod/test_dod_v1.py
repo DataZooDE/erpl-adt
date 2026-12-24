@@ -31,7 +31,7 @@ def test_sidebar_in_the_browser_equals_sql(sql, mcp):
             "Sync status", "Export", "DOMAINS"]
     for row in sql("v1_domain_counts"):
         want += [row["domain"], str(row["n"])]
-    want.append(f"schema v{footer['schema_version']} · synced {footer['synced']}")
+    want.append(f"A4H · schema v{footer['schema_version']} · synced {footer['synced']} UTC")
 
     with devserve.serving(mcp.base_url) as url:
         lines = browser.text(browser.app_url(url), selector="erpl-sidebar",
