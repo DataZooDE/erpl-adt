@@ -48,3 +48,14 @@ def test_stats_carry_schema_version_and_sync_info(sql, mcp):
     newest = sql("sync_runs")[0]
     assert stats["cache_last_run"]["status"] == newest["status"]
     assert stats["cache_synced_at"] == stats["cache_last_run"]["finished_at"]
+
+
+def test_stats_and_entities_name_the_system(sql, mcp):
+    want = [r["system_sid"] for r in sql("c3_systems")]
+    assert len(want) == 1  # the fixture is one system
+    stats = mcp.tool("catalog_stats", {})
+    assert stats["system_sids"] == want and stats["system_sid"] == want[0]
+    entity = mcp.tool("catalog_get", {"id": sql.id_of("0D_FC_PRICE")})
+    assert entity["system_sid"] == want[0]
+    hits = mcp.tool("catalog_search", {"query": ""})["hits"]
+    assert hits and {h["system_sid"] for h in hits} == set(want)

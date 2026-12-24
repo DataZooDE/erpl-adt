@@ -875,3 +875,56 @@ TEST_CASE("catalog_edges is a listed read-only tool with an output schema",
     }
     CHECK(listed);
 }
+
+// ===========================================================================
+// Which SAP system the catalog describes
+// ===========================================================================
+
+TEST_CASE("catalog_get and catalog_search name the system of an entity",
+          "[mcp][catalog][system]") {
+    auto store = MakeNamedGraphStore();
+
+    CHECK(Call(store, "catalog_get", {{"id", Id("KF").Value()}})
+              .value("system_sid", "") == "A4H");
+    auto j = Call(store, "catalog_search", {{"query", ""}});
+    REQUIRE(j["hits"].size() == 3);
+    for (const auto& hit : j["hits"]) CHECK(hit.value("system_sid", "") == "A4H");
+
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+    for (const auto& tool : registry.Tools()) {
+        if (tool.name != "catalog_search") continue;
+        CHECK(tool.output_schema["properties"]["hits"]["items"]["properties"].contains(
+            "system_sid"));
+    }
+}
+
+TEST_CASE("catalog_stats: names the systems in the catalog", "[mcp][catalog][system]") {
+    auto store = MakeNamedGraphStore();
+    auto j = Call(store, "catalog_stats", nlohmann::json::object());
+    CHECK(j.value("system_sid", nlohmann::json()) == "A4H");
+    CHECK(j.value("system_sids", nlohmann::json()) == nlohmann::json{"A4H"});
+
+    // Two systems in one file: there is no single answer.
+    CatalogFeed feed;
+    CatalogEntity other(DeriveEntityId("B4H", CatalogDomain::Bw, "IOBJ", "AAA"));
+    other.system_sid = "B4H";
+    other.domain = CatalogDomain::Bw;
+    other.object_type = "IOBJ";
+    other.technical_name = "AAA";
+    other.display_name = "Other system";
+    other.extracted_at = "2026-07-19T10:00:00Z";
+    feed.entities.push_back(std::move(other));
+    REQUIRE(store->WriteFeed(feed).IsOk());
+    j = Call(store, "catalog_stats", nlohmann::json::object());
+    REQUIRE(j.contains("system_sid"));
+    CHECK(j["system_sid"].is_null());
+    CHECK(j.value("system_sids", nlohmann::json()) == nlohmann::json{"A4H", "B4H"});
+}
+
+TEST_CASE("catalog_stats: an empty catalog has no system", "[mcp][catalog][system]") {
+    auto j = Call(MakeGraphStore({}), "catalog_stats", nlohmann::json::object());
+    REQUIRE(j.contains("system_sid"));
+    CHECK(j["system_sid"].is_null());
+    CHECK(j.value("system_sids", nlohmann::json()) == nlohmann::json::array());
+}
