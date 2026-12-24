@@ -664,3 +664,26 @@ TEST_CASE("catalog tools: only a complete sync makes the cache look synced",
     CHECK(j["runs"][1]["unchanged"] == 0);
     CHECK(j["runs"][0]["warnings"].size() == 20);
 }
+
+// UC10: two ADSOs are the part providers of a CompositeProvider; what an ADSO
+// feeds into is that CompositeProvider.
+TEST_CASE("catalog_lineage follows hcpr_input", "[mcp][catalog][handlers]") {
+    auto store = MakeGraphStore({{"ZSDR01", "ZSDC01", "hcpr_input"},
+                                 {"ZSDR02", "ZSDC01", "hcpr_input"},
+                                 {"ZSDC01", "ZSDQ01", "elem-provider"},
+                                 {"ZSDR01", "0MATERIAL", "uses_iobj"},
+                                 {"ZSDR01", "0COUNTRY", "attribute"},
+                                 {"ZSDR01", "0CURRENCY", "unit_of"},
+                                 {"ZSDR01", "ZTRFN", "trfn_lookup"}});
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+
+    auto j = ParseContent(CallTool(registry, "catalog_lineage", {{"id", Id("ZSDR01").Value()}}));
+    CHECK(EdgeIds(j["chain"]) ==
+          std::vector<std::string>{"ZSDR01->ZSDC01", "ZSDC01->ZSDQ01"});
+    REQUIRE(j["chain"].size() == 2);
+    CHECK(j["chain"][0]["kind"] == "hcpr_input");
+    CHECK(j["chain"][0]["depth"] == 1);
+    CHECK(j["chain"][1]["depth"] == 2);
+    CHECK(j["truncated"] == false);
+}
