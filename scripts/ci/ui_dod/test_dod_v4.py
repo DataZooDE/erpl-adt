@@ -122,8 +122,8 @@ def test_unread_parts_on_screen(sql, page):
     count = f"{want[0]['total']} parts not read"
     lines = browser.text(page("ZTRFN_COMPLEX"), actions=[
         {"wait": count}, {"click": count, "exact": False}, {"wait": want[-1]["path"]}])
-    for row in want:
-        assert row["path"] in lines
+    for row in want:  # in words, with the path as the server wrote it behind them
+        assert any(line.endswith(row["path"]) for line in lines), (row, lines)
 
 
 @browser.browser_test

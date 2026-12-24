@@ -70,7 +70,7 @@ def test_a_hit_opens_in_the_app_and_back_returns(sql, host):
                                         {"wait": f"BW · IOBJ · {UC1}"}, {"wait": "AV0"}])
     assert hit["display_name"] in opened and "← Back" in opened, opened
     for row in sql("v5_depends_on", name=UC1):
-        assert row["technical_name"] in mcp_apps.listed(
+        assert row["technical_name"] in mcp_apps.unbadged(
             mcp_apps.section(opened, "DEPENDS ON", "USED BY")), opened
 
     back = browser.text(url, actions=[{"click": hit["technical_name"]}, {"click": "← Back"}])

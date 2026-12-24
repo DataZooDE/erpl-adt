@@ -12,7 +12,7 @@ import browser
 import devserve
 import mcp_apps
 
-TO_SEARCH = ({"wait": "Glossary"}, {"focus": "input[type=search]"})
+TO_SEARCH = ({"wait": "GLOSSARY"}, {"focus": "input[type=search]"})
 
 
 @pytest.fixture(scope="module")
@@ -27,7 +27,7 @@ def web(mcp, tmp_path_factory):
 @browser.browser_test
 def test_the_start_page_explains_the_catalog(sql, web):
     [system] = [r["system_sid"] for r in sql("v8_systems")]
-    lines = browser.text(browser.app_url(web), actions=[{"wait": "Glossary"}])
+    lines = browser.text(browser.app_url(web), actions=[{"wait": "GLOSSARY"}])
     text = " ".join(lines)
     assert f"objects from {system}" in text and "InfoArea ZFIXTURES" in text, lines
     assert "DataStore object (advanced)" in text, lines

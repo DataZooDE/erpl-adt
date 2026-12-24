@@ -252,7 +252,7 @@ export class ErplFeedExport extends LitElement {
         Include business context (definitions, owners, confidentiality)
       </label>
       <div class="go">
-        <button type="button" class="download" ?disabled=${noTables || this.saving}
+        <button type="button" class="download primary" ?disabled=${noTables || this.saving}
           @click=${() => void this.download(scope)}>${this.saving ? 'Exporting…' : 'Download'}</button>
         ${this.outcome
           ? html`<span role=${this.outcome.ok ? 'status' : 'alert'} class=${this.outcome.ok ? 'muted' : 'warn'}>

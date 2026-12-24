@@ -3,6 +3,7 @@ devserve with the scripted host of test/e2e/host.html."""
 
 import contextlib
 import json
+import re
 import shutil
 import subprocess
 import urllib.parse
@@ -20,6 +21,9 @@ const [kit, root] = process.argv.slice(1);
 const { build } = await import(pathToFileURL(kit + '/build.mjs'));
 await build({ root });
 """
+
+
+BADGE = re.compile(r" (?:ADSO|HCPR|IOBJ|ELEM|REP|RKF|CKF|RSDS|TRFN|DTPA|CUBE|MPRO)(?: [A-Z]{3})?$")
 
 
 def build(out: Path) -> Path:
@@ -46,9 +50,9 @@ def hosting(server, built: Path):
         yield url
 
 
-def listed(lines: list[str]) -> set[str]:
-    """The first word of every line: the object's name, ahead of its type badge."""
-    return {line.split()[0] for line in lines if line.strip()}
+def unbadged(lines: list[str]) -> list[str]:
+    """The lines without the type badge behind an object's name."""
+    return [BADGE.sub("", line) for line in lines]
 
 
 def section(lines: list[str], start: str, end: str | None = None) -> list[str]:

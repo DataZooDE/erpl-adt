@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 import browser
+import mcp_apps
 import devserve
 from dod_case import dependency_edges
 
@@ -93,7 +94,8 @@ def _section(sql, web, name, section, actions=None):
 
 def _shown(lines, rows):
     """Every row stands on screen as its name followed by its kind."""
-    pairs = set(zip(lines, lines[1:]))
+    names = mcp_apps.unbadged(lines)
+    pairs = set(zip(names, names[1:]))
     for row in rows:
         assert (row["technical_name"], KINDS[row["kind"]]) in pairs, (row, lines)
 
@@ -103,7 +105,8 @@ def test_used_by_on_screen(sql, web):
     want = sql("v5_used_by", name="0CALDAY")
     lines = _section(sql, web, "0CALDAY", "used-by")
     _shown(lines, want)
-    assert [line for line in lines if line in KINDS.values()] == [KINDS[r["kind"]] for r in want]
+    # Grouped by type and name on screen, so only the multiset of kinds is SQL's.
+    assert sorted(line for line in lines if line in KINDS.values()) == sorted(KINDS[r["kind"]] for r in want)
 
 
 @browser.browser_test
@@ -135,7 +138,8 @@ def test_downstream_on_screen_and_no_drivers(sql, web):
     lines = _section(sql, web, "ZSDR01", "downstream")
     for row in want:
         hops = f"{row['depth']} hop{'s' if row['depth'] > 1 else ''}"
-        assert (row["technical_name"], hops) in set(zip(lines, lines[1:]))
+        names = mcp_apps.unbadged(lines)
+        assert (row["technical_name"], hops) in set(zip(names, names[1:]))
     assert sql("v5_drivers", name="ZSDR01") == []
     assert _section(sql, web, "ZSDR01", "drivers") == []
 

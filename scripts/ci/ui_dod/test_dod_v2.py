@@ -104,10 +104,11 @@ def test_searching_and_opening_with_the_keyboard(sql, web):
     actions = [*TO_SEARCH, {"type": UC1}, {"wait": top["display_name"]}]
     lines = browser.text(web, EXPLORER, actions=actions)
     # The box, then the hits.
-    assert lines[:3] == [UC1, top["technical_name"], top["display_name"]], lines
+    # The type badge stands between the name and the description.
+    assert lines[:2] == [UC1, top["technical_name"]] and top["display_name"] in lines[2:4], lines
 
     opened = browser.text(web, SELECTED, actions=[*actions, {"press": "Enter"}])
-    assert opened == [top["technical_name"], top["display_name"]], opened
+    assert opened == [top["technical_name"], "IOBJ KYF", top["display_name"]], opened
 
 
 @browser.browser_test

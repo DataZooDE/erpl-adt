@@ -183,10 +183,11 @@ def test_search_and_open_with_the_keyboard(sql, ui):
     top = sql("v2_search_top", name=UC1)[0]
     lines = ui.lines("/", *TO_SEARCH, {"type": UC1}, {"wait": top["display_name"]},
                      selector=EXPLORER)
-    assert lines[:3] == [UC1, top["technical_name"], top["display_name"]], lines
+    # The type badge stands between the name and the description.
+    assert lines[:2] == [UC1, top["technical_name"]] and top["display_name"] in lines[2:4], lines
     opened = ui.lines(None, {"press": "Enter"}, {"wait": "INFOOBJECT"}, selector=SELECTED,
                       shot="discover-search-0D_FC_PRICE")
-    assert opened == [top["technical_name"], top["display_name"]]
+    assert opened == [top["technical_name"], "IOBJ KYF", top["display_name"]]
 
 
 def test_domain_filter(sql, ui):
@@ -239,8 +240,8 @@ def test_unread_parts(sql, ui):
     count = f"{want[0]['total']} parts not read"
     lines = ui.lines(entity(sql, "ZTRFN_COMPLEX"), {"wait": count},
                      {"click": count, "exact": False}, {"wait": want[-1]["path"]})
-    for row in want:
-        assert row["path"] in lines
+    for row in want:  # in words, with the path as the server wrote it behind them
+        assert any(line.endswith(row["path"]) for line in lines), (row, lines)
 
 
 def test_a_reference_leads_to_its_entity(sql, ui):
@@ -272,7 +273,8 @@ def _rail(sql, ui, name, section):
 
 
 def _pairs(lines, rows):
-    pairs = set(zip(lines, lines[1:]))
+    names = mcp_apps.unbadged(lines)
+    pairs = set(zip(names, names[1:]))
     for row in rows:
         assert (row["technical_name"], KINDS[row["kind"]]) in pairs, (row, lines)
 
@@ -301,7 +303,8 @@ def test_rail_downstream_and_no_drivers(sql, ui):
     lines = _rail(sql, ui, "ZSDR01", "downstream")
     for row in sql("downstream", id=sql.id_of("ZSDR01"), max_depth=3):
         hops = f"{row['depth']} hop{'s' if row['depth'] > 1 else ''}"
-        assert (row["technical_name"], hops) in set(zip(lines, lines[1:]))
+        names = mcp_apps.unbadged(lines)
+        assert (row["technical_name"], hops) in set(zip(names, names[1:]))
     assert sql("v5_drivers", name="ZSDR01") == []
     assert _rail(sql, ui, "ZSDR01", "drivers") == []
 
@@ -408,14 +411,15 @@ def test_app_entity(sql, ui, name):
     assert "Curate" not in lines
     used_by = mcp_apps.section(lines, "USED BY", "DOWNSTREAM")
     for row in sql("v5_used_by", name=name)[:20]:
-        assert row["technical_name"] in used_by or any(u.startswith("Show all") for u in used_by)
+        assert row["technical_name"] in mcp_apps.unbadged(used_by) or any(u.startswith("Show all") for u in used_by)
 
 
 def test_app_entity_follows_a_link_and_goes_back(sql, ui):
     lines = _app(ui, "entity", "catalog_get", {"id": sql.id_of("0CALDAY")},
                  {"click": "0D_FC_PRICE"}, {"wait": "BW · IOBJ · 0D_FC_PRICE"}, {"wait": "AV0"})["texts"]
     for row in sql("v5_depends_on", name="0D_FC_PRICE"):
-        assert row["technical_name"] in mcp_apps.section(lines, "DEPENDS ON", "USED BY")
+        assert row["technical_name"] in mcp_apps.unbadged(
+            mcp_apps.section(lines, "DEPENDS ON", "USED BY"))
     back = ui.lines(None, {"click": "← Back"})
     assert any(line.startswith("BW · IOBJ · 0CALDAY") for line in back), back
 
