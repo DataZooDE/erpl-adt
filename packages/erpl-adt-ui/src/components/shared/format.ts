@@ -25,13 +25,22 @@ export function changeLabel(run: RunCounts): string {
 }
 
 const KIND_LABELS: Record<string, string> = {
+  uses: 'uses',
   uses_iobj: 'uses',
-  hcpr_input: 'input',
-  noncumulative_flow: 'non-cumulative flow',
-  trfn_lookup: 'lookup',
+  unit_of: 'Unit',
+  exception_ref: 'Exception aggregation reference',
+  hcpr_input: 'Input',
+  reference: 'Reference characteristic',
+  noncumulative_flow: 'Non-cumulative flow',
+  trfn_lookup: 'Lookup',
+  lineage: 'Data flow',
+  xref: 'Cross-reference',
+  'elem-provider': 'Query provider',
+  fk: 'Foreign key',
 };
 
 /** The words for an edge kind. */
 export function kindLabel(kind: string): string {
-  return KIND_LABELS[kind] ?? kind.replace(/[_-]+/g, ' ');
+  const words = kind.replace(/[_-]+/g, ' ');
+  return KIND_LABELS[kind] ?? words.charAt(0).toUpperCase() + words.slice(1);
 }

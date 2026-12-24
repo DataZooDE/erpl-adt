@@ -4,11 +4,12 @@ import { css, html, LitElement, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { keyed } from 'lit/directives/keyed.js';
 
-import type { CatalogEdgePage, CatalogEdgeRef, CatalogEntity, CatalogLineage, DriverTreeField } from '../../models';
+import type { CatalogEdgePage, CatalogEntity, CatalogLineage, DriverTreeField } from '../../models';
 import { LENSES, routePath, type RelationLens } from '../../shell/router';
 import { base } from '../../theme/shared';
 import type { CatalogTransport } from '../../transport/types';
 import '../shared/divided-table';
+import { neighbors, type Neighbor, type Relation } from '../shared/edges';
 import { emitNavigate, followLink } from '../shared/navigate';
 import '../shared/page-header';
 import { transportContext } from '../shared/transport-context';
@@ -21,9 +22,17 @@ const TABS: Record<RelationLens, { label: string; empty: string }> = {
   drivers: { label: 'Drivers', empty: 'No calculated fields' },
 };
 
+/** Where the next page of the entity's edges (`out`) and of the edges to it (`in`) starts; null: all read. */
+interface Cursors {
+  out: number | null;
+  in: number | null;
+}
+
+const more = (next: Cursors) => next.out !== null || next.in !== null;
+
 /** What one lens has loaded. */
 type Data =
-  | { lens: 'used-by' | 'depends-on'; edges: CatalogEdgeRef[]; nextCursor: number | null }
+  | { lens: Relation; neighbors: Neighbor[]; next: Cursors }
   | { lens: 'downstream'; lineage: CatalogLineage }
   | { lens: 'drivers'; fields: DriverTreeField[] };
 
@@ -90,10 +99,8 @@ export class ErplRelationships extends LitElement {
     const id = this.entityId;
     switch (lens) {
       case 'used-by':
-      case 'depends-on': {
-        const page = await this.page(transport, lens);
-        return { lens, edges: page.edges, nextCursor: page.nextCursor };
-      }
+      case 'depends-on':
+        return { lens, ...(await this.page(transport, lens)) };
       case 'downstream':
         return { lens, lineage: await transport.lineage(id) };
       case 'drivers':
@@ -101,11 +108,31 @@ export class ErplRelationships extends LitElement {
     }
   }
 
-  private page(transport: CatalogTransport, lens: 'used-by' | 'depends-on', cursor?: number): Promise<CatalogEdgePage> {
-    const options = cursor === undefined ? {} : { cursor };
-    return lens === 'used-by'
-      ? transport.whereUsed(this.entityId, options)
-      : transport.edgesFrom(this.entityId, options);
+  /**
+   * The next rows of a dependency lens. A page holds edges of both lenses, so this reads on until
+   * it has a row or there is nothing left.
+   */
+  private async page(
+    transport: CatalogTransport,
+    lens: Relation,
+    from?: Cursors,
+  ): Promise<{ neighbors: Neighbor[]; next: Cursors }> {
+    const id = this.entityId;
+    const none: CatalogEdgePage = { edges: [], hasMore: false, nextCursor: null };
+    // No cursor at all: the first page. null: that direction is read to its end.
+    const read = (page: (cursor?: number) => Promise<CatalogEdgePage>, cursor?: number | null) =>
+      cursor === null ? Promise.resolve(none) : page(cursor);
+    let next: Cursors | undefined = from;
+    let found: Neighbor[] = [];
+    do {
+      const [out, into] = await Promise.all([
+        read((cursor) => transport.edgesFrom(id, cursor === undefined ? {} : { cursor }), next?.out),
+        read((cursor) => transport.whereUsed(id, cursor === undefined ? {} : { cursor }), next?.in),
+      ]);
+      next = { out: out.nextCursor, in: into.nextCursor };
+      found = neighbors(lens, out.edges, into.edges);
+    } while (!found.length && more(next));
+    return { neighbors: found, next };
   }
 
   private async load(): Promise<void> {
@@ -125,14 +152,14 @@ export class ErplRelationships extends LitElement {
 
   private async loadMore(): Promise<void> {
     const data = this.data;
-    if (!this.transport || !data || !('edges' in data) || data.nextCursor === null || this.loadingMore) return;
+    if (!this.transport || !data || !('neighbors' in data) || !more(data.next) || this.loadingMore) return;
     const request = this.request;
     this.loadingMore = true;
     this.moreFailure = '';
     try {
-      const page = await this.page(this.transport, data.lens, data.nextCursor);
+      const page = await this.page(this.transport, data.lens, data.next);
       if (request !== this.request) return;
-      this.data = { lens: data.lens, edges: [...data.edges, ...page.edges], nextCursor: page.nextCursor };
+      this.data = { lens: data.lens, neighbors: [...data.neighbors, ...page.neighbors], next: page.next };
     } catch (error) {
       if (request === this.request) this.moreFailure = message(error);
     }
@@ -171,9 +198,8 @@ export class ErplRelationships extends LitElement {
     const open = (id: string) => emitNavigate(this, { name: 'entity', id });
     switch (data.lens) {
       case 'used-by':
-        return edgeTable(data.edges, 'from', open);
       case 'depends-on':
-        return edgeTable(data.edges, 'to', open);
+        return edgeTable(data.neighbors, open);
       case 'downstream':
         return downstreamTable(data.lineage.chain, open);
       case 'drivers':
@@ -201,7 +227,7 @@ export class ErplRelationships extends LitElement {
       ${data.lens === 'downstream' && data.lineage.truncated
         ? html`<p class="after meta">The flow goes on beyond what is shown.</p>`
         : nothing}
-      ${'edges' in data && data.nextCursor !== null
+      ${'neighbors' in data && more(data.next)
         ? html`<div class="after">
             <button ?disabled=${this.loadingMore} @click=${() => void this.loadMore()}>Load more</button>
             ${this.moreFailure

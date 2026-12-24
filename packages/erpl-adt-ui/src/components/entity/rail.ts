@@ -6,6 +6,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { routePath, type Route } from '../../shell/router';
 import { base } from '../../theme/shared';
 import type { CatalogTransport } from '../../transport/types';
+import { neighbors, type Relation } from '../shared/edges';
 import '../shared/kv-table';
 import type { KvEntry } from '../shared/kv-table';
 import { followLink } from '../shared/navigate';
@@ -55,6 +56,7 @@ export class ErplEntityRail extends LitElement {
       li + li { border-top: 1px solid var(--line); }
       .line { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-xs); }
       .name { min-width: 0; }
+      .unsure { font-style: italic; }
       .what { flex: none; font-size: var(--text-meta-size); color: var(--ink-subtle); }
       .formula .line { display: block; }
       .formula .what { display: block; font-family: var(--font-mono); }
@@ -89,10 +91,14 @@ export class ErplEntityRail extends LitElement {
     };
 
     void fetch('provenance', async () => provenance(await transport.callTool('catalog_get', { id })));
-    void fetch('depends-on', async () =>
-      edgeRows(await allEdges((cursor) => transport.edgesFrom(id, { maxResults: PAGE, cursor })), 'to'));
-    void fetch('used-by', async () =>
-      edgeRows(await allEdges((cursor) => transport.whereUsed(id, { maxResults: PAGE, cursor })), 'from'));
+    // Both sections read both directions: which end depends is a matter of the edge kind.
+    const edges = Promise.all([
+      allEdges((cursor) => transport.edgesFrom(id, { maxResults: PAGE, cursor })),
+      allEdges((cursor) => transport.whereUsed(id, { maxResults: PAGE, cursor })),
+    ]);
+    const related = async (relation: Relation) => edgeRows(neighbors(relation, ...(await edges)));
+    void fetch('depends-on', () => related('depends-on'));
+    void fetch('used-by', () => related('used-by'));
     void fetch('downstream', async () => {
       const lineage = await transport.lineage(id, { maxDepth: DEPTH });
       if (request === this.request) this.truncated = lineage.truncated;
@@ -109,7 +115,7 @@ export class ErplEntityRail extends LitElement {
     const name = route
       ? html`<a class="name mono" href=${routePath(route)}
           @click=${(event: MouseEvent) => followLink(this, event, route)}>${row.name}</a>`
-      : html`<span class="name mono ${row.mono ? '' : 'muted'}">${row.name}</span>`;
+      : html`<span class="name mono ${row.mono ? '' : 'muted'} ${row.unsure ? 'unsure' : ''}">${row.name}</span>`;
     return html`<li class=${row.mono ? 'formula' : ''}>
       <div class="line">${name}<span class="what">${row.what}</span></div>
       ${row.title ? html`<div class="meta">${row.title}</div>` : nothing}

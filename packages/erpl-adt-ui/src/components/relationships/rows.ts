@@ -3,6 +3,7 @@ import { html } from 'lit';
 
 import type { CatalogEdgeRef, DriverTreeField } from '../../models';
 import type { DividedRow } from '../shared/divided-table';
+import type { Neighbor, Side } from '../shared/edges';
 import { kindLabel } from '../shared/format';
 
 export interface Table {
@@ -10,9 +11,6 @@ export interface Table {
   columns: number[];
   rows: DividedRow[];
 }
-
-/** Which end of an edge a row is about. */
-export type Side = 'from' | 'to';
 
 type Open = (id: string) => void;
 
@@ -38,21 +36,21 @@ function edgeRow(edge: CatalogEdgeRef, side: Side, unsure: boolean, last: string
   return {
     id: edge.id,
     cells: [
-      cell(other.name ?? 'Not in the catalog', unsure, other.name !== null),
+      cell(other.name ?? other.id, unsure, other.name !== null),
       cell(other.type ?? '', unsure),
-      cell(other.label ?? '', unsure),
+      cell(other.name === null ? 'Not in the catalog' : (other.label ?? ''), unsure),
       cell(last, unsure),
     ],
     ...(other.name === null ? {} : { onClick: () => open(other.id) }),
   };
 }
 
-/** Used by (`from`) and Depends on (`to`): one row per edge. */
-export function edgeTable(edges: CatalogEdgeRef[], side: Side, open: Open): Table {
+/** Used by and Depends on: one row per edge. */
+export function edgeTable(neighbors: Neighbor[], open: Open): Table {
   return {
     header: ['Name', 'Type', 'Description', 'Relationship'],
     columns: [3, 1, 4, 2],
-    rows: edges.map((edge) => {
+    rows: neighbors.map(({ edge, side }) => {
       const unsure = isUnsure(edge, side);
       const resolution = edge.resolution !== '' && edge.resolution !== 'resolved' ? ` · ${edge.resolution}` : '';
       return edgeRow(edge, side, unsure, `${kindLabel(edge.kind)}${resolution}`, open);

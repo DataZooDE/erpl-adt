@@ -1,6 +1,7 @@
 // What the entity rail says about an entity, as plain functions of the tool answers.
 import type { CatalogEdgePage, CatalogEdgeRef } from '../../models';
 import { string, type JsonObject } from '../../models/values';
+import type { Neighbor, Side } from '../shared/edges';
 import { kindLabel } from '../shared/format';
 import type { KvEntry } from '../shared/kv-table';
 
@@ -14,6 +15,8 @@ export interface RailRow {
   /** The display name, when it says more than the technical name. */
   title?: string;
   mono?: boolean;
+  /** The other end of an edge is not in the catalog: the name is its technical id. */
+  unsure?: boolean;
 }
 
 /** From the raw catalog_get answer: the entity model carries neither system nor author. */
@@ -42,7 +45,7 @@ const byName = (a: RailRow, b: RailRow) =>
   a.name < b.name ? -1 : a.name > b.name ? 1 : a.what < b.what ? -1 : a.what > b.what ? 1 : 0;
 
 /** The far end of an edge as a row; `end` is the side that is not the entity of the rail. */
-function endRow(edge: CatalogEdgeRef, end: 'from' | 'to', what: string): RailRow {
+function endRow(edge: CatalogEdgeRef, end: Side, what: string): RailRow {
   const id = end === 'from' ? edge.fromId : edge.toId;
   const name = end === 'from' ? edge.fromTechnicalName : edge.toTechnicalName;
   const title = end === 'from' ? edge.fromDisplayName : edge.toDisplayName;
@@ -50,16 +53,17 @@ function endRow(edge: CatalogEdgeRef, end: 'from' | 'to', what: string): RailRow
     id: name === null ? null : id,
     name: name ?? id,
     what,
-    title: title && title !== name ? title : undefined,
+    title: name === null ? 'Not in the catalog' : title && title !== name ? title : undefined,
+    unsure: name === null,
   };
 }
 
 /** One row per other entity and kind, in name order. */
-export function edgeRows(edges: CatalogEdgeRef[], end: 'from' | 'to'): RailRow[] {
+export function edgeRows(neighbors: Neighbor[]): RailRow[] {
   const rows = new Map(
-    edges.map((edge) => [
-      `${end === 'from' ? edge.fromId : edge.toId} ${edge.kind}`,
-      endRow(edge, end, kindLabel(edge.kind)),
+    neighbors.map(({ edge, side }) => [
+      `${side === 'from' ? edge.fromId : edge.toId} ${edge.kind}`,
+      endRow(edge, side, kindLabel(edge.kind)),
     ]),
   );
   return [...rows.values()].sort(byName);
