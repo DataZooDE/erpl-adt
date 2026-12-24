@@ -1,0 +1,982 @@
+{
+ "calls": [
+  {
+   "arguments": {},
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "schema_version": 4,
+    "types": [
+     {
+      "count": 3,
+      "domain": "BW",
+      "object_type": "ADSO"
+     },
+     {
+      "count": 1,
+      "domain": "BW",
+      "object_type": "HCPR"
+     },
+     {
+      "count": 45,
+      "domain": "BW",
+      "object_type": "IOBJ"
+     },
+     {
+      "count": 1,
+      "domain": "BW",
+      "object_type": "TRFN"
+     }
+    ]
+   },
+   "tool": "catalog_object_types"
+  },
+  {
+   "arguments": {},
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "schema_version": 4,
+    "subtypes": [
+     {
+      "count": 1,
+      "domain": "BW",
+      "object_subtype": "CHA",
+      "object_type": "IOBJ"
+     },
+     {
+      "count": 2,
+      "domain": "BW",
+      "object_subtype": "KYF",
+      "object_type": "IOBJ"
+     },
+     {
+      "count": 1,
+      "domain": "BW",
+      "object_subtype": "TIM",
+      "object_type": "IOBJ"
+     },
+     {
+      "count": 1,
+      "domain": "BW",
+      "object_subtype": "UNI",
+      "object_type": "IOBJ"
+     }
+    ]
+   },
+   "tool": "catalog_object_subtypes"
+  },
+  {
+   "arguments": {
+    "domain": "BW",
+    "max_results": 100,
+    "object_type": "ADSO",
+    "query": ""
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "has_more": false,
+    "hits": [
+     {
+      "display_name": "ZSDR01",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "object_type": "ADSO",
+      "score": 1.0,
+      "technical_name": "ZSDR01"
+     },
+     {
+      "display_name": "ZSDR02",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b",
+      "object_type": "ADSO",
+      "score": 1.0,
+      "technical_name": "ZSDR02"
+     },
+     {
+      "changed_at": "2026-12-02 08:34:24",
+      "display_name": "erpl-adt field reader test",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137",
+      "object_type": "ADSO",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 1.0,
+      "technical_name": "ZT133E1"
+     }
+    ],
+    "next_cursor": null,
+    "schema_version": 4
+   },
+   "tool": "catalog_search"
+  },
+  {
+   "arguments": {
+    "domain": "BW",
+    "max_results": 100,
+    "object_type": "HCPR",
+    "query": ""
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "has_more": false,
+    "hits": [
+     {
+      "changed_at": "2026-12-23 09:41:45",
+      "display_name": "Sales: orders and billing",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+      "object_type": "HCPR",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 1.0,
+      "technical_name": "ZSDC01"
+     }
+    ],
+    "next_cursor": null,
+    "schema_version": 4
+   },
+   "tool": "catalog_search"
+  },
+  {
+   "arguments": {
+    "domain": "BW",
+    "max_results": 100,
+    "object_type": "IOBJ",
+    "query": ""
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "has_more": false,
+    "hits": [
+     {
+      "display_name": "0CALDAY",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "0CALDAY"
+     },
+     {
+      "changed_at": "2017-07-13 09:27:01",
+      "display_name": "Calendar Year/Month",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "07038f03616a8f0301f3a80ba86a357eef418e17e8ce0b33d49929fc851b381b",
+      "object_subtype": "TIM",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "0CALMONTH"
+     },
+     {
+      "display_name": "0CALMONTH2",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "268551cc2f9dccd25f26d642634330d3ae95c8cb7f87a3546bf41f023d46a051",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "0CALMONTH2"
+     },
+     {
+      "display_name": "0CALYEAR",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "24407c5894a393779589cb694ea6e875569b25017db3cb9fdb33eaba22499da5",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "0CALYEAR"
+     },
+     {
+      "changed_at": "2017-07-13 09:25:40",
+      "display_name": "Currency Key",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c",
+      "object_subtype": "UNI",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "0CURRENCY"
+     },
+     {
+      "display_name": "0DATEFROM",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "c6567c923fa21b5b6a4b9ac1fd0d4dc08cccaa15624a52551151e99ea23eccde",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "0DATEFROM"
+     },
+     {
+      "display_name": "0DATETO",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "7a1c4af1ffdeada981a04383694bd999543d50b7163f1fea393af0e07723d58b",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "0DATETO"
+     },
+     {
+      "display_name": "0D_FC_COUN",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "1b48b3595cabb2c9349446c302a2e235557d240bbf68669073230737c346dd1b",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "0D_FC_COUN"
+     },
+     {
+      "changed_at": "2017-07-13 09:37:12",
+      "display_name": "Customer Number (Analytic Engine - DEMO)",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "5e49f94d1446776e753c30e2fcd2cda7e97d1b7dd52753feb8752d46ceb6364b",
+      "object_subtype": "CHA",
+      "object_type": "IOBJ",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 1.0,
+      "technical_name": "0D_FC_CUST"
+     },
+     {
+      "display_name": "0D_FC_INDUS",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "dda8b563f3d5963e843258213df4a5fae82d731ef413efb8428203372fcd3f26",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "0D_FC_INDUS"
+     },
+     {
+      "display_name": "0D_FC_K_IN",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "9f33c698b310c7afa6d56bfd2c2272921792923f1a1906a9221a10363bb21443",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "0D_FC_K_IN"
+     },
+     {
+      "display_name": "0D_FC_K_OUT",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "5bb359e234f87a3c38c800765a91d76e41d719053feb5a4fcc4e3f9db49a3ac0",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "0D_FC_K_OUT"
+     },
+     {
+      "changed_at": "2017-07-13 09:39:21",
+      "display_name": "Stock Balance (Analytic Engine - Demo)",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "c9cd651f3f769e3df609049ad081ef94a487141f21e35db42210f87d88cb743a",
+      "object_subtype": "KYF",
+      "object_type": "IOBJ",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 1.0,
+      "technical_name": "0D_FC_N_STK"
+     },
+     {
+      "changed_at": "2017-07-13 09:37:15",
+      "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+      "object_subtype": "KYF",
+      "object_type": "IOBJ",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 1.0,
+      "technical_name": "0D_FC_PRICE"
+     },
+     {
+      "display_name": "0MATERIAL",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "dc6747aca010143bab17a22bf9a601b7a60280cca19c869e788d4c9af6527388",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "0MATERIAL"
+     },
+     {
+      "display_name": "0NUMDAY",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "3211f4b3ce5ea14a8c24a80ec259f8460ed47fd54de21c6b7f4c92dad46e5fe6",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "0NUMDAY"
+     },
+     {
+      "display_name": "0NUMWDAY",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "85a1c2d224a45d32ac70262208ea9a1049931648528a73f02eeeb99c79db4116",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "0NUMWDAY"
+     },
+     {
+      "display_name": "0UNIT",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "47366a0a63f838d1a1a5f8a03fa9353090b3dc9d76931c67c6c199736dcbbdf8",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "0UNIT"
+     },
+     {
+      "display_name": "ZBILCOST",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "47079da504d16bdc2e2a4f05f1155153a79963732ae6164e6d2a880678bbce3b",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZBILCOST"
+     },
+     {
+      "display_name": "ZBILQTY",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "955827d06f4996692cebb0ccb948ed8d70a7eb9eeddabda8218c78fc18bab9c8",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZBILQTY"
+     },
+     {
+      "display_name": "ZBILUSD",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "e653c04679b72c34c091215ba6776743a35d224157fc77b117199e8e473347af",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZBILUSD"
+     },
+     {
+      "display_name": "ZBILVAL",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "e82c28866c995c22c22f6f1e7d1fd25e5b184d79ec005cdbeabf1e8a364da4fc",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZBILVAL"
+     },
+     {
+      "display_name": "ZCOUNTER",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "d567498970ee7d7e2db4b9306aa7e477e429135a3e5c8b2704f6ace17f8f6067",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZCOUNTER"
+     },
+     {
+      "display_name": "ZCOUNTRY",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "240cd079e64e07f309fac9a8517f5efb696cee0d9e9d1e0019262f5ba21b2f04",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZCOUNTRY"
+     },
+     {
+      "display_name": "ZCUSTGRP",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "04d3e3aa89e3c665252f90313f2b8ac944abd7fab70c75088133643704a0c128",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZCUSTGRP"
+     },
+     {
+      "display_name": "ZCUSTOMER",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "7934ab2918f011a2037d0f26c8812cd4b89b081eddbf9eb7951b899a41e8066c",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZCUSTOMER"
+     },
+     {
+      "display_name": "ZCUSTSALE",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "fc3eceef0eebce5ec2e300e0113f13e9492059f263f266341a7d614431b02300",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZCUSTSALE"
+     },
+     {
+      "display_name": "ZDISTRCH",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "b5e14952b4a1dc12995e754640873d1c855bddb7b325fbdee5e214778423f00b",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZDISTRCH"
+     },
+     {
+      "display_name": "ZDIVISION",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "fdd3c3810b36d50fe21e4c35affe33424de792df80433f33e388c59f09755777",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZDIVISION"
+     },
+     {
+      "display_name": "ZDOCTYPE",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "b3919de42e3c71ce38437b727d7c9c933873343c01331bd60cc829ba28337616",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZDOCTYPE"
+     },
+     {
+      "display_name": "ZMARGIN",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "acd66a548e0e2bc8f90a33c94419e8536bbf6481470d2488e7b7c0654fd7e992",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZMARGIN"
+     },
+     {
+      "display_name": "ZMATERIAL",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "034a43169a3cf4aff41ce019f706e49f2829a9f8d041d0459e15f63ff7d7dd64",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZMATERIAL"
+     },
+     {
+      "display_name": "ZMATLGRP",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "55f52f5f0e26e9f816e6345f88d34af85592d2bbb96e822b302f939036f4546b",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZMATLGRP"
+     },
+     {
+      "display_name": "ZMATLTYPE",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "6a9877510c872fa250f6cda519bfd66ea4bb5a1ed8f39f51c5e2b68706406400",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZMATLTYPE"
+     },
+     {
+      "display_name": "ZORDCOST",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "cce7f14c083ceb6e5275050df62b8bb30132c33d167e395cdcd86e7d6df39f9d",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZORDCOST"
+     },
+     {
+      "display_name": "ZORDQTY",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "15171939649b7a494c72f4e548925d8e6a14ec96f59ba11a22a6ce28a3ae451e",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZORDQTY"
+     },
+     {
+      "display_name": "ZORDVAL",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "7b1c3682e32cdeceb20b91765614857e2d8d3fc159fb9a19717643806903337d",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZORDVAL"
+     },
+     {
+      "display_name": "ZPLANT",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "1f7424e3e8647b3bca5ec608bbdb876ae69078111e345f28b93b85eea05ee4e9",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZPLANT"
+     },
+     {
+      "display_name": "ZPRODH",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "c10d17474a75ffaa508cdcf86762b7e77d60b75122f6ff22c0ae0099080f91c2",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZPRODH"
+     },
+     {
+      "display_name": "ZREGION",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "2a8c0d010cc399562770d26f6811fd23259f233324714ea0fa88106132d00d8a",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZREGION"
+     },
+     {
+      "display_name": "ZREJREAS",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "33778c5fa80d32fd091467eab086df9f2ae335b3103fe78ad6574a613533903c",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZREJREAS"
+     },
+     {
+      "display_name": "ZREJVAL",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "2f18247177422656fa7e74cd4350044f4efcae142181baed39aecba483ad1830",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZREJVAL"
+     },
+     {
+      "display_name": "ZSALESDST",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "a574bd17f0a17342d796aac032ec2de478689ca12ab0f7f2c6dbe7df93c50696",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZSALESDST"
+     },
+     {
+      "display_name": "ZSALESOFF",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "58484da818be6724de6291b7d5178cb46fafe1bcdc66d7d2a391537bd35ea761",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZSALESOFF"
+     },
+     {
+      "display_name": "ZSALESORG",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "5ffe420f1b4ff8c4311e48417f074997371049541a1b0b0a91ab2170953a601e",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "ZSALESORG"
+     }
+    ],
+    "next_cursor": null,
+    "schema_version": 4
+   },
+   "tool": "catalog_search"
+  },
+  {
+   "arguments": {
+    "domain": "BW",
+    "max_results": 100,
+    "object_type": "TRFN",
+    "query": ""
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "has_more": false,
+    "hits": [
+     {
+      "display_name": "Complex Transformation",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+      "object_type": "TRFN",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 1.0,
+      "technical_name": "ZTRFN_COMPLEX"
+     }
+    ],
+    "next_cursor": null,
+    "schema_version": 4
+   },
+   "tool": "catalog_search"
+  },
+  {
+   "arguments": {
+    "domain": "BW",
+    "max_results": 100,
+    "object_type": "IOBJ",
+    "query": "",
+    "subtype": "CHA"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "has_more": false,
+    "hits": [
+     {
+      "changed_at": "2017-07-13 09:37:12",
+      "display_name": "Customer Number (Analytic Engine - DEMO)",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "5e49f94d1446776e753c30e2fcd2cda7e97d1b7dd52753feb8752d46ceb6364b",
+      "object_subtype": "CHA",
+      "object_type": "IOBJ",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 1.0,
+      "technical_name": "0D_FC_CUST"
+     }
+    ],
+    "next_cursor": null,
+    "schema_version": 4
+   },
+   "tool": "catalog_search"
+  },
+  {
+   "arguments": {
+    "domain": "BW",
+    "max_results": 100,
+    "object_type": "IOBJ",
+    "query": "",
+    "subtype": "KYF"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "has_more": false,
+    "hits": [
+     {
+      "changed_at": "2017-07-13 09:39:21",
+      "display_name": "Stock Balance (Analytic Engine - Demo)",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "c9cd651f3f769e3df609049ad081ef94a487141f21e35db42210f87d88cb743a",
+      "object_subtype": "KYF",
+      "object_type": "IOBJ",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 1.0,
+      "technical_name": "0D_FC_N_STK"
+     },
+     {
+      "changed_at": "2017-07-13 09:37:15",
+      "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+      "object_subtype": "KYF",
+      "object_type": "IOBJ",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 1.0,
+      "technical_name": "0D_FC_PRICE"
+     }
+    ],
+    "next_cursor": null,
+    "schema_version": 4
+   },
+   "tool": "catalog_search"
+  },
+  {
+   "arguments": {
+    "domain": "BW",
+    "max_results": 100,
+    "object_type": "IOBJ",
+    "query": "",
+    "subtype": "TIM"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "has_more": false,
+    "hits": [
+     {
+      "changed_at": "2017-07-13 09:27:01",
+      "display_name": "Calendar Year/Month",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "07038f03616a8f0301f3a80ba86a357eef418e17e8ce0b33d49929fc851b381b",
+      "object_subtype": "TIM",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "0CALMONTH"
+     }
+    ],
+    "next_cursor": null,
+    "schema_version": 4
+   },
+   "tool": "catalog_search"
+  },
+  {
+   "arguments": {
+    "domain": "BW",
+    "max_results": 100,
+    "object_type": "IOBJ",
+    "query": "",
+    "subtype": "UNI"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "has_more": false,
+    "hits": [
+     {
+      "changed_at": "2017-07-13 09:25:40",
+      "display_name": "Currency Key",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c",
+      "object_subtype": "UNI",
+      "object_type": "IOBJ",
+      "score": 1.0,
+      "technical_name": "0CURRENCY"
+     }
+    ],
+    "next_cursor": null,
+    "schema_version": 4
+   },
+   "tool": "catalog_search"
+  },
+  {
+   "arguments": {
+    "max_results": 50,
+    "query": "0D_FC_PRICE"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "has_more": false,
+    "hits": [
+     {
+      "changed_at": "2017-07-13 09:37:15",
+      "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+      "object_subtype": "KYF",
+      "object_type": "IOBJ",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 2.002781813909242,
+      "technical_name": "0D_FC_PRICE"
+     },
+     {
+      "display_name": "0D_FC_K_OUT",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "5bb359e234f87a3c38c800765a91d76e41d719053feb5a4fcc4e3f9db49a3ac0",
+      "object_type": "IOBJ",
+      "score": 1.202630324830848,
+      "technical_name": "0D_FC_K_OUT"
+     },
+     {
+      "display_name": "0D_FC_K_IN",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "9f33c698b310c7afa6d56bfd2c2272921792923f1a1906a9221a10363bb21443",
+      "object_type": "IOBJ",
+      "score": 1.202630324830848,
+      "technical_name": "0D_FC_K_IN"
+     },
+     {
+      "display_name": "0D_FC_COUN",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "1b48b3595cabb2c9349446c302a2e235557d240bbf68669073230737c346dd1b",
+      "object_type": "IOBJ",
+      "score": 1.0338532638067155,
+      "technical_name": "0D_FC_COUN"
+     },
+     {
+      "display_name": "0D_FC_INDUS",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "dda8b563f3d5963e843258213df4a5fae82d731ef413efb8428203372fcd3f26",
+      "object_type": "IOBJ",
+      "score": 1.0338532638067155,
+      "technical_name": "0D_FC_INDUS"
+     },
+     {
+      "changed_at": "2017-07-13 09:39:21",
+      "display_name": "Stock Balance (Analytic Engine - Demo)",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "c9cd651f3f769e3df609049ad081ef94a487141f21e35db42210f87d88cb743a",
+      "object_subtype": "KYF",
+      "object_type": "IOBJ",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 0.556870567847511,
+      "technical_name": "0D_FC_N_STK"
+     },
+     {
+      "changed_at": "2017-07-13 09:37:12",
+      "display_name": "Customer Number (Analytic Engine - DEMO)",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "5e49f94d1446776e753c30e2fcd2cda7e97d1b7dd52753feb8752d46ceb6364b",
+      "object_subtype": "CHA",
+      "object_type": "IOBJ",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 0.556870567847511,
+      "technical_name": "0D_FC_CUST"
+     }
+    ],
+    "next_cursor": null,
+    "schema_version": 4
+   },
+   "tool": "catalog_search"
+  },
+  {
+   "arguments": {
+    "domain": "BW",
+    "max_results": 50,
+    "query": "0D_FC_PRICE"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "has_more": false,
+    "hits": [
+     {
+      "changed_at": "2017-07-13 09:37:15",
+      "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+      "object_subtype": "KYF",
+      "object_type": "IOBJ",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 2.002781813909242,
+      "technical_name": "0D_FC_PRICE"
+     },
+     {
+      "display_name": "0D_FC_K_OUT",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "5bb359e234f87a3c38c800765a91d76e41d719053feb5a4fcc4e3f9db49a3ac0",
+      "object_type": "IOBJ",
+      "score": 1.202630324830848,
+      "technical_name": "0D_FC_K_OUT"
+     },
+     {
+      "display_name": "0D_FC_K_IN",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "9f33c698b310c7afa6d56bfd2c2272921792923f1a1906a9221a10363bb21443",
+      "object_type": "IOBJ",
+      "score": 1.202630324830848,
+      "technical_name": "0D_FC_K_IN"
+     },
+     {
+      "display_name": "0D_FC_COUN",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "1b48b3595cabb2c9349446c302a2e235557d240bbf68669073230737c346dd1b",
+      "object_type": "IOBJ",
+      "score": 1.0338532638067155,
+      "technical_name": "0D_FC_COUN"
+     },
+     {
+      "display_name": "0D_FC_INDUS",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "dda8b563f3d5963e843258213df4a5fae82d731ef413efb8428203372fcd3f26",
+      "object_type": "IOBJ",
+      "score": 1.0338532638067155,
+      "technical_name": "0D_FC_INDUS"
+     },
+     {
+      "changed_at": "2017-07-13 09:39:21",
+      "display_name": "Stock Balance (Analytic Engine - Demo)",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "c9cd651f3f769e3df609049ad081ef94a487141f21e35db42210f87d88cb743a",
+      "object_subtype": "KYF",
+      "object_type": "IOBJ",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 0.556870567847511,
+      "technical_name": "0D_FC_N_STK"
+     },
+     {
+      "changed_at": "2017-07-13 09:37:12",
+      "display_name": "Customer Number (Analytic Engine - DEMO)",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "5e49f94d1446776e753c30e2fcd2cda7e97d1b7dd52753feb8752d46ceb6364b",
+      "object_subtype": "CHA",
+      "object_type": "IOBJ",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 0.556870567847511,
+      "technical_name": "0D_FC_CUST"
+     }
+    ],
+    "next_cursor": null,
+    "schema_version": 4
+   },
+   "tool": "catalog_search"
+  }
+ ],
+ "case": "v2_discover"
+}
