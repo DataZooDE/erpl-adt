@@ -1,0 +1,157 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "display_name": "ZSDR01",
+    "domain": "BW",
+    "extracted_at": "2026-12-24 09:00:00",
+    "fields": [],
+    "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+    "object_type": "ADSO",
+    "schema_version": 4,
+    "system_sid": "A4H",
+    "technical_name": "ZSDR01"
+   },
+   "tool": "catalog_get"
+  },
+  {
+   "arguments": {
+    "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "chain": [
+     {
+      "depth": 1,
+      "detail": {
+       "alias": "U1.ADSO.1",
+       "node": "U1",
+       "node_type": "union"
+      },
+      "field_mapping": [
+       {
+        "from_field": "0CALDAY",
+        "to_field": "0CALDAY"
+       },
+       {
+        "from_field": "0CALMONTH",
+        "to_field": "0CALMONTH"
+       },
+       {
+        "from_field": "ZDOCTYPE",
+        "to_field": "ZDOCTYPE"
+       },
+       {
+        "from_field": "ZREJREAS",
+        "to_field": "ZREJREAS"
+       },
+       {
+        "from_field": "ZSALESORG",
+        "to_field": "ZSALESORG"
+       },
+       {
+        "from_field": "ZDISTRCH",
+        "to_field": "ZDISTRCH"
+       },
+       {
+        "from_field": "ZDIVISION",
+        "to_field": "ZDIVISION"
+       },
+       {
+        "from_field": "ZCUSTOMER",
+        "to_field": "ZCUSTOMER"
+       },
+       {
+        "from_field": "ZCUSTSALE",
+        "to_field": "ZCUSTSALE"
+       },
+       {
+        "from_field": "ZCUSTGRP",
+        "to_field": "ZCUSTGRP"
+       },
+       {
+        "from_field": "ZREGION",
+        "to_field": "ZREGION"
+       },
+       {
+        "from_field": "ZMATERIAL",
+        "to_field": "ZMATERIAL"
+       },
+       {
+        "from_field": "ZMATLGRP",
+        "to_field": "ZMATLGRP"
+       },
+       {
+        "from_field": "ZPRODH",
+        "to_field": "ZPRODH"
+       },
+       {
+        "from_field": "ZPLANT",
+        "to_field": "ZPLANT"
+       },
+       {
+        "from_field": "0UNIT",
+        "to_field": "0UNIT"
+       },
+       {
+        "from_field": "0CURRENCY",
+        "to_field": "0CURRENCY"
+       },
+       {
+        "from_field": "ZORDQTY",
+        "to_field": "ZORDQTY"
+       },
+       {
+        "from_field": "ZORDVAL",
+        "to_field": "ZORDVAL"
+       },
+       {
+        "from_field": "ZREJVAL",
+        "to_field": "ZREJVAL"
+       },
+       {
+        "from_field": "ZORDCOST",
+        "to_field": "ZORDCOST"
+       },
+       {
+        "from_field": "ZCOUNTER",
+        "to_field": "ZCOUNTER"
+       }
+      ],
+      "from_display_name": "ZSDR01",
+      "from_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "from_object_type": "ADSO",
+      "from_technical_name": "ZSDR01",
+      "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046->76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284#hcpr_input#U1#U1.ADSO.1",
+      "kind": "hcpr_input",
+      "resolution": "resolved",
+      "to_display_name": "Sales: orders and billing",
+      "to_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+      "to_object_type": "HCPR",
+      "to_technical_name": "ZSDC01"
+     }
+    ],
+    "schema_version": 4,
+    "truncated": false
+   },
+   "tool": "catalog_lineage"
+  }
+ ],
+ "case": "v7_downstream"
+}

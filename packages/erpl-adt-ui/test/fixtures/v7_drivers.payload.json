@@ -1,0 +1,168 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5"
+   },
+   "structuredContent": {
+    "bw": {
+     "infoobject": {
+      "aggregation": "SUM",
+      "data_element": "/BI0/OID_FC_PRICE",
+      "data_type": "CURR",
+      "decimals": 2,
+      "definition": {
+       "aggregation": "SUM",
+       "changed_at": "2017-07-13T09:37:15Z",
+       "changed_by": "BWDEVELOPER",
+       "created_at": "2017-07-13T00:00:00Z",
+       "data_element": "/BI0/OID_FC_PRICE",
+       "data_type": "CURR",
+       "decimals": 2,
+       "description": "Price per Unit of Measure (Analytic Engine - Demo)",
+       "exception_aggregation": {
+        "ref_characteristic": "0CALDAY",
+        "type": "AV0"
+       },
+       "extra": {
+        "displayProperties.bexDescription": "0",
+        "displayProperties.digitsToDisplay": "0",
+        "keyFigureSemantic": "_",
+        "objectSpecificDataType": "CURR",
+        "semantics": "AMO",
+        "shortDescriptionSet": "true"
+       },
+       "field_name": "D_FC_PRICE",
+       "info_area": "NODESNOTCONNECTED",
+       "inventory": "cumulative",
+       "inventory_type": "0",
+       "iobj_type": "KYF",
+       "keyfigure_type": "AMO",
+       "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
+       "name": "0D_FC_PRICE",
+       "precision": 17,
+       "scale": 2,
+       "short_description": "Price per UM",
+       "subtype": "Keyfigure",
+       "texts": [
+        {
+         "language": "D",
+         "long": "Preis pro Mengeneinheit (Analytic Engine - Demo)",
+         "short": "Preis pro ME"
+        },
+        {
+         "language": "E",
+         "long": "Price per Unit of Measure (Analytic Engine - Demo)",
+         "short": "Price per UM"
+        }
+       ],
+       "unit_iobj": "0CURRENCY",
+       "warnings": []
+      },
+      "exception_aggregation": "AV0",
+      "exception_ref_iobj": "0CALDAY",
+      "extra": {
+       "displayProperties.bexDescription": "0",
+       "displayProperties.digitsToDisplay": "0",
+       "keyFigureSemantic": "_",
+       "objectSpecificDataType": "CURR",
+       "semantics": "AMO",
+       "shortDescriptionSet": "true"
+      },
+      "field_name": "D_FC_PRICE",
+      "info_area": "NODESNOTCONNECTED",
+      "inventory": "cumulative",
+      "inventory_type": "0",
+      "iobj_type": "KYF",
+      "keyfigure_type": "AMO",
+      "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
+      "precision": 17,
+      "scale": 2,
+      "subtype": "Keyfigure",
+      "unit_iobj": "0CURRENCY"
+     },
+     "texts": [
+      {
+       "definition": {
+        "language": "D",
+        "long": "Preis pro Mengeneinheit (Analytic Engine - Demo)",
+        "short": "Preis pro ME"
+       },
+       "language": "D",
+       "long_text": "Preis pro Mengeneinheit (Analytic Engine - Demo)",
+       "short_text": "Preis pro ME"
+      },
+      {
+       "definition": {
+        "language": "E",
+        "long": "Price per Unit of Measure (Analytic Engine - Demo)",
+        "short": "Price per UM"
+       },
+       "language": "E",
+       "long_text": "Price per Unit of Measure (Analytic Engine - Demo)",
+       "short_text": "Price per UM"
+      }
+     ]
+    },
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "changed_at": "2017-07-13 09:37:15",
+    "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+    "domain": "BW",
+    "extracted_at": "2026-12-24 09:00:00",
+    "fields": [
+     {
+      "aggregation": "SUM",
+      "annotations": {
+       "exception_aggregation": {
+        "ref_characteristic": "0CALDAY",
+        "type": "AV0"
+       },
+       "info_object": "0D_FC_PRICE",
+       "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
+       "precision": 17,
+       "scale": 2
+      },
+      "data_type": "CURR",
+      "decimals": 2,
+      "description": "Price per Unit of Measure (Analytic Engine - Demo)",
+      "name": "0D_FC_PRICE",
+      "role": "key_figure",
+      "unit": "0CURRENCY"
+     }
+    ],
+    "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+    "object_subtype": "KYF",
+    "object_type": "IOBJ",
+    "package_or_infoarea": "ZFIXTURES",
+    "schema_version": 4,
+    "system_sid": "A4H",
+    "technical_name": "0D_FC_PRICE"
+   },
+   "tool": "catalog_get"
+  },
+  {
+   "arguments": {
+    "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "fields": [],
+    "schema_version": 4
+   },
+   "tool": "catalog_driver_tree"
+  }
+ ],
+ "case": "v7_drivers"
+}
