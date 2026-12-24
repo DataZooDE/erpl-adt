@@ -1267,7 +1267,7 @@ TEST_CASE("abapgit delete: misspelled --dryrun is refused with a hint",
     const char* argv[] = {"erpl-adt", "--host", "invalid.local", "abapgit", "delete",
                           "./no-such-repo", "--package", "$TMP", "--dryrun"};
     auto r = DispatchCaptureBoth(router, 9, argv);
-    CHECK(r.exit_code == 99);
+    CHECK(r.exit_code == 2);
     CHECK(r.stderr_text.find("--dryrun") != std::string::npos);
     CHECK(r.stderr_text.find("did you mean --dry-run?") != std::string::npos);
 }
@@ -1279,7 +1279,7 @@ TEST_CASE("abapgit deploy: misspelled --dry_run is refused with a hint",
     const char* argv[] = {"erpl-adt", "abapgit", "deploy", "./no-such-repo",
                           "--package", "$TMP", "--dry_run"};
     auto r = DispatchCaptureBoth(router, 7, argv);
-    CHECK(r.exit_code == 99);
+    CHECK(r.exit_code == 2);
     CHECK(r.stderr_text.find("did you mean --dry-run?") != std::string::npos);
 }
 
@@ -1304,7 +1304,7 @@ TEST_CASE("abapgit export: --transport is not an export flag",
     const char* argv[] = {"erpl-adt", "abapgit", "export", "./x", "--package", "$TMP",
                           "--objekt", "PROG:Z"};
     auto r = DispatchCaptureBoth(router, 8, argv);
-    CHECK(r.exit_code == 99);
+    CHECK(r.exit_code == 2);
     CHECK(r.stderr_text.find("did you mean --object?") != std::string::npos);
 }
 
@@ -1320,46 +1320,35 @@ TEST_CASE("abapgit deploy: an invalid --transport is refused before anything run
 }
 
 // ===========================================================================
-// Unknown flags in every group: warn, or refuse where a typo is dangerous
+// Unknown flags in every group are refused
 // ===========================================================================
 
-TEST_CASE("source write: a misspelled --activate warns and the command continues",
+TEST_CASE("Every command refuses an unknown flag before doing anything",
           "[cli][executor][flags]") {
     CommandRouter router;
     RegisterAllCommands(router);
-    // --section badvalue makes the handler stop with 99 before any session,
-    // which proves it ran despite the unknown flag.
-    const char* argv[] = {"erpl-adt", "source", "write", "ZCL_TEST", "--file", "/dev/null",
-                          "--section", "badvalue", "--activte"};
-    auto r = DispatchCaptureBoth(router, 9, argv);
-    CHECK(r.exit_code == 99);
-    CHECK(r.stderr_text.find(
-              "warning: unknown flag --activte for 'source write' (did you mean --activate?)") !=
-          std::string::npos);
-    CHECK(r.stderr_text.find("section") != std::string::npos);
-}
-
-TEST_CASE("Destructive commands refuse unknown flags before doing anything",
-          "[cli][executor][flags]") {
-    CommandRouter router;
-    RegisterAllCommands(router);
-    const std::vector<std::pair<std::string, std::string>> destructive = {
-        {"object", "delete"},   {"transport", "release"}, {"bw", "delete"},
-        {"screen", "delete"},   {"bw", "activate"},       {"bw", "transport"},
-        {"bw", "locks"},        {"bw", "job"},            {"bw", "favorites"},
-        {"source", "edit"},     {"abapgit", "deploy"},    {"abapgit", "delete"},
-        {"abapgit", "status"},  {"abapgit", "export"},    {"abapgit", "cleanup"},
-    };
-    for (const auto& [group, action] : destructive) {
+    for (const auto& [group, action] : std::vector<std::pair<std::string, std::string>>{
+             {"object", "delete"}, {"transport", "release"}, {"bw", "delete"},
+             {"source", "write"}, {"search", "query"}, {"object", "read"}, {"bw", "read"},
+             {"catalog", "sync"}, {"catalog", "search"}, {"abapgit", "deploy"}}) {
         INFO(group << " " << action);
-        CHECK(router.IsStrictFlags(group, action));
         const char* argv[] = {"erpl-adt", "--host", "invalid.local", group.c_str(),
                               action.c_str(), "X", "--zz-not-a-flag"};
         auto r = DispatchCaptureBoth(router, 7, argv);
-        CHECK(r.exit_code == 99);
+        CHECK(r.exit_code == 2);
         CHECK(r.stderr_text.find("Unknown flag --zz-not-a-flag") != std::string::npos);
         CHECK(r.stderr_text.find("Nothing was done") != std::string::npos);
     }
+}
+
+TEST_CASE("catalog sync: --max-dept does not run a full sync", "[cli][executor][flags]") {
+    CommandRouter router;
+    RegisterAllCommands(router);
+    const char* argv[] = {"erpl-adt", "catalog", "sync", "x.duckdb", "--sid", "A4H",
+                          "--package", "Z", "--max-dept", "1"};
+    auto r = DispatchCaptureBoth(router, 10, argv);
+    CHECK(r.exit_code == 2);
+    CHECK(r.stderr_text.find("did you mean --max-depth?") != std::string::npos);
 }
 
 TEST_CASE("object delete: a misspelled --transport is refused with a hint",
@@ -1369,19 +1358,8 @@ TEST_CASE("object delete: a misspelled --transport is refused with a hint",
     const char* argv[] = {"erpl-adt", "object", "delete", "/sap/bc/adt/oo/classes/zcl_x",
                           "--transprt", "A4HK900001"};
     auto r = DispatchCaptureBoth(router, 6, argv);
-    CHECK(r.exit_code == 99);
+    CHECK(r.exit_code == 2);
     CHECK(r.stderr_text.find("did you mean --transport?") != std::string::npos);
-}
-
-TEST_CASE("Non-destructive commands only warn on unknown flags", "[cli][executor][flags]") {
-    CommandRouter router;
-    RegisterAllCommands(router);
-    for (const auto& [group, action] : std::vector<std::pair<std::string, std::string>>{
-             {"source", "write"}, {"search", "query"}, {"object", "read"}, {"bw", "read"},
-             {"transport", "list"}, {"object", "create"}}) {
-        INFO(group << " " << action);
-        CHECK_FALSE(router.IsStrictFlags(group, action));
-    }
 }
 
 // ===========================================================================

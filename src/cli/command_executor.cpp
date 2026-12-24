@@ -8582,7 +8582,6 @@ void RegisterAllCommands(CommandRouter& router) {
         "Deploy and export classic objects (dynpros, GUI status, transactions, domains, "
         "text pools, function modules) from abapGit files");
     // A typo in a safety flag (--dryrun) must fail, not run destructively.
-    router.SetStrictFlags("abapgit");
     router.SetGroupExamples("abapgit", {
         "$ erpl-adt abapgit status ./my-repo --package ZDEMO --transport A4HK900042",
         "$ erpl-adt abapgit deploy ./my-repo --package ZDEMO --transport A4HK900042",
@@ -10619,28 +10618,6 @@ void RegisterAllCommands(CommandRouter& router) {
         };
         router.Register("bw", "job", "BW background job operations",
                          HandleBwJob, std::move(help));
-    }
-
-    // -----------------------------------------------------------------------
-    // Unknown flags: every command warns and runs, except these, which refuse
-    // (exit 99, nothing done). They delete, release or execute something, or
-    // have a safety switch whose misspelling (--simulat, --no-wirte, --dryrun)
-    // would silently do the real thing. The abapgit group is strict as a
-    // whole (SetStrictFlags("abapgit") above).
-    // -----------------------------------------------------------------------
-    for (const auto& [group, action] : std::vector<std::pair<const char*, const char*>>{
-             {"object", "delete"},      // deletes a repository object
-             {"transport", "release"},  // releases a request (irreversible)
-             {"bw", "delete"},          // deletes a BW object
-             {"screen", "delete"},      // deletes a dynpro
-             {"bw", "activate"},        // --simulate / --validate are safety switches
-             {"bw", "transport"},       // write: --simulate is the dry run
-             {"bw", "locks"},           // delete removes another user's lock
-             {"bw", "job"},             // cancel / restart / cleanup
-             {"bw", "favorites"},       // clear
-             {"source", "edit"},        // --no-write is the dry run
-         }) {
-        router.SetStrictFlags(group, action);
     }
 }
 

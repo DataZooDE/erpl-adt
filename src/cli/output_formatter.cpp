@@ -202,13 +202,11 @@ void OutputFormatter::PrintJson(const std::string& json) const {
 static constexpr const char* kIssueHint =
     "  Unexpected? Please report it: https://github.com/DataZooDE/erpl-adt/issues";
 
-// ...except where nothing unexpected happened. A read timeout is a limit the
-// caller configured and can raise, and the error already says how; inviting a
-// bug report for it sends people to the tracker for working software (#42).
-// Nor does a short dump in the user's own ABAP code (#89).
+// Everything with a category of its own (bad input, not found, locked, SAP
+// said no) is explained by the error itself. What is left is Internal: the
+// errors erpl-adt did not expect.
 static bool WorthReporting(const Error& error) {
-    return error.category != ErrorCategory::Timeout &&
-           error.category != ErrorCategory::RuntimeDump;
+    return error.category == ErrorCategory::Internal;
 }
 
 void OutputFormatter::PrintError(const Error& error) const {

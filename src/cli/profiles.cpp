@@ -284,8 +284,6 @@ void RegisterProfileCommands(CommandRouter& router) {
             help.flags.push_back({"apply", "", "Apply the previewed migration"});
         }
         router.Register("profile", action, std::string(action) + " named destination", Execute, help);
-        if (std::string_view(action) == "enroll" || std::string_view(action) == "migrate" || std::string_view(action) == "remove" || std::string_view(action) == "deselect")
-            router.SetStrictFlags("profile", action);
     }
 }
 }

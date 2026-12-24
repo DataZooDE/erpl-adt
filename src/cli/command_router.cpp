@@ -10,6 +10,8 @@ namespace erpl_adt {
 
 namespace {
 
+constexpr int kUnknownFlagExitCode = 2;
+
 // Check if --json appears anywhere in argv (for pre-parse error formatting).
 bool HasJsonFlag(int argc, const char* const* argv) {
     for (int i = 1; i < argc; ++i) {
@@ -19,13 +21,13 @@ bool HasJsonFlag(int argc, const char* const* argv) {
 }
 
 // Emit a JSON-formatted error object to stderr.
-void PrintJsonError(const std::string& message, std::ostream& out) {
+void PrintJsonError(const std::string& message, std::ostream& out, int exit_code = 99) {
     // Built with the JSON library (the message holds user input, e.g. a flag
     // name) and in the shape of every other error: a usage error is
     // category "validation", exit code 99 (#84).
     out << nlohmann::json{{"error", {{"message", message},
                                      {"category", "validation"},
-                                     {"exit_code", 99}}}}
+                                     {"exit_code", exit_code}}}}
                .dump()
         << "\n";
 }
@@ -77,7 +79,8 @@ bool CommandRouter::IsBooleanFlag(std::string_view arg) {
            arg == "--resolve-ddic-types" || arg == "--include-raw-source" ||
            arg == "--keep-lock" || arg == "--dry-run" || arg == "--keep-helper" ||
            arg == "--full" || arg == "--apply" || arg == "--capabilities" ||
-           arg == "--with-routine-source" || arg == "--no-iobj-details";
+           arg == "--with-routine-source" || arg == "--no-iobj-details" ||
+           arg == "--no-curation";
 }
 
 void CommandRouter::Register(const std::string& group,
@@ -123,19 +126,6 @@ void CommandRouter::SetDefaultAction(const std::string& group,
     if (invoke_when_bare) bare_default_groups_.insert(group);
     else bare_default_groups_.erase(group);
     default_actions_[group] = action;
-}
-
-void CommandRouter::SetStrictFlags(const std::string& group) {
-    strict_flag_groups_.insert(group);
-}
-
-void CommandRouter::SetStrictFlags(const std::string& group, const std::string& action) {
-    strict_flag_commands_.insert(group + ":" + action);
-}
-
-bool CommandRouter::IsStrictFlags(const std::string& group, const std::string& action) const {
-    return strict_flag_groups_.count(group) > 0 ||
-           strict_flag_commands_.count(group + ":" + action) > 0;
 }
 
 const std::vector<std::string>& CommandRouter::GlobalFlagNames() {
@@ -303,7 +293,8 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
             known.push_back(f.name);
         }
     }
-    const bool strict = IsStrictFlags(args.group, args.action);
+    // A misspelt flag (--max-dept, --simulat) must not silently do something
+    // else than was meant, so no command runs with one.
     for (const auto& [flag, value] : args.flags) {
         if (std::find(known.begin(), known.end(), flag) != known.end()) {
             continue;
@@ -318,19 +309,15 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
             }
         }
         const std::string command = "'" + args.group + " " + args.action + "'";
-        if (!strict) {
-            std::cerr << "warning: unknown flag --" << flag << " for " << command << hint << "\n";
-            continue;
-        }
         const std::string message = "Unknown flag --" + flag + " for " + command + hint +
                                     ". Nothing was done; see 'erpl-adt " + args.group + " " +
                                     args.action + " --help'.";
         if (json_mode) {
-            PrintJsonError(message, std::cerr);
+            PrintJsonError(message, std::cerr, kUnknownFlagExitCode);
         } else {
             std::cerr << "Error: " << message << "\n";
         }
-        return 99;
+        return kUnknownFlagExitCode;
     }
 
     return it->second.handler(args);
