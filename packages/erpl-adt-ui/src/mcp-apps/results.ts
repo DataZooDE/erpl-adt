@@ -7,7 +7,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 
 import { followLink } from '../components/shared/navigate';
 import { parseSearchPage, type CatalogEntity } from '../models';
-import type { JsonObject } from '../models/values';
+import { isObject, type JsonObject } from '../models/values';
 import { routePath } from '../shell/router';
 import { base } from '../theme/shared';
 import type { CatalogTransport } from '../transport/types';
@@ -39,6 +39,8 @@ export class ErplMcpResults extends LitElement {
   @state() private hits: CatalogEntity[] | null = null;
   @state() private next: number | null = null;
   @state() private failure = '';
+  /** The hits the server marks as curated. */
+  private readonly curated = new Set<string>();
 
   private timer: ReturnType<typeof setTimeout> | undefined;
   private turn = 0;
@@ -74,6 +76,9 @@ export class ErplMcpResults extends LitElement {
   private take(data: JsonObject, before: CatalogEntity[]): void {
     const page = parseSearchPage(data);
     this.hits = [...before, ...page.hits.map((hit) => hit.entity)];
+    for (const hit of Array.isArray(data.hits) ? data.hits : []) {
+      if (isObject(hit) && hit.curated === true) this.curated.add(String(hit.id));
+    }
     this.next = page.hasMore ? page.nextCursor : null;
   }
 
@@ -109,11 +114,12 @@ export class ErplMcpResults extends LitElement {
     const route = { name: 'entity', id: entity.id } as const;
     const named = entity.displayName && entity.displayName !== entity.technicalName;
     const type = [entity.domain, entity.objectType, entity.objectSubtype].filter(Boolean).join(' · ');
+    const curated = this.curated.has(entity.id) || entity.isCurated;
     return html`<li><a data-item href=${routePath(route)}
       @click=${(event: MouseEvent) => followLink(this, event, route)}>
       <span class="mono">${entity.technicalName}</span>
       ${named ? html`<span>${entity.displayName}</span>` : nothing}
-      <span class="meta">${type}</span>
+      <span class="meta">${type}${curated ? ' · curated' : ''}</span>
     </a></li>`;
   }
 

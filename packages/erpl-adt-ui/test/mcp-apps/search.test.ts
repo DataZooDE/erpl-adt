@@ -53,6 +53,12 @@ describe('search app', () => {
     ]);
   });
 
+  it('marks the hits the server says are curated', async () => {
+    const found = { id: 'a', technical_name: 'ZA', domain: 'BW', object_type: 'ELEM', object_subtype: 'REP', curated: true };
+    const { view } = await start({ input: { query: 'za' }, result: { structuredContent: { hits: [found] } } });
+    expect(deepQueryAll(view, 'a[data-item]').map(visibleText)).toEqual(['ZA BW · ELEM · REP · curated']);
+  });
+
   it('has no sidebar and no rail until a hit is opened', async () => {
     const { view } = await start(searched);
     expect(one(view, 'erpl-sidebar')).toBeUndefined();
