@@ -171,7 +171,8 @@ TEST_CASE("DuckDbCatalogStore: a version 2 file is migrated to version 3",
         const auto id = DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", "ZOLD").Value();
         auto put = con.Query("INSERT INTO entities (id, system_sid, domain, object_type, "
                              "technical_name, display_name, extracted_at) VALUES ('" + id +
-                             "', 'A4H', 'BW', 'ADSO', 'ZOLD', 'ZOLD', now())");
+                             "', 'A4H', 'BW', 'ADSO', 'ZOLD', 'ZOLD', "
+                             "TIMESTAMP '2026-01-01 00:00:00')");
         REQUIRE_FALSE(put->HasError());
     }
     {

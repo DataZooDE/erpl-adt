@@ -1,0 +1,79 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 97d5f31..0331e96 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -77,7 +77,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
+ set(CMAKE_VERBOSE_MAKEFILE OFF)
+ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+ set(CMAKE_MACOSX_RPATH 1)
+-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+ 
+ if(NOT DEFINED CMAKE_C_COMPILER_LAUNCHER)
+   find_program(COMPILER_LAUNCHER NAMES ccache sccache)
+diff --git a/DuckDBConfig.cmake.in b/DuckDBConfig.cmake.in
+index 049c3e7..852aec4 100644
+--- a/DuckDBConfig.cmake.in
++++ b/DuckDBConfig.cmake.in
+@@ -18,8 +18,4 @@ if(NOT TARGET duckdb AND NOT DuckDB_BINARY_DIR)
+     include("${DuckDB_CMAKE_DIR}/DuckDBExports.cmake")
+ endif()
+ 
+-if(DuckDB_USE_STATIC_LIBS)
+-    set(DuckDB_LIBRARIES duckdb_static)
+-else()
+-    set(DuckDB_LIBRARIES duckdb)
+-endif()
++set(DuckDB_LIBRARIES duckdb_static)
+diff --git a/extension/extension_build_tools.cmake b/extension/extension_build_tools.cmake
+index 3831dfd..f63730b 100644
+--- a/extension/extension_build_tools.cmake
++++ b/extension/extension_build_tools.cmake
+@@ -224,11 +224,11 @@ set(LOCAL_EXTENSION_REPO FALSE)
+ if (NOT ${EXTENSION_CONFIG_BUILD} AND NOT ${EXTENSION_TESTS_ONLY} AND NOT CLANG_TIDY)
+     if (NOT Python3_FOUND)
+         add_custom_target(
+-                duckdb_local_extension_repo ALL)
++                duckdb_local_extension_repo)
+         MESSAGE(STATUS "Could not find python3, create extension directory step will be skipped")
+     else()
+         add_custom_target(
+-                duckdb_local_extension_repo ALL
++                duckdb_local_extension_repo
+                 COMMAND
+                 ${Python3_EXECUTABLE} scripts/create_local_extension_repo.py "${DUCKDB_NORMALIZED_VERSION}" "${CMAKE_CURRENT_BINARY_DIR}/duckdb_platform_out" "${CMAKE_CURRENT_BINARY_DIR}" "${LOCAL_EXTENSION_REPO_DIR}" "duckdb_extension${EXTENSION_POSTFIX}"
+                 WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+@@ -573,6 +573,8 @@ function(build_extension_library NAME)
+     string(TOUPPER ${NAME} EXTENSION_NAME_UPPERCASE)
+     build_loadable_extension_directory(${NAME} "CPP" "extension/${NAME}" "${DUCKDB_EXTENSION_${EXTENSION_NAME_UPPERCASE}_EXT_VERSION}" "" "${PARAMETERS}" ${LOADABLE_SOURCE})
+     target_link_libraries(${NAME}_loadable_extension ${NAME}_extension)
++    # vcpkg: static libraries only
++    set_target_properties(${NAME}_loadable_extension PROPERTIES EXCLUDE_FROM_ALL 1)
+     # the entrypoint lives in the archive, so the link has to ask for it
+     set(ENTRY ${NAME}_duckdb_cpp_init)
+     if(MSVC)
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index fd3c7af..dbfa672 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -84,6 +84,10 @@ add_library(duckdb_static STATIC ${ALL_OBJECT_FILES} ${LINK_OBJECTS})
+ target_link_libraries(duckdb_static PUBLIC ${DUCKDB_SYSTEM_LIBS})
+ link_threads(duckdb_static PUBLIC)
+ duckdb_make_native_lto_archive(duckdb_static)
++# vcpkg: the statically linked extensions and capabilities (httplib, extension
++# loading) travel with duckdb_static. A program has to call
++# duckdb_register_static_extensions() before it opens a database.
++link_extension_libraries(duckdb_static PUBLIC)
+ 
+ #
+ # FIXME file(COPY ${CMAKE_SOURCE_DIR}/libduckdb_static.a  DESTINATION
+@@ -144,8 +148,9 @@ install(
+         "${PROJECT_SOURCE_DIR}/src/include/duckdb_static_extension.h"
+   DESTINATION "${INSTALL_INCLUDE_DIR}")
+ 
++set_target_properties(duckdb PROPERTIES EXCLUDE_FROM_ALL 1)
+ install(
+-  TARGETS duckdb duckdb_static
++  TARGETS duckdb_static
+   EXPORT "${DUCKDB_EXPORT_SET}"
+   LIBRARY DESTINATION "${INSTALL_LIB_DIR}"
+   ARCHIVE DESTINATION "${INSTALL_LIB_DIR}"

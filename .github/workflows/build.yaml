@@ -137,10 +137,11 @@ jobs:
         if: runner.os == 'Linux'
         env:
           ERPL_ADT_BINARY: ${{ github.workspace }}/build/erpl-adt
-          DUCKDB_CLI_VERSION: v1.4.4
+          DUCKDB_CLI_VERSION: v2.0.1
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/duckdb_cli.zip" "https://github.com/duckdb/duckdb/releases/download/$DUCKDB_CLI_VERSION/duckdb_cli-linux-amd64.zip"
-          python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extract("duckdb", sys.argv[2])' "$RUNNER_TEMP/duckdb_cli.zip" "$RUNNER_TEMP/duckdb-cli"
+          curl -fsSL -o "$RUNNER_TEMP/duckdb_cli.tar.gz" "https://github.com/duckdb/duckdb/releases/download/$DUCKDB_CLI_VERSION/duckdb-cli-linux-amd64.tar.gz"
+          mkdir -p "$RUNNER_TEMP/duckdb-cli"
+          tar xzf "$RUNNER_TEMP/duckdb_cli.tar.gz" -C "$RUNNER_TEMP/duckdb-cli" duckdb
           chmod +x "$RUNNER_TEMP/duckdb-cli/duckdb"
           PATH="$RUNNER_TEMP/duckdb-cli:$PATH" uv run --no-project --with-requirements scripts/ci/ui_dod/requirements.txt pytest -q scripts/ci/ui_dod
 
