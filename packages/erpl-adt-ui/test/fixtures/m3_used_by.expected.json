@@ -1,0 +1,17 @@
+{
+ "id": "9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c",
+ "rows": [
+  {
+   "from_display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+   "from_object_type": "IOBJ",
+   "from_technical_name": "0D_FC_PRICE",
+   "kind": "unit_of"
+  },
+  {
+   "from_display_name": "Sales: orders and billing",
+   "from_object_type": "HCPR",
+   "from_technical_name": "ZSDC01",
+   "kind": "uses_iobj"
+  }
+ ]
+}

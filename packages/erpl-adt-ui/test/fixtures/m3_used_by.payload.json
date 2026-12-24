@@ -1,0 +1,179 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "id": "9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c"
+   },
+   "structuredContent": {
+    "bw": {
+     "infoobject": {
+      "data_element": "/BI0/OICURRENCY",
+      "data_type": "CUKY",
+      "definition": {
+       "changed_at": "2017-07-13T09:25:40Z",
+       "changed_by": "DDIC",
+       "created_at": "2017-07-13T00:00:00Z",
+       "data_element": "/BI0/OICURRENCY",
+       "data_type": "CUKY",
+       "description": "Currency Key",
+       "extra": {
+        "displayProperties.bexDescription": "0",
+        "displayProperties.display": "1",
+        "shortDescriptionSet": "true",
+        "unitType": "CUR"
+       },
+       "field_name": "CURRENCY",
+       "hierarchies": {
+        "enabled": false,
+        "intervals": false,
+        "reverse_sign": false,
+        "time_dependency": "NONE",
+        "version_dependent": false
+       },
+       "info_area": "NODESNOTCONNECTED",
+       "iobj_type": "UNI",
+       "master_data": {
+        "enabled": false
+       },
+       "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
+       "name": "0CURRENCY",
+       "short_description": "Currency",
+       "subtype": "Unit",
+       "text_properties": {
+        "enabled": false,
+        "language_dependent": false,
+        "long_text": false,
+        "medium_text": false,
+        "short_text": false,
+        "time_dependent": false
+       },
+       "texts": [
+        {
+         "language": "D",
+         "long": "Währungsschlüssel",
+         "short": "Währung"
+        },
+        {
+         "language": "E",
+         "long": "Currency Key",
+         "short": "Currency"
+        }
+       ],
+       "warnings": []
+      },
+      "extra": {
+       "displayProperties.bexDescription": "0",
+       "displayProperties.display": "1",
+       "shortDescriptionSet": "true",
+       "unitType": "CUR"
+      },
+      "field_name": "CURRENCY",
+      "has_hierarchies": false,
+      "has_master_data": false,
+      "has_texts": false,
+      "info_area": "NODESNOTCONNECTED",
+      "iobj_type": "UNI",
+      "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
+      "subtype": "Unit",
+      "text_lengths": {
+       "long": false,
+       "medium": false,
+       "short": false
+      },
+      "texts_language_dependent": false,
+      "texts_time_dependent": false
+     },
+     "texts": [
+      {
+       "definition": {
+        "language": "D",
+        "long": "Währungsschlüssel",
+        "short": "Währung"
+       },
+       "language": "D",
+       "long_text": "Währungsschlüssel",
+       "short_text": "Währung"
+      },
+      {
+       "definition": {
+        "language": "E",
+        "long": "Currency Key",
+        "short": "Currency"
+       },
+       "language": "E",
+       "long_text": "Currency Key",
+       "short_text": "Currency"
+      }
+     ]
+    },
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "changed_at": "2017-07-13 09:25:40",
+    "changed_by": "DDIC",
+    "display_name": "Currency Key",
+    "domain": "BW",
+    "extracted_at": "2026-12-24 09:00:00",
+    "fields": [],
+    "id": "9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c",
+    "object_subtype": "UNI",
+    "object_type": "IOBJ",
+    "schema_version": 4,
+    "system_sid": "A4H",
+    "technical_name": "0CURRENCY"
+   },
+   "tool": "catalog_get"
+  },
+  {
+   "arguments": {
+    "id": "9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "edges": [
+     {
+      "from_display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+      "from_id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+      "from_object_type": "IOBJ",
+      "from_technical_name": "0D_FC_PRICE",
+      "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5->9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c#unit_of",
+      "kind": "unit_of",
+      "resolution": "resolved",
+      "to_display_name": "Currency Key",
+      "to_id": "9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0CURRENCY"
+     },
+     {
+      "from_display_name": "Sales: orders and billing",
+      "from_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+      "from_object_type": "HCPR",
+      "from_technical_name": "ZSDC01",
+      "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c#uses_iobj",
+      "kind": "uses_iobj",
+      "resolution": "resolved",
+      "to_display_name": "Currency Key",
+      "to_id": "9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0CURRENCY"
+     }
+    ],
+    "has_more": false,
+    "next_cursor": null,
+    "schema_version": 4
+   },
+   "tool": "catalog_where_used"
+  }
+ ],
+ "case": "m3_used_by"
+}
