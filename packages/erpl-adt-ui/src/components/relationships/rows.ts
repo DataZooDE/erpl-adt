@@ -3,7 +3,7 @@ import { html } from 'lit';
 
 import type { CatalogEdgeRef, DriverTreeField } from '../../models';
 import type { DividedRow } from '../shared/divided-table';
-import type { Neighbor, Side } from '../shared/edges';
+import { flowRank, type Neighbor, type Side } from '../shared/edges';
 import { kindLabel } from '../shared/format';
 
 export interface Table {
@@ -45,12 +45,12 @@ function edgeRow(edge: CatalogEdgeRef, side: Side, unsure: boolean, last: string
   };
 }
 
-/** Used by and Depends on: one row per edge. */
+/** Used by and Depends on: one row per edge, the data flow first. */
 export function edgeTable(neighbors: Neighbor[], open: Open): Table {
   return {
     header: ['Name', 'Type', 'Description', 'Relationship'],
     columns: [3, 1, 4, 2],
-    rows: neighbors.map(({ edge, side }) => {
+    rows: [...neighbors].sort((a, b) => flowRank(a.edge) - flowRank(b.edge)).map(({ edge, side }) => {
       const unsure = isUnsure(edge, side);
       const resolution = edge.resolution !== '' && edge.resolution !== 'resolved' ? ` · ${edge.resolution}` : '';
       return edgeRow(edge, side, unsure, `${kindLabel(edge.kind)}${resolution}`, open);

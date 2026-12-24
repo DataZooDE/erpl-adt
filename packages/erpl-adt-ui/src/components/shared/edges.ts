@@ -24,6 +24,9 @@ export function isDataFlow(edge: CatalogEdgeRef): boolean {
   return DATA_FLOW.has(edge.kind) || (edge.kind === 'uses' && edge.fromObjectType !== 'FUGR/FF');
 }
 
+/** Sort order of both views: the data flow (inputs, consumers) before what is merely used. */
+export const flowRank = (edge: CatalogEdgeRef): number => (isDataFlow(edge) ? 0 : 1);
+
 /**
  * What an entity depends on, or what uses it, from its own edges (`outgoing`, catalog_edges) and
  * the edges to it (`incoming`, catalog_where_used). Each answer may hold both.

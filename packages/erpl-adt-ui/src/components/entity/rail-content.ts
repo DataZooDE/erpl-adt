@@ -1,7 +1,7 @@
 // What the entity rail says about an entity, as plain functions of the tool answers.
 import type { CatalogEdgePage, CatalogEdgeRef } from '../../models';
 import { string, type JsonObject } from '../../models/values';
-import type { Neighbor, Side } from '../shared/edges';
+import { flowRank, type Neighbor, type Side } from '../shared/edges';
 import { kindLabel } from '../shared/format';
 import type { KvEntry } from '../shared/kv-table';
 
@@ -58,15 +58,15 @@ function endRow(edge: CatalogEdgeRef, end: Side, what: string): RailRow {
   };
 }
 
-/** One row per other entity and kind, in name order. */
+/** One row per other entity and kind: the data flow first, then the rest, each in name order. */
 export function edgeRows(neighbors: Neighbor[]): RailRow[] {
   const rows = new Map(
     neighbors.map(({ edge, side }) => [
       `${side === 'from' ? edge.fromId : edge.toId} ${edge.kind}`,
-      endRow(edge, side, kindLabel(edge.kind)),
+      { rank: flowRank(edge), row: endRow(edge, side, kindLabel(edge.kind)) },
     ]),
   );
-  return [...rows.values()].sort(byName);
+  return [...rows.values()].sort((a, b) => a.rank - b.rank || byName(a.row, b.row)).map(({ row }) => row);
 }
 
 /** Every entity the chain reaches, once, with the fewest hops; nearest first. */
