@@ -5,6 +5,8 @@ from dod_case import Case
 CASES = [
     Case("m3_used_by",
          calls=[("catalog_get", {"id": "$id:0CURRENCY"}),
+                # The "Used by" lens reads both directions.
+                ("catalog_edges", {"id": "$id:0CURRENCY"}),
                 ("catalog_where_used", {"id": "$id:0CURRENCY"})],
          queries=[("rows", "c3_used_by", {"name": "0CURRENCY"})],
          ids={"id": "0CURRENCY"}),

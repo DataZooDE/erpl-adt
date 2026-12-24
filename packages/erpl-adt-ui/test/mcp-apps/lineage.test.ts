@@ -34,6 +34,7 @@ describe('lineage app', () => {
         .sort(),
     );
     expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.split(' | ').at(-1)).sort()).toEqual(['Unit', 'uses']);
   });
 
   it('shows the data flow of ZSDR01 for catalog_lineage', async () => {

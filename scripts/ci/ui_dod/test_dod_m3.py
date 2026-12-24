@@ -14,7 +14,7 @@ import devserve
 import m34_apps
 
 SHOTS = os.environ.get("UI_DOD_SHOTS")
-KINDS = {"uses_iobj": "uses", "unit_of": "unit of"}
+KINDS = {"uses_iobj": "uses", "unit_of": "Unit"}
 
 
 @pytest.fixture(scope="module")

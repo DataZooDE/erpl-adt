@@ -140,6 +140,25 @@
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
+    "edges": [],
+    "has_more": false,
+    "next_cursor": null,
+    "schema_version": 4
+   },
+   "tool": "catalog_edges"
+  },
+  {
+   "arguments": {
+    "id": "9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
     "edges": [
      {
       "from_display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
