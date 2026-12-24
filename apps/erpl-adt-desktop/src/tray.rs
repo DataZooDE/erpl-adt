@@ -3,7 +3,7 @@
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager as _};
+use tauri::{AppHandle, Manager as _, Runtime};
 
 use crate::{State, Status};
 
@@ -34,7 +34,7 @@ fn icon(state: State) -> &'static [u8] {
     }
 }
 
-pub fn show_main_window(app: &AppHandle) {
+pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
@@ -60,6 +60,13 @@ fn menu(app: &AppHandle, status: &Status) -> tauri::Result<Menu<tauri::Wry>> {
         .build()
 }
 
+/// The tray's "Copy Claude Desktop config".
+pub fn copy_claude<R: Runtime>(app: &AppHandle<R>) {
+    if let Err(error) = crate::copy_claude_config(app) {
+        crate::show_error(app, error);
+    }
+}
+
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let status = Status::default();
     TrayIconBuilder::with_id(TRAY_ID)
@@ -81,11 +88,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show_main_window(app),
             "open_catalog" => crate::pick_and_open(app),
-            "copy_claude" => {
-                if let Err(error) = crate::copy_claude_config(app) {
-                    crate::show_error(app, error);
-                }
-            }
+            "copy_claude" => copy_claude(app),
             "quit" => app.exit(0),
             _ => {}
         })

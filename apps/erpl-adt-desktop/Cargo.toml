@@ -36,6 +36,7 @@ ureq = { version = "3", default-features = false, features = ["json", "rustls"] 
 libc = "0.2"
 
 [dev-dependencies]
+tauri = { version = "2", features = ["test"] }
 tempfile = "3"
 
 [lints.rust]

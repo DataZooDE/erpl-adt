@@ -161,6 +161,8 @@ fn launch(mut command: Command) -> std::io::Result<Child> {
 struct Slot {
     child: Option<Child>,
     closed: bool,
+    /// The discovery file of the child's catalog.
+    discovery: Option<PathBuf>,
 }
 
 /// Owns at most one server process. It is killed by [`Supervisor::stop`], by
@@ -171,10 +173,50 @@ pub struct Supervisor {
     slot: Mutex<Slot>,
 }
 
-fn kill(child: &mut Option<Child>) {
-    if let Some(mut child) = child.take() {
-        let _ = child.kill();
-        let _ = child.wait();
+/// Where `catalog webui` says how to reach it: `<db>.server.json`, holding
+/// `{pid, port, token, started_at}`. `erpl-adt mcp --catalog-db <db>` reads it.
+pub fn discovery_file(db: &Path) -> PathBuf {
+    let mut name = db.as_os_str().to_owned();
+    name.push(".server.json");
+    name.into()
+}
+
+/// The pid and port that a discovery file names.
+fn announced(file: &Path) -> Option<(u32, u16)> {
+    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+    let pid = u32::try_from(value["pid"].as_u64()?).ok()?;
+    let port = u16::try_from(value["port"].as_u64()?).ok()?;
+    Some((pid, port))
+}
+
+/// Running, not merely waiting to be reaped.
+#[cfg(target_os = "linux")]
+fn server_is_gone(pid: u32, _port: u16) -> bool {
+    std::fs::read_to_string(format!("/proc/{pid}/stat")).map_or(true, |stat| {
+        stat.rsplit_once(')')
+            .is_some_and(|(_, rest)| rest.trim_start().starts_with('Z'))
+    })
+}
+
+/// Without a portable look at the pid: nothing answers on its port.
+#[cfg(not(target_os = "linux"))]
+fn server_is_gone(_pid: u32, port: u16) -> bool {
+    !healthz(&format!("http://127.0.0.1:{port}"))
+}
+
+/// Kill the child. It cannot remove its discovery file when killed, so that is
+/// done for it, if the file is still its own.
+fn kill(slot: &mut Slot) {
+    let Some(mut child) = slot.child.take() else {
+        return;
+    };
+    let pid = child.id();
+    let _ = child.kill();
+    let _ = child.wait();
+    if let Some(file) = slot.discovery.take()
+        && announced(&file).is_some_and(|(of, _)| of == pid)
+    {
+        let _ = std::fs::remove_file(file);
     }
 }
 
@@ -250,11 +292,17 @@ impl Supervisor {
         if slot.closed {
             return Err("shutting down".to_owned());
         }
-        kill(&mut slot.child);
+        kill(&mut slot);
+        // Left by a server that was killed along with an earlier app.
+        let discovery = discovery_file(db);
+        if announced(&discovery).is_some_and(|(pid, port)| server_is_gone(pid, port)) {
+            let _ = std::fs::remove_file(&discovery);
+        }
         let mut command = server_command(binary, db, port, token);
         command.stdin(Stdio::null()).stdout(out).stderr(err);
         let child = launch(command).map_err(|e| format!("cannot run {}: {e}", binary.display()))?;
         slot.child = Some(child);
+        slot.discovery = Some(discovery);
         Ok(())
     }
 
@@ -288,7 +336,7 @@ impl Supervisor {
     }
 
     pub fn stop(&self) {
-        kill(&mut self.slot().child);
+        kill(&mut self.slot());
     }
 
     /// Stop for good: nothing can be started afterwards, not even by a start
@@ -296,7 +344,7 @@ impl Supervisor {
     pub fn shutdown(&self) {
         let mut slot = self.slot();
         slot.closed = true;
-        kill(&mut slot.child);
+        kill(&mut slot);
     }
 }
 
@@ -488,5 +536,85 @@ mod tests {
         assert!(supervisor.is_running());
         supervisor.shutdown();
         assert!(!supervisor.is_running());
+    }
+
+    /// A server that announces itself as `catalog webui` does: `<db>.server.json` with its pid.
+    #[cfg(unix)]
+    fn announcing(dir: &Path) -> PathBuf {
+        script(
+            dir,
+            r#"printf '{"pid":%s,"port":1,"token":"t","started_at":"now"}\n' $$ > "$3.server.json"; exec sleep 60"#,
+        )
+    }
+
+    #[cfg(unix)]
+    fn announced(file: &Path) -> u64 {
+        let began = Instant::now();
+        loop {
+            let text = std::fs::read_to_string(file).unwrap_or_default();
+            if text.ends_with('\n') {
+                return serde_json::from_str::<serde_json::Value>(&text).unwrap()["pid"]
+                    .as_u64()
+                    .unwrap();
+            }
+            assert!(
+                began.elapsed() < Duration::from_secs(5),
+                "no discovery file"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// The server is killed with SIGKILL, so it cannot remove its file itself.
+    #[cfg(unix)]
+    #[test]
+    fn stopping_removes_the_discovery_file_of_the_server() {
+        let tmp = tempfile::tempdir().unwrap();
+        let binary = announcing(tmp.path());
+        let db = tmp.path().join("c.duckdb");
+        let file = tmp.path().join("c.duckdb.server.json");
+        let log = tmp.path().join("server.log");
+        let supervisor = Supervisor::default();
+        for by_hand_first in [false, true] {
+            supervisor.spawn(&binary, &db, 1, "t", &log).unwrap();
+            let pid = announced(&file);
+            if by_hand_first {
+                Command::new("kill")
+                    .args(["-9", &pid.to_string()])
+                    .status()
+                    .unwrap();
+            }
+            supervisor.stop();
+            assert!(!file.exists(), "killed by hand first: {by_hand_first}");
+        }
+    }
+
+    /// Left behind by a killed app: gone before the next server starts. A live
+    /// server's file is somebody else's and stays.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_a_stale_discovery_file_is_removed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let binary = script(tmp.path(), "exec sleep 60");
+        let db = tmp.path().join("c.duckdb");
+        let file = tmp.path().join("c.duckdb.server.json");
+        let log = tmp.path().join("server.log");
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let live_port = listener.local_addr().unwrap().port();
+        let mut gone = Command::new("true").spawn().unwrap();
+        let dead_pid = gone.id();
+        gone.wait().unwrap();
+        for (pid, port, stays) in [
+            (dead_pid, free_port().unwrap(), false),
+            (std::process::id(), live_port, true),
+        ] {
+            let text = format!(r#"{{"pid":{pid},"port":{port},"token":"t","started_at":"now"}}"#);
+            std::fs::write(&file, &text).unwrap();
+            let supervisor = Supervisor::default();
+            supervisor.spawn(&binary, &db, 1, "t", &log).unwrap();
+            assert_eq!(file.exists(), stays, "after the start, pid {pid}");
+            supervisor.stop();
+            assert_eq!(file.exists(), stays, "after the stop, pid {pid}");
+        }
     }
 }

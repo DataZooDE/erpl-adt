@@ -13,13 +13,15 @@ use erpl_adt_desktop_lib::mcp_bridge::{Endpoint, attach_endpoint, catalog_summar
 use erpl_adt_desktop_lib::settings::{Settings, catalog_file, claude_config};
 use serde::Serialize;
 use serde_json::Value;
-use tauri::{AppHandle, Emitter as _, Manager as _, RunEvent, WindowEvent};
+use tauri::{AppHandle, Emitter as _, Manager as _, RunEvent, Runtime, WindowEvent};
 use tauri_plugin_clipboard_manager::ClipboardExt as _;
 use tauri_plugin_dialog::{DialogExt as _, FilePath};
 use tauri_plugin_opener::OpenerExt as _;
 
 /// Sent to the page whenever the status changes; the payload is a [`Status`].
 const STATUS_EVENT: &str = "erpl-adt://status-changed";
+/// Asks the page to show the Claude config, for copying by hand; the payload is a [`ByHand`].
+const CONFIG_EVENT: &str = "erpl-adt://claude-config";
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -59,7 +61,11 @@ struct Inner {
     status: Status,
 }
 
+/// Puts a text on the system clipboard. A function, so that tests stay away from the real one.
+type ClipboardWriter = Box<dyn Fn(String) -> Result<(), String> + Send + Sync>;
+
 struct Desktop {
+    clipboard: ClipboardWriter,
     supervisor: Supervisor,
     /// Held while the server is being started or replaced.
     lifecycle: Mutex<()>,
@@ -178,20 +184,42 @@ fn open_catalog(app: &AppHandle, path: &Path) -> Result<Status, String> {
     Ok(desktop.status())
 }
 
-fn copy_claude_config(app: &AppHandle) -> Result<String, String> {
+/// Where the Claude config went.
+enum Copied {
+    Clipboard(String),
+    /// The clipboard refused, with this; the window shows the config instead.
+    Shown(String),
+}
+
+#[derive(Clone, Serialize)]
+struct ByHand {
+    config: String,
+    error: String,
+}
+
+fn copy_claude_config<R: Runtime>(app: &AppHandle<R>) -> Result<Copied, String> {
     let desktop = app.state::<Desktop>();
-    let db = lock(&desktop.inner)
-        .settings
-        .catalog_path
-        .clone()
-        .filter(|_| desktop.status().mode == Mode::Spawn)
+    // One guard for both, released here: locking `inner` again while it is held never returns.
+    let (catalog, mode) = {
+        let inner = lock(&desktop.inner);
+        (inner.settings.catalog_path.clone(), inner.status.mode)
+    };
+    let db = catalog
+        .filter(|_| mode == Mode::Spawn)
         .ok_or("open a catalog file first")?;
     let config = claude_config(&desktop.binary()?, &db);
     let text = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    app.clipboard()
-        .write_text(text.clone())
-        .map_err(|e| format!("cannot write the clipboard: {e}"))?;
-    Ok(text)
+    let Err(error) = (desktop.clipboard)(text.clone()) else {
+        return Ok(Copied::Clipboard(text));
+    };
+    tray::show_main_window(app);
+    let by_hand = ByHand {
+        config: text,
+        error: error.clone(),
+    };
+    app.emit(CONFIG_EVENT, by_hand)
+        .map_err(|e| format!("cannot write the clipboard ({error}) nor show the config: {e}"))?;
+    Ok(Copied::Shown(error))
 }
 
 fn catalog_dialog(app: &AppHandle) -> tauri_plugin_dialog::FileDialogBuilder<tauri::Wry> {
@@ -201,7 +229,7 @@ fn catalog_dialog(app: &AppHandle) -> tauri_plugin_dialog::FileDialogBuilder<tau
         .add_filter("DuckDB catalog", &["duckdb"])
 }
 
-fn show_error(app: &AppHandle, error: String) {
+fn show_error<R: Runtime>(app: &AppHandle<R>, error: String) {
     app.dialog()
         .message(error)
         .title("erpl-adt Catalog")
@@ -272,8 +300,12 @@ fn reveal_path_cmd(
 }
 
 #[tauri::command]
-fn copy_claude_config_cmd(app: AppHandle) -> Result<String, String> {
-    copy_claude_config(&app)
+fn copy_claude_config_cmd<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
+    match copy_claude_config(&app)? {
+        Copied::Clipboard(text) => Ok(text),
+        // An error, so that the page does not say "Copied".
+        Copied::Shown(error) => Err(format!("cannot write the clipboard: {error}")),
+    }
 }
 
 /// JSON-RPC to the catalog server. The token is added here.
@@ -325,7 +357,14 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         let _ = std::fs::rename(&settings_file, aside);
         Settings::default()
     });
+    let handle = app.handle().clone();
     app.manage(Desktop {
+        clipboard: Box::new(move |text| {
+            handle
+                .clipboard()
+                .write_text(text)
+                .map_err(|e| e.to_string())
+        }),
         supervisor: Supervisor::default(),
         lifecycle: Mutex::new(()),
         inner: Mutex::new(Inner {
@@ -389,6 +428,189 @@ fn main() {
         Err(error) => {
             eprintln!("erpl-adt-desktop: failed to start: {error}");
             std::process::exit(1);
+        }
+    }
+}
+
+/// The real commands and the tray's action, on Tauri's mock runtime. Each runs on its own thread
+/// against a deadline: a command that locks itself up fails instead of hanging the run.
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::mpsc::{RecvTimeoutError, channel};
+
+    use serde_json::json;
+    use tauri::ipc::{CallbackFn, InvokeBody};
+    use tauri::test::{INVOKE_KEY, MockRuntime, mock_builder, mock_context, noop_assets};
+    use tauri::webview::InvokeRequest;
+
+    use tauri::Listener as _;
+
+    use super::*;
+
+    const DEADLINE: Duration = Duration::from_secs(10);
+
+    #[track_caller]
+    fn in_time<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+        let (done, result) = channel();
+        std::thread::spawn(move || done.send(work()));
+        match result.recv_timeout(DEADLINE) {
+            Ok(value) => value,
+            Err(RecvTimeoutError::Timeout) => panic!("deadlock: no answer within {DEADLINE:?}"),
+            Err(RecvTimeoutError::Disconnected) => panic!("the call panicked"),
+        }
+    }
+
+    /// An app with a catalog open, whose clipboard is a list.
+    fn app(dir: &Path) -> (tauri::App<MockRuntime>, Arc<Mutex<Vec<String>>>) {
+        app_with(dir, None)
+    }
+
+    /// As [`app`]; with `broken`, writing to the clipboard fails with it.
+    fn app_with(
+        dir: &Path,
+        broken: Option<&'static str>,
+    ) -> (tauri::App<MockRuntime>, Arc<Mutex<Vec<String>>>) {
+        let binary = dir.join("erpl-adt");
+        std::fs::write(&binary, "").unwrap();
+        let db = dir.join("sales.duckdb");
+        std::fs::write(&db, "").unwrap();
+        let app = mock_builder()
+            .invoke_handler(tauri::generate_handler![
+                get_status_cmd,
+                copy_claude_config_cmd
+            ])
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        let copied = Arc::new(Mutex::new(Vec::new()));
+        let clipboard = copied.clone();
+        app.manage(Desktop {
+            clipboard: Box::new(move |text| {
+                if let Some(error) = broken {
+                    return Err(error.to_owned());
+                }
+                lock(&clipboard).push(text);
+                Ok(())
+            }),
+            supervisor: Supervisor::default(),
+            lifecycle: Mutex::new(()),
+            inner: Mutex::new(Inner {
+                settings: Settings {
+                    catalog_path: Some(db),
+                    binary_path: Some(binary),
+                    attach: None,
+                },
+                ..Inner::default()
+            }),
+            settings_file: dir.join("settings.json"),
+            log_file: dir.join("server.log"),
+        });
+        (app, copied)
+    }
+
+    fn invoke(webview: &tauri::WebviewWindow<MockRuntime>, command: &str) -> Result<Value, Value> {
+        tauri::test::get_ipc_response(
+            webview,
+            InvokeRequest {
+                cmd: command.into(),
+                callback: CallbackFn(0),
+                error: CallbackFn(1),
+                url: if cfg!(any(windows, target_os = "android")) {
+                    "http://tauri.localhost"
+                } else {
+                    "tauri://localhost"
+                }
+                .parse()
+                .unwrap(),
+                body: InvokeBody::default(),
+                headers: Default::default(),
+                invoke_key: INVOKE_KEY.to_string(),
+            },
+        )
+        .map(|body| body.deserialize().unwrap())
+    }
+
+    fn window(app: &tauri::App<MockRuntime>) -> tauri::WebviewWindow<MockRuntime> {
+        tauri::WebviewWindowBuilder::new(app, "main", Default::default())
+            .build()
+            .unwrap()
+    }
+
+    fn assert_is_the_config(text: &str, dir: &Path) {
+        let config: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(
+            config["mcpServers"]["erpl-adt-sales"],
+            json!({
+                "command": dir.join("erpl-adt"),
+                "args": ["mcp", "--catalog-db", dir.join("sales.duckdb"), "--tools", "catalog"],
+            }),
+            "{config}"
+        );
+    }
+
+    #[test]
+    fn the_copy_command_answers_and_leaves_the_app_usable() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_path_buf();
+        let (copied, answer, status) = in_time(move || {
+            let (app, copied) = app(&dir);
+            let window = window(&app);
+            let answer = invoke(&window, "copy_claude_config_cmd");
+            let status = invoke(&window, "get_status_cmd");
+            let copied = lock(&copied).clone();
+            (copied, answer, status)
+        });
+        let answer = answer.unwrap();
+        assert_eq!(copied, [answer.as_str().unwrap()]);
+        assert_is_the_config(&copied[0], tmp.path());
+        assert!(status.is_ok(), "{status:?}");
+    }
+
+    #[test]
+    fn the_tray_item_copies_the_config() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_path_buf();
+        let copied = in_time(move || {
+            let (app, copied) = app(&dir);
+            tray::copy_claude(app.handle());
+            let _ = app.state::<Desktop>().status();
+            lock(&copied).clone()
+        });
+        assert_eq!(copied.len(), 1);
+        assert_is_the_config(&copied[0], tmp.path());
+    }
+
+    #[test]
+    fn without_a_clipboard_the_config_is_handed_to_the_page() {
+        for tray_item in [false, true] {
+            let tmp = tempfile::tempdir().unwrap();
+            let dir = tmp.path().to_path_buf();
+            let (answer, shown) = in_time(move || {
+                let (app, _) = app_with(&dir, Some("no clipboard here"));
+                let (sent, shown) = channel();
+                app.listen_any("erpl-adt://claude-config", move |event| {
+                    let _ = sent.send(event.payload().to_owned());
+                });
+                let answer = if tray_item {
+                    // No dialog plugin here: an error box would panic.
+                    tray::copy_claude(app.handle());
+                    None
+                } else {
+                    Some(invoke(&window(&app), "copy_claude_config_cmd"))
+                };
+                (answer, shown.recv_timeout(Duration::from_secs(2)))
+            });
+            if let Some(answer) = answer {
+                let error = answer.unwrap_err();
+                assert!(
+                    error.as_str().unwrap().contains("no clipboard here"),
+                    "{error}"
+                );
+            }
+            let payload: Value =
+                serde_json::from_str(&shown.expect("nothing to copy by hand")).unwrap();
+            assert_is_the_config(payload["config"].as_str().unwrap(), tmp.path());
+            assert_eq!(payload["error"], "no clipboard here");
         }
     }
 }
