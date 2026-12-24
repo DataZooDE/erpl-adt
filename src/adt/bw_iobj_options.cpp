@@ -263,6 +263,118 @@ void PutRefs(json& j, const char* key, const std::vector<BwIobjRef>& refs) {
     for (const auto& ref : refs) j[key].push_back(RefToJson(ref));
 }
 
+using Rt = BwIobjRuntimeProperties;
+const Field<Rt> kRuntime[] = {
+    {"@cacheMode", "cache_mode",
+     &Rt::cache_mode},
+    {"@cacheUsageMode", "cache_usage_mode",
+     &Rt::cache_usage_mode},
+    {"@dataIntegrity", "data_integrity",
+     &Rt::data_integrity},
+    {"@deltaCacheClassName", "delta_cache_class_name",
+     &Rt::delta_cache_class_name},
+    {"@documentApplicationID", "document_application_id",
+     &Rt::document_application_id},
+    {"@forceDBPushDown", "force_db_push_down",
+     &Rt::force_db_push_down},
+    {"@hanaOptimizations", "hana_optimizations",
+     &Rt::hana_optimizations},
+    {"@infoProviderGrouping", "info_provider_grouping",
+     &Rt::info_provider_grouping},
+    {"@materializeIntermediateQueryResultEnumField", "materialize_intermediate_query_result_enum_field",
+     &Rt::materialize_intermediate_query_result_enum_field},
+    {"@nlsUsage", "nls_usage",
+     &Rt::nls_usage},
+    {"@optimizationMode", "optimization_mode",
+     &Rt::optimization_mode},
+    {"@profile", "profile",
+     &Rt::profile},
+    {"@propertiesVersion", "properties_version",
+     &Rt::properties_version},
+    {"@readMode", "read_mode",
+     &Rt::read_mode},
+    {"@statisticDetails", "statistic_details",
+     &Rt::statistic_details},
+    {"@calculateWithHighPrecision", "calculate_with_high_precision",
+     &Rt::calculate_with_high_precision},
+    {"@documentSupport", "document_support",
+     &Rt::document_support},
+    {"@forceCacheUsage", "force_cache_usage",
+     &Rt::force_cache_usage},
+    {"@formulaCalcAfterAggregation", "formula_calc_after_aggregation",
+     &Rt::formula_calc_after_aggregation},
+    {"@generationLog", "generation_log",
+     &Rt::generation_log},
+    {"@infoProviderSupport", "info_provider_support",
+     &Rt::info_provider_support},
+    {"@materializeIntermediateQueryResult", "materialize_intermediate_query_result",
+     &Rt::materialize_intermediate_query_result},
+    {"@mostRecentMasterData", "most_recent_master_data",
+     &Rt::most_recent_master_data},
+    {"@noParallelProcessing", "no_parallel_processing",
+     &Rt::no_parallel_processing},
+    {"@readChildMembers", "read_child_members",
+     &Rt::read_child_members},
+    {"@updateCacheByDeltaProcess", "update_cache_by_delta_process",
+     &Rt::update_cache_by_delta_process},
+    {"@useSelectionOfStructureElements", "use_selection_of_structure_elements",
+     &Rt::use_selection_of_structure_elements},
+    {"@cacheDelay", "cache_delay",
+     &Rt::cache_delay},
+    {"@olapEffort", "olap_effort",
+     &Rt::olap_effort},
+    {"@optimizationPeriods", "optimization_periods",
+     &Rt::optimization_periods},
+};
+
+using Qf = BwIobjQueryFilterValue;
+const Field<Qf> kQueryFilterValue[] = {
+    {"@duringQueryExecution", "during_query_execution", &Qf::during_query_execution},
+    {"@forQueryDefinition", "for_query_definition", &Qf::for_query_definition},
+    {"@forQueryExecution", "for_query_execution", &Qf::for_query_execution},
+};
+
+using Bx = BwIobjBexMap;
+const Field<Bx> kBexMap[] = {
+    {"@geographicalType", "geographical_type", &Bx::geographical_type},
+};
+
+using Hm = BwIobjHanaAttributeMapping;
+const Field<Hm> kHanaMapping[] = {
+    {"@type", "type", &Hm::type},
+    {"targetField", "target_field", &Hm::target_field},
+};
+
+using Pn = BwIobjProviderNavigation;
+const Field<Pn> kProviderNavigation[] = {
+    {"@navigationAttributeName", "navigation_attribute_name", &Pn::navigation_attribute_name},
+};
+
+using Hv = BwHanaView;
+const Field<Hv> kHanaView[] = {
+    {"@enabled", "enabled", &Hv::enabled},
+    {"@id", "id", &Hv::id},
+    {"@type", "type", &Hv::type},
+};
+
+// The element `name` of the document read into its struct, if it is there.
+template <typename T, typename Fields>
+std::optional<T> ReadOne(const Element* parent, const char* name, const Fields& fields,
+                         bw_typed::Extra& extra) {
+    const auto* element = FirstChildByLocalName(parent, name);
+    if (element == nullptr) return std::nullopt;
+    T block;
+    bw_typed::Read(element, block, fields, extra, name);
+    return block;
+}
+
+template <typename T, typename Fields>
+json OneToJson(const T& block, const Fields& fields) {
+    json j = json::object();
+    bw_typed::Write(block, j, fields);
+    return j;
+}
+
 // TABLES
 
 }  // namespace
@@ -309,6 +421,47 @@ void ReadOptions(const Element* root, BwInfoObjectDetail& d) {
     const auto attributes = Children(root, "attributeN");
     for (std::size_t i = 0; i < d.attributes.size() && i < attributes.size(); ++i) {
         d.attributes[i].reference = ReadRef(attributes[i], d.extra, "attributeN");
+    }
+    o.runtime_properties =
+        ReadOne<BwIobjRuntimeProperties>(root, "runtimeProperties", kRuntime, d.extra);
+    o.query_filter_value = ReadOne<BwIobjQueryFilterValue>(root, "queryFilterValue",
+                                                           kQueryFilterValue, d.extra);
+    if ((o.bex_map = ReadOne<BwIobjBexMap>(root, "bexMap", kBexMap, d.extra))) {
+        const auto* element = FirstChildByLocalName(root, "bexMap");
+        o.bex_map->geographical_attribute = Refs(element, "geographicalAttribute", d.extra);
+        o.bex_map->geo_table = Ddic(element, "geoTable");
+    }
+    for (const auto* element : Children(root, "hanaAttributeMapping")) {
+        BwIobjHanaAttributeMapping mapping;
+        bw_typed::Read(element, mapping, kHanaMapping, d.extra, "hanaAttributeMapping");
+        mapping.source_field = Refs(element, "sourceField", d.extra);
+        o.hana_attribute_mapping.push_back(std::move(mapping));
+    }
+    if (const auto* element = FirstChildByLocalName(root, "elimination")) {
+        BwIobjElimination elimination;
+        elimination.elimination_mode = xml_utils::Attr(element, "eliminationMode");
+        for (const auto* child : Children(element, "eliminationEntry")) {
+            elimination.elimination_entry.push_back(
+                {OptionalRef(child, "eliminationCharacteristic", d.extra),
+                 OptionalRef(child, "sameReferenceCharacteristic", d.extra)});
+        }
+        o.elimination = std::move(elimination);
+    }
+    if ((o.info_provider_navigation_attribute = ReadOne<BwIobjProviderNavigation>(
+             root, "infoProviderNavigationAttribute", kProviderNavigation, d.extra))) {
+        const auto* element = FirstChildByLocalName(root, "infoProviderNavigationAttribute");
+        o.info_provider_navigation_attribute->characteristic =
+            Refs(element, "characteristic", d.extra);
+        o.info_provider_navigation_attribute->attribute = Refs(element, "attribute", d.extra);
+    }
+    if (const auto* element = FirstChildByLocalName(root, "externalSAPHANAView")) {
+        BwIobjExternalHanaView view;
+        view.package = xml_utils::Attr(element, "package");
+        view.master_data_view =
+            ReadOne<BwHanaView>(element, "masterDataView", kHanaView, d.extra);
+        view.info_provider_view =
+            ReadOne<BwHanaView>(element, "infoProviderView", kHanaView, d.extra);
+        o.external_sap_hana_view = std::move(view);
     }
     // READ
 }
@@ -364,6 +517,55 @@ void AddOptionsJson(const BwInfoObjectDetail& d, json& j) {
             if (!attribute.contains(key)) attribute[key] = value;
         }
     }
+    if (o.runtime_properties) {
+        j["runtime_properties"] = OneToJson(*o.runtime_properties, kRuntime);
+    }
+    if (o.query_filter_value) {
+        j["query_filter_value"] = OneToJson(*o.query_filter_value, kQueryFilterValue);
+    }
+    if (o.bex_map) {
+        auto map = OneToJson(*o.bex_map, kBexMap);
+        PutRefs(map, "geographical_attribute", o.bex_map->geographical_attribute);
+        PutDdic(map, "geo_table", o.bex_map->geo_table);
+        j["bex_map"] = std::move(map);
+    }
+    for (const auto& m : o.hana_attribute_mapping) {
+        auto mapping = OneToJson(m, kHanaMapping);
+        PutRefs(mapping, "source_field", m.source_field);
+        j["hana_attribute_mapping"].push_back(std::move(mapping));
+    }
+    if (o.elimination) {
+        json elimination = json::object();
+        if (!o.elimination->elimination_mode.empty()) {
+            elimination["elimination_mode"] = o.elimination->elimination_mode;
+        }
+        for (const auto& entry : o.elimination->elimination_entry) {
+            json e = json::object();
+            PutRef(e, "elimination_characteristic", entry.elimination_characteristic);
+            PutRef(e, "same_reference_characteristic", entry.same_reference_characteristic);
+            elimination["elimination_entry"].push_back(std::move(e));
+        }
+        j["elimination"] = std::move(elimination);
+    }
+    if (o.info_provider_navigation_attribute) {
+        const auto& n = *o.info_provider_navigation_attribute;
+        auto navigation = OneToJson(n, kProviderNavigation);
+        PutRefs(navigation, "characteristic", n.characteristic);
+        PutRefs(navigation, "attribute", n.attribute);
+        j["info_provider_navigation_attribute"] = std::move(navigation);
+    }
+    if (o.external_sap_hana_view) {
+        const auto& v = *o.external_sap_hana_view;
+        json view = json::object();
+        if (!v.package.empty()) view["package"] = v.package;
+        if (v.master_data_view) {
+            view["master_data_view"] = OneToJson(*v.master_data_view, kHanaView);
+        }
+        if (v.info_provider_view) {
+            view["info_provider_view"] = OneToJson(*v.info_provider_view, kHanaView);
+        }
+        j["external_sap_hana_view"] = std::move(view);
+    }
     // JSON
 }
 
@@ -395,6 +597,13 @@ void AddOptionsLines(const BwInfoObjectDetail& d, BwLines& lines) {
         add("Hierarchy Class", o.hierarchy_properties->hierarchy_class);
     }
     if (o.master_data_routine) add("Master Data Routine", o.master_data_routine->program_name);
+    if (o.runtime_properties) {
+        add("Query Read Mode", o.runtime_properties->read_mode);
+        add("Cache Mode", o.runtime_properties->cache_mode);
+    }
+    if (o.elimination) add("Elimination", o.elimination->elimination_mode);
+    if (o.external_sap_hana_view) add("HANA View Package", o.external_sap_hana_view->package);
+    if (o.bex_map) add("Geographical Type", o.bex_map->geographical_type);
     // LINES
 }
 

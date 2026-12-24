@@ -151,6 +151,86 @@ struct BwIobjMasterDataRoutine {
     std::string program_name;
 };
 
+// <runtimeProperties>: how queries on the InfoObject as a provider run.
+struct BwIobjRuntimeProperties {
+    std::string cache_mode;
+    std::string cache_usage_mode;
+    std::string data_integrity;
+    std::string delta_cache_class_name;
+    std::string document_application_id;
+    std::string force_db_push_down;
+    std::string hana_optimizations;
+    std::string info_provider_grouping;
+    std::string materialize_intermediate_query_result_enum_field;
+    std::string nls_usage;
+    std::string optimization_mode;
+    std::string profile;
+    std::string properties_version;
+    std::string read_mode;
+    std::string statistic_details;
+    std::optional<bool> calculate_with_high_precision;
+    std::optional<bool> document_support;
+    std::optional<bool> force_cache_usage;
+    std::optional<bool> formula_calc_after_aggregation;
+    std::optional<bool> generation_log;
+    std::optional<bool> info_provider_support;
+    std::optional<bool> materialize_intermediate_query_result;
+    std::optional<bool> most_recent_master_data;
+    std::optional<bool> no_parallel_processing;
+    std::optional<bool> read_child_members;
+    std::optional<bool> update_cache_by_delta_process;
+    std::optional<bool> use_selection_of_structure_elements;
+    std::optional<int> cache_delay;
+    std::optional<int> olap_effort;
+    std::optional<int> optimization_periods;
+};
+
+struct BwIobjQueryFilterValue {
+    std::string during_query_execution;
+    std::string for_query_definition;
+    std::string for_query_execution;
+};
+
+struct BwIobjBexMap {
+    std::string geographical_type;
+    std::vector<BwIobjRef> geographical_attribute;
+    std::optional<BwDdicRef> geo_table;
+};
+
+struct BwIobjHanaAttributeMapping {
+    std::string type;
+    std::string target_field;
+    std::vector<BwIobjRef> source_field;
+};
+
+struct BwIobjEliminationEntry {
+    std::optional<BwIobjRef> elimination_characteristic;
+    std::optional<BwIobjRef> same_reference_characteristic;
+};
+
+struct BwIobjElimination {
+    std::string elimination_mode;
+    std::vector<BwIobjEliminationEntry> elimination_entry;
+};
+
+struct BwIobjProviderNavigation {
+    std::string navigation_attribute_name;
+    std::vector<BwIobjRef> characteristic;
+    std::vector<BwIobjRef> attribute;
+};
+
+struct BwHanaView {
+    std::optional<bool> enabled;
+    std::string id;
+    std::string type;
+};
+
+struct BwIobjExternalHanaView {
+    std::string package;
+    std::optional<BwHanaView> master_data_view;
+    std::optional<BwHanaView> info_provider_view;
+};
+
 struct BwIobjOptions {
     BwIobjRootOptions root;
     std::string data_element_status;
@@ -166,6 +246,13 @@ struct BwIobjOptions {
     std::optional<BwIobjMasterDataRoutine> master_data_routine;
     std::vector<BwIobjRef> compound_parent;
     std::vector<BwIobjRef> navigation_parent;
+    std::optional<BwIobjRuntimeProperties> runtime_properties;
+    std::optional<BwIobjQueryFilterValue> query_filter_value;
+    std::optional<BwIobjBexMap> bex_map;
+    std::vector<BwIobjHanaAttributeMapping> hana_attribute_mapping;  // one per source
+    std::optional<BwIobjElimination> elimination;
+    std::optional<BwIobjProviderNavigation> info_provider_navigation_attribute;
+    std::optional<BwIobjExternalHanaView> external_sap_hana_view;
 };
 
 }  // namespace erpl_adt

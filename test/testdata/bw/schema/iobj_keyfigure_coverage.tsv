@@ -72,17 +72,17 @@
 /infoObject[Keyfigure]/inventoryContext/outFlowRef@name	iobj:InfoObjectReference	member	.outflow
 /infoObject[Keyfigure]/inventoryContext/outFlowRef@ref	iobj:InfoObjectReference	lost	
 /infoObject[Keyfigure]/inventoryContext/outFlowRef@shortDescription	iobj:InfoObjectReference	lost	
-/infoObject[Keyfigure]/elimination@eliminationMode	iobj:EliminationProperties	raw	.extra.elimination@eliminationMode
-/infoObject[Keyfigure]/elimination/eliminationEntry/eliminationCharacteristic@description	iobj:InfoObjectReference	raw	.extra.elimination.eliminationEntry.eliminationCharacteristic@description
-/infoObject[Keyfigure]/elimination/eliminationEntry/eliminationCharacteristic@infoObjectType	iobj:InfoObjectReference	raw	.extra.elimination.eliminationEntry.eliminationCharacteristic@infoObjectType
-/infoObject[Keyfigure]/elimination/eliminationEntry/eliminationCharacteristic@name	iobj:InfoObjectReference	raw	.extra.elimination.eliminationEntry.eliminationCharacteristic@name
-/infoObject[Keyfigure]/elimination/eliminationEntry/eliminationCharacteristic@ref	iobj:InfoObjectReference	raw	.extra.elimination.eliminationEntry.eliminationCharacteristic@ref
-/infoObject[Keyfigure]/elimination/eliminationEntry/eliminationCharacteristic@shortDescription	iobj:InfoObjectReference	raw	.extra.elimination.eliminationEntry.eliminationCharacteristic@shortDescription
-/infoObject[Keyfigure]/elimination/eliminationEntry/sameReferenceCharacteristic@description	iobj:InfoObjectReference	raw	.extra.elimination.eliminationEntry.sameReferenceCharacteristic@description
-/infoObject[Keyfigure]/elimination/eliminationEntry/sameReferenceCharacteristic@infoObjectType	iobj:InfoObjectReference	raw	.extra.elimination.eliminationEntry.sameReferenceCharacteristic@infoObjectType
-/infoObject[Keyfigure]/elimination/eliminationEntry/sameReferenceCharacteristic@name	iobj:InfoObjectReference	raw	.extra.elimination.eliminationEntry.sameReferenceCharacteristic@name
-/infoObject[Keyfigure]/elimination/eliminationEntry/sameReferenceCharacteristic@ref	iobj:InfoObjectReference	raw	.extra.elimination.eliminationEntry.sameReferenceCharacteristic@ref
-/infoObject[Keyfigure]/elimination/eliminationEntry/sameReferenceCharacteristic@shortDescription	iobj:InfoObjectReference	raw	.extra.elimination.eliminationEntry.sameReferenceCharacteristic@shortDescription
+/infoObject[Keyfigure]/elimination@eliminationMode	iobj:EliminationProperties	member	.elimination.elimination_mode
+/infoObject[Keyfigure]/elimination/eliminationEntry/eliminationCharacteristic@description	iobj:InfoObjectReference	member	.elimination.elimination_entry[0].elimination_characteristic.description
+/infoObject[Keyfigure]/elimination/eliminationEntry/eliminationCharacteristic@infoObjectType	iobj:InfoObjectReference	member	.elimination.elimination_entry[0].elimination_characteristic.info_object_type
+/infoObject[Keyfigure]/elimination/eliminationEntry/eliminationCharacteristic@name	iobj:InfoObjectReference	member	.elimination.elimination_entry[0].elimination_characteristic.name
+/infoObject[Keyfigure]/elimination/eliminationEntry/eliminationCharacteristic@ref	iobj:InfoObjectReference	member	.elimination.elimination_entry[0].elimination_characteristic.ref
+/infoObject[Keyfigure]/elimination/eliminationEntry/eliminationCharacteristic@shortDescription	iobj:InfoObjectReference	member	.elimination.elimination_entry[0].elimination_characteristic.short_description
+/infoObject[Keyfigure]/elimination/eliminationEntry/sameReferenceCharacteristic@description	iobj:InfoObjectReference	member	.elimination.elimination_entry[0].same_reference_characteristic.description
+/infoObject[Keyfigure]/elimination/eliminationEntry/sameReferenceCharacteristic@infoObjectType	iobj:InfoObjectReference	member	.elimination.elimination_entry[0].same_reference_characteristic.info_object_type
+/infoObject[Keyfigure]/elimination/eliminationEntry/sameReferenceCharacteristic@name	iobj:InfoObjectReference	member	.elimination.elimination_entry[0].same_reference_characteristic.name
+/infoObject[Keyfigure]/elimination/eliminationEntry/sameReferenceCharacteristic@ref	iobj:InfoObjectReference	member	.elimination.elimination_entry[0].same_reference_characteristic.ref
+/infoObject[Keyfigure]/elimination/eliminationEntry/sameReferenceCharacteristic@shortDescription	iobj:InfoObjectReference	member	.elimination.elimination_entry[0].same_reference_characteristic.short_description
 /infoObject[Keyfigure]/stockCoverageProperties@calculationType	iobj:StockCoverageProperties	member	.stock_coverage.calculation_type
 /infoObject[Keyfigure]/stockCoverageProperties@periods	iobj:StockCoverageProperties	member	.stock_coverage.periods
 /infoObject[Keyfigure]/stockCoverageProperties/referencedStockKeyfigure@description	iobj:InfoObjectReference	lost	

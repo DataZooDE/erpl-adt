@@ -189,7 +189,9 @@ void KeepUnhandled(const Element* root, BwInfoObjectDetail& d) {
               // read in part, the rest is kept below
               "displayProperties", "masterDataProperties", "textProperties",
               "hierarchyProperties",
-              "navigationParent",
+              "navigationParent", "runtimeProperties", "queryFilterValue", "bexMap",
+              "hanaAttributeMapping", "elimination", "infoProviderNavigationAttribute",
+              "externalSAPHANAView",
               // generated or navigation only
               "sidTable", "numberRangeObject", "link"},
         d.extra);

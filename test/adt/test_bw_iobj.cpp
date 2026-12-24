@@ -223,10 +223,12 @@ TEST_CASE("BwReadInfoObjectDetail: the class that reads the master data", "[adt]
 
 TEST_CASE("BwReadInfoObjectDetail: elements without a member are kept", "[adt][bw][iobj]") {
     const auto d = Read("0CALMONTH");
-    CHECK(d.extra.at("queryFilterValue@forQueryExecution") == "Q");
-    CHECK(d.extra.count("hanaAttributeMapping[2].sourceField@name") == 1);
-    CHECK(d.extra.count("hanaAttributeMapping@type") == 1);
-    CHECK(d.extra.count("hanaAttributeMapping[9]@type") == 1);
+    REQUIRE(d.options.query_filter_value);
+    CHECK(d.options.query_filter_value->for_query_execution == "Q");
+    // One element per mapped source field: all of them, not only the first.
+    REQUIRE(d.options.hana_attribute_mapping.size() == 9);
+    CHECK(d.options.hana_attribute_mapping[2].source_field.at(0).name == "0CALMONTH2");
+    CHECK(d.options.hana_attribute_mapping[8].type == "03");
     CHECK(d.extra.at("displayProperties.bexDescription") == "0");
     CHECK(d.extra.at("hierarchyProperties.hierarchyCharacteristic@name") == "0CALMONTH");
     // Links, and the names of generated tables, say nothing about the behaviour.

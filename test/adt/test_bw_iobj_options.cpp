@@ -150,3 +150,38 @@ TEST_CASE("ParseBwInfoObject: attribute options and parents", "[adt][bw][iobj]")
           "0R");
     CHECK(j.at("navigation_parent").at(0).at("name") == "0NAVP");
 }
+
+TEST_CASE("ParseBwInfoObject: provider and query options", "[adt][bw][iobj]") {
+    const auto d = ParseIobj("", R"(
+        <runtimeProperties readMode="H" cacheMode="1" cacheDelay="5" generationLog="true"/>
+        <queryFilterValue forQueryDefinition="M" forQueryExecution="Q"/>
+        <bexMap geographicalType="1">
+          <geographicalAttribute xsi:type="iobj:Attribute" name="0LAT"/>
+          <geoTable name="/BI0/GEO"/>
+        </bexMap>
+        <hanaAttributeMapping type="01"><targetField>TF</targetField>
+          <sourceField name="0SRC"/></hanaAttributeMapping>
+        <elimination eliminationMode="OR"><eliminationEntry>
+          <eliminationCharacteristic name="0E"/></eliminationEntry></elimination>
+        <infoProviderNavigationAttribute navigationAttributeName="N__A">
+          <characteristic name="0C"/><attribute name="0AT"/>
+        </infoProviderNavigationAttribute>
+        <externalSAPHANAView package="pk"><masterDataView enabled="true" id="v1"/>
+        </externalSAPHANAView>)");
+    const auto j = BwInfoObjectToJson(d);
+    CHECK(j.at("runtime_properties").at("read_mode") == "H");
+    CHECK(j.at("runtime_properties").at("cache_delay") == 5);
+    CHECK(j.at("runtime_properties").at("generation_log") == true);
+    CHECK(j.at("query_filter_value").at("for_query_execution") == "Q");
+    CHECK(j.at("bex_map").at("geographical_attribute").at(0).at("kind") == "Attribute");
+    CHECK(j.at("bex_map").at("geo_table").at("name") == "/BI0/GEO");
+    CHECK(j.at("hana_attribute_mapping").at(0).at("source_field").at(0).at("name") == "0SRC");
+    CHECK(j.at("elimination").at("elimination_entry").at(0).at("elimination_characteristic")
+              .at("name") == "0E");
+    CHECK(j.at("info_provider_navigation_attribute").at("attribute").at(0).at("name") == "0AT");
+    CHECK(j.at("external_sap_hana_view").at("master_data_view").at("enabled") == true);
+    CHECK(Says(d, "Query Read Mode: H"));
+    CHECK(Says(d, "Cache Mode: 1"));
+    CHECK(Says(d, "Elimination: OR"));
+    CHECK(Says(d, "HANA View Package: pk"));
+}

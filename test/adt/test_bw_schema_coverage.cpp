@@ -39,13 +39,13 @@ const std::map<std::string, std::size_t> kMinMember = {
     {"adso_st", 99},
     {"dtpa", 766},
     {"hcpr", 651},
-    {"iobj_characteristic", 173},
-    {"iobj_keyfigure", 51},
-    {"iobj_st_cha", 205},
-    {"iobj_st_kyf", 214},
-    {"iobj_st_tim", 205},
-    {"iobj_st_uni", 205},
-    {"iobj_timecharacteristic", 172},
+    {"iobj_characteristic", 933},
+    {"iobj_keyfigure", 62},
+    {"iobj_st_cha", 265},
+    {"iobj_st_kyf", 274},
+    {"iobj_st_tim", 265},
+    {"iobj_st_uni", 265},
+    {"iobj_timecharacteristic", 932},
     {"iobj_unit", 82},
     {"iobj_xxlinfoobject", 31},
     {"query_ckf", 658},
@@ -372,6 +372,8 @@ std::string Mutated(const std::string& xml, const XmlPath& path, const char* val
             // xsi:type names the class; a row "@type" is the attribute of that name.
             if (std::string_view(a->Name()).rfind("xsi:", 0) == 0) continue;
             if (Local(a->Name()) != path.attribute) continue;
+            // xsi:type is XML, not the data's own `type`.
+            if (std::string_view(a->Name()).rfind("xsi:", 0) == 0) continue;
             const std::string name = a->Name();
             if (value != nullptr) {
                 element->SetAttribute(name.c_str(), value);
