@@ -96,6 +96,50 @@ def test_text_colours_meet_wcag_aa(mode):
     assert failures == []
 
 
+# Body text, secondary text and accent text are readable on every surface of the UI,
+# whatever the pair list above happens to name.
+SURFACES = ["canvas-bg", "sidebar-bg", "inset-bg"]
+
+
+@pytest.mark.parametrize("mode", ["light", "dark"])
+@pytest.mark.parametrize("text", ["ink", "ink-muted", "primary"])
+def test_text_muted_and_accent_on_every_surface(mode, text):
+    palette = _palette(mode)
+    got = {back: round(_contrast(palette[text], palette[back]), 2) for back in SURFACES}
+    assert {back: ratio for back, ratio in got.items() if ratio < 4.5} == {}
+
+
+def _over(mode, name, back):
+    """A translucent token as it looks on a surface."""
+    css = CSS.read_text(encoding="utf-8")
+    start = css.index(":root {" if mode == "light" else ':root[data-theme="dark"] {')
+    r, g, b, a = re.search(rf"--{name}: rgba\((\d+), (\d+), (\d+), ([0-9.]+)\);",
+                           css[start:]).groups()
+    base = _palette(mode)[back]
+    return "#%02X%02X%02X" % tuple(
+        round(int(base[i:i + 2], 16) * (1 - float(a)) + int(c) * float(a))
+        for i, c in zip((1, 3, 5), (r, g, b)))
+
+
+@pytest.mark.parametrize("mode", ["light", "dark"])
+def test_selected_and_hovered_rows_stay_readable(mode):
+    palette = _palette(mode)
+    failures = []
+    for surface in ("canvas-bg", "sidebar-bg"):
+        # selected: the accent tint of a sidebar link or a tree row; hover: the sidebar's line tint
+        for tint, texts in (("primary-nav", ("primary", "ink")), ("line", ("ink",))):
+            back = _over(mode, tint, surface)
+            failures += [f"{t} on {tint}/{surface}: {_contrast(palette[t], back):.2f}"
+                         for t in texts if _contrast(palette[t], back) < 4.5]
+    assert failures == []
+
+
+@pytest.mark.parametrize("mode", ["light", "dark"])
+def test_the_primary_button_is_readable_hovered(mode):
+    palette = _palette(mode)
+    assert _contrast(palette["on-primary"], palette["primary-hover"]) >= 4.5
+
+
 def test_the_sidebar_needs_its_own_subtle_ink():
     light = _palette("light")
     assert _contrast(light["ink-subtle"], light["canvas-bg"]) >= 4.5
