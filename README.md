@@ -349,10 +349,13 @@ erpl-adt catalog build --sid A4H --package ZMY_PACKAGE --format openmetadata
 erpl-adt catalog sync catalog.duckdb --sid A4H --package ZMY_PACKAGE
 # [1/1] package ZMY_PACKAGE (elapsed 0m4s, ETA 0s)   <- one progress line per item, on stderr
 
-# interrupted (connection drop, auth expiry, Ctrl-C)? everything already synced is
-# durably committed — pick up exactly where it left off instead of starting over:
+# interrupted (connection drop, auth expiry, Ctrl-C)? every package/infoarea that was
+# finished is committed — continue behind it instead of starting over:
 erpl-adt catalog sync catalog.duckdb --sid A4H --package ZMY_PACKAGE --resume
 ```
+
+A package or infoarea is committed as a whole: an interrupted run keeps the finished ones and nothing of the one in
+progress, and says how many were committed. While one is read, a line every 25 objects shows that it moves.
 
 Checkpoint/audit state (which items are done, whether the last attempt was interrupted) lives in the same DuckDB file as the catalog data — one artifact, no sidecar file to lose track of or leave behind.
 
@@ -362,6 +365,8 @@ What a sync removes and keeps:
 
 - An entity is removed only if this run listed its package or infoarea completely and did not find it. That covers sub-packages. It never happens on a resumed run.
 - Whatever SAP failed to list, render or read keeps its stored data. The run ends with status `partial` (exit 0), and `incomplete_scopes` and `warnings` say what to repeat with `--resume`.
+- A package or infoarea SAP does not have makes the command exit 2. A run that read nothing (wrong password, no
+  connection, every scope missing) has status `failed`, exits non-zero, and does not leave a new catalog file behind.
 - What you leave out (`--max-depth`, no `--resolve-ddic-types`) is kept too, but does not make the run partial. Without `--resolve-ddic-types`, the fields of includes and append structures, lengths and fixed values are not read; those an earlier sync stored stay.
 - `--resume` needs the same options as the interrupted run. With nothing left to resume it starts a new sync.
 
@@ -397,9 +402,44 @@ erpl-adt catalog search catalog.duckdb "procurement value" --mode hybrid
 erpl-adt catalog webui catalog.duckdb --port 8383   # then open http://127.0.0.1:8383/
 
 # MCP — catalog_search/catalog_get/catalog_lineage/catalog_where_used/... for AI agents
-erpl-adt mcp --catalog-db catalog.duckdb            # stdio
-erpl-adt mcp --catalog-db catalog.duckdb --http     # JSON-RPC over HTTP
+erpl-adt mcp --catalog-db catalog.duckdb --tools catalog         # stdio
+erpl-adt mcp --catalog-db catalog.duckdb --tools catalog --http  # JSON-RPC over HTTP
+
+# What is in the file, and all of it as a file — no SAP
+erpl-adt catalog stats catalog.duckdb
+erpl-adt catalog export --db catalog.duckdb --format csv --out catalog.csv   # json|csv|openmetadata|mermaid
 ```
+
+### Connect an AI client to the catalog
+
+No SAP connection or profile is needed. Let erpl-adt write the entry:
+
+```bash
+erpl-adt setup mcp --client claude-desktop --executable "$(command -v erpl-adt)" \
+    --catalog-db /absolute/path/catalog.duckdb --write
+```
+
+or add it by hand (Claude Desktop `claude_desktop_config.json`, Claude Code `.mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "erpl-adt": {
+      "command": "/usr/local/bin/erpl-adt",
+      "args": ["mcp", "--catalog-db", "/absolute/path/catalog.duckdb", "--tools", "catalog"]
+    }
+  }
+}
+```
+
+### One process per catalog
+
+A DuckDB file is held by one process at a time. While `catalog webui` (or the desktop app, or `mcp --http`) serves a
+catalog, it writes `<file>.server.json` next to it (readable by you only; it holds the port and the token, and is
+removed on exit). `mcp --catalog-db`, `catalog search`, `get`, `lineage`, `annotate`, `stats` and `export` then ask that
+server instead of opening the file. `catalog sync` and `catalog build --db` need the file for themselves: stop the server
+first. The other way round is not covered: a stdio `mcp --catalog-db` that was started first holds the file, and a
+web UI started afterwards reports which process has it.
 
 Both HTTP servers (`mcp --http` and `catalog webui`) refuse cross-origin browser requests
 with 403 — a page you visit cannot post writes to your SAP system through them. Requests
@@ -410,6 +450,40 @@ attacker controls the `Host` too, so the `Host` is checked as well: loopback, IP
 and the address bound are served, and a browser asking for any other name is refused until
 you name it with `--allowed-hosts` (or `ERPL_ADT_ALLOWED_HOSTS`, or `http.allowed_hosts`
 in a `--config` file). See [docs/cli-usage.md](docs/cli-usage.md#http-transport-and-access-control).
+
+### Share the web UI safely
+
+The catalog can hold table and field names, business definitions and owners, and anyone who reaches the API can
+curate it. By default the server listens on `127.0.0.1` only. Before others get access:
+
+1. **Require a token.** `export ERPL_ADT_WEBUI_TOKEN=$(openssl rand -hex 32)` and start with
+   `--auth-token-env ERPL_ADT_WEBUI_TOKEN` (not `--auth-token`, which shows in the process list). The server prints a
+   link `http://host:port/#token=…`; the part after `#` is never sent to the server, and the page removes it from the
+   address bar and keeps the token for the tab. Without a link the page asks for the token.
+2. **Bind deliberately.** `--host 0.0.0.0` (or one interface address) only together with a token.
+3. **Terminate TLS in front.** erpl-adt speaks plain HTTP, so the token and the data travel readable. Put a reverse
+   proxy with TLS before it, keep erpl-adt on `127.0.0.1`, and name the public host:
+
+```bash
+erpl-adt catalog webui catalog.duckdb --auth-token-env ERPL_ADT_WEBUI_TOKEN --allowed-hosts catalog.example.com \
+    --cors-origin https://catalog.example.com
+```
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name catalog.example.com;
+    ssl_certificate     /etc/ssl/catalog.pem;
+    ssl_certificate_key /etc/ssl/catalog.key;
+    location / {
+        proxy_pass http://127.0.0.1:8383;
+        proxy_set_header Host $host;
+    }
+}
+```
+
+The token is one shared secret: it does not tell readers apart. Edits from the web UI are recorded as `web`, from MCP
+as `mcp`, from the CLI as `cli`.
 
 The web UI ([`packages/erpl-adt-ui`](packages/erpl-adt-ui), compiled and embedded straight into the `erpl-adt` binary — see [Building from source](#building-from-source)) is **read-only against the cache except for curation**: Discover, the entity pages and Relationships all query the same fast `catalog_*` MCP tools the CLI and AI agents use; the Curate screen is the only one that writes, via `catalog_annotate`. There's no build/sync button — `catalog webui` doesn't hold a live SAP connection, so building, exporting, and syncing stay CLI-only operations. The Sync Status screen shows past sync runs and cache health, and Export surfaces the exact `erpl-adt catalog build --format ...` command to run for each format, rather than re-implementing either client-side.
 

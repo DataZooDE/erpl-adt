@@ -197,6 +197,21 @@ the required client process has been started from that shell and inherited it.
 Clearing the parent environment
 does not remove a copy already inherited by a child.
 
+## Build a catalog and use it
+
+With the profile verified, one command reads a package or BW InfoArea into a local file; searching it needs no SAP:
+
+```bash
+erpl-adt --profile DEV catalog sync catalog.duckdb --sid A4H --package ZMY_PACKAGE
+erpl-adt catalog search catalog.duckdb "procurement"
+erpl-adt catalog webui catalog.duckdb      # open the printed address
+erpl-adt setup mcp --client claude-desktop --executable "$(command -v erpl-adt)" \
+    --catalog-db "$PWD/catalog.duckdb" --write
+```
+
+See [Catalog](../README.md#catalog) for sync semantics, curation, export, connecting AI clients and
+[sharing the web UI](../README.md#share-the-web-ui-safely).
+
 ## If a later operation fails
 
 Use `doctor --capabilities --json` with the same explicit profile. Advertised

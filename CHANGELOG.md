@@ -5,6 +5,14 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 ## Unreleased
 
+- **[feature] !** An unknown flag is an error (exit 2) on every command; before, most commands warned and ran.
+- **[feature] !** `catalog sync` ends with status `failed` (non-zero exit) when nothing could be read, exits 2 for a
+  package or InfoArea SAP does not have, and leaves no new file behind. MCP catalog tools answer an unknown entity with
+  a tool error instead of an empty result, take `technical_name` as well as `id`, and `catalog_get` answers a bounded
+  part of large entities (`sections:["all"]` for everything).
+- **[feature]** One server per catalog is shared: other `mcp` and `catalog` commands go through it. New
+  `catalog stats`, `catalog export`, MCP `catalog_export`, `setup mcp --catalog-db`, and a `#token=` link for
+  `catalog webui --auth-token`.
 - **[feature]** `catalog lineage` and the MCP tool `catalog_lineage_diagram` draw the data flow around an entity,
   from DataSource to query. The SVG comes from the optional `anofox_visualization` DuckDB extension (BSL-1.1),
   loaded at runtime and never shipped with `erpl-adt`; without it the nodes and edges are answered alone.

@@ -42,26 +42,13 @@ ignored in favour of a stale cache.
 ### Unknown flags
 
 Every command checks its flags against the flags in its `--help` plus the
-global flags above. A misspelled flag is reported on stderr, with a suggestion
-when a known flag is close, and the command still runs:
+global flags above. A misspelled or unknown flag is an error (exit code 2) with a
+suggestion when a known flag is close, and nothing is done:
 
 ```bash
 $ erpl-adt source write ZCL_MY_CLASS --file src.abap --activte
-warning: unknown flag --activte for 'source write' (did you mean --activate?)
+Error: Unknown flag --activte for 'source write' (did you mean --activate?). Nothing was done; see 'erpl-adt source write --help'.
 ```
-
-Commands that delete, release or execute something, or whose safety switch a
-typo would turn off, refuse instead — exit code 99, nothing is done:
-
-```bash
-$ erpl-adt object delete /sap/bc/adt/oo/classes/zcl_old --transprt A4HK900042
-Error: Unknown flag --transprt for 'object delete' (did you mean --transport?). Nothing was done; see 'erpl-adt object delete --help'.
-```
-
-Strict commands: every `abapgit` command, `object delete`, `transport release`,
-`screen delete`, `source edit` (`--no-write`), `bw delete`, `bw activate`
-(`--simulate`, `--validate`), `bw transport` (`--simulate`), `bw locks`,
-`bw job` and `bw favorites`.
 
 ## Command Groups
 
@@ -625,7 +612,7 @@ The deploy workflow is an idempotent state machine: `discover → create package
 |------|---------|
 | 0 | Success |
 | 1 | Connection / Authentication / Authorization / CSRF error |
-| 2 | Package / NotFound error |
+| 2 | Package / NotFound error (also an unknown catalog entity or a `catalog sync` scope SAP does not have), or an unknown flag |
 | 3 | Clone error |
 | 4 | Pull error |
 | 5 | Activation error, activation failed or its answer was unreadable (`activate`, `source write --activate`, `source edit --activate`, `bw activate`), `abapgit export` of an object without an active version, or SAP answered a severity other than OK (`service publish`, `service unpublish`) |
@@ -634,7 +621,7 @@ The deploy workflow is an idempotent state machine: `discover → create package
 | 8 | ATC check error, or a priority-1 ATC finding (`check`) / an error from `source check`, or an object SAP did not check |
 | 9 | Transport error |
 | 10 | Timeout |
-| 99 | Internal error, or invalid input (a bad flag value, a malformed number, a misspelled flag on a strict command, a name that exists in several types, a filter the system ignores) - the JSON error says which: category `internal` or `validation` |
+| 99 | Internal error, or invalid input (a bad flag value, a malformed number, a name that exists in several types, a filter the system ignores) - the JSON error says which: category `internal` or `validation` |
 
 5, 7 and 8 also report *outcomes*: the run worked, but what it found should stop a
 script. They are the same in text and `--json` mode, and with `--json` the result
@@ -644,7 +631,8 @@ is still printed on stdout (`failed`/`error_messages`, `all_passed`/`total_faile
 An exit code 0 can come with warnings: a result that may be incomplete says so on stderr, or in the JSON where it has a
 key for it (`warnings`, `truncated`, `unresolved_includes`, ...). JSON errors of an HTTP 404 carry `not_found`
 (`object_missing`, `route_missing` or `unknown`), and a name that means several objects lists them in `candidates`. `catalog sync` exits 0 with
-status `partial` when a scope could not be read completely.
+status `partial` when a scope could not be read completely, 2 when a scope does not exist in SAP, and 1 with
+status `failed` when nothing could be read.
 
 HTTP 403 is classified by what the response carries, not by the status alone: a
 403 with a SAP application error is not a token problem -- "currently
