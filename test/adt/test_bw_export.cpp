@@ -4,6 +4,7 @@
 #include <nlohmann/json.hpp>
 #include "../../test/mocks/mock_adt_session.hpp"
 
+#include <cctype>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -716,4 +717,113 @@ TEST_CASE("BwExportInfoarea: says which infoareas lie below the depth", "[adt][b
     CHECK(result.Value().incomplete_lists.empty());
     REQUIRE(result.Value().warnings.size() == 1);
     CHECK(result.Value().warnings[0].find("0DEEP") != std::string::npos);
+}
+
+// ---------------------------------------------------------------------------
+// Data flow from the where-used lists of a live system (A4H, SAP_BW 816), which
+// serves no TRFN or DTP document: the users of an ADSO include the
+// transformation that writes into it.
+// ---------------------------------------------------------------------------
+namespace {
+
+// Answers by the path, so that the order of the reads does not matter.
+class FlowSap : public MockAdtSession {
+public:
+    Result<HttpResponse, Error> Get(std::string_view path, const HttpHeaders&) override {
+        std::string lower(path);
+        for (auto& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        requests.push_back(lower);
+        for (const auto& [part, fixture] : routes) {
+            if (lower.find(part) == std::string::npos) continue;
+            if (!broken.empty() && lower.find(broken) != std::string::npos) {
+                return Result<HttpResponse, Error>::Ok({500, {}, ""});
+            }
+            return Result<HttpResponse, Error>::Ok({200, {}, LoadFixture("bw/" + fixture)});
+        }
+        return Result<HttpResponse, Error>::Ok({404, {}, ""});
+    }
+
+    // The first match wins: an association is asked for after the object name.
+    std::vector<std::pair<std::string, std::string>> routes = {
+        {"infoproviderstructure/area/zerpl_lineage/hcpr", "live_nodes_ZERPL_LINEAGE_hcpr.xml"},
+        {"infoproviderstructure/area/zerpl_lineage/adso", "live_nodes_ZERPL_LINEAGE_adso.xml"},
+        {"infoproviderstructure/area/zerpl_lineage", "live_nodes_ZERPL_LINEAGE.xml"},
+        {"objectname=zerpl_sal&objectversion=a&association=005",
+         "live_xref_adso_ZERPL_SAL_receive.xml"},
+        {"objecttype=adso&objectname=zerpl_sal", "live_xref_adso_ZERPL_SAL.xml"},
+        {"objecttype=hcpr&objectname=zerpl_hcpr", "live_xref_hcpr_ZERPL_HCPR.xml"},
+        {"objecttype=trfn&objectname=0kc49aevdjsqdzreql9b8vexegog4zsg&objectversion=a&association=005",
+         "live_xref_trfn_ZERPL_receive.xml"},
+        {"objecttype=trfn&objectname=0kc49aevdjsqdzreql9b8vexegog4zsg&objectversion=a&association=004",
+         "live_xref_trfn_ZERPL_send.xml"},
+        {"objecttype=dtpa&objectname=dtp_04tfnxdaavgwbnwq0ftevojmx&objectversion=a&association=005",
+         "live_xref_dtp_ZERPL_receive.xml"},
+        {"objecttype=dtpa&objectname=dtp_04tfnxdaavgwbnwq0ftevojmx&objectversion=a&association=004",
+         "live_xref_dtp_ZERPL_send.xml"},
+        {"/modeling/adso/zerpl_sal/", "live_adso_ZERPL_SAL.xml"},
+        {"/modeling/hcpr/zerpl_hcpr/", "live_hcpr_ZERPL_HCPR.xml"},
+        {"/modeling/rsds/zerpl_ds_sales/zerpl_file/", "live_rsds_ZERPL_DS_SALES.xml"},
+        {"/modeling/query/zerpl_q_sales/", "live_query_ZERPL_Q_SALES.xml"},
+    };
+    std::string broken;
+    std::vector<std::string> requests;
+};
+
+std::set<std::string> FlowEdges(const BwInfoareaExport& exp) {
+    std::set<std::string> out;
+    for (const auto& e : exp.dataflow_edges) out.insert(e.from + " " + e.type + " " + e.to);
+    return out;
+}
+
+const std::string kTrfn = "0KC49AEVDJSQDZREQL9B8VEXEGOG4ZSG";
+const std::string kDtp = "DTP_04TFNXDAAVGWBNWQ0FTEVOJMX";
+
+BwExportOptions FlowOptions() {
+    BwExportOptions opts;
+    opts.infoarea_name = "ZERPL_LINEAGE";
+    opts.include_queries = false;
+    opts.include_iobj_details = false;
+    return opts;
+}
+
+}  // namespace
+
+TEST_CASE("BwExportInfoarea: the writers in a where-used list point into the provider",
+          "[adt][bw][export]") {
+    FlowSap sap;
+    auto result = BwExportInfoarea(sap, FlowOptions());
+    REQUIRE(result.IsOk());
+    const auto& exp = result.Value();
+
+    CHECK(FlowEdges(exp) == std::set<std::string>{
+                                "ZERPL_DS_SALES lineage " + kTrfn,
+                                kTrfn + " lineage ZERPL_SAL",
+                                "ZERPL_DS_SALES lineage " + kDtp,
+                                kDtp + " lineage ZERPL_SAL",
+                                "ZERPL_SAL xref ZERPL_HCPR",
+                                "ZERPL_HCPR xref ZERPL_Q_SALES",
+                            });
+    CHECK(exp.incomplete_lists.empty());
+
+    bool source_read = false;
+    for (const auto& obj : exp.objects) {
+        if (obj.type != "RSDS") continue;
+        CHECK(obj.name == "ZERPL_DS_SALES");
+        CHECK(obj.fields.size() == 6);
+        source_read = obj.definition == BwDefinition::Read;
+    }
+    CHECK(source_read);
+}
+
+TEST_CASE("BwExportInfoarea: without the direction of a writer no edge is guessed",
+          "[adt][bw][export]") {
+    FlowSap sap;
+    sap.broken = "association=";  // the lists that say the direction
+    auto result = BwExportInfoarea(sap, FlowOptions());
+    REQUIRE(result.IsOk());
+    const auto& exp = result.Value();
+
+    CHECK(FlowEdges(exp) == std::set<std::string>{"ZERPL_SAL xref ZERPL_HCPR",
+                                                  "ZERPL_HCPR xref ZERPL_Q_SALES"});
+    CHECK_FALSE(exp.incomplete_lists.empty());
 }

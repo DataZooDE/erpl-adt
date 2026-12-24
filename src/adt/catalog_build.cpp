@@ -613,26 +613,33 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
     for (const auto& dfe : exported.Value().dataflow_edges) {
         // Node ids of a DTP's lineage graph, converted above with their types.
         if (dfe.from.rfind("obj:", 0) == 0 || dfe.from.rfind("field:", 0) == 0) continue;
-        auto from_it = name_to_type.find(dfe.from);
-        auto to_it = name_to_type.find(dfe.to);
-        auto from_id = DeriveEntityId(options.system_sid, CatalogDomain::Bw,
-            from_it != name_to_type.end() ? from_it->second : "unknown", dfe.from);
-        auto to_id = DeriveEntityId(options.system_sid, CatalogDomain::Bw,
-            to_it != name_to_type.end() ? to_it->second : "unknown", dfe.to);
+        // An edge may say the types: a DataSource and a provider can share a name.
+        const auto type_of = [&](const std::string& attribute, const std::string& name) {
+            const auto said = dfe.attributes.find(attribute);
+            if (said != dfe.attributes.end()) return said->second;
+            const auto known = name_to_type.find(name);
+            return known != name_to_type.end() ? known->second : std::string("unknown");
+        };
+        const auto from_type = type_of("from_type", dfe.from);
+        const auto to_type = type_of("to_type", dfe.to);
+        auto from_id = DeriveEntityId(options.system_sid, CatalogDomain::Bw, from_type, dfe.from);
+        auto to_id = DeriveEntityId(options.system_sid, CatalogDomain::Bw, to_type, dfe.to);
 
-        if (from_it == name_to_type.end()) {
+        if (from_type == "unknown") {
             feed.entities.push_back(
                 MakeReference(options.system_sid, CatalogDomain::Bw, dfe.from));
         }
-        if (to_it == name_to_type.end()) {
+        if (to_type == "unknown") {
             feed.entities.push_back(MakeReference(options.system_sid, CatalogDomain::Bw, dfe.to));
         }
 
         CatalogEdge edge(from_id, to_id);
         edge.id = from_id.Value() + "->" + to_id.Value();
         edge.kind = dfe.type.empty() ? "uses" : dfe.type;
-        // A query names its provider; the users of a provider are its own list.
-        edge.owner_id = (dfe.type == "elem-provider" ? to_id : from_id).Value();
+        // A query names its provider; the users of a provider are its own list;
+        // the two sides of a data flow belong to the transformation or DTP.
+        const bool into_flow = dfe.type == "lineage" && (to_type == "TRFN" || to_type == "DTPA");
+        edge.owner_id = (dfe.type == "elem-provider" || into_flow ? to_id : from_id).Value();
         edge.extracted_at = UtcTimestampNow();
         feed.edges.push_back(std::move(edge));
     }
