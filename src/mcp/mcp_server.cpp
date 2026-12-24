@@ -2,6 +2,7 @@
 
 #include <erpl_adt/core/telemetry.hpp>
 #include <erpl_adt/core/version.hpp>
+#include <erpl_adt/mcp/ui_resources.hpp>
 
 #include <chrono>
 #include <optional>
@@ -100,6 +101,12 @@ std::optional<nlohmann::json> McpServer::HandleMessage(
         return HandleToolsList(id);
     } else if (method == "tools/call") {
         return HandleToolsCall(params, id);
+    } else if (method == "resources/list") {
+        return MakeResult(id, {{"resources", ListUiResources(registry_)}});
+    } else if (method == "resources/read") {
+        return HandleResourcesRead(params, id);
+    } else if (method == "resources/templates/list") {
+        return MakeResult(id, {{"resourceTemplates", nlohmann::json::array()}});
     } else {
         return MakeError(id, -32601, "Method not found: " + method);
     }
@@ -135,7 +142,13 @@ nlohmann::json McpServer::HandleInitialize(
     nlohmann::json result;
     result["protocolVersion"] = negotiated;
     result["capabilities"] = {
-        {"tools", nlohmann::json::object()}
+        {"tools", nlohmann::json::object()},
+        // The views are static: nothing to subscribe to, and the list is
+        // fixed for the life of the process.
+        {"resources", {{"subscribe", false}, {"listChanged", false}}},
+        {"extensions",
+         {{kMcpUiExtensionId,
+           {{"mimeTypes", nlohmann::json::array({kMcpAppMimeType})}}}}}
     };
     result["serverInfo"] = {
         {"name", "erpl-adt"},
@@ -165,6 +178,10 @@ nlohmann::json McpServer::HandleToolsList(const nlohmann::json& id) {
         }
         if (!schema.output_schema.is_null()) {
             tool["outputSchema"] = schema.output_schema;
+        }
+        // MCP Apps hosts render this tool's result with the linked view.
+        if (const auto view = UiResourceUriForTool(schema.name)) {
+            tool["_meta"] = {{"ui", {{"resourceUri", *view}}}};
         }
         tools.push_back(std::move(tool));
     }
@@ -229,6 +246,24 @@ nlohmann::json McpServer::HandleToolsCall(
     }
 
     return MakeResult(id, response_result);
+}
+
+nlohmann::json McpServer::HandleResourcesRead(
+    const nlohmann::json& params, const nlohmann::json& id) {
+    if (!params.contains("uri") || !params["uri"].is_string() ||
+        params["uri"].get<std::string>().empty()) {
+        return MakeError(id, -32602,
+                         "resources/read requires a non-empty string 'uri'");
+    }
+    const auto uri = params["uri"].get<std::string>();
+    auto contents = ReadUiResource(registry_, uri);
+    if (!contents) {
+        // -32002 is MCP's "resource not found".
+        auto error = MakeError(id, -32002, "Resource not found: " + uri);
+        error["error"]["data"] = {{"uri", uri}};
+        return error;
+    }
+    return MakeResult(id, *contents);
 }
 
 nlohmann::json McpServer::MakeError(

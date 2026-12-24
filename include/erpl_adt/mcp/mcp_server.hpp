@@ -16,6 +16,8 @@ namespace erpl_adt {
 //   - initialize
 //   - tools/list
 //   - tools/call
+//   - resources/list, resources/read, resources/templates/list (the MCP Apps
+//     ui:// views, see mcp/ui_resources.hpp)
 //   - notifications/initialized (notification, no response)
 // ---------------------------------------------------------------------------
 class McpServer {
@@ -38,6 +40,8 @@ private:
     nlohmann::json HandleToolsList(const nlohmann::json& id);
     nlohmann::json HandleToolsCall(const nlohmann::json& params,
                                     const nlohmann::json& id);
+    nlohmann::json HandleResourcesRead(const nlohmann::json& params,
+                                        const nlohmann::json& id);
     nlohmann::json MakeError(const nlohmann::json& id,
                               int code, const std::string& message);
     nlohmann::json MakeResult(const nlohmann::json& id,

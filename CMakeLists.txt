@@ -148,6 +148,23 @@ if(MSVC)
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
+# --- Embedded MCP App views ---
+# The ui:// resources of the MCP server: single-file HTML, built from
+# packages/erpl-adt-ui and committed under its dist/mcp-apps, so the C++ build
+# needs no Node toolchain.
+set(MCP_APPS_DIR "${CMAKE_SOURCE_DIR}/packages/erpl-adt-ui/dist/mcp-apps")
+file(GLOB MCP_APP_FILES CONFIGURE_DEPENDS "${MCP_APPS_DIR}/*.html")
+cmrc_add_resource_library(mcp_app_resources
+    ALIAS mcp_apps::rc
+    NAMESPACE mcp_apps
+    WHENCE "${MCP_APPS_DIR}"
+    ${MCP_APP_FILES}
+)
+if(MSVC)
+    set_property(TARGET mcp_app_resources PROPERTY
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 # --- Static library (everything except main.cpp) ---
 file(GLOB_RECURSE LIB_SOURCES CONFIGURE_DEPENDS "src/*.cpp")
 list(FILTER LIB_SOURCES EXCLUDE REGEX "src/main\\.cpp$")
@@ -174,7 +191,7 @@ if(LIB_SOURCES)
         $<IF:$<TARGET_EXISTS:duckdb>,duckdb,duckdb_static>
     )
     target_link_libraries(erpl_adt_lib PUBLIC datazoo_banner)
-    target_link_libraries(erpl_adt_lib PRIVATE erpl_abap::rc)
+    target_link_libraries(erpl_adt_lib PRIVATE erpl_abap::rc mcp_apps::rc)
     if(ERPL_ADT_HAVE_TELEMETRY)
         target_link_libraries(erpl_adt_lib PRIVATE posthog_telemetry)
         target_compile_definitions(erpl_adt_lib PRIVATE ERPL_ADT_TELEMETRY_ENABLED=1)
