@@ -124,7 +124,8 @@ def test_the_inputs_of_a_composite_provider_on_screen(sql, web):
 def test_provenance_on_screen(sql, web):
     row = sql("v5_provenance", name="0D_FC_PRICE")[0]
     lines = _section(sql, web, "0D_FC_PRICE", "provenance")
-    for value in (row["system_sid"], row["package_or_infoarea"], row["changed_at"][:16]):
+    # The browser of the harness is in UTC.
+    for value in (row["system_sid"], row["package_or_infoarea"], f"{row['changed_at'][:16]} UTC"):
         assert value in lines
 
 

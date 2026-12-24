@@ -65,6 +65,7 @@ PAIRS = [
     ("ink-subtle", "canvas-bg"), ("ink-subtle", "inset-bg"),
     ("ink-subtle-on-sidebar", "sidebar-bg"), ("ink-subtle-on-sidebar", "neutral-soft"),
     ("primary", "canvas-bg"), ("primary", "sidebar-bg"), ("primary", "primary-soft"),
+    ("ink", "primary-soft"), ("ink-muted", "primary-soft"),
     ("on-primary", "primary"), ("success", "success-soft"),
     ("warning-ink", "warning-soft"), ("warning", "canvas-bg"), ("danger", "danger-soft"),
 ]
@@ -127,7 +128,9 @@ def test_selected_and_hovered_rows_stay_readable(mode):
     failures = []
     for surface in ("canvas-bg", "sidebar-bg"):
         # selected: the accent tint of a sidebar link or a tree row; hover: the sidebar's line tint
-        for tint, texts in (("primary-nav", ("primary", "ink")), ("line", ("ink",))):
+        # secondary text in them is muted, not subtle, which would be too faint on a tint
+        for tint, texts in (("primary-nav", ("primary", "ink", "ink-muted")),
+                            ("line", ("ink", "ink-muted"))):
             back = _over(mode, tint, surface)
             failures += [f"{t} on {tint}/{surface}: {_contrast(palette[t], back):.2f}"
                          for t in texts if _contrast(palette[t], back) < 4.5]

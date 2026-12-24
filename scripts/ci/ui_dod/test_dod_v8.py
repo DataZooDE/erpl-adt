@@ -110,6 +110,6 @@ def test_command_in_the_browser_runs(erpl_binary, sql, mcp, tmp_path):
             _check_output(sql, fmt, _run(erpl_binary, command, tmp_path))
         shot = os.environ.get("UI_DOD_SHOTS")
         if shot:
-            actions = [{"wait": "ZFIXTURES"}, {"click": "OpenMetadata"},
-                       {"click": "System ID"}, {"type": system}]
+            # One system in the catalog: there is no System ID box to fill.
+            actions = [{"wait": "ZFIXTURES"}, {"click": "OpenMetadata"}]
             browser.screenshot(url, os.path.join(shot, "export-ZFIXTURES.png"), actions=actions)
