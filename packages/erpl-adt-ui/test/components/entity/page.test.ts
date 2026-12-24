@@ -94,7 +94,7 @@ describe('erpl-entity-page', () => {
     expect(text).toContain('Owner Sales Controlling');
     expect(text).toContain('Line of business Sales');
     expect(text).toContain('Confidentiality Internal');
-    expect(text).toContain('Curated at 2026-12-24 11:30');
+    expect(text).toContain('Curated at 2026-12-24 11:30 UTC');
     expect(text).not.toContain('272409');
     expect(text).not.toContain('Not curated yet');
   });

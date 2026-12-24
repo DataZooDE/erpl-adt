@@ -79,6 +79,9 @@ export interface CatalogStats {
   unresolvedEdgeCount: number;
   curatedEntityCount: number;
   schemaVersion: number;
+  /** The system the catalog was read from; null when empty or read from several. */
+  systemSid: string | null;
+  systemSids: string[];
   /** End of the last run that read its whole scope; null when there is none. */
   cacheSyncedAt: string | null;
   /** The last run, also a partial or interrupted one. */
@@ -175,6 +178,8 @@ export function parseStats(j: JsonObject): CatalogStats {
     unresolvedEdgeCount: integer(j.unresolved_edge_count) ?? 0,
     curatedEntityCount: integer(j.curated_entity_count) ?? 0,
     schemaVersion: integer(j.schema_version) ?? 0,
+    systemSid: string(j.system_sid),
+    systemSids: Array.isArray(j.system_sids) ? j.system_sids.map(String) : [],
     cacheSyncedAt: string(j.cache_synced_at),
     cacheLastRun: last && {
       finishedAt: string(last.finished_at) ?? '',

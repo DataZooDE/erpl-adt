@@ -3,21 +3,14 @@ import { html } from 'lit';
 
 import type { CatalogEntity, CatalogField } from '../../models';
 import { isObject } from '../../models/values';
-import { formatRelative } from '../shared/format';
+import { formatRelative, localTime, serverTime } from '../shared/format';
 import type { KvEntry } from '../shared/kv-table';
 import type { PillKind } from '../shared/pill';
 
 const STALE_AFTER_DAYS = 7;
 
-/** The server's timestamps are `YYYY-MM-DD HH:MM:SS`. */
-function timestamp(text: string | null): Date | null {
-  if (!text) return null;
-  const date = new Date(text.replace(' ', 'T'));
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
 export function subtitle(entity: CatalogEntity, now: Date): string {
-  const extracted = timestamp(entity.extractedAt);
+  const extracted = serverTime(entity.extractedAt);
   return [
     entity.domain,
     entity.objectType,
@@ -34,7 +27,7 @@ export function status(entity: CatalogEntity, now: Date): { kind: PillKind; labe
     return { kind: 'warning', label: 'Incomplete' };
   }
   if (entity.isCurated) return { kind: 'success', label: 'Curated' };
-  const extracted = timestamp(entity.extractedAt);
+  const extracted = serverTime(entity.extractedAt);
   const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
   if (extracted && (day(now) - day(extracted)) / 86_400_000 > STALE_AFTER_DAYS) {
     return { kind: 'neutral', label: 'Stale' };
@@ -59,7 +52,7 @@ export function businessContext(entity: CatalogEntity): KvEntry[] {
     { label: 'Line of business', value: entity.bizLob },
     { label: 'Confidentiality', value: confidentiality(entity.bizConfidentiality) },
     { label: 'Curated by', value: entity.bizCuratedBy },
-    { label: 'Curated at', value: entity.bizCuratedAt?.slice(0, 16) },
+    { label: 'Curated at', value: localTime(entity.bizCuratedAt) },
   ]);
 }
 

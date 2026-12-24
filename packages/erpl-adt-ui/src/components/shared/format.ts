@@ -1,3 +1,35 @@
+// The server writes its times as `YYYY-MM-DD HH:MM:SS` in UTC, without saying so.
+const SERVER_TIME = /^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d(?::\d\d(?:\.\d+)?)?)Z?$/;
+
+export function serverTime(text: string | null | undefined): Date | null {
+  const parts = SERVER_TIME.exec(text ?? '');
+  if (!parts) return null;
+  const date = new Date(`${parts[1]}T${parts[2]!.slice(0, 8)}Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+const two = (n: number) => String(n).padStart(2, '0');
+
+/** The short name of the reader's time zone at that moment: CET, CEST, UTC, GMT-5. */
+function zoneName(date: Date): string {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZoneName: 'short' }).formatToParts(date);
+  return parts.find((part) => part.type === 'timeZoneName')?.value ?? '';
+}
+
+/** `09:10 CET`: a server time on the reader's clock. Other text stays as it is. */
+export function localClock(text: string | null | undefined): string {
+  const date = serverTime(text);
+  return date ? `${two(date.getHours())}:${two(date.getMinutes())} ${zoneName(date)}` : (text ?? '');
+}
+
+/** `2026-12-24 09:10 CET`: the same with its date. */
+export function localTime(text: string | null | undefined): string {
+  const date = serverTime(text);
+  if (!date) return text ?? '';
+  const day = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+  return `${day} ${localClock(text)}`;
+}
+
 /** `when` as seen from `now`, in local calendar days; the ISO date after a week or in the future. */
 export function formatRelative(when: Date, now: Date): string {
   // Compare the dates as UTC so a DST change cannot shorten a day.

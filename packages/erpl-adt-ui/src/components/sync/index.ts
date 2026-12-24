@@ -8,20 +8,16 @@ import { base, capsLabel } from '../../theme/shared';
 import type { CatalogTransport } from '../../transport/types';
 import '../shared/divided-table';
 import type { DividedRow } from '../shared/divided-table';
-import { changeLabel, formatRelative } from '../shared/format';
+import { changeLabel, formatRelative, localClock, localTime, serverTime } from '../shared/format';
 import '../shared/page-header';
 import '../shared/pill';
 import '../shared/section-label';
 import { transportContext } from '../shared/transport-context';
 
-// The server writes its times without a zone; they are shown as written, to the minute.
-const minute = (at: string) => at.slice(0, 16);
-
-/** "today 09:10", from the text of a server time. */
+/** "today 09:10 CET". */
 function when(at: string): string {
-  const [year, month, day] = at.slice(0, 10).split('-').map(Number);
-  if (!year || !month || !day) return minute(at);
-  return `${formatRelative(new Date(year, month - 1, day), new Date())} ${at.slice(11, 16)}`;
+  const date = serverTime(at);
+  return date ? `${formatRelative(date, new Date())} ${localClock(at)}` : at;
 }
 
 /** The pill of a run that did not do all it set out to; nothing for one that did. */
@@ -95,7 +91,7 @@ export class ErplSyncStatus extends LitElement {
     const rows: DividedRow[] = runs.map((run) => ({
       id: run.id,
       cells: [
-        html`<span class="mono">${minute(finished(run))}</span>`,
+        html`<span class="mono">${localTime(finished(run))}</span>`,
         run.scope,
         html`<span class="muted">${run.mode}</span>`,
         // Styled inline: a cell is rendered inside the table, out of reach of this element's styles.

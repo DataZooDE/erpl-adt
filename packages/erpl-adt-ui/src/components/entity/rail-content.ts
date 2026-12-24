@@ -2,7 +2,7 @@
 import type { CatalogEdgePage, CatalogEdgeRef } from '../../models';
 import { string, type JsonObject } from '../../models/values';
 import { flowRank, type Neighbor, type Side } from '../shared/edges';
-import { kindLabel } from '../shared/format';
+import { kindLabel, localTime } from '../shared/format';
 import type { KvEntry } from '../shared/kv-table';
 
 /** One row of a rail section. */
@@ -21,13 +21,12 @@ export interface RailRow {
 
 /** From the raw catalog_get answer: the entity model carries neither system nor author. */
 export function provenance(entity: JsonObject): KvEntry[] {
-  const minute = (value: unknown) => string(value)?.slice(0, 16);
   return [
     { label: 'System', value: string(entity.system_sid) },
     { label: entity.domain === 'BW' ? 'InfoArea' : 'Package', value: string(entity.package_or_infoarea) },
     { label: 'Changed by', value: string(entity.changed_by) },
-    { label: 'Changed at', value: minute(entity.changed_at) },
-    { label: 'Extracted', value: minute(entity.extracted_at) },
+    { label: 'Changed at', value: localTime(string(entity.changed_at)) },
+    { label: 'Extracted', value: localTime(string(entity.extracted_at)) },
   ].filter((entry) => !!entry.value);
 }
 

@@ -26,7 +26,7 @@ describe('sync app', () => {
     expect(deepQueryAll(host.root, '.item').map(visibleText)).toEqual(
       want.v6_runs.map(
         (r: { finished: string; scope: string; mode: string }, i: number) =>
-          `${r.finished} ${r.scope} ${r.mode} ${want.run_labels[i].label}`,
+          `${r.finished} UTC ${r.scope} ${r.mode} ${want.run_labels[i].label}`,
       ),
     );
     expect(host.sent.map((m) => m.method)).toContain('ui/notifications/initialized');

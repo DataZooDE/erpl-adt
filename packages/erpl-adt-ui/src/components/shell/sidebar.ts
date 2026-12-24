@@ -9,6 +9,7 @@ import type { CatalogObjectTypeCount, CatalogStats } from '../../models';
 import { routePath, type Route } from '../../shell/router';
 import { base } from '../../theme/shared';
 import type { CatalogTransport } from '../../transport/types';
+import { localClock, localTime } from '../shared/format';
 import { followLink } from '../shared/navigate';
 import { transportContext } from '../shared/transport-context';
 
@@ -101,23 +102,43 @@ export class ErplSidebar extends LitElement {
     `,
   ];
 
+  // Answers to an earlier question are dropped.
+  private request = 0;
+  // A sync runs outside the page: coming back to it is when the counts may have moved.
+  private readonly onFocus = () => void this.load();
+
+  override connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener('focus', this.onFocus);
+  }
+
+  override disconnectedCallback() {
+    window.removeEventListener('focus', this.onFocus);
+    super.disconnectedCallback();
+  }
+
   protected override updated(changed: Map<PropertyKey, unknown>) {
-    if (changed.has('transport')) void this.load();
+    if (changed.has('transport')) {
+      this.stats = undefined;
+      this.types = undefined;
+      this.failure = '';
+    }
+    // Also after a navigation; what is shown stays until the new answer is there.
+    if (changed.has('transport') || changed.has('route')) void this.load();
   }
 
   private async load() {
     const transport = this.transport;
-    this.stats = undefined;
-    this.types = undefined;
-    this.failure = '';
+    const request = ++this.request;
     if (!transport) return;
     try {
       const [stats, types] = await Promise.all([transport.stats(), transport.objectTypes()]);
-      if (transport !== this.transport) return;
+      if (request !== this.request) return;
       this.stats = stats;
       this.types = types;
+      this.failure = '';
     } catch (error) {
-      if (transport !== this.transport) return;
+      if (request !== this.request) return;
       this.failure = error instanceof Error ? error.message : String(error);
     }
   }
@@ -193,13 +214,13 @@ export class ErplSidebar extends LitElement {
   private footer() {
     if (this.failure) return html`<footer title=${this.failure}>Catalog unavailable</footer>`;
     if (!this.stats) return nothing;
-    const { schemaVersion, cacheSyncedAt } = this.stats;
-    // "YYYY-MM-DD HH:MM:SS" as the server wrote it: no time zone to convert.
+    const { systemSid, systemSids, schemaVersion, cacheSyncedAt } = this.stats;
     const parts = [
+      systemSid ?? (systemSids.length > 1 ? `${systemSids.length} systems` : ''),
       schemaVersion ? `schema v${schemaVersion}` : '',
-      cacheSyncedAt ? `synced ${cacheSyncedAt.slice(11, 16)}` : '',
+      cacheSyncedAt ? `synced ${localClock(cacheSyncedAt)}` : '',
     ].filter(Boolean);
     if (parts.length === 0) return nothing;
-    return html`<footer title=${cacheSyncedAt ?? nothing}>${parts.join(' · ')}</footer>`;
+    return html`<footer title=${cacheSyncedAt ? localTime(cacheSyncedAt) : nothing}>${parts.join(' · ')}</footer>`;
   }
 }

@@ -39,7 +39,7 @@ describe('erpl-sync-status against SQL', () => {
     expect(deepQueryAll(view, '.item').map(visibleText)).toEqual(
       v6_runs.map(
         (r: { finished: string; scope: string; mode: string }, i: number) =>
-          `${r.finished} ${r.scope} ${r.mode} ${run_labels[i].label}`,
+          `${r.finished} UTC ${r.scope} ${r.mode} ${run_labels[i].label}`,
       ),
     );
   });
@@ -48,7 +48,7 @@ describe('erpl-sync-status against SQL', () => {
     const [last] = expected('v6_sync').v6_runs;
     const view = await mount('erpl-sync-status', {}, replay('v6_sync'));
     const header = deepQueryAll(view, 'erpl-page-header')[0]!;
-    expect(visibleText(header)).toBe(`Sync status Last run today ${last.finished.slice(11)} · ${last.scope}`);
+    expect(visibleText(header)).toBe(`Sync status Last run today ${last.finished.slice(11)} UTC · ${last.scope}`);
     expect(deepQueryAll(view, 'erpl-pill')).toEqual([]);
   });
 });

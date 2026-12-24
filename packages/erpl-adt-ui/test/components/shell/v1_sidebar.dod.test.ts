@@ -26,7 +26,7 @@ describe('sidebar equals SQL', () => {
     const [want] = expected('v1_sidebar').v1_footer;
     const { sidebar } = await links();
     expect(deepQueryAll(sidebar, 'footer').map(visibleText)).toEqual([
-      `schema v${want.schema_version} · synced ${want.synced}`,
+      `A4H · schema v${want.schema_version} · synced ${want.synced} UTC`,
     ]);
   });
 });

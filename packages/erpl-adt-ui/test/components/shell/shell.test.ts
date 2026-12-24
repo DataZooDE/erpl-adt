@@ -107,7 +107,7 @@ describe('erpl-app-shell', () => {
       const shell = await open('/', stats(status, '2026-01-01 08:05:00'));
       expect(dot(shell)?.getAttribute('aria-label'), status).toBe(`Last sync ${status}`);
       // The time stays that of the last complete run.
-      expect(visibleText(sidebarOf(shell))).toContain('schema v4 · synced 08:05');
+      expect(visibleText(sidebarOf(shell))).toContain('schema v4 · synced 08:05 UTC');
     }
     expect(dot(await open('/', stats('ok', '2026-01-02 11:00:00')))).toBeNull();
     expect(dot(await open('/', stats(null, null)))).toBeNull();
@@ -130,5 +130,30 @@ describe('web entry', () => {
     document.body.innerHTML = '<erpl-app-shell></erpl-app-shell>';
     await import('../../../src/web-entry');
     expect(document.querySelector<ErplAppShell>('erpl-app-shell')!.transport).toBeInstanceOf(HttpTransport);
+  });
+
+  it('reads the counts again after a navigation and when the window gets the focus', async () => {
+    let entities = 1;
+    const fetch = vi.fn(async (_url: unknown, init?: { body?: unknown }) => {
+      const { id, params } = JSON.parse(String(init!.body));
+      const structuredContent =
+        params.name === 'catalog_stats' ? { entity_count: entities }
+        : params.name === 'catalog_object_types' ? { types: [] }
+        : { runs: [] };
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id, result: { structuredContent } }));
+    });
+    const shell = await open('/', new HttpTransport({ fetch: fetch as typeof globalThis.fetch }) as never);
+    const discover = () => visibleText(link(shell, 'Discover'));
+    expect(discover()).toBe('Discover 1');
+
+    entities = 2;
+    link(shell, 'Sync status').click();
+    await settle(shell);
+    expect(discover()).toBe('Discover 2');
+
+    entities = 3;
+    window.dispatchEvent(new Event('focus'));
+    await settle(shell);
+    expect(discover()).toBe('Discover 3');
   });
 });

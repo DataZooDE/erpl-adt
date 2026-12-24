@@ -53,7 +53,7 @@ describe('entity rail', () => {
       System: 'A4H',
       Package: 'ZPKG',
       'Changed by': 'DEVELOPER',
-      'Changed at': '2026-12-01 10:11',
+      'Changed at': '2026-12-01 10:11 UTC',
     });
   });
 

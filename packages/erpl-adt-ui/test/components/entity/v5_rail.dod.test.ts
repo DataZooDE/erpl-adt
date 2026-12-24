@@ -28,8 +28,8 @@ describe('entity rail equals SQL', () => {
       ['System', p.system_sid],
       [p.domain === 'BW' ? 'InfoArea' : 'Package', p.package_or_infoarea],
       ['Changed by', changedBy],
-      ['Changed at', p.changed_at?.slice(0, 16)],
-      ['Extracted', p.extracted_at?.slice(0, 16)],
+      ['Changed at', p.changed_at && `${p.changed_at.slice(0, 16)} UTC`],
+      ['Extracted', p.extracted_at && `${p.extracted_at.slice(0, 16)} UTC`],
     ].filter(([, value]) => value);
     expect(facts(el)).toEqual(Object.fromEntries(provenance));
 
