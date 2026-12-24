@@ -119,6 +119,14 @@ std::optional<nlohmann::json> McpServer::HandleMessage(
 const char* const kSupportedProtocolVersions[] = {"2025-06-18", "2025-03-26",
                                                   "2024-11-05"};
 
+void McpServer::Prepare(const nlohmann::json& message) const {
+    if (!message.is_object() || message.value("method", nlohmann::json()) != "tools/call") return;
+    const auto params = message.find("params");
+    if (params == message.end() || !params->is_object()) return;
+    const auto name = params->find("name");
+    if (name != params->end() && name->is_string()) registry_.Prepare(name->get<std::string>());
+}
+
 nlohmann::json McpServer::HandleInitialize(
     const nlohmann::json& params, const nlohmann::json& id) {
     initialized_ = true;

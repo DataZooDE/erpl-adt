@@ -252,8 +252,6 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
             return;
         }
 
-        std::lock_guard<std::mutex> lock(impl_->mcp_mutex);
-
         nlohmann::json message;
         try {
             message = nlohmann::json::parse(req.body);
@@ -265,6 +263,12 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
             res.set_content(err.dump(), "application/json");
             return;
         }
+
+        // What a tool call has to fetch first is fetched before the lock is
+        // taken: other calls go on meanwhile.
+        impl_->mcp.Prepare(message);
+
+        std::lock_guard<std::mutex> lock(impl_->mcp_mutex);
 
         std::optional<nlohmann::json> response;
         try {

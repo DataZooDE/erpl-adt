@@ -1,5 +1,7 @@
 #include <erpl_adt/mcp/tool_registry.hpp>
 
+#include <algorithm>
+
 namespace erpl_adt {
 
 void ToolRegistry::Register(const std::string& name,
@@ -24,8 +26,16 @@ void ToolRegistry::Register(const std::string& name,
     schema.title = title;
     schema.annotations = annotations;
     schema.output_schema = output_schema;
-    schemas_.push_back(std::move(schema));
+    // One tool per name: clients refuse a list with duplicates.
+    const auto same = std::find_if(schemas_.begin(), schemas_.end(),
+                                   [&](const ToolSchema& s) { return s.name == name; });
+    if (same != schemas_.end()) {
+        *same = std::move(schema);
+    } else {
+        schemas_.push_back(std::move(schema));
+    }
     handlers_[name] = std::move(handler);
+    prepares_.erase(name);
 }
 
 bool ToolRegistry::Annotate(const std::string& name, ToolAnnotations annotations,
@@ -77,6 +87,7 @@ size_t ToolRegistry::RetainFamilies(const std::vector<std::string>& families) {
             kept.push_back(std::move(schema));
         } else {
             handlers_.erase(schema.name);
+            prepares_.erase(schema.name);
             ++removed;
         }
     }
@@ -84,11 +95,21 @@ size_t ToolRegistry::RetainFamilies(const std::vector<std::string>& families) {
     return removed;
 }
 
+void ToolRegistry::SetPrepare(const std::string& name, std::function<void()> prepare) {
+    prepares_[name] = std::move(prepare);
+}
+
+void ToolRegistry::Prepare(const std::string& name) const {
+    const auto found = prepares_.find(name);
+    if (found != prepares_.end()) found->second();
+}
+
 ToolHandler ToolRegistry::Take(const std::string& name) {
     const auto found = handlers_.find(name);
     if (found == handlers_.end()) return {};
     auto handler = std::move(found->second);
     handlers_.erase(found);
+    prepares_.erase(name);
     for (auto it = schemas_.begin(); it != schemas_.end(); ++it) {
         if (it->name == name) {
             schemas_.erase(it);
