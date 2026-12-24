@@ -54,9 +54,9 @@
 /compositeView/viewNode/element/inlineType/dataElementName	ST	member	.fields[0].inline_type.data_element_name
 /compositeView/viewNode/element/fixedUnit@intValue	ST	member	.fields[0].fixed_unit_int_value
 /compositeView/viewNode/element/fixedUnit	ST	member	.fields[0].fixed_unit
-/compositeView/viewNode/element/restriction@element	ST	raw	.fields[0].extra.restriction@element
-/compositeView/viewNode/element/restriction/valueFilter@value	ST	raw	.fields[0].extra.restriction.valueFilter@value
-/compositeView/viewNode/element/restriction/valueFilter@valueInt	ST	raw	.fields[0].extra.restriction.valueFilter@valueInt
+/compositeView/viewNode/element/restriction@element	ST	member	.fields[0].restriction.element
+/compositeView/viewNode/element/restriction/valueFilter@value	ST	member	.fields[0].restriction.value_filter[0].value
+/compositeView/viewNode/element/restriction/valueFilter@valueInt	ST	member	.fields[0].restriction.value_filter[0].value_int
 /compositeView/viewNode/element/localProperties/descriptions@textType	ST	member	.fields[0].local_properties.descriptions.text_type
 /compositeView/viewNode/element/localProperties/descriptions@label	ST	member	.fields[0].description
 /compositeView/viewNode/element/localProperties/descriptions@quickInfo	ST	member	.fields[0].local_properties.descriptions.quick_info
@@ -104,21 +104,21 @@
 /compositeView/viewNode/element/link@length	ST	member	.fields[0].link[0].length
 /compositeView/viewNode/element/associationType	ST	member	.fields[0].association_type
 /compositeView/viewNode/element/associationValid	ST	member	.fields[0].association_valid
-/compositeView/viewNode/element/consumptionViewProperties@objectType	ST	member	.fields[0].non_cumulative
-/compositeView/viewNode/element/consumptionViewProperties@metaObject	ST	raw	.fields[0].extra.consumptionViewProperties@metaObject
-/compositeView/viewNode/element/consumptionViewProperties@odsOnly	ST	raw	.fields[0].extra.consumptionViewProperties@odsOnly
-/compositeView/viewNode/element/consumptionViewProperties@nonCumulative	ST	member	.fields[0].non_cumulative
-/compositeView/viewNode/element/consumptionViewProperties@highCardinality	ST	raw	.fields[0].extra.consumptionViewProperties@highCardinality
-/compositeView/viewNode/element/consumptionViewProperties@fieldName	ST	raw	.fields[0].extra.consumptionViewProperties@fieldName
-/compositeView/viewNode/element/consumptionViewProperties@sidConversionType	ST	raw	.fields[0].extra.consumptionViewProperties@sidConversionType
-/compositeView/viewNode/element/consumptionViewProperties	ST	lost	
-/compositeView/viewNode/element/Parameter@mandatory	ST	raw	.fields[0].extra.Parameter@mandatory
-/compositeView/viewNode/element/Parameter@multipleSelections	ST	raw	.fields[0].extra.Parameter@multipleSelections
-/compositeView/viewNode/element/Parameter/defaultValue@valueInt	ST	raw	.fields[0].extra.Parameter.defaultValue@valueInt
-/compositeView/viewNode/element/Parameter/defaultValue	ST	raw	.fields[0].extra.Parameter.defaultValue
-/compositeView/viewNode/element/Parameter/defaultExpression@nil	ST	raw	.fields[0].extra.Parameter.defaultExpression@nil
-/compositeView/viewNode/element/Parameter/defaultExpression@language	ST	raw	.fields[0].extra.Parameter.defaultExpression@language
-/compositeView/viewNode/element/Parameter/defaultExpression/formula	ST	raw	.fields[0].extra.Parameter.defaultExpression.formula
+/compositeView/viewNode/element/consumptionViewProperties@objectType	ST	member	.fields[0].consumption_view_properties.object_type
+/compositeView/viewNode/element/consumptionViewProperties@metaObject	ST	member	.fields[0].consumption_view_properties.meta_object
+/compositeView/viewNode/element/consumptionViewProperties@odsOnly	ST	member	.fields[0].consumption_view_properties.ods_only
+/compositeView/viewNode/element/consumptionViewProperties@nonCumulative	ST	member	.fields[0].consumption_view_properties.non_cumulative
+/compositeView/viewNode/element/consumptionViewProperties@highCardinality	ST	member	.fields[0].consumption_view_properties.high_cardinality
+/compositeView/viewNode/element/consumptionViewProperties@fieldName	ST	member	.fields[0].consumption_view_properties.field_name
+/compositeView/viewNode/element/consumptionViewProperties@sidConversionType	ST	member	.fields[0].consumption_view_properties.sid_conversion_type
+/compositeView/viewNode/element/consumptionViewProperties	ST	member	.fields[0].consumption_view_properties.value
+/compositeView/viewNode/element/Parameter@mandatory	ST	member	.fields[0].parameter.mandatory
+/compositeView/viewNode/element/Parameter@multipleSelections	ST	member	.fields[0].parameter.multiple_selections
+/compositeView/viewNode/element/Parameter/defaultValue@valueInt	ST	member	.fields[0].parameter.default_value.value_int
+/compositeView/viewNode/element/Parameter/defaultValue	ST	member	.fields[0].parameter.default_value.value
+/compositeView/viewNode/element/Parameter/defaultExpression@nil	ST	member	.fields[0].parameter.default_expression.nil
+/compositeView/viewNode/element/Parameter/defaultExpression@language	ST	member	.fields[0].parameter.default_expression.language
+/compositeView/viewNode/element/Parameter/defaultExpression/formula	ST	member	.fields[0].parameter.default_expression.formula
 /compositeView/viewNode/input@name	ST	member	.nodes[0].inputs[0].name
 /compositeView/viewNode/input@alias	ST	member	.nodes[0].inputs[0].alias
 /compositeView/viewNode/input@selectAll	ST	raw	.nodes[0].inputs[0].extra.selectAll
@@ -178,9 +178,9 @@
 /compositeView/viewNode/input/temporalElement/inlineType/dataElementName	ST	member	.nodes[0].inputs[0].temporal_elements[0].inline_type.data_element_name
 /compositeView/viewNode/input/temporalElement/fixedUnit@intValue	ST	member	.nodes[0].inputs[0].temporal_elements[0].fixed_unit_int_value
 /compositeView/viewNode/input/temporalElement/fixedUnit	ST	member	.nodes[0].inputs[0].temporal_elements[0].fixed_unit
-/compositeView/viewNode/input/temporalElement/restriction@element	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.restriction@element
-/compositeView/viewNode/input/temporalElement/restriction/valueFilter@value	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.restriction.valueFilter@value
-/compositeView/viewNode/input/temporalElement/restriction/valueFilter@valueInt	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.restriction.valueFilter@valueInt
+/compositeView/viewNode/input/temporalElement/restriction@element	ST	member	.nodes[0].inputs[0].temporal_elements[0].restriction.element
+/compositeView/viewNode/input/temporalElement/restriction/valueFilter@value	ST	member	.nodes[0].inputs[0].temporal_elements[0].restriction.value_filter[0].value
+/compositeView/viewNode/input/temporalElement/restriction/valueFilter@valueInt	ST	member	.nodes[0].inputs[0].temporal_elements[0].restriction.value_filter[0].value_int
 /compositeView/viewNode/input/temporalElement/localProperties/descriptions@textType	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.descriptions.text_type
 /compositeView/viewNode/input/temporalElement/localProperties/descriptions@label	ST	member	.nodes[0].inputs[0].temporal_elements[0].description
 /compositeView/viewNode/input/temporalElement/localProperties/descriptions@quickInfo	ST	member	.nodes[0].inputs[0].temporal_elements[0].local_properties.descriptions.quick_info
@@ -228,21 +228,21 @@
 /compositeView/viewNode/input/temporalElement/link@length	ST	member	.nodes[0].inputs[0].temporal_elements[0].link[0].length
 /compositeView/viewNode/input/temporalElement/associationType	ST	member	.nodes[0].inputs[0].temporal_elements[0].association_type
 /compositeView/viewNode/input/temporalElement/associationValid	ST	member	.nodes[0].inputs[0].temporal_elements[0].association_valid
-/compositeView/viewNode/input/temporalElement/consumptionViewProperties@objectType	ST	member	.nodes[0].inputs[0].temporal_elements[0].non_cumulative
-/compositeView/viewNode/input/temporalElement/consumptionViewProperties@metaObject	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.consumptionViewProperties@metaObject
-/compositeView/viewNode/input/temporalElement/consumptionViewProperties@odsOnly	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.consumptionViewProperties@odsOnly
-/compositeView/viewNode/input/temporalElement/consumptionViewProperties@nonCumulative	ST	member	.nodes[0].inputs[0].temporal_elements[0].non_cumulative
-/compositeView/viewNode/input/temporalElement/consumptionViewProperties@highCardinality	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.consumptionViewProperties@highCardinality
-/compositeView/viewNode/input/temporalElement/consumptionViewProperties@fieldName	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.consumptionViewProperties@fieldName
-/compositeView/viewNode/input/temporalElement/consumptionViewProperties@sidConversionType	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.consumptionViewProperties@sidConversionType
-/compositeView/viewNode/input/temporalElement/consumptionViewProperties	ST	lost	
-/compositeView/viewNode/input/temporalElement/Parameter@mandatory	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.Parameter@mandatory
-/compositeView/viewNode/input/temporalElement/Parameter@multipleSelections	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.Parameter@multipleSelections
-/compositeView/viewNode/input/temporalElement/Parameter/defaultValue@valueInt	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.Parameter.defaultValue@valueInt
-/compositeView/viewNode/input/temporalElement/Parameter/defaultValue	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.Parameter.defaultValue
-/compositeView/viewNode/input/temporalElement/Parameter/defaultExpression@nil	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.Parameter.defaultExpression@nil
-/compositeView/viewNode/input/temporalElement/Parameter/defaultExpression@language	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.Parameter.defaultExpression@language
-/compositeView/viewNode/input/temporalElement/Parameter/defaultExpression/formula	ST	raw	.nodes[0].inputs[0].temporal_elements[0].extra.Parameter.defaultExpression.formula
+/compositeView/viewNode/input/temporalElement/consumptionViewProperties@objectType	ST	member	.nodes[0].inputs[0].temporal_elements[0].consumption_view_properties.object_type
+/compositeView/viewNode/input/temporalElement/consumptionViewProperties@metaObject	ST	member	.nodes[0].inputs[0].temporal_elements[0].consumption_view_properties.meta_object
+/compositeView/viewNode/input/temporalElement/consumptionViewProperties@odsOnly	ST	member	.nodes[0].inputs[0].temporal_elements[0].consumption_view_properties.ods_only
+/compositeView/viewNode/input/temporalElement/consumptionViewProperties@nonCumulative	ST	member	.nodes[0].inputs[0].temporal_elements[0].consumption_view_properties.non_cumulative
+/compositeView/viewNode/input/temporalElement/consumptionViewProperties@highCardinality	ST	member	.nodes[0].inputs[0].temporal_elements[0].consumption_view_properties.high_cardinality
+/compositeView/viewNode/input/temporalElement/consumptionViewProperties@fieldName	ST	member	.nodes[0].inputs[0].temporal_elements[0].consumption_view_properties.field_name
+/compositeView/viewNode/input/temporalElement/consumptionViewProperties@sidConversionType	ST	member	.nodes[0].inputs[0].temporal_elements[0].consumption_view_properties.sid_conversion_type
+/compositeView/viewNode/input/temporalElement/consumptionViewProperties	ST	member	.nodes[0].inputs[0].temporal_elements[0].consumption_view_properties.value
+/compositeView/viewNode/input/temporalElement/Parameter@mandatory	ST	member	.nodes[0].inputs[0].temporal_elements[0].parameter.mandatory
+/compositeView/viewNode/input/temporalElement/Parameter@multipleSelections	ST	member	.nodes[0].inputs[0].temporal_elements[0].parameter.multiple_selections
+/compositeView/viewNode/input/temporalElement/Parameter/defaultValue@valueInt	ST	member	.nodes[0].inputs[0].temporal_elements[0].parameter.default_value.value_int
+/compositeView/viewNode/input/temporalElement/Parameter/defaultValue	ST	member	.nodes[0].inputs[0].temporal_elements[0].parameter.default_value.value
+/compositeView/viewNode/input/temporalElement/Parameter/defaultExpression@nil	ST	member	.nodes[0].inputs[0].temporal_elements[0].parameter.default_expression.nil
+/compositeView/viewNode/input/temporalElement/Parameter/defaultExpression@language	ST	member	.nodes[0].inputs[0].temporal_elements[0].parameter.default_expression.language
+/compositeView/viewNode/input/temporalElement/Parameter/defaultExpression/formula	ST	member	.nodes[0].inputs[0].temporal_elements[0].parameter.default_expression.formula
 /compositeView/viewNode/input/technicalElement@name	ST	member	.nodes[0].inputs[0].technical_elements[0].name
 /compositeView/viewNode/input/technicalElement@aggregationBehavior	ST	member	.nodes[0].inputs[0].technical_elements[0].aggregation
 /compositeView/viewNode/input/technicalElement@infoObjectName	ST	member	.nodes[0].inputs[0].technical_elements[0].info_object
@@ -273,9 +273,9 @@
 /compositeView/viewNode/input/technicalElement/inlineType/dataElementName	ST	member	.nodes[0].inputs[0].technical_elements[0].inline_type.data_element_name
 /compositeView/viewNode/input/technicalElement/fixedUnit@intValue	ST	member	.nodes[0].inputs[0].technical_elements[0].fixed_unit_int_value
 /compositeView/viewNode/input/technicalElement/fixedUnit	ST	member	.nodes[0].inputs[0].technical_elements[0].fixed_unit
-/compositeView/viewNode/input/technicalElement/restriction@element	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.restriction@element
-/compositeView/viewNode/input/technicalElement/restriction/valueFilter@value	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.restriction.valueFilter@value
-/compositeView/viewNode/input/technicalElement/restriction/valueFilter@valueInt	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.restriction.valueFilter@valueInt
+/compositeView/viewNode/input/technicalElement/restriction@element	ST	member	.nodes[0].inputs[0].technical_elements[0].restriction.element
+/compositeView/viewNode/input/technicalElement/restriction/valueFilter@value	ST	member	.nodes[0].inputs[0].technical_elements[0].restriction.value_filter[0].value
+/compositeView/viewNode/input/technicalElement/restriction/valueFilter@valueInt	ST	member	.nodes[0].inputs[0].technical_elements[0].restriction.value_filter[0].value_int
 /compositeView/viewNode/input/technicalElement/localProperties/descriptions@textType	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.descriptions.text_type
 /compositeView/viewNode/input/technicalElement/localProperties/descriptions@label	ST	member	.nodes[0].inputs[0].technical_elements[0].description
 /compositeView/viewNode/input/technicalElement/localProperties/descriptions@quickInfo	ST	member	.nodes[0].inputs[0].technical_elements[0].local_properties.descriptions.quick_info
@@ -323,21 +323,21 @@
 /compositeView/viewNode/input/technicalElement/link@length	ST	member	.nodes[0].inputs[0].technical_elements[0].link[0].length
 /compositeView/viewNode/input/technicalElement/associationType	ST	member	.nodes[0].inputs[0].technical_elements[0].association_type
 /compositeView/viewNode/input/technicalElement/associationValid	ST	member	.nodes[0].inputs[0].technical_elements[0].association_valid
-/compositeView/viewNode/input/technicalElement/consumptionViewProperties@objectType	ST	member	.nodes[0].inputs[0].technical_elements[0].non_cumulative
-/compositeView/viewNode/input/technicalElement/consumptionViewProperties@metaObject	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.consumptionViewProperties@metaObject
-/compositeView/viewNode/input/technicalElement/consumptionViewProperties@odsOnly	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.consumptionViewProperties@odsOnly
-/compositeView/viewNode/input/technicalElement/consumptionViewProperties@nonCumulative	ST	member	.nodes[0].inputs[0].technical_elements[0].non_cumulative
-/compositeView/viewNode/input/technicalElement/consumptionViewProperties@highCardinality	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.consumptionViewProperties@highCardinality
-/compositeView/viewNode/input/technicalElement/consumptionViewProperties@fieldName	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.consumptionViewProperties@fieldName
-/compositeView/viewNode/input/technicalElement/consumptionViewProperties@sidConversionType	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.consumptionViewProperties@sidConversionType
-/compositeView/viewNode/input/technicalElement/consumptionViewProperties	ST	lost	
-/compositeView/viewNode/input/technicalElement/Parameter@mandatory	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.Parameter@mandatory
-/compositeView/viewNode/input/technicalElement/Parameter@multipleSelections	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.Parameter@multipleSelections
-/compositeView/viewNode/input/technicalElement/Parameter/defaultValue@valueInt	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.Parameter.defaultValue@valueInt
-/compositeView/viewNode/input/technicalElement/Parameter/defaultValue	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.Parameter.defaultValue
-/compositeView/viewNode/input/technicalElement/Parameter/defaultExpression@nil	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.Parameter.defaultExpression@nil
-/compositeView/viewNode/input/technicalElement/Parameter/defaultExpression@language	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.Parameter.defaultExpression@language
-/compositeView/viewNode/input/technicalElement/Parameter/defaultExpression/formula	ST	raw	.nodes[0].inputs[0].technical_elements[0].extra.Parameter.defaultExpression.formula
+/compositeView/viewNode/input/technicalElement/consumptionViewProperties@objectType	ST	member	.nodes[0].inputs[0].technical_elements[0].consumption_view_properties.object_type
+/compositeView/viewNode/input/technicalElement/consumptionViewProperties@metaObject	ST	member	.nodes[0].inputs[0].technical_elements[0].consumption_view_properties.meta_object
+/compositeView/viewNode/input/technicalElement/consumptionViewProperties@odsOnly	ST	member	.nodes[0].inputs[0].technical_elements[0].consumption_view_properties.ods_only
+/compositeView/viewNode/input/technicalElement/consumptionViewProperties@nonCumulative	ST	member	.nodes[0].inputs[0].technical_elements[0].consumption_view_properties.non_cumulative
+/compositeView/viewNode/input/technicalElement/consumptionViewProperties@highCardinality	ST	member	.nodes[0].inputs[0].technical_elements[0].consumption_view_properties.high_cardinality
+/compositeView/viewNode/input/technicalElement/consumptionViewProperties@fieldName	ST	member	.nodes[0].inputs[0].technical_elements[0].consumption_view_properties.field_name
+/compositeView/viewNode/input/technicalElement/consumptionViewProperties@sidConversionType	ST	member	.nodes[0].inputs[0].technical_elements[0].consumption_view_properties.sid_conversion_type
+/compositeView/viewNode/input/technicalElement/consumptionViewProperties	ST	member	.nodes[0].inputs[0].technical_elements[0].consumption_view_properties.value
+/compositeView/viewNode/input/technicalElement/Parameter@mandatory	ST	member	.nodes[0].inputs[0].technical_elements[0].parameter.mandatory
+/compositeView/viewNode/input/technicalElement/Parameter@multipleSelections	ST	member	.nodes[0].inputs[0].technical_elements[0].parameter.multiple_selections
+/compositeView/viewNode/input/technicalElement/Parameter/defaultValue@valueInt	ST	member	.nodes[0].inputs[0].technical_elements[0].parameter.default_value.value_int
+/compositeView/viewNode/input/technicalElement/Parameter/defaultValue	ST	member	.nodes[0].inputs[0].technical_elements[0].parameter.default_value.value
+/compositeView/viewNode/input/technicalElement/Parameter/defaultExpression@nil	ST	member	.nodes[0].inputs[0].technical_elements[0].parameter.default_expression.nil
+/compositeView/viewNode/input/technicalElement/Parameter/defaultExpression@language	ST	member	.nodes[0].inputs[0].technical_elements[0].parameter.default_expression.language
+/compositeView/viewNode/input/technicalElement/Parameter/defaultExpression/formula	ST	member	.nodes[0].inputs[0].technical_elements[0].parameter.default_expression.formula
 /compositeView/viewNode/join@cardinality	ST	raw	.nodes[0].joins[0].properties.cardinality
 /compositeView/viewNode/join@joinType	ST	raw	.nodes[0].joins[0].properties.joinType
 /compositeView/viewNode/join@leftInput	ST	raw	.nodes[0].joins[0].properties.leftInput
@@ -449,9 +449,9 @@
 /compositeView/globalTemporalElement/inlineType/dataElementName	ST	member	.global_temporal_elements[0].inline_type.data_element_name
 /compositeView/globalTemporalElement/fixedUnit@intValue	ST	member	.global_temporal_elements[0].fixed_unit_int_value
 /compositeView/globalTemporalElement/fixedUnit	ST	member	.global_temporal_elements[0].fixed_unit
-/compositeView/globalTemporalElement/restriction@element	ST	raw	.global_temporal_elements[0].extra.restriction@element
-/compositeView/globalTemporalElement/restriction/valueFilter@value	ST	raw	.global_temporal_elements[0].extra.restriction.valueFilter@value
-/compositeView/globalTemporalElement/restriction/valueFilter@valueInt	ST	raw	.global_temporal_elements[0].extra.restriction.valueFilter@valueInt
+/compositeView/globalTemporalElement/restriction@element	ST	member	.global_temporal_elements[0].restriction.element
+/compositeView/globalTemporalElement/restriction/valueFilter@value	ST	member	.global_temporal_elements[0].restriction.value_filter[0].value
+/compositeView/globalTemporalElement/restriction/valueFilter@valueInt	ST	member	.global_temporal_elements[0].restriction.value_filter[0].value_int
 /compositeView/globalTemporalElement/localProperties/descriptions@textType	ST	member	.global_temporal_elements[0].local_properties.descriptions.text_type
 /compositeView/globalTemporalElement/localProperties/descriptions@label	ST	member	.global_temporal_elements[0].description
 /compositeView/globalTemporalElement/localProperties/descriptions@quickInfo	ST	member	.global_temporal_elements[0].local_properties.descriptions.quick_info
@@ -499,21 +499,21 @@
 /compositeView/globalTemporalElement/link@length	ST	member	.global_temporal_elements[0].link[0].length
 /compositeView/globalTemporalElement/associationType	ST	member	.global_temporal_elements[0].association_type
 /compositeView/globalTemporalElement/associationValid	ST	member	.global_temporal_elements[0].association_valid
-/compositeView/globalTemporalElement/consumptionViewProperties@objectType	ST	member	.global_temporal_elements[0].non_cumulative
-/compositeView/globalTemporalElement/consumptionViewProperties@metaObject	ST	raw	.global_temporal_elements[0].extra.consumptionViewProperties@metaObject
-/compositeView/globalTemporalElement/consumptionViewProperties@odsOnly	ST	raw	.global_temporal_elements[0].extra.consumptionViewProperties@odsOnly
-/compositeView/globalTemporalElement/consumptionViewProperties@nonCumulative	ST	member	.global_temporal_elements[0].non_cumulative
-/compositeView/globalTemporalElement/consumptionViewProperties@highCardinality	ST	raw	.global_temporal_elements[0].extra.consumptionViewProperties@highCardinality
-/compositeView/globalTemporalElement/consumptionViewProperties@fieldName	ST	raw	.global_temporal_elements[0].extra.consumptionViewProperties@fieldName
-/compositeView/globalTemporalElement/consumptionViewProperties@sidConversionType	ST	raw	.global_temporal_elements[0].extra.consumptionViewProperties@sidConversionType
-/compositeView/globalTemporalElement/consumptionViewProperties	ST	lost	
-/compositeView/globalTemporalElement/Parameter@mandatory	ST	raw	.global_temporal_elements[0].extra.Parameter@mandatory
-/compositeView/globalTemporalElement/Parameter@multipleSelections	ST	raw	.global_temporal_elements[0].extra.Parameter@multipleSelections
-/compositeView/globalTemporalElement/Parameter/defaultValue@valueInt	ST	raw	.global_temporal_elements[0].extra.Parameter.defaultValue@valueInt
-/compositeView/globalTemporalElement/Parameter/defaultValue	ST	raw	.global_temporal_elements[0].extra.Parameter.defaultValue
-/compositeView/globalTemporalElement/Parameter/defaultExpression@nil	ST	raw	.global_temporal_elements[0].extra.Parameter.defaultExpression@nil
-/compositeView/globalTemporalElement/Parameter/defaultExpression@language	ST	raw	.global_temporal_elements[0].extra.Parameter.defaultExpression@language
-/compositeView/globalTemporalElement/Parameter/defaultExpression/formula	ST	raw	.global_temporal_elements[0].extra.Parameter.defaultExpression.formula
+/compositeView/globalTemporalElement/consumptionViewProperties@objectType	ST	member	.global_temporal_elements[0].consumption_view_properties.object_type
+/compositeView/globalTemporalElement/consumptionViewProperties@metaObject	ST	member	.global_temporal_elements[0].consumption_view_properties.meta_object
+/compositeView/globalTemporalElement/consumptionViewProperties@odsOnly	ST	member	.global_temporal_elements[0].consumption_view_properties.ods_only
+/compositeView/globalTemporalElement/consumptionViewProperties@nonCumulative	ST	member	.global_temporal_elements[0].consumption_view_properties.non_cumulative
+/compositeView/globalTemporalElement/consumptionViewProperties@highCardinality	ST	member	.global_temporal_elements[0].consumption_view_properties.high_cardinality
+/compositeView/globalTemporalElement/consumptionViewProperties@fieldName	ST	member	.global_temporal_elements[0].consumption_view_properties.field_name
+/compositeView/globalTemporalElement/consumptionViewProperties@sidConversionType	ST	member	.global_temporal_elements[0].consumption_view_properties.sid_conversion_type
+/compositeView/globalTemporalElement/consumptionViewProperties	ST	member	.global_temporal_elements[0].consumption_view_properties.value
+/compositeView/globalTemporalElement/Parameter@mandatory	ST	member	.global_temporal_elements[0].parameter.mandatory
+/compositeView/globalTemporalElement/Parameter@multipleSelections	ST	member	.global_temporal_elements[0].parameter.multiple_selections
+/compositeView/globalTemporalElement/Parameter/defaultValue@valueInt	ST	member	.global_temporal_elements[0].parameter.default_value.value_int
+/compositeView/globalTemporalElement/Parameter/defaultValue	ST	member	.global_temporal_elements[0].parameter.default_value.value
+/compositeView/globalTemporalElement/Parameter/defaultExpression@nil	ST	member	.global_temporal_elements[0].parameter.default_expression.nil
+/compositeView/globalTemporalElement/Parameter/defaultExpression@language	ST	member	.global_temporal_elements[0].parameter.default_expression.language
+/compositeView/globalTemporalElement/Parameter/defaultExpression/formula	ST	member	.global_temporal_elements[0].parameter.default_expression.formula
 /compositeView/requiredEntity@schemaVersion	ST	lost	
 /compositeView/requiredEntity@name	ST	lost	
 /compositeView/requiredEntity@physicalSchemaName	ST	lost	
@@ -546,8 +546,8 @@
 /compositeView/requiredEntity/element/inlineType@semanticType	ST	member	.required_entity.elements[0].inline_type.semantic_type
 /compositeView/requiredEntity/element/inlineType/dataElementName	ST	member	.required_entity.elements[0].inline_type.data_element_name
 /compositeView/requiredEntity/element/unitCurrencyElement	ST	member	.required_entity.elements[0].unit_element
-/compositeView/requiredEntity/element/restriction@element	ST	lost	
-/compositeView/requiredEntity/element/restriction/valueFilter@value	ST	lost	
+/compositeView/requiredEntity/element/restriction@element	ST	member	.required_entity.elements[0].restriction.element
+/compositeView/requiredEntity/element/restriction/valueFilter@value	ST	member	.required_entity.elements[0].restriction.value_filter[0].value
 /compositeView/requiredEntity/element/localProperties/descriptions@textType	ST	member	.required_entity.elements[0].local_properties.descriptions.text_type
 /compositeView/requiredEntity/element/localProperties/descriptions@label	ST	member	.required_entity.elements[0].local_properties.descriptions.label
 /compositeView/requiredEntity/element/localProperties/descriptions@quickInfo	ST	member	.required_entity.elements[0].local_properties.descriptions.quick_info
@@ -594,20 +594,20 @@
 /compositeView/requiredEntity/element/link@title	ST	member	.required_entity.elements[0].link[0].title
 /compositeView/requiredEntity/element/link@length	ST	member	.required_entity.elements[0].link[0].length
 /compositeView/requiredEntity/element/associationType	ST	member	.required_entity.elements[0].association_type
-/compositeView/requiredEntity/element/consumptionViewProperties@objectType	ST	lost	
-/compositeView/requiredEntity/element/consumptionViewProperties@metaObject	ST	lost	
-/compositeView/requiredEntity/element/consumptionViewProperties@odsOnly	ST	lost	
-/compositeView/requiredEntity/element/consumptionViewProperties@nonCumulative	ST	lost	
-/compositeView/requiredEntity/element/consumptionViewProperties@fieldName	ST	lost	
-/compositeView/requiredEntity/element/consumptionViewProperties@sidConversionType	ST	lost	
-/compositeView/requiredEntity/element/consumptionViewProperties	ST	lost	
-/compositeView/requiredEntity/element/Parameter@mandatory	ST	lost	
-/compositeView/requiredEntity/element/Parameter@multipleSelections	ST	lost	
-/compositeView/requiredEntity/element/Parameter/defaultValue@valueInt	ST	lost	
-/compositeView/requiredEntity/element/Parameter/defaultValue	ST	lost	
-/compositeView/requiredEntity/element/Parameter/defaultExpression@nil	ST	lost	
-/compositeView/requiredEntity/element/Parameter/defaultExpression@language	ST	lost	
-/compositeView/requiredEntity/element/Parameter/defaultExpression/formula	ST	lost	
+/compositeView/requiredEntity/element/consumptionViewProperties@objectType	ST	member	.required_entity.elements[0].consumption_view_properties.object_type
+/compositeView/requiredEntity/element/consumptionViewProperties@metaObject	ST	member	.required_entity.elements[0].consumption_view_properties.meta_object
+/compositeView/requiredEntity/element/consumptionViewProperties@odsOnly	ST	member	.required_entity.elements[0].consumption_view_properties.ods_only
+/compositeView/requiredEntity/element/consumptionViewProperties@nonCumulative	ST	member	.required_entity.elements[0].consumption_view_properties.non_cumulative
+/compositeView/requiredEntity/element/consumptionViewProperties@fieldName	ST	member	.required_entity.elements[0].consumption_view_properties.field_name
+/compositeView/requiredEntity/element/consumptionViewProperties@sidConversionType	ST	member	.required_entity.elements[0].consumption_view_properties.sid_conversion_type
+/compositeView/requiredEntity/element/consumptionViewProperties	ST	member	.required_entity.elements[0].consumption_view_properties.value
+/compositeView/requiredEntity/element/Parameter@mandatory	ST	member	.required_entity.elements[0].parameter.mandatory
+/compositeView/requiredEntity/element/Parameter@multipleSelections	ST	member	.required_entity.elements[0].parameter.multiple_selections
+/compositeView/requiredEntity/element/Parameter/defaultValue@valueInt	ST	member	.required_entity.elements[0].parameter.default_value.value_int
+/compositeView/requiredEntity/element/Parameter/defaultValue	ST	member	.required_entity.elements[0].parameter.default_value.value
+/compositeView/requiredEntity/element/Parameter/defaultExpression@nil	ST	member	.required_entity.elements[0].parameter.default_expression.nil
+/compositeView/requiredEntity/element/Parameter/defaultExpression@language	ST	member	.required_entity.elements[0].parameter.default_expression.language
+/compositeView/requiredEntity/element/Parameter/defaultExpression/formula	ST	member	.required_entity.elements[0].parameter.default_expression.formula
 /compositeView/requiredEntity/keyElement	ST	lost	
 /compositeView/requiredEntity/tlogoProperties@responsible	ST	lost	
 /compositeView/requiredEntity/tlogoProperties@masterLanguage	ST	lost	

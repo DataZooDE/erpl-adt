@@ -127,9 +127,9 @@
 /dataStore/element/inlineType/dataElementName		member	.fields[0].inline_type.data_element_name
 /dataStore/element/fixedUnit@intValue	ST	member	.fields[0].fixed_unit_int_value
 /dataStore/element/fixedUnit		member	.fields[0].fixed_unit
-/dataStore/element/restriction@element	ST	raw	.fields[0].extra.restriction@element
-/dataStore/element/restriction/valueFilter@value	ST	raw	.fields[0].extra.restriction.valueFilter@value
-/dataStore/element/restriction/valueFilter@valueInt	ST	raw	.fields[0].extra.restriction.valueFilter@valueInt
+/dataStore/element/restriction@element	ST	member	.fields[0].restriction.element
+/dataStore/element/restriction/valueFilter@value	ST	member	.fields[0].restriction.value_filter[0].value
+/dataStore/element/restriction/valueFilter@valueInt	ST	member	.fields[0].restriction.value_filter[0].value_int
 /dataStore/element/localProperties/descriptions@textType	ST	member	.fields[0].local_properties.descriptions.text_type
 /dataStore/element/localProperties/descriptions@label	ST	member	.fields[0].description
 /dataStore/element/localProperties/descriptions@quickInfo	ST	member	.fields[0].local_properties.descriptions.quick_info
@@ -172,18 +172,18 @@
 /dataStore/element/compoundInfoObject		member	.fields[0].compounding[0]
 /dataStore/element/associationType		member	.fields[0].association_type
 /dataStore/element/associationValid		member	.fields[0].association_valid
-/dataStore/element/consumptionViewProperties@objectType	ST	member	.fields[0].non_cumulative
-/dataStore/element/consumptionViewProperties@metaObject	ST	raw	.fields[0].extra.consumptionViewProperties@metaObject
-/dataStore/element/consumptionViewProperties@odsOnly	ST	raw	.fields[0].extra.consumptionViewProperties@odsOnly
-/dataStore/element/consumptionViewProperties@nonCumulative	ST	member	.fields[0].non_cumulative
-/dataStore/element/consumptionViewProperties@fieldName	ST	raw	.fields[0].extra.consumptionViewProperties@fieldName
-/dataStore/element/consumptionViewProperties@sidConversionType	ST	raw	.fields[0].extra.consumptionViewProperties@sidConversionType
-/dataStore/element/consumptionViewProperties		lost	
-/dataStore/element/Parameter@mandatory	ST	raw	.fields[0].extra.Parameter@mandatory
-/dataStore/element/Parameter@multipleSelections	ST	raw	.fields[0].extra.Parameter@multipleSelections
-/dataStore/element/Parameter/defaultValue@valueInt	ST	raw	.fields[0].extra.Parameter.defaultValue@valueInt
-/dataStore/element/Parameter/defaultValue		raw	.fields[0].extra.Parameter.defaultValue
-/dataStore/element/Parameter/defaultExpression@nil	ST	raw	.fields[0].extra.Parameter.defaultExpression@nil
-/dataStore/element/Parameter/defaultExpression@language	ST	raw	.fields[0].extra.Parameter.defaultExpression@language
-/dataStore/element/Parameter/defaultExpression/formula		raw	.fields[0].extra.Parameter.defaultExpression.formula
+/dataStore/element/consumptionViewProperties@objectType	ST	member	.fields[0].consumption_view_properties.object_type
+/dataStore/element/consumptionViewProperties@metaObject	ST	member	.fields[0].consumption_view_properties.meta_object
+/dataStore/element/consumptionViewProperties@odsOnly	ST	member	.fields[0].consumption_view_properties.ods_only
+/dataStore/element/consumptionViewProperties@nonCumulative	ST	member	.fields[0].consumption_view_properties.non_cumulative
+/dataStore/element/consumptionViewProperties@fieldName	ST	member	.fields[0].consumption_view_properties.field_name
+/dataStore/element/consumptionViewProperties@sidConversionType	ST	member	.fields[0].consumption_view_properties.sid_conversion_type
+/dataStore/element/consumptionViewProperties		member	.fields[0].consumption_view_properties.value
+/dataStore/element/Parameter@mandatory	ST	member	.fields[0].parameter.mandatory
+/dataStore/element/Parameter@multipleSelections	ST	member	.fields[0].parameter.multiple_selections
+/dataStore/element/Parameter/defaultValue@valueInt	ST	member	.fields[0].parameter.default_value.value_int
+/dataStore/element/Parameter/defaultValue		member	.fields[0].parameter.default_value.value
+/dataStore/element/Parameter/defaultExpression@nil	ST	member	.fields[0].parameter.default_expression.nil
+/dataStore/element/Parameter/defaultExpression@language	ST	member	.fields[0].parameter.default_expression.language
+/dataStore/element/Parameter/defaultExpression/formula		member	.fields[0].parameter.default_expression.formula
 /dataStore/keyElement		member	.fields[0].key

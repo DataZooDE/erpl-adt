@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <fstream>
 #include <map>
+#include <regex>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -31,10 +32,10 @@ namespace {
 
 // The number of `member` rows each file had when a slice last raised it.
 const std::map<std::string, std::size_t> kMinMember = {
-    {"adso", 77},
-    {"adso_st", 83},
+    {"adso", 92},
+    {"adso_st", 99},
     {"dtpa", 9},
-    {"hcpr", 401},
+    {"hcpr", 481},
     {"iobj_characteristic", 34},
     {"iobj_keyfigure", 31},
     {"iobj_st_cha", 32},
@@ -50,8 +51,8 @@ const std::map<std::string, std::size_t> kMinMember = {
     {"query_rkf", 5},
     {"query_structure", 14},
     {"query_variable", 8},
-    {"rsds", 92},
-    {"trfn", 426},
+    {"rsds", 113},
+    {"trfn", 434},
 };
 
 std::string SchemaDir() {
@@ -175,10 +176,17 @@ std::string Changed(const std::string& xml, const std::string& from, const std::
                     ">" + to + "<");
 }
 
+// The transformation document numbers its placeholders ("V0028"), in places
+// that hold a number too.
+std::string Numbered(const std::string& xml) {
+    return std::regex_replace(xml, std::regex("\"V[0-9]+\""), "\"7\"");
+}
+
 std::vector<json> ReadVariants(const std::string& stem) {
     const auto xml = Load(stem + "_full.xml");
     return {Read(stem, xml), Read(stem, Changed(xml, "true", "7")),
-            Read(stem, Changed(xml, "true", "false")), Read(stem, Changed(xml, "false", "true"))};
+            Read(stem, Changed(xml, "true", "false")), Read(stem, Changed(xml, "false", "true")),
+            Read(stem, Numbered(xml))};
 }
 
 void CheckCoverage(const std::string& stem) {

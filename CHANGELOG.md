@@ -9,6 +9,9 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
   referenced InfoObjects as entities, new edge kinds (also the delta key figure of value-change non-cumulatives,
   reference characteristics and stock-coverage time granularity), and dedicated `bw_*` tables (schema version 4, migrated in
   place). `--no-iobj-details`, `--with-routine-source`; `--include-raw-source` now stores BW definitions.
+- **[feature]** Every option of a BW field (inline type, texts, local properties, navigation attributes, parameter,
+  restriction, consumption view and field properties) is read for ADSOs, CompositeProviders, DataSources and
+  transformations, shown by `bw read` and stored in the `definition` of the `bw_*` tables.
 - **[feature]** `catalog get <db> <id>`; `catalog_get` returns a `bw` block.
 - **[feature]** `bw read-iobj`, `bw read-hcpr` and richer ADSO, query, transformation, DTP and DataSource readers;
   newer BW media types are negotiated.

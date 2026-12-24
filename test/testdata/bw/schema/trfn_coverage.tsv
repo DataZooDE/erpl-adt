@@ -287,14 +287,14 @@
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/navigationAttribute/compoundingParent	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[4].nav_attributes[0].compounding_parent
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/navigationAttribute/alias	bwcore:InfoProviderNavigationAttribute	member	.rules[0].step.input_elements[4].nav_attributes[0].alias
 /transformation/group/rule/step[Step]/input/element[DataSourceElement]/description@textType	bwcore:LocalizedBwText	member	.rules[0].step.input_elements[4].description_text.text_type
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@conversionExitSource	rsds:FieldProperties	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@outputLength	rsds:FieldProperties	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@position	rsds:FieldProperties	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@selectionDirect	rsds:FieldProperties	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@selectionOptions	rsds:FieldProperties	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@selectionType	rsds:FieldProperties	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@transfer	rsds:FieldProperties	lost	
-/transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@transferNotAllowed	rsds:FieldProperties	lost	
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@conversionExitSource	rsds:FieldProperties	member	.rules[0].step.input_elements[4].field_properties.conversion_exit_source
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@outputLength	rsds:FieldProperties	member	.rules[0].step.input_elements[4].field_properties.output_length
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@position	rsds:FieldProperties	member	.rules[0].step.input_elements[4].field_properties.position
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@selectionDirect	rsds:FieldProperties	member	.rules[0].step.input_elements[4].field_properties.selection_direct
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@selectionOptions	rsds:FieldProperties	member	.rules[0].step.input_elements[4].field_properties.selection_options
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@selectionType	rsds:FieldProperties	member	.rules[0].step.input_elements[4].field_properties.selection_type
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@transfer	rsds:FieldProperties	member	.rules[0].step.input_elements[4].field_properties.transfer
+/transformation/group/rule/step[Step]/input/element[DataSourceElement]/fieldProperties@transferNotAllowed	rsds:FieldProperties	member	.rules[0].step.input_elements[4].field_properties.transfer_not_allowed
 /transformation/group/rule/step[Step]/input/element[AdsoElement]@associationLastChanged	bwcore:BwElement	member	.rules[0].step.input_elements[6].association_last_changed
 /transformation/group/rule/step[Step]/input/element[AdsoElement]@baseInfoObjectName	bwcore:BwElement	member	.rules[0].step.input_elements[6].base_iobj
 /transformation/group/rule/step[Step]/input/element[AdsoElement]@conversionRoutine	bwcore:BwElement	member	.rules[0].step.input_elements[6].conversion_routine

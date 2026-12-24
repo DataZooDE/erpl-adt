@@ -112,7 +112,7 @@ TEST_CASE("BwElement: ADSO fields, including plain fields without InfoObject",
     CHECK(day.role == "time_characteristic");
     // nonCumulative means something for key figures only; elsewhere it stays raw.
     CHECK_FALSE(day.non_cumulative);
-    CHECK(day.extra.at("nonCumulative") == "true");
+    CHECK(day.consumption_view_properties->non_cumulative == true);
     CHECK(day.is_key);
     CHECK(day.base_iobj == "0DATE");
     CHECK(day.dimension == "GROUP1");
@@ -191,7 +191,7 @@ TEST_CASE("BwElement: child elements without a member are kept", "[adt][bw][elem
     CHECK(month.association_type == "1");
     CHECK(month.local_properties->filter_value_selection_mode == "Q");
     CHECK(month.local_properties->authorization_relevant == "N");
-    CHECK(month.extra.at("consumptionViewProperties@sidConversionType") == "V");
+    CHECK(month.consumption_view_properties->sid_conversion_type == "V");
     CHECK(month.extra.count("consumptionViewProperties@objectType") == 0);
     CHECK(month.extra.count("localProperties@type") == 0);
     CHECK(Element(cube, "0D_FC_NETSA").extra.count("localProperties.decimalPlaces") == 0);
@@ -262,5 +262,33 @@ TEST_CASE("BwElement: local properties and navigation attributes are typed",
     CHECK(e.nav_attributes[0].local_properties->filter_value_selection_mode == "Q");
     CHECK(e.extra.empty());
     CHECK(Lines(adso).find("display=2, referential integrity, authorization relevant=C") !=
+          std::string::npos);
+}
+
+TEST_CASE("BwElement: parameter, restriction and consumption view are typed",
+          "[adt][bw][element]") {
+    const auto adso = OneField(
+        R"(infoObjectName="0CUSTOMER")",
+        R"(<restriction element="#///F2"><valueFilter value="A"/><valueFilter value="B" valueInt="2"/></restriction><consumptionViewProperties objectType="CHA" odsOnly="false" sidConversionType="V" nonCumulative="true"/><Parameter mandatory="true" multipleSelections="false"><defaultValue>X</defaultValue><defaultExpression language="ABAP"><formula>SY-DATUM</formula></defaultExpression></Parameter><fieldProperties position="3" transfer="false"/>)");
+    const auto& e = Element(adso, "F1");
+    REQUIRE(e.restriction.has_value());
+    CHECK(e.restriction->element == "#///F2");
+    REQUIRE(e.restriction->value_filters.size() == 2);
+    CHECK(e.restriction->value_filters[1].value_int == "2");
+    REQUIRE(e.consumption_view_properties.has_value());
+    CHECK(e.consumption_view_properties->sid_conversion_type == "V");
+    CHECK(e.consumption_view_properties->ods_only == false);
+    // Only a key figure is non-cumulative; what the view says is kept.
+    CHECK(e.consumption_view_properties->non_cumulative == true);
+    CHECK_FALSE(e.non_cumulative);
+    REQUIRE(e.parameter.has_value());
+    CHECK(e.parameter->mandatory == true);
+    CHECK(e.parameter->default_value->value == "X");
+    CHECK(e.parameter->default_expression->formula == "SY-DATUM");
+    REQUIRE(e.field_properties.has_value());
+    CHECK(e.field_properties->position == 3);
+    CHECK(e.field_properties->transfer == false);
+    CHECK(e.extra.empty());
+    CHECK(Lines(adso).find("parameter=mandatory, default=X, default formula=SY-DATUM, restriction=A|B") !=
           std::string::npos);
 }

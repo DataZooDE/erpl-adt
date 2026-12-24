@@ -126,7 +126,7 @@ TEST_CASE("BwAdsoDetailToJson: new field facts and settings", "[adt][bw][json]")
     CHECK(qty.at("aggregation") == "SUM");
     CHECK(qty.at("precision") == 13);
     CHECK_FALSE(j.at("fields")[0].contains("non_cumulative"));
-    CHECK(j.at("fields")[0].at("extra").at("nonCumulative") == "true");
+    CHECK(j.at("fields")[0].at("consumption_view_properties").at("non_cumulative") == true);
 }
 
 TEST_CASE("BwAdsoFieldTable and lines: the text form", "[adt][bw][json]") {

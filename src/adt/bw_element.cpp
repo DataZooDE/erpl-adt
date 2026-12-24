@@ -106,6 +106,93 @@ std::optional<BwLocalProperties> LocalProperties(const Element* parent,
     return result;
 }
 
+std::optional<BwElementParameter> Parameter(const Element* parent,
+                                            std::map<std::string, std::string>& extra) {
+    const auto* element = FirstChildByLocalName(parent, "Parameter");
+    if (element == nullptr) return std::nullopt;
+    BwElementParameter parameter;
+    parameter.mandatory = Bool(Attr(element, "mandatory"), "Parameter@mandatory", extra);
+    parameter.multiple_selections =
+        Bool(Attr(element, "multipleSelections"), "Parameter@multipleSelections", extra);
+    if (const auto* value = FirstChildByLocalName(element, "defaultValue")) {
+        BwParameterValue v;
+        v.value = value->GetText() != nullptr ? value->GetText() : "";
+        v.value_int = Attr(value, "valueInt");
+        parameter.default_value = std::move(v);
+    }
+    if (const auto* expression = FirstChildByLocalName(element, "defaultExpression")) {
+        BwDefaultExpression x;
+        x.nil = Bool(atom_parser::AttrByLocalName(expression, "nil"),
+                     "Parameter.defaultExpression@nil", extra);
+        x.language = Attr(expression, "language");
+        x.formula = Text(expression, "formula");
+        parameter.default_expression = std::move(x);
+    }
+    return parameter;
+}
+
+std::optional<BwElementRestriction> Restriction(const Element* parent) {
+    const auto* element = FirstChildByLocalName(parent, "restriction");
+    if (element == nullptr) return std::nullopt;
+    BwElementRestriction restriction;
+    restriction.element = Attr(element, "element");
+    for (auto* child = element->FirstChildElement(); child != nullptr;
+         child = child->NextSiblingElement()) {
+        if (!atom_parser::HasLocalName(child, "valueFilter")) continue;
+        BwValueFilter filter;
+        filter.value = Attr(child, "value");
+        filter.value_int = Attr(child, "valueInt");
+        restriction.value_filters.push_back(std::move(filter));
+    }
+    return restriction;
+}
+
+std::optional<BwConsumptionViewProperties> ConsumptionView(
+    const Element* parent, std::map<std::string, std::string>& extra) {
+    const auto* element = FirstChildByLocalName(parent, "consumptionViewProperties");
+    if (element == nullptr) return std::nullopt;
+    const std::string prefix = "consumptionViewProperties@";
+    BwConsumptionViewProperties view;
+    view.value = element->GetText() != nullptr ? element->GetText() : "";
+    view.object_type = Attr(element, "objectType");
+    view.meta_object = Attr(element, "metaObject");
+    view.field_name = Attr(element, "fieldName");
+    view.sid_conversion_type = Attr(element, "sidConversionType");
+    view.ods_only = Bool(Attr(element, "odsOnly"), prefix + "odsOnly", extra);
+    view.non_cumulative = Bool(Attr(element, "nonCumulative"), prefix + "nonCumulative", extra);
+    view.high_cardinality =
+        Bool(Attr(element, "highCardinality"), prefix + "highCardinality", extra);
+    KeepUnknownAttributes(element,
+                          std::initializer_list<std::string_view>{
+                              "objectType", "metaObject", "fieldName", "sidConversionType",
+                              "odsOnly", "nonCumulative", "highCardinality"},
+                          extra, prefix);
+    return view;
+}
+
+std::optional<BwElementFieldProperties> FieldProperties(
+    const Element* parent, std::map<std::string, std::string>& extra) {
+    const auto* element = FirstChildByLocalName(parent, "fieldProperties");
+    if (element == nullptr) return std::nullopt;
+    const std::string prefix = "fieldProperties@";
+    const auto flag = [&](const char* name) {
+        return Bool(Attr(element, name), prefix + name, extra);
+    };
+    const auto number = [&](const char* name) {
+        return Int(Attr(element, name), prefix + name, extra);
+    };
+    BwElementFieldProperties p;
+    p.conversion_exit_source = Attr(element, "conversionExitSource");
+    p.selection_direct = Attr(element, "selectionDirect");
+    p.selection_options = Attr(element, "selectionOptions");
+    p.selection_type = Attr(element, "selectionType");
+    p.output_length = number("outputLength");
+    p.position = number("position");
+    p.transfer = flag("transfer");
+    p.transfer_not_allowed = flag("transferNotAllowed");
+    return p;
+}
+
 BwAtomLink Link(const Element* element) {
     BwAtomLink link;
     link.href = Attr(element, "href");
@@ -168,7 +255,7 @@ void ReadElementOptions(const Element* element, BwElementDetail& d) {
     d.master_data_check_object_name = attr("masterDataCheckObjectName");
     d.master_data_check_object_type = attr("masterDataCheckObjectType");
     d.transfer_routine = attr("transferRoutine");
-    d.posit = attr("posit");
+    d.posit = number("posit");
 
     d.association_type = Text(element, "associationType");
     d.association_valid = Bool(Text(element, "associationValid"), "associationValid", d.extra);
@@ -180,6 +267,10 @@ void ReadElementOptions(const Element* element, BwElementDetail& d) {
     d.descriptions = LocalizedText(element, "descriptions");
     d.end_user_texts = LocalizedText(element, "endUserTexts");
     d.local_properties = LocalProperties(element, d.extra);
+    d.parameter = Parameter(element, d.extra);
+    d.restriction = Restriction(element);
+    d.consumption_view_properties = ConsumptionView(element, d.extra);
+    d.field_properties = FieldProperties(element, d.extra);
 }
 
 // The role the field plays: what the consumption view says, else what kind of
@@ -321,21 +412,14 @@ BwElementDetail ParseBwElement(const tinyxml2::XMLElement* element,
             "inlineType", "compoundInfoObject", "navigationAttribute", "endUserTexts",
             "description", "descriptions", "unitCurrencyElement", "fixedUnit", "fixedCurrency",
             "associationType", "associationValid", "semantics", "temporalJoinField",
+            "Parameter", "restriction", "fieldProperties",
             "localProperties", "consumptionViewProperties", "link"},
         d.extra);
-    KeepUnknownAttributes(
-        FirstChildByLocalName(element, "consumptionViewProperties"),
-        std::initializer_list<std::string_view>{"objectType", "nonCumulative"}, d.extra,
-        "consumptionViewProperties@");
     // Only a key figure can be non-cumulative. SAP also writes the flag on other
-    // fields (the time characteristic a stock is rolled up along): kept raw.
-    const auto non_cumulative =
-        Attr(FirstChildByLocalName(element, "consumptionViewProperties"), "nonCumulative");
-    if (d.role == "key_figure") {
-        d.non_cumulative = non_cumulative == "true";
-    } else if (!non_cumulative.empty()) {
-        d.extra["nonCumulative"] = non_cumulative;
-    }
+    // fields (the time characteristic a stock is rolled up along); what the view
+    // says stays in consumption_view_properties.
+    d.non_cumulative = d.role == "key_figure" && d.consumption_view_properties &&
+                       d.consumption_view_properties->non_cumulative.value_or(false);
     return d;
 }
 

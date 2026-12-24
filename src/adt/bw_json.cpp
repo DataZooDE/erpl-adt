@@ -280,6 +280,68 @@ json NavigationAttributeToJson(const BwNavigationAttribute& a) {
     return j;
 }
 
+json ParameterToJson(const BwElementParameter& p) {
+    json j = json::object();
+    PutFlag(j, "mandatory", p.mandatory);
+    PutFlag(j, "multiple_selections", p.multiple_selections);
+    if (p.default_value) {
+        json v = json::object();
+        Put(v, "value", p.default_value->value);
+        Put(v, "value_int", p.default_value->value_int);
+        j["default_value"] = std::move(v);
+    }
+    if (p.default_expression) {
+        json x = json::object();
+        PutFlag(x, "nil", p.default_expression->nil);
+        Put(x, "language", p.default_expression->language);
+        Put(x, "formula", p.default_expression->formula);
+        j["default_expression"] = std::move(x);
+    }
+    return j;
+}
+
+json RestrictionToJson(const BwElementRestriction& r) {
+    json j = json::object();
+    Put(j, "element", r.element);
+    if (!r.value_filters.empty()) {
+        json filters = json::array();
+        for (const auto& f : r.value_filters) {
+            json filter = json::object();
+            Put(filter, "value", f.value);
+            Put(filter, "value_int", f.value_int);
+            filters.push_back(std::move(filter));
+        }
+        j["value_filter"] = std::move(filters);
+    }
+    return j;
+}
+
+json ConsumptionViewToJson(const BwConsumptionViewProperties& v) {
+    json j = json::object();
+    Put(j, "value", v.value);
+    Put(j, "object_type", v.object_type);
+    Put(j, "meta_object", v.meta_object);
+    Put(j, "field_name", v.field_name);
+    Put(j, "sid_conversion_type", v.sid_conversion_type);
+    PutFlag(j, "ods_only", v.ods_only);
+    PutFlag(j, "non_cumulative", v.non_cumulative);
+    PutFlag(j, "high_cardinality", v.high_cardinality);
+    return j;
+}
+
+json FieldPropertiesToJson(const BwElementFieldProperties& p) {
+    json j = json::object();
+    Put(j, "conversion_exit_source", p.conversion_exit_source);
+    Put(j, "selection_direct", p.selection_direct);
+    Put(j, "selection_options", p.selection_options);
+    Put(j, "selection_type", p.selection_type);
+    PutNumber(j, "output_length", p.output_length);
+    PutNumber(j, "position", p.position);
+    PutFlag(j, "transfer", p.transfer);
+    PutFlag(j, "transfer_not_allowed", p.transfer_not_allowed);
+    return j;
+}
+
 // The options of an element that have no place in the generic field.
 void AddElementOptionsJson(const BwElementDetail& e, json& field) {
     if (e.inline_type) field["inline_type"] = InlineTypeToJson(*e.inline_type);
@@ -288,6 +350,15 @@ void AddElementOptionsJson(const BwElementDetail& e, json& field) {
     PutText(field, "end_user_texts", e.end_user_texts);
     if (e.local_properties) {
         field["local_properties"] = LocalPropertiesToJson(*e.local_properties);
+    }
+    if (e.parameter) field["parameter"] = ParameterToJson(*e.parameter);
+    if (e.restriction) field["restriction"] = RestrictionToJson(*e.restriction);
+    if (e.consumption_view_properties) {
+        field["consumption_view_properties"] =
+            ConsumptionViewToJson(*e.consumption_view_properties);
+    }
+    if (e.field_properties) {
+        field["field_properties"] = FieldPropertiesToJson(*e.field_properties);
     }
     if (!e.links.empty()) {
         json links = json::array();
@@ -330,7 +401,7 @@ void AddElementOptionsJson(const BwElementDetail& e, json& field) {
     Put(field, "master_data_check_object_name", e.master_data_check_object_name);
     Put(field, "master_data_check_object_type", e.master_data_check_object_type);
     Put(field, "transfer_routine", e.transfer_routine);
-    Put(field, "posit", e.posit);
+    PutNumber(field, "posit", e.posit);
 }
 
 }  // namespace
@@ -362,6 +433,19 @@ std::string ElementOptions(const BwElementDetail& e) {
         add("filter value selection", p.filter_value_selection_mode);
         flag("referential integrity", p.referential_integrity);
         add("authorization relevant", p.authorization_relevant);
+    }
+    if (e.parameter) {
+        const auto& p = *e.parameter;
+        parts.push_back(p.mandatory.value_or(false) ? "parameter=mandatory" : "parameter=optional");
+        if (p.default_value) add("default", p.default_value->value);
+        if (p.default_expression) add("default formula", p.default_expression->formula);
+    }
+    if (e.restriction) {
+        std::string values;
+        for (const auto& f : e.restriction->value_filters) {
+            values += (values.empty() ? "" : "|") + f.value;
+        }
+        add("restriction", values);
     }
     add("temporal join field", e.temporal_join_field);
     add("transfer routine", e.transfer_routine);

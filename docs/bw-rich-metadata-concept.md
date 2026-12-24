@@ -265,6 +265,18 @@ Different from §8, as built:
 - §8.5, `content_hash` and `sync_runs.unchanged` are not part of this step; the slice that adds them does so with
   `ADD COLUMN IF NOT EXISTS` under version 4, which is not released yet.
 
+- §8.4 element rows (slices E1–E3): the JSON keys differ from the table where a name was taken or a part repeats:
+  `<description>` is `description_text` (`description` is the field's text), `<link>` is the array `link`, navigation
+  attributes stay `nav_attributes[]`, value filters are the array `restriction.value_filter`, and `fixedUnit@intValue`
+  is `fixed_unit_int_value`. `sidKeyfigure` and `uuid` are strings. A value that is not the boolean or number its
+  member expects stays in `extra`.
+- Slices E1–E3 also read the elements under HCPR `requiredEntity` (`required_entity.elements` in the definition, not
+  rows of `bw_provider_fields`; its other parts are still H work), the elements of a transformation's structures and
+  of its steps' `input`/`output` (`input_elements`/`output_elements`), and `fieldProperties` of DataSource fields.
+  `BwRsdsField.properties` stays as it was beside `field_properties`.
+- A transformation's structure element without a `name` is kept (with an empty name), not dropped.
+- The coverage test also reads `trfn` with its numbered placeholders (`"V0028"`) replaced by a number.
+
 ## 8. Follow-up: full parser coverage, sync unchanged count, web UI
 
 Three decisions extend this work:

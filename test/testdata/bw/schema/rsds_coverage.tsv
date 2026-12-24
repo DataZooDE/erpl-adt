@@ -81,9 +81,9 @@
 /dataSource/segment/field/inlineType/dataElementName	ST	member	.fields[0].inline_type.data_element_name
 /dataSource/segment/field/fixedUnit@intValue	ST	member	.fields[0].fixed_unit_int_value
 /dataSource/segment/field/fixedUnit	ST	member	.fields[0].fixed_unit
-/dataSource/segment/field/restriction@element	ST	lost	
-/dataSource/segment/field/restriction/valueFilter@value	ST	lost	
-/dataSource/segment/field/restriction/valueFilter@valueInt	ST	lost	
+/dataSource/segment/field/restriction@element	ST	member	.fields[0].restriction.element
+/dataSource/segment/field/restriction/valueFilter@value	ST	member	.fields[0].restriction.value_filter[0].value
+/dataSource/segment/field/restriction/valueFilter@valueInt	ST	member	.fields[0].restriction.value_filter[0].value_int
 /dataSource/segment/field/localProperties/descriptions@textType	ST	member	.fields[0].local_properties.descriptions.text_type
 /dataSource/segment/field/localProperties/descriptions@label	ST	member	.fields[0].description
 /dataSource/segment/field/localProperties/descriptions@quickInfo	ST	member	.fields[0].local_properties.descriptions.quick_info
@@ -131,28 +131,28 @@
 /dataSource/segment/field/link@length	ST	member	.fields[0].link[0].length
 /dataSource/segment/field/associationType	ST	member	.fields[0].association_type
 /dataSource/segment/field/associationValid	ST	member	.fields[0].association_valid
-/dataSource/segment/field/consumptionViewProperties@objectType	ST	lost	
-/dataSource/segment/field/consumptionViewProperties@metaObject	ST	lost	
-/dataSource/segment/field/consumptionViewProperties@odsOnly	ST	lost	
-/dataSource/segment/field/consumptionViewProperties@nonCumulative	ST	lost	
-/dataSource/segment/field/consumptionViewProperties@fieldName	ST	lost	
-/dataSource/segment/field/consumptionViewProperties@sidConversionType	ST	lost	
-/dataSource/segment/field/consumptionViewProperties	ST	lost	
-/dataSource/segment/field/Parameter@mandatory	ST	lost	
-/dataSource/segment/field/Parameter@multipleSelections	ST	lost	
-/dataSource/segment/field/Parameter/defaultValue@valueInt	ST	lost	
-/dataSource/segment/field/Parameter/defaultValue	ST	lost	
-/dataSource/segment/field/Parameter/defaultExpression@nil	ST	lost	
-/dataSource/segment/field/Parameter/defaultExpression@language	ST	lost	
-/dataSource/segment/field/Parameter/defaultExpression/formula	ST	lost	
+/dataSource/segment/field/consumptionViewProperties@objectType	ST	member	.fields[0].consumption_view_properties.object_type
+/dataSource/segment/field/consumptionViewProperties@metaObject	ST	member	.fields[0].consumption_view_properties.meta_object
+/dataSource/segment/field/consumptionViewProperties@odsOnly	ST	member	.fields[0].consumption_view_properties.ods_only
+/dataSource/segment/field/consumptionViewProperties@nonCumulative	ST	member	.fields[0].consumption_view_properties.non_cumulative
+/dataSource/segment/field/consumptionViewProperties@fieldName	ST	member	.fields[0].consumption_view_properties.field_name
+/dataSource/segment/field/consumptionViewProperties@sidConversionType	ST	member	.fields[0].consumption_view_properties.sid_conversion_type
+/dataSource/segment/field/consumptionViewProperties	ST	member	.fields[0].consumption_view_properties.value
+/dataSource/segment/field/Parameter@mandatory	ST	member	.fields[0].parameter.mandatory
+/dataSource/segment/field/Parameter@multipleSelections	ST	member	.fields[0].parameter.multiple_selections
+/dataSource/segment/field/Parameter/defaultValue@valueInt	ST	member	.fields[0].parameter.default_value.value_int
+/dataSource/segment/field/Parameter/defaultValue	ST	member	.fields[0].parameter.default_value.value
+/dataSource/segment/field/Parameter/defaultExpression@nil	ST	member	.fields[0].parameter.default_expression.nil
+/dataSource/segment/field/Parameter/defaultExpression@language	ST	member	.fields[0].parameter.default_expression.language
+/dataSource/segment/field/Parameter/defaultExpression/formula	ST	member	.fields[0].parameter.default_expression.formula
 /dataSource/segment/field/description@textType	ST	member	.fields[0].description_text.text_type
 /dataSource/segment/field/description@label	ST	member	.fields[0].description_text.label
 /dataSource/segment/field/description@quickInfo	ST	member	.fields[0].description_text.quick_info
 /dataSource/segment/field/fieldProperties@outputLength	ST	member	.fields[0].output_length
-/dataSource/segment/field/fieldProperties@conversionExitSource	ST	raw	.fields[0].properties.conversionExitSource
-/dataSource/segment/field/fieldProperties@selectionOptions	ST	raw	.fields[0].properties.selectionOptions
-/dataSource/segment/field/fieldProperties@selectionType	ST	raw	.fields[0].properties.selectionType
-/dataSource/segment/field/fieldProperties@transferNotAllowed	ST	raw	.fields[0].properties.transferNotAllowed
+/dataSource/segment/field/fieldProperties@conversionExitSource	ST	member	.fields[0].field_properties.conversion_exit_source
+/dataSource/segment/field/fieldProperties@selectionOptions	ST	member	.fields[0].field_properties.selection_options
+/dataSource/segment/field/fieldProperties@selectionType	ST	member	.fields[0].field_properties.selection_type
+/dataSource/segment/field/fieldProperties@transferNotAllowed	ST	member	.fields[0].field_properties.transfer_not_allowed
 /dataSource/segment/field/fieldProperties@transfer	ST	member	.fields[0].transfer
 /dataSource/segment/field/fieldProperties@position	ST	member	.fields[0].position
 /dataSource/adapter@name	ST	raw	.adapter.name

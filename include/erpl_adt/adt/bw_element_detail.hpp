@@ -83,6 +83,60 @@ struct BwNavigationAttribute {
     std::optional<BwLocalProperties> local_properties;
 };
 
+// <Parameter>: an element the user of a view fills in.
+struct BwParameterValue {
+    std::string value;
+    std::string value_int;
+};
+
+struct BwDefaultExpression {
+    std::optional<bool> nil;
+    std::string language;
+    std::string formula;
+};
+
+struct BwElementParameter {
+    std::optional<bool> mandatory;
+    std::optional<bool> multiple_selections;
+    std::optional<BwParameterValue> default_value;
+    std::optional<BwDefaultExpression> default_expression;
+};
+
+// <restriction>: the values an element is limited to.
+struct BwValueFilter {
+    std::string value;
+    std::string value_int;
+};
+
+struct BwElementRestriction {
+    std::string element;  // what is restricted, as the document refers to it
+    std::vector<BwValueFilter> value_filters;
+};
+
+// <consumptionViewProperties>: how the element looks to a query.
+struct BwConsumptionViewProperties {
+    std::string value;  // the element's text
+    std::string object_type;
+    std::string meta_object;
+    std::string field_name;
+    std::string sid_conversion_type;
+    std::optional<bool> ods_only;
+    std::optional<bool> non_cumulative;
+    std::optional<bool> high_cardinality;
+};
+
+// <fieldProperties>: a field of a DataSource or of a transformation.
+struct BwElementFieldProperties {
+    std::string conversion_exit_source;
+    std::string selection_direct;
+    std::string selection_options;
+    std::string selection_type;
+    std::optional<int> output_length;
+    std::optional<int> position;
+    std::optional<bool> transfer;
+    std::optional<bool> transfer_not_allowed;
+};
+
 // Who made and last changed an object, as its tlogoProperties say.
 struct BwObjectHeader {
     std::string created_by;
@@ -121,6 +175,10 @@ struct BwElementDetail {
     std::optional<BwLocalizedText> descriptions;
     std::optional<BwLocalizedText> end_user_texts;
     std::optional<BwLocalProperties> local_properties;
+    std::optional<BwElementParameter> parameter;
+    std::optional<BwElementRestriction> restriction;
+    std::optional<BwConsumptionViewProperties> consumption_view_properties;
+    std::optional<BwElementFieldProperties> field_properties;
     std::vector<BwAtomLink> links;
     std::string conversion_type;
     std::string sid_determination_mode;
@@ -151,7 +209,7 @@ struct BwElementDetail {
     std::string master_data_check_object_name;
     std::string master_data_check_object_type;
     std::string transfer_routine;
-    std::string posit;
+    std::optional<int> posit;
 
     std::map<std::string, std::string> extra;  // attributes without a member
 };
