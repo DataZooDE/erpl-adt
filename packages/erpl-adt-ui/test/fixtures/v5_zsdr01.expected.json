@@ -1,0 +1,28 @@
+{
+ "depends_on": [
+  {
+   "display_name": "Sales: orders and billing",
+   "kind": "hcpr_input",
+   "technical_name": "ZSDC01"
+  }
+ ],
+ "downstream": [
+  {
+   "depth": 1,
+   "technical_name": "ZSDC01"
+  }
+ ],
+ "drivers": [],
+ "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+ "provenance": [
+  {
+   "changed_at": null,
+   "changed_by": null,
+   "domain": "BW",
+   "extracted_at": "2026-12-24 09:00:00",
+   "package_or_infoarea": null,
+   "system_sid": "A4H"
+  }
+ ],
+ "used_by": []
+}

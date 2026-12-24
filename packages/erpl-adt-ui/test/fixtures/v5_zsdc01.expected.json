@@ -1,0 +1,184 @@
+{
+ "depends_on": [
+  {
+   "display_name": "0CALDAY",
+   "kind": "uses_iobj",
+   "technical_name": "0CALDAY"
+  },
+  {
+   "display_name": "Calendar Year/Month",
+   "kind": "uses_iobj",
+   "technical_name": "0CALMONTH"
+  },
+  {
+   "display_name": "Currency Key",
+   "kind": "uses_iobj",
+   "technical_name": "0CURRENCY"
+  },
+  {
+   "display_name": "0UNIT",
+   "kind": "uses_iobj",
+   "technical_name": "0UNIT"
+  },
+  {
+   "display_name": "ZBILCOST",
+   "kind": "uses_iobj",
+   "technical_name": "ZBILCOST"
+  },
+  {
+   "display_name": "ZBILQTY",
+   "kind": "uses_iobj",
+   "technical_name": "ZBILQTY"
+  },
+  {
+   "display_name": "ZBILUSD",
+   "kind": "uses_iobj",
+   "technical_name": "ZBILUSD"
+  },
+  {
+   "display_name": "ZBILVAL",
+   "kind": "uses_iobj",
+   "technical_name": "ZBILVAL"
+  },
+  {
+   "display_name": "ZCOUNTER",
+   "kind": "uses_iobj",
+   "technical_name": "ZCOUNTER"
+  },
+  {
+   "display_name": "ZCOUNTRY",
+   "kind": "uses_iobj",
+   "technical_name": "ZCOUNTRY"
+  },
+  {
+   "display_name": "ZCUSTGRP",
+   "kind": "uses_iobj",
+   "technical_name": "ZCUSTGRP"
+  },
+  {
+   "display_name": "ZCUSTOMER",
+   "kind": "uses_iobj",
+   "technical_name": "ZCUSTOMER"
+  },
+  {
+   "display_name": "ZCUSTSALE",
+   "kind": "uses_iobj",
+   "technical_name": "ZCUSTSALE"
+  },
+  {
+   "display_name": "ZDISTRCH",
+   "kind": "uses_iobj",
+   "technical_name": "ZDISTRCH"
+  },
+  {
+   "display_name": "ZDIVISION",
+   "kind": "uses_iobj",
+   "technical_name": "ZDIVISION"
+  },
+  {
+   "display_name": "ZDOCTYPE",
+   "kind": "uses_iobj",
+   "technical_name": "ZDOCTYPE"
+  },
+  {
+   "display_name": "ZMARGIN",
+   "kind": "uses_iobj",
+   "technical_name": "ZMARGIN"
+  },
+  {
+   "display_name": "ZMATERIAL",
+   "kind": "uses_iobj",
+   "technical_name": "ZMATERIAL"
+  },
+  {
+   "display_name": "ZMATLGRP",
+   "kind": "uses_iobj",
+   "technical_name": "ZMATLGRP"
+  },
+  {
+   "display_name": "ZMATLTYPE",
+   "kind": "uses_iobj",
+   "technical_name": "ZMATLTYPE"
+  },
+  {
+   "display_name": "ZORDCOST",
+   "kind": "uses_iobj",
+   "technical_name": "ZORDCOST"
+  },
+  {
+   "display_name": "ZORDQTY",
+   "kind": "uses_iobj",
+   "technical_name": "ZORDQTY"
+  },
+  {
+   "display_name": "ZORDVAL",
+   "kind": "uses_iobj",
+   "technical_name": "ZORDVAL"
+  },
+  {
+   "display_name": "ZPLANT",
+   "kind": "uses_iobj",
+   "technical_name": "ZPLANT"
+  },
+  {
+   "display_name": "ZPRODH",
+   "kind": "uses_iobj",
+   "technical_name": "ZPRODH"
+  },
+  {
+   "display_name": "ZREGION",
+   "kind": "uses_iobj",
+   "technical_name": "ZREGION"
+  },
+  {
+   "display_name": "ZREJREAS",
+   "kind": "uses_iobj",
+   "technical_name": "ZREJREAS"
+  },
+  {
+   "display_name": "ZREJVAL",
+   "kind": "uses_iobj",
+   "technical_name": "ZREJVAL"
+  },
+  {
+   "display_name": "ZSALESDST",
+   "kind": "uses_iobj",
+   "technical_name": "ZSALESDST"
+  },
+  {
+   "display_name": "ZSALESOFF",
+   "kind": "uses_iobj",
+   "technical_name": "ZSALESOFF"
+  },
+  {
+   "display_name": "ZSALESORG",
+   "kind": "uses_iobj",
+   "technical_name": "ZSALESORG"
+  }
+ ],
+ "downstream": [],
+ "drivers": [],
+ "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+ "provenance": [
+  {
+   "changed_at": "2026-12-23 09:41:45",
+   "changed_by": "DEVELOPER",
+   "domain": "BW",
+   "extracted_at": "2026-12-24 09:00:00",
+   "package_or_infoarea": "ZFIXTURES",
+   "system_sid": "A4H"
+  }
+ ],
+ "used_by": [
+  {
+   "display_name": "ZSDR01",
+   "kind": "hcpr_input",
+   "technical_name": "ZSDR01"
+  },
+  {
+   "display_name": "ZSDR02",
+   "kind": "hcpr_input",
+   "technical_name": "ZSDR02"
+  }
+ ]
+}

@@ -1,0 +1,28 @@
+{
+ "depends_on": [],
+ "downstream": [],
+ "drivers": [],
+ "id": "9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c",
+ "provenance": [
+  {
+   "changed_at": "2017-07-13 09:25:40",
+   "changed_by": "DDIC",
+   "domain": "BW",
+   "extracted_at": "2026-12-24 09:00:00",
+   "package_or_infoarea": null,
+   "system_sid": "A4H"
+  }
+ ],
+ "used_by": [
+  {
+   "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+   "kind": "unit_of",
+   "technical_name": "0D_FC_PRICE"
+  },
+  {
+   "display_name": "Sales: orders and billing",
+   "kind": "uses_iobj",
+   "technical_name": "ZSDC01"
+  }
+ ]
+}
