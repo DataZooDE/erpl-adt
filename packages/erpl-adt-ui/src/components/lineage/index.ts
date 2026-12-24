@@ -147,6 +147,9 @@ export class ErplLineageGraph extends LitElement {
     if (!this.resize && typeof ResizeObserver !== 'undefined') {
       this.resize = new ResizeObserver(() => this.zoom === null && this.size());
       this.resize.observe(this);
+      // In a frame, what loads above the graph moves it down: its view grows then.
+      const view = (this.getRootNode() as ShadowRoot).host;
+      if (view) this.resize.observe(view);
     }
     this.fitFrame(canvas);
     const room = canvas.clientWidth;
@@ -166,10 +169,14 @@ export class ErplLineageGraph extends LitElement {
    * it, under what stands above, so that what it scrolls into view is in view.
    */
   private fitFrame(canvas: HTMLElement): void {
-    canvas.style.maxHeight = '';
-    const frame = Number.parseFloat(getComputedStyle(this).getPropertyValue('--erpl-frame-height'));
-    if (!frame) return;
-    const cap = Number.parseFloat(getComputedStyle(canvas).maxHeight) || Infinity;
+    const style = getComputedStyle(this);
+    const frame = Number.parseFloat(style.getPropertyValue('--erpl-frame-height'));
+    if (!frame) {
+      canvas.style.maxHeight = '';
+      return;
+    }
+    // Read from the variable: taking the inline height off to measure would lose the scroll position.
+    const cap = Number.parseFloat(style.getPropertyValue('--erpl-graph-max-height')) || Infinity;
     const under = frame - canvas.getBoundingClientRect().top - FRAME_MARGIN;
     canvas.style.maxHeight = `${Math.round(Math.max(FRAME_MIN, Math.min(cap, under)))}px`;
   }
