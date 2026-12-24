@@ -331,6 +331,10 @@ TEST_CASE("BwRsds: source system, type, delta, segment fields and field properti
     CHECK(j.at("segments")[0].at("language_field") == "SPRAS");
     CHECK(j.at("fields")[0].at("position") == 1);
     CHECK(j.at("fields")[0].at("transfer") == true);
-    CHECK_FALSE(BwRsdsLines(d).empty());
+    std::string lines;
+    for (const auto& [label, value] : BwRsdsLines(d)) lines += label + ": " + value + "\n";
+    CHECK(lines.find("conversion exit=ALPHA") != std::string::npos);
+    CHECK(lines.find("selection type=P") != std::string::npos);
+    CHECK(lines.find("transfer not allowed") != std::string::npos);
     CHECK(BwRsdsFieldTable(d).rows.size() == 3);
 }

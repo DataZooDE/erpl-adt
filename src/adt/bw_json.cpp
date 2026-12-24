@@ -449,6 +449,13 @@ std::string ElementOptions(const BwElementDetail& e) {
         }
         add("restriction", values);
     }
+    if (e.field_properties) {
+        const auto& p = *e.field_properties;
+        add("conversion exit", p.conversion_exit_source);
+        add("selection type", p.selection_type);
+        add("selection options", p.selection_options);
+        flag("transfer not allowed", p.transfer_not_allowed);
+    }
     add("temporal join field", e.temporal_join_field);
     add("transfer routine", e.transfer_routine);
     add("master data check", e.master_data_check_object_name);
