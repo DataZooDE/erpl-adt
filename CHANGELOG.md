@@ -5,6 +5,10 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 ## Unreleased
 
+- **[fix] !** MCP `catalog_lineage` follows the BW data flow into CompositeProviders (`hcpr_input` edges), so the
+  downstream of an ADSO now lists the CompositeProviders built on it and what they feed. Every client of the tool gets
+  more edges than before for BW objects. Structural edges (`uses_iobj`, `attribute`, `unit_of`, `trfn_lookup`, ...) are
+  still not followed.
 - **[feature] !** `catalog sync` no longer writes an object that is stored as it was read, and reports these as
   `unchanged` (text: `+added ~changed =unchanged -removed`; also in `catalog_sync_status`). `changed` now counts real
   changes only; it used to count every object that was read again. The first sync of an existing catalog file writes

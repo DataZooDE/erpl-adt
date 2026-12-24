@@ -567,6 +567,14 @@ A run without `--with-routine-source` keeps what an earlier one stored there.
 element says itself; `fields` holds the effective values, including what comes
 from the InfoObject (also in `bw_infoobjects`, join on `info_object`).
 
+### catalog -- lineage (MCP tool `catalog_lineage`)
+
+`catalog_lineage` (served by `erpl-adt mcp --catalog-db` and `catalog webui`) walks the data flow downstream of an
+entity: edges of kind `lineage`, `field_mapping`, `uses`, `xref`, `elem-provider` and `hcpr_input` (an InfoProvider
+feeding a CompositeProvider). Structural relationships are not data flow and are not followed: foreign keys, CDS
+associations, and the BW kinds `uses_iobj`, `attribute`, `compounding`, `unit_of`, `reference`, `exception_ref`,
+`noncumulative_flow`, `stock_coverage` and `trfn_lookup`. `catalog_where_used` still lists all of them.
+
 ### catalog, login -- see the built-in help
 
 `erpl-adt bw --help`, `erpl-adt catalog --help` and `erpl-adt login --help` list every action with its flags

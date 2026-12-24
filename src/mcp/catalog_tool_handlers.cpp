@@ -338,10 +338,11 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
     registry.Register(
         "catalog_lineage",
         "End-to-end lineage from the cache: every outgoing data flow edge (what this entity feeds "
-        "into, on all branches) up to max_depth hops — no ADT/SAP call. Foreign keys and CDS "
-        "associations are no data flow and are not followed. When truncated is true the flow goes "
-        "on behind max_depth or the limit of 1000 edges (see truncated_by): call again with a "
-        "higher max_depth, or with the id where it stopped.",
+        "into, on all branches) up to max_depth hops — no ADT/SAP call. In BW this includes the "
+        "CompositeProviders built on an InfoProvider (hcpr_input). Foreign keys, CDS "
+        "associations and InfoObject usage are no data flow and are not followed. When truncated "
+        "is true the flow goes on behind max_depth or the limit of 1000 edges (see truncated_by): "
+        "call again with a higher max_depth, or with the id where it stopped.",
         MakeSchema(
             {{"id", StringProp("Entity ID")},
              {"max_depth", IntProp("Max hops to follow (default: 5)")}},
@@ -355,7 +356,8 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             const int max_depth = OptInt(params, "max_depth", 5);
 
             static const std::set<std::string> kDataFlow = {"lineage", "field_mapping", "uses",
-                                                            "xref", "elem-provider"};
+                                                            "xref", "elem-provider",
+                                                            "hcpr_input"};
             constexpr size_t kMaxEdges = 1000;
 
             nlohmann::json chain = nlohmann::json::array();
