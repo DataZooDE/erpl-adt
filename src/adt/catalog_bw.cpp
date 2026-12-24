@@ -16,7 +16,7 @@ nlohmann::json CatalogBwToJson(const std::vector<CatalogBwRow>& rows) {
         {"bw_infoobjects", "infoobject"}, {"bw_adso_settings", "adso_settings"},
         {"bw_hcpr_settings", "hcpr_settings"}, {"bw_trfn_settings", "trfn_settings"},
         {"bw_dtp_settings", "dtp_settings"}, {"bw_rsds_settings", "rsds_settings"},
-        {"bw_raw", "raw"}};
+        {"bw_raw", "raw"}, {"bw_availability", "details_unavailable"}};
     nlohmann::json j = nlohmann::json::object();
     for (const auto& row : rows) {
         if (row.table == "bw_unknown_parts") {
@@ -1050,6 +1050,10 @@ void MapObject(const Context& context, const BwExportedObject& obj, CatalogEntit
     if (d.trfn) MapTrfn(m, *d.trfn);
     if (d.dtp) MapDtp(m, *d.dtp);
     if (d.rsds) MapRsds(m, *d.rsds);
+    if (!obj.details_unavailable.empty()) {
+        m.Add("bw_availability", {{"reason", obj.details_unavailable},
+                                  {"http_status", obj.details_unavailable_status}});
+    }
     m.Finish();
 }
 
