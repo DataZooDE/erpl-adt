@@ -1,0 +1,364 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "id": "5e49f94d1446776e753c30e2fcd2cda7e97d1b7dd52753feb8752d46ceb6364b"
+   },
+   "structuredContent": {
+    "bw": {
+     "infoobject": {
+      "conversion_routine": "ALPHA",
+      "data_element": "/BI0/OID_FC_CUST",
+      "data_type": "CHAR",
+      "definition": {
+       "attributes": [
+        {
+         "extra": {
+          "calculationScenarioNavigationAttribute": "true",
+          "dataType": "CHAR",
+          "description": "Industry (Analytic Engine - Demo)",
+          "displayInQuery": "true",
+          "infoObjectType": "CHA",
+          "length": "4",
+          "navigationAttributeDescription": "Industry (Analytic Engine - Demo)",
+          "navigationAttributeShortDescription": "Industry",
+          "ref": "iobj:Characteristic 0D_FC_INDUS.iobj#//",
+          "shortDescription": "Industry"
+         },
+         "name": "0D_FC_INDUS",
+         "nav_name": "0D_FC_CUST__0D_FC_INDUS",
+         "order": 1,
+         "time_dependent": true,
+         "type": "NAV"
+        },
+        {
+         "extra": {
+          "calculationScenarioNavigationAttribute": "true",
+          "dataType": "CHAR",
+          "description": "Country (Analytic Engine - Demo)",
+          "displayInQuery": "true",
+          "infoObjectType": "CHA",
+          "length": "3",
+          "navigationAttributeDescription": "Country (Analytic Engine - Demo)",
+          "navigationAttributeShortDescription": "Country",
+          "ref": "iobj:Characteristic 0D_FC_COUN.iobj#//",
+          "shortDescription": "Ctry"
+         },
+         "name": "0D_FC_COUN",
+         "nav_name": "0D_FC_CUST__0D_FC_COUN",
+         "order": 2,
+         "time_dependent": false,
+         "type": "NAV"
+        }
+       ],
+       "changed_at": "2017-07-13T09:37:12Z",
+       "changed_by": "BWDEVELOPER",
+       "conversion_routine": "ALPHA",
+       "created_at": "2017-07-13T00:00:00Z",
+       "data_element": "/BI0/OID_FC_CUST",
+       "data_type": "CHAR",
+       "description": "Customer Number (Analytic Engine - DEMO)",
+       "extra": {
+        "applicationComponent": "NODESNOTCONNECTED",
+        "bexMap@geographicalType": "0",
+        "currencyAttribute@infoObjectType": "CHA",
+        "displayProperties.bexDescription": "0",
+        "displayProperties.display": "0",
+        "displayProperties.selection": "0",
+        "documentProperty": "true",
+        "hanaAttributeMapping.sourceField@description": "Customer Number (Analytic Engine - DEMO)",
+        "hanaAttributeMapping.sourceField@infoObjectType": "CHA",
+        "hanaAttributeMapping.sourceField@name": "0D_FC_CUST",
+        "hanaAttributeMapping.sourceField@shortDescription": "Customer",
+        "hanaAttributeMapping@type": "01",
+        "hanaAttributeMapping[2].sourceField@description": "Industry (Analytic Engine - Demo)",
+        "hanaAttributeMapping[2].sourceField@infoObjectType": "CHA",
+        "hanaAttributeMapping[2].sourceField@name": "0D_FC_INDUS",
+        "hanaAttributeMapping[2].sourceField@shortDescription": "Industry",
+        "hanaAttributeMapping[2]@type": "02",
+        "hanaAttributeMapping[3].sourceField@description": "Country (Analytic Engine - Demo)",
+        "hanaAttributeMapping[3].sourceField@infoObjectType": "CHA",
+        "hanaAttributeMapping[3].sourceField@name": "0D_FC_COUN",
+        "hanaAttributeMapping[3].sourceField@shortDescription": "Ctry",
+        "hanaAttributeMapping[3]@type": "02",
+        "hanaAttributeMapping[4].sourceField@description": "1TXTLG",
+        "hanaAttributeMapping[4].sourceField@infoObjectType": "CHA",
+        "hanaAttributeMapping[4].sourceField@name": "1TXTLG",
+        "hanaAttributeMapping[4].sourceField@shortDescription": "1TXTLG",
+        "hanaAttributeMapping[4]@type": "03",
+        "hierarchyProperties@temporalHierarchyJoin": "true",
+        "infoSourceWithDirectUpdate": "true",
+        "objectSpecificDataType": "CHAR",
+        "queryFilterValue@duringQueryExecution": "_",
+        "queryFilterValue@forQueryDefinition": "M",
+        "queryFilterValue@forQueryExecution": "Q",
+        "shortDescriptionSet": "true"
+       },
+       "field_name": "D_FC_CUST",
+       "hierarchies": {
+        "enabled": true,
+        "intervals": true,
+        "reverse_sign": true,
+        "time_dependency": "TIME_DEPENDENT_STRUCTURE",
+        "version_dependent": true
+       },
+       "info_area": "NODESNOTCONNECTED",
+       "iobj_type": "CHA",
+       "length": 10,
+       "master_data": {
+        "enabled": true,
+        "tables": {
+         "attributeSIDTable": "/BI0/XD_FC_CUST",
+         "masterDataTable": "/BI0/PD_FC_CUST",
+         "masterDataView": "/BI0/MD_FC_CUST",
+         "timeDependentAttributeSIDTable": "/BI0/YD_FC_CUST",
+         "timeDependentMasterDataTable": "/BI0/QD_FC_CUST",
+         "xxlAttributeTable": "/BI0/CD_FC_CUST"
+        }
+       },
+       "master_data_access": "GEN",
+       "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
+       "name": "0D_FC_CUST",
+       "output_length": 10,
+       "short_description": "Customer",
+       "subtype": "Characteristic",
+       "text_properties": {
+        "enabled": true,
+        "language_dependent": false,
+        "long_text": true,
+        "medium_text": false,
+        "short_text": false,
+        "time_dependent": false
+       },
+       "texts": [
+        {
+         "language": "D",
+         "long": "Kundennummer (Analytic Engine - DEMO)",
+         "short": "Kunde"
+        },
+        {
+         "language": "E",
+         "long": "Customer Number (Analytic Engine - DEMO)",
+         "short": "Customer"
+        }
+       ],
+       "warnings": []
+      },
+      "extra": {
+       "applicationComponent": "NODESNOTCONNECTED",
+       "bexMap@geographicalType": "0",
+       "currencyAttribute@infoObjectType": "CHA",
+       "displayProperties.bexDescription": "0",
+       "displayProperties.display": "0",
+       "displayProperties.selection": "0",
+       "documentProperty": "true",
+       "hanaAttributeMapping.sourceField@description": "Customer Number (Analytic Engine - DEMO)",
+       "hanaAttributeMapping.sourceField@infoObjectType": "CHA",
+       "hanaAttributeMapping.sourceField@name": "0D_FC_CUST",
+       "hanaAttributeMapping.sourceField@shortDescription": "Customer",
+       "hanaAttributeMapping@type": "01",
+       "hanaAttributeMapping[2].sourceField@description": "Industry (Analytic Engine - Demo)",
+       "hanaAttributeMapping[2].sourceField@infoObjectType": "CHA",
+       "hanaAttributeMapping[2].sourceField@name": "0D_FC_INDUS",
+       "hanaAttributeMapping[2].sourceField@shortDescription": "Industry",
+       "hanaAttributeMapping[2]@type": "02",
+       "hanaAttributeMapping[3].sourceField@description": "Country (Analytic Engine - Demo)",
+       "hanaAttributeMapping[3].sourceField@infoObjectType": "CHA",
+       "hanaAttributeMapping[3].sourceField@name": "0D_FC_COUN",
+       "hanaAttributeMapping[3].sourceField@shortDescription": "Ctry",
+       "hanaAttributeMapping[3]@type": "02",
+       "hanaAttributeMapping[4].sourceField@description": "1TXTLG",
+       "hanaAttributeMapping[4].sourceField@infoObjectType": "CHA",
+       "hanaAttributeMapping[4].sourceField@name": "1TXTLG",
+       "hanaAttributeMapping[4].sourceField@shortDescription": "1TXTLG",
+       "hanaAttributeMapping[4]@type": "03",
+       "hierarchyProperties@temporalHierarchyJoin": "true",
+       "infoSourceWithDirectUpdate": "true",
+       "objectSpecificDataType": "CHAR",
+       "queryFilterValue@duringQueryExecution": "_",
+       "queryFilterValue@forQueryDefinition": "M",
+       "queryFilterValue@forQueryExecution": "Q",
+       "shortDescriptionSet": "true"
+      },
+      "field_name": "D_FC_CUST",
+      "has_hierarchies": true,
+      "has_master_data": true,
+      "has_texts": true,
+      "hierarchy_props": {
+       "intervals": true,
+       "reverse_sign": true,
+       "time_dependency": "TIME_DEPENDENT_STRUCTURE",
+       "version_dependent": true
+      },
+      "info_area": "NODESNOTCONNECTED",
+      "iobj_type": "CHA",
+      "length": 10,
+      "master_data_access": "GEN",
+      "master_data_tables": {
+       "attributeSIDTable": "/BI0/XD_FC_CUST",
+       "masterDataTable": "/BI0/PD_FC_CUST",
+       "masterDataView": "/BI0/MD_FC_CUST",
+       "timeDependentAttributeSIDTable": "/BI0/YD_FC_CUST",
+       "timeDependentMasterDataTable": "/BI0/QD_FC_CUST",
+       "xxlAttributeTable": "/BI0/CD_FC_CUST"
+      },
+      "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
+      "output_length": 10,
+      "subtype": "Characteristic",
+      "text_lengths": {
+       "long": true,
+       "medium": false,
+       "short": false
+      },
+      "texts_language_dependent": false,
+      "texts_time_dependent": false
+     },
+     "iobj_attributes": [
+      {
+       "attr_type": "NAV",
+       "attribute_iobj": "0D_FC_INDUS",
+       "definition": {
+        "extra": {
+         "calculationScenarioNavigationAttribute": "true",
+         "dataType": "CHAR",
+         "description": "Industry (Analytic Engine - Demo)",
+         "displayInQuery": "true",
+         "infoObjectType": "CHA",
+         "length": "4",
+         "navigationAttributeDescription": "Industry (Analytic Engine - Demo)",
+         "navigationAttributeShortDescription": "Industry",
+         "ref": "iobj:Characteristic 0D_FC_INDUS.iobj#//",
+         "shortDescription": "Industry"
+        },
+        "name": "0D_FC_INDUS",
+        "nav_name": "0D_FC_CUST__0D_FC_INDUS",
+        "order": 1,
+        "time_dependent": true,
+        "type": "NAV"
+       },
+       "extra": {
+        "calculationScenarioNavigationAttribute": "true",
+        "dataType": "CHAR",
+        "description": "Industry (Analytic Engine - Demo)",
+        "displayInQuery": "true",
+        "infoObjectType": "CHA",
+        "length": "4",
+        "navigationAttributeDescription": "Industry (Analytic Engine - Demo)",
+        "navigationAttributeShortDescription": "Industry",
+        "ref": "iobj:Characteristic 0D_FC_INDUS.iobj#//",
+        "shortDescription": "Industry"
+       },
+       "f4_order": 1,
+       "nav_name": "0D_FC_CUST__0D_FC_INDUS",
+       "ordinal": 0,
+       "time_dependent": true
+      },
+      {
+       "attr_type": "NAV",
+       "attribute_iobj": "0D_FC_COUN",
+       "definition": {
+        "extra": {
+         "calculationScenarioNavigationAttribute": "true",
+         "dataType": "CHAR",
+         "description": "Country (Analytic Engine - Demo)",
+         "displayInQuery": "true",
+         "infoObjectType": "CHA",
+         "length": "3",
+         "navigationAttributeDescription": "Country (Analytic Engine - Demo)",
+         "navigationAttributeShortDescription": "Country",
+         "ref": "iobj:Characteristic 0D_FC_COUN.iobj#//",
+         "shortDescription": "Ctry"
+        },
+        "name": "0D_FC_COUN",
+        "nav_name": "0D_FC_CUST__0D_FC_COUN",
+        "order": 2,
+        "time_dependent": false,
+        "type": "NAV"
+       },
+       "extra": {
+        "calculationScenarioNavigationAttribute": "true",
+        "dataType": "CHAR",
+        "description": "Country (Analytic Engine - Demo)",
+        "displayInQuery": "true",
+        "infoObjectType": "CHA",
+        "length": "3",
+        "navigationAttributeDescription": "Country (Analytic Engine - Demo)",
+        "navigationAttributeShortDescription": "Country",
+        "ref": "iobj:Characteristic 0D_FC_COUN.iobj#//",
+        "shortDescription": "Ctry"
+       },
+       "f4_order": 2,
+       "nav_name": "0D_FC_CUST__0D_FC_COUN",
+       "ordinal": 1,
+       "time_dependent": false
+      }
+     ],
+     "texts": [
+      {
+       "definition": {
+        "language": "D",
+        "long": "Kundennummer (Analytic Engine - DEMO)",
+        "short": "Kunde"
+       },
+       "language": "D",
+       "long_text": "Kundennummer (Analytic Engine - DEMO)",
+       "short_text": "Kunde"
+      },
+      {
+       "definition": {
+        "language": "E",
+        "long": "Customer Number (Analytic Engine - DEMO)",
+        "short": "Customer"
+       },
+       "language": "E",
+       "long_text": "Customer Number (Analytic Engine - DEMO)",
+       "short_text": "Customer"
+      }
+     ]
+    },
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "ok"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "cache_synced_scope": "infoarea:ZFIXTURES",
+    "changed_at": "2017-07-13 09:37:12",
+    "display_name": "Customer Number (Analytic Engine - DEMO)",
+    "domain": "BW",
+    "extracted_at": "2026-12-24 09:00:00",
+    "fields": [
+     {
+      "annotations": {
+       "attribute_type": "NAV",
+       "info_object": "0D_FC_COUN",
+       "nav_attribute_of": "0D_FC_CUST",
+       "nav_name": "0D_FC_CUST__0D_FC_COUN"
+      },
+      "name": "0D_FC_COUN",
+      "role": "navigation_attribute"
+     },
+     {
+      "annotations": {
+       "attribute_type": "NAV",
+       "info_object": "0D_FC_INDUS",
+       "nav_attribute_of": "0D_FC_CUST",
+       "nav_name": "0D_FC_CUST__0D_FC_INDUS",
+       "time_dependent": true
+      },
+      "name": "0D_FC_INDUS",
+      "role": "navigation_attribute"
+     }
+    ],
+    "id": "5e49f94d1446776e753c30e2fcd2cda7e97d1b7dd52753feb8752d46ceb6364b",
+    "object_subtype": "CHA",
+    "object_type": "IOBJ",
+    "package_or_infoarea": "ZFIXTURES",
+    "schema_version": 4,
+    "technical_name": "0D_FC_CUST"
+   },
+   "tool": "catalog_get"
+  }
+ ],
+ "case": "v4_iobj_cust"
+}

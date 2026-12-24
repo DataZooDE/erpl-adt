@@ -1,0 +1,79 @@
+{
+ "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+ "trfn_routines": [
+  {
+   "class_name": "ZCL_TRFN_ROUTINE",
+   "field": null,
+   "kind": "start",
+   "method": "START_FORM"
+  },
+  {
+   "class_name": "ZCL_TRFN_ROUTINE",
+   "field": null,
+   "kind": "end",
+   "method": "END_FORM"
+  },
+  {
+   "class_name": "ZCL_TRFN_ROUTINE",
+   "field": null,
+   "kind": "expert",
+   "method": "EXPERT_FORM"
+  },
+  {
+   "class_name": "ZCL_TRFN_ROUTINE",
+   "field": "MATERIAL",
+   "kind": "field",
+   "method": "MAP_FIELD"
+  }
+ ],
+ "trfn_rules": [
+  {
+   "rule": "direct",
+   "sources": "MATNR",
+   "targets": "MATERIAL"
+  },
+  {
+   "rule": "conversion",
+   "sources": "WERKS",
+   "targets": "PLANT"
+  },
+  {
+   "rule": "formula",
+   "sources": "AMOUNT, WAERS",
+   "targets": "AMOUNT_LOC"
+  },
+  {
+   "rule": "constant",
+   "sources": "",
+   "targets": "FIXED_FLAG"
+  },
+  {
+   "rule": "routine",
+   "sources": "MATERIAL",
+   "targets": "MATERIAL"
+  },
+  {
+   "rule": "read",
+   "sources": "MATERIAL",
+   "targets": "MATERIAL"
+  }
+ ],
+ "trfn_settings": [
+  {
+   "source_name": "ZRSDS_ERP",
+   "source_type": "RSDS",
+   "target_name": "ZADSO_STAGE",
+   "target_type": "ADSO"
+  }
+ ],
+ "unknown": [
+  {
+   "path": "newerFlag",
+   "total": 2
+  },
+  {
+   "path": "source.segment.element@newAttr",
+   "total": 2
+  }
+ ]
+}
