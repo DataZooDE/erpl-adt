@@ -223,6 +223,9 @@ public:
 
     [[nodiscard]] const std::set<std::string>& StoredIds() const { return stored_ids_; }
 
+    // The run met this object, whether or not it had anything to write for it.
+    void Met(const EntityId& id) { read_.insert(id.Value()); }
+
     // Writes the entities of one scope that differ from the stored ones, with
     // their fields, and says of the others that they were read.
     Result<void, Error> WriteEntities(const std::vector<CatalogEntity>& entities,
@@ -257,7 +260,6 @@ public:
             const auto now = CatalogContentHash(as_stored, fields_of[id], stored);
             before_.emplace(id, stored);
             after_[id] = now;
-            // What could not be read was not found as stored, only not found.
             const bool read = entity.detail != CatalogDetail::None;
             if (read) read_.insert(id);
             if (now != stored) {
@@ -345,8 +347,8 @@ public:
 
     [[nodiscard]] int Changed() const { return static_cast<int>(ChangedIds().size()); }
 
-    // Read again, and neither new nor changed. An object that could not be
-    // read is not counted: nothing was compared.
+    // Met again, and neither new nor changed: what was read, and what is only
+    // referred to. What could not be read is not counted.
     [[nodiscard]] int Unchanged() const {
         const auto changed = ChangedIds();
         return static_cast<int>(std::count_if(read_.begin(), read_.end(), [&](const auto& id) {
@@ -476,6 +478,8 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
     std::set<std::string> listed_infoareas;
     std::set<std::string> not_listed_packages;
     bool interrupted = false;
+    int items_done = 0;  // whose objects were written
+    std::size_t unread_items = 0;
     std::map<std::string, std::set<std::string>> unknown_parts;
     Error interrupt_error{"CatalogSync", "", std::nullopt, "", std::nullopt};
 
@@ -509,6 +513,29 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
         for (const auto& [type, ids] : item_feed.unknown_parts_by_type) {
             unknown_parts[type].insert(ids.begin(), ids.end());
         }
+        // An infoarea SAP lists nothing of, and of which nothing is stored, was
+        // not there to be read.
+        bool missing = read.missing;
+        if (!missing && read.listed_nothing) {
+            auto known = store.ListEntityIds({name}, CatalogScopeKind::Infoarea);
+            if (known.IsErr()) {
+                interrupted = true;
+                interrupt_error = known.Error();
+                return false;
+            }
+            if (known.Value().empty()) {
+                missing = true;
+                summary.warnings.push_back("infoarea " + name +
+                                           " does not exist in SAP or is empty; check the name");
+            }
+        }
+        if (missing) {
+            summary.missing_scopes.push_back(kind + ":" + name);
+            if (pipeline_opts.on_progress) {
+                pipeline_opts.on_progress(CatalogSyncProgress{kind, name, index, total});
+            }
+            return true;
+        }
         auto& listed = kind == "infoarea" ? listed_infoareas : listed_packages;
         listed.insert(read.listed.begin(), read.listed.end());
         not_listed_packages.insert(read.not_listed.begin(), read.not_listed.end());
@@ -521,7 +548,13 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
             return true;
         };
         RemoveDuplicates(item_feed);
-        for (const auto& entity : item_feed.entities) present_ids.insert(entity.id.Value());
+        for (const auto& entity : item_feed.entities) {
+            present_ids.insert(entity.id.Value());
+            // What is only referred to is met again, though nothing is written
+            // for it. What failed to read is not: nothing was compared.
+            if (entity.detail == CatalogDetail::Reference) delta.Met(entity.id);
+        }
+        unread_items += read.unread;
         auto& entities = item_feed.entities;
         entities.erase(std::remove_if(entities.begin(), entities.end(),
                                       [&](const CatalogEntity& entity) {
@@ -543,6 +576,7 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
             return false;
         }
 
+        ++items_done;
         if (pipeline_opts.on_progress) {
             pipeline_opts.on_progress(CatalogSyncProgress{kind, name, index, total});
         }
@@ -572,7 +606,12 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
     }
 
     if (interrupted) {
-        summary.status = "interrupted";
+        // Nothing written and nothing to resume: the run failed (wrong password,
+        // no connection). The cache is what it was before.
+        summary.status = items_done == 0 && !resumed ? "failed" : "interrupted";
+        if (summary.status == "failed") {
+            summary.warnings.push_back(interrupt_error.ToString());
+        }
         summary.added = delta.Added();
         summary.changed = delta.Changed();
         summary.unchanged = delta.Unchanged();
@@ -628,7 +667,7 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
     // lists them. Only a run that read everything knows that no one does now.
     // Without InfoObject details nothing says what an InfoObject refers to.
     if (!resumed && options.iobj_details && !options.infoareas.empty() &&
-        summary.incomplete_scopes.empty()) {
+        summary.incomplete_scopes.empty() && summary.missing_scopes.empty()) {
         auto orphans = store.ListUnreferencedInfoObjects();
         if (orphans.IsErr()) {
             return Result<CatalogSyncRunSummary, Error>::Err(std::move(orphans).Error());
@@ -651,7 +690,23 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
     summary.changed = delta.Changed();
     summary.unchanged = delta.Unchanged();
     summary.removed = removed_total;
-    summary.status = summary.incomplete_scopes.empty() ? "ok" : "partial";
+    const bool unread = !summary.incomplete_scopes.empty() || !summary.missing_scopes.empty();
+    if (unread_items != 0) {
+        summary.warnings.push_back(std::to_string(unread_items) +
+                                   " referenced InfoObjects could not be read; they are in the "
+                                   "catalog without their definition");
+    }
+    // Every scope that was asked for is missing: there was nothing to read. A
+    // scope that exists and could not be read stays "partial", to be resumed.
+    const bool nothing_read = !resumed && present_ids.empty() &&
+                              summary.incomplete_scopes.empty() &&
+                              !summary.missing_scopes.empty();
+    summary.status = nothing_read                   ? "failed"
+                     : unread || unread_items != 0 ? "partial"
+                                                   : "ok";
+    // A missing scope is one that was not completely read.
+    summary.incomplete_scopes.insert(summary.incomplete_scopes.end(),
+                                     summary.missing_scopes.begin(), summary.missing_scopes.end());
     summary.finished_at = UtcTimestampNow();
 
     auto record_result = store.RecordSyncRun(summary);

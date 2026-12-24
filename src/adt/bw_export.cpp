@@ -960,6 +960,7 @@ void DiscoverInfoObjects(IAdtSession& session, const BwExportOptions& opts,
             if (res.IsErr()) {
                 exp.warnings.push_back("IOBJ " + name + ": " + res.Error().message);
                 const auto category = res.Error().category;
+                ++exp.iobj_unread;
                 if (category != ErrorCategory::NotFound) exp.iobj_read_failed = true;
                 // Nothing else can be read either.
                 if (category == ErrorCategory::Connection ||
@@ -1044,6 +1045,7 @@ Result<BwInfoareaExport, Error> BwExportInfoarea(
             continue;
         }
         if (exp.provenance.empty() && nodes_res.Value().empty()) {
+            exp.root_empty = true;
             exp.incomplete_lists.push_back("infoarea " + area_name);
             exp.warnings.push_back("SAP lists nothing below infoarea " +
                 options.infoarea_name + "; it answers the same if the infoarea does not exist");
@@ -1081,6 +1083,7 @@ Result<BwInfoareaExport, Error> BwExportInfoarea(
 
             CollectObjectDetail(session, node, options, obj, exp);
             exp.objects.push_back(std::move(obj));
+            if (options.on_object) options.on_object(exp.objects.size());
         }
     }
 

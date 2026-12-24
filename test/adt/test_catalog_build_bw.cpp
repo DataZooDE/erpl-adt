@@ -1151,7 +1151,8 @@ TEST_CASE("CatalogSync BW: the unknown-parts flag is stored, warned once and rep
     BwStub sap;
     AdsoArea(sap);
     const auto first = CatalogSync(sap, store, Options(), "").Value();
-    CHECK(first.status == "ok");
+    // The stub answers 404 for the InfoObjects the ADSO refers to.
+    CHECK(first.status == "partial");
     CHECK(std::count(first.warnings.begin(), first.warnings.end(), warning) == 1);
     CHECK(CatalogBwToJson(store.GetBwRows(Id("ADSO", "ZADSO")).Value())
               .value("schema_complete", true) == false);

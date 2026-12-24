@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <erpl_adt/adt/bw_export.hpp>
 #include <erpl_adt/adt/catalog_model.hpp>
 #include <erpl_adt/adt/i_adt_session.hpp>
@@ -38,6 +39,9 @@ struct CatalogBuildOptions {
     // BW: fetch the ABAP source of transformation routines
     // (--with-routine-source; implied by include_raw_source).
     bool with_routine_source = false;
+    // Told after each object of a package or infoarea that was read: how many
+    // of the current scope so far.
+    std::function<void(std::size_t)> on_object = {};
 };
 
 // What the BW scopes of one run share, so that each InfoObject is read once.
@@ -79,6 +83,14 @@ struct CatalogScopeRead {
     std::set<std::string> edges_read;
     // Something that was asked for could not be read.
     bool failed = false;
+    // SAP says there is no such package or infoarea.
+    bool missing = false;
+    // An infoarea with nothing in its list. SAP answers that way for an empty
+    // one and for one that does not exist.
+    bool listed_nothing = false;
+    // Referenced InfoObjects whose definition was not read. They do not make
+    // the scope one to resume, but the run is not complete.
+    std::size_t unread = 0;
 };
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 #include <erpl_adt/adt/catalog_build.hpp>
+#include <erpl_adt/adt/packages.hpp>
 
 #include "catalog_bw_map.hpp"
 
@@ -289,9 +290,26 @@ Result<CatalogScopeRead, Error> BuildAbapDdicCdsScope(IAdtSession& session,
                                 *options.type_filter + " were read");
     }
 
+    // An empty list is also the answer for a package that does not exist.
+    if (tree.Value().empty() && !read.failed && !options.type_filter.has_value()) {
+        auto name = PackageName::Create(package);
+        if (name.IsOk()) {
+            auto existence = ResolvePackageExistence(session, name.Value());
+            if (existence.IsOk() && !existence.Value().exists) {
+                read.missing = true;
+                read.listed.clear();
+                feed.warnings.push_back("package " + package +
+                                        " does not exist in SAP; check the name");
+                return R::Ok(std::move(read));
+            }
+        }
+    }
+
     std::size_t tables_not_expanded = 0;
     NoSourceByType no_source;
+    std::size_t objects_read = 0;
     for (const auto& entry : tree.Value()) {
+        if (options.on_object) options.on_object(++objects_read);
         auto domain = ClassifyAbapObjectType(entry.object_type);
         auto entity = MakeEntity(options.system_sid, domain, entry.object_type,
                                   entry.object_name, entry.description,
@@ -495,16 +513,31 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
     bw_options.infoarea_name = infoarea;
     bw_options.max_depth = options.max_depth;
     bw_options.include_lineage = true;
+    bw_options.on_object = options.on_object;
 
     auto exported = BwExportInfoarea(session, bw_options);
     if (exported.IsErr()) {
         if (IsFatalForWholeBuild(exported.Error())) {
             return R::Err(std::move(exported).Error());
         }
-        feed.warnings.push_back("infoarea " + infoarea + ": " + exported.Error().ToString());
+        auto error = exported.Error();
+        // A 404 that is neither an inactive service (an ICF error page) nor a
+        // route this release lacks: the infoarea is not there.
+        if (error.http_status == 404 && !error.html_page &&
+            error.not_found != NotFoundKind::RouteMissing) {
+            read.missing = true;
+            error.hint.reset();
+            feed.warnings.push_back("infoarea " + infoarea +
+                                    " does not exist in SAP; check the name (" +
+                                    error.ToString() + ")");
+            return R::Ok(std::move(read));
+        }
+        feed.warnings.push_back("infoarea " + infoarea + ": " + error.ToString());
         read.failed = true;
         return R::Ok(std::move(read));
     }
+    read.listed_nothing = exported.Value().root_empty;
+    read.unread = exported.Value().iobj_unread;
     read.failed = !exported.Value().incomplete_lists.empty() ||
                   exported.Value().iobj_read_failed;
     if (exported.Value().incomplete_lists.empty() && exported.Value().cut_areas.empty()) {

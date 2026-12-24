@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <erpl_adt/adt/bw_element_detail.hpp>
 #include <erpl_adt/adt/bw_hcpr.hpp>
 #include <erpl_adt/adt/bw_iobj.hpp>
@@ -134,6 +135,8 @@ struct BwExportOptions {
     bool include_iobj_details = false;
     bool include_routine_source = false;  // ABAP code of transformation routines
     BwIobjCache* iobj_cache = nullptr;    // shared between exports of one run
+    // Told after each object that was read: how many so far.
+    std::function<void(std::size_t)> on_object = {};
 };
 
 // ---------------------------------------------------------------------------
@@ -158,6 +161,8 @@ struct BwInfoareaExport {
     // The InfoObjects read for include_iobj_details, by name.
     std::map<std::string, BwInfoObjectDetail> iobjects;
     bool iobj_read_failed = false;  // one could not be read, although it may exist
+    std::size_t iobj_unread = 0;  // InfoObjects whose definition was not read
+    bool root_empty = false;  // SAP listed nothing below the infoarea itself
 };
 
 // ---------------------------------------------------------------------------

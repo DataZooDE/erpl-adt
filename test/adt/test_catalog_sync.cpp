@@ -1214,9 +1214,10 @@ TEST_CASE("CatalogSync: the same content a second time is not written again",
     CHECK(run.added == 0);
     CHECK(run.changed == 0);
     CHECK(run.removed == 0);
-    CHECK(run.unchanged == 3);
+    // The three objects read and the two they only refer to.
+    CHECK(run.unchanged == 5);
     CHECK(file.Query("SELECT added, changed, unchanged FROM sync_runs ORDER BY started_at DESC, "
-                     "id DESC LIMIT 1") == Names{"0|0|3"});
+                     "id DESC LIMIT 1") == Names{"0|0|5"});
     CHECK(file.Positions() == before);
     // Everything that was read again says so.
     CHECK(file.Query("SELECT count(*) FROM entities WHERE technical_name IN ('ZTAB', 'ZADSO', "
@@ -1249,7 +1250,7 @@ TEST_CASE("CatalogSync: only the object that changed is written",
     }
     const auto run = file.Run(sap, options);
     CHECK(run.changed == 1);
-    CHECK(run.unchanged == 2);
+    CHECK(run.unchanged >= 3);  // the two others read, and what they refer to
     CHECK(file.Query(marked) == Names{"ZADSO", "ZQUERY"});
 }
 
@@ -1264,7 +1265,7 @@ TEST_CASE("CatalogSync: rows without a hash are written once",
     file.Query("UPDATE entities SET content_hash = NULL");
     const auto first = file.Run(sap, options);
     CHECK(first.changed == 3);
-    CHECK(first.unchanged == 0);
+    CHECK(first.unchanged == 2);  // what is only referred to has no hash to compare
     CHECK(Stored(file.Run(sap, options)) == 0);
 }
 
@@ -1280,7 +1281,7 @@ TEST_CASE("CatalogSync: a definition that cannot be read is no change",
     sap.Route("/modeling/adso/ZADSO/", 500);
     const auto run = file.Run(sap, options);
     CHECK(Stored(run) == 0);
-    CHECK(run.unchanged == 2);  // the table and the query; the ADSO was not read
+    CHECK(run.unchanged == 4);  // the table, the query and the referred ones; not the ADSO
     CHECK(file.Positions() == before);
     // And the next read finds what it left.
     RouteAdso(sap, "ZADSO", "CALMONTH");

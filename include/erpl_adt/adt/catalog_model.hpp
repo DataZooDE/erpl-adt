@@ -177,8 +177,9 @@ struct CatalogSyncRunSummary {
     int removed = 0;
     int unchanged = 0;  // read again, and stored as read
     // ok | partial (something in scope could not be read; nothing was removed
-    // there) | interrupted
+    // there) | failed (nothing was read) | interrupted
     std::string status;
+    std::vector<std::string> missing_scopes;  // SAP has no such package/infoarea
     std::vector<std::string> incomplete_scopes;  // e.g. "package:ZFOO"
     std::vector<std::string> warnings;           // what exactly was not read
 };
