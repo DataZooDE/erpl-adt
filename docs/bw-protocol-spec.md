@@ -1443,6 +1443,46 @@ to the other end (`<output>` inside `<input>`, `<input>` inside `<output>`) and 
 - `<openHubDestination>` -- Open Hub Destination
 - `<dataHubDataSet>` -- Data Hub DataSet
 
+**Source and target references.** In the client model `<source>` and `<target>` can also carry the reference
+themselves: `name`, `type`, `tlogo`, `description`, `reference` (class `DTPObject`), without a variant child.
+The objects under `overview/object` (and `errorDtp`, `processChain`, `infoObject`) are of the same class, or of
+its subclasses `Source` and `Target`, which hold the settings of one variant.
+
+**Source settings (`xsi:type="dtpa:Source"`), one child per variant:**
+| Child | Class | Attributes and children |
+|-------|-------|-------------------------|
+| `compositeProvider` | SourceCompositeProvider | `currencyConversion`, `keyDateForMasterData`, `suppressDatabaseAggregation`, `useAggregates`, `virtualProvidersAvailable`; `deltaInit` |
+| `dataSource` | SourceDataSource | `dataSource`, `packagingInformationAvailable`, `reqCloseHours`, `reqMaxNumberDPs`, `setDontResetSubscr`, `type`; `sourceSystem`, `adapter` (the RSDS adapter, extractor or converter block with `admissibleAttributes`, `genericProperty`, `segmentMapping`, `fileRoutine`), `hierarchyHeader` (`id`, `description`) |
+| `dataStoreObject` | SourceDataStoreObject | `cubeLike`, `keyDateForMasterData`, `suppressDatabaseAggregation`; `deltaInit` |
+| `hanaAnalysisProcess`, `dataHubDataSet` | - | none |
+
+`deltaInit` (SourceDeltaInit) has `archive`.
+
+**Target settings (`xsi:type="dtpa:Target"`), one child per variant:**
+| Child | Class | Attributes |
+|-------|-------|------------|
+| `dataStoreObject` | TargetDataStoreObject | `historicalTransactions`, `referentialIntegrity`, `triggerDatabaseMerge` |
+| `infoObjectMasterData` | TargetInfoObjectMasterData | `handleDuplicateRecords`, `newRecordsOnly`, `referentialIntegrity` |
+| `infoObjectHierarchy` | TargetInfoObjectHierarchies | `activateHierarchy`, `hierarchyName`, `updateMode` |
+| `infoObjectXXL` | TargetXXLInfoObject | `handleDuplicateRecords` |
+| `openHubDestination` | TargetOpenHubDestination | `dummy`, `requestStateSetExternally` |
+| `dataHubDataSet` | - | none |
+
+**Settings blocks:**
+| Element | Attributes and children |
+|---------|-------------------------|
+| `generalInformation` | `errorProgram`, `filterProgram`, `hapProgram`; `tlogoProperties`, `texts` (`language`, `shortText`, `longText`) |
+| `requestSelection` | `deltaInitWithoutData`, `extractAllGreenRequests`, `getAllNewDataRequestByRequest`, `onlyGetDeltaOnce`, `onlyRetrieveLastRequest`, `retrieveUntilNoMoreNewData` |
+| `extractionSettings` | `allowedExtractionModes`, `deltaSettingStatus`, `extractionMode`, `packageSize`, `parallelExtraction` |
+| `execution` | `automaticallyRepeatRedRequestsInProcessChain`, `overallStatusOfRequest`, `processingMode`, `technicalRequestStatus`; `sapHANAExecution` (`allowed`, `selected`) |
+| `runtimeProperties` | `levelOfDetail`; `timeInterval` (`interval`, `unit`), `requestStatus` (`deleted`, `green`), `temporaryStorage/storage` (`type`, `substep`, `description`, `selectable`, `selected`), `batchManager` (`batchClass`, `parallelProcesses`, `serverName`, `serverType`) |
+| `errorHandling` | `dtisRecords`, `numberOfErrorsPerPackage`, `requestHandling`, `trackRecords`; `errorDtp` |
+| `semanticGroup` | `groupField` (`name`, `description`, `field`, `keyField`, `infoObjectType`, `reference`) |
+| `filter` | `globalRoutineCode`; `fields` with `classNameM`/`methodNameM` (the routine's class and method), `routine/code`, `variable` (`name`, `description`, `periv`), `selection` (`operator`, `excluding`, `low`, `high`, each `value` and `description`), `infoObject`, `operators` |
+| `programFlow` | `node` (`node`, `parent`, `text`, `icon`) |
+| `usageInProcessChains` | `processChain` |
+| `admissibleAttributes` | `attribute` and its `value`s |
+
 **Filter Element Children:**
 - `<fields>` (0..*) -- FilterField with `name`, `field`, `selected`, `filterSelection`, `selectionType`
 - `<selection>` -- within fields: `low`, `high`, `operator`, `excluding`
