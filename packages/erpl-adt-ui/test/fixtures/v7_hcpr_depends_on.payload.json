@@ -7508,6 +7508,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->034a43169a3cf4aff41ce019f706e49f2829a9f8d041d0459e15f63ff7d7dd64#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZMATERIAL",
       "to_id": "034a43169a3cf4aff41ce019f706e49f2829a9f8d041d0459e15f63ff7d7dd64",
@@ -7521,6 +7524,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->04d3e3aa89e3c665252f90313f2b8ac944abd7fab70c75088133643704a0c128#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZCUSTGRP",
       "to_id": "04d3e3aa89e3c665252f90313f2b8ac944abd7fab70c75088133643704a0c128",
@@ -7534,6 +7540,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->07038f03616a8f0301f3a80ba86a357eef418e17e8ce0b33d49929fc851b381b#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "Calendar Year/Month",
       "to_id": "07038f03616a8f0301f3a80ba86a357eef418e17e8ce0b33d49929fc851b381b",
@@ -7547,6 +7556,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->15171939649b7a494c72f4e548925d8e6a14ec96f59ba11a22a6ce28a3ae451e#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZORDQTY",
       "to_id": "15171939649b7a494c72f4e548925d8e6a14ec96f59ba11a22a6ce28a3ae451e",
@@ -7560,6 +7572,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
       "kind": "elem-provider",
+      "kinds": [
+       "elem-provider"
+      ],
       "resolution": "resolved",
       "to_display_name": "Sales by customer",
       "to_id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
@@ -7573,6 +7588,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
       "kind": "xref",
+      "kinds": [
+       "xref"
+      ],
       "resolution": "resolved",
       "to_display_name": "Sales overview",
       "to_id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
@@ -7586,6 +7604,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->1f7424e3e8647b3bca5ec608bbdb876ae69078111e345f28b93b85eea05ee4e9#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZPLANT",
       "to_id": "1f7424e3e8647b3bca5ec608bbdb876ae69078111e345f28b93b85eea05ee4e9",
@@ -7599,6 +7620,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->240cd079e64e07f309fac9a8517f5efb696cee0d9e9d1e0019262f5ba21b2f04#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZCOUNTRY",
       "to_id": "240cd079e64e07f309fac9a8517f5efb696cee0d9e9d1e0019262f5ba21b2f04",
@@ -7612,6 +7636,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->2a8c0d010cc399562770d26f6811fd23259f233324714ea0fa88106132d00d8a#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZREGION",
       "to_id": "2a8c0d010cc399562770d26f6811fd23259f233324714ea0fa88106132d00d8a",
@@ -7625,6 +7652,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->2f18247177422656fa7e74cd4350044f4efcae142181baed39aecba483ad1830#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZREJVAL",
       "to_id": "2f18247177422656fa7e74cd4350044f4efcae142181baed39aecba483ad1830",
@@ -7638,6 +7668,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->33778c5fa80d32fd091467eab086df9f2ae335b3103fe78ad6574a613533903c#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZREJREAS",
       "to_id": "33778c5fa80d32fd091467eab086df9f2ae335b3103fe78ad6574a613533903c",
@@ -7651,6 +7684,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->47079da504d16bdc2e2a4f05f1155153a79963732ae6164e6d2a880678bbce3b#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZBILCOST",
       "to_id": "47079da504d16bdc2e2a4f05f1155153a79963732ae6164e6d2a880678bbce3b",
@@ -7664,6 +7700,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->47366a0a63f838d1a1a5f8a03fa9353090b3dc9d76931c67c6c199736dcbbdf8#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "0UNIT",
       "to_id": "47366a0a63f838d1a1a5f8a03fa9353090b3dc9d76931c67c6c199736dcbbdf8",
@@ -7677,6 +7716,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->55f52f5f0e26e9f816e6345f88d34af85592d2bbb96e822b302f939036f4546b#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZMATLGRP",
       "to_id": "55f52f5f0e26e9f816e6345f88d34af85592d2bbb96e822b302f939036f4546b",
@@ -7690,6 +7732,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->58484da818be6724de6291b7d5178cb46fafe1bcdc66d7d2a391537bd35ea761#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZSALESOFF",
       "to_id": "58484da818be6724de6291b7d5178cb46fafe1bcdc66d7d2a391537bd35ea761",
@@ -7703,6 +7748,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->5ffe420f1b4ff8c4311e48417f074997371049541a1b0b0a91ab2170953a601e#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZSALESORG",
       "to_id": "5ffe420f1b4ff8c4311e48417f074997371049541a1b0b0a91ab2170953a601e",
@@ -7716,6 +7764,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->6a9877510c872fa250f6cda519bfd66ea4bb5a1ed8f39f51c5e2b68706406400#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZMATLTYPE",
       "to_id": "6a9877510c872fa250f6cda519bfd66ea4bb5a1ed8f39f51c5e2b68706406400",
@@ -7729,6 +7780,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->7934ab2918f011a2037d0f26c8812cd4b89b081eddbf9eb7951b899a41e8066c#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZCUSTOMER",
       "to_id": "7934ab2918f011a2037d0f26c8812cd4b89b081eddbf9eb7951b899a41e8066c",
@@ -7742,6 +7796,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->7b1c3682e32cdeceb20b91765614857e2d8d3fc159fb9a19717643806903337d#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZORDVAL",
       "to_id": "7b1c3682e32cdeceb20b91765614857e2d8d3fc159fb9a19717643806903337d",
@@ -7755,6 +7812,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->955827d06f4996692cebb0ccb948ed8d70a7eb9eeddabda8218c78fc18bab9c8#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZBILQTY",
       "to_id": "955827d06f4996692cebb0ccb948ed8d70a7eb9eeddabda8218c78fc18bab9c8",
@@ -7768,6 +7828,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "Currency Key",
       "to_id": "9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c",
@@ -7781,6 +7844,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->a574bd17f0a17342d796aac032ec2de478689ca12ab0f7f2c6dbe7df93c50696#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZSALESDST",
       "to_id": "a574bd17f0a17342d796aac032ec2de478689ca12ab0f7f2c6dbe7df93c50696",
@@ -7794,6 +7860,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->acd66a548e0e2bc8f90a33c94419e8536bbf6481470d2488e7b7c0654fd7e992#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZMARGIN",
       "to_id": "acd66a548e0e2bc8f90a33c94419e8536bbf6481470d2488e7b7c0654fd7e992",
@@ -7807,6 +7876,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->b3919de42e3c71ce38437b727d7c9c933873343c01331bd60cc829ba28337616#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZDOCTYPE",
       "to_id": "b3919de42e3c71ce38437b727d7c9c933873343c01331bd60cc829ba28337616",
@@ -7820,6 +7892,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->b5e14952b4a1dc12995e754640873d1c855bddb7b325fbdee5e214778423f00b#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZDISTRCH",
       "to_id": "b5e14952b4a1dc12995e754640873d1c855bddb7b325fbdee5e214778423f00b",
@@ -7833,6 +7908,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->c10d17474a75ffaa508cdcf86762b7e77d60b75122f6ff22c0ae0099080f91c2#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZPRODH",
       "to_id": "c10d17474a75ffaa508cdcf86762b7e77d60b75122f6ff22c0ae0099080f91c2",
@@ -7846,6 +7924,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "0CALDAY",
       "to_id": "cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065",
@@ -7859,6 +7940,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->cce7f14c083ceb6e5275050df62b8bb30132c33d167e395cdcd86e7d6df39f9d#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZORDCOST",
       "to_id": "cce7f14c083ceb6e5275050df62b8bb30132c33d167e395cdcd86e7d6df39f9d",
@@ -7872,6 +7956,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->d567498970ee7d7e2db4b9306aa7e477e429135a3e5c8b2704f6ace17f8f6067#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZCOUNTER",
       "to_id": "d567498970ee7d7e2db4b9306aa7e477e429135a3e5c8b2704f6ace17f8f6067",
@@ -7885,6 +7972,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->e653c04679b72c34c091215ba6776743a35d224157fc77b117199e8e473347af#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZBILUSD",
       "to_id": "e653c04679b72c34c091215ba6776743a35d224157fc77b117199e8e473347af",
@@ -7898,6 +7988,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->e82c28866c995c22c22f6f1e7d1fd25e5b184d79ec005cdbeabf1e8a364da4fc#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZBILVAL",
       "to_id": "e82c28866c995c22c22f6f1e7d1fd25e5b184d79ec005cdbeabf1e8a364da4fc",
@@ -7911,6 +8004,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->fc3eceef0eebce5ec2e300e0113f13e9492059f263f266341a7d614431b02300#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZCUSTSALE",
       "to_id": "fc3eceef0eebce5ec2e300e0113f13e9492059f263f266341a7d614431b02300",
@@ -7924,6 +8020,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->fdd3c3810b36d50fe21e4c35affe33424de792df80433f33e388c59f09755777#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZDIVISION",
       "to_id": "fdd3c3810b36d50fe21e4c35affe33424de792df80433f33e388c59f09755777",
@@ -8048,6 +8147,9 @@
       "from_technical_name": "ZSDR02",
       "id": "2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b->76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284#hcpr_input#U1#U1.ADSO.2",
       "kind": "hcpr_input",
+      "kinds": [
+       "hcpr_input"
+      ],
       "resolution": "resolved",
       "to_display_name": "Sales: orders and billing",
       "to_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
@@ -8156,6 +8258,9 @@
       "from_technical_name": "ZSDR01",
       "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046->76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284#hcpr_input#U1#U1.ADSO.1",
       "kind": "hcpr_input",
+      "kinds": [
+       "hcpr_input"
+      ],
       "resolution": "resolved",
       "to_display_name": "Sales: orders and billing",
       "to_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",

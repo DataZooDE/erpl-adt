@@ -911,6 +911,9 @@
       "from_technical_name": "ZQ_SALES_BY_CUSTOMER",
       "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059->5e49f94d1446776e753c30e2fcd2cda7e97d1b7dd52753feb8752d46ceb6364b#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "Customer Number (Analytic Engine - DEMO)",
       "to_id": "5e49f94d1446776e753c30e2fcd2cda7e97d1b7dd52753feb8752d46ceb6364b",
@@ -924,6 +927,9 @@
       "from_technical_name": "ZQ_SALES_BY_CUSTOMER",
       "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059->8cfb3fb393e4db89c62aae8055495b494f8b097534eee1f239dbe77a1b54ade1#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "0D_FC_NETSA",
       "to_id": "8cfb3fb393e4db89c62aae8055495b494f8b097534eee1f239dbe77a1b54ade1",
@@ -937,6 +943,9 @@
       "from_technical_name": "ZQ_SALES_BY_CUSTOMER",
       "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059->e6f171193d1f5e980d3baa9fd9f4840a12f9ef4cd24d4695be5dc2afc9524aeb#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "0D_FC_DREG",
       "to_id": "e6f171193d1f5e980d3baa9fd9f4840a12f9ef4cd24d4695be5dc2afc9524aeb",
@@ -971,6 +980,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
       "kind": "elem-provider",
+      "kinds": [
+       "elem-provider"
+      ],
       "resolution": "resolved",
       "to_display_name": "Sales by customer",
       "to_id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",

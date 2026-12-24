@@ -159,6 +159,34 @@ nlohmann::json EdgeToJson(const CatalogEdge& e) {
     return ej;
 }
 
+// An edge and every kind that relates its two ends in the same way.
+struct MergedEdge {
+    CatalogEdge edge;
+    std::vector<std::string> kinds;
+};
+
+// A CompositeProvider built on a provider is also in that provider's where-used
+// list: one row for the hcpr_input edge, which says more, with both kinds.
+std::vector<MergedEdge> MergeEdges(const std::vector<CatalogEdge>& edges) {
+    const auto ends = [](const CatalogEdge& e) {
+        return std::pair{e.from_id.Value(), e.to_id.Value()};
+    };
+    std::set<std::pair<std::string, std::string>> inputs;
+    std::set<std::pair<std::string, std::string>> used;
+    for (const auto& edge : edges) {
+        if (edge.kind == "hcpr_input") inputs.insert(ends(edge));
+        if (edge.kind == "xref") used.insert(ends(edge));
+    }
+    std::vector<MergedEdge> merged;
+    for (const auto& edge : edges) {
+        if (edge.kind == "xref" && inputs.count(ends(edge)) != 0) continue;
+        MergedEdge row{edge, {edge.kind}};
+        if (edge.kind == "hcpr_input" && used.count(ends(edge)) != 0) row.kinds.push_back("xref");
+        merged.push_back(std::move(row));
+    }
+    return merged;
+}
+
 // The SAP systems the cached entities come from, sorted. The store has no query
 // for them, so this reads the header row of every entity.
 Result<std::set<std::string>, Error> SystemSids(ICatalogStore& store) {
@@ -428,20 +456,24 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             const int max_results = std::max(1, OptInt(params, "max_results", 50));
             const int offset = std::max(0, OptInt(params, "cursor", 0));
 
-            // One more than asked for tells if there are more.
-            auto edges_result = store->GetEdgesTo(id.Value(), max_results + 1, offset);
+            // All of them: a page is cut after rows are merged.
+            auto edges_result =
+                store->GetEdgesTo(id.Value(), std::numeric_limits<int>::max());
             if (edges_result.IsErr()) return MakeErrorResult(edges_result.Error());
-            auto edges = std::move(edges_result).Value();
-            const bool has_more = static_cast<int>(edges.size()) > max_results;
-            if (has_more) edges.pop_back();
+            const auto rows = MergeEdges(edges_result.Value());
+            const auto first = std::min(rows.size(), static_cast<size_t>(offset));
+            const auto last = std::min(rows.size(), first + static_cast<size_t>(max_results));
+            const bool has_more = last < rows.size();
 
             nlohmann::json j;
             j["edges"] = nlohmann::json::array();
             NamedEdges named(*store);
-            for (const auto& edge : edges) {
-                auto ej = named.ToJson(edge);
+            for (size_t i = first; i < last; ++i) {
+                auto ej = named.ToJson(rows[i].edge);
                 if (ej.IsErr()) return MakeErrorResult(ej.Error());
-                j["edges"].push_back(std::move(ej).Value());
+                auto row = std::move(ej).Value();
+                row["kinds"] = rows[i].kinds;
+                j["edges"].push_back(std::move(row));
             }
             j["has_more"] = has_more;
             j["next_cursor"] =
@@ -508,8 +540,11 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             NamedEdges named(*store);
             size_t matched = 0;
             bool has_more = false;
+            std::vector<CatalogEdge> wanted_edges;
             for (const auto& edge : edges.Value()) {
-                if (!kinds.empty() && kinds.count(edge.kind) == 0) continue;
+                if (kinds.empty() || kinds.count(edge.kind) != 0) wanted_edges.push_back(edge);
+            }
+            for (const auto& [edge, row_kinds] : MergeEdges(wanted_edges)) {
                 if (matched++ < offset) continue;
                 if (j["edges"].size() == max_results) {
                     has_more = true;
@@ -517,7 +552,9 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                 }
                 auto ej = named.ToJson(edge);
                 if (ej.IsErr()) return MakeErrorResult(ej.Error());
-                j["edges"].push_back(std::move(ej).Value());
+                auto row = std::move(ej).Value();
+                row["kinds"] = row_kinds;
+                j["edges"].push_back(std::move(row));
             }
             LogToolLatency("catalog_edges", t0, j["edges"].size());
             j["has_more"] = has_more;

@@ -194,6 +194,9 @@
       "from_technical_name": "0D_FC_N_STK",
       "id": "c9cd651f3f769e3df609049ad081ef94a487141f21e35db42210f87d88cb743a->5bb359e234f87a3c38c800765a91d76e41d719053feb5a4fcc4e3f9db49a3ac0#noncumulative_flow#outflow",
       "kind": "noncumulative_flow",
+      "kinds": [
+       "noncumulative_flow"
+      ],
       "resolution": "resolved",
       "to_display_name": "0D_FC_K_OUT",
       "to_id": "5bb359e234f87a3c38c800765a91d76e41d719053feb5a4fcc4e3f9db49a3ac0",
@@ -210,6 +213,9 @@
       "from_technical_name": "0D_FC_N_STK",
       "id": "c9cd651f3f769e3df609049ad081ef94a487141f21e35db42210f87d88cb743a->9f33c698b310c7afa6d56bfd2c2272921792923f1a1906a9221a10363bb21443#noncumulative_flow#inflow",
       "kind": "noncumulative_flow",
+      "kinds": [
+       "noncumulative_flow"
+      ],
       "resolution": "resolved",
       "to_display_name": "0D_FC_K_IN",
       "to_id": "9f33c698b310c7afa6d56bfd2c2272921792923f1a1906a9221a10363bb21443",

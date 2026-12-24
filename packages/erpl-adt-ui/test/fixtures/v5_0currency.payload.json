@@ -205,6 +205,9 @@
       "from_technical_name": "0D_FC_PRICE",
       "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5->9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c#unit_of",
       "kind": "unit_of",
+      "kinds": [
+       "unit_of"
+      ],
       "resolution": "resolved",
       "to_display_name": "Currency Key",
       "to_id": "9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c",
@@ -218,6 +221,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "Currency Key",
       "to_id": "9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c",

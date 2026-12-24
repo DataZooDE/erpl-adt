@@ -282,7 +282,10 @@ json CatalogLineageDiagramSchema() {
 
 json CatalogEdgesSchema() {
     return Obj(
-        {{"edges", ArrayOf(CatalogEdgeSchema(), "Direct edges of the entity, by edge id")},
+        {{"edges", ArrayOf(CatalogEdgeSchema(
+                                   {{"kinds", ArrayOf(Str("Relationship kind"),
+                                                      "Every kind this row stands for")}}),
+                               "Direct edges of the entity, by edge id")},
          {"has_more", Bool("True when more edges follow this page")},
          {"next_cursor", {{"type", json::array({"integer", "null"})},
                           {"description", "Cursor for the next page, or null"}}}},

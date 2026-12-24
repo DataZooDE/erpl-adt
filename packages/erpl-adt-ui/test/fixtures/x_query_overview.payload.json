@@ -1656,6 +1656,9 @@
       "from_technical_name": "ZQ_SALES_OVERVIEW",
       "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44->07038f03616a8f0301f3a80ba86a357eef418e17e8ce0b33d49929fc851b381b#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "Calendar Year/Month",
       "to_id": "07038f03616a8f0301f3a80ba86a357eef418e17e8ce0b33d49929fc851b381b",
@@ -1669,6 +1672,9 @@
       "from_technical_name": "ZQ_SALES_OVERVIEW",
       "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44->5e49f94d1446776e753c30e2fcd2cda7e97d1b7dd52753feb8752d46ceb6364b#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "Customer Number (Analytic Engine - DEMO)",
       "to_id": "5e49f94d1446776e753c30e2fcd2cda7e97d1b7dd52753feb8752d46ceb6364b",
@@ -1682,6 +1688,9 @@
       "from_technical_name": "ZQ_SALES_OVERVIEW",
       "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44->acf5995bc483264079ab18f91da7aeaf527fed5d158d609326a2727eefe9ad36#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "0D_NW_NETV",
       "to_id": "acf5995bc483264079ab18f91da7aeaf527fed5d158d609326a2727eefe9ad36",
@@ -1695,6 +1704,9 @@
       "from_technical_name": "ZQ_SALES_OVERVIEW",
       "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44->d110460186feeb0bd10eb66ea6b72b91464c2a03d55da46bb6e8227d44bdfb09#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "0D_FC_DAREA",
       "to_id": "d110460186feeb0bd10eb66ea6b72b91464c2a03d55da46bb6e8227d44bdfb09",
@@ -1708,6 +1720,9 @@
       "from_technical_name": "ZQ_SALES_OVERVIEW",
       "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44->e6f171193d1f5e980d3baa9fd9f4840a12f9ef4cd24d4695be5dc2afc9524aeb#uses_iobj",
       "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
       "resolution": "resolved",
       "to_display_name": "0D_FC_DREG",
       "to_id": "e6f171193d1f5e980d3baa9fd9f4840a12f9ef4cd24d4695be5dc2afc9524aeb",
@@ -1742,6 +1757,9 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
       "kind": "xref",
+      "kinds": [
+       "xref"
+      ],
       "resolution": "resolved",
       "to_display_name": "Sales overview",
       "to_id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",

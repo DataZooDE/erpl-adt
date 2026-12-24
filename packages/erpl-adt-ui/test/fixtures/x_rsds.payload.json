@@ -530,6 +530,9 @@
       "from_technical_name": "ZRSDS_ERP",
       "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a->a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
       "kind": "lineage",
+      "kinds": [
+       "lineage"
+      ],
       "resolution": "resolved",
       "to_display_name": "Load sales from ERP",
       "to_id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
@@ -543,6 +546,9 @@
       "from_technical_name": "ZRSDS_ERP",
       "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a->d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
       "kind": "lineage",
+      "kinds": [
+       "lineage"
+      ],
       "resolution": "resolved",
       "to_display_name": "Complex Transformation",
       "to_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
@@ -580,6 +586,9 @@
       "from_technical_name": "ZRSDS_ERP",
       "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a->fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
       "kind": "lineage",
+      "kinds": [
+       "lineage"
+      ],
       "resolution": "resolved",
       "to_display_name": "ZSDR01",
       "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
