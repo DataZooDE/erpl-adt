@@ -115,8 +115,17 @@ TEST_CASE("MCP UI: resources/read returns self-contained HTML", "[mcp][ui]") {
                       {{"connectDomains", Json::array()}, {"resourceDomains", Json::array()}}},
                      {"prefersBorder", true}}}});
 
-        const auto html = contents[0]["text"].get<std::string>();
+        auto html = contents[0]["text"].get<std::string>();
         CHECK(html.find("<html") != std::string::npos);
+        // XML namespace names (the SVG sanitizer creates elements in the SVG
+        // namespace) are identifiers, not URLs anything fetches.
+        for (const std::string ns : {"http://www.w3.org/2000/svg", "http://www.w3.org/1999/xlink",
+                                     "http://www.w3.org/1999/xhtml", "http://www.w3.org/XML/1998/namespace",
+                                     "http://www.w3.org/2000/xmlns/"}) {
+            for (auto at = html.find(ns); at != std::string::npos; at = html.find(ns)) {
+                html.erase(at, ns.size());
+            }
+        }
         CHECK(html.find("http://") == std::string::npos);
         CHECK(html.find("https://") == std::string::npos);
     }
