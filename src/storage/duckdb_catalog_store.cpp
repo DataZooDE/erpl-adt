@@ -41,6 +41,11 @@ ALTER TABLE edges ADD COLUMN IF NOT EXISTS owner_id VARCHAR;
 ALTER TABLE sync_checkpoint ADD COLUMN IF NOT EXISTS read_options VARCHAR;
 ALTER TABLE entities ADD COLUMN IF NOT EXISTS content_hash VARCHAR;
 ALTER TABLE sync_runs ADD COLUMN IF NOT EXISTS unchanged INTEGER DEFAULT 0;
+-- A cleared business field used to be stored as ''.
+UPDATE entities SET biz_definition = NULL WHERE biz_definition = '';
+UPDATE entities SET biz_owner = NULL WHERE biz_owner = '';
+UPDATE entities SET biz_lob = NULL WHERE biz_lob = '';
+UPDATE entities SET biz_confidentiality = NULL WHERE biz_confidentiality = '';
 )sql";
 
 const char* kSchemaDdl = R"sql(
@@ -496,6 +501,130 @@ CatalogEntity RowToEntity(QueryRows& result, idx_t row,
     return entity;
 }
 
+// The columns of a search hit, in the order RowToHit reads them; the score
+// follows them.
+constexpr const char* kHitColumns =
+    "e.id, e.system_sid, e.domain, e.object_type, e.object_subtype, "
+    "e.technical_name, e.display_name, e.package_or_infoarea, e.extracted_at, "
+    "e.changed_at, e.biz_definition, e.biz_owner, e.biz_lob, e.biz_confidentiality, "
+    "e.biz_curated_by, e.biz_curated_at";
+constexpr idx_t kHitScoreColumn = 16;
+
+std::optional<CatalogSearchHit> RowToHit(QueryRows& result, idx_t row) {
+    std::optional<CatalogDomain> domain;
+    auto entity = RowToEntity(result, row, domain);
+    if (!domain.has_value()) return std::nullopt;
+    entity.biz_definition = ValueToOptString(result.GetValue(10, row));
+    entity.biz_owner = ValueToOptString(result.GetValue(11, row));
+    entity.biz_lob = ValueToOptString(result.GetValue(12, row));
+    entity.biz_confidentiality = ValueToOptString(result.GetValue(13, row));
+    entity.biz_curated_by = ValueToOptString(result.GetValue(14, row));
+    entity.biz_curated_at = ValueToOptString(result.GetValue(15, row));
+    const auto score = result.GetValue(kHitScoreColumn, row);
+    return CatalogSearchHit{std::move(entity),
+                            score.IsNull() ? 0.0 : score.GetValue<double>()};
+}
+
+// ---------------------------------------------------------------------------
+// Ranked search. The tiers, best first:
+//   0 the technical name     1 a prefix of it      2 a part of it
+//   3 BM25 over names, description and curation    4 BM25 over field texts too
+//   5 a typo (only when the tiers above find fewer than kFuzzyBelow entities)
+// Ties go by technical name. All but 3 and 4 work without the fts extension.
+// ---------------------------------------------------------------------------
+constexpr int kFuzzyBelow = 3;
+
+// DTP and transformation ids are generated: they say nothing, so a word must not
+// find them by their name. A pasted id, or a long enough start of one, does.
+constexpr const char* kGeneratedName =
+    "regexp_full_match(e.technical_name, 'DTP_[0-9A-Z]{20,}|[0-9A-Z]{32}')";
+
+enum class TextIndex { None, OneColumn, HeadAndBody };
+
+// Which full-text index the file has. OneColumn is one an older build wrote.
+TextIndex FindTextIndex(duckdb::Connection& con) {
+    // The index can be in the file while the extension that reads it is not here.
+    if (con.Query("SELECT stem('a', 'english')")->HasError()) return TextIndex::None;
+    auto head = Rows(con.Query(
+        "SELECT count(*) FROM fts_main_search_docs.fields WHERE field = 'head'"));
+    if (head->HasError() || head->RowCount() == 0) return TextIndex::None;
+    return head->GetValue<int64_t>(0, 0) > 0 ? TextIndex::HeadAndBody : TextIndex::OneColumn;
+}
+
+// "WITH ... matched(id, score)" for the query in $1, which is trimmed and not
+// empty. Both the hits and the type counts are read from it.
+std::string MatchedCte(const std::string& query, TextIndex index) {
+    // One word, as a technical name is one: all its parts have to match.
+    const bool one_word = query.find_first_of(" \t\r\n") == std::string::npos;
+    const std::string conjunctive = one_word ? "1" : "0";
+    std::string head = "NULL::DOUBLE";
+    std::string all = "NULL::DOUBLE";
+    if (index != TextIndex::None) {
+        all = "fts_main_search_docs.match_bm25(e.id, $1, conjunctive := " + conjunctive + ")";
+        head = index == TextIndex::OneColumn
+                   ? all
+                   : "fts_main_search_docs.match_bm25(e.id, $1, fields := 'head', "
+                     "conjunctive := " + conjunctive + ")";
+    }
+    std::ostringstream sql;
+    sql << "WITH docs AS (SELECT e.id, lower(e.technical_name) AS name, lower($1) AS q, "
+        << kGeneratedName << " AS generated, "
+        << "lower(concat_ws(' ', e.display_name, e.biz_definition)) AS words, " << head
+        << " AS head_score, " << all << " AS all_score FROM entities e), "
+        << R"sql(
+tiered AS (
+    SELECT id, CASE
+        WHEN name = q THEN 0
+        WHEN (NOT generated OR length(q) >= 8) AND starts_with(name, q) THEN 1
+        WHEN (NOT generated OR length(q) >= 8) AND length(q) >= 3 AND contains(name, q) THEN 2
+        WHEN head_score IS NOT NULL THEN 3
+        WHEN all_score IS NOT NULL THEN 4
+    END AS tier, coalesce(head_score, all_score, 0.0) AS bm25
+    FROM docs),
+found AS MATERIALIZED (SELECT * FROM tiered WHERE tier IS NOT NULL),
+gate AS MATERIALIZED (
+    SELECT count(*) < )sql"
+        << kFuzzyBelow << R"sql( AND count(*) FILTER (WHERE tier = 0) = 0 AS open FROM found),
+fuzzy_docs AS MATERIALIZED (
+    SELECT * FROM docs WHERE (SELECT open FROM gate) AND id NOT IN (SELECT id FROM found)),
+query_words AS (
+    SELECT DISTINCT w FROM (SELECT unnest(regexp_split_to_array(lower($1), '[^a-z0-9]+')) AS w)
+    WHERE length(w) >= 3),
+doc_words AS (
+    SELECT DISTINCT id, unnest(regexp_split_to_array(words, '[^a-z0-9]+')) AS d FROM fuzzy_docs),
+word_matches AS (
+    SELECT id, w, max(jaro_winkler_similarity(w, d)) AS similarity
+    FROM query_words JOIN doc_words ON starts_with(d, w)
+        OR (length(w) >= 4 AND abs(length(d) - length(w)) <= 2
+            AND damerau_levenshtein(w, d) <= CASE WHEN length(w) >= 8 THEN 2 ELSE 1 END)
+    GROUP BY id, w),
+fuzzy AS (
+    SELECT id, avg(similarity) AS similarity FROM word_matches
+    GROUP BY id HAVING count(*) = (SELECT count(*) FROM query_words)
+    UNION ALL
+    SELECT id, jaro_winkler_similarity(name, q) FROM fuzzy_docs
+    WHERE NOT generated AND length(q) >= 4
+      AND damerau_levenshtein(name, q) <= CASE WHEN length(q) >= 8 THEN 2 ELSE 1 END),
+matched AS (
+    SELECT id, CASE tier
+        WHEN 0 THEN 1000.0 WHEN 1 THEN 800.0 WHEN 2 THEN 600.0
+        WHEN 3 THEN 400.0 + least(bm25, 199.0) ELSE 200.0 + least(bm25, 199.0)
+    END AS score FROM found
+    UNION ALL
+    SELECT id, 100.0 * max(similarity) FROM fuzzy GROUP BY id)
+)sql";
+    return sql.str();
+}
+
+std::string Trimmed(const std::string& text) {
+    const auto first = text.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return {};
+    return text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
+}
+
+// Empty (or "*") means "browse, don't search".
+bool IsBrowseAll(const std::string& trimmed) { return trimmed.empty() || trimmed == "*"; }
+
 // Best-effort rebuild of the FTS search index. This MUST run OUTSIDE the
 // caller's data-write transaction (i.e. after Commit(), in autocommit mode).
 //
@@ -511,17 +640,32 @@ CatalogEntity RowToEntity(QueryRows& result, idx_t row,
 // index alone: FTS search degrades to "no results", but the catalog data that
 // was already committed stays durable.
 void RebuildFtsIndex(duckdb::Connection& con) {
+    // head: what an object is called and described as. body: its fields.
     con.Query(
-        "CREATE OR REPLACE TABLE search_docs AS "
-        "SELECT id AS entity_id, "
-        "concat_ws(' ', display_name, technical_name, object_type, "
-        "biz_definition, biz_owner, biz_lob) AS text FROM entities");
+        std::string("CREATE OR REPLACE TABLE search_docs AS "
+                    "SELECT e.id AS entity_id, concat_ws(' ', e.display_name, CASE WHEN NOT ") +
+        kGeneratedName +
+        " THEN e.technical_name END, e.object_type, e.object_subtype, e.biz_definition, "
+        "e.biz_owner, e.biz_lob, e.biz_confidentiality) AS head, f.body "
+        "FROM entities e LEFT JOIN (SELECT entity_id, "
+        "string_agg(concat_ws(' ', name, description), ' ' ORDER BY name, id) AS body "
+        "FROM fields GROUP BY entity_id) f ON f.entity_id = e.id");
     auto install = con.Query("INSTALL fts; LOAD fts;");
     if (!install->HasError()) {
+        // Digits stay: the default tokenizer drops them from technical names.
         con.Query(
-            "PRAGMA create_fts_index('search_docs', 'entity_id', 'text', "
-            "stemmer='english', stopwords='english', overwrite=1)");
+            R"sql(PRAGMA create_fts_index('search_docs', 'entity_id', 'head', 'body', )sql"
+            R"sql(stemmer='english', stopwords='english', ignore='(\.|[^a-z0-9])+', overwrite=1))sql");
     }
+}
+
+// A file of an older build has an index without the field texts.
+void UpgradeTextIndex(duckdb::Connection& con) {
+    if (con.Query("INSTALL fts; LOAD fts;")->HasError()) return;
+    if (FindTextIndex(con) == TextIndex::HeadAndBody) return;
+    auto entities = Rows(con.Query("SELECT count(*) FROM entities"));
+    if (entities->HasError() || entities->GetValue<int64_t>(0, 0) == 0) return;
+    RebuildFtsIndex(con);
 }
 
 } // anonymous namespace
@@ -612,6 +756,8 @@ Result<std::unique_ptr<DuckDbCatalogStore>, Error> DuckDbCatalogStore::Open(
                        << ", now())";
                 store->impl_->con->Query(insert.str());
             }
+
+            UpgradeTextIndex(*store->impl_->con);
 
             // VSS is best-effort: on a first run without network access, the
             // extension can't be installed, and entity_embeddings simply
@@ -957,99 +1103,74 @@ Result<std::vector<CatalogSearchHit>, Error> DuckDbCatalogStore::SearchFts(
 Result<ICatalogStore::SearchPage, Error> DuckDbCatalogStore::SearchFtsPage(
     const std::string& query, const SearchOptions& options) {
     try {
-        // Empty (or literal "*") query means "browse, don't search" — the
-        // caller wants a stable listing to populate a discovery/browse view
-        // with no text typed yet, not a relevance-ranked match. Routing this
-        // through match_bm25 doesn't work: the FTS tokenizer/stemmer has no
-        // wildcard concept, so an empty or "*" query string simply matches
-        // nothing. Use a plain listing instead of fighting the tokenizer.
-        const bool is_browse_all = query.empty() || query == "*";
-
-        // Request one extra row so has_more can be computed without a
-        // second COUNT query.
-        const int fetch_limit = options.max_results + 1;
+        const std::string text = Trimmed(query);
+        const bool is_browse_all = IsBrowseAll(text);
 
         std::ostringstream sql;
         duckdb::vector<duckdb::Value> params;
         if (is_browse_all) {
-            sql << "SELECT e.id, e.system_sid, e.domain, e.object_type, e.object_subtype, "
-                   "e.technical_name, e.display_name, e.package_or_infoarea, e.extracted_at, "
-                   "e.changed_at, 1.0 AS score FROM entities e WHERE 1=1";
+            sql << "SELECT " << kHitColumns << ", 1.0 AS score FROM entities e WHERE 1=1";
         } else {
-            sql << "SELECT e.id, e.system_sid, e.domain, e.object_type, e.object_subtype, "
-                   "e.technical_name, e.display_name, e.package_or_infoarea, e.extracted_at, "
-                   "e.changed_at, e.score FROM "
-                   // In a subquery: DuckDB 2.0 does not let WHERE name the
-                   // alias of match_bm25.
-                   "(SELECT *, fts_main_search_docs.match_bm25(id, $"
-                << (params.size() + 1) << ") AS score FROM entities) e";
-            params.push_back(duckdb::Value(query));
-            sql << " WHERE e.score IS NOT NULL";
+            sql << MatchedCte(text, FindTextIndex(*impl_->con)) << "SELECT " << kHitColumns
+                << ", m.score AS score FROM matched m JOIN entities e ON e.id = m.id WHERE 1=1";
+            params.push_back(duckdb::Value(text));
         }
         if (options.domain.has_value()) {
-            sql << " AND e.domain = $" << (params.size() + 1);
             params.push_back(duckdb::Value(*options.domain));
+            sql << " AND e.domain = $" << params.size();
         }
         if (options.object_type.has_value()) {
-            sql << " AND e.object_type = $" << (params.size() + 1);
             params.push_back(duckdb::Value(*options.object_type));
+            sql << " AND e.object_type = $" << params.size();
         }
         if (options.object_subtype.has_value()) {
-            sql << " AND e.object_subtype = $" << (params.size() + 1);
             params.push_back(duckdb::Value(*options.object_subtype));
+            sql << " AND e.object_subtype = $" << params.size();
         }
         if (options.curated_only) {
-            sql << " AND e.biz_definition IS NOT NULL";
+            // The same rule as the `curated` flag of a hit.
+            sql << " AND (e.biz_curated_by IS NOT NULL OR e.biz_curated_at IS NOT NULL)";
         }
-        sql << (is_browse_all ? " ORDER BY e.technical_name" : " ORDER BY score DESC");
-        sql << " LIMIT $" << (params.size() + 1) << " OFFSET $" << (params.size() + 2);
-        params.push_back(duckdb::Value::INTEGER(fetch_limit));
+        sql << (is_browse_all ? " ORDER BY " : " ORDER BY score DESC, ")
+            << "e.technical_name, e.id";
+        // One extra row says whether there are more, without a second query.
+        params.push_back(duckdb::Value::INTEGER(options.max_results + 1));
+        sql << " LIMIT $" << params.size();
         params.push_back(duckdb::Value::INTEGER(options.offset));
+        sql << " OFFSET $" << params.size();
 
         auto stmt = impl_->con->Prepare(sql.str());
         if (stmt->HasError()) {
-            // FTS index not built (e.g. extension unavailable offline) —
-            // degrade to no results rather than a hard error.
-            return Result<SearchPage, Error>::Ok(SearchPage{});
+            return Result<SearchPage, Error>::Err(
+                MakeStoreError("SearchFtsPage", stmt->GetError()));
         }
         auto result = ExecuteMaterializedParams(*stmt, std::move(params));
         if (result->HasError()) {
-            return Result<SearchPage, Error>::Ok(SearchPage{});
-        }
-
-        std::vector<CatalogSearchHit> hits;
-        for (idx_t row = 0; row < result->RowCount(); ++row) {
-            auto domain_result =
-                CatalogDomainFromString(ValueToStringOrEmpty(result->GetValue(2, row)));
-            if (domain_result.IsErr()) continue;
-
-            CatalogEntity entity(EntityId::Create(ValueToStringOrEmpty(result->GetValue(0, row))).Value());
-            entity.system_sid = ValueToStringOrEmpty(result->GetValue(1, row));
-            entity.domain = domain_result.Value();
-            entity.object_type = ValueToStringOrEmpty(result->GetValue(3, row));
-            entity.object_subtype = ValueToOptString(result->GetValue(4, row));
-            entity.technical_name = ValueToStringOrEmpty(result->GetValue(5, row));
-            entity.display_name = ValueToStringOrEmpty(result->GetValue(6, row));
-            entity.package_or_infoarea = ValueToOptString(result->GetValue(7, row));
-            entity.extracted_at = ValueToStringOrEmpty(result->GetValue(8, row));
-            entity.changed_at = ValueToOptString(result->GetValue(9, row));
-
-            double score = result->GetValue(10, row).IsNull()
-                               ? 0.0
-                               : result->GetValue(10, row).GetValue<double>();
-            hits.push_back(CatalogSearchHit{std::move(entity), score});
+            return Result<SearchPage, Error>::Err(
+                MakeStoreError("SearchFtsPage", result->GetError()));
         }
 
         SearchPage page;
-        page.has_more = static_cast<int>(hits.size()) > options.max_results;
-        if (page.has_more) {
-            hits.erase(hits.begin() + options.max_results, hits.end());
+        for (idx_t row = 0; row < result->RowCount(); ++row) {
+            if (auto hit = RowToHit(*result, row)) page.hits.push_back(std::move(*hit));
         }
-        page.hits = std::move(hits);
+        page.has_more = static_cast<int>(page.hits.size()) > options.max_results;
+        if (page.has_more) {
+            page.hits.erase(page.hits.begin() + options.max_results, page.hits.end());
+        }
         return Result<SearchPage, Error>::Ok(std::move(page));
-    } catch (const std::exception&) {
-        return Result<SearchPage, Error>::Ok(SearchPage{});
+    } catch (const std::exception& ex) {
+        return Result<SearchPage, Error>::Err(MakeStoreError("SearchFtsPage", ex.what()));
     }
+}
+
+Result<void, Error> DuckDbCatalogStore::RefreshSearchIndex() {
+    try {
+        RebuildFtsIndex(*impl_->con);
+    } catch (const std::exception& ex) {
+        return Result<void, Error>::Err(MakeStoreError("RefreshSearchIndex", ex.what()));
+    }
+    return Result<void, Error>::Ok();
 }
 
 Result<void, Error> DuckDbCatalogStore::WriteEmbedding(const EntityId& entity_id,
@@ -1114,10 +1235,8 @@ Result<std::vector<CatalogSearchHit>, Error> DuckDbCatalogStore::SearchVss(
         }
 
         auto stmt = impl_->con->Prepare(
-            "SELECT e.id, e.system_sid, e.domain, e.object_type, e.object_subtype, "
-            "e.technical_name, e.display_name, e.package_or_infoarea, e.extracted_at, "
-            "e.changed_at, "
-            "1.0 - array_cosine_distance(v.embedding, $1) AS similarity "
+            std::string("SELECT ") + kHitColumns +
+            ", 1.0 - array_cosine_distance(v.embedding, $1) AS similarity "
             "FROM entity_embeddings v JOIN entities e ON e.id = v.entity_id "
             "ORDER BY similarity DESC LIMIT $2");
         if (stmt->HasError()) {
@@ -1136,14 +1255,7 @@ Result<std::vector<CatalogSearchHit>, Error> DuckDbCatalogStore::SearchVss(
 
         std::vector<CatalogSearchHit> hits;
         for (idx_t row = 0; row < result->RowCount(); ++row) {
-            std::optional<CatalogDomain> domain;
-            auto entity = RowToEntity(*result, row, domain);
-            if (!domain.has_value()) continue;
-
-            double score = result->GetValue(10, row).IsNull()
-                               ? 0.0
-                               : result->GetValue(10, row).GetValue<double>();
-            hits.push_back(CatalogSearchHit{std::move(entity), score});
+            if (auto hit = RowToHit(*result, row)) hits.push_back(std::move(*hit));
         }
         return Result<std::vector<CatalogSearchHit>, Error>::Ok(std::move(hits));
     } catch (const std::exception&) {
@@ -1335,30 +1447,23 @@ Result<DuckDbCatalogStore::CatalogStats, Error> DuckDbCatalogStore::Stats() {
 Result<std::vector<DuckDbCatalogStore::ObjectTypeCount>, Error>
 DuckDbCatalogStore::ListObjectTypeCounts(const std::string& query) {
     try {
-        // Empty/"*" means "browse all", matching SearchFtsPage's own
-        // convention — narrowing counts to the same FTS match a
-        // SearchFtsPage call with this query would return, so the
-        // Discover UI's chip counts track whatever the user has typed
-        // instead of always reflecting the whole catalog.
-        const bool is_browse_all = query.empty() || query == "*";
+        // Counts what a search for `query` finds, so that the filter counts of
+        // the UI follow what is typed.
+        const std::string text = Trimmed(query);
+        const bool is_browse_all = IsBrowseAll(text);
         std::ostringstream sql;
-        if (is_browse_all) {
-            sql << "SELECT domain, object_type, COUNT(*) AS cnt FROM entities e";
-        } else {
-            sql << "SELECT domain, object_type, COUNT(*) AS cnt FROM entities e "
-                   "WHERE fts_main_search_docs.match_bm25(e.id, $1) IS NOT NULL";
-        }
+        if (!is_browse_all) sql << MatchedCte(text, FindTextIndex(*impl_->con));
+        sql << "SELECT domain, object_type, COUNT(*) AS cnt FROM entities e";
+        if (!is_browse_all) sql << " WHERE e.id IN (SELECT id FROM matched)";
         sql << " GROUP BY domain, object_type ORDER BY domain, object_type";
 
         auto stmt = impl_->con->Prepare(sql.str());
         if (stmt->HasError()) {
-            // FTS index not built (e.g. extension unavailable offline) —
-            // degrade to no counts rather than a hard error, matching
-            // SearchFtsPage's own tolerance.
-            return Result<std::vector<ObjectTypeCount>, Error>::Ok({});
+            return Result<std::vector<ObjectTypeCount>, Error>::Err(
+                MakeStoreError("ListObjectTypeCounts", stmt->GetError()));
         }
         auto result = is_browse_all ? ExecuteMaterialized(*stmt)
-                                     : ExecuteMaterialized(*stmt, query);
+                                     : ExecuteMaterialized(*stmt, text);
         if (result->HasError()) {
             return Result<std::vector<ObjectTypeCount>, Error>::Err(
                 MakeStoreError("ListObjectTypeCounts", result->GetError()));
@@ -1382,25 +1487,23 @@ DuckDbCatalogStore::ListObjectTypeCounts(const std::string& query) {
 Result<std::vector<DuckDbCatalogStore::ObjectSubtypeCount>, Error>
 DuckDbCatalogStore::ListObjectSubtypeCounts(const std::string& query) {
     try {
-        const bool is_browse_all = query.empty() || query == "*";
+        const std::string text = Trimmed(query);
+        const bool is_browse_all = IsBrowseAll(text);
         std::ostringstream sql;
-        if (is_browse_all) {
-            sql << "SELECT domain, object_type, object_subtype, COUNT(*) AS cnt FROM entities e "
-                   "WHERE object_subtype IS NOT NULL";
-        } else {
-            sql << "SELECT domain, object_type, object_subtype, COUNT(*) AS cnt FROM entities e "
-                   "WHERE object_subtype IS NOT NULL "
-                   "AND fts_main_search_docs.match_bm25(e.id, $1) IS NOT NULL";
-        }
+        if (!is_browse_all) sql << MatchedCte(text, FindTextIndex(*impl_->con));
+        sql << "SELECT domain, object_type, object_subtype, COUNT(*) AS cnt FROM entities e "
+               "WHERE object_subtype IS NOT NULL";
+        if (!is_browse_all) sql << " AND e.id IN (SELECT id FROM matched)";
         sql << " GROUP BY domain, object_type, object_subtype "
                "ORDER BY domain, object_type, object_subtype";
 
         auto stmt = impl_->con->Prepare(sql.str());
         if (stmt->HasError()) {
-            return Result<std::vector<ObjectSubtypeCount>, Error>::Ok({});
+            return Result<std::vector<ObjectSubtypeCount>, Error>::Err(
+                MakeStoreError("ListObjectSubtypeCounts", stmt->GetError()));
         }
         auto result = is_browse_all ? ExecuteMaterialized(*stmt)
-                                     : ExecuteMaterialized(*stmt, query);
+                                     : ExecuteMaterialized(*stmt, text);
         if (result->HasError()) {
             return Result<std::vector<ObjectSubtypeCount>, Error>::Err(
                 MakeStoreError("ListObjectSubtypeCounts", result->GetError()));
@@ -1432,6 +1535,10 @@ Result<void, Error> DuckDbCatalogStore::ApplyOverlay(const EntityId& id,
 
         auto add_field = [&](const char* column, const std::optional<std::string>& value) {
             if (!value.has_value()) return;
+            if (value->empty()) {  // clears the field
+                set_clauses.push_back(std::string(column) + " = NULL");
+                return;
+            }
             set_clauses.push_back(std::string(column) + " = $" + std::to_string(param_index++));
             params.push_back(duckdb::Value(*value));
         };

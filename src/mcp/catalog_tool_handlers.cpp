@@ -139,6 +139,7 @@ nlohmann::json EntityToJson(const CatalogEntity& e) {
     if (e.changed_by.has_value()) ej["changed_by"] = *e.changed_by;
     if (e.changed_at.has_value()) ej["changed_at"] = *e.changed_at;
     if (e.source_table.has_value()) ej["source_table"] = *e.source_table;
+    ej["curated"] = e.biz_curated_by.has_value() || e.biz_curated_at.has_value();
     if (!e.raw_json.empty()) ej["raw_source"] = e.raw_json;
     return ej;
 }
@@ -314,6 +315,9 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
     registry.Register(
         "catalog_search",
         "Fast full-text/semantic search over an already-sunk catalog cache — no ADT/SAP call. "
+        "Hits are ranked: exact technical name, then names starting with or containing the "
+        "query, then names, descriptions and curation, then field texts; typos are matched "
+        "only when little else is found. "
         "Use for interactive lookups (agent context assembly, type-ahead); use catalog_build/"
         "catalog_export instead when you need a live, current-state extraction.",
         MakeSchema(
@@ -334,7 +338,7 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                           "carry object_type ELEM) — see catalog_object_subtypes for what's "
                           "actually present")},
              {"curated_only", {{"type", "boolean"},
-                               {"description", "Only entities with a business definition curated"}}}},
+                               {"description", "Only entities a steward has curated"}}}},
             {}),
         [store](const nlohmann::json& params) -> ToolResult {
             ToolResult err;

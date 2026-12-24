@@ -3206,8 +3206,13 @@ int HandleCatalogSearch(const CommandArgs& args) {
             hj["id"] = hit.entity.id.Value();
             hj["domain"] = ToString(hit.entity.domain);
             hj["object_type"] = hit.entity.object_type;
+            if (hit.entity.object_subtype.has_value()) {
+                hj["object_subtype"] = *hit.entity.object_subtype;
+            }
             hj["technical_name"] = hit.entity.technical_name;
             hj["display_name"] = hit.entity.display_name;
+            hj["curated"] = hit.entity.biz_curated_by.has_value() ||
+                            hit.entity.biz_curated_at.has_value();
             hj["score"] = hit.score;
             j.push_back(std::move(hj));
         }
