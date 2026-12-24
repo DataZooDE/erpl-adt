@@ -155,68 +155,68 @@
 /dataSource/segment/field/fieldProperties@transferNotAllowed	ST	member	.fields[0].field_properties.transfer_not_allowed
 /dataSource/segment/field/fieldProperties@transfer	ST	member	.fields[0].transfer
 /dataSource/segment/field/fieldProperties@position	ST	member	.fields[0].position
-/dataSource/adapter@name	ST	raw	.adapter.name
-/dataSource/adapter@category	ST	raw	.adapter.category
-/dataSource/adapter@currentlyUsed	ST	raw	.adapter.currentlyUsed
-/dataSource/adapter@externalObject	ST	raw	.adapter.externalObject
-/dataSource/adapter@fixddic	ST	raw	.adapter.fixddic
-/dataSource/adapter@fixobjnm	ST	raw	.adapter.fixobjnm
-/dataSource/adapter@profile	ST	raw	.adapter.profile
-/dataSource/adapter@contextDescription	ST	raw	.adapter.contextDescription
-/dataSource/adapter@displayName	ST	raw	.adapter.displayName
-/dataSource/adapter@semantics	ST	raw	.adapter.semantics
-/dataSource/adapter@applicationComponent	ST	raw	.adapter.applicationComponent
-/dataSource/adapter@delta	ST	raw	.adapter.delta
-/dataSource/adapter@contentVersion	ST	raw	.adapter.contentVersion
-/dataSource/adapter@realtime	ST	raw	.adapter.realtime
-/dataSource/adapter@pathSuffix	ST	raw	.adapter.pathSuffix
-/dataSource/adapter@entityType	ST	raw	.adapter.entityType
-/dataSource/adapter@hanaType	ST	raw	.adapter.hanaType
-/dataSource/adapter@schema	ST	raw	.adapter.schema
-/dataSource/adapter@database	ST	raw	.adapter.database
-/dataSource/adapter@remoteSource	ST	raw	.adapter.remoteSource
-/dataSource/adapter@sdiAdapter	ST	raw	.adapter.sdiAdapter
-/dataSource/adapter@insertPossible	ST	raw	.adapter.insertPossible
-/dataSource/adapter@upsertPossible	ST	raw	.adapter.upsertPossible
-/dataSource/adapter@insertSet	ST	raw	.adapter.insertSet
-/dataSource/adapter@upsertSet	ST	raw	.adapter.upsertSet
-/dataSource/adapter@filterCondition	ST	raw	.adapter.filterCondition
-/dataSource/adapter@filterPossible	ST	raw	.adapter.filterPossible
-/dataSource/adapter@codepage	ST	raw	.adapter.codepage
-/dataSource/adapter/genericProperty@value	ST	raw	.adapter.true
-/dataSource/adapter/genericProperty@attribute	ST	raw	.adapter.false
-/dataSource/adapter/segmentMapping@ID	ST	lost	
-/dataSource/adapter/segmentMapping@externalID	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@datasourceField	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@externalField	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@length	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@decimals	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@selectionMandatory	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@selectionOnly	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@selectionNonDefault	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@selectionEqual	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@selectionBetween	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@selectionPattern	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@transfer	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@transferNonDefault	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@deltaField	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@description	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@partitioning	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@keyfigure	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@partitioningPossible	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@keyfigurePossible	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@scale	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@nullable	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@keyfield	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping@reference	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping/genericProperty@value	ST	lost	
-/dataSource/adapter/segmentMapping/fieldMapping/genericProperty@attribute	ST	lost	
-/dataSource/adapter/segmentMapping/artefactHANA@semantics	ST	lost	
-/dataSource/adapter/segmentMapping/artefactHANA@category	ST	lost	
-/dataSource/adapter/segmentMapping/artefactHANA@name	ST	lost	
-/dataSource/adapter/segmentMapping/artefactHANA@status	ST	lost	
-/dataSource/adapter/segmentMapping/genericProperty@value	ST	lost	
-/dataSource/adapter/segmentMapping/genericProperty@attribute	ST	lost	
+/dataSource/adapter@name	ST	member	.adapter.name
+/dataSource/adapter@category	ST	member	.adapter.category
+/dataSource/adapter@currentlyUsed	ST	member	.adapter.currently_used
+/dataSource/adapter@externalObject	ST	member	.adapter.external_object
+/dataSource/adapter@fixddic	ST	member	.adapter.fixddic
+/dataSource/adapter@fixobjnm	ST	member	.adapter.fixobjnm
+/dataSource/adapter@profile	ST	member	.adapter.profile
+/dataSource/adapter@contextDescription	ST	member	.adapter.context_description
+/dataSource/adapter@displayName	ST	member	.adapter.display_name
+/dataSource/adapter@semantics	ST	member	.adapter.semantics
+/dataSource/adapter@applicationComponent	ST	member	.adapter.application_component
+/dataSource/adapter@delta	ST	member	.adapter.delta
+/dataSource/adapter@contentVersion	ST	member	.adapter.content_version
+/dataSource/adapter@realtime	ST	member	.adapter.realtime
+/dataSource/adapter@pathSuffix	ST	member	.adapter.path_suffix
+/dataSource/adapter@entityType	ST	member	.adapter.entity_type
+/dataSource/adapter@hanaType	ST	member	.adapter.hana_type
+/dataSource/adapter@schema	ST	member	.adapter.schema
+/dataSource/adapter@database	ST	member	.adapter.database
+/dataSource/adapter@remoteSource	ST	member	.adapter.remote_source
+/dataSource/adapter@sdiAdapter	ST	member	.adapter.sdi_adapter
+/dataSource/adapter@insertPossible	ST	member	.adapter.insert_possible
+/dataSource/adapter@upsertPossible	ST	member	.adapter.upsert_possible
+/dataSource/adapter@insertSet	ST	member	.adapter.insert_set
+/dataSource/adapter@upsertSet	ST	member	.adapter.upsert_set
+/dataSource/adapter@filterCondition	ST	member	.adapter.filter_condition
+/dataSource/adapter@filterPossible	ST	member	.adapter.filter_possible
+/dataSource/adapter@codepage	ST	member	.adapter.codepage
+/dataSource/adapter/genericProperty@value	ST	member	.adapter.generic_property[0].value
+/dataSource/adapter/genericProperty@attribute	ST	member	.adapter.generic_property[0].attribute
+/dataSource/adapter/segmentMapping@ID	ST	member	.adapter.segment_mapping[0].id
+/dataSource/adapter/segmentMapping@externalID	ST	member	.adapter.segment_mapping[0].external_id
+/dataSource/adapter/segmentMapping/fieldMapping@datasourceField	ST	member	.adapter.segment_mapping[0].field_mapping[0].datasource_field
+/dataSource/adapter/segmentMapping/fieldMapping@externalField	ST	member	.adapter.segment_mapping[0].field_mapping[0].external_field
+/dataSource/adapter/segmentMapping/fieldMapping@length	ST	member	.adapter.segment_mapping[0].field_mapping[0].length
+/dataSource/adapter/segmentMapping/fieldMapping@decimals	ST	member	.adapter.segment_mapping[0].field_mapping[0].decimals
+/dataSource/adapter/segmentMapping/fieldMapping@selectionMandatory	ST	member	.adapter.segment_mapping[0].field_mapping[0].selection_mandatory
+/dataSource/adapter/segmentMapping/fieldMapping@selectionOnly	ST	member	.adapter.segment_mapping[0].field_mapping[0].selection_only
+/dataSource/adapter/segmentMapping/fieldMapping@selectionNonDefault	ST	member	.adapter.segment_mapping[0].field_mapping[0].selection_non_default
+/dataSource/adapter/segmentMapping/fieldMapping@selectionEqual	ST	member	.adapter.segment_mapping[0].field_mapping[0].selection_equal
+/dataSource/adapter/segmentMapping/fieldMapping@selectionBetween	ST	member	.adapter.segment_mapping[0].field_mapping[0].selection_between
+/dataSource/adapter/segmentMapping/fieldMapping@selectionPattern	ST	member	.adapter.segment_mapping[0].field_mapping[0].selection_pattern
+/dataSource/adapter/segmentMapping/fieldMapping@transfer	ST	member	.adapter.segment_mapping[0].field_mapping[0].transfer
+/dataSource/adapter/segmentMapping/fieldMapping@transferNonDefault	ST	member	.adapter.segment_mapping[0].field_mapping[0].transfer_non_default
+/dataSource/adapter/segmentMapping/fieldMapping@deltaField	ST	member	.adapter.segment_mapping[0].field_mapping[0].delta_field
+/dataSource/adapter/segmentMapping/fieldMapping@description	ST	member	.adapter.segment_mapping[0].field_mapping[0].description
+/dataSource/adapter/segmentMapping/fieldMapping@partitioning	ST	member	.adapter.segment_mapping[0].field_mapping[0].partitioning
+/dataSource/adapter/segmentMapping/fieldMapping@keyfigure	ST	member	.adapter.segment_mapping[0].field_mapping[0].keyfigure
+/dataSource/adapter/segmentMapping/fieldMapping@partitioningPossible	ST	member	.adapter.segment_mapping[0].field_mapping[0].partitioning_possible
+/dataSource/adapter/segmentMapping/fieldMapping@keyfigurePossible	ST	member	.adapter.segment_mapping[0].field_mapping[0].keyfigure_possible
+/dataSource/adapter/segmentMapping/fieldMapping@scale	ST	member	.adapter.segment_mapping[0].field_mapping[0].scale
+/dataSource/adapter/segmentMapping/fieldMapping@nullable	ST	member	.adapter.segment_mapping[0].field_mapping[0].nullable
+/dataSource/adapter/segmentMapping/fieldMapping@keyfield	ST	member	.adapter.segment_mapping[0].field_mapping[0].keyfield
+/dataSource/adapter/segmentMapping/fieldMapping@reference	ST	member	.adapter.segment_mapping[0].field_mapping[0].reference
+/dataSource/adapter/segmentMapping/fieldMapping/genericProperty@value	ST	member	.adapter.segment_mapping[0].field_mapping[0].generic_property[0].value
+/dataSource/adapter/segmentMapping/fieldMapping/genericProperty@attribute	ST	member	.adapter.segment_mapping[0].field_mapping[0].generic_property[0].attribute
+/dataSource/adapter/segmentMapping/artefactHANA@semantics	ST	member	.adapter.segment_mapping[0].artefact_hana.semantics
+/dataSource/adapter/segmentMapping/artefactHANA@category	ST	member	.adapter.segment_mapping[0].artefact_hana.category
+/dataSource/adapter/segmentMapping/artefactHANA@name	ST	member	.adapter.segment_mapping[0].artefact_hana.name
+/dataSource/adapter/segmentMapping/artefactHANA@status	ST	member	.adapter.segment_mapping[0].artefact_hana.status
+/dataSource/adapter/segmentMapping/genericProperty@value	ST	member	.adapter.segment_mapping[0].generic_property[0].value
+/dataSource/adapter/segmentMapping/genericProperty@attribute	ST	member	.adapter.segment_mapping[0].generic_property[0].attribute
 /dataSource/tlogoProperties@responsible	ST	member	.tlogo_properties.responsible
 /dataSource/tlogoProperties@masterLanguage	ST	member	.tlogo_properties.master_language
 /dataSource/tlogoProperties@masterSystem	ST	member	.tlogo_properties.master_system

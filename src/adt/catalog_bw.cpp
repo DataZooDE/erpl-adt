@@ -989,7 +989,7 @@ void MapRsds(Mapper& m, const BwRsdsDetail& d) {
         if (as_json.contains(key)) delta[part] = as_json.at(key);
     }
     if (!delta.empty()) row["delta"] = delta;
-    Put(row, "adapter", d.adapter);
+    if (as_json.contains("adapter")) row["adapter"] = as_json.at("adapter");
     Put(row, "media_type", d.media_type);
     m.Add("bw_rsds_settings", std::move(row));
     m.Raw(d.media_type, d.raw_xml);

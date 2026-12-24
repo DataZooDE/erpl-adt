@@ -305,9 +305,14 @@ TEST_CASE("BwRsds: source system, type, delta, segment fields and field properti
     CHECK(d.conversion_properties->decimal_character == ".");
     REQUIRE(d.segments[0].technical_segment_info);
     CHECK(d.segments[0].technical_segment_info->psa_version == "001");
-    CHECK(d.adapter.at("name") == "ODP");
-    CHECK(d.adapter.at("semantics") == "F");
-    CHECK(d.adapter.at("CONTEXT") == "SAPI");
+    REQUIRE(d.adapter);
+    CHECK(d.adapter->kind == "OdpAdapter");
+    CHECK(d.adapter->name == "ODP");
+    CHECK(d.adapter->semantics == "F");
+    CHECK(d.adapter->currently_used == std::optional<bool>{true});
+    REQUIRE(d.adapter->generic_property.size() == 1);
+    CHECK(d.adapter->generic_property[0].attribute == "CONTEXT");
+    CHECK(d.adapter->generic_property[0].value == "SAPI");
     REQUIRE(d.segments.size() == 1);
     CHECK(d.segments[0].id == "0001");
     CHECK(d.segments[0].language_field == "SPRAS");

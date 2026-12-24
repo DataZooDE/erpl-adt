@@ -1,5 +1,7 @@
 #include <erpl_adt/adt/bw_json.hpp>
 
+#include "bw_rsds_tables.hpp"
+
 #include <cctype>
 #include <type_traits>
 
@@ -1300,6 +1302,51 @@ json GenericPropertiesToJson(const std::vector<BwRsdsGenericProperty>& propertie
     return out;
 }
 
+json AdapterToJson(const BwRsdsAdapter& adapter) {
+    json out = json::object();
+    Put(out, "kind", adapter.kind);
+    for (const auto& a : bw_rsds::kAdapterTexts) Put(out, a.key, adapter.*(a.member));
+    for (const auto& a : bw_rsds::kAdapterFlags) PutFlag(out, a.key, adapter.*(a.member));
+    if (!adapter.admissible_attributes.empty()) {
+        out["admissible_attributes"] = adapter.admissible_attributes;
+    }
+    if (!adapter.generic_property.empty()) {
+        out["generic_property"] = GenericPropertiesToJson(adapter.generic_property);
+    }
+    json mappings = json::array();
+    for (const auto& m : adapter.segment_mapping) {
+        json mapping = json::object();
+        Put(mapping, "id", m.id);
+        Put(mapping, "external_id", m.external_id);
+        json fields = json::array();
+        for (const auto& f : m.field_mapping) {
+            json field = json::object();
+            for (const auto& a : bw_rsds::kFieldMappingTexts) Put(field, a.key, f.*(a.member));
+            for (const auto& a : bw_rsds::kFieldMappingInts) PutNumber(field, a.key, f.*(a.member));
+            for (const auto& a : bw_rsds::kFieldMappingFlags) PutFlag(field, a.key, f.*(a.member));
+            if (!f.generic_property.empty()) {
+                field["generic_property"] = GenericPropertiesToJson(f.generic_property);
+            }
+            fields.push_back(std::move(field));
+        }
+        if (!fields.empty()) mapping["field_mapping"] = std::move(fields);
+        if (m.artefact_hana) {
+            json hana = json::object();
+            Put(hana, "semantics", m.artefact_hana->semantics);
+            Put(hana, "category", m.artefact_hana->category);
+            Put(hana, "name", m.artefact_hana->name);
+            Put(hana, "status", m.artefact_hana->status);
+            mapping["artefact_hana"] = std::move(hana);
+        }
+        if (!m.generic_property.empty()) {
+            mapping["generic_property"] = GenericPropertiesToJson(m.generic_property);
+        }
+        mappings.push_back(std::move(mapping));
+    }
+    if (!mappings.empty()) out["segment_mapping"] = std::move(mappings);
+    return out;
+}
+
 // The blocks below the root of a DataSource, apart from segments and adapter.
 void AddRsdsRootJson(const BwRsdsDetail& d, json& j) {
     Put(j, "document_source_system", d.document_source_system);
@@ -1387,11 +1434,8 @@ json BwRsdsToJson(const BwRsdsDetail& d) {
     json settings = json::object();
     for (const auto& [name, value] : d.settings) settings[name] = value;
     j["settings"] = std::move(settings);
-    const auto map = [&j](const char* key, const std::map<std::string, std::string>& values) {
-        if (!values.empty()) j[key] = values;
-    };
     AddRsdsRootJson(d, j);
-    map("adapter", d.adapter);
+    if (d.adapter) j["adapter"] = AdapterToJson(*d.adapter);
     json segments = json::array();
     for (const auto& s : d.segments) {
         json segment = {{"id", s.id}};
@@ -1442,7 +1486,18 @@ BwLines BwRsdsLines(const BwRsdsDetail& d) {
         AddLine(lines, "Changed by", d.tlogo_properties->changed_by);
         AddLine(lines, "Changed at", d.tlogo_properties->changed_at);
     }
-    AddLine(lines, "Adapter", Pairs(d.adapter));
+    if (d.adapter) {
+        AddLine(lines, "Adapter", d.adapter->name + " " + d.adapter->kind);
+        std::vector<std::string> properties;
+        for (const auto& p : d.adapter->generic_property) {
+            properties.push_back(p.attribute + "=" + p.value);
+        }
+        AddLine(lines, "Adapter properties", Join(properties));
+        for (const auto& m : d.adapter->segment_mapping) {
+            AddLine(lines, "Segment mapping " + m.id,
+                    std::to_string(m.field_mapping.size()) + " fields");
+        }
+    }
     for (const auto& s : d.segments) {
         AddLine(lines, "Segment " + s.id, s.description);
         if (s.technical_segment_info) {

@@ -81,6 +81,84 @@ struct BwRsdsTechnicalSegmentInfo {
     std::vector<BwAtomLink> adt_link;
 };
 
+struct BwRsdsFieldMapping {
+    std::string datasource_field;
+    std::string external_field;
+    std::string description;
+    std::string reference;
+    std::optional<int> length;
+    std::optional<int> decimals;
+    std::optional<int> scale;
+    std::optional<bool> selection_mandatory;
+    std::optional<bool> selection_only;
+    std::optional<bool> selection_non_default;
+    std::optional<bool> selection_equal;
+    std::optional<bool> selection_between;
+    std::optional<bool> selection_pattern;
+    std::optional<bool> transfer;
+    std::optional<bool> transfer_non_default;
+    std::optional<bool> delta_field;
+    std::optional<bool> partitioning;
+    std::optional<bool> keyfigure;
+    std::optional<bool> partitioning_possible;
+    std::optional<bool> keyfigure_possible;
+    std::optional<bool> nullable;
+    std::optional<bool> keyfield;
+    std::vector<BwRsdsGenericProperty> generic_property;
+};
+
+struct BwRsdsArtefactHana {
+    std::string semantics;
+    std::string category;
+    std::string name;
+    std::string status;
+};
+
+struct BwRsdsSegmentMapping {
+    std::string id;
+    std::string external_id;
+    std::vector<BwRsdsFieldMapping> field_mapping;
+    std::optional<BwRsdsArtefactHana> artefact_hana;
+    std::vector<BwRsdsGenericProperty> generic_property;
+};
+
+// <adapter>: how the source is read. `kind` is the xsi:type; each kind sets
+// some of these.
+struct BwRsdsAdapter {
+    std::string kind;
+    std::string name;
+    std::string category;
+    std::string external_object;
+    std::string fixddic;
+    std::string fixobjnm;
+    std::string profile;
+    std::string context_description;
+    std::string display_name;
+    std::string semantics;
+    std::string application_component;
+    std::string delta;
+    std::string content_version;
+    std::string realtime;
+    std::string path_suffix;
+    std::string entity_type;
+    std::string hana_type;
+    std::string schema;
+    std::string database;
+    std::string remote_source;
+    std::string sdi_adapter;
+    std::string insert_set;
+    std::string upsert_set;
+    std::string filter_condition;
+    std::string codepage;
+    std::optional<bool> currently_used;
+    std::optional<bool> insert_possible;
+    std::optional<bool> upsert_possible;
+    std::optional<bool> filter_possible;
+    std::map<std::string, std::string> admissible_attributes;
+    std::vector<BwRsdsGenericProperty> generic_property;
+    std::vector<BwRsdsSegmentMapping> segment_mapping;
+};
+
 struct BwRsdsSegment {
     std::string id;
     std::string description;
@@ -123,7 +201,7 @@ struct BwRsdsDetail {
     std::optional<BwRsdsTechnicalHeaderInfo> technical_header_info;
     std::vector<BwRsdsGenericProperty> generic_property;
     std::optional<BwTlogoProperties> tlogo_properties;
-    std::map<std::string, std::string> adapter;  // its attributes and properties
+    std::optional<BwRsdsAdapter> adapter;
     std::vector<BwRsdsSegment> segments;
     BwUnknownParts unknown_parts;
     std::map<std::string, std::string> extra;  // unknown parts and their values
