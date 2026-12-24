@@ -294,6 +294,16 @@ Different from §8, as built:
   compares each table with its document. Of several `<localProperties>` variants in a generated document only the
   one a row names is left in for that check, and `localProperties` is removed for the fallback row
   `navigationAttribute/display`.
+- Slices H, R and T replaced the raw maps of the readers by typed members, so some JSON keys changed: an input's
+  `runtime_properties`, the `temporal_*` parts and `dimensions` of a CompositeProvider, and a DataSource's
+  `delta_properties`, `generic_delta_properties` (was `generic_delta`), `conversion_properties`, `adapter` and
+  `segments[].technical_segment_info` (was `technical`) now have `snake_case` keys.
+- §8.4 paths as built: HCPR `nodes[]` and `dimensions[]` (not `view_node`, `dimension`); TRFN `groups[]` beside the
+  flat `rules[]`, `source`/`target` with their `segments[]`; DataSource `@sourceSystem` is
+  `document_source_system` and `<description>` is `description_text`. The root `@name` stays `lost`: the name is
+  the one asked for.
+- The ST names no types. Which attributes are booleans or numbers follows the captured documents and the models;
+  a value that does not fit stays in `extra`.
 
 ## 8. Follow-up: full parser coverage, sync unchanged count, web UI
 
