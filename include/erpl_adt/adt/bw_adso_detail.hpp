@@ -62,11 +62,54 @@ struct BwAdsoProperties {
     std::optional<int> next_remodeling_version;
 };
 
+// A database table SAP generated for the DataStore object.
+struct BwAdsoTable {
+    std::string table_name;
+    std::string table_type;
+    std::string ddic_status;
+};
+
+struct BwAdsoDimension {
+    std::string name;
+    std::optional<BwLocalizedText> descriptions;
+    std::optional<BwLocalizedText> end_user_texts;
+    std::vector<std::string> child;
+};
+
+struct BwAdsoDataStoreIndex {
+    std::string table_type;
+};
+
+struct BwAdsoIndex {
+    std::string name;
+    std::string order;
+    std::string unique;
+    std::string table_type;
+    std::vector<std::string> element;
+};
+
+struct BwAdsoPartition {
+    std::string field;
+    std::string range_low;
+    std::string range_high;
+    std::string int_low_value;
+    std::string int_high_value;
+    std::string temperature;
+    std::optional<int> partition_number;
+};
+
 struct BwAdsoOptions {
     BwAdsoProperties properties;
     std::optional<BwLocalizedText> descriptions;
     std::optional<BwLocalizedText> end_user_texts;
     std::optional<BwTlogoProperties> tlogo_properties;
+    std::vector<BwAdsoTable> tables;
+    std::vector<BwAdsoDimension> dimension;
+    std::vector<BwAdsoDataStoreIndex> data_store_index;
+    std::vector<BwAdsoIndex> index;
+    std::vector<BwAdsoPartition> partitioning_criteria;
+    std::vector<std::string> validity_elements;
+    std::vector<std::string> hash_elements;
 };
 
 }  // namespace erpl_adt

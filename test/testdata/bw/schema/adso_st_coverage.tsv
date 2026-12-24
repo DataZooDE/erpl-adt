@@ -168,25 +168,25 @@
 /dataStore/element/Parameter/defaultExpression@language	ST	member	.fields[0].parameter.default_expression.language
 /dataStore/element/Parameter/defaultExpression/formula	ST	member	.fields[0].parameter.default_expression.formula
 /dataStore/keyElement	ST	member	.fields[0].key
-/dataStore/dimension@name	ST	lost	
-/dataStore/dimension/descriptions@textType	ST	lost	
-/dataStore/dimension/descriptions@label	ST	lost	
-/dataStore/dimension/descriptions@quickInfo	ST	lost	
-/dataStore/dimension/endUserTexts@textType	ST	lost	
-/dataStore/dimension/endUserTexts@label	ST	lost	
-/dataStore/dimension/endUserTexts@quickInfo	ST	lost	
-/dataStore/dimension/child	ST	lost	
-/dataStore/index@name	ST	lost	
-/dataStore/index@order	ST	lost	
-/dataStore/index@unique	ST	lost	
-/dataStore/index@tableType	ST	lost	
-/dataStore/partitioningCriteria@field	ST	lost	
-/dataStore/partitioningCriteria@partitionNumber	ST	lost	
-/dataStore/partitioningCriteria@rangeLow	ST	lost	
-/dataStore/partitioningCriteria@intLowValue	ST	lost	
-/dataStore/partitioningCriteria@rangeHigh	ST	lost	
-/dataStore/partitioningCriteria@intHighValue	ST	lost	
-/dataStore/partitioningCriteria@temperature	ST	lost	
+/dataStore/dimension@name	ST	member	.dimension[0].name
+/dataStore/dimension/descriptions@textType	ST	member	.dimension[0].descriptions.text_type
+/dataStore/dimension/descriptions@label	ST	member	.dimension[0].descriptions.label
+/dataStore/dimension/descriptions@quickInfo	ST	member	.dimension[0].descriptions.quick_info
+/dataStore/dimension/endUserTexts@textType	ST	member	.dimension[0].end_user_texts.text_type
+/dataStore/dimension/endUserTexts@label	ST	member	.dimension[0].end_user_texts.label
+/dataStore/dimension/endUserTexts@quickInfo	ST	member	.dimension[0].end_user_texts.quick_info
+/dataStore/dimension/child	ST	member	.dimension[0].child[0]
+/dataStore/index@name	ST	member	.index[0].name
+/dataStore/index@order	ST	member	.index[0].order
+/dataStore/index@unique	ST	member	.index[0].unique
+/dataStore/index@tableType	ST	member	.index[0].table_type
+/dataStore/partitioningCriteria@field	ST	member	.partitioning_criteria[0].field
+/dataStore/partitioningCriteria@partitionNumber	ST	member	.partitioning_criteria[0].partition_number
+/dataStore/partitioningCriteria@rangeLow	ST	member	.partitioning_criteria[0].range_low
+/dataStore/partitioningCriteria@intLowValue	ST	member	.partitioning_criteria[0].int_low_value
+/dataStore/partitioningCriteria@rangeHigh	ST	member	.partitioning_criteria[0].range_high
+/dataStore/partitioningCriteria@intHighValue	ST	member	.partitioning_criteria[0].int_high_value
+/dataStore/partitioningCriteria@temperature	ST	member	.partitioning_criteria[0].temperature
 /dataStore/chaConst@field	ST	lost	
 /dataStore/chaConst@options	ST	lost	
 /dataStore/chaConst@rangeLow	ST	lost	
@@ -194,8 +194,8 @@
 /dataStore/chaConst@rangeHigh	ST	lost	
 /dataStore/chaConst@intHighValue	ST	lost	
 /dataStore/referencedSemanticGroup@name	ST	lost	
-/dataStore/tables@tableName	ST	lost	
-/dataStore/tables@tableType	ST	lost	
-/dataStore/tables@ddicStatus	ST	lost	
+/dataStore/tables@tableName	ST	member	.tables[0].table_name
+/dataStore/tables@tableType	ST	member	.tables[0].table_type
+/dataStore/tables@ddicStatus	ST	member	.tables[0].ddic_status
 /dataStore/semanticGroup@groupName	ST	lost	
 /dataStore/semanticGroup@groupField	ST	lost	

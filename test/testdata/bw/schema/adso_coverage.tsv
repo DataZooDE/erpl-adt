@@ -49,28 +49,28 @@
 /dataStore/endUserTexts@textType	ST	member	.end_user_texts.text_type
 /dataStore/endUserTexts@label	ST	member	.description
 /dataStore/endUserTexts@quickInfo	ST	member	.end_user_texts.quick_info
-/dataStore/validityElements	adso:DataStore	lost	
-/dataStore/hashElements	adso:DataStore	lost	
+/dataStore/validityElements	adso:DataStore	member	.validity_elements[0]
+/dataStore/hashElements	adso:DataStore	member	.hash_elements[0]
 /dataStore/tlogoProperties/infoArea	bwcore:BwEntityProperties	member	.tlogo_properties.info_area
 /dataStore/tlogoProperties/applicationComponent	bwcore:BwEntityProperties	member	.tlogo_properties.application_component
 /dataStore/tlogoProperties/objectVersion	bwcore:BwEntityProperties	member	.tlogo_properties.object_version
 /dataStore/tlogoProperties/objectStatus	bwcore:BwEntityProperties	member	.tlogo_properties.object_status
 /dataStore/tlogoProperties/contentState	bwcore:BwEntityProperties	member	.tlogo_properties.content_state
-/dataStore/dimension@name	bwcore:Dimension	lost	
-/dataStore/dimension/child	bwcore:Dimension	lost	
-/dataStore/dataStoreIndex@tableType	adso:DataStoreIndex	lost	
-/dataStore/partitioningCriteria@field	adso:Partitioning	lost	
-/dataStore/partitioningCriteria@intHighValue	adso:Partitioning	lost	
-/dataStore/partitioningCriteria@intLowValue	adso:Partitioning	lost	
-/dataStore/partitioningCriteria@partitionNumber	adso:Partitioning	lost	
-/dataStore/partitioningCriteria@rangeHigh	adso:Partitioning	lost	
-/dataStore/partitioningCriteria@rangeLow	adso:Partitioning	lost	
-/dataStore/partitioningCriteria@temperature	adso:Partitioning	lost	
+/dataStore/dimension@name	bwcore:Dimension	member	.dimension[0].name
+/dataStore/dimension/child	bwcore:Dimension	member	.dimension[0].child[0]
+/dataStore/dataStoreIndex@tableType	adso:DataStoreIndex	member	.data_store_index[0].table_type
+/dataStore/partitioningCriteria@field	adso:Partitioning	member	.partitioning_criteria[0].field
+/dataStore/partitioningCriteria@intHighValue	adso:Partitioning	member	.partitioning_criteria[0].int_high_value
+/dataStore/partitioningCriteria@intLowValue	adso:Partitioning	member	.partitioning_criteria[0].int_low_value
+/dataStore/partitioningCriteria@partitionNumber	adso:Partitioning	member	.partitioning_criteria[0].partition_number
+/dataStore/partitioningCriteria@rangeHigh	adso:Partitioning	member	.partitioning_criteria[0].range_high
+/dataStore/partitioningCriteria@rangeLow	adso:Partitioning	member	.partitioning_criteria[0].range_low
+/dataStore/partitioningCriteria@temperature	adso:Partitioning	member	.partitioning_criteria[0].temperature
 /dataStore/template@objectName	adso:Template	lost	
 /dataStore/template@tlogo	adso:Template	lost	
-/dataStore/tables@ddicStatus	adso:Tables	lost	
-/dataStore/tables@tableName	adso:Tables	lost	
-/dataStore/tables@tableType	adso:Tables	lost	
+/dataStore/tables@ddicStatus	adso:Tables	member	.tables[0].ddic_status
+/dataStore/tables@tableName	adso:Tables	member	.tables[0].table_name
+/dataStore/tables@tableType	adso:Tables	member	.tables[0].table_type
 /dataStore/anonymizationRule@name	dpp:AnonymizationRuleType	lost	
 /dataStore/anonymizationRule@nameType	dpp:AnonymizationRuleType	lost	
 /dataStore/anonymizationRule@ruleContentType	dpp:AnonymizationRuleType	lost	

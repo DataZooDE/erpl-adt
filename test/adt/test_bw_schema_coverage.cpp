@@ -35,8 +35,8 @@ namespace {
 
 // The number of `member` rows each file had when a slice last raised it.
 const std::map<std::string, std::size_t> kMinMember = {
-    {"adso", 145},
-    {"adso_st", 167},
+    {"adso", 160},
+    {"adso_st", 189},
     {"dtpa", 766},
     {"hcpr", 651},
     {"iobj_characteristic", 974},
@@ -61,8 +61,8 @@ const std::map<std::string, std::size_t> kMinMember = {
 // The number of `lost` rows each file had: a slice lowers it, nothing raises it.
 // Without it a `raw` row could turn `lost` unnoticed.
 const std::map<std::string, std::size_t> kMaxLost = {
-    {"adso", 43},
-    {"adso_st", 33},
+    {"adso", 28},
+    {"adso_st", 11},
     {"dtpa", 0},
     {"hcpr", 1},
     {"iobj_characteristic", 0},

@@ -57,3 +57,24 @@ TEST_CASE("BwReadAdsoDetail: the flags of the DataStore object are typed", "[adt
     CHECK(Says(d, "InfoArea: ZAREA"));
     CHECK(Says(d, "Changed By: DEV"));
 }
+
+TEST_CASE("BwReadAdsoDetail: tables, dimensions, indexes and partitions", "[adt][bw][adso]") {
+    const auto d = ReadAdso("", R"(
+        <tables tableName="/BIC/AZ1" tableType="AQ" ddicStatus="A"/>
+        <dimension name="D1"><child>#///F1</child></dimension>
+        <dataStoreIndex tableType="AQ"/>
+        <index name="I1" unique="true"><element>F1</element></index>
+        <partitioningCriteria field="F1" rangeLow="1" rangeHigh="9" partitionNumber="2"/>
+        <validityElements>F1</validityElements>)");
+    const auto j = BwAdsoDetailToJson(d);
+    CHECK(j.at("tables").at(0).at("table_name") == "/BIC/AZ1");
+    CHECK(j.at("tables").at(0).at("ddic_status") == "A");
+    CHECK(j.at("dimension").at(0).at("child").at(0) == "#///F1");
+    CHECK(j.at("data_store_index").at(0).at("table_type") == "AQ");
+    CHECK(j.at("index").at(0).at("element").at(0) == "F1");
+    CHECK(j.at("partitioning_criteria").at(0).at("partition_number") == 2);
+    CHECK(j.at("validity_elements").at(0) == "F1");
+    CHECK(Says(d, "Tables: /BIC/AZ1 (AQ)"));
+    CHECK(Says(d, "Partitions: F1 1..9"));
+    CHECK(Says(d, "Dimensions: D1"));
+}
