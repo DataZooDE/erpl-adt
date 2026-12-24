@@ -1434,7 +1434,7 @@ void AddDtpBlocks(const json& document, json& j) {
     for (const char* key :
          {"general_information", "request_selection", "extraction_settings", "execution",
           "runtime_properties", "semantic_group", "error_handling", "usage_in_process_chains",
-          "admissible_attributes", "dtp_execution"}) {
+          "admissible_attributes", "dtp_execution", "source", "target", "overview"}) {
         const auto block = document.find(key);
         if (block == document.end()) continue;
         json typed = *block;
@@ -1453,6 +1453,31 @@ void AddDtpBlocks(const json& document, json& j) {
     }
     const auto name = document.find("name");
     if (name != document.end()) j["document_name"] = *name;
+}
+
+}  // namespace
+
+namespace {
+
+// The adapters of the DataSource sources the overview describes.
+std::string SourceAdapters(const json& document) {
+    if (!document.is_object() || !document.contains("overview")) return "";
+    const auto& overview = document.at("overview");
+    if (!overview.is_object() || !overview.contains("object")) return "";
+    const auto& found = overview.at("object");
+    std::vector<std::string> names;
+    for (const auto& object : found.is_array() ? found : json::array({found})) {
+        if (!object.is_object() || !object.contains("data_source")) continue;
+        const auto& source = object.at("data_source");
+        if (!source.is_object() || !source.contains("adapter")) continue;
+        const auto& adapter = source.at("adapter");
+        for (const auto& a : adapter.is_array() ? adapter : json::array({adapter})) {
+            if (a.is_object() && a.contains("name") && a.at("name").is_string()) {
+                names.push_back(a.at("name").get<std::string>());
+            }
+        }
+    }
+    return Join(names);
 }
 
 }  // namespace
@@ -1519,6 +1544,7 @@ BwLines BwDtpLines(const BwDtpDetail& d) {
     AddLine(lines, "Error handling", Pairs(d.error_handling));
     AddLine(lines, "DTP execution", Pairs(d.dtp_execution));
     AddLine(lines, "Semantic group", Join(d.semantic_group_fields));
+    AddLine(lines, "Source Adapter", SourceAdapters(d.document));
     for (const auto& f : d.filter_fields) {
         std::vector<std::string> parts;
         for (const auto& s : f.selections) {

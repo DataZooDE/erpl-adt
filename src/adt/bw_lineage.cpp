@@ -331,7 +331,12 @@ void ReadDtpEndpoint(const tinyxml2::XMLElement* root, const char* tag,
                      std::string& name, std::string& type, std::string* source_system) {
     const auto* endpoint = atom_parser::FirstChildByLocalName(root, tag);
     const auto* object = endpoint != nullptr ? endpoint->FirstChildElement() : nullptr;
-    if (object == nullptr) return;
+    if (object == nullptr) {
+        // The client model names the object on <source> and <target> itself.
+        name = xml_utils::Attr(endpoint, "name");
+        type = AttrAny(endpoint, "tlogo", "type");
+        return;
+    }
     static const std::map<std::string, std::string> kTypes = {
         {"dataSource", "RSDS"},           {"compositeProvider", "HCPR"},
         {"dataStoreObject", "ADSO"},      {"hanaAnalysisProcess", "HAAP"},

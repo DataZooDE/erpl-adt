@@ -22,7 +22,7 @@ BwDtpDetail Parse(const std::string& body) {
     return std::move(result).Value();
 }
 
-[[maybe_unused]] std::string Lines(const BwDtpDetail& d) {
+std::string Lines(const BwDtpDetail& d) {
     std::string text;
     for (const auto& [label, value] : BwDtpLines(d)) text += label + ": " + value + "\n";
     return text;
@@ -46,4 +46,23 @@ TEST_CASE("BwDtp: settings blocks are typed beside what was there", "[adt][bw][d
     CHECK(j.at("runtime_properties").at("batch_manager").at("parallel_processes") == 6);
     CHECK(j.at("document_name") == "ZDTP");
     CHECK_FALSE(j.contains("unknown_parts"));
+}
+
+TEST_CASE("BwDtp: source and target variants are typed", "[adt][bw][dtp]") {
+    const auto d = Parse(
+        "<source name=\"ZSRC\" tlogo=\"RSDS\"/><target name=\"ZTGT\" tlogo=\"ADSO\"/>"
+        "<overview><object xsi:type=\"dtpa:Source\" name=\"ZSRC\"><dataSource reqCloseHours=\"2\">"
+        "<adapter xsi:type=\"rsds:ExtractorODP\" name=\"ODP\" realtime=\"true\"/>"
+        "</dataSource></object></overview>");
+    // The client model names source and target on the element itself.
+    CHECK(d.source_name == "ZSRC");
+    CHECK(d.source_type == "RSDS");
+    CHECK(d.target_name == "ZTGT");
+    CHECK(d.warnings.empty());
+    const auto j = BwDtpToJson(d);
+    CHECK(j.at("source").at("tlogo") == "RSDS");
+    const auto& source = j.at("overview").at("object").at("data_source");
+    CHECK(source.at("req_close_hours") == 2);
+    CHECK(source.at("adapter").at("kind") == "ExtractorODP");
+    CHECK(Lines(d).find("Source Adapter: ODP\n") != std::string::npos);
 }
