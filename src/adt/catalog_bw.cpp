@@ -814,7 +814,12 @@ void MapTrfnStructure(Mapper& m, const char* side,
 void MapTrfn(Mapper& m, const BwTransformationDetail& d) {
     m.Header(d.header);
     m.Unknown(d.unknown_parts);
-    const auto full = BwTransformationToJson(d);
+    auto full = BwTransformationToJson(d);
+    // A run without the routine source keeps what an earlier one stored. That
+    // only works with one home for it: the columns of bw_trfn_routines.
+    for (auto& routine : full.at("routines")) {
+        for (const auto* key : {"source", "source_uri", "extracted"}) routine.erase(key);
+    }
     json settings = {{"settings", full.at("settings")}, {"definition", full}};
     Put(settings, "source_name", d.source_name);
     Put(settings, "source_type", d.source_type);

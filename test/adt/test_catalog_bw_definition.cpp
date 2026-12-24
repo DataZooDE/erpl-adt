@@ -46,8 +46,8 @@ auto FromMock(const std::string& xml, Read read) {
     return std::move(result).Value();
 }
 
-// The rows of one exported object, written to a store and read back.
-std::vector<CatalogBwRow> Mapped(const BwExportedObject& object) {
+// The catalog entity of one exported object.
+CatalogEntity MappedEntity(const BwExportedObject& object) {
     const BwInfoareaExport exported;
     const std::map<std::string, std::string> names;
     const std::string sid = "A4H";
@@ -62,13 +62,22 @@ std::vector<CatalogBwRow> Mapped(const BwExportedObject& object) {
     CatalogFeed feed;
     catalog_bw::MapObject(context, object, entity, feed);
     REQUIRE(entity.bw.has_value());
+    return entity;
+}
 
-    auto opened = DuckDbCatalogStore::Open(":memory:");
-    REQUIRE(opened.IsOk());
-    auto written = opened.Value()->UpsertEntitiesAndFields({entity}, {});
+// Writes `entity` and reads its rows back.
+std::vector<CatalogBwRow> Stored(ICatalogStore& store, const CatalogEntity& entity) {
+    auto written = store.UpsertEntitiesAndFields({entity}, {});
     INFO((written.IsErr() ? written.Error().message : std::string()));
     REQUIRE(written.IsOk());
-    return opened.Value()->GetBwRows(entity.id).Value();
+    return store.GetBwRows(entity.id).Value();
+}
+
+// The rows of one exported object, written to a store and read back.
+std::vector<CatalogBwRow> Mapped(const BwExportedObject& object) {
+    auto opened = DuckDbCatalogStore::Open(":memory:");
+    REQUIRE(opened.IsOk());
+    return Stored(*opened.Value(), MappedEntity(object));
 }
 
 // Every row but the raw document and the unknown parts has a definition.
@@ -178,6 +187,47 @@ TEST_CASE("Catalog BW rows: transformation definitions", "[adt][catalog][bw][def
         CHECK(tables.count(table) == 1);
     }
     CHECK(Definition(rows, "bw_trfn_settings") == BwTransformationToJson(*object.detail.trfn));
+}
+
+TEST_CASE("Catalog BW rows: routine source lives in its columns only",
+          "[adt][catalog][bw][definition][routine]") {
+    auto object = Object("TRFN");
+    object.detail.trfn = ParseBwTransformation(File("bw_object_trfn_complex.xml"), "Z").Value();
+    REQUIRE_FALSE(object.detail.trfn->routines.empty());
+    auto with_source = object;
+    auto& routine = with_source.detail.trfn->routines.front();
+    routine.source = "METHOD m. ENDMETHOD.";
+    routine.source_uri = "/sap/bc/adt/oo/classes/zcl_r/source/main";
+    routine.extracted = true;
+
+    auto opened = DuckDbCatalogStore::Open(":memory:");
+    REQUIRE(opened.IsOk());
+    auto& store = *opened.Value();
+    const auto check = [](const std::vector<CatalogBwRow>& rows) {
+        bool found = false;
+        for (const auto& row : rows) {
+            if (row.table != "bw_trfn_routines" || row.values.value("ordinal", -1) != 0) continue;
+            found = true;
+            CHECK(row.values.value("abap_source", "") == "METHOD m. ENDMETHOD.");
+            CHECK(row.values.value("source_uri", "") ==
+                  "/sap/bc/adt/oo/classes/zcl_r/source/main");
+            CHECK(row.values.value("extracted", false));
+        }
+        CHECK(found);
+        std::vector<json> definitions = {Definition(rows, "bw_trfn_routines")};
+        for (const auto& r : Definition(rows, "bw_trfn_settings").at("routines")) {
+            definitions.push_back(r);
+        }
+        for (const auto& definition : definitions) {
+            INFO(definition.dump());
+            CHECK_FALSE(definition.contains("source"));
+            CHECK_FALSE(definition.contains("source_uri"));
+            CHECK_FALSE(definition.contains("extracted"));
+        }
+    };
+    check(Stored(store, MappedEntity(with_source)));
+    INFO("read again without the routine source");
+    check(Stored(store, MappedEntity(object)));
 }
 
 TEST_CASE("Catalog BW rows: DTP definitions", "[adt][catalog][bw][definition]") {

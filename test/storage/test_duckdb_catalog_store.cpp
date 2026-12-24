@@ -1227,7 +1227,6 @@ TEST_CASE("DuckDbCatalogStore: routine source that a run did not fetch does not 
     values["abap_source"] = "WRITE 1.";
     values["source_uri"] = "/x";
     values["extracted"] = true;
-    values["definition"]["source"] = "WRITE 1.";
 
     REQUIRE(store->UpsertEntitiesAndFields({with_source}, {}).IsOk());
     const auto hash = store->GetContentHashes({id}).Value().at(id.Value());

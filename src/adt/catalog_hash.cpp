@@ -138,10 +138,6 @@ void KeepStoredRoutineSource(CatalogBwDetail& detail, const std::vector<CatalogB
             if (old.values.contains("extracted")) {
                 row.values["extracted"] = old.values.at("extracted");
             }
-            const auto definition = row.values.find("definition");
-            if (definition != row.values.end() && definition->is_object()) {
-                (*definition)["source"] = row.values["abap_source"];
-            }
             break;
         }
     }

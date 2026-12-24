@@ -145,12 +145,6 @@ TEST_CASE("DuckDbCatalogStore: stored source survives a sync that did not fetch 
     const auto routines = Rows(*store, entity.id, "bw_trfn_routines");
     REQUIRE(routines.size() == 1);
     CHECK(routines[0].values.at("abap_source") == "METHOD m.");
-    // The definition of a later read says the same as the column.
-    later.rows[0].values["definition"] = {{"kind", "start"}, {"method", "M"}};
-    entity.bw = later;
-    REQUIRE(store->UpsertEntitiesAndFields({entity}, {}).IsOk());
-    CHECK(Rows(*store, entity.id, "bw_trfn_routines").at(0).values.at("definition").at("source") ==
-          "METHOD m.");
     const auto raw = Rows(*store, entity.id, "bw_raw");
     REQUIRE(raw.size() == 1);
     CHECK(raw[0].values.at("xml") == "<x/>");
