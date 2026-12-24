@@ -203,7 +203,10 @@ if(LIB_SOURCES)
         target_compile_definitions(erpl_adt_lib PUBLIC ERPL_ADT_HAVE_WEBUI=1)
     endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        target_link_options(erpl_adt_lib PUBLIC -static-libgcc -static-libstdc++)
+        # Not -static-libgcc: a loaded DuckDB extension (anofox_visualization)
+        # unwinds with libgcc_s, and an error it throws into our frames aborted
+        # the process while they had an unwinder of their own.
+        target_link_options(erpl_adt_lib PUBLIC -static-libstdc++)
         find_path(ERPL_GSSAPI_INCLUDE_DIR gssapi/gssapi_ext.h REQUIRED)
         target_include_directories(erpl_adt_lib PRIVATE ${ERPL_GSSAPI_INCLUDE_DIR})
         target_link_libraries(erpl_adt_lib PRIVATE ${CMAKE_DL_LIBS})
@@ -253,7 +256,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    target_link_options(erpl-adt PRIVATE -static-libgcc -static-libstdc++)
+    target_link_options(erpl-adt PRIVATE -static-libstdc++)
 elseif(MSVC)
     set_property(TARGET erpl-adt PROPERTY
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
