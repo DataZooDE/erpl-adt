@@ -7462,6 +7462,7 @@
     "object_type": "HCPR",
     "package_or_infoarea": "ZFIXTURES",
     "schema_version": 4,
+    "system_sid": "A4H",
     "technical_name": "ZSDC01"
    },
    "tool": "catalog_get"

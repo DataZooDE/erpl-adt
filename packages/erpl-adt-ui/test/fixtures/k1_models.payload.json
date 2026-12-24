@@ -24,6 +24,7 @@
       "object_type": "IOBJ",
       "package_or_infoarea": "ZFIXTURES",
       "score": 2.002781813909242,
+      "system_sid": "A4H",
       "technical_name": "0D_FC_PRICE"
      },
      {
@@ -33,6 +34,7 @@
       "id": "5bb359e234f87a3c38c800765a91d76e41d719053feb5a4fcc4e3f9db49a3ac0",
       "object_type": "IOBJ",
       "score": 1.202630324830848,
+      "system_sid": "A4H",
       "technical_name": "0D_FC_K_OUT"
      },
      {
@@ -42,6 +44,7 @@
       "id": "9f33c698b310c7afa6d56bfd2c2272921792923f1a1906a9221a10363bb21443",
       "object_type": "IOBJ",
       "score": 1.202630324830848,
+      "system_sid": "A4H",
       "technical_name": "0D_FC_K_IN"
      },
      {
@@ -51,6 +54,7 @@
       "id": "1b48b3595cabb2c9349446c302a2e235557d240bbf68669073230737c346dd1b",
       "object_type": "IOBJ",
       "score": 1.0338532638067155,
+      "system_sid": "A4H",
       "technical_name": "0D_FC_COUN"
      },
      {
@@ -60,6 +64,7 @@
       "id": "dda8b563f3d5963e843258213df4a5fae82d731ef413efb8428203372fcd3f26",
       "object_type": "IOBJ",
       "score": 1.0338532638067155,
+      "system_sid": "A4H",
       "technical_name": "0D_FC_INDUS"
      },
      {
@@ -72,6 +77,7 @@
       "object_type": "IOBJ",
       "package_or_infoarea": "ZFIXTURES",
       "score": 0.556870567847511,
+      "system_sid": "A4H",
       "technical_name": "0D_FC_N_STK"
      },
      {
@@ -84,6 +90,7 @@
       "object_type": "IOBJ",
       "package_or_infoarea": "ZFIXTURES",
       "score": 0.556870567847511,
+      "system_sid": "A4H",
       "technical_name": "0D_FC_CUST"
      }
     ],
@@ -432,6 +439,7 @@
     "object_type": "ADSO",
     "package_or_infoarea": "ZFIXTURES",
     "schema_version": 4,
+    "system_sid": "A4H",
     "technical_name": "ZT133E1"
    },
    "tool": "catalog_get"
@@ -577,6 +585,7 @@
     "object_type": "IOBJ",
     "package_or_infoarea": "ZFIXTURES",
     "schema_version": 4,
+    "system_sid": "A4H",
     "technical_name": "0D_FC_PRICE"
    },
    "tool": "catalog_get"

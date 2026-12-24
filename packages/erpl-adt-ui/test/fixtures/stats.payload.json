@@ -15,6 +15,10 @@
     "entity_count": 50,
     "field_count": 49,
     "schema_version": 4,
+    "system_sid": "A4H",
+    "system_sids": [
+     "A4H"
+    ],
     "unresolved_edge_count": 0
    },
    "tool": "catalog_stats"

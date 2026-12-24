@@ -132,6 +132,7 @@
     "object_type": "IOBJ",
     "package_or_infoarea": "ZFIXTURES",
     "schema_version": 4,
+    "system_sid": "A4H",
     "technical_name": "0D_FC_N_STK"
    },
    "tool": "catalog_get"

@@ -340,6 +340,7 @@
     "object_type": "ADSO",
     "package_or_infoarea": "ZFIXTURES",
     "schema_version": 4,
+    "system_sid": "A4H",
     "technical_name": "ZT133E1"
    },
    "tool": "catalog_get"

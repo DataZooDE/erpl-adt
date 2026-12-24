@@ -815,6 +815,7 @@
     "object_type": "TRFN",
     "package_or_infoarea": "ZFIXTURES",
     "schema_version": 4,
+    "system_sid": "A4H",
     "technical_name": "ZTRFN_COMPLEX"
    },
    "tool": "catalog_get"

@@ -110,11 +110,17 @@
         "to_field": "ZCOUNTER"
        }
       ],
+      "from_display_name": "ZSDR01",
       "from_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "from_object_type": "ADSO",
+      "from_technical_name": "ZSDR01",
       "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046->76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284#hcpr_input#U1#U1.ADSO.1",
       "kind": "hcpr_input",
       "resolution": "resolved",
-      "to_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284"
+      "to_display_name": "Sales: orders and billing",
+      "to_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+      "to_object_type": "HCPR",
+      "to_technical_name": "ZSDC01"
      }
     ],
     "schema_version": 4,
