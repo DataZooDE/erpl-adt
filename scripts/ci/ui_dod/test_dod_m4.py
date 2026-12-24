@@ -39,7 +39,7 @@ def test_payloads_equal_sql(sql, mcp):
 @pytest.mark.parametrize("tool", ["catalog_sync_status", "catalog_stats"])
 def test_the_app_in_the_host_equals_sql(sql, mcp, apps, tool):
     labels = [r["label"] for r in sql("run_labels")]
-    assert labels == ["2 changed · 11 unchanged", "13 unchanged", "59 added"]
+    assert labels == ["2 changed · 57 unchanged", "59 unchanged", "59 added"]
     with devserve.serving(mcp.base_url, apps_dir=apps) as base:
         url = m34_apps.host_url(base, "sync", tool, {})
         if SHOTS:

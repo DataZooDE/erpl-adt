@@ -191,7 +191,7 @@ def test_setup_writes_a_catalog_only_entry(erpl_binary, db):
 
 @browser.browser_test
 def test_the_page_takes_the_token_from_the_address(served):
-    seen = browser.read(f"{served.url}/#token=s1%20token", actions=[{"wait": "ZSDC01"}])
+    seen = browser.read(f"{served.url}/#token=s1%20token", actions=[{"wait": "ADSO"}])
     assert "token" not in seen["url"]
 
 
