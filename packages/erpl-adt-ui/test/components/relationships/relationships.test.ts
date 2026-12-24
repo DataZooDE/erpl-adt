@@ -62,10 +62,10 @@ async function routes(run: () => unknown): Promise<unknown[]> {
 }
 
 describe('erpl-relationships', () => {
-  it('has the four lenses as toolbar tabs and marks the current one', async () => {
+  it('has the five lenses as toolbar tabs and marks the current one', async () => {
     const view = await open('used-by', transport(usedBy([])));
-    expect(tabs(view).map(visibleText)).toEqual(['Used by', 'Depends on', 'Downstream', 'Drivers']);
-    expect(tabs(view).map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false']);
+    expect(tabs(view).map(visibleText)).toEqual(['Used by', 'Depends on', 'Downstream', 'Lineage', 'Drivers']);
+    expect(tabs(view).map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false', 'false']);
   });
 
   it('switches the lens, asks the router for its address and loads it', async () => {
@@ -76,12 +76,12 @@ describe('erpl-relationships', () => {
     });
     const view = await open('used-by', replayed);
     const seen = await routes(async () => {
-      tabs(view)[3]!.click();
+      tabs(view)[4]!.click();
       await settle(view);
     });
     expect(seen).toEqual([{ name: 'relate', id: 'e1', lens: 'drivers' }]);
     expect(rows(view).map(visibleText)).toEqual(['MARGIN REVENUE - COST']);
-    expect(tabs(view)[3]!.getAttribute('aria-selected')).toBe('true');
+    expect(tabs(view)[4]!.getAttribute('aria-selected')).toBe('true');
   });
 
   it('moves between the tabs with the arrow keys', async () => {

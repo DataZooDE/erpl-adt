@@ -58,25 +58,41 @@ export function edgeTable(neighbors: Neighbor[], open: Open): Table {
   };
 }
 
-/** Downstream: every object the data flows into, once, at its nearest hop. */
-export function downstreamTable(chain: CatalogEdgeRef[], open: Open): Table {
+/** Every object a chain reaches on its `side` end, once, at its nearest hop. */
+function flowRows(chain: CatalogEdgeRef[], side: Side, hops: (depth: number) => string, open: Open): DividedRow[] {
+  const id = (edge: CatalogEdgeRef) => end(edge, side).id;
   const nearest = new Map<string, CatalogEdgeRef>();
   const sure = new Set<string>();
   for (const edge of chain) {
-    const seen = nearest.get(edge.toId);
-    if (!seen || (edge.depth ?? 0) < (seen.depth ?? 0)) nearest.set(edge.toId, edge);
-    if (!isUnsure(edge, 'to')) sure.add(edge.toId);
+    const seen = nearest.get(id(edge));
+    if (!seen || (edge.depth ?? 0) < (seen.depth ?? 0)) nearest.set(id(edge), edge);
+    if (!isUnsure(edge, side)) sure.add(id(edge));
   }
-  return {
-    header: ['Name', 'Type', 'Description', 'Hops'],
-    columns: [3, 1, 4, 2],
-    rows: [...nearest.values()]
-      .sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0))
-      .map((edge) => ({
-        ...edgeRow(edge, 'to', !sure.has(edge.toId), String(edge.depth ?? ''), open),
-        id: edge.toId,
-      })),
-  };
+  return [...nearest.values()]
+    .sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0))
+    .map((edge) => ({
+      ...edgeRow(edge, side, !sure.has(id(edge)), hops(edge.depth ?? 0), open),
+      id: `${side} ${id(edge)}`,
+    }));
+}
+
+const flowTable = (rows: DividedRow[]): Table => ({
+  header: ['Name', 'Type', 'Description', 'Hops'],
+  columns: [3, 1, 4, 2],
+  rows,
+});
+
+/** Downstream: every object the data flows into. */
+export function downstreamTable(chain: CatalogEdgeRef[], open: Open): Table {
+  return flowTable(flowRows(chain, 'to', String, open));
+}
+
+/** Lineage: what feeds the entity, then what it feeds. */
+export function lineageTable(up: CatalogEdgeRef[], down: CatalogEdgeRef[], open: Open): Table {
+  return flowTable([
+    ...flowRows(up, 'from', (depth) => `${depth} up`, open),
+    ...flowRows(down, 'to', (depth) => `${depth} down`, open),
+  ]);
 }
 
 /** Drivers: the formulas of the calculated fields. */

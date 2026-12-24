@@ -1,24 +1,27 @@
-// The Relationships view: one entity's edges, seen through one of four lenses.
+// The Relationships view: one entity's edges, seen through one of five lenses. The data flow lenses
+// (downstream, lineage) show a graph, or on request a table.
 import { consume } from '@lit/context';
 import { css, html, LitElement, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { keyed } from 'lit/directives/keyed.js';
 
-import type { CatalogEdgePage, CatalogEntity, CatalogLineage, DriverTreeField } from '../../models';
-import { LENSES, routePath, type RelationLens } from '../../shell/router';
+import type { CatalogEdgePage, CatalogEntity, CatalogLineage, DriverTreeField, LineageDirection } from '../../models';
+import { LENSES, routePath, VIEWS, type RelationLens, type RelationView } from '../../shell/router';
 import { base } from '../../theme/shared';
 import type { CatalogTransport } from '../../transport/types';
+import '../lineage';
 import '../shared/divided-table';
 import { neighbors, type Neighbor, type Relation } from '../shared/edges';
 import { emitNavigate, followLink } from '../shared/navigate';
 import '../shared/page-header';
 import { transportContext } from '../shared/transport-context';
-import { downstreamTable, driverTable, edgeTable, type Table } from './rows';
+import { downstreamTable, driverTable, edgeTable, lineageTable, type Table } from './rows';
 
 const TABS: Record<RelationLens, { label: string; empty: string }> = {
   'used-by': { label: 'Used by', empty: 'Nothing uses this entity' },
   'depends-on': { label: 'Depends on', empty: 'This entity depends on nothing' },
   downstream: { label: 'Downstream', empty: 'Nothing downstream of this entity' },
+  lineage: { label: 'Lineage', empty: 'No data flow is recorded for this entity' },
   drivers: { label: 'Drivers', empty: 'No calculated fields' },
 };
 
@@ -34,7 +37,10 @@ const more = (next: Cursors) => next.out !== null || next.in !== null;
 type Data =
   | { lens: Relation; neighbors: Neighbor[]; next: Cursors }
   | { lens: 'downstream'; lineage: CatalogLineage }
+  | { lens: 'lineage'; up: CatalogLineage | null; down: CatalogLineage | null }
   | { lens: 'drivers'; fields: DriverTreeField[] };
+
+const VIEW_LABELS: Record<RelationView, string> = { graph: 'Graph', table: 'Table' };
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -42,6 +48,12 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 export class ErplRelationships extends LitElement {
   @property({ attribute: 'entity-id' }) entityId: string = '';
   @property() lens: RelationLens = 'used-by';
+  /** Of the data flow lenses; empty: the graph. */
+  @property() view: RelationView | '' = '';
+  /** Which way the lineage lens looks. */
+  @property() direction: LineageDirection = 'both';
+  /** Hops of the data flow lenses, the table's and the graph's alike. */
+  @property({ type: Number }) depth = 5;
   @consume({ context: transportContext, subscribe: true })
   @property({ attribute: false }) transport?: CatalogTransport;
 
@@ -66,6 +78,8 @@ export class ErplRelationships extends LitElement {
         cursor: pointer; }
       button:hover:not(:disabled) { background: var(--inset-bg); }
       button[aria-selected='true'] { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+      .toolbar > div { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+      .views { margin-left: auto; }
       .after { margin-top: var(--space-sm); display: flex; flex-wrap: wrap; align-items: center;
         gap: var(--space-sm); }
       .note { color: var(--ink-muted); }
@@ -77,10 +91,18 @@ export class ErplRelationships extends LitElement {
     return LENSES.includes(this.lens) ? this.lens : 'used-by';
   }
 
+  private get isFlow(): boolean {
+    return this.current === 'downstream' || this.current === 'lineage';
+  }
+
+  private get shownAs(): RelationView {
+    return this.view === 'table' ? 'table' : 'graph';
+  }
+
   protected override willUpdate(changed: PropertyValues): void {
     const subject = changed.has('entityId') || changed.has('transport');
     if (subject) void this.loadEntity();
-    if (subject || changed.has('lens')) void this.load();
+    if (subject || ['lens', 'direction', 'depth'].some((key) => changed.has(key))) void this.load();
   }
 
   private async loadEntity(): Promise<void> {
@@ -102,7 +124,15 @@ export class ErplRelationships extends LitElement {
       case 'depends-on':
         return { lens, ...(await this.page(transport, lens)) };
       case 'downstream':
-        return { lens, lineage: await transport.lineage(id) };
+        return { lens, lineage: await transport.lineage(id, { maxDepth: this.depth }) };
+      case 'lineage': {
+        const flow = (direction: 'up' | 'down') =>
+          this.direction === 'both' || this.direction === direction
+            ? transport.lineage(id, { maxDepth: this.depth, ...(direction === 'up' && { direction }) })
+            : Promise.resolve(null);
+        const [up, down] = await Promise.all([flow('up'), flow('down')]);
+        return { lens, up, down };
+      }
       case 'drivers':
         return { lens, fields: await transport.driverTree(id) };
     }
@@ -167,9 +197,19 @@ export class ErplRelationships extends LitElement {
   }
 
   /** The router turns this into the address; without one (an MCP app) the property is enough. */
-  private show(lens: RelationLens): void {
+  private show(lens: RelationLens, view = this.view): void {
     this.lens = lens;
-    emitNavigate(this, { name: 'relate', id: this.entityId, lens });
+    this.view = view;
+    emitNavigate(this, { name: 'relate', id: this.entityId, lens, ...(view && { view }) });
+  }
+
+  private async onViewKey(event: KeyboardEvent): Promise<void> {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.show(this.current, this.shownAs === 'graph' ? 'table' : 'graph');
+    await this.updateComplete;
+    this.renderRoot.querySelector<HTMLElement>('.views [aria-selected="true"]')?.focus();
   }
 
   private async onTabKey(event: KeyboardEvent): Promise<void> {
@@ -202,6 +242,8 @@ export class ErplRelationships extends LitElement {
         return edgeTable(data.neighbors, open);
       case 'downstream':
         return downstreamTable(data.lineage.chain, open);
+      case 'lineage':
+        return lineageTable(data.up?.chain ?? [], data.down?.chain ?? [], open);
       case 'drivers':
         return driverTable(data.fields);
     }
@@ -224,7 +266,8 @@ export class ErplRelationships extends LitElement {
         html`<erpl-divided-table .header=${table.header} .columns=${table.columns} .rows=${table.rows}
           empty-text=${TABS[data.lens].empty}></erpl-divided-table>`,
       )}
-      ${data.lens === 'downstream' && data.lineage.truncated
+      ${(data.lens === 'downstream' && data.lineage.truncated) ||
+      (data.lens === 'lineage' && (data.up?.truncated || data.down?.truncated))
         ? html`<p class="after meta">The flow goes on beyond what is shown.</p>`
         : nothing}
       ${'neighbors' in data && more(data.next)
@@ -238,19 +281,42 @@ export class ErplRelationships extends LitElement {
     `;
   }
 
+  private renderViews() {
+    if (!this.isFlow) return nothing;
+    return html`<div class="views" role="tablist" aria-label="View" @keydown=${this.onViewKey}>
+      ${VIEWS.map(
+        (view) => html`<button role="tab" aria-selected=${String(view === this.shownAs)}
+          tabindex=${view === this.shownAs ? '0' : '-1'} @click=${() => this.show(this.current, view)}>
+          ${VIEW_LABELS[view]}</button>`,
+      )}
+    </div>`;
+  }
+
+  /** The table stands in when there is no picture. */
+  private renderPanel() {
+    if (!this.isFlow || this.shownAs === 'table') return this.renderLens();
+    return html`<erpl-lineage-graph entity-id=${this.entityId} depth=${this.depth}
+      direction=${this.current === 'downstream' ? 'down' : this.direction} .transport=${this.transport}>
+      <div slot="fallback">${this.renderLens()}</div>
+    </erpl-lineage-graph>`;
+  }
+
   override render() {
     if (!this.entityId) return html`<p class="note">Select an entity</p>`;
     if (this.entity === null) return html`<p class="note">This entity is not in the catalog.</p>`;
     const current = this.current;
     return html`
       ${this.renderHeader()}
-      <div class="toolbar" role="tablist" aria-label="Relationships" @keydown=${this.onTabKey}>
-        ${LENSES.map(
-          (lens) => html`<button role="tab" aria-selected=${String(lens === current)}
-            tabindex=${lens === current ? '0' : '-1'} @click=${() => this.show(lens)}>${TABS[lens].label}</button>`,
-        )}
+      <div class="toolbar">
+        <div role="tablist" aria-label="Relationships" @keydown=${this.onTabKey}>
+          ${LENSES.map(
+            (lens) => html`<button role="tab" aria-selected=${String(lens === current)}
+              tabindex=${lens === current ? '0' : '-1'} @click=${() => this.show(lens)}>${TABS[lens].label}</button>`,
+          )}
+        </div>
+        ${this.renderViews()}
       </div>
-      <div role="tabpanel" aria-label=${TABS[current].label}>${this.renderLens()}</div>
+      <div role="tabpanel" aria-label=${TABS[current].label}>${this.renderPanel()}</div>
     `;
   }
 }
