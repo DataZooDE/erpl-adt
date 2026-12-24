@@ -241,7 +241,7 @@ export class ErplLineageGraph extends LitElement {
       rect.setAttribute('tabindex', '0');
       rect.setAttribute('role', 'link');
       const name = node.displayName === node.technicalName ? '' : node.displayName;
-      rect.setAttribute('aria-label', [node.technicalName, node.objectType, name].filter(Boolean).join(', '));
+      rect.setAttribute('aria-label', [node.technicalName, node.subtype || node.objectType, name].filter(Boolean).join(', '));
     }
     return svg;
   }

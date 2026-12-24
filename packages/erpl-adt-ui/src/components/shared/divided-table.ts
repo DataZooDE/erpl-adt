@@ -32,8 +32,12 @@ export class ErplDividedTable extends LitElement {
     base,
     capsLabel,
     css`
+      :host { display: block; overflow-x: auto; }
       .line { display: flex; align-items: center; gap: var(--space-sm); min-height: 30px; padding: 5px 0; }
-      .cell { flex-basis: 0; min-width: 0; overflow-wrap: anywhere; }
+      /* The same least width in every row keeps the columns aligned; a narrow table scrolls. */
+      .cell { flex-basis: 0; min-width: 11ch; overflow-wrap: break-word; hyphens: auto; }
+      /* Names and ids have no places to break of their own. */
+      .mono { overflow-wrap: anywhere; hyphens: manual; }
       .chevron { width: 12px; flex: none; color: var(--ink-subtle); }
       .head { border-bottom: 1px solid var(--line); }
       .item + .item { border-top: 1px solid var(--line); }

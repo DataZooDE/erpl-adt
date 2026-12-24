@@ -21,8 +21,10 @@ export class ErplKvTable extends LitElement {
   static override styles = [
     base,
     css`
-      dl { display: grid; grid-template-columns: var(--kv-key-width, 160px) minmax(0, 1fr); margin: 0; }
-      dt, dd { margin: 0; padding: 3px 0; overflow-wrap: anywhere; }
+      dl { display: grid; grid-template-columns: var(--kv-key-width, minmax(0, min(160px, 40%))) minmax(0, 1fr);
+        margin: 0; }
+      dt, dd { margin: 0; padding: 3px 0; overflow-wrap: break-word; hyphens: auto; }
+      dd.mono, dd .mono { overflow-wrap: anywhere; hyphens: manual; }
       .multiline { white-space: pre-wrap; }
     `,
   ];

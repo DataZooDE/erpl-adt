@@ -140,3 +140,15 @@ describe('erpl-meta', () => {
     expect(styles('erpl-meta')).toContain('var(--ink-subtle)');
   });
 });
+
+describe('narrow tables', () => {
+  const styles = (tag: string) =>
+    (customElements.get(tag) as any).elementStyles.map((s: any) => s.cssText).join('');
+
+  it('break words only where a token has nowhere else to break', () => {
+    const table = styles('erpl-divided-table');
+    expect(table).toMatch(/\.cell\s*\{[^}]*overflow-wrap:\s*break-word[^}]*hyphens:\s*auto/);
+    expect(table).toMatch(/\.mono\s*\{[^}]*overflow-wrap:\s*anywhere/);
+    expect(table).toMatch(/:host\s*\{[^}]*overflow-x:\s*auto/);
+  });
+});

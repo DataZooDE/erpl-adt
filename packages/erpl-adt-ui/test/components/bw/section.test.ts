@@ -204,3 +204,15 @@ describe('the fields of a MultiProvider or InfoCube', () => {
     expect(block(el, 'fields')).toBeUndefined();
   });
 });
+
+describe('the codes of a DataSource', () => {
+  const rsds = (rsds_type: string, name: string) =>
+    bwOnly({ rsds_settings: { rsds_type, adapter: { name } } });
+
+  it('are put in words where they are known, the code kept', async () => {
+    expect(facts(await show(rsds('D', 'ASCIICONV')), 'rsds'))
+      .toMatchObject({ Type: 'Transaction data (D)', Adapter: 'Text file (ASCIICONV)' });
+    expect(facts(await show(rsds('HIER', 'ZOWN')), 'rsds')).toMatchObject({ Type: 'Hierarchies (HIER)', Adapter: 'ZOWN' });
+    expect(facts(await show(rsds('X', 'constructor')), 'rsds')).toMatchObject({ Type: 'X', Adapter: 'constructor' });
+  });
+});

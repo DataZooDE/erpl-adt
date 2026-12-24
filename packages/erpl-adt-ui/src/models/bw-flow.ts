@@ -104,6 +104,16 @@ const DELTA_LABELS: Record<string, string> = {
   decimal_character: 'Decimal character',
 };
 
+const RSDS_TYPES = new Map([
+  ['D', 'Transaction data'], ['TRAN', 'Transaction data'], ['ATTR', 'Master data attributes'],
+  ['TEXT', 'Texts'], ['HIER', 'Hierarchies'],
+]);
+const ADAPTERS = new Map([['ASCIICONV', 'Text file']]);
+
+/** The code in words with the code, or the code alone where its meaning is not known. */
+const worded = (code: string | null, words: Map<string, string>) =>
+  code && words.has(code) ? `${words.get(code)} (${code})` : code;
+
 /** "#///0001/MATNR" names the field MATNR of segment 0001. */
 const fieldName = (value: string) => value.replace(/^#\/\/\/[^/]*\//, '');
 
@@ -116,10 +126,10 @@ export function parseBwRsds(bw: JsonObject): BwRsds | null {
     .map((p) => `${text(p.attribute)}=${text(p.value) ?? ''}`);
   return {
     sourceSystem: text(j.source_system),
-    type: text(j.rsds_type),
+    type: worded(text(j.rsds_type), RSDS_TYPES),
     deltaProcess: text(j.delta_process),
     applicationComponent: text(j.application_component),
-    adapter: adapter && ([text(adapter.name) ?? text(adapter.kind), ...properties].filter(Boolean).join(' · ') || null),
+    adapter: adapter && ([worded(text(adapter.name) ?? text(adapter.kind), ADAPTERS), ...properties].filter(Boolean).join(' · ') || null),
     delta: [delta?.properties, delta?.generic_delta, delta?.conversion]
       .flatMap(scalars)
       // The delta process has a line of its own.

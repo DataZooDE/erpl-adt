@@ -7,6 +7,8 @@ export interface DiagramNode {
   id: string;
   technicalName: string;
   objectType: string;
+  /** REP, RKF or CKF of a query element; empty where the server names none. */
+  subtype: string;
   displayName: string;
   /** Hops from the entity asked about. */
   depth: number;
@@ -32,6 +34,7 @@ export function parseDiagram(j: JsonObject): LineageDiagram {
       id: string(n.id) ?? '',
       technicalName: string(n.technical_name) ?? '',
       objectType: string(n.object_type) ?? '',
+      subtype: string(n.subtype) ?? '',
       displayName: string(n.display_name) ?? '',
       depth: integer(n.depth) ?? 0,
     })),

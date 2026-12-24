@@ -95,7 +95,7 @@ describe('DataSource', () => {
     const row = want.x_rsds_settings[0];
     expect(facts(el, 'rsds')).toMatchObject({
       'Source system': row.source_system,
-      Type: row.rsds_type,
+      Type: expect.stringContaining(row.rsds_type),
       'Delta process': row.delta_process,
       'Application component': row.application_component,
     });
