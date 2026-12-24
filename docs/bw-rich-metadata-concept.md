@@ -311,6 +311,12 @@ Different from §8, as built:
   `sub_components`; a DTP has its blocks under the §8.4 paths. DTP keys that shipped before (`request_selection`,
   `dtp_execution`, ...) keep their camelCase text values beside the typed ones, `program_flow` stays the list it was,
   and the document's `name` attribute is `document_name`.
+- §8.4 InfoObject and ADSO rows (slices I1–I6, A1–A3): `hanaAttributeMapping` and `numberRangeObject` repeat in real
+  documents and are arrays. The `masterDataAccess` element block is `master_data_access_properties`
+  (`master_data_access` stays the attribute string), and `data_element_status`/`data_element_uri` sit beside the
+  `data_element` string. Key figure documents emit `master_data`, `text_properties` and `hierarchies` only when
+  the element is present. The ADSO `settings` map stays beside the typed members. The coverage test does not
+  mutate `xsi:` attributes, so an `@type` row changes the data type and not the schema type.
 
 ## 8. Follow-up: full parser coverage, sync unchanged count, web UI
 
