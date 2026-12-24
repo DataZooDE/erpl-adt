@@ -86,11 +86,12 @@ fn server_name(db: &Path) -> String {
         .join("-")
 }
 
-/// What goes into Claude Desktop's config to serve `db` over stdio MCP.
+/// What goes into Claude Desktop's config to serve `db` over stdio MCP. Only the
+/// catalog tools: none of the SAP tools, so nothing Claude can write to SAP with.
 pub fn claude_config(binary: &Path, db: &Path) -> Value {
     let server = json!({
         "command": binary.to_string_lossy(),
-        "args": ["mcp", "--catalog-db", db.to_string_lossy()],
+        "args": ["mcp", "--catalog-db", db.to_string_lossy(), "--tools", "catalog"],
     });
     json!({"mcpServers": {server_name(db): server}})
 }
@@ -148,7 +149,7 @@ mod tests {
             ),
             json!({"mcpServers": {"erpl-adt-Sales-Q4": {
                 "command": "/opt/erpl-adt",
-                "args": ["mcp", "--catalog-db", "/data/Sales Q4.duckdb"],
+                "args": ["mcp", "--catalog-db", "/data/Sales Q4.duckdb", "--tools", "catalog"],
             }}})
         );
         // Nothing usable in the file name: still a server name.

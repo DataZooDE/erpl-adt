@@ -15,6 +15,12 @@
       <p><button type="button" id="open">Open catalog…</button></p>
       <p id="status" role="status"></p>
     </main>
+    <dialog id="config-panel" aria-labelledby="config-title">
+      <h2 id="config-title">Claude Desktop config</h2>
+      <p id="config-why"></p>
+      <textarea id="config-text" readonly rows="14" spellcheck="false" aria-labelledby="config-title"></textarea>
+      <p><button type="button" id="config-close">Close</button></p>
+    </dialog>
     <script type="module" src="vendor/erpl-adt-ui.js"></script>
     <script type="module" src="boot.js"></script>
   </body>
