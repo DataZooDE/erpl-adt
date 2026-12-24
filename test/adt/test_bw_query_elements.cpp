@@ -171,3 +171,21 @@ TEST_CASE("BwQuery: the definition of a variable is typed", "[adt][bw][query]") 
     CHECK(text.find("Represents: SingleValue\n") != std::string::npos);
     CHECK(text.find("BRFplus Function: ZFUNC\n") != std::string::npos);
 }
+
+TEST_CASE("BwQuery: filters and structures are typed", "[adt][bw][query]") {
+    const auto d = ReadComponent("FILTER", Document(
+        "<Qry:mainComponent xsi:type=\"Qry:Filter\" technicalName=\"ZF\">"
+        "<Qry:selections xsi:type=\"Qry:FilterSelection\" infoObject=\"0PLANT\">"
+        "<Qry:tokens xsi:type=\"Qry:SelectionRange\" exclude=\"true\" operator=\"Equal\">"
+        "<Qry:fromValue><Qry:value>1000</Qry:value></Qry:fromValue></Qry:tokens>"
+        "</Qry:selections></Qry:mainComponent>"));
+    const auto selection = BwQueryComponentToJson(d).at("main_component").at("selections").at(0);
+    CHECK(selection.at("tokens").at(0).at("exclude") == true);
+    CHECK(selection.at("tokens").at(0).at("from_value").at("value") == "1000");
+    CHECK(Lines(d).find("Filter Characteristics: 0PLANT\n") != std::string::npos);
+
+    const auto s = ReadComponent("STRUCTURE", Document(
+        "<Qry:mainComponent xsi:type=\"Qry:CustomDimension\" technicalName=\"ZS\">"
+        "<Qry:visibility>Standard</Qry:visibility></Qry:mainComponent>"));
+    CHECK(BwQueryComponentToJson(s).at("main_component").at("visibility") == "Standard");
+}

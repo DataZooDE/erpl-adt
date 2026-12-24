@@ -272,11 +272,27 @@ void AddVariableLines(BwLines& lines, const json& main) {
     AddLine(lines, "BRFplus Function", TextAt(At(main, "brf_plus_function"), "name"));
 }
 
+// The characteristics a filter restricts.
+std::string Characteristics(const json& selections) {
+    std::vector<std::string> names;
+    if (selections.is_array()) {
+        for (const auto& selection : selections) {
+            auto name = TextAt(selection, "info_object");
+            if (!name.empty()) names.push_back(std::move(name));
+        }
+    }
+    return Join(names);
+}
+
 // What of the main component is worth a line of its own.
 void AddComponentLines(BwLines& lines, const json& main) {
+    if (!main.is_object()) return;
     AddLine(lines, "Rows", Names(At(main, "rows")));
     AddLine(lines, "Columns", Names(At(main, "columns")));
     AddLine(lines, "Free Characteristics", Names(At(main, "free")));
+    // A filter component holds its selections itself, a query in <filter>.
+    const auto& filter = main.contains("filter") ? At(main, "filter") : main;
+    AddLine(lines, "Filter Characteristics", Characteristics(At(filter, "selections")));
     AddLine(lines, "Conditions", Rules(At(main, "conditions")));
     AddLine(lines, "Exceptions", Rules(At(main, "exceptions")));
     AddLine(lines, "Zero Suppression", TextAt(At(main, "zero_suppression"), "mode"));

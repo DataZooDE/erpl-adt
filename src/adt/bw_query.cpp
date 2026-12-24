@@ -717,27 +717,6 @@ void CollectQueryResourceReferences(const tinyxml2::XMLElement* root,
 
 namespace {
 
-// Parts of a component document that are not read into the definition yet.
-const std::set<std::string> kNotYet = {
-    "filter", "selections",};
-const std::set<std::string> kNotYetOfMain = {
-    "variable", "visibility"};
-
-// Only elements go: an attribute may have the name of a list (zeroSuppression@rows).
-void Prune(nlohmann::json& node, const std::set<std::string>& keys) {
-    if (node.is_object()) {
-        for (const auto& key : keys) {
-            const auto it = node.find(key);
-            if (it != node.end() && (it->is_structured() || &keys == &kNotYetOfMain)) {
-                node.erase(it);
-            }
-        }
-    }
-    if (node.is_structured()) {
-        for (auto& child : node) Prune(child, kNotYet);
-    }
-}
-
 // The <entityProperties> that describe the component called `name`.
 const tinyxml2::XMLElement* FindEntityProperties(const tinyxml2::XMLElement* element,
                                                  const std::string& name) {
@@ -853,15 +832,11 @@ Result<BwQueryComponentDetail, Error> BwReadQueryComponent(
         detail.schema_version = ChildTextByLocalName(root, "schemaVersion");
         if (main != nullptr) {
             detail.main_component = bw_tree::ElementToJson(main);
-            Prune(detail.main_component, kNotYetOfMain);
-            Prune(detail.main_component, kNotYet);
         }
         for (auto* sub = root->FirstChildElement(); sub != nullptr;
              sub = sub->NextSiblingElement()) {
             if (LocalName(sub->Name()) != "subComponents") continue;
-            auto component = bw_tree::ElementToJson(sub);
-            Prune(component, kNotYet);
-            detail.sub_components.push_back(std::move(component));
+            detail.sub_components.push_back(bw_tree::ElementToJson(sub));
         }
     }
     bw_element::FindUnknownParts(root, bw_element::BwDocument::Query, detail.unknown_parts,

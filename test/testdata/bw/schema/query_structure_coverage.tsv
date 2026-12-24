@@ -18,8 +18,8 @@
 /queryResource/mainComponent[CustomDimension]@infoObjectName	query:AbstractDimension	member	.main_component.info_object_name
 /queryResource/mainComponent[CustomDimension]@suppressZeros	query:CustomDimension	member	.main_component.suppress_zeros
 /queryResource/mainComponent[CustomDimension]/mapName	query:QueryElement	member	.main_component.map_name
-/queryResource/mainComponent[CustomDimension]/visibility	query:CustomDimension	lost	
-/queryResource/mainComponent[CustomDimension]/variable	query:CustomDimension	lost	
+/queryResource/mainComponent[CustomDimension]/visibility	query:CustomDimension	member	.main_component.visibility
+/queryResource/mainComponent[CustomDimension]/variable	query:CustomDimension	member	.main_component.variable
 /queryResource/mainComponent[CustomDimension]/description@default	query:Defaultable	member	.main_component.description.default
 /queryResource/mainComponent[CustomDimension]/description@shortValue	query:DefaultableString	member	.main_component.description.short_value
 /queryResource/mainComponent[CustomDimension]/description@value	query:DefaultableString	member	.description
