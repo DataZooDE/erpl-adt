@@ -1,0 +1,33 @@
+{
+ "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+ "nodes": [
+  {
+   "depth": 0,
+   "display_name": "ZSDR01",
+   "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+   "object_type": "ADSO",
+   "technical_name": "ZSDR01"
+  },
+  {
+   "depth": 1,
+   "display_name": "Sales: orders and billing",
+   "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+   "object_type": "HCPR",
+   "technical_name": "ZSDC01"
+  },
+  {
+   "depth": 2,
+   "display_name": "Sales by customer",
+   "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
+   "object_type": "ELEM",
+   "technical_name": "ZQ_SALES_BY_CUSTOMER"
+  },
+  {
+   "depth": 2,
+   "display_name": "Sales overview",
+   "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
+   "object_type": "ELEM",
+   "technical_name": "ZQ_SALES_OVERVIEW"
+  }
+ ]
+}

@@ -1,0 +1,207 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "direction": "up",
+    "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+    "max_depth": 5,
+    "variant": "light"
+   },
+   "structuredContent": {
+    "edges": [
+     {
+      "from_id": "2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b",
+      "kind": "hcpr_input",
+      "to_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284"
+     },
+     {
+      "from_id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+      "kind": "lineage",
+      "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046"
+     },
+     {
+      "from_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+      "kind": "lineage",
+      "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046"
+     },
+     {
+      "from_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+      "kind": "lineage",
+      "to_id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639"
+     },
+     {
+      "from_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+      "kind": "lineage",
+      "to_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8"
+     },
+     {
+      "from_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+      "kind": "lineage",
+      "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046"
+     },
+     {
+      "from_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "kind": "hcpr_input",
+      "to_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284"
+     }
+    ],
+    "nodes": [
+     {
+      "depth": 0,
+      "display_name": "Sales: orders and billing",
+      "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+      "lane": "Virtual",
+      "object_type": "HCPR",
+      "technical_name": "ZSDC01"
+     },
+     {
+      "depth": 1,
+      "display_name": "ZSDR01",
+      "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "lane": "Storage",
+      "object_type": "ADSO",
+      "technical_name": "ZSDR01"
+     },
+     {
+      "depth": 1,
+      "display_name": "ZSDR02",
+      "id": "2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b",
+      "lane": "Storage",
+      "object_type": "ADSO",
+      "technical_name": "ZSDR02"
+     },
+     {
+      "depth": 2,
+      "display_name": "Load sales from ERP",
+      "id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+      "lane": "Transformation",
+      "object_type": "DTPA",
+      "technical_name": "ZDTP_ERP_SALES"
+     },
+     {
+      "depth": 2,
+      "display_name": "ERP Source",
+      "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+      "lane": "Source",
+      "object_type": "RSDS",
+      "technical_name": "ZRSDS_ERP"
+     },
+     {
+      "depth": 2,
+      "display_name": "Complex Transformation",
+      "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+      "lane": "Transformation",
+      "object_type": "TRFN",
+      "technical_name": "ZTRFN_COMPLEX"
+     }
+    ],
+    "renderer": "anofox",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"400\" viewBox=\"0 0 800 400\" data-summary=\"6 steps in 4 stages, from ZRSDS_ERP and ZSDR02 to ZSDC01; 7 connections\" data-fit=\"902\" data-diagram=\"LR\"><desc>Diagram: 6 steps in 4 stages, from ZRSDS_ERP and ZSDR02 to ZSDC01; 7 connections. Steps: 1. ZRSDS_ERP → ZDTP_ERP_SALES, ZTRFN_COMPLEX, ZSDR01. 2. ZDTP_ERP_SALES → ZSDR01. 3. ZTRFN_COMPLEX → ZSDR01. 4. ZSDR01 → ZSDC01. 5. ZSDR02 → ZSDC01. 6. ZSDC01.</desc><g class=\"dp-diagram\" transform=\"translate(112.6,2.2) scale(0.887)\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\"><svg x=\"0.00\" y=\"0.00\" width=\"648\" height=\"446\" viewBox=\"0 0 648 446\" data-plot=\"0.00 0.00 648.00 446.00\" data-domain=\"0 648 0 446\" data-xdomain=\"0 648\" data-ydomain=\"0 446\"><rect x=\"10.00\" y=\"10.00\" width=\"627.50\" height=\"118.00\" rx=\"6.00\" ry=\"6.00\" fill=\"#E5E7EB\" fill-opacity=\"0.350\" stroke=\"none\" stroke-width=\"0.00\" data-lane=\"Storage\" aria-hidden=\"true\" class=\"gg-mark gg-bar dp-lane\" data-geom=\"rect\"/><rect x=\"10.00\" y=\"208.00\" width=\"627.50\" height=\"118.00\" rx=\"6.00\" ry=\"6.00\" fill=\"#E5E7EB\" fill-opacity=\"0.350\" stroke=\"none\" stroke-width=\"0.00\" data-lane=\"Transformation\" aria-hidden=\"true\" class=\"gg-mark gg-bar dp-lane\" data-geom=\"rect\"/><rect x=\"10.00\" y=\"136.00\" width=\"627.50\" height=\"64.00\" rx=\"6.00\" ry=\"6.00\" fill=\"#E5E7EB\" fill-opacity=\"0.180\" stroke=\"none\" stroke-width=\"0.00\" data-lane=\"Virtual\" aria-hidden=\"true\" class=\"gg-mark gg-bar dp-lane\" data-geom=\"rect\"/><rect x=\"10.00\" y=\"334.00\" width=\"627.50\" height=\"102.00\" rx=\"6.00\" ry=\"6.00\" fill=\"#E5E7EB\" fill-opacity=\"0.180\" stroke=\"none\" stroke-width=\"0.00\" data-lane=\"Source\" aria-hidden=\"true\" class=\"gg-mark gg-bar dp-lane\" data-geom=\"rect\"/><text x=\"18.00\" y=\"19.04\" font-size=\"11.00\" text-anchor=\"start\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#6B7280\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-lane-label\" data-geom=\"text\">Storage</text><text x=\"18.00\" y=\"145.04\" font-size=\"11.00\" text-anchor=\"start\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#6B7280\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-lane-label\" data-geom=\"text\">Virtual</text><text x=\"18.00\" y=\"217.04\" font-size=\"11.00\" text-anchor=\"start\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#6B7280\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-lane-label\" data-geom=\"text\">Transformation</text><text x=\"18.00\" y=\"343.04\" font-size=\"11.00\" text-anchor=\"start\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#6B7280\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-lane-label\" data-geom=\"text\">Source</text><polyline points=\"469.50,103.00 532.49,180.76\" fill=\"none\" stroke=\"#2563EB\" stroke-width=\"1.60\" stroke-dasharray=\"6,4\" stroke-linecap=\"round\" data-edge=\"2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b&gt;76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-from=\"2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b\" data-to=\"76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-xtext=\"ZSDR02 → ZSDC01\" class=\"gg-mark gg-line dp-edge dp-flow\" data-geom=\"path\"><title>ZSDR02 → ZSDC01</title></polyline><polygon points=\"532.49,180.76 531.10,172.88 525.07,177.76\" fill=\"#2563EB\" stroke=\"#2563EB\" stroke-width=\"1.60\" data-edge=\"2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b&gt;76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-from=\"2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b\" data-to=\"76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-xtext=\"ZSDR02 → ZSDC01\" data-part=\"arrow\" aria-hidden=\"true\" class=\"gg-mark gg-arrow dp-edge dp-flow\" data-geom=\"path\"/><polyline points=\"313.50,247.00 377.03,40.53\" fill=\"none\" stroke=\"#2563EB\" stroke-width=\"1.60\" stroke-dasharray=\"6,4\" stroke-linecap=\"round\" data-edge=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639&gt;fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-from=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\" data-to=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-xtext=\"ZDTP_ERP_SALES → ZSDR01\" class=\"gg-mark gg-line dp-edge dp-flow\" data-geom=\"path\"><title>ZDTP_ERP_SALES → ZSDR01</title></polyline><polygon points=\"377.03,40.53 371.26,46.08 378.68,48.36\" fill=\"#2563EB\" stroke=\"#2563EB\" stroke-width=\"1.60\" data-edge=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639&gt;fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-from=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\" data-to=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-xtext=\"ZDTP_ERP_SALES → ZSDR01\" data-part=\"arrow\" aria-hidden=\"true\" class=\"gg-mark gg-arrow dp-edge dp-flow\" data-geom=\"path\"/><polyline points=\"309.50,301.00 377.08,50.54\" fill=\"none\" stroke=\"#2563EB\" stroke-width=\"1.60\" stroke-dasharray=\"6,4\" stroke-linecap=\"round\" data-edge=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8&gt;fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-from=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\" data-to=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-xtext=\"ZTRFN_COMPLEX → ZSDR01\" class=\"gg-mark gg-line dp-edge dp-flow\" data-geom=\"path\"><title>ZTRFN_COMPLEX → ZSDR01</title></polyline><polygon points=\"377.08,50.54 371.52,56.29 379.00,58.31\" fill=\"#2563EB\" stroke=\"#2563EB\" stroke-width=\"1.60\" data-edge=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8&gt;fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-from=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\" data-to=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-xtext=\"ZTRFN_COMPLEX → ZSDR01\" data-part=\"arrow\" aria-hidden=\"true\" class=\"gg-mark gg-arrow dp-edge dp-flow\" data-geom=\"path\"/><polyline points=\"116.00,363.00 179.23,248.40\" fill=\"none\" stroke=\"#2563EB\" stroke-width=\"1.60\" stroke-dasharray=\"6,4\" stroke-linecap=\"round\" data-edge=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a&gt;a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\" data-from=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\" data-to=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\" data-xtext=\"ZRSDS_ERP → ZDTP_ERP_SALES\" class=\"gg-mark gg-line dp-edge dp-flow\" data-geom=\"path\"><title>ZRSDS_ERP → ZDTP_ERP_SALES</title></polyline><polygon points=\"179.23,248.40 172.45,252.65 179.24,256.40\" fill=\"#2563EB\" stroke=\"#2563EB\" stroke-width=\"1.60\" data-edge=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a&gt;a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\" data-from=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\" data-to=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\" data-xtext=\"ZRSDS_ERP → ZDTP_ERP_SALES\" data-part=\"arrow\" aria-hidden=\"true\" class=\"gg-mark gg-arrow dp-edge dp-flow\" data-geom=\"path\"/><polyline points=\"116.00,373.00 182.90,302.16\" fill=\"none\" stroke=\"#2563EB\" stroke-width=\"1.60\" stroke-dasharray=\"6,4\" stroke-linecap=\"round\" data-edge=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a&gt;d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\" data-from=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\" data-to=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\" data-xtext=\"ZRSDS_ERP → ZTRFN_COMPLEX\" class=\"gg-mark gg-line dp-edge dp-flow\" data-geom=\"path\"><title>ZRSDS_ERP → ZTRFN_COMPLEX</title></polyline><polygon points=\"182.90,302.16 175.28,304.59 180.92,309.91\" fill=\"#2563EB\" stroke=\"#2563EB\" stroke-width=\"1.60\" data-edge=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a&gt;d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\" data-from=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\" data-to=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\" data-xtext=\"ZRSDS_ERP → ZTRFN_COMPLEX\" data-part=\"arrow\" aria-hidden=\"true\" class=\"gg-mark gg-arrow dp-edge dp-flow\" data-geom=\"path\"/><polyline points=\"116.00,383.00 180.00,428.00 313.50,428.00 377.23,60.58\" fill=\"none\" stroke=\"#2563EB\" stroke-width=\"1.60\" stroke-dasharray=\"6,4\" stroke-linecap=\"round\" data-edge=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a&gt;fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-from=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\" data-to=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-xtext=\"ZRSDS_ERP → ZSDR01\" class=\"gg-mark gg-line dp-edge dp-flow\" data-geom=\"path\"><title>ZRSDS_ERP → ZSDR01</title></polyline><polygon points=\"377.23,60.58 372.21,66.81 379.85,68.13\" fill=\"#2563EB\" stroke=\"#2563EB\" stroke-width=\"1.60\" data-edge=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a&gt;fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-from=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\" data-to=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-xtext=\"ZRSDS_ERP → ZSDR01\" data-part=\"arrow\" aria-hidden=\"true\" class=\"gg-mark gg-arrow dp-edge dp-flow\" data-geom=\"path\"/><polyline points=\"469.50,49.00 532.74,166.59\" fill=\"none\" stroke=\"#2563EB\" stroke-width=\"1.60\" stroke-dasharray=\"6,4\" stroke-linecap=\"round\" data-edge=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046&gt;76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-from=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-to=\"76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-xtext=\"ZSDR01 → ZSDC01\" class=\"gg-mark gg-line dp-edge dp-flow\" data-geom=\"path\"><title>ZSDR01 → ZSDC01</title></polyline><polygon points=\"532.74,166.59 532.84,158.59 526.01,162.27\" fill=\"#2563EB\" stroke=\"#2563EB\" stroke-width=\"1.60\" data-edge=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046&gt;76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-from=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-to=\"76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-xtext=\"ZSDR01 → ZSDC01\" data-part=\"arrow\" aria-hidden=\"true\" class=\"gg-mark gg-arrow dp-edge dp-flow\" data-geom=\"path\"/><rect x=\"21.90\" y=\"356.00\" width=\"94.20\" height=\"34.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#FFFFFF\" stroke=\"#ECEEF1\" stroke-width=\"1.20\" data-node=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\" data-x=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\" data-series=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\" data-xtext=\"ZRSDS_ERP\" data-layer=\"0\" data-order=\"0\" class=\"gg-mark gg-bar dp-node\" data-geom=\"rect\"><title>ZRSDS_ERP</title></rect><rect x=\"180.40\" y=\"230.00\" width=\"133.20\" height=\"34.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#FFFFFF\" stroke=\"#ECEEF1\" stroke-width=\"1.20\" data-node=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\" data-x=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\" data-series=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\" data-xtext=\"ZDTP_ERP_SALES\" data-layer=\"1\" data-order=\"1\" class=\"gg-mark gg-bar dp-node\" data-geom=\"rect\"><title>ZDTP_ERP_SALES</title></rect><rect x=\"184.30\" y=\"284.00\" width=\"125.40\" height=\"34.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#FFFFFF\" stroke=\"#ECEEF1\" stroke-width=\"1.20\" data-node=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\" data-x=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\" data-series=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\" data-xtext=\"ZTRFN_COMPLEX\" data-layer=\"1\" data-order=\"2\" class=\"gg-mark gg-bar dp-node\" data-geom=\"rect\"><title>ZTRFN_COMPLEX</title></rect><rect x=\"377.50\" y=\"32.00\" width=\"92.00\" height=\"34.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#FFFFFF\" stroke=\"#ECEEF1\" stroke-width=\"1.20\" data-node=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-x=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-series=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-xtext=\"ZSDR01\" data-layer=\"2\" data-order=\"3\" class=\"gg-mark gg-bar dp-node\" data-geom=\"rect\"><title>ZSDR01</title></rect><rect x=\"377.50\" y=\"86.00\" width=\"92.00\" height=\"34.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#FFFFFF\" stroke=\"#ECEEF1\" stroke-width=\"1.20\" data-node=\"2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b\" data-x=\"2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b\" data-series=\"2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b\" data-xtext=\"ZSDR02\" data-layer=\"2\" data-order=\"4\" class=\"gg-mark gg-bar dp-node\" data-geom=\"rect\"><title>ZSDR02</title></rect><rect x=\"533.50\" y=\"158.00\" width=\"92.00\" height=\"34.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#FFFFFF\" stroke=\"#ECEEF1\" stroke-width=\"1.20\" data-node=\"76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-x=\"76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-series=\"76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-xtext=\"ZSDC01\" data-layer=\"3\" data-order=\"5\" class=\"gg-mark gg-bar dp-node\" data-geom=\"rect\"><title>ZSDC01</title></rect><g data-of=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\"><text x=\"69.00\" y=\"372.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#0A0A0A\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">ZRSDS_ERP</text></g><g data-of=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\"><text x=\"247.00\" y=\"246.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#0A0A0A\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">ZDTP_ERP_SALES</text></g><g data-of=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\"><text x=\"247.00\" y=\"300.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#0A0A0A\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">ZTRFN_COMPLEX</text></g><g data-of=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\"><text x=\"423.50\" y=\"48.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#0A0A0A\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">ZSDR01</text></g><g data-of=\"2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b\"><text x=\"423.50\" y=\"102.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#0A0A0A\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">ZSDR02</text></g><g data-of=\"76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\"><text x=\"579.50\" y=\"174.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#0A0A0A\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">ZSDC01</text></g></svg></g></svg>",
+    "truncated": false
+   },
+   "tool": "catalog_lineage_diagram"
+  },
+  {
+   "arguments": {
+    "direction": "up",
+    "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+    "max_depth": 5,
+    "variant": "dark"
+   },
+   "structuredContent": {
+    "edges": [
+     {
+      "from_id": "2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b",
+      "kind": "hcpr_input",
+      "to_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284"
+     },
+     {
+      "from_id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+      "kind": "lineage",
+      "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046"
+     },
+     {
+      "from_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+      "kind": "lineage",
+      "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046"
+     },
+     {
+      "from_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+      "kind": "lineage",
+      "to_id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639"
+     },
+     {
+      "from_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+      "kind": "lineage",
+      "to_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8"
+     },
+     {
+      "from_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+      "kind": "lineage",
+      "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046"
+     },
+     {
+      "from_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "kind": "hcpr_input",
+      "to_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284"
+     }
+    ],
+    "nodes": [
+     {
+      "depth": 0,
+      "display_name": "Sales: orders and billing",
+      "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+      "lane": "Virtual",
+      "object_type": "HCPR",
+      "technical_name": "ZSDC01"
+     },
+     {
+      "depth": 1,
+      "display_name": "ZSDR01",
+      "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "lane": "Storage",
+      "object_type": "ADSO",
+      "technical_name": "ZSDR01"
+     },
+     {
+      "depth": 1,
+      "display_name": "ZSDR02",
+      "id": "2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b",
+      "lane": "Storage",
+      "object_type": "ADSO",
+      "technical_name": "ZSDR02"
+     },
+     {
+      "depth": 2,
+      "display_name": "Load sales from ERP",
+      "id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+      "lane": "Transformation",
+      "object_type": "DTPA",
+      "technical_name": "ZDTP_ERP_SALES"
+     },
+     {
+      "depth": 2,
+      "display_name": "ERP Source",
+      "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+      "lane": "Source",
+      "object_type": "RSDS",
+      "technical_name": "ZRSDS_ERP"
+     },
+     {
+      "depth": 2,
+      "display_name": "Complex Transformation",
+      "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+      "lane": "Transformation",
+      "object_type": "TRFN",
+      "technical_name": "ZTRFN_COMPLEX"
+     }
+    ],
+    "renderer": "anofox",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"400\" viewBox=\"0 0 800 400\" data-summary=\"6 steps in 4 stages, from ZRSDS_ERP and ZSDR02 to ZSDC01; 7 connections\" data-fit=\"902\" data-diagram=\"LR\"><desc>Diagram: 6 steps in 4 stages, from ZRSDS_ERP and ZSDR02 to ZSDC01; 7 connections. Steps: 1. ZRSDS_ERP → ZDTP_ERP_SALES, ZTRFN_COMPLEX, ZSDR01. 2. ZDTP_ERP_SALES → ZSDR01. 3. ZTRFN_COMPLEX → ZSDR01. 4. ZSDR01 → ZSDC01. 5. ZSDR02 → ZSDC01. 6. ZSDC01.</desc><g class=\"dp-diagram\" transform=\"translate(112.6,2.2) scale(0.887)\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\"><svg x=\"0.00\" y=\"0.00\" width=\"648\" height=\"446\" viewBox=\"0 0 648 446\" data-plot=\"0.00 0.00 648.00 446.00\" data-domain=\"0 648 0 446\" data-xdomain=\"0 648\" data-ydomain=\"0 446\"><rect x=\"10.00\" y=\"10.00\" width=\"627.50\" height=\"118.00\" rx=\"6.00\" ry=\"6.00\" fill=\"#262626\" fill-opacity=\"0.350\" stroke=\"none\" stroke-width=\"0.00\" data-lane=\"Storage\" aria-hidden=\"true\" class=\"gg-mark gg-bar dp-lane\" data-geom=\"rect\"/><rect x=\"10.00\" y=\"208.00\" width=\"627.50\" height=\"118.00\" rx=\"6.00\" ry=\"6.00\" fill=\"#262626\" fill-opacity=\"0.350\" stroke=\"none\" stroke-width=\"0.00\" data-lane=\"Transformation\" aria-hidden=\"true\" class=\"gg-mark gg-bar dp-lane\" data-geom=\"rect\"/><rect x=\"10.00\" y=\"136.00\" width=\"627.50\" height=\"64.00\" rx=\"6.00\" ry=\"6.00\" fill=\"#262626\" fill-opacity=\"0.180\" stroke=\"none\" stroke-width=\"0.00\" data-lane=\"Virtual\" aria-hidden=\"true\" class=\"gg-mark gg-bar dp-lane\" data-geom=\"rect\"/><rect x=\"10.00\" y=\"334.00\" width=\"627.50\" height=\"102.00\" rx=\"6.00\" ry=\"6.00\" fill=\"#262626\" fill-opacity=\"0.180\" stroke=\"none\" stroke-width=\"0.00\" data-lane=\"Source\" aria-hidden=\"true\" class=\"gg-mark gg-bar dp-lane\" data-geom=\"rect\"/><text x=\"18.00\" y=\"19.04\" font-size=\"11.00\" text-anchor=\"start\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#A1A1AA\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-lane-label\" data-geom=\"text\">Storage</text><text x=\"18.00\" y=\"145.04\" font-size=\"11.00\" text-anchor=\"start\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#A1A1AA\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-lane-label\" data-geom=\"text\">Virtual</text><text x=\"18.00\" y=\"217.04\" font-size=\"11.00\" text-anchor=\"start\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#A1A1AA\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-lane-label\" data-geom=\"text\">Transformation</text><text x=\"18.00\" y=\"343.04\" font-size=\"11.00\" text-anchor=\"start\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#A1A1AA\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-lane-label\" data-geom=\"text\">Source</text><polyline points=\"469.50,103.00 532.49,180.76\" fill=\"none\" stroke=\"#3B82F6\" stroke-width=\"1.60\" stroke-dasharray=\"6,4\" stroke-linecap=\"round\" data-edge=\"2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b&gt;76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-from=\"2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b\" data-to=\"76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-xtext=\"ZSDR02 → ZSDC01\" class=\"gg-mark gg-line dp-edge dp-flow\" data-geom=\"path\"><title>ZSDR02 → ZSDC01</title></polyline><polygon points=\"532.49,180.76 531.10,172.88 525.07,177.76\" fill=\"#3B82F6\" stroke=\"#3B82F6\" stroke-width=\"1.60\" data-edge=\"2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b&gt;76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-from=\"2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b\" data-to=\"76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-xtext=\"ZSDR02 → ZSDC01\" data-part=\"arrow\" aria-hidden=\"true\" class=\"gg-mark gg-arrow dp-edge dp-flow\" data-geom=\"path\"/><polyline points=\"313.50,247.00 377.03,40.53\" fill=\"none\" stroke=\"#3B82F6\" stroke-width=\"1.60\" stroke-dasharray=\"6,4\" stroke-linecap=\"round\" data-edge=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639&gt;fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-from=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\" data-to=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-xtext=\"ZDTP_ERP_SALES → ZSDR01\" class=\"gg-mark gg-line dp-edge dp-flow\" data-geom=\"path\"><title>ZDTP_ERP_SALES → ZSDR01</title></polyline><polygon points=\"377.03,40.53 371.26,46.08 378.68,48.36\" fill=\"#3B82F6\" stroke=\"#3B82F6\" stroke-width=\"1.60\" data-edge=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639&gt;fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-from=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\" data-to=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-xtext=\"ZDTP_ERP_SALES → ZSDR01\" data-part=\"arrow\" aria-hidden=\"true\" class=\"gg-mark gg-arrow dp-edge dp-flow\" data-geom=\"path\"/><polyline points=\"309.50,301.00 377.08,50.54\" fill=\"none\" stroke=\"#3B82F6\" stroke-width=\"1.60\" stroke-dasharray=\"6,4\" stroke-linecap=\"round\" data-edge=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8&gt;fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-from=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\" data-to=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-xtext=\"ZTRFN_COMPLEX → ZSDR01\" class=\"gg-mark gg-line dp-edge dp-flow\" data-geom=\"path\"><title>ZTRFN_COMPLEX → ZSDR01</title></polyline><polygon points=\"377.08,50.54 371.52,56.29 379.00,58.31\" fill=\"#3B82F6\" stroke=\"#3B82F6\" stroke-width=\"1.60\" data-edge=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8&gt;fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-from=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\" data-to=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-xtext=\"ZTRFN_COMPLEX → ZSDR01\" data-part=\"arrow\" aria-hidden=\"true\" class=\"gg-mark gg-arrow dp-edge dp-flow\" data-geom=\"path\"/><polyline points=\"116.00,363.00 179.23,248.40\" fill=\"none\" stroke=\"#3B82F6\" stroke-width=\"1.60\" stroke-dasharray=\"6,4\" stroke-linecap=\"round\" data-edge=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a&gt;a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\" data-from=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\" data-to=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\" data-xtext=\"ZRSDS_ERP → ZDTP_ERP_SALES\" class=\"gg-mark gg-line dp-edge dp-flow\" data-geom=\"path\"><title>ZRSDS_ERP → ZDTP_ERP_SALES</title></polyline><polygon points=\"179.23,248.40 172.45,252.65 179.24,256.40\" fill=\"#3B82F6\" stroke=\"#3B82F6\" stroke-width=\"1.60\" data-edge=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a&gt;a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\" data-from=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\" data-to=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\" data-xtext=\"ZRSDS_ERP → ZDTP_ERP_SALES\" data-part=\"arrow\" aria-hidden=\"true\" class=\"gg-mark gg-arrow dp-edge dp-flow\" data-geom=\"path\"/><polyline points=\"116.00,373.00 182.90,302.16\" fill=\"none\" stroke=\"#3B82F6\" stroke-width=\"1.60\" stroke-dasharray=\"6,4\" stroke-linecap=\"round\" data-edge=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a&gt;d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\" data-from=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\" data-to=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\" data-xtext=\"ZRSDS_ERP → ZTRFN_COMPLEX\" class=\"gg-mark gg-line dp-edge dp-flow\" data-geom=\"path\"><title>ZRSDS_ERP → ZTRFN_COMPLEX</title></polyline><polygon points=\"182.90,302.16 175.28,304.59 180.92,309.91\" fill=\"#3B82F6\" stroke=\"#3B82F6\" stroke-width=\"1.60\" data-edge=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a&gt;d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\" data-from=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\" data-to=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\" data-xtext=\"ZRSDS_ERP → ZTRFN_COMPLEX\" data-part=\"arrow\" aria-hidden=\"true\" class=\"gg-mark gg-arrow dp-edge dp-flow\" data-geom=\"path\"/><polyline points=\"116.00,383.00 180.00,428.00 313.50,428.00 377.23,60.58\" fill=\"none\" stroke=\"#3B82F6\" stroke-width=\"1.60\" stroke-dasharray=\"6,4\" stroke-linecap=\"round\" data-edge=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a&gt;fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-from=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\" data-to=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-xtext=\"ZRSDS_ERP → ZSDR01\" class=\"gg-mark gg-line dp-edge dp-flow\" data-geom=\"path\"><title>ZRSDS_ERP → ZSDR01</title></polyline><polygon points=\"377.23,60.58 372.21,66.81 379.85,68.13\" fill=\"#3B82F6\" stroke=\"#3B82F6\" stroke-width=\"1.60\" data-edge=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a&gt;fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-from=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\" data-to=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-xtext=\"ZRSDS_ERP → ZSDR01\" data-part=\"arrow\" aria-hidden=\"true\" class=\"gg-mark gg-arrow dp-edge dp-flow\" data-geom=\"path\"/><polyline points=\"469.50,49.00 532.74,166.59\" fill=\"none\" stroke=\"#3B82F6\" stroke-width=\"1.60\" stroke-dasharray=\"6,4\" stroke-linecap=\"round\" data-edge=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046&gt;76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-from=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-to=\"76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-xtext=\"ZSDR01 → ZSDC01\" class=\"gg-mark gg-line dp-edge dp-flow\" data-geom=\"path\"><title>ZSDR01 → ZSDC01</title></polyline><polygon points=\"532.74,166.59 532.84,158.59 526.01,162.27\" fill=\"#3B82F6\" stroke=\"#3B82F6\" stroke-width=\"1.60\" data-edge=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046&gt;76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-from=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-to=\"76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-xtext=\"ZSDR01 → ZSDC01\" data-part=\"arrow\" aria-hidden=\"true\" class=\"gg-mark gg-arrow dp-edge dp-flow\" data-geom=\"path\"/><rect x=\"21.90\" y=\"356.00\" width=\"94.20\" height=\"34.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#141414\" stroke=\"#262626\" stroke-width=\"1.20\" data-node=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\" data-x=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\" data-series=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\" data-xtext=\"ZRSDS_ERP\" data-layer=\"0\" data-order=\"0\" class=\"gg-mark gg-bar dp-node\" data-geom=\"rect\"><title>ZRSDS_ERP</title></rect><rect x=\"180.40\" y=\"230.00\" width=\"133.20\" height=\"34.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#141414\" stroke=\"#262626\" stroke-width=\"1.20\" data-node=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\" data-x=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\" data-series=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\" data-xtext=\"ZDTP_ERP_SALES\" data-layer=\"1\" data-order=\"1\" class=\"gg-mark gg-bar dp-node\" data-geom=\"rect\"><title>ZDTP_ERP_SALES</title></rect><rect x=\"184.30\" y=\"284.00\" width=\"125.40\" height=\"34.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#141414\" stroke=\"#262626\" stroke-width=\"1.20\" data-node=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\" data-x=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\" data-series=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\" data-xtext=\"ZTRFN_COMPLEX\" data-layer=\"1\" data-order=\"2\" class=\"gg-mark gg-bar dp-node\" data-geom=\"rect\"><title>ZTRFN_COMPLEX</title></rect><rect x=\"377.50\" y=\"32.00\" width=\"92.00\" height=\"34.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#141414\" stroke=\"#262626\" stroke-width=\"1.20\" data-node=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-x=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-series=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\" data-xtext=\"ZSDR01\" data-layer=\"2\" data-order=\"3\" class=\"gg-mark gg-bar dp-node\" data-geom=\"rect\"><title>ZSDR01</title></rect><rect x=\"377.50\" y=\"86.00\" width=\"92.00\" height=\"34.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#141414\" stroke=\"#262626\" stroke-width=\"1.20\" data-node=\"2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b\" data-x=\"2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b\" data-series=\"2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b\" data-xtext=\"ZSDR02\" data-layer=\"2\" data-order=\"4\" class=\"gg-mark gg-bar dp-node\" data-geom=\"rect\"><title>ZSDR02</title></rect><rect x=\"533.50\" y=\"158.00\" width=\"92.00\" height=\"34.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#141414\" stroke=\"#262626\" stroke-width=\"1.20\" data-node=\"76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-x=\"76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-series=\"76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\" data-xtext=\"ZSDC01\" data-layer=\"3\" data-order=\"5\" class=\"gg-mark gg-bar dp-node\" data-geom=\"rect\"><title>ZSDC01</title></rect><g data-of=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a\"><text x=\"69.00\" y=\"372.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#FAFAFA\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">ZRSDS_ERP</text></g><g data-of=\"a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639\"><text x=\"247.00\" y=\"246.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#FAFAFA\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">ZDTP_ERP_SALES</text></g><g data-of=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8\"><text x=\"247.00\" y=\"300.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#FAFAFA\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">ZTRFN_COMPLEX</text></g><g data-of=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046\"><text x=\"423.50\" y=\"48.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#FAFAFA\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">ZSDR01</text></g><g data-of=\"2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b\"><text x=\"423.50\" y=\"102.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#FAFAFA\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">ZSDR02</text></g><g data-of=\"76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284\"><text x=\"579.50\" y=\"174.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"&#39;Hanken Grotesk&#39;,system-ui,-apple-system,&#39;Segoe UI&#39;,sans-serif\" font-weight=\"bold\" fill=\"#FAFAFA\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">ZSDC01</text></g></svg></g></svg>",
+    "truncated": false
+   },
+   "tool": "catalog_lineage_diagram"
+  }
+ ],
+ "case": "x_graph_up_zsdc01"
+}

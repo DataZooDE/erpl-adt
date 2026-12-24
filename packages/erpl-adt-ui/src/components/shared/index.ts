@@ -6,4 +6,5 @@ export * from './navigate';
 export * from './page-header';
 export * from './pill';
 export * from './section-label';
+export * from './svg';
 export * from './transport-context';
