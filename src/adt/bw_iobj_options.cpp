@@ -208,6 +208,61 @@ void WriteBlock(json& j, const char* key, const std::optional<T>& block, const F
     for (const auto& table : tables) PutDdic(target, table.json, (*block).*table.member);
 }
 
+using Hi = BwIobjHierarchyOptions;
+const Field<Hi> kHierarchy[] = {
+    {"@biaStatus", "bia_status", &Hi::bia_status},
+    {"@hierarchyClass", "hierarchy_class", &Hi::hierarchy_class},
+    {"@type", "type", &Hi::type},
+    {"@temporalHierarchyJoin", "temporal_hierarchy_join", &Hi::temporal_hierarchy_join},
+};
+const TableField<Hi> kHierarchyTables[] = {
+    {"hierarchyTable", "hierarchy_table", &Hi::hierarchy_table},
+    {"hierarchySidTable", "hierarchy_sid_table", &Hi::hierarchy_sid_table},
+    {"sidHierarchyStructureTable", "sid_hierarchy_structure_table",
+     &Hi::sid_hierarchy_structure_table},
+    {"hierarchyIntervalTable", "hierarchy_interval_table", &Hi::hierarchy_interval_table},
+};
+
+using Ac = BwIobjAccessOptions;
+const Field<Ac> kAccess[] = {
+    {"@sapHanaView", "sap_hana_view", &Ac::sap_hana_view},
+    {"@sapHanaPackage", "sap_hana_package", &Ac::sap_hana_package},
+};
+
+using Ro = BwIobjMasterDataRoutine;
+const Field<Ro> kRoutine[] = {
+    {"@href", "href", &Ro::href},
+    {"@id", "id", &Ro::id},
+    {"@programName", "program_name", &Ro::program_name},
+};
+
+std::vector<BwNameValue> NameValues(const Element* parent, const char* name) {
+    std::vector<BwNameValue> values;
+    for (const auto* child : Children(parent, name)) {
+        values.push_back({xml_utils::Attr(child, "name"), xml_utils::Attr(child, "value")});
+    }
+    return values;
+}
+
+void PutNameValues(json& j, const char* key, const std::vector<BwNameValue>& values) {
+    for (const auto& v : values) {
+        json entry = json::object();
+        if (!v.name.empty()) entry["name"] = v.name;
+        if (!v.value.empty()) entry["value"] = v.value;
+        j[key].push_back(std::move(entry));
+    }
+}
+
+std::vector<BwIobjRef> Refs(const Element* parent, const char* name, bw_typed::Extra& extra) {
+    std::vector<BwIobjRef> refs;
+    for (const auto* child : Children(parent, name)) refs.push_back(ReadRef(child, extra, name));
+    return refs;
+}
+
+void PutRefs(json& j, const char* key, const std::vector<BwIobjRef>& refs) {
+    for (const auto& ref : refs) j[key].push_back(RefToJson(ref));
+}
+
 // TABLES
 
 }  // namespace
@@ -229,6 +284,26 @@ void ReadOptions(const Element* root, BwInfoObjectDetail& d) {
     o.text_properties = ReadBlock<BwIobjTextOptions>(root, "textProperties", kText, kTextTables,
                                                      d.extra);
     o.sid_table = Ddic(root, "sidTable");
+    o.hierarchy_properties = ReadBlock<BwIobjHierarchyOptions>(
+        root, "hierarchyProperties", kHierarchy, kHierarchyTables, d.extra);
+    if (o.hierarchy_properties) {
+        const auto* element = FirstChildByLocalName(root, "hierarchyProperties");
+        o.hierarchy_properties->hierarchy_characteristic =
+            Refs(element, "hierarchyCharacteristic", d.extra);
+        o.hierarchy_properties->hierarchy_class_parameter =
+            NameValues(element, "hierarchyClassParameter");
+    }
+    if (const auto* access = FirstChildByLocalName(root, "masterDataAccess")) {
+        BwIobjAccessOptions options;
+        bw_typed::Read(access, options, kAccess, d.extra, "masterDataAccess");
+        options.read_class_parameter = NameValues(access, "readClassParameter");
+        o.master_data_access = std::move(options);
+    }
+    if (const auto* routine = FirstChildByLocalName(root, "masterDataRoutine")) {
+        BwIobjMasterDataRoutine r;
+        bw_typed::Read(routine, r, kRoutine, d.extra, "masterDataRoutine");
+        o.master_data_routine = std::move(r);
+    }
     // READ
 }
 
@@ -249,6 +324,26 @@ void AddOptionsJson(const BwInfoObjectDetail& d, json& j) {
     WriteBlock(j, "master_data", o.master_data, kMasterData, kMasterDataTables);
     WriteBlock(j, "text_properties", o.text_properties, kText, kTextTables);
     PutDdic(j, "sid_table", o.sid_table);
+    WriteBlock(j, "hierarchies", o.hierarchy_properties, kHierarchy, kHierarchyTables);
+    if (o.hierarchy_properties) {
+        auto& hierarchies = j["hierarchies"];
+        PutRefs(hierarchies, "hierarchy_characteristic",
+                o.hierarchy_properties->hierarchy_characteristic);
+        PutNameValues(hierarchies, "hierarchy_class_parameter",
+                      o.hierarchy_properties->hierarchy_class_parameter);
+    }
+    if (o.master_data_access) {
+        json access = json::object();
+        bw_typed::Write(*o.master_data_access, access, kAccess);
+        PutNameValues(access, "read_class_parameter",
+                      o.master_data_access->read_class_parameter);
+        if (!access.empty()) j["master_data_access_properties"] = std::move(access);
+    }
+    if (o.master_data_routine) {
+        json routine = json::object();
+        bw_typed::Write(*o.master_data_routine, routine, kRoutine);
+        j["master_data_routine"] = std::move(routine);
+    }
     // JSON
 }
 
@@ -276,6 +371,10 @@ void AddOptionsLines(const BwInfoObjectDetail& d, BwLines& lines) {
         add("Text Table", o.text_properties->text_table->name);
     }
     if (o.sid_table) add("SID Table", o.sid_table->name);
+    if (o.hierarchy_properties) {
+        add("Hierarchy Class", o.hierarchy_properties->hierarchy_class);
+    }
+    if (o.master_data_routine) add("Master Data Routine", o.master_data_routine->program_name);
     // LINES
 }
 

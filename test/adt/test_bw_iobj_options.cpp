@@ -102,3 +102,29 @@ TEST_CASE("ParseBwInfoObject: text and master data properties", "[adt][bw][iobj]
     CHECK(Says(d, "Text Table: /BI0/TCH"));
     CHECK(Says(d, "SID Table: /BI0/SCH"));
 }
+
+TEST_CASE("ParseBwInfoObject: hierarchy and master data access options", "[adt][bw][iobj]") {
+    const auto d = ParseIobj("", R"(
+        <hierarchyProperties withHierarchies="true" hierarchyClass="ZCL_H" biaStatus="X"
+            temporalHierarchyJoin="true">
+          <hierarchyCharacteristic name="0CALMONTH"/>
+          <hierarchyClassParameter name="P" value="1"/>
+          <hierarchyTable name="/BI0/HCH"/>
+        </hierarchyProperties>
+        <masterDataAccess type="GEN" sapHanaView="v" sapHanaPackage="p">
+          <readClassParameter name="K" value="V"/>
+        </masterDataAccess>
+        <masterDataRoutine programName="ZPROG" id="R1"/>)");
+    const auto j = BwInfoObjectToJson(d);
+    CHECK(j.at("hierarchies").at("hierarchy_class") == "ZCL_H");
+    CHECK(j.at("hierarchies").at("temporal_hierarchy_join") == true);
+    CHECK(j.at("hierarchies").at("hierarchy_characteristic").at(0).at("name") == "0CALMONTH");
+    CHECK(j.at("hierarchies").at("hierarchy_class_parameter").at(0).at("value") == "1");
+    CHECK(j.at("hierarchies").at("hierarchy_table").at("name") == "/BI0/HCH");
+    CHECK(j.at("master_data_access_properties").at("sap_hana_view") == "v");
+    CHECK(j.at("master_data_access_properties").at("read_class_parameter").at(0).at("name") ==
+          "K");
+    CHECK(j.at("master_data_routine").at("program_name") == "ZPROG");
+    CHECK(Says(d, "Hierarchy Class: ZCL_H"));
+    CHECK(Says(d, "Master Data Routine: ZPROG"));
+}

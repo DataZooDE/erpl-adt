@@ -665,7 +665,9 @@ json BwInfoObjectToJson(const BwInfoObjectDetail& d) {
     if (characteristic || d.options.text_properties) {
         j["text_properties"] = TextPropertiesToJson(d.text_properties);
     }
-    if (characteristic) j["hierarchies"] = BwHierarchiesToJson(d.hierarchies);
+    if (characteristic || d.options.hierarchy_properties) {
+        j["hierarchies"] = BwHierarchiesToJson(d.hierarchies);
+    }
     Put(j, "master_data_access", d.master_data_access);
     Put(j, "master_data_read_class", d.master_data_read_class);
     if (!d.compounding.empty()) j["compounding"] = d.compounding;

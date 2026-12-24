@@ -128,39 +128,39 @@
 /infoObject[Characteristic]/textProperties/textOutboundTable@status	iobj:DDICElement	member	.text_properties.text_outbound_table.status
 /infoObject[Characteristic]/textProperties/textOutboundTable@uri	iobj:DDICElement	member	.text_properties.text_outbound_table.uri
 /infoObject[Characteristic]/masterDataAccess@readClass	iobj:MasterDataReadAccess	member	.master_data_read_class
-/infoObject[Characteristic]/masterDataAccess@sapHanaPackage	iobj:MasterDataReadAccess	raw	.extra.masterDataAccess@sapHanaPackage
-/infoObject[Characteristic]/masterDataAccess@sapHanaView	iobj:MasterDataReadAccess	raw	.extra.masterDataAccess@sapHanaView
+/infoObject[Characteristic]/masterDataAccess@sapHanaPackage	iobj:MasterDataReadAccess	member	.master_data_access_properties.sap_hana_package
+/infoObject[Characteristic]/masterDataAccess@sapHanaView	iobj:MasterDataReadAccess	member	.master_data_access_properties.sap_hana_view
 /infoObject[Characteristic]/masterDataAccess@type	iobj:MasterDataReadAccess	member	.master_data_access
-/infoObject[Characteristic]/masterDataAccess/readClassParameter@name	iobj:ReadClassParameter	lost	
-/infoObject[Characteristic]/masterDataAccess/readClassParameter@value	iobj:ReadClassParameter	lost	
-/infoObject[Characteristic]/hierarchyProperties@biaStatus	iobj:MasterDataHierarchyProperties	raw	.extra.hierarchyProperties@biaStatus
-/infoObject[Characteristic]/hierarchyProperties@hierarchyClass	iobj:MasterDataHierarchyProperties	raw	.extra.hierarchyProperties@hierarchyClass
+/infoObject[Characteristic]/masterDataAccess/readClassParameter@name	iobj:ReadClassParameter	member	.master_data_access_properties.read_class_parameter[0].name
+/infoObject[Characteristic]/masterDataAccess/readClassParameter@value	iobj:ReadClassParameter	member	.master_data_access_properties.read_class_parameter[0].value
+/infoObject[Characteristic]/hierarchyProperties@biaStatus	iobj:MasterDataHierarchyProperties	member	.hierarchies.bia_status
+/infoObject[Characteristic]/hierarchyProperties@hierarchyClass	iobj:MasterDataHierarchyProperties	member	.hierarchies.hierarchy_class
 /infoObject[Characteristic]/hierarchyProperties@invervalsPermitted	iobj:MasterDataHierarchyProperties	member	.hierarchies.intervals
 /infoObject[Characteristic]/hierarchyProperties@reverseSignForNodes	iobj:MasterDataHierarchyProperties	member	.hierarchies.reverse_sign
-/infoObject[Characteristic]/hierarchyProperties@temporalHierarchyJoin	iobj:MasterDataHierarchyProperties	raw	.extra.hierarchyProperties@temporalHierarchyJoin
+/infoObject[Characteristic]/hierarchyProperties@temporalHierarchyJoin	iobj:MasterDataHierarchyProperties	member	.hierarchies.temporal_hierarchy_join
 /infoObject[Characteristic]/hierarchyProperties@timeDependency	iobj:MasterDataHierarchyProperties	member	.hierarchies.time_dependency
-/infoObject[Characteristic]/hierarchyProperties@type	iobj:MasterDataHierarchyProperties	raw	.extra.hierarchyProperties@type
+/infoObject[Characteristic]/hierarchyProperties@type	iobj:MasterDataHierarchyProperties	member	.hierarchies.type
 /infoObject[Characteristic]/hierarchyProperties@versionDependent	iobj:MasterDataHierarchyProperties	member	.hierarchies.version_dependent
 /infoObject[Characteristic]/hierarchyProperties@withHierarchies	iobj:MasterDataHierarchyProperties	member	.hierarchies.enabled
-/infoObject[Characteristic]/hierarchyProperties/hierarchyCharacteristic@description	iobj:InfoObjectReference	raw	.extra.hierarchyProperties.hierarchyCharacteristic@description
-/infoObject[Characteristic]/hierarchyProperties/hierarchyCharacteristic@infoObjectType	iobj:InfoObjectReference	raw	.extra.hierarchyProperties.hierarchyCharacteristic@infoObjectType
-/infoObject[Characteristic]/hierarchyProperties/hierarchyCharacteristic@name	iobj:InfoObjectReference	raw	.extra.hierarchyProperties.hierarchyCharacteristic@name
-/infoObject[Characteristic]/hierarchyProperties/hierarchyCharacteristic@ref	iobj:InfoObjectReference	raw	.extra.hierarchyProperties.hierarchyCharacteristic@ref
-/infoObject[Characteristic]/hierarchyProperties/hierarchyCharacteristic@shortDescription	iobj:InfoObjectReference	raw	.extra.hierarchyProperties.hierarchyCharacteristic@shortDescription
-/infoObject[Characteristic]/hierarchyProperties/hierarchyClassParameter@name	iobj:RemoteHierarchyClassParameter	raw	.extra.hierarchyProperties.hierarchyClassParameter@name
-/infoObject[Characteristic]/hierarchyProperties/hierarchyClassParameter@value	iobj:RemoteHierarchyClassParameter	raw	.extra.hierarchyProperties.hierarchyClassParameter@value
-/infoObject[Characteristic]/hierarchyProperties/hierarchyTable@name	iobj:DDICElement	lost	
-/infoObject[Characteristic]/hierarchyProperties/hierarchyTable@status	iobj:DDICElement	lost	
-/infoObject[Characteristic]/hierarchyProperties/hierarchyTable@uri	iobj:DDICElement	lost	
-/infoObject[Characteristic]/hierarchyProperties/hierarchySidTable@name	iobj:DDICElement	lost	
-/infoObject[Characteristic]/hierarchyProperties/hierarchySidTable@status	iobj:DDICElement	lost	
-/infoObject[Characteristic]/hierarchyProperties/hierarchySidTable@uri	iobj:DDICElement	lost	
-/infoObject[Characteristic]/hierarchyProperties/sidHierarchyStructureTable@name	iobj:DDICElement	lost	
-/infoObject[Characteristic]/hierarchyProperties/sidHierarchyStructureTable@status	iobj:DDICElement	lost	
-/infoObject[Characteristic]/hierarchyProperties/sidHierarchyStructureTable@uri	iobj:DDICElement	lost	
-/infoObject[Characteristic]/hierarchyProperties/hierarchyIntervalTable@name	iobj:DDICElement	lost	
-/infoObject[Characteristic]/hierarchyProperties/hierarchyIntervalTable@status	iobj:DDICElement	lost	
-/infoObject[Characteristic]/hierarchyProperties/hierarchyIntervalTable@uri	iobj:DDICElement	lost	
+/infoObject[Characteristic]/hierarchyProperties/hierarchyCharacteristic@description	iobj:InfoObjectReference	member	.hierarchies.hierarchy_characteristic[0].description
+/infoObject[Characteristic]/hierarchyProperties/hierarchyCharacteristic@infoObjectType	iobj:InfoObjectReference	member	.hierarchies.hierarchy_characteristic[0].info_object_type
+/infoObject[Characteristic]/hierarchyProperties/hierarchyCharacteristic@name	iobj:InfoObjectReference	member	.hierarchies.hierarchy_characteristic[0].name
+/infoObject[Characteristic]/hierarchyProperties/hierarchyCharacteristic@ref	iobj:InfoObjectReference	member	.hierarchies.hierarchy_characteristic[0].ref
+/infoObject[Characteristic]/hierarchyProperties/hierarchyCharacteristic@shortDescription	iobj:InfoObjectReference	member	.hierarchies.hierarchy_characteristic[0].short_description
+/infoObject[Characteristic]/hierarchyProperties/hierarchyClassParameter@name	iobj:RemoteHierarchyClassParameter	member	.hierarchies.hierarchy_class_parameter[0].name
+/infoObject[Characteristic]/hierarchyProperties/hierarchyClassParameter@value	iobj:RemoteHierarchyClassParameter	member	.hierarchies.hierarchy_class_parameter[0].value
+/infoObject[Characteristic]/hierarchyProperties/hierarchyTable@name	iobj:DDICElement	member	.hierarchies.hierarchy_table.name
+/infoObject[Characteristic]/hierarchyProperties/hierarchyTable@status	iobj:DDICElement	member	.hierarchies.hierarchy_table.status
+/infoObject[Characteristic]/hierarchyProperties/hierarchyTable@uri	iobj:DDICElement	member	.hierarchies.hierarchy_table.uri
+/infoObject[Characteristic]/hierarchyProperties/hierarchySidTable@name	iobj:DDICElement	member	.hierarchies.hierarchy_sid_table.name
+/infoObject[Characteristic]/hierarchyProperties/hierarchySidTable@status	iobj:DDICElement	member	.hierarchies.hierarchy_sid_table.status
+/infoObject[Characteristic]/hierarchyProperties/hierarchySidTable@uri	iobj:DDICElement	member	.hierarchies.hierarchy_sid_table.uri
+/infoObject[Characteristic]/hierarchyProperties/sidHierarchyStructureTable@name	iobj:DDICElement	member	.hierarchies.sid_hierarchy_structure_table.name
+/infoObject[Characteristic]/hierarchyProperties/sidHierarchyStructureTable@status	iobj:DDICElement	member	.hierarchies.sid_hierarchy_structure_table.status
+/infoObject[Characteristic]/hierarchyProperties/sidHierarchyStructureTable@uri	iobj:DDICElement	member	.hierarchies.sid_hierarchy_structure_table.uri
+/infoObject[Characteristic]/hierarchyProperties/hierarchyIntervalTable@name	iobj:DDICElement	member	.hierarchies.hierarchy_interval_table.name
+/infoObject[Characteristic]/hierarchyProperties/hierarchyIntervalTable@status	iobj:DDICElement	member	.hierarchies.hierarchy_interval_table.status
+/infoObject[Characteristic]/hierarchyProperties/hierarchyIntervalTable@uri	iobj:DDICElement	member	.hierarchies.hierarchy_interval_table.uri
 /infoObject[Characteristic]/bexMap@geographicalType	iobj:BExMapProperties	raw	.extra.bexMap@geographicalType
 /infoObject[Characteristic]/bexMap/geographicalAttribute[InfoObjectReference]@description	iobj:InfoObjectReference	raw	.extra.bexMap.geographicalAttribute@description
 /infoObject[Characteristic]/bexMap/geographicalAttribute[InfoObjectReference]@infoObjectType	iobj:InfoObjectReference	raw	.extra.bexMap.geographicalAttribute@infoObjectType
@@ -957,9 +957,9 @@
 /infoObject[Characteristic]/numberRangeObject@longDescription	iobj:NumberRangeObject	lost	
 /infoObject[Characteristic]/numberRangeObject@shortDescription	iobj:NumberRangeObject	lost	
 /infoObject[Characteristic]/numberRangeObject@type	iobj:NumberRangeObject	lost	
-/infoObject[Characteristic]/masterDataRoutine@href	iobj:MasterDataRoutine	raw	.extra.masterDataRoutine@href
-/infoObject[Characteristic]/masterDataRoutine@id	iobj:MasterDataRoutine	raw	.extra.masterDataRoutine@id
-/infoObject[Characteristic]/masterDataRoutine@programName	iobj:MasterDataRoutine	raw	.extra.masterDataRoutine@programName
+/infoObject[Characteristic]/masterDataRoutine@href	iobj:MasterDataRoutine	member	.master_data_routine.href
+/infoObject[Characteristic]/masterDataRoutine@id	iobj:MasterDataRoutine	member	.master_data_routine.id
+/infoObject[Characteristic]/masterDataRoutine@programName	iobj:MasterDataRoutine	member	.master_data_routine.program_name
 /infoObject[Characteristic]/xxlAttribute@description	iobj:InfoObjectReference	raw	.extra.xxlAttribute@description
 /infoObject[Characteristic]/xxlAttribute@infoObjectType	iobj:InfoObjectReference	raw	.extra.xxlAttribute@infoObjectType
 /infoObject[Characteristic]/xxlAttribute@name	iobj:InfoObjectReference	raw	.extra.xxlAttribute@name

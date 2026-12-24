@@ -124,33 +124,33 @@
 /infoObject/textProperties/textTable@name	ST	member	.text_properties.text_table.name
 /infoObject/textProperties/textTable@status	ST	member	.text_properties.text_table.status
 /infoObject/masterDataAccess@readClass	ST	member	.master_data_read_class
-/infoObject/masterDataAccess@sapHanaPackage	ST	raw	.extra.masterDataAccess@sapHanaPackage
-/infoObject/masterDataAccess@sapHanaView	ST	raw	.extra.masterDataAccess@sapHanaView
-/infoObject/masterDataAccess/readClassParameter@name	ST	lost	
-/infoObject/masterDataAccess/readClassParameter@value	ST	lost	
+/infoObject/masterDataAccess@sapHanaPackage	ST	member	.master_data_access_properties.sap_hana_package
+/infoObject/masterDataAccess@sapHanaView	ST	member	.master_data_access_properties.sap_hana_view
+/infoObject/masterDataAccess/readClassParameter@name	ST	member	.master_data_access_properties.read_class_parameter[0].name
+/infoObject/masterDataAccess/readClassParameter@value	ST	member	.master_data_access_properties.read_class_parameter[0].value
 /infoObject/hierarchyProperties@withHierarchies	ST	member	.hierarchies.enabled
 /infoObject/hierarchyProperties@versionDependent	ST	member	.hierarchies.version_dependent
 /infoObject/hierarchyProperties@timeDependency	ST	member	.hierarchies.time_dependency
-/infoObject/hierarchyProperties@temporalHierarchyJoin	ST	raw	.extra.hierarchyProperties@temporalHierarchyJoin
+/infoObject/hierarchyProperties@temporalHierarchyJoin	ST	member	.hierarchies.temporal_hierarchy_join
 /infoObject/hierarchyProperties@invervalsPermitted	ST	member	.hierarchies.intervals
 /infoObject/hierarchyProperties@reverseSignForNodes	ST	member	.hierarchies.reverse_sign
-/infoObject/hierarchyProperties@hierarchyClass	ST	raw	.extra.hierarchyProperties@hierarchyClass
-/infoObject/hierarchyProperties@biaStatus	ST	raw	.extra.hierarchyProperties@biaStatus
-/infoObject/hierarchyProperties/hierarchyCharacteristic@ref	ST	raw	.extra.hierarchyProperties.hierarchyCharacteristic@ref
-/infoObject/hierarchyProperties/hierarchyCharacteristic@name	ST	raw	.extra.hierarchyProperties.hierarchyCharacteristic@name
-/infoObject/hierarchyProperties/hierarchyCharacteristic@infoObjectType	ST	raw	.extra.hierarchyProperties.hierarchyCharacteristic@infoObjectType
-/infoObject/hierarchyProperties/hierarchyCharacteristic@description	ST	raw	.extra.hierarchyProperties.hierarchyCharacteristic@description
-/infoObject/hierarchyProperties/hierarchyCharacteristic@shortDescription	ST	raw	.extra.hierarchyProperties.hierarchyCharacteristic@shortDescription
-/infoObject/hierarchyProperties/hierarchyClassParameter@name	ST	raw	.extra.hierarchyProperties.hierarchyClassParameter@name
-/infoObject/hierarchyProperties/hierarchyClassParameter@value	ST	raw	.extra.hierarchyProperties.hierarchyClassParameter@value
-/infoObject/hierarchyProperties/hierarchyTable@name	ST	lost	
-/infoObject/hierarchyProperties/hierarchyTable@status	ST	lost	
-/infoObject/hierarchyProperties/hierarchySidTable@name	ST	lost	
-/infoObject/hierarchyProperties/hierarchySidTable@status	ST	lost	
-/infoObject/hierarchyProperties/sidHierarchyStructureTable@name	ST	lost	
-/infoObject/hierarchyProperties/sidHierarchyStructureTable@status	ST	lost	
-/infoObject/hierarchyProperties/hierarchyIntervalTable@name	ST	lost	
-/infoObject/hierarchyProperties/hierarchyIntervalTable@status	ST	lost	
+/infoObject/hierarchyProperties@hierarchyClass	ST	member	.hierarchies.hierarchy_class
+/infoObject/hierarchyProperties@biaStatus	ST	member	.hierarchies.bia_status
+/infoObject/hierarchyProperties/hierarchyCharacteristic@ref	ST	member	.hierarchies.hierarchy_characteristic[0].ref
+/infoObject/hierarchyProperties/hierarchyCharacteristic@name	ST	member	.hierarchies.hierarchy_characteristic[0].name
+/infoObject/hierarchyProperties/hierarchyCharacteristic@infoObjectType	ST	member	.hierarchies.hierarchy_characteristic[0].info_object_type
+/infoObject/hierarchyProperties/hierarchyCharacteristic@description	ST	member	.hierarchies.hierarchy_characteristic[0].description
+/infoObject/hierarchyProperties/hierarchyCharacteristic@shortDescription	ST	member	.hierarchies.hierarchy_characteristic[0].short_description
+/infoObject/hierarchyProperties/hierarchyClassParameter@name	ST	member	.hierarchies.hierarchy_class_parameter[0].name
+/infoObject/hierarchyProperties/hierarchyClassParameter@value	ST	member	.hierarchies.hierarchy_class_parameter[0].value
+/infoObject/hierarchyProperties/hierarchyTable@name	ST	member	.hierarchies.hierarchy_table.name
+/infoObject/hierarchyProperties/hierarchyTable@status	ST	member	.hierarchies.hierarchy_table.status
+/infoObject/hierarchyProperties/hierarchySidTable@name	ST	member	.hierarchies.hierarchy_sid_table.name
+/infoObject/hierarchyProperties/hierarchySidTable@status	ST	member	.hierarchies.hierarchy_sid_table.status
+/infoObject/hierarchyProperties/sidHierarchyStructureTable@name	ST	member	.hierarchies.sid_hierarchy_structure_table.name
+/infoObject/hierarchyProperties/sidHierarchyStructureTable@status	ST	member	.hierarchies.sid_hierarchy_structure_table.status
+/infoObject/hierarchyProperties/hierarchyIntervalTable@name	ST	member	.hierarchies.hierarchy_interval_table.name
+/infoObject/hierarchyProperties/hierarchyIntervalTable@status	ST	member	.hierarchies.hierarchy_interval_table.status
 /infoObject/bexMap@geographicalType	ST	raw	.extra.bexMap@geographicalType
 /infoObject/bexMap/geographicalAttribute@ref	ST	raw	.extra.bexMap.geographicalAttribute@ref
 /infoObject/bexMap/geographicalAttribute@name	ST	raw	.extra.bexMap.geographicalAttribute@name

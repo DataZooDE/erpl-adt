@@ -120,6 +120,37 @@ struct BwIobjTextOptions {
     std::optional<BwDdicRef> text_outbound_table;
 };
 
+struct BwNameValue {
+    std::string name;
+    std::string value;
+};
+
+struct BwIobjHierarchyOptions {
+    std::string bia_status;
+    std::string hierarchy_class;
+    std::string type;
+    std::optional<bool> temporal_hierarchy_join;
+    std::vector<BwIobjRef> hierarchy_characteristic;
+    std::vector<BwNameValue> hierarchy_class_parameter;
+    std::optional<BwDdicRef> hierarchy_table;
+    std::optional<BwDdicRef> hierarchy_sid_table;
+    std::optional<BwDdicRef> sid_hierarchy_structure_table;
+    std::optional<BwDdicRef> hierarchy_interval_table;
+};
+
+// <masterDataAccess> besides its type and read class.
+struct BwIobjAccessOptions {
+    std::string sap_hana_view;
+    std::string sap_hana_package;
+    std::vector<BwNameValue> read_class_parameter;
+};
+
+struct BwIobjMasterDataRoutine {
+    std::string href;
+    std::string id;
+    std::string program_name;
+};
+
 struct BwIobjOptions {
     BwIobjRootOptions root;
     std::string data_element_status;
@@ -130,6 +161,9 @@ struct BwIobjOptions {
     std::optional<BwIobjMasterDataOptions> master_data;  // set if the element was there
     std::optional<BwIobjTextOptions> text_properties;    // set if the element was there
     std::optional<BwDdicRef> sid_table;
+    std::optional<BwIobjHierarchyOptions> hierarchy_properties;
+    std::optional<BwIobjAccessOptions> master_data_access;
+    std::optional<BwIobjMasterDataRoutine> master_data_routine;
 };
 
 }  // namespace erpl_adt

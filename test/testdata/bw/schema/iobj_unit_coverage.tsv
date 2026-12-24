@@ -35,34 +35,34 @@
 /infoObject[Unit]/ralDomainBusinessArea@domain	iobj:RalDomainBusinessArea	member	.ral_domain_business_area.domain
 /infoObject[Unit]/displayProperties/bexDescription	iobj:InfoObjectDisplayProperties	raw	.extra.displayProperties.bexDescription
 /infoObject[Unit]/displayProperties/display	iobj:UnitDisplayProperties	raw	.extra.displayProperties.display
-/infoObject[Unit]/hierarchyProperties@biaStatus	iobj:MasterDataHierarchyProperties	raw	.extra.hierarchyProperties@biaStatus
-/infoObject[Unit]/hierarchyProperties@hierarchyClass	iobj:MasterDataHierarchyProperties	raw	.extra.hierarchyProperties@hierarchyClass
+/infoObject[Unit]/hierarchyProperties@biaStatus	iobj:MasterDataHierarchyProperties	member	.hierarchies.bia_status
+/infoObject[Unit]/hierarchyProperties@hierarchyClass	iobj:MasterDataHierarchyProperties	member	.hierarchies.hierarchy_class
 /infoObject[Unit]/hierarchyProperties@invervalsPermitted	iobj:MasterDataHierarchyProperties	member	.hierarchies.intervals
 /infoObject[Unit]/hierarchyProperties@reverseSignForNodes	iobj:MasterDataHierarchyProperties	member	.hierarchies.reverse_sign
-/infoObject[Unit]/hierarchyProperties@temporalHierarchyJoin	iobj:MasterDataHierarchyProperties	raw	.extra.hierarchyProperties@temporalHierarchyJoin
+/infoObject[Unit]/hierarchyProperties@temporalHierarchyJoin	iobj:MasterDataHierarchyProperties	member	.hierarchies.temporal_hierarchy_join
 /infoObject[Unit]/hierarchyProperties@timeDependency	iobj:MasterDataHierarchyProperties	member	.hierarchies.time_dependency
-/infoObject[Unit]/hierarchyProperties@type	iobj:MasterDataHierarchyProperties	raw	.extra.hierarchyProperties@type
+/infoObject[Unit]/hierarchyProperties@type	iobj:MasterDataHierarchyProperties	member	.hierarchies.type
 /infoObject[Unit]/hierarchyProperties@versionDependent	iobj:MasterDataHierarchyProperties	member	.hierarchies.version_dependent
 /infoObject[Unit]/hierarchyProperties@withHierarchies	iobj:MasterDataHierarchyProperties	member	.hierarchies.enabled
-/infoObject[Unit]/hierarchyProperties/hierarchyCharacteristic@description	iobj:InfoObjectReference	raw	.extra.hierarchyProperties.hierarchyCharacteristic@description
-/infoObject[Unit]/hierarchyProperties/hierarchyCharacteristic@infoObjectType	iobj:InfoObjectReference	raw	.extra.hierarchyProperties.hierarchyCharacteristic@infoObjectType
-/infoObject[Unit]/hierarchyProperties/hierarchyCharacteristic@name	iobj:InfoObjectReference	raw	.extra.hierarchyProperties.hierarchyCharacteristic@name
-/infoObject[Unit]/hierarchyProperties/hierarchyCharacteristic@ref	iobj:InfoObjectReference	raw	.extra.hierarchyProperties.hierarchyCharacteristic@ref
-/infoObject[Unit]/hierarchyProperties/hierarchyCharacteristic@shortDescription	iobj:InfoObjectReference	raw	.extra.hierarchyProperties.hierarchyCharacteristic@shortDescription
-/infoObject[Unit]/hierarchyProperties/hierarchyClassParameter@name	iobj:RemoteHierarchyClassParameter	raw	.extra.hierarchyProperties.hierarchyClassParameter@name
-/infoObject[Unit]/hierarchyProperties/hierarchyClassParameter@value	iobj:RemoteHierarchyClassParameter	raw	.extra.hierarchyProperties.hierarchyClassParameter@value
-/infoObject[Unit]/hierarchyProperties/hierarchyTable@name	iobj:DDICElement	lost	
-/infoObject[Unit]/hierarchyProperties/hierarchyTable@status	iobj:DDICElement	lost	
-/infoObject[Unit]/hierarchyProperties/hierarchyTable@uri	iobj:DDICElement	lost	
-/infoObject[Unit]/hierarchyProperties/hierarchySidTable@name	iobj:DDICElement	lost	
-/infoObject[Unit]/hierarchyProperties/hierarchySidTable@status	iobj:DDICElement	lost	
-/infoObject[Unit]/hierarchyProperties/hierarchySidTable@uri	iobj:DDICElement	lost	
-/infoObject[Unit]/hierarchyProperties/sidHierarchyStructureTable@name	iobj:DDICElement	lost	
-/infoObject[Unit]/hierarchyProperties/sidHierarchyStructureTable@status	iobj:DDICElement	lost	
-/infoObject[Unit]/hierarchyProperties/sidHierarchyStructureTable@uri	iobj:DDICElement	lost	
-/infoObject[Unit]/hierarchyProperties/hierarchyIntervalTable@name	iobj:DDICElement	lost	
-/infoObject[Unit]/hierarchyProperties/hierarchyIntervalTable@status	iobj:DDICElement	lost	
-/infoObject[Unit]/hierarchyProperties/hierarchyIntervalTable@uri	iobj:DDICElement	lost	
+/infoObject[Unit]/hierarchyProperties/hierarchyCharacteristic@description	iobj:InfoObjectReference	member	.hierarchies.hierarchy_characteristic[0].description
+/infoObject[Unit]/hierarchyProperties/hierarchyCharacteristic@infoObjectType	iobj:InfoObjectReference	member	.hierarchies.hierarchy_characteristic[0].info_object_type
+/infoObject[Unit]/hierarchyProperties/hierarchyCharacteristic@name	iobj:InfoObjectReference	member	.hierarchies.hierarchy_characteristic[0].name
+/infoObject[Unit]/hierarchyProperties/hierarchyCharacteristic@ref	iobj:InfoObjectReference	member	.hierarchies.hierarchy_characteristic[0].ref
+/infoObject[Unit]/hierarchyProperties/hierarchyCharacteristic@shortDescription	iobj:InfoObjectReference	member	.hierarchies.hierarchy_characteristic[0].short_description
+/infoObject[Unit]/hierarchyProperties/hierarchyClassParameter@name	iobj:RemoteHierarchyClassParameter	member	.hierarchies.hierarchy_class_parameter[0].name
+/infoObject[Unit]/hierarchyProperties/hierarchyClassParameter@value	iobj:RemoteHierarchyClassParameter	member	.hierarchies.hierarchy_class_parameter[0].value
+/infoObject[Unit]/hierarchyProperties/hierarchyTable@name	iobj:DDICElement	member	.hierarchies.hierarchy_table.name
+/infoObject[Unit]/hierarchyProperties/hierarchyTable@status	iobj:DDICElement	member	.hierarchies.hierarchy_table.status
+/infoObject[Unit]/hierarchyProperties/hierarchyTable@uri	iobj:DDICElement	member	.hierarchies.hierarchy_table.uri
+/infoObject[Unit]/hierarchyProperties/hierarchySidTable@name	iobj:DDICElement	member	.hierarchies.hierarchy_sid_table.name
+/infoObject[Unit]/hierarchyProperties/hierarchySidTable@status	iobj:DDICElement	member	.hierarchies.hierarchy_sid_table.status
+/infoObject[Unit]/hierarchyProperties/hierarchySidTable@uri	iobj:DDICElement	member	.hierarchies.hierarchy_sid_table.uri
+/infoObject[Unit]/hierarchyProperties/sidHierarchyStructureTable@name	iobj:DDICElement	member	.hierarchies.sid_hierarchy_structure_table.name
+/infoObject[Unit]/hierarchyProperties/sidHierarchyStructureTable@status	iobj:DDICElement	member	.hierarchies.sid_hierarchy_structure_table.status
+/infoObject[Unit]/hierarchyProperties/sidHierarchyStructureTable@uri	iobj:DDICElement	member	.hierarchies.sid_hierarchy_structure_table.uri
+/infoObject[Unit]/hierarchyProperties/hierarchyIntervalTable@name	iobj:DDICElement	member	.hierarchies.hierarchy_interval_table.name
+/infoObject[Unit]/hierarchyProperties/hierarchyIntervalTable@status	iobj:DDICElement	member	.hierarchies.hierarchy_interval_table.status
+/infoObject[Unit]/hierarchyProperties/hierarchyIntervalTable@uri	iobj:DDICElement	member	.hierarchies.hierarchy_interval_table.uri
 /infoObject[Unit]/textProperties@inputable	iobj:TextProperties	member	.text_properties.inputable
 /infoObject[Unit]/textProperties@languageDependentTextAvailable	iobj:TextProperties	member	.text_properties.language_dependent
 /infoObject[Unit]/textProperties@longTextAvailable	iobj:TextProperties	member	.text_properties.long_text
