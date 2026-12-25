@@ -12,6 +12,7 @@ Part of the [Datazoo](https://datazoo.de) ERPL family.
 - **Read and write** source code with lock management and transport integration
 - **Run tests** — ABAP Unit and ATC quality checks from the command line
 - **Manage transports** — create, list, review (tasks and objects) and release transport requests
+- **Catalog** — a local DuckDB copy of ABAP, DDIC, CDS and BW metadata with search, lineage, where-used and business context, in a web UI, a desktop app and over MCP
 - **MCP server** — expose all capabilities to AI agents over JSON-RPC (MCP 2025-06-18, negotiating down to 2024-11-05)
 
 Every command accepts `--json` for machine-readable output.
@@ -71,33 +72,49 @@ The walkthrough checks both CLI and MCP discovery/read before suggesting writes.
 
 Find ABAP objects by name pattern:
 
-![search demo](docs/demos/search.gif)
+![search demo](https://raw.githubusercontent.com/DataZooDE/erpl-adt/main/docs/demos/search.gif)
 
 Read a data-dictionary table, with field types and check tables resolved:
 
-![ddic demo](docs/demos/ddic.gif)
+![ddic demo](https://raw.githubusercontent.com/DataZooDE/erpl-adt/main/docs/demos/ddic.gif)
 
 Read ABAP source code with built-in syntax highlighting:
 
-![source demo](docs/demos/source.gif)
+![source demo](https://raw.githubusercontent.com/DataZooDE/erpl-adt/main/docs/demos/source.gif)
 
 Browse a package recursively to enumerate everything it contains:
 
-![package demo](docs/demos/package.gif)
+![package demo](https://raw.githubusercontent.com/DataZooDE/erpl-adt/main/docs/demos/package.gif)
 
 ### BW/4HANA Modeling
 
 Search the BW catalog across ADSOs, composite providers, DTPs, transformations, and queries:
 
-![bw search demo](docs/demos/bw-search.gif)
+![bw search demo](https://raw.githubusercontent.com/DataZooDE/erpl-adt/main/docs/demos/bw-search.gif)
 
 Inspect an ADSO's field structure, complete with the InfoObject each field maps to:
 
-![bw adso demo](docs/demos/bw-adso.gif)
+![bw adso demo](https://raw.githubusercontent.com/DataZooDE/erpl-adt/main/docs/demos/bw-adso.gif)
 
 Export an InfoProvider's dataflow as Mermaid — pipe it straight into a renderer or commit it next to the model:
 
-![bw mermaid demo](docs/demos/bw-mermaid.gif)
+![bw mermaid demo](https://raw.githubusercontent.com/DataZooDE/erpl-adt/main/docs/demos/bw-mermaid.gif)
+
+### Catalog web UI and desktop app
+
+Search the catalog across all object types; the glossary explains the BW abbreviations:
+
+![The catalog web UI: searching for sales across BW objects](https://raw.githubusercontent.com/DataZooDE/erpl-adt/main/docs/demos/catalog-search.png)
+
+Follow the data flow from the DataSource through transformations, DTPs and DataStores to the queries, with what each step does on the arrows:
+
+![The catalog lineage graph of a CompositeProvider, in lanes from source to query](https://raw.githubusercontent.com/DataZooDE/erpl-adt/main/docs/demos/catalog-lineage.png)
+
+Export a whole InfoArea or package, with everything its data flow needs, as JSON, CSV, OpenMetadata or Mermaid:
+
+![The catalog export page with scopes and formats](https://raw.githubusercontent.com/DataZooDE/erpl-adt/main/docs/demos/catalog-export.png)
+
+The same app runs as a desktop app and inside MCP clients that show apps; see the [catalog guide](docs/catalog-ui.md).
 
 ## Command examples after connection verification
 
@@ -326,7 +343,7 @@ Every catalog command needs an explicit scope (`--package`/`--infoarea`) — the
 erpl-adt search 'Z*' --type DEVC --json   # all custom-namespace packages
 ```
 
-![The catalog web UI: a BW object with its definition, mappings, lineage and dependencies](docs/demos/catalog-object.png)
+![The catalog web UI: a BW object with its definition, mappings, lineage and dependencies](https://raw.githubusercontent.com/DataZooDE/erpl-adt/main/docs/demos/catalog-object.png)
 
 The [catalog guide](docs/catalog-ui.md) walks through the web UI and the desktop app.
 
