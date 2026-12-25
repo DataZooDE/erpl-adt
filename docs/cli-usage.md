@@ -361,10 +361,14 @@ front of `adt_search`.
 Use `--tools adt,bw,catalog` to expose only some tool families; the default is all of
 them. The set is fixed for the process and identical for every connection to it.
 
+`--catalog-db <file>` adds the `catalog_*` tools over a catalog file; with `--tools catalog` no SAP connection is
+set up. See [the catalog over MCP](mcp-setup.md#the-catalog-over-mcp).
+
 **Supported MCP methods:**
 - `initialize` -- handshake and capability negotiation
 - `tools/list` -- enumerate available tools
 - `tools/call` -- execute a tool by name
+- `resources/list`, `resources/read` -- the [MCP app](mcp-setup.md#mcp-apps) views of the catalog tools
 
 #### HTTP transport and access control
 
@@ -586,8 +590,8 @@ from the InfoObject (also in `bw_infoobjects`, join on `info_object`).
 
 ### catalog -- lineage (MCP tool `catalog_lineage`)
 
-`catalog_lineage` (served by `erpl-adt mcp --catalog-db` and `catalog webui`) walks the data flow downstream of an
-entity: edges of kind `lineage`, `field_mapping`, `uses`, `xref`, `elem-provider` and `hcpr_input` (an InfoProvider
+`catalog_lineage` (served by `erpl-adt mcp --catalog-db` and `catalog webui`) walks the data flow of an entity,
+downstream (`direction: down`, the default) or upstream (`up`): edges of kind `lineage`, `field_mapping`, `uses`, `xref`, `elem-provider` and `hcpr_input` (an InfoProvider
 feeding a CompositeProvider). Structural relationships are not data flow and are not followed: foreign keys, CDS
 associations, and the BW kinds `uses_iobj`, `attribute`, `compounding`, `unit_of`, `reference`, `exception_ref`,
 `noncumulative_flow`, `stock_coverage` and `trfn_lookup`. `catalog_where_used` still lists all of them.
@@ -678,7 +682,7 @@ and goes back onto it when an object with the same system, type and name is stor
 
 `mcp --catalog-db` over stdio opens the file only while it answers a call, so the CLI, `catalog webui` and a sync
 can use it in between; while a server has it, the calls go through that server. An HTTP server holds the file for as
-long as it runs.
+long as it runs. `catalog search --mode vss|hybrid` is refused while a server holds the file.
 
 `mcp --catalog-db` starts although the file does not exist yet. The catalog tools answer with an error that says how to
 create it, and work once it is there, without a restart. Such an HTTP server holds the file only while it answers a
