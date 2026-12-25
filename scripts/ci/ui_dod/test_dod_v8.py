@@ -100,7 +100,7 @@ def test_command_in_the_browser_runs(erpl_binary, sql, mcp, tmp_path):
         for fmt, title in FORMATS:
             actions = [{"wait": scopes[0]["scope"]}, {"click": title}]
             lines = browser.text(url, actions=actions)
-            assert f"{scopes[0]['n']} objects" in " ".join(lines)
+            assert f"objects, {scopes[0]['n']} listed in it" in " ".join(lines)
             if "System ID" in " ".join(lines):
                 actions += [{"click": "System ID"}, {"type": system}]
             [command] = [line for line in browser.text(url, actions=actions)
