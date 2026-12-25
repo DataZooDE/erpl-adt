@@ -3,8 +3,10 @@
 All notable changes to `erpl-adt` are documented here. Versions follow `vYYYY.MM.DD` (the date of the
 release); same-day re-cuts append `.N`. Earlier releases are described in their GitHub release notes.
 
-## Unreleased
+## v2026.12.25
 
+- **[fix]** DuckDB's `json` extension is built in: the lineage diagram no longer needs to download it, so it
+  is drawn on a machine without a cached copy as well.
 - **[fix]** Ctrl-C or SIGTERM in `catalog sync` no longer kills the process when the request in progress takes more
   than 30 s: the run is recorded as `interrupted` and the exit code is 130/143.
 - **[fix] !** A config file with HTTP security settings under `mcp:` or `connection:`, or an unknown key under `mcp:`,

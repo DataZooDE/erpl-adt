@@ -137,7 +137,7 @@ Do not put passwords in the entry or paste secrets into an issue.
 
 An AI client can query a catalog file without any SAP connection or profile. The
 catalog is built first with `erpl-adt catalog sync` ([README](../README.md#catalog)).
-This needs a release after `v2026.12.05`.
+This needs `v2026.12.25` or later.
 
 ```sh
 erpl-adt mcp --catalog-db /absolute/path/catalog.duckdb --tools catalog
