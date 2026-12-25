@@ -11,6 +11,8 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 - **[fix]** `bw export-area`: every end of a dataflow edge is a node (`role: external` when it is no object of the
   export); `openmetadata` lists all InfoProviders, takes its lineage from the dataflow and names other ends in
   `externalEntities`; `mermaid` draws CompositeProviders as such and labels transformations and DTPs.
+- **[fix]** `bw search --type` with a type the search does not index (e.g. `RSPC`, `HIER`) reports that instead of
+  SAP's error page.
 - **[fix] !** BW query variables show `default:` only for what their default values select; SAP's type hint
   (`default_hint`, e.g. "0000") is no longer printed as a default.
 - **[fix] !** Filter and restriction texts name values by key, followed by the text: `IN (1514 "Berlin", ...)`.

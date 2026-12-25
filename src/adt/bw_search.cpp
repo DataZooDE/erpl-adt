@@ -221,6 +221,20 @@ Result<BwSearchResponse, Error> BwSearchObjectsDetailed(
     }
 
     const auto& http = response.Value();
+    // Object types the search does not index (process chains, hierarchies) end
+    // in a short dump instead of an empty result.
+    if (http.status_code == 500 && options.object_type.has_value() &&
+        http.body.find("not activated") == std::string::npos &&
+        (*options.object_type == "RSPC" || *options.object_type == "HIER" ||
+         http.body.find("Invalid value in the dynamic table") != std::string::npos)) {
+        Error error{"BwSearchObjects", kBwSearchPath, http.status_code,
+                    "BW search on this system does not support the object type '" +
+                        *options.object_type + "'",
+                    std::nullopt, ErrorCategory::Validation};
+        error.hint = "Search types include IOBJ, ADSO, TRFN, DTPA, CUBE, MPRO, HCPR, "
+                     "RSDS and ELEM.";
+        return Result<BwSearchResponse, Error>::Err(std::move(error));
+    }
     if (http.status_code != 200) {
         auto error = Error::FromHttpStatus("BwSearchObjects", url, http.status_code, http.body);
         AddBwHint(error);
