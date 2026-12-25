@@ -20,6 +20,9 @@
 
 #include <erpl_adt/adt/activation.hpp>
 #include <erpl_adt/adt/adt_session.hpp>
+#include <erpl_adt/adt/bw_hcpr.hpp>
+#include <erpl_adt/adt/bw_iobj.hpp>
+#include <erpl_adt/adt/bw_json.hpp>
 #include <erpl_adt/adt/bw_activation.hpp>
 #include <erpl_adt/adt/bw_discovery.hpp>
 #include <erpl_adt/adt/bw_endpoint_resolver.hpp>
@@ -49,6 +52,8 @@
 #include <erpl_adt/adt/catalog_build.hpp>
 #include <erpl_adt/adt/catalog_export.hpp>
 #include <erpl_adt/adt/catalog_overlay.hpp>
+#include <erpl_adt/adt/catalog_store_export.hpp>
+#include <erpl_adt/mcp/catalog_server.hpp>
 #include <erpl_adt/adt/catalog_sync.hpp>
 #include <erpl_adt/mcp/catalog_tool_handlers.hpp>
 #include <erpl_adt/mcp/http_security.hpp>
@@ -81,6 +86,13 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <csignal>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 #include <charconv>
 #include <cctype>
 #include <cerrno>
@@ -431,6 +443,8 @@ void MaybeDeleteSessionFile(const CommandArgs& args) {
     }
 }
 
+} // anonymous namespace
+
 // ---------------------------------------------------------------------------
 // ResolveObjectInfo — resolve an object name to its search hit.
 //
@@ -445,8 +459,8 @@ void MaybeDeleteSessionFile(const CommandArgs& args) {
 // ---------------------------------------------------------------------------
 Result<SearchResult, Error> ResolveObjectInfo(
     IAdtSession& session, const std::string& name_or_uri,
-    const std::string& type = "",
-    const std::vector<std::string>& not_meant = {}) {
+    const std::string& type,
+    const std::vector<std::string>& not_meant) {
     using R = Result<SearchResult, Error>;
     if (name_or_uri.find("/sap/bc/adt/") == 0) {
         SearchResult sr;
@@ -552,6 +566,8 @@ Result<std::string, Error> ResolveObjectUri(IAdtSession& session,
     }
     return Result<std::string, Error>::Ok(std::move(info).Value().uri);
 }
+
+namespace {
 
 // Resolve a BW endpoint from discovery and expand its URI template.
 // `rel` picks which of a type's templates to use ("self", "latest-version");
@@ -918,7 +934,7 @@ int HandleSearchQuery(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing search pattern. Usage: erpl-adt search <pattern> [--type=CLAS] [--max=N]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -934,7 +950,7 @@ int HandleSearchQuery(const CommandArgs& args) {
             "--max");
         if (max_result.IsErr()) {
             fmt.PrintError(max_result.Error());
-            return 99;
+            return 2;
         }
         opts.max_results = max_result.Value();
     }
@@ -943,7 +959,7 @@ int HandleSearchQuery(const CommandArgs& args) {
         if (type_val == "true" || type_val.empty()) {
             fmt.PrintError(MakeValidationError(
                 "Missing value for --type. Usage: --type=CLAS (valid types: CLAS, PROG, INTF, TABL, FUGR, DTEL, DOMA, SHLP, MSAG, TTYP)"));
-            return 99;
+            return 2;
         }
         opts.object_type = type_val;
     }
@@ -993,7 +1009,7 @@ int HandleObjectRead(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing object name or URI. Usage: erpl-adt object read <name-or-uri>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -1016,7 +1032,7 @@ int HandleObjectRead(const CommandArgs& args) {
     auto uri_result = ObjectUri::Create(resolved_uri);
     if (uri_result.IsErr()) {
         fmt.PrintError(MakeValidationError("Invalid URI: " + uri_result.Error()));
-        return 99;
+        return 2;
     }
 
     auto result = GetObjectStructure(*session, uri_result.Value());
@@ -1078,7 +1094,7 @@ int HandleObjectCreate(const CommandArgs& args) {
     FeatureTimer ft(feature::kObjectWrite);  // { object_type, op, duration_ms }
     ft.SetStr("op", "create");
 
-    auto obj_type = GetFlag(args, "type");
+    const auto obj_type = NormalizeCreateObjectType(GetFlag(args, "type"));
     ft.SetStr("object_type", ClassifyObjectType(obj_type));
     auto name = GetFlag(args, "name");
     auto package = GetFlag(args, "package");
@@ -1087,7 +1103,7 @@ int HandleObjectCreate(const CommandArgs& args) {
     if (obj_type.empty() || name.empty() || package.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing required flags. Usage: erpl-adt object create --type <type> --name <name> --package <pkg>"));
-        return 99;
+        return 2;
     }
 
     CreateObjectParams params;
@@ -1139,14 +1155,14 @@ int HandleObjectDelete(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing object URI. Usage: erpl-adt object delete <uri>"));
-        return 99;
+        return 2;
     }
     ft.SetStr("object_type", ClassifyObjectType(args.positional[0]));
 
     auto uri_result = ObjectUri::Create(args.positional[0]);
     if (uri_result.IsErr()) {
         fmt.PrintError(MakeValidationError("Invalid URI: " + uri_result.Error()));
-        return 99;
+        return 2;
     }
 
     std::optional<std::string> transport;
@@ -1161,7 +1177,7 @@ int HandleObjectDelete(const CommandArgs& args) {
         auto handle_result = LockHandle::Create(handle_str);
         if (handle_result.IsErr()) {
             fmt.PrintError(MakeValidationError("Invalid handle: " + handle_result.Error()));
-            return 99;
+            return 2;
         }
         explicit_handle = std::move(handle_result).Value();
     }
@@ -1283,18 +1299,18 @@ int HandleScreenCreate(const CommandArgs& args) {
             target_result.Error() +
             ". Usage: erpl-adt screen create --program <PROG> --screen <NNNN> "
             "--package <PKG> --fields NAME:Text:line:col:len[,...]"));
-        return 99;
+        return 2;
     }
 
     auto fields_result = ParseScreenFieldsFlag(GetFlag(args, "fields"));
     if (fields_result.IsErr()) {
         fmt.PrintError(MakeValidationError(fields_result.Error()));
-        return 99;
+        return 2;
     }
     if (fields_result.Value().empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing --fields. Usage: --fields NAME:Text:line:col:len[,...]"));
-        return 99;
+        return 2;
     }
 
     ScreenCreateWorkflowParams params;
@@ -1343,7 +1359,7 @@ int HandleScreenRead(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             target_result.Error() +
             ". Usage: erpl-adt screen read --program <PROG> --screen <NNNN> --package <PKG>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -1401,7 +1417,7 @@ int HandleScreenDelete(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             target_result.Error() +
             ". Usage: erpl-adt screen delete --program <PROG> --screen <NNNN> --package <PKG>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -1471,7 +1487,7 @@ int RunAbapGitCli(AbapGitCommand command, const CommandArgs& args) {
                 : "Missing <path>. Usage: erpl-adt abapgit " + ToString(command) +
                       " <path> --package <PKG>. " + kAbapGitUsagePath;
         fmt.PrintError(MakeValidationError(usage));
-        return 99;
+        return 2;
     }
     AbapGitRequest request;
     request.path = args.positional[0];
@@ -1541,7 +1557,7 @@ int HandleAbapGitCleanup(const CommandArgs& args) {
             parsed.ptr != value.data() + value.size() || minutes < 0) {
             fmt.PrintError(MakeValidationError("Invalid --older-than '" + value +
                                                "': expected minutes, e.g. 60"));
-            return 99;
+            return 2;
         }
     }
     auto created = CreateSession(args);
@@ -1598,13 +1614,22 @@ int HandleObjectLock(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing object URI. Usage: erpl-adt object lock <uri>"));
-        return 99;
+        return 2;
+    }
+    if (GetFlag(args, "session-file").empty()) {
+        auto error = MakeValidationError(
+            "object lock needs --session-file: the lock ends with the session, which ends "
+            "with this command, so the handle would be useless");
+        error.hint = "Pass --session-file <path> and use the same file for the write and the "
+                     "unlock. 'source write' and 'object delete' lock by themselves.";
+        fmt.PrintError(error);
+        return 2;
     }
 
     auto uri_result = ObjectUri::Create(args.positional[0]);
     if (uri_result.IsErr()) {
         fmt.PrintError(MakeValidationError("Invalid URI: " + uri_result.Error()));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -1651,23 +1676,23 @@ int HandleObjectUnlock(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing object URI. Usage: erpl-adt object unlock <uri>"));
-        return 99;
+        return 2;
     }
     auto handle_str = GetFlag(args, "handle");
     if (handle_str.empty()) {
         fmt.PrintError(MakeValidationError("Missing --handle flag"));
-        return 99;
+        return 2;
     }
 
     auto uri_result = ObjectUri::Create(args.positional[0]);
     if (uri_result.IsErr()) {
         fmt.PrintError(MakeValidationError("Invalid URI: " + uri_result.Error()));
-        return 99;
+        return 2;
     }
     auto handle_result = LockHandle::Create(handle_str);
     if (handle_result.IsErr()) {
         fmt.PrintError(MakeValidationError("Invalid handle: " + handle_result.Error()));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -1700,7 +1725,7 @@ int HandleSourceRead(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing source URI or object name. Usage: erpl-adt source read <name-or-uri>"));
-        return 99;
+        return 2;
     }
     ft.SetStr("object_type", ClassifyObjectType(args.positional[0]));
 
@@ -1713,7 +1738,7 @@ int HandleSourceRead(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Invalid --section value '" + section +
             "'. Valid values: main, localdefinitions, localimplementations, testclasses, all"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -1922,7 +1947,7 @@ int HandleSourceEdit(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing object name or URI. Usage: erpl-adt source edit <name-or-uri> [flags]"));
-        return 99;
+        return 2;
     }
 
     const auto section     = GetFlag(args, "section", "main");
@@ -1941,7 +1966,7 @@ int HandleSourceEdit(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Invalid --section value '" + section +
             "'. Valid values: main, localdefinitions, localimplementations, testclasses"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -1970,13 +1995,13 @@ int HandleSourceWrite(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing source URI or object name. Usage: erpl-adt source write <name-or-uri> --file <path>"));
-        return 99;
+        return 2;
     }
     ft.SetStr("object_type", ClassifyObjectType(args.positional[0]));
     auto file_path = GetFlag(args, "file");
     if (file_path.empty()) {
         fmt.PrintError(MakeValidationError("Missing --file flag"));
-        return 99;
+        return 2;
     }
 
     // --activate cannot work while the caller holds the lock: SAP refuses to
@@ -1990,7 +2015,7 @@ int HandleSourceWrite(const CommandArgs& args) {
             "(erpl-adt object unlock <uri> --handle <handle>), then activate "
             "(erpl-adt activate <uri>). Omit --handle to let erpl-adt "
             "lock, write, unlock and activate in one step."));
-        return 99;
+        return 2;
     }
 
     auto section = GetFlag(args, "section", "main");
@@ -2001,14 +2026,14 @@ int HandleSourceWrite(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Invalid --section value '" + section +
             "'. Valid values: main, localdefinitions, localimplementations, testclasses"));
-        return 99;
+        return 2;
     }
 
     // Read source from file.
     std::ifstream ifs(file_path);
     if (!ifs) {
         fmt.PrintError(MakeValidationError("Cannot open file: " + file_path));
-        return 99;
+        return 2;
     }
     std::string source((std::istreambuf_iterator<char>(ifs)),
                        std::istreambuf_iterator<char>());
@@ -2037,7 +2062,7 @@ int HandleSourceWrite(const CommandArgs& args) {
             "--activate: cannot tell which object " + source_uri +
             " belongs to. Nothing was written. Pass the URI of the object or of its source "
             "(.../source/main), or leave out --activate."));
-        return 99;
+        return 2;
     }
 
     auto handle_str = GetFlag(args, "handle");
@@ -2050,7 +2075,7 @@ int HandleSourceWrite(const CommandArgs& args) {
         auto handle_result = LockHandle::Create(handle_str);
         if (handle_result.IsErr()) {
             fmt.PrintError(MakeValidationError("Invalid handle: " + handle_result.Error()));
-            return 99;
+            return 2;
         }
         auto result = WriteSource(*session, source_uri, source,
                                   handle_result.Value(), transport);
@@ -2116,7 +2141,7 @@ int HandleSourceCheck(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing source URI or object name. Usage: erpl-adt source check <name-or-uri>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2246,7 +2271,7 @@ int HandleActivateRun(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing object name or URI. Usage: erpl-adt activate <name-or-uri>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2290,7 +2315,7 @@ int HandleTestRun(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing object name or URI. Usage: erpl-adt test [run] <name-or-uri>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2378,7 +2403,7 @@ int HandleObjectRun(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing class name. Usage: erpl-adt object run <class-name-or-uri>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2461,7 +2486,7 @@ int HandleDumpShow(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing dump id. Usage: erpl-adt dump show <id> (ids: erpl-adt dump list)"));
-        return 99;
+        return 2;
     }
     auto session_result = RequireSession(args, fmt);
     if (session_result.IsErr()) return session_result.Error().ExitCode();
@@ -2509,17 +2534,17 @@ int RunServicePublishCommand(const CommandArgs& args, ServicePublishAction actio
         fmt.PrintError(MakeValidationError(
             std::string("Missing service binding name. Usage: erpl-adt service ") + verb +
             " <binding> [--service-version 0001] [--odata v2|v4]"));
-        return 99;
+        return 2;
     }
     auto odata = ParseODataVersion(GetFlag(args, "odata", "v2"));
     if (odata.IsErr()) {
         fmt.PrintError(MakeValidationError("--odata: " + odata.Error().message));
-        return 99;
+        return 2;
     }
     const auto service_version = GetFlag(args, "service-version", "0001");
     if (service_version.empty()) {
         fmt.PrintError(MakeValidationError("--service-version must not be empty (e.g. 0001)"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2553,7 +2578,7 @@ int HandleCheckRun(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing object name or URI. Usage: erpl-adt check [run] <name-or-uri>"));
-        return 99;
+        return 2;
     }
 
     // Empty: RunAtcCheck runs the system check variant, as Eclipse does.
@@ -2677,7 +2702,7 @@ int HandleTransportShow(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing transport number. Usage: erpl-adt transport show <number>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2740,11 +2765,11 @@ int HandleTransportCreate(const CommandArgs& args) {
     auto pkg = GetFlag(args, "package");
     if (desc.empty()) {
         fmt.PrintError(MakeValidationError("Missing --desc flag"));
-        return 99;
+        return 2;
     }
     if (pkg.empty()) {
         fmt.PrintError(MakeValidationError("Missing --package flag"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2776,7 +2801,7 @@ int HandleTransportRelease(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing transport number. Usage: erpl-adt transport release <number>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2816,7 +2841,7 @@ int HandleDdicTable(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing table name. Usage: erpl-adt ddic table <name>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2907,7 +2932,7 @@ int HandleDdicCds(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing CDS name. Usage: erpl-adt ddic cds <name>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2998,6 +3023,8 @@ std::optional<CatalogBuildOptions> ParseCatalogBuildOptions(const CommandArgs& a
     }
     options.resolve_ddic_types = HasFlag(args, "resolve-ddic-types");
     options.include_raw_source = HasFlag(args, "include-raw-source");
+    options.iobj_details = !HasFlag(args, "no-iobj-details");
+    options.with_routine_source = HasFlag(args, "with-routine-source");
     return options;
 }
 
@@ -3021,7 +3048,7 @@ int HandleCatalogBuild(const CommandArgs& args) {
     OutputFormatter fmt(JsonMode(args), ColorMode(args));
 
     auto options = ParseCatalogBuildOptions(args, fmt);
-    if (!options) return 99;
+    if (!options) return 2;
 
     // Default format: "json" when the global --json flag is set (preserves
     // the pre-merge `--json catalog build` contract), "table" otherwise.
@@ -3030,12 +3057,12 @@ int HandleCatalogBuild(const CommandArgs& args) {
     if (format != "table" && format != "json" && format != "openmetadata" && format != "mermaid") {
         fmt.PrintError(MakeValidationError(
             "Invalid --format: " + format + " (expected table|json|openmetadata|mermaid)"));
-        return 99;
+        return 2;
     }
     auto db_path = GetFlag(args, "db");
     if (db_path.empty() && HasFlag(args, "embed")) {
         fmt.PrintError(MakeValidationError("--embed requires --db <path.duckdb> (nothing to embed into)"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -3054,7 +3081,7 @@ int HandleCatalogBuild(const CommandArgs& args) {
     // asked for (e.g. `catalog build ... --db out.duckdb --format json | jq`
     // must see clean JSON on stdout).
     if (!db_path.empty()) {
-        auto store_result = DuckDbCatalogStore::Open(db_path);
+        auto store_result = OpenCatalogForWriting(db_path);
         if (store_result.IsErr()) {
             fmt.PrintError(store_result.Error());
             return store_result.Error().ExitCode();
@@ -3073,7 +3100,7 @@ int HandleCatalogBuild(const CommandArgs& args) {
             auto provider = GeminiEmbeddingProvider::CreateFromEnv();
             if (provider.IsErr()) {
                 fmt.PrintError(MakeValidationError("--embed requires " + provider.Error()));
-                return 99;
+                return 2;
             }
             for (const auto& e : feed.entities) {
                 // Embedding source text: curated definition first (falls back
@@ -3137,7 +3164,27 @@ int HandleCatalogBuild(const CommandArgs& args) {
 // ---------------------------------------------------------------------------
 // Reads directly from a DuckDB file — no ADT/session involved, matching the
 // "fast, cache-only" search contract (BRD.md FR-MCP-1): sub-100ms reads
-// against an already-sunk catalog, not a live SAP round-trip.
+// against an already-sunk catalog, not a live SAP round-trip. While another
+// erpl-adt serves the file, the question goes to that server.
+
+// The structured answer of a catalog_* tool, from the served catalog or from
+// the tools over the one opened here.
+Result<nlohmann::json, Error> CallCatalogTool(const CatalogAccess& access,
+                                              const std::string& tool,
+                                              const nlohmann::json& arguments) {
+    using R = Result<nlohmann::json, Error>;
+    if (access.remote) return access.remote->CallTool(tool, arguments);
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, access.store, nullptr, "cli");
+    auto result = registry.Execute(tool, arguments);
+    if (result.is_error) {
+        return R::Err(Error{tool, "", std::nullopt,
+                            result.content.at(0).value("text", std::string("failed")),
+                            std::nullopt});
+    }
+    return R::Ok(std::move(result.structured));
+}
+
 int HandleCatalogSearch(const CommandArgs& args) {
     OutputFormatter fmt(JsonMode(args), ColorMode(args));
 
@@ -3145,74 +3192,313 @@ int HandleCatalogSearch(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt catalog search <path.duckdb> <query> [--mode fts|vss|hybrid] "
             "[--max <n>]"));
-        return 99;
+        return 2;
     }
     const auto& db_path = args.positional[0];
     const auto& query = args.positional[1];
     auto mode = GetFlag(args, "mode", "fts");
     if (mode != "fts" && mode != "vss" && mode != "hybrid") {
         fmt.PrintError(MakeValidationError("Invalid --mode: " + mode + " (expected fts|vss|hybrid)"));
-        return 99;
+        return 2;
     }
     int max_results = 20;
     if (HasFlag(args, "max")) {
         auto max_parsed = ParseIntInRange(GetFlag(args, "max"), 1, 1000, "--max");
         if (max_parsed.IsErr()) {
             fmt.PrintError(max_parsed.Error());
-            return 99;
+            return 2;
         }
         max_results = max_parsed.Value();
     }
 
-    auto store_result = DuckDbCatalogStore::Open(db_path, /*read_only=*/true);
-    if (store_result.IsErr()) {
-        fmt.PrintError(store_result.Error());
-        return store_result.Error().ExitCode();
+    auto opened = OpenCatalogAccess(db_path, /*read_only=*/true);
+    if (opened.IsErr()) {
+        fmt.PrintError(opened.Error());
+        return opened.Error().ExitCode();
     }
-    auto store = std::move(store_result).Value();
+    const auto access = std::move(opened).Value();
 
-    Result<std::vector<CatalogSearchHit>, Error> result = Result<std::vector<CatalogSearchHit>, Error>::Ok({});
-    if (mode == "fts") {
-        result = store->SearchFts(query, max_results);
+    // Both ways answer with the fields a search hit prints.
+    nlohmann::json hits = nlohmann::json::array();
+    const auto add = [&hits](const CatalogSearchHit& hit) {
+        nlohmann::json hj = {{"id", hit.entity.id.Value()},
+                             {"domain", ToString(hit.entity.domain)},
+                             {"object_type", hit.entity.object_type},
+                             {"technical_name", hit.entity.technical_name},
+                             {"display_name", hit.entity.display_name},
+                             {"curated", hit.entity.biz_curated_by.has_value() ||
+                                             hit.entity.biz_curated_at.has_value()},
+                             {"score", hit.score}};
+        if (hit.entity.object_subtype) hj["object_subtype"] = *hit.entity.object_subtype;
+        hits.push_back(std::move(hj));
+    };
+    if (access.remote) {
+        if (mode != "fts") {
+            fmt.PrintError(MakeValidationError(
+                "--mode " + mode + " is not available while another process serves the "
+                "catalog; use fts, or stop that server."));
+            return 2;
+        }
+        auto answer = access.remote->CallTool("catalog_search",
+                                              {{"query", query}, {"max_results", max_results}});
+        if (answer.IsErr()) {
+            fmt.PrintError(answer.Error());
+            return answer.Error().ExitCode();
+        }
+        for (const auto& hit : answer.Value().value("hits", nlohmann::json::array())) {
+            nlohmann::json hj;
+            for (const char* key : {"id", "domain", "object_type", "technical_name",
+                                    "display_name", "score"}) {
+                hj[key] = hit.value(key, nlohmann::json());
+            }
+            if (hit.contains("object_subtype")) hj["object_subtype"] = hit["object_subtype"];
+            hj["curated"] = hit.contains("biz_curated_by") || hit.contains("biz_curated_at") ||
+                            hit.value("curated", false);
+            hits.push_back(std::move(hj));
+        }
     } else {
-        auto provider = GeminiEmbeddingProvider::CreateFromEnv();
-        if (provider.IsErr()) {
-            fmt.PrintError(MakeValidationError("--mode " + mode + " requires " + provider.Error()));
-            return 99;
+        auto& store = access.store;
+        Result<std::vector<CatalogSearchHit>, Error> result =
+            Result<std::vector<CatalogSearchHit>, Error>::Ok({});
+        if (mode == "fts") {
+            result = store->SearchFts(query, max_results);
+        } else {
+            auto provider = GeminiEmbeddingProvider::CreateFromEnv();
+            if (provider.IsErr()) {
+                fmt.PrintError(
+                    MakeValidationError("--mode " + mode + " requires " + provider.Error()));
+                return 2;
+            }
+            auto embedding = provider.Value()->EmbedText(query);
+            if (embedding.IsErr()) {
+                fmt.PrintError(embedding.Error());
+                return embedding.Error().ExitCode();
+            }
+            result = (mode == "vss") ? store->SearchVss(embedding.Value(), max_results)
+                                     : store->SearchHybrid(query, embedding.Value(), max_results);
         }
-        auto embedding = provider.Value()->EmbedText(query);
-        if (embedding.IsErr()) {
-            fmt.PrintError(embedding.Error());
-            return embedding.Error().ExitCode();
+        if (result.IsErr()) {
+            fmt.PrintError(result.Error());
+            return result.Error().ExitCode();
         }
-        result = (mode == "vss") ? store->SearchVss(embedding.Value(), max_results)
-                                  : store->SearchHybrid(query, embedding.Value(), max_results);
-    }
-
-    if (result.IsErr()) {
-        fmt.PrintError(result.Error());
-        return result.Error().ExitCode();
+        for (const auto& hit : result.Value()) add(hit);
     }
 
     if (fmt.IsJsonMode()) {
-        nlohmann::json j = nlohmann::json::array();
-        for (const auto& hit : result.Value()) {
-            nlohmann::json hj;
-            hj["id"] = hit.entity.id.Value();
-            hj["domain"] = ToString(hit.entity.domain);
-            hj["object_type"] = hit.entity.object_type;
-            hj["technical_name"] = hit.entity.technical_name;
-            hj["display_name"] = hit.entity.display_name;
-            hj["score"] = hit.score;
-            j.push_back(std::move(hj));
+        fmt.PrintJson(hits.dump());
+        return 0;
+    }
+    if (hits.empty()) std::cout << "No matches for '" << query << "'.\n";
+    for (const auto& hit : hits) {
+        std::cout << "  [" << hit.value("domain", "") << "] " << hit.value("object_type", "")
+                  << " " << hit.value("technical_name", "") << "  (score "
+                  << hit.value("score", 0.0) << ")\n";
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
+// catalog get
+// ---------------------------------------------------------------------------
+// What people have said about an entity.
+void PrintCuration(const nlohmann::json& entity) {
+    static const std::pair<const char*, const char*> kFields[] = {
+        {"biz_definition", "definition"},
+        {"biz_owner", "owner"},
+        {"biz_lob", "line of business"},
+        {"biz_confidentiality", "confidentiality"},
+        {"biz_curated_by", "curated by"},
+        {"biz_curated_at", "curated at"}};
+    for (const auto& [key, label] : kFields) {
+        const auto text = entity.value(key, "");
+        if (!text.empty()) std::cout << label << ": " << text << "\n";
+    }
+}
+
+// One row of a bw block as "name value, name value". Long texts and the
+// definition columns, which repeat the row, are only in --json.
+std::string BwRowText(const nlohmann::json& row, bool& left_out) {
+    if (!row.is_object()) return row.is_string() ? row.get<std::string>() : row.dump();
+    std::string line;
+    for (const auto& [key, value] : row.items()) {
+        if (value.is_null() || (value.is_string() && value.get<std::string>().empty())) continue;
+        if (key == "definition" || value.is_structured()) {
+            left_out = true;
+            continue;
         }
-        fmt.PrintJson(j.dump());
-    } else {
-        for (const auto& hit : result.Value()) {
-            std::cout << "  [" << ToString(hit.entity.domain) << "] " << hit.entity.object_type
-                      << " " << hit.entity.technical_name << "  (score " << hit.score << ")\n";
+        auto text = value.is_string() ? value.get<std::string>() : value.dump();
+        if (text.size() > 80) {
+            left_out = true;
+            continue;
+        }
+        line += (line.empty() ? "" : ", ") + key + " " + text;
+    }
+    return line;
+}
+
+void PrintBwSummary(const nlohmann::json& bw) {
+    constexpr std::size_t kRows = 20;
+    bool left_out = false;
+    for (const auto& [section, value] : bw.items()) {
+        if (section == "raw") {
+            std::cout << "  bw.raw: stored (--json shows it)\n";
+        } else if (value.is_array()) {
+            std::cout << "  bw." << section << ": " << value.size() << " rows\n";
+            for (std::size_t i = 0; i < value.size() && i < kRows; ++i) {
+                std::cout << "    " << BwRowText(value[i], left_out) << "\n";
+            }
+            if (value.size() > kRows) {
+                left_out = true;
+                std::cout << "    ... " << value.size() - kRows << " more\n";
+            }
+        } else {
+            std::cout << "  bw." << section << ": " << BwRowText(value, left_out) << "\n";
         }
     }
+    if (left_out) std::cout << "  (shortened; --json shows everything)\n";
+}
+
+int HandleCatalogGet(const CommandArgs& args) {
+    OutputFormatter fmt(JsonMode(args), ColorMode(args));
+
+    if (args.positional.size() < 2) {
+        fmt.PrintError(MakeValidationError(
+            "Usage: erpl-adt catalog get <path.duckdb> <id|technical name>"));
+        return 2;
+    }
+    auto opened = OpenCatalogAccess(args.positional[0], /*read_only=*/true);
+    if (opened.IsErr()) {
+        fmt.PrintError(opened.Error());
+        return opened.Error().ExitCode();
+    }
+    const auto access = std::move(opened).Value();
+
+    nlohmann::json entity;
+    if (access.remote) {
+        auto answer = access.remote->CallTool(
+            "catalog_get", {{"id", args.positional[1]}, {"sections", {"all"}}});
+        if (answer.IsErr()) {
+            fmt.PrintError(answer.Error());
+            return answer.Error().ExitCode();
+        }
+        entity = std::move(answer).Value();
+        for (const char* key : {"schema_version", "cache_synced_at", "cache_synced_scope",
+                                "cache_synced_status", "cache_last_run", "cache_warnings"}) {
+            entity.erase(key);
+        }
+    } else {
+        auto resolved = ResolveCatalogEntity(*access.store, args.positional[1]);
+        if (resolved.IsErr()) {
+            fmt.PrintError(resolved.Error());
+            return resolved.Error().ExitCode();
+        }
+        auto found = CatalogGetJson(*access.store, resolved.Value().id);
+        if (found.IsErr()) {
+            fmt.PrintError(found.Error());
+            return found.Error().ExitCode();
+        }
+        if (!found.Value().has_value()) {
+            Error error{"catalog get", args.positional[1], std::nullopt, "No entity with this id",
+                        std::nullopt, ErrorCategory::NotFound};
+            fmt.PrintError(error);
+            return error.ExitCode();
+        }
+        entity = *std::move(found).Value();
+    }
+    if (fmt.IsJsonMode()) {
+        fmt.PrintJson(entity.dump());
+        return 0;
+    }
+
+    std::cout << entity.value("object_type", "") << " " << entity.value("technical_name", "")
+              << "  " << entity.value("display_name", "") << "\n";
+    for (const auto& f : entity.at("fields")) {
+        std::cout << "  " << (f.value("is_key", false) ? "* " : "  ") << f.value("name", "");
+        for (const char* key : {"role", "data_type", "aggregation", "unit", "description"}) {
+            const auto text = f.value(key, "");
+            if (!text.empty()) std::cout << "  " << text;
+        }
+        std::cout << "\n";
+    }
+    PrintCuration(entity);
+    if (entity.contains("bw")) PrintBwSummary(entity.at("bw"));
+    return 0;
+}
+int HandleCatalogLineage(const CommandArgs& args) {
+    OutputFormatter fmt(JsonMode(args), ColorMode(args));
+    const auto format = GetFlag(args, "format", fmt.IsJsonMode() ? "json" : "svg");
+    const auto direction_text = GetFlag(args, "direction", "both");
+    const auto direction = ParseLineageDirection(direction_text);
+    const auto variant_text = GetFlag(args, "variant", "light");
+    const auto variant = ParseDiagramVariant(variant_text);
+    int depth = 3;
+    const auto depth_text = GetFlag(args, "depth", "3");
+    const auto parsed =
+        std::from_chars(depth_text.data(), depth_text.data() + depth_text.size(), depth);
+    const bool depth_ok = parsed.ec == std::errc{} &&
+                          parsed.ptr == depth_text.data() + depth_text.size() && depth >= 1 &&
+                          depth <= kMaxDiagramDepth;
+    const auto wanted = HasFlag(args, "id")          ? GetFlag(args, "id")
+                        : args.positional.size() > 1 ? args.positional[1]
+                                                     : std::string();
+    if (args.positional.empty() || wanted.empty() || !direction || !variant || !depth_ok ||
+        (format != "svg" && format != "json")) {
+        fmt.PrintError(MakeValidationError(
+            "Usage: erpl-adt catalog lineage <path.duckdb> <id|technical name> "
+            "[--format svg|json] [--direction down|up|both] [--depth 1..8] "
+            "[--variant light|dark]"));
+        return 2;
+    }
+    auto opened = OpenCatalogAccess(args.positional[0], /*read_only=*/true);
+    if (opened.IsErr()) {
+        fmt.PrintError(opened.Error());
+        return opened.Error().ExitCode();
+    }
+    const auto access = std::move(opened).Value();
+
+    nlohmann::json json;
+    if (access.remote) {
+        auto answer = access.remote->CallTool("catalog_lineage_diagram",
+                                              {{"id", wanted},
+                                               {"direction", direction_text},
+                                               {"max_depth", depth},
+                                               {"variant", variant_text},
+                                               {"include_svg", true}});
+        if (answer.IsErr()) {
+            fmt.PrintError(answer.Error());
+            return answer.Error().ExitCode();
+        }
+        json = std::move(answer).Value();
+    } else {
+        auto entity = ResolveCatalogEntity(*access.store, wanted);
+        if (entity.IsErr()) {
+            fmt.PrintError(entity.Error());
+            return entity.Error().ExitCode();
+        }
+        auto renderer = MakeAnofoxDiagramRenderer();
+        auto diagram = CatalogLineageDiagramJson(*access.store, *renderer, entity.Value().id,
+                                                 *direction, depth, *variant);
+        if (diagram.IsErr()) {
+            fmt.PrintError(diagram.Error());
+            return diagram.Error().ExitCode();
+        }
+        // The entity was just resolved, so there is a diagram.
+        json = *std::move(diagram).Value();
+    }
+    if (format == "json") {
+        std::cout << json.dump() << "\n";
+        return 0;
+    }
+    if (json.at("svg").is_null()) {
+        Error error{"catalog lineage", args.positional[0], std::nullopt,
+                    json.value("reason", "no picture"), std::nullopt, ErrorCategory::Internal};
+        fmt.PrintError(error);
+        return error.ExitCode();
+    }
+    if (json.at("truncated").get<bool>()) {
+        std::cerr << "note: the flow goes on behind what is drawn\n";
+    }
+    std::cout << json.at("svg").get<std::string>() << "\n";
     return 0;
 }
 
@@ -3225,9 +3511,9 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing DuckDB file path. Usage: erpl-adt catalog annotate <path.duckdb> "
-            "--file <overlay.yaml> | --id <id> --definition ... --owner ... --lob ... "
-            "--confidentiality Public|Internal|Confidential"));
-        return 99;
+            "--file <overlay.yaml> | --id <id|technical name> --definition ... --owner ... "
+            "--lob ... --confidentiality Public|Internal|Confidential"));
+        return 2;
     }
     const auto& db_path = args.positional[0];
 
@@ -3236,14 +3522,14 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
         std::ifstream ifs(GetFlag(args, "file"));
         if (!ifs) {
             fmt.PrintError(MakeValidationError("Cannot open --file: " + GetFlag(args, "file")));
-            return 99;
+            return 2;
         }
         std::ostringstream buf;
         buf << ifs.rdbuf();
         auto parsed = ParseOverlayYaml(buf.str());
         if (parsed.IsErr()) {
             fmt.PrintError(MakeValidationError(parsed.Error()));
-            return 99;
+            return 2;
         }
         entries = std::move(parsed).Value();
     } else if (HasFlag(args, "id")) {
@@ -3253,33 +3539,78 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
         if (HasFlag(args, "owner")) entry.owner = GetFlag(args, "owner");
         if (HasFlag(args, "lob")) entry.lob = GetFlag(args, "lob");
         if (HasFlag(args, "confidentiality")) entry.confidentiality = GetFlag(args, "confidentiality");
+        if (auto why = CheckOverlayEntry(entry)) {
+            fmt.PrintError(MakeValidationError(*why));
+            return 2;
+        }
         entries.push_back(std::move(entry));
     } else {
         fmt.PrintError(MakeValidationError(
-            "Provide either --file <overlay.yaml> or --id <entity_id> [--definition ...]"));
-        return 99;
+            "Provide either --file <overlay.yaml> or --id <id|technical name> "
+            "[--definition ...]"));
+        return 2;
     }
 
-    auto store_result = DuckDbCatalogStore::Open(db_path);
-    if (store_result.IsErr()) {
-        fmt.PrintError(store_result.Error());
-        return store_result.Error().ExitCode();
+    auto opened = OpenCatalogAccess(db_path, /*read_only=*/false);
+    if (opened.IsErr()) {
+        fmt.PrintError(opened.Error());
+        return opened.Error().ExitCode();
     }
-    auto store = std::move(store_result).Value();
+    const auto access = std::move(opened).Value();
 
     // Before anything is written: a missing key must not hide what was applied.
     std::unique_ptr<GeminiEmbeddingProvider> provider;
     if (HasFlag(args, "embed")) {
+        if (access.remote) {
+            fmt.PrintError(MakeValidationError(
+                "--embed is not available while another process serves the catalog; stop that "
+                "server, or annotate without --embed."));
+            return 2;
+        }
         auto created = GeminiEmbeddingProvider::CreateFromEnv();
         if (created.IsErr()) {
             fmt.PrintError(MakeValidationError("--embed requires " + created.Error()));
-            return 99;
+            return 2;
         }
         provider = std::move(created).Value();
     }
 
-    auto curated_by = GetFlag(args, "curated-by", "cli");
-    auto result = ApplyOverlay(*store, entries, curated_by);
+    const auto curated_by = GetFlag(args, "curated-by", "cli");
+    ApplyOverlayResult result;
+    if (access.remote) {
+        for (auto& entry : entries) {
+            if (auto why = CheckOverlayEntry(entry)) {
+                result.write_errors.push_back(entry.entity_id + ": " + *why);
+                continue;
+            }
+            nlohmann::json arguments = {{"id", entry.entity_id}, {"curated_by", curated_by}};
+            if (entry.definition) arguments["definition"] = *entry.definition;
+            if (entry.owner) arguments["owner"] = *entry.owner;
+            if (entry.lob) arguments["lob"] = *entry.lob;
+            if (entry.confidentiality) arguments["confidentiality"] = *entry.confidentiality;
+            auto answer = access.remote->CallTool("catalog_annotate", arguments);
+            if (answer.IsOk()) {
+                ++result.applied_count;
+            } else if (answer.Error().category == ErrorCategory::NotFound) {
+                result.orphan_ids.push_back(entry.entity_id);
+            } else {
+                result.write_errors.push_back(answer.Error().message);
+            }
+        }
+    } else {
+        // A name stands for its id; what nothing has stays and is reported.
+        for (auto& entry : entries) {
+            auto entity = ResolveCatalogEntity(*access.store, entry.entity_id);
+            if (entity.IsOk()) {
+                entry.entity_id = entity.Value().id.Value();
+            } else if (entity.Error().category != ErrorCategory::NotFound &&
+                       entity.Error().message.rfind("Several entities", 0) == 0) {
+                fmt.PrintError(entity.Error());
+                return entity.Error().ExitCode();
+            }
+        }
+        result = ApplyOverlay(*access.store, entries, curated_by);
+    }
 
     // Re-embed curated entities (HLD: curating changes semantic-search
     // behavior — the embedding must be refreshed on every annotate, not
@@ -3287,6 +3618,7 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
     int reembedded_count = 0;
     std::vector<std::string> embed_warnings;
     if (provider && result.applied_count > 0) {
+        auto& store = access.store;
         for (const auto& entry : entries) {
             auto id = EntityId::Create(entry.entity_id);
             if (id.IsErr()) continue;  // an orphan, already reported
@@ -3329,7 +3661,9 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
     } else {
         std::cout << "Applied: " << result.applied_count << "  Orphans: " << result.orphan_ids.size()
                   << "  Errors: " << result.write_errors.size() << "\n";
-        for (const auto& id : result.orphan_ids) std::cout << "  orphan: " << id << "\n";
+        for (const auto& id : result.orphan_ids) {
+            std::cout << "  orphan: " << id << " (no such entity)\n";
+        }
         for (const auto& err : result.write_errors) std::cout << "  error: " << err << "\n";
         if (provider) {
             std::cout << "Embeddings refreshed: " << reembedded_count << "\n";
@@ -3339,30 +3673,250 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
             fmt.PrintWarnings(embed_warnings);
         }
     }
-    return result.write_errors.empty() ? 0 : 99;
+    if (!result.write_errors.empty()) return 99;
+    return result.orphan_ids.empty() ? 0 : 2;  // 2: not found
+}
+
+// ---------------------------------------------------------------------------
+// catalog stats
+// ---------------------------------------------------------------------------
+int HandleCatalogStats(const CommandArgs& args) {
+    OutputFormatter fmt(JsonMode(args), ColorMode(args));
+    const auto db = args.positional.empty() ? GetFlag(args, "db") : args.positional[0];
+    if (db.empty()) {
+        fmt.PrintError(MakeValidationError("Usage: erpl-adt catalog stats <path.duckdb>"));
+        return 2;
+    }
+    auto opened = OpenCatalogAccess(db, /*read_only=*/true);
+    if (opened.IsErr()) {
+        fmt.PrintError(opened.Error());
+        return opened.Error().ExitCode();
+    }
+    const auto access = std::move(opened).Value();
+    auto stats = CallCatalogTool(access, "catalog_stats", nlohmann::json::object());
+    auto types = CallCatalogTool(access, "catalog_object_types", nlohmann::json::object());
+    for (const auto* answer : {&stats, &types}) {
+        if (answer->IsErr()) {
+            fmt.PrintError(answer->Error());
+            return answer->Error().ExitCode();
+        }
+    }
+    auto j = stats.Value();
+    j["object_types"] = types.Value().value("types", nlohmann::json::array());
+    if (fmt.IsJsonMode()) {
+        fmt.PrintJson(j.dump());
+        return 0;
+    }
+    const auto text = [&j](const char* key) {
+        const auto value = j.value(key, nlohmann::json());
+        return value.is_string() ? value.get<std::string>()
+               : value.is_null() ? std::string("-")
+                                 : value.dump();
+    };
+    std::cout << "Catalog " << db << "\n"
+              << "  entities:         " << text("entity_count") << "\n"
+              << "  fields:           " << text("field_count") << "\n"
+              << "  edges:            " << text("edge_count") << " ("
+              << text("unresolved_edge_count") << " unresolved)\n"
+              << "  curated entities: " << text("curated_entity_count") << "\n"
+              << "  SAP system:       " << text("system_sid") << "\n";
+    // "full" only for a run that read everything it was asked to.
+    const auto synced_status = text("cache_synced_status");
+    if (synced_status == "partial") {
+        std::cout << "  last sync:        " << text("cache_synced_at")
+                  << " (partial: some referenced InfoObjects were not read)\n";
+    } else {
+        std::cout << "  last full sync:   " << text("cache_synced_at") << "\n";
+    }
+    if (const auto last = j.find("cache_last_run"); last != j.end() && last->is_object()) {
+        std::cout << "  last run:         " << last->value("status", "") << " "
+                  << last->value("finished_at", "") << " (" << last->value("scope", "") << ")\n";
+    }
+    if (j.value("orphaned_curation_count", 0) > 0) {
+        std::cout << "  kept curation of objects that are gone: "
+                  << text("orphaned_curation_count") << "\n";
+        for (const auto& o : j["orphaned_curation"]) {
+            std::cout << "    " << o.value("system_sid", "") << " " << o.value("object_type", "")
+                      << " " << o.value("technical_name", "") << "\n";
+        }
+    }
+    for (const auto& type : j["object_types"]) {
+        std::cout << "    " << type.value("domain", "") << " " << type.value("object_type", "")
+                  << ": " << type.value("count", 0) << "\n";
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
+// catalog export
+// ---------------------------------------------------------------------------
+int HandleCatalogExport(const CommandArgs& args) {
+    OutputFormatter fmt(JsonMode(args), ColorMode(args));
+    const auto db = args.positional.empty() ? GetFlag(args, "db") : args.positional[0];
+    if (db.empty()) {
+        fmt.PrintError(MakeValidationError(
+            "Usage: erpl-adt catalog export --db <path.duckdb> [--format "
+            "json|csv|openmetadata|mermaid] [--infoarea <a> | --package <p>] [--no-curation] "
+            "[--out <file>]"));
+        return 2;
+    }
+    CatalogStoreExportOptions options;
+    options.format = GetFlag(args, "format", "json");
+    if (HasFlag(args, "infoarea")) options.infoarea = GetFlag(args, "infoarea");
+    if (HasFlag(args, "package")) options.package = GetFlag(args, "package");
+    for (const auto& scope : {options.infoarea, options.package}) {
+        if (scope && scope->find(',') != std::string::npos) {
+            fmt.PrintError(MakeValidationError(
+                "An export of the stored catalog takes one --infoarea or one --package."));
+            return 2;
+        }
+    }
+    options.include_curation = !HasFlag(args, "no-curation");
+
+    auto opened = OpenCatalogAccess(db, /*read_only=*/true);
+    if (opened.IsErr()) {
+        fmt.PrintError(opened.Error());
+        return opened.Error().ExitCode();
+    }
+    const auto access = std::move(opened).Value();
+
+    std::string text;
+    if (access.remote) {
+        nlohmann::json arguments = {{"format", options.format},
+                                    {"include_curation", options.include_curation}};
+        if (options.infoarea) arguments["scope"]["infoarea"] = *options.infoarea;
+        if (options.package) arguments["scope"]["package"] = *options.package;
+        arguments["max_chars"] = 0;  // the whole file
+        auto answer = access.remote->CallTool("catalog_export", arguments);
+        if (answer.IsErr()) {
+            fmt.PrintError(answer.Error());
+            return answer.Error().ExitCode();
+        }
+        text = answer.Value().value("text", std::string());
+    } else {
+        auto exported = ExportCatalogStore(*access.store, options);
+        if (exported.IsErr()) {
+            fmt.PrintError(exported.Error());
+            return exported.Error().ExitCode();
+        }
+        text = std::move(exported).Value().text;
+    }
+    // Why something is missing belongs in front of the reader, not only in the file.
+    if (options.format == "openmetadata") {
+        const auto parsed = nlohmann::json::parse(text, nullptr, false);
+        if (parsed.is_object() && parsed.contains("warnings")) {
+            for (const auto& warning : parsed["warnings"]) {
+                std::cerr << "Warning: " << warning.get<std::string>() << "\n";
+            }
+        }
+    }
+    const auto out = GetFlag(args, "out");
+    if (out.empty()) {
+        std::cout << text << (text.empty() || text.back() == '\n' ? "" : "\n");
+        return 0;
+    }
+    std::ofstream file(out, std::ios::binary);
+    file << text;
+    file.close();
+    if (!file) {
+        fmt.PrintError(MakeValidationError("Cannot write --out: " + out));
+        return 2;
+    }
+    std::cerr << "Written to " << out << "\n";
+    return 0;
 }
 
 // ---------------------------------------------------------------------------
 // catalog sync
 // ---------------------------------------------------------------------------
+
+// What Ctrl-C prints during a sync, kept ready: a signal handler may only
+// write and leave. What a package or infoarea holds is committed when it is
+// done, so the file is consistent however the process ends.
+char g_interrupt_text[1024];
+std::atomic<std::size_t> g_interrupt_length{0};
+char g_interrupt_remove[2][1024];  // files of a catalog with nothing in it yet
+
+// The signal that asked the sync to stop; 0: none.
+std::atomic<int> g_interrupt_signal{0};
+
+// The first signal asks the sync to stop, which records the run after the
+// request in progress; a second one stops the process.
+extern "C" void OnSyncInterrupt(int signal_number) {
+    if (g_interrupt_signal.exchange(signal_number) == 0) {
+        static const char notice[] =
+            "\nStopping after the request in progress; signal again to stop at once.\n";
+#ifdef _WIN32
+        _write(2, notice, static_cast<unsigned>(sizeof(notice) - 1));
+#else
+        const auto written_notice = ::write(2, notice, sizeof(notice) - 1);
+        static_cast<void>(written_notice);
+#endif
+        std::signal(signal_number, OnSyncInterrupt);  // one-shot on some systems
+        return;
+    }
+    const auto length = g_interrupt_length.load();
+#ifdef _WIN32
+    _write(2, g_interrupt_text, static_cast<unsigned>(length));
+    for (const auto& path : g_interrupt_remove) {
+        if (path[0] != '\0') _unlink(path);
+    }
+    _exit(128 + signal_number);
+#else
+    const auto written = ::write(2, g_interrupt_text, length);
+    static_cast<void>(written);
+    for (const auto& path : g_interrupt_remove) {
+        if (path[0] != '\0') ::unlink(path);
+    }
+    ::_exit(128 + signal_number);
+#endif
+}
+
+void SetInterruptText(const std::string& text) {
+    g_interrupt_length.store(0);
+    const auto length = std::min(text.size(), sizeof(g_interrupt_text));
+    std::copy_n(text.data(), length, g_interrupt_text);
+    g_interrupt_length.store(length);
+}
+
+std::string InterruptText(const std::vector<std::string>& committed, int total) {
+    std::string names;
+    for (const auto& name : committed) names += (names.empty() ? "" : ", ") + name;
+    return "\nInterrupted. Committed to the catalog: " + std::to_string(committed.size()) +
+           " of " + std::to_string(total) + " packages/infoareas" +
+           (names.empty() ? std::string() : " (" + names + ")") +
+           ".\nThe one in progress is written as a whole or not at all, never in part.\n" +
+           (committed.empty() ? std::string()
+                              : "Repeat the command with --resume to continue behind them.\n");
+}
+
+void RemoveCatalogFiles(const std::string& db) {
+    std::error_code ec;
+    std::filesystem::remove(db, ec);
+    std::filesystem::remove(db + ".wal", ec);
+}
+
 int HandleCatalogSync(const CommandArgs& args) {
     OutputFormatter fmt(JsonMode(args), ColorMode(args));
 
     auto options = ParseCatalogBuildOptions(args, fmt);
-    if (!options) return 99;
+    if (!options) return 2;
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing DuckDB file path. Usage: erpl-adt catalog sync <path.duckdb> --sid <sid> "
             "--package <pkg>[,<pkg>...]"));
-        return 99;
+        return 2;
     }
+    const auto db = args.positional[0];
 
     auto session_result = RequireSession(args, fmt);
     if (session_result.IsErr()) return session_result.Error().ExitCode();
     auto session = std::move(session_result).Value();
 
-    auto store_result = DuckDbCatalogStore::Open(args.positional[0]);
+    std::error_code ec;
+    const bool existed = std::filesystem::exists(db, ec);
+    auto store_result = OpenCatalogForWriting(db);
     if (store_result.IsErr()) {
         fmt.PrintError(store_result.Error());
         return store_result.Error().ExitCode();
@@ -3378,7 +3932,20 @@ int HandleCatalogSync(const CommandArgs& args) {
         scope_label += scope_parts[i];
     }
 
+    const int total = static_cast<int>(scope_parts.size());
+    std::vector<std::string> committed;
+    SetInterruptText(InterruptText(committed, total));
+    if (!existed && db.size() + 5 < sizeof(g_interrupt_remove[0])) {
+        const auto wal = db + ".wal";
+        std::copy_n(db.c_str(), db.size() + 1, g_interrupt_remove[0]);
+        std::copy_n(wal.c_str(), wal.size() + 1, g_interrupt_remove[1]);
+    }
+    g_interrupt_signal = 0;
+    std::signal(SIGINT, OnSyncInterrupt);
+    std::signal(SIGTERM, OnSyncInterrupt);
+
     CatalogSyncPipelineOptions pipeline;
+    pipeline.interrupted = [] { return g_interrupt_signal.load() != 0; };
     pipeline.resume = HasFlag(args, "resume");
     pipeline.on_notice = [](const std::string& text) { std::cerr << text << "\n"; };
     auto sync_start = std::chrono::steady_clock::now();
@@ -3391,19 +3958,53 @@ int HandleCatalogSync(const CommandArgs& args) {
         std::cerr << "[" << p.index << "/" << p.total << "] " << p.item_kind << " " << p.item_name
                   << " (elapsed " << FormatDuration(static_cast<long>(elapsed_s)) << ", ETA "
                   << FormatDuration(eta_s) << ")\n";
+        committed.push_back(p.item_kind + " " + p.item_name);
+        g_interrupt_remove[0][0] = '\0';
+        g_interrupt_remove[1][0] = '\0';
+        SetInterruptText(InterruptText(committed, total));
+    };
+    options->on_object = [progress = ProgressThrottle(std::chrono::seconds(5),
+                                                      std::chrono::steady_clock::now())](
+                             std::size_t done) mutable {
+        if (progress.Due(done, std::chrono::steady_clock::now())) {
+            std::cerr << "  read " << done << " objects\n";
+        }
     };
 
     auto result = CatalogSync(*session, *store, *options, scope_label, pipeline);
+    std::signal(SIGINT, SIG_DFL);
+    std::signal(SIGTERM, SIG_DFL);
+    const bool nothing_stored = [&] {
+        const auto count = store->EntityCount();
+        return count.IsOk() && count.Value() == 0;
+    }();
+    // A run that failed must not leave behind a catalog it created for nothing.
+    const auto discard_new = [&](bool failed) {
+        if (!failed || existed || !nothing_stored) return false;
+        store.reset();
+        RemoveCatalogFiles(db);
+        return true;
+    };
+    if (result.IsErr() && g_interrupt_signal.load() != 0) {
+        discard_new(true);
+        std::cerr << InterruptText(committed, total);
+        return 128 + g_interrupt_signal.load();
+    }
     if (result.IsErr()) {
         auto error = result.Error();
-        if (!error.hint.has_value()) {
+        discard_new(true);
+        // With nothing committed there is nothing to continue behind.
+        if ((!committed.empty() || pipeline.resume) && !error.hint.has_value()) {
             error.hint = "Repeat the same command with --resume to continue behind the last "
                          "completed package/infoarea.";
         }
         fmt.PrintError(error);
+        if (!committed.empty()) std::cerr << InterruptText(committed, total);
         return error.ExitCode();
     }
     const auto& summary = result.Value();
+    const bool failed = summary.status == "failed";
+    const bool discarded = discard_new(failed);
 
     if (fmt.IsJsonMode()) {
         nlohmann::json j;
@@ -3413,29 +4014,57 @@ int HandleCatalogSync(const CommandArgs& args) {
         j["added"] = summary.added;
         j["changed"] = summary.changed;
         j["removed"] = summary.removed;
+        j["unchanged"] = summary.unchanged;
         j["status"] = summary.status;
         j["incomplete_scopes"] = summary.incomplete_scopes;
+        j["missing_scopes"] = summary.missing_scopes;
         j["warnings"] = summary.warnings;
         fmt.PrintJson(j.dump());
     } else {
         std::cout << "Sync " << summary.status << ": +" << summary.added << " ~" << summary.changed
-                  << " -" << summary.removed << " (scope: " << summary.scope << ")\n";
-        for (const auto& scope : summary.incomplete_scopes) {
-            std::cout << "  not completely read: " << scope << "\n";
+                  << " =" << summary.unchanged << " -" << summary.removed
+                  << " (scope: " << summary.scope << ")\n";
+        for (const auto& scope : summary.missing_scopes) {
+            std::cout << "  does not exist in SAP: " << scope << " (check the name)\n";
         }
-        if (!summary.incomplete_scopes.empty()) {
+        const auto missing = [&summary](const std::string& scope) {
+            return std::find(summary.missing_scopes.begin(), summary.missing_scopes.end(), scope) !=
+                   summary.missing_scopes.end();
+        };
+        for (const auto& scope : summary.incomplete_scopes) {
+            if (!missing(scope)) std::cout << "  not completely read: " << scope << "\n";
+        }
+        if (summary.incomplete_scopes.size() > summary.missing_scopes.size()) {
             std::cout << "What was not read is unchanged in the catalog. If the cause was "
                          "temporary, repeat the same command with --resume to read these scopes "
                          "again; the warnings name the causes.\n";
         }
+        if (discarded) std::cout << "Nothing was read, so no catalog file was created.\n";
         fmt.PrintWarnings(summary.warnings);
     }
-    return 0;
+    if (!summary.missing_scopes.empty()) return 2;  // not found
+    return failed ? 1 : 0;
 }
 
 // ---------------------------------------------------------------------------
 // catalog webui
 // ---------------------------------------------------------------------------
+// The token as the fragment of a URL; a fragment is never sent to a server.
+std::string UrlFragmentValue(const std::string& text) {
+    static const char* hex = "0123456789ABCDEF";
+    std::string out;
+    for (unsigned char c : text) {
+        if (std::isalnum(c) || c == '-' || c == '.' || c == '_' || c == '~') {
+            out += static_cast<char>(c);
+        } else {
+            out += '%';
+            out += hex[c >> 4];
+            out += hex[c & 15];
+        }
+    }
+    return out;
+}
+
 int HandleCatalogWebui(const CommandArgs& args) {
     OutputFormatter fmt(JsonMode(args), ColorMode(args));
 
@@ -3447,49 +4076,75 @@ int HandleCatalogWebui(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Missing DuckDB file path. Usage: erpl-adt catalog webui <path.duckdb> "
             "[--port <n>] [--host <addr>]"));
-        return 99;
+        return 2;
     }
 
     auto port_result = ParsePort(GetFlag(args, "port", "8383"));
     if (port_result.IsErr()) {
         fmt.PrintError(port_result.Error());
-        return 99;
+        return 2;
     }
     auto port = std::move(port_result).Value();
     auto host = GetFlag(args, "host", "127.0.0.1");
 
     // Opened read-write, not read-only: catalog_annotate (curation) shares
     // this same connection, same rationale as `erpl-adt mcp --http
-    // --catalog-db` in main.cpp.
-    auto store_result = DuckDbCatalogStore::Open(catalog_db);
-    if (store_result.IsErr()) {
-        fmt.PrintError(store_result.Error());
-        return store_result.Error().ExitCode();
+    // --catalog-db` in main.cpp. Never creates: a mistyped path is an error.
+    auto opened = OpenCatalogAccess(catalog_db, /*read_only=*/false);
+    if (opened.IsErr()) {
+        fmt.PrintError(opened.Error());
+        return opened.Error().ExitCode();
     }
-    std::shared_ptr<DuckDbCatalogStore> store(std::move(store_result).Value());
+    const auto access = std::move(opened).Value();
+    if (access.remote) {
+        Error error{"catalog webui", catalog_db, std::nullopt,
+                    "The catalog is already served by process " +
+                        std::to_string(access.remote->info().pid) + " on " +
+                        access.remote->info().Url() + ".",
+                    std::nullopt, ErrorCategory::LockConflict};
+        error.hint = "Use that one, or stop it first.";
+        fmt.PrintError(error);
+        return error.ExitCode();
+    }
 
     ToolRegistry registry;
-    RegisterCatalogStoreTools(registry, store);
+    RegisterCatalogStoreTools(registry, access.store, nullptr, "web");
 
     HttpSecurityFlagValues security_flags;
     security_flags.cors_origin = GetFlag(args, "cors-origin");
     security_flags.allowed_hosts = GetFlag(args, "allowed-hosts");
     security_flags.auth_token = GetFlag(args, "auth-token");
     security_flags.auth_token_env = GetFlag(args, "auth-token-env");
+    security_flags.has_auth_token = HasFlag(args, "auth-token");
+    security_flags.has_auth_token_env = HasFlag(args, "auth-token-env");
     security_flags.config_path = GetFlag(args, "config");
     security_flags.bind_host = host;
     auto security = ResolveHttpSecurityFromCli(security_flags, std::cerr);
     if (!security.has_value()) {
-        return 99;
+        return 2;
     }
 
     McpHttpServer server(std::move(registry), /*serve_webui=*/true, *security);
-    std::cerr << "erpl-adt catalog web UI listening on http://" << host << ":" << port << "/\n";
-    PrintHttpSecurityPosture(*security, std::cerr);
-    if (!server.Run(host, port)) {
-        fmt.PrintError(Error{"CatalogWebui", "", std::nullopt,
-                             "Failed to bind " + host + ":" + std::to_string(port), std::nullopt});
-        return 99;
+    const auto served = ServeCatalog(
+        server, host, port, catalog_db, security->auth_token, [&] {
+            const std::string shown = host == "0.0.0.0" || host == "::" ? "127.0.0.1" : host;
+            const auto url = CatalogServerInfo{0, shown, port, "", ""}.Url() + "/";
+            std::cerr << "erpl-adt catalog web UI listening on " << url << "\n";
+            if (!security->auth_token.empty()) {
+                // A token from the environment is kept out of logs: it is
+                // printed only to a person at a terminal, or when it is on the
+                // command line anyway.
+                const bool show = !security_flags.auth_token.empty() || IsStderrTty();
+                std::cerr << "Open " << url << "#token="
+                          << (show ? UrlFragmentValue(security->auth_token)
+                                   : std::string("<your token, URL-encoded>"))
+                          << "  (the page takes the token from the address and removes it)\n";
+            }
+            PrintHttpSecurityPosture(*security, std::cerr);
+        });
+    if (served.IsErr()) {
+        fmt.PrintError(served.Error());
+        return served.Error().ExitCode();
     }
     return 0;
 }
@@ -3503,7 +4158,7 @@ int HandlePackageList(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing package name. Usage: erpl-adt package list <name>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -3553,7 +4208,7 @@ int HandlePackageTree(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing package name. Usage: erpl-adt package tree <name> [--type=CLAS]"));
-        return 99;
+        return 2;
     }
 
     PackageTreeOptions opts;
@@ -3569,7 +4224,7 @@ int HandlePackageTree(const CommandArgs& args) {
             "--max-depth");
         if (depth_result.IsErr()) {
             fmt.PrintError(depth_result.Error());
-            return 99;
+            return 2;
         }
         opts.max_depth = depth_result.Value();
     }
@@ -3629,13 +4284,13 @@ int HandlePackageExists(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing package name. Usage: erpl-adt package exists <name>"));
-        return 99;
+        return 2;
     }
 
     auto pkg_result = PackageName::Create(args.positional[0]);
     if (pkg_result.IsErr()) {
         fmt.PrintError(MakeValidationError("Invalid package name: " + pkg_result.Error()));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -3785,7 +4440,7 @@ int HandleBwSearch(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing search pattern. Usage: erpl-adt bw search <pattern>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -3800,7 +4455,7 @@ int HandleBwSearch(const CommandArgs& args) {
             std::numeric_limits<int>::max(), "--max");
         if (max_result.IsErr()) {
             fmt.PrintError(max_result.Error());
-            return 99;
+            return 2;
         }
         opts.max_results = max_result.Value();
     }
@@ -3941,6 +4596,21 @@ int HandleBwSearch(const CommandArgs& args) {
     return 0;
 }
 
+// Fields and mappings of a CompositeProvider, as `bw read` and `bw read-hcpr`
+// show them.
+void PrintHcprTables(const OutputFormatter& fmt, const BwHcprDetail& detail) {
+    const auto fields = BwHcprFieldTable(detail);
+    if (!fields.rows.empty()) {
+        std::cout << "\n";
+        fmt.PrintTable(fields.headers, fields.rows);
+    }
+    const auto mappings = BwHcprMappingTable(detail);
+    if (!mappings.rows.empty()) {
+        std::cout << "\n";
+        fmt.PrintTable(mappings.headers, mappings.rows);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // bw read
 // ---------------------------------------------------------------------------
@@ -3952,7 +4622,7 @@ int HandleBwRead(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw read <type> <name> [--version=a|m|d]\n"
             "   or: erpl-adt bw read --uri <path>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4015,6 +4685,15 @@ int HandleBwRead(const CommandArgs& args) {
         return 0;
     }
 
+    // How the object behaves is in child elements the generic metadata does not
+    // carry.
+    BwStructuredOptions structured_options;
+    structured_options.object_type = opts.object_type;
+    structured_options.source_system = opts.source_system.value_or("");
+    structured_options.routine_source = HasFlag(args, "with-routine-source");
+    const auto structured = BwReadStructuredDefinition(*session, meta, structured_options);
+    fmt.PrintWarnings(structured.warnings);
+
     if (fmt.IsJsonMode()) {
         nlohmann::json j;
         j["name"] = meta.name;
@@ -4033,6 +4712,9 @@ int HandleBwRead(const CommandArgs& args) {
         if (!meta.responsible.empty()) j["responsible"] = meta.responsible;
         if (!meta.created_at.empty()) j["created_at"] = meta.created_at;
         if (!meta.language.empty()) j["language"] = meta.language;
+        if (!meta.media_type.empty()) j["media_type"] = meta.media_type;
+        if (!structured.key.empty()) j[structured.key] = structured.json;
+        if (!structured.warnings.empty()) j["warnings"] = structured.warnings;
         if (!meta.properties.empty()) {
             nlohmann::json props = nlohmann::json::object();
             for (const auto& kv : meta.properties) {
@@ -4086,6 +4768,13 @@ int HandleBwRead(const CommandArgs& args) {
         std::vector<OutputFormatter::DetailSection> sections;
         sections.push_back(std::move(main_section));
 
+        if (!structured.key.empty()) {
+            OutputFormatter::DetailSection section;
+            section.title = structured.title;
+            section.entries = structured.lines;
+            sections.push_back(std::move(section));
+        }
+
         // Properties sub-section
         if (!meta.properties.empty()) {
             OutputFormatter::DetailSection props_section;
@@ -4097,6 +4786,11 @@ int HandleBwRead(const CommandArgs& args) {
         }
 
         fmt.PrintDetail(title, sections);
+        if (structured.hcpr) PrintHcprTables(fmt, *structured.hcpr);
+        if (structured.rsds && !structured.rsds->fields.empty()) {
+            const auto table = BwRsdsFieldTable(*structured.rsds);
+            fmt.PrintTable(table.headers, table.rows);
+        }
     }
     return 0;
 }
@@ -4110,7 +4804,7 @@ int HandleBwLock(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw lock <type> <name>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4179,7 +4873,7 @@ int HandleBwUnlock(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw unlock <type> <name>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4208,13 +4902,13 @@ int HandleBwSave(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw save <type> <name> --lock-handle=... < file.xml"));
-        return 99;
+        return 2;
     }
 
     auto lock_handle = GetFlag(args, "lock-handle");
     if (lock_handle.empty()) {
         fmt.PrintError(MakeValidationError("Missing --lock-handle flag"));
-        return 99;
+        return 2;
     }
 
     // Content comes from --file or, as before, from stdin.
@@ -4223,7 +4917,7 @@ int HandleBwSave(const CommandArgs& args) {
         std::ifstream ifs(GetFlag(args, "file"));
         if (!ifs) {
             fmt.PrintError(MakeValidationError("Unable to read --file path"));
-            return 99;
+            return 2;
         }
         std::ostringstream buffer;
         buffer << ifs.rdbuf();
@@ -4236,7 +4930,7 @@ int HandleBwSave(const CommandArgs& args) {
     if (content.empty()) {
         fmt.PrintError(MakeValidationError(
             "No content: pass --file <path> or pipe the XML on stdin"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4273,13 +4967,13 @@ int HandleBwDelete(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw delete <type> <name> --lock-handle=..."));
-        return 99;
+        return 2;
     }
 
     auto lock_handle = GetFlag(args, "lock-handle");
     if (lock_handle.empty()) {
         fmt.PrintError(MakeValidationError("Missing --lock-handle flag"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4313,7 +5007,7 @@ int HandleBwActivate(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw activate <type> <name> [<name2> ...]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4429,7 +5123,7 @@ int HandleBwXref(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw xref <type> <name> [flags]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4454,7 +5148,7 @@ int HandleBwXref(const CommandArgs& args) {
             std::numeric_limits<int>::max(), "--max");
         if (max_result.IsErr()) {
             fmt.PrintError(max_result.Error());
-            return 99;
+            return 2;
         }
         opts.max_results = max_result.Value();
     }
@@ -4522,7 +5216,7 @@ int HandleBwNodes(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw nodes <type> <name> [flags]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4654,7 +5348,7 @@ int HandleBwFavorites(const CommandArgs& args) {
     if (sub_action != "list") {
         fmt.PrintError(MakeValidationError(
             "Unknown favorites action: " + sub_action + ". Use list or clear."));
-        return 99;
+        return 2;
     }
 
     auto result = BwListBackendFavorites(*session);
@@ -4700,7 +5394,7 @@ int HandleBwNodePath(const CommandArgs& args) {
     if (object_uri.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw nodepath --object-uri <bw object uri>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4786,7 +5480,7 @@ int HandleBwMessage(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw message <identifier> <textype> [--msgv1=...] [--msgv2=...] [--msgv3=...] [--msgv4=...]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4829,7 +5523,7 @@ int HandleBwValidate(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw validate <type> <name> [--action=validate]"));
-        return 99;
+        return 2;
     }
 
     BwValidationOptions opts;
@@ -4881,7 +5575,7 @@ int HandleBwMove(const CommandArgs& args) {
     if (sub_action != "list") {
         fmt.PrintError(MakeValidationError(
             "Unknown move action: " + sub_action + ". Use list."));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4923,7 +5617,7 @@ int HandleBwCreate(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw create <type> <name> [--package=...] [--copy-from-name=...] [--copy-from-type=...] [--file=...]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4943,7 +5637,7 @@ int HandleBwCreate(const CommandArgs& args) {
         std::ifstream ifs(GetFlag(args, "file"));
         if (!ifs) {
             fmt.PrintError(MakeValidationError("Unable to read --file path"));
-            return 99;
+            return 2;
         }
         std::ostringstream buffer;
         buffer << ifs.rdbuf();
@@ -4986,7 +5680,7 @@ int HandleBwValueHelp(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw valuehelp <domain> [--query='k=v&k2=v2'] [--max=100] [--pattern=...]"));
-        return 99;
+        return 2;
     }
 
     BwValueHelpOptions opts;
@@ -4996,7 +5690,7 @@ int HandleBwValueHelp(const CommandArgs& args) {
         auto max_result = ParseIntInRange(GetFlag(args, "max"), 1, 100000, "--max");
         if (max_result.IsErr()) {
             fmt.PrintError(max_result.Error());
-            return 99;
+            return 2;
         }
         opts.max_rows = max_result.Value();
     }
@@ -5080,7 +5774,7 @@ int HandleBwDataVolumes(const CommandArgs& args) {
         auto max_result = ParseIntInRange(GetFlag(args, "max"), 1, 100000, "--max");
         if (max_result.IsErr()) {
             fmt.PrintError(max_result.Error());
-            return 99;
+            return 2;
         }
         max_rows = max_result.Value();
     }
@@ -5112,7 +5806,7 @@ int HandleBwReporting(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw reporting <compid> [--dbgmode] [--metadata-only] [--incl-metadata]"));
-        return 99;
+        return 2;
     }
     auto session_result = RequireSession(args, fmt);
     if (session_result.IsErr()) return session_result.Error().ExitCode();
@@ -5130,7 +5824,7 @@ int HandleBwReporting(const CommandArgs& args) {
         auto p = ParseIntInRange(GetFlag(args, "from-row"), 0, 1000000, "--from-row");
         if (p.IsErr()) {
             fmt.PrintError(p.Error());
-            return 99;
+            return 2;
         }
         opts.from_row = p.Value();
     }
@@ -5138,7 +5832,7 @@ int HandleBwReporting(const CommandArgs& args) {
         auto p = ParseIntInRange(GetFlag(args, "to-row"), 0, 1000000, "--to-row");
         if (p.IsErr()) {
             fmt.PrintError(p.Error());
-            return 99;
+            return 2;
         }
         opts.to_row = p.Value();
     }
@@ -5171,7 +5865,7 @@ int HandleBwQueryProperties(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw qprops <infoprovider> [--type=<tlogo>] "
             "[--version=<a|m>]"));
-        return 99;
+        return 2;
     }
     auto session_result = RequireSession(args, fmt);
     if (session_result.IsErr()) return session_result.Error().ExitCode();
@@ -5207,7 +5901,7 @@ int HandleBwReadTrfn(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw read-trfn <name> [--version=a|m|d]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -5232,64 +5926,21 @@ int HandleBwReadTrfn(const CommandArgs& args) {
         return result.Error().ExitCode();
     }
 
-    const auto& detail = result.Value();
+    auto detail = std::move(result).Value();
+    if (HasFlag(args, "with-routine-source")) {
+        BwReadTrfnRoutineSources(*session, detail);
+    }
     fmt.PrintWarnings(detail.warnings);
     if (fmt.IsJsonMode()) {
-        nlohmann::json j;
-        j["name"] = detail.name;
-        j["description"] = detail.description;
-        j["start_routine"] = detail.start_routine;
-        j["end_routine"] = detail.end_routine;
-        j["expert_routine"] = detail.expert_routine;
-        j["hana_runtime"] = detail.hana_runtime;
-        j["source_name"] = detail.source_name;
-        j["source_type"] = detail.source_type;
-        j["target_name"] = detail.target_name;
-        j["target_type"] = detail.target_type;
-
-        nlohmann::json sf = nlohmann::json::array();
-        for (const auto& f : detail.source_fields) {
-            sf.push_back({{"name", f.name}, {"type", f.type},
-                          {"aggregation", f.aggregation}, {"key", f.key}});
-        }
-        j["source_fields"] = sf;
-
-        nlohmann::json tf = nlohmann::json::array();
-        for (const auto& f : detail.target_fields) {
-            tf.push_back({{"name", f.name}, {"type", f.type},
-                          {"aggregation", f.aggregation}, {"key", f.key}});
-        }
-        j["target_fields"] = tf;
-
-        nlohmann::json rules = nlohmann::json::array();
-        for (const auto& r : detail.rules) {
-            rules.push_back({{"source_field", r.source_field},
-                             {"target_field", r.target_field},
-                             {"source_fields", r.source_fields},
-                             {"target_fields", r.target_fields},
-                             {"group_id", r.group_id},
-                             {"group_description", r.group_description},
-                             {"group_type", r.group_type},
-                             {"rule_type", r.rule_type},
-                             {"formula", r.formula},
-                             {"constant", r.constant},
-                             {"step_attributes", r.step_attributes}});
-        }
-        j["rules"] = rules;
-        j["warnings"] = detail.warnings;
-        fmt.PrintJson(j.dump());
+        fmt.PrintJson(BwTransformationToJson(detail).dump());
     } else {
         std::cout << "Transformation: " << detail.name << "\n";
         if (!detail.description.empty())
             std::cout << "  Description: " << detail.description << "\n";
         std::cout << "  Source: " << detail.source_type << " " << detail.source_name << "\n";
         std::cout << "  Target: " << detail.target_type << " " << detail.target_name << "\n";
-        if (!detail.rules.empty()) {
-            std::cout << "\n  Rules (" << detail.rules.size() << "):\n";
-            for (const auto& r : detail.rules) {
-                std::cout << "    " << r.source_field << " -> " << r.target_field
-                          << " [" << r.rule_type << "]\n";
-            }
+        for (const auto& [label, value] : BwTransformationLines(detail)) {
+            std::cout << "  " << label << ": " << value << "\n";
         }
     }
     return 0;
@@ -5304,7 +5955,7 @@ int HandleBwReadAdso(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw read-adso <name> [--version=a|m|d]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -5332,42 +5983,104 @@ int HandleBwReadAdso(const CommandArgs& args) {
     const auto& detail = result.Value();
     fmt.PrintWarnings(detail.warnings);
     if (fmt.IsJsonMode()) {
-        nlohmann::json j;
-        j["name"] = detail.name;
-        j["description"] = detail.description;
-        j["package"] = detail.package_name;
-
-        nlohmann::json fields = nlohmann::json::array();
-        for (const auto& f : detail.fields) {
-            fields.push_back({{"name", f.name},
-                              {"description", f.description},
-                              {"info_object", f.info_object},
-                              {"data_type", f.data_type},
-                              {"length", f.length},
-                              {"decimals", f.decimals},
-                              {"key", f.key}});
-        }
-        j["fields"] = fields;
-        j["warnings"] = detail.warnings;
-        fmt.PrintJson(j.dump());
+        fmt.PrintJson(BwAdsoDetailToJson(detail).dump());
     } else {
         std::cout << "ADSO: " << detail.name << "\n";
         if (!detail.description.empty())
             std::cout << "  Description: " << detail.description << "\n";
         if (!detail.package_name.empty())
             std::cout << "  Package: " << detail.package_name << "\n";
+        for (const auto& [label, value] : BwAdsoLines(detail)) {
+            std::cout << "  " << label << ": " << value << "\n";
+        }
         if (!detail.fields.empty()) {
             std::cout << "\n";
-            std::vector<std::string> headers = {"Field", "Type", "Length", "Key", "InfoObject"};
-            std::vector<std::vector<std::string>> rows;
-            for (const auto& f : detail.fields) {
-                rows.push_back({f.name, f.data_type,
-                                f.length > 0 ? std::to_string(f.length) : "",
-                                f.key ? "X" : "",
-                                f.info_object});
-            }
-            fmt.PrintTable(headers, rows);
+            const auto table = BwAdsoFieldTable(detail);
+            fmt.PrintTable(table.headers, table.rows);
         }
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
+// bw read-iobj
+// ---------------------------------------------------------------------------
+int HandleBwReadIobj(const CommandArgs& args) {
+    OutputFormatter fmt(JsonMode(args), ColorMode(args));
+
+    if (args.positional.empty()) {
+        fmt.PrintError(MakeValidationError(
+            "Usage: erpl-adt bw read-iobj <name> [--version=a|m|d]"));
+        return 2;
+    }
+
+    auto session_result = RequireSession(args, fmt);
+    if (session_result.IsErr()) return session_result.Error().ExitCode();
+    auto session = std::move(session_result).Value();
+
+    // Without --content-type the reader negotiates with discovery.
+    auto result = BwReadInfoObjectDetail(*session, args.positional[0],
+                                         GetFlag(args, "version", "a"),
+                                         GetFlag(args, "content-type", ""));
+    if (result.IsErr()) {
+        fmt.PrintError(result.Error());
+        return result.Error().ExitCode();
+    }
+
+    const auto& detail = result.Value();
+    fmt.PrintWarnings(detail.warnings);
+    if (fmt.IsJsonMode()) {
+        fmt.PrintJson(BwInfoObjectToJson(detail).dump());
+    } else {
+        std::cout << "InfoObject: " << detail.name << "\n";
+        if (!detail.description.empty())
+            std::cout << "  Description: " << detail.description << "\n";
+        for (const auto& [label, value] : BwInfoObjectLines(detail)) {
+            std::cout << "  " << label << ": " << value << "\n";
+        }
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
+// bw read-hcpr
+// ---------------------------------------------------------------------------
+int HandleBwReadHcpr(const CommandArgs& args) {
+    OutputFormatter fmt(JsonMode(args), ColorMode(args));
+
+    if (args.positional.empty()) {
+        fmt.PrintError(MakeValidationError(
+            "Usage: erpl-adt bw read-hcpr <name> [--version=a|m|d]"));
+        return 2;
+    }
+
+    auto session_result = RequireSession(args, fmt);
+    if (session_result.IsErr()) return session_result.Error().ExitCode();
+    auto session = std::move(session_result).Value();
+
+    // The reader negotiates the media type with discovery itself.
+    auto result = BwReadCompositeProviderDetail(*session, args.positional[0],
+                                                GetFlag(args, "version", "a"),
+                                                GetFlag(args, "content-type", ""));
+    if (result.IsErr()) {
+        fmt.PrintError(result.Error());
+        return result.Error().ExitCode();
+    }
+
+    const auto& detail = result.Value();
+    fmt.PrintWarnings(detail.warnings);
+    if (fmt.IsJsonMode()) {
+        fmt.PrintJson(BwHcprToJson(detail).dump());
+    } else {
+        std::cout << "CompositeProvider: " << detail.name << "\n";
+        if (!detail.description.empty())
+            std::cout << "  Description: " << detail.description << "\n";
+        if (!detail.package_name.empty())
+            std::cout << "  Package: " << detail.package_name << "\n";
+        for (const auto& [label, value] : BwHcprLines(detail)) {
+            std::cout << "  " << label << ": " << value << "\n";
+        }
+        PrintHcprTables(fmt, detail);
     }
     return 0;
 }
@@ -5381,7 +6094,7 @@ int HandleBwReadDtp(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw read-dtp <name> [--version=a|m|d]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -5409,50 +6122,7 @@ int HandleBwReadDtp(const CommandArgs& args) {
     const auto& detail = result.Value();
     fmt.PrintWarnings(detail.warnings);
     if (fmt.IsJsonMode()) {
-        nlohmann::json j;
-        j["name"] = detail.name;
-        j["description"] = detail.description;
-        j["type"] = detail.type;
-        j["source_name"] = detail.source_name;
-        j["source_type"] = detail.source_type;
-        j["target_name"] = detail.target_name;
-        j["target_type"] = detail.target_type;
-        j["source_system"] = detail.source_system;
-        j["request_selection_mode"] = detail.request_selection_mode;
-        j["extraction_settings"] = detail.extraction_settings;
-        j["execution_settings"] = detail.execution_settings;
-        j["runtime_properties"] = detail.runtime_properties;
-        j["error_handling"] = detail.error_handling;
-        j["dtp_execution"] = detail.dtp_execution;
-        j["semantic_group_fields"] = detail.semantic_group_fields;
-        nlohmann::json filter_fields = nlohmann::json::array();
-        for (const auto& f : detail.filter_fields) {
-            nlohmann::json selections = nlohmann::json::array();
-            for (const auto& s : f.selections) {
-                selections.push_back({{"low", s.low},
-                                      {"high", s.high},
-                                      {"op", s.op},
-                                      {"excluding", s.excluding}});
-            }
-            filter_fields.push_back({{"name", f.name},
-                                     {"field", f.field},
-                                     {"selected", f.selected},
-                                     {"filter_selection", f.filter_selection},
-                                     {"selection_type", f.selection_type},
-                                     {"selections", selections}});
-        }
-        j["filter_fields"] = std::move(filter_fields);
-
-        nlohmann::json program_flow = nlohmann::json::array();
-        for (const auto& p : detail.program_flow) {
-            program_flow.push_back({{"id", p.id},
-                                    {"type", p.type},
-                                    {"name", p.name},
-                                    {"next", p.next}});
-        }
-        j["program_flow"] = std::move(program_flow);
-        j["warnings"] = detail.warnings;
-        fmt.PrintJson(j.dump());
+        fmt.PrintJson(BwDtpToJson(detail).dump());
     } else {
         std::cout << "DTP: " << detail.name << "\n";
         if (!detail.description.empty())
@@ -5461,6 +6131,9 @@ int HandleBwReadDtp(const CommandArgs& args) {
         std::cout << "  Target: " << detail.target_type << " " << detail.target_name << "\n";
         if (!detail.source_system.empty())
             std::cout << "  Source System: " << detail.source_system << "\n";
+        for (const auto& [label, value] : BwDtpLines(detail)) {
+            std::cout << "  " << label << ": " << value << "\n";
+        }
     }
     return 0;
 }
@@ -5475,7 +6148,7 @@ int HandleBwReadRsds(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw read-rsds <name> --source-system=<logsys> "
             "[--version=a|m|d]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -5503,24 +6176,7 @@ int HandleBwReadRsds(const CommandArgs& args) {
     const auto& detail = result.Value();
     fmt.PrintWarnings(detail.warnings);
     if (fmt.IsJsonMode()) {
-        nlohmann::json j;
-        j["name"] = detail.name;
-        j["source_system"] = detail.source_system;
-        j["description"] = detail.description;
-        j["package"] = detail.package_name;
-        nlohmann::json fields = nlohmann::json::array();
-        for (const auto& f : detail.fields) {
-            fields.push_back({{"segment_id", f.segment_id},
-                              {"name", f.name},
-                              {"description", f.description},
-                              {"data_type", f.data_type},
-                              {"length", f.length},
-                              {"decimals", f.decimals},
-                              {"key", f.key}});
-        }
-        j["fields"] = fields;
-        j["warnings"] = detail.warnings;
-        fmt.PrintJson(j.dump());
+        fmt.PrintJson(BwRsdsToJson(detail).dump());
     } else {
         std::cout << "RSDS: " << detail.name << "\n";
         std::cout << "  Source System: " << detail.source_system << "\n";
@@ -5531,6 +6187,14 @@ int HandleBwReadRsds(const CommandArgs& args) {
             std::cout << "  Package: " << detail.package_name << "\n";
         }
         std::cout << "  Fields: " << detail.fields.size() << "\n";
+        for (const auto& [label, value] : BwRsdsLines(detail)) {
+            std::cout << "  " << label << ": " << value << "\n";
+        }
+        if (!detail.fields.empty()) {
+            std::cout << "\n";
+            const auto table = BwRsdsFieldTable(detail);
+            fmt.PrintTable(table.headers, table.rows);
+        }
     }
 
     return 0;
@@ -5548,7 +6212,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
             "[--layout=compact|detailed] [--direction=TD|LR]\n"
             "       erpl-adt bw read-query <query|variable|rkf|ckf|filter|structure> <name> [--version=a|m|d] "
             "[--format=mermaid|table] [--layout=compact|detailed] [--direction=TD|LR]"));
-        return 99;
+        return 2;
     }
 
     std::string component_type = "query";
@@ -5562,7 +6226,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Too many arguments. Usage: erpl-adt bw read-query <name> [--version=a|m|d] [--format=mermaid|table] "
             "[--layout=compact|detailed] [--direction=TD|LR]"));
-        return 99;
+        return 2;
     }
 
     const auto version = GetFlag(args, "version", "a");
@@ -5586,53 +6250,53 @@ int HandleBwReadQuery(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Unsupported query component type: " + component_type +
             ". Allowed: query, variable, rkf, ckf, filter, structure"));
-        return 99;
+        return 2;
     }
     static const std::set<std::string> kAllowedVersions = {"a", "m", "d"};
     if (kAllowedVersions.count(ToLowerCopy(version)) == 0) {
         fmt.PrintError(MakeValidationError(
             "Invalid --version: " + version + ". Allowed: a, m, d"));
-        return 99;
+        return 2;
     }
     static const std::set<std::string> kAllowedFormats = {"mermaid", "table"};
     if (kAllowedFormats.count(ToLowerCopy(format)) == 0) {
         fmt.PrintError(MakeValidationError(
             "Invalid --format: " + format + ". Allowed: mermaid, table"));
-        return 99;
+        return 2;
     }
     static const std::set<std::string> kAllowedLayouts = {"compact", "detailed"};
     if (kAllowedLayouts.count(ToLowerCopy(layout)) == 0) {
         fmt.PrintError(MakeValidationError(
             "Invalid --layout: " + layout + ". Allowed: compact, detailed"));
-        return 99;
+        return 2;
     }
     static const std::set<std::string> kAllowedDirections = {"td", "lr"};
     if (kAllowedDirections.count(ToLowerCopy(direction)) == 0) {
         fmt.PrintError(MakeValidationError(
             "Invalid --direction: " + direction + ". Allowed: TD, LR"));
-        return 99;
+        return 2;
     }
     static const std::set<std::string> kAllowedJsonShapes = {"legacy", "catalog", "truth"};
     if (kAllowedJsonShapes.count(ToLowerCopy(json_shape)) == 0) {
         fmt.PrintError(MakeValidationError(
             "Invalid --json-shape: " + json_shape + ". Allowed: legacy, catalog, truth"));
-        return 99;
+        return 2;
     }
     static const std::set<std::string> kAllowedUpstreamModes = {"explicit", "auto"};
     if (kAllowedUpstreamModes.count(ToLowerCopy(upstream_mode)) == 0) {
         fmt.PrintError(MakeValidationError(
             "Invalid --upstream: " + upstream_mode + ". Allowed: explicit, auto"));
-        return 99;
+        return 2;
     }
     if (!upstream_dtp.empty() && component_type_lc != "query") {
         fmt.PrintError(MakeValidationError(
             "--upstream-dtp is only supported for query components."));
-        return 99;
+        return 2;
     }
     if (ToLowerCopy(upstream_mode) == "auto" && component_type_lc != "query") {
         fmt.PrintError(MakeValidationError(
             "--upstream=auto is only supported for query components."));
-        return 99;
+        return 2;
     }
     int upstream_max_xref_value = 100;
     try {
@@ -5641,13 +6305,13 @@ int HandleBwReadQuery(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Invalid --upstream-max-xref: " + upstream_max_xref +
             ". Must be a positive integer."));
-        return 99;
+        return 2;
     }
     if (upstream_max_xref_value <= 0) {
         fmt.PrintError(MakeValidationError(
             "Invalid --upstream-max-xref: " + upstream_max_xref +
             ". Must be a positive integer."));
-        return 99;
+        return 2;
     }
     int lineage_max_steps_value = 4;
     try {
@@ -5656,13 +6320,13 @@ int HandleBwReadQuery(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Invalid --lineage-max-steps: " + lineage_max_steps +
             ". Must be a positive integer."));
-        return 99;
+        return 2;
     }
     if (lineage_max_steps_value <= 0) {
         fmt.PrintError(MakeValidationError(
             "Invalid --lineage-max-steps: " + lineage_max_steps +
             ". Must be a positive integer."));
-        return 99;
+        return 2;
     }
     static const std::set<std::string> kAllowedRoles = {
         "rows", "columns", "free", "filter", "member", "subcomponent", "component"};
@@ -5670,7 +6334,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Invalid --focus-role: " + focus_role +
             ". Allowed: rows, columns, free, filter, member, subcomponent, component"));
-        return 99;
+        return 2;
     }
     size_t max_nodes_per_role_value = 0;
     if (!max_nodes_per_role.empty()) {
@@ -5680,12 +6344,12 @@ int HandleBwReadQuery(const CommandArgs& args) {
             fmt.PrintError(MakeValidationError(
                 "Invalid --max-nodes-per-role: " + max_nodes_per_role +
                 ". Must be a positive integer."));
-            return 99;
+            return 2;
         }
         if (max_nodes_per_role_value == 0) {
             fmt.PrintError(MakeValidationError(
                 "Invalid --max-nodes-per-role: 0. Must be a positive integer."));
-            return 99;
+            return 2;
         }
     }
 
@@ -5774,7 +6438,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
                 (!plan.selected_dtp.has_value() || plan.ambiguous || !plan.complete)) {
                 fmt.PrintError(MakeValidationError(
                     "Strict upstream resolution failed: ambiguous, incomplete, or missing DTP candidate"));
-                return 99;
+                return 2;
             }
         }
     }
@@ -5805,7 +6469,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
                     fmt.PrintError(MakeValidationError(
                         "Strict upstream resolution failed: the lineage of DTP " +
                         resolved_upstream_dtp + " is incomplete: " + gaps.front()));
-                    return 99;
+                    return 2;
                 }
             }
             graph = BwMergeQueryAndLineageGraphs(graph, detail, lineage_result.Value());
@@ -5894,6 +6558,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
                 });
             }
             j["edges"] = std::move(edges);
+            BwAddQueryJson(detail, j);
             fmt.PrintJson(j.dump());
             return 0;
         }
@@ -5972,6 +6637,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
                 {"ergonomics_flags", metrics.ergonomics_flags},
             };
             j["upstream_resolution"] = upstream_resolution;
+            BwAddQueryJson(detail, j);
             fmt.PrintJson(j.dump());
             return 0;
         }
@@ -6047,8 +6713,13 @@ int HandleBwReadQuery(const CommandArgs& args) {
                             {"type", r.type},
                             {"role", r.role},
                             {"attributes", r.attributes}});
+            if (r.exception_aggregation) {
+                refs.back()["exception_aggregation"] =
+                    BwExceptionAggregationToJson(*r.exception_aggregation);
+            }
         }
         j["references"] = std::move(refs);
+        BwAddQueryJson(detail, j);
         fmt.PrintJson(j.dump());
     } else {
         if (format == "table") {
@@ -6062,6 +6733,9 @@ int HandleBwReadQuery(const CommandArgs& args) {
                 std::cout << "\n";
             }
             std::cout << "  References: " << detail.references.size() << "\n";
+            for (const auto& [label, value] : BwQueryLines(detail)) {
+                std::cout << "  " << label << ": " << value << "\n";
+            }
         } else {
             BwQueryMermaidOptions mermaid_options;
             mermaid_options.layout = layout;
@@ -6084,6 +6758,10 @@ int HandleBwReadQuery(const CommandArgs& args) {
                 }
             }
             std::cout << BwRenderQueryGraphMermaid(graph, mermaid_options);
+            // Mermaid comments, so that the output stays a diagram.
+            for (const auto& [label, value] : BwQueryLines(detail)) {
+                std::cout << "%% " << label << ": " << value << "\n";
+            }
         }
     }
     return 0;
@@ -6098,7 +6776,7 @@ int HandleBwReadDmod(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw read-dmod <name> [--version=a|m|d]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -6164,7 +6842,7 @@ int HandleBwLineage(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw lineage <dtp_name> [--trfn=<name>] "
             "[--version=a|m|d] [--max-xref=<n>] [--no-xref]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -6183,7 +6861,7 @@ int HandleBwLineage(const CommandArgs& args) {
                                       "--max-xref");
         if (parsed.IsErr()) {
             fmt.PrintError(parsed.Error());
-            return 99;
+            return 2;
         }
         opts.max_xref = parsed.Value();
     }
@@ -6319,7 +6997,7 @@ static int RenderBwExport(const CommandArgs& args,
               std::make_pair(mmd_path, BwRenderExportMermaid(exp, mopts))}) {
             if (!WriteWholeFile(path, text)) {
                 fmt.PrintError(MakeValidationError("Cannot write to: " + path));
-                return 99;
+                return 2;
             }
         }
         if (fmt.IsJsonMode()) {
@@ -6398,12 +7076,12 @@ int HandleBwExport(const CommandArgs& args) {
             "Usage: erpl-adt bw export-area <infoarea> [--mermaid] [--shape catalog|openmetadata] "
             "[--max-depth N] [--types T1,T2,...] [--no-lineage] [--no-queries] [--no-search] "
             "[--version a|m] [--no-elem-edges] [--iobj-edges] [--out-dir <dir>] [--service-name <name>] [--system-id <id>]"));
-        return 99;
+        return 2;
     }
 
     if (auto error = CheckBwExportOutput(args)) {
         fmt.PrintError(*error);
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -6419,12 +7097,14 @@ int HandleBwExport(const CommandArgs& args) {
     opts.include_xref_edges = !HasFlag(args, "no-xref-edges");
     opts.include_elem_provider_edges = !HasFlag(args, "no-elem-edges");
     opts.include_iobj_refs = HasFlag(args, "iobj-edges");
+    opts.include_iobj_details = !HasFlag(args, "no-iobj-details");
+    opts.include_routine_source = HasFlag(args, "with-routine-source");
 
     if (HasFlag(args, "max-depth")) {
         auto parsed = ParseIntInRange(GetFlag(args, "max-depth"), 0, 100, "--max-depth");
         if (parsed.IsErr()) {
             fmt.PrintError(parsed.Error());
-            return 99;
+            return 2;
         }
         opts.max_depth = parsed.Value();
     }
@@ -6457,12 +7137,12 @@ int HandleBwExportQuery(const CommandArgs& args) {
             "Usage: erpl-adt bw export-query <query-name> [--mermaid] [--shape catalog|openmetadata] "
             "[--no-lineage] [--no-queries] [--version a|m] [--no-elem-edges] [--iobj-edges] "
             "[--out-dir <dir>] [--service-name <name>] [--system-id <id>]"));
-        return 99;
+        return 2;
     }
 
     if (auto error = CheckBwExportOutput(args)) {
         fmt.PrintError(*error);
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -6477,6 +7157,8 @@ int HandleBwExportQuery(const CommandArgs& args) {
     opts.include_xref_edges = !HasFlag(args, "no-xref-edges");
     opts.include_elem_provider_edges = !HasFlag(args, "no-elem-edges");
     opts.include_iobj_refs = HasFlag(args, "iobj-edges");
+    opts.include_iobj_details = !HasFlag(args, "no-iobj-details");
+    opts.include_routine_source = HasFlag(args, "with-routine-source");
 
     auto result = BwExportQuery(*session, name, opts);
     if (result.IsErr()) {
@@ -6497,12 +7179,12 @@ int HandleBwExportCube(const CommandArgs& args) {
             "Usage: erpl-adt bw export-cube <cube-name> [--mermaid] [--shape catalog|openmetadata] "
             "[--no-lineage] [--version a|m] [--no-elem-edges] [--iobj-edges] "
             "[--out-dir <dir>] [--service-name <name>] [--system-id <id>]"));
-        return 99;
+        return 2;
     }
 
     if (auto error = CheckBwExportOutput(args)) {
         fmt.PrintError(*error);
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -6516,6 +7198,8 @@ int HandleBwExportCube(const CommandArgs& args) {
     opts.include_xref_edges = !HasFlag(args, "no-xref-edges");
     opts.include_elem_provider_edges = !HasFlag(args, "no-elem-edges");
     opts.include_iobj_refs = HasFlag(args, "iobj-edges");
+    opts.include_iobj_details = !HasFlag(args, "no-iobj-details");
+    opts.include_routine_source = HasFlag(args, "with-routine-source");
 
     auto result = BwExportCube(*session, name, opts);
     if (result.IsErr()) {
@@ -6534,7 +7218,7 @@ int HandleBwTransport(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw transport <check|write|list|collect> [args]"));
-        return 99;
+        return 2;
     }
 
     auto sub_action = args.positional[0];
@@ -6649,7 +7333,7 @@ int HandleBwTransport(const CommandArgs& args) {
         if (args.positional.size() < 3) {
             fmt.PrintError(MakeValidationError(
                 "Usage: erpl-adt bw transport write <type> <name> --transport=..."));
-            return 99;
+            return 2;
         }
 
         BwTransportWriteOptions opts;
@@ -6663,7 +7347,7 @@ int HandleBwTransport(const CommandArgs& args) {
 
         if (opts.transport.empty()) {
             fmt.PrintError(MakeValidationError("Missing --transport flag"));
-            return 99;
+            return 2;
         }
 
         auto result = BwTransportWrite(*session, opts);
@@ -6700,7 +7384,7 @@ int HandleBwTransport(const CommandArgs& args) {
         if (args.positional.size() < 3) {
             fmt.PrintError(MakeValidationError(
                 "Usage: erpl-adt bw transport collect <type> <name> [--mode=000]"));
-            return 99;
+            return 2;
         }
 
         BwTransportCollectOptions opts;
@@ -6774,7 +7458,7 @@ int HandleBwTransport(const CommandArgs& args) {
 
     fmt.PrintError(MakeValidationError(
         "Unknown transport action: " + sub_action + ". Use check, write, list, or collect."));
-    return 99;
+    return 2;
 }
 
 // ---------------------------------------------------------------------------
@@ -6786,7 +7470,7 @@ int HandleBwLocks(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw locks <list|delete> [flags]"));
-        return 99;
+        return 2;
     }
 
     auto sub_action = args.positional[0];
@@ -6809,7 +7493,7 @@ int HandleBwLocks(const CommandArgs& args) {
                 std::numeric_limits<int>::max(), "--max");
             if (max_result.IsErr()) {
                 fmt.PrintError(max_result.Error());
-                return 99;
+                return 2;
             }
             opts.max_results = max_result.Value();
         }
@@ -6858,21 +7542,21 @@ int HandleBwLocks(const CommandArgs& args) {
         BwDeleteLockOptions opts;
         if (!HasFlag(args, "user")) {
             fmt.PrintError(MakeValidationError("--user is required for lock delete"));
-            return 99;
+            return 2;
         }
         opts.user = GetFlag(args, "user");
 
         if (!HasFlag(args, "table-name")) {
             fmt.PrintError(MakeValidationError(
                 "--table-name is required (from bw locks list output)"));
-            return 99;
+            return 2;
         }
         opts.table_name = GetFlag(args, "table-name");
 
         if (!HasFlag(args, "arg")) {
             fmt.PrintError(MakeValidationError(
                 "--arg is required (base64 arg from bw locks list output)"));
-            return 99;
+            return 2;
         }
         opts.arg = GetFlag(args, "arg");
         opts.lock_mode = HasFlag(args, "mode") ? GetFlag(args, "mode") : "E";
@@ -6891,7 +7575,7 @@ int HandleBwLocks(const CommandArgs& args) {
 
     fmt.PrintError(MakeValidationError(
         "Unknown locks action: " + sub_action + ". Use list or delete."));
-    return 99;
+    return 2;
 }
 
 // ---------------------------------------------------------------------------
@@ -7096,7 +7780,7 @@ int HandleBwJob(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw job <list|result|status|progress|steps|step|messages|cancel|restart|cleanup> [args]"));
-        return 99;
+        return 2;
     }
 
     auto sub_action = args.positional[0];
@@ -7135,7 +7819,7 @@ int HandleBwJob(const CommandArgs& args) {
     if (sub_action == "result") {
         if (args.positional.size() < 2) {
             fmt.PrintError(MakeValidationError("Missing job GUID"));
-            return 99;
+            return 2;
         }
         auto session_result = RequireSession(args, fmt);
         if (session_result.IsErr()) return session_result.Error().ExitCode();
@@ -7169,7 +7853,7 @@ int HandleBwJob(const CommandArgs& args) {
     if (sub_action == "cancel") {
         if (args.positional.size() < 2) {
             fmt.PrintError(MakeValidationError("Missing job GUID"));
-            return 99;
+            return 2;
         }
         auto session_result = RequireSession(args, fmt);
         if (session_result.IsErr()) return session_result.Error().ExitCode();
@@ -7187,7 +7871,7 @@ int HandleBwJob(const CommandArgs& args) {
     if (sub_action == "restart") {
         if (args.positional.size() < 2) {
             fmt.PrintError(MakeValidationError("Missing job GUID"));
-            return 99;
+            return 2;
         }
         auto session_result = RequireSession(args, fmt);
         if (session_result.IsErr()) return session_result.Error().ExitCode();
@@ -7205,7 +7889,7 @@ int HandleBwJob(const CommandArgs& args) {
     if (sub_action == "cleanup") {
         if (args.positional.size() < 2) {
             fmt.PrintError(MakeValidationError("Missing job GUID"));
-            return 99;
+            return 2;
         }
         auto session_result = RequireSession(args, fmt);
         if (session_result.IsErr()) return session_result.Error().ExitCode();
@@ -7222,7 +7906,7 @@ int HandleBwJob(const CommandArgs& args) {
 
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError("Missing job GUID"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -7306,7 +7990,7 @@ int HandleBwJob(const CommandArgs& args) {
     if (sub_action == "step") {
         if (args.positional.size() < 3) {
             fmt.PrintError(MakeValidationError("Usage: erpl-adt bw job step <guid> <step>"));
-            return 99;
+            return 2;
         }
         auto result = BwGetJobStep(*session, guid, args.positional[2]);
         if (result.IsErr()) {
@@ -7352,7 +8036,7 @@ int HandleBwJob(const CommandArgs& args) {
     fmt.PrintError(MakeValidationError(
         "Unknown job action: " + sub_action +
         ". Use list, result, status, progress, steps, step, messages, cancel, restart, or cleanup."));
-    return 99;
+    return 2;
 }
 
 } // anonymous namespace
@@ -7909,7 +8593,7 @@ void PrintTopLevelHelp(const CommandRouter& router, std::ostream& out, bool colo
     // Exit codes — compact 3-column layout.
     out << "\n";
     a.Bold("EXIT CODES").Nl();
-    out << "  0  Success          1  Connection/auth     2  Not found\n";
+    out << "  0  Success          1  Connection/auth     2  Not found / usage\n";
     out << "  3  Clone error      4  Pull error          5  Activation error\n";
     out << "  6  Lock conflict    7  Test failure        8  ATC check error\n";
     out << "  9  Transport error  10 Timeout             99 Internal error\n";
@@ -8065,7 +8749,7 @@ void PrintBwGroupHelp(const CommandRouter& router, std::ostream& out, bool color
         std::vector<std::string> actions;
     };
     const std::vector<Category> categories = {
-        {"SEARCH & READ",    {"search", "read", "read-adso", "read-trfn", "read-dtp", "read-rsds", "read-query", "read-dmod", "lineage", "export-area", "export-query", "export-cube", "discover"}},
+        {"SEARCH & READ",    {"search", "read", "read-adso", "read-iobj", "read-hcpr", "read-trfn", "read-dtp", "read-rsds", "read-query", "read-dmod", "lineage", "export-area", "export-query", "export-cube", "discover"}},
         {"CROSS-REFERENCES", {"xref", "nodes", "nodepath"}},
         {"REPOSITORY",       {"search-md", "favorites", "applog", "message"}},
         {"LIFECYCLE",        {"create", "lock", "unlock", "save", "delete", "activate"}},
@@ -8368,7 +9052,6 @@ void RegisterAllCommands(CommandRouter& router) {
         "Deploy and export classic objects (dynpros, GUI status, transactions, domains, "
         "text pools, function modules) from abapGit files");
     // A typo in a safety flag (--dryrun) must fail, not run destructively.
-    router.SetStrictFlags("abapgit");
     router.SetGroupExamples("abapgit", {
         "$ erpl-adt abapgit status ./my-repo --package ZDEMO --transport A4HK900042",
         "$ erpl-adt abapgit deploy ./my-repo --package ZDEMO --transport A4HK900042",
@@ -8407,7 +9090,7 @@ void RegisterAllCommands(CommandRouter& router) {
                 "SAP's messages are shown per object. Exit codes (the most severe object "
                 "decides): 0 ok, 1 authorization / guard rail / connection, 2 not found, "
                 "5 activation, 6 lock or drift, 8 part the deploy cannot write, 9 transport, "
-                "10 timeout, 99 usage. " + how_it_works;
+                "10 timeout, 99 internal. " + how_it_works;
             help.examples = {
                 "erpl-adt abapgit deploy ./erpl-sap-demo --package ZERPL_DEMO --transport A4HK900042",
                 "erpl-adt abapgit deploy ./erpl-sap-demo/src/zerpl_d_so_status.doma.xml --package '$TMP'",
@@ -8626,13 +9309,12 @@ void RegisterAllCommands(CommandRouter& router) {
     // -----------------------------------------------------------------------
     {
         CommandHelp help;
-        help.usage = "erpl-adt object lock <uri> [flags]";
+        help.usage = "erpl-adt object lock <uri> --session-file <path> [flags]";
         help.args_description = "<uri>    Object URI";
         help.flags = {
-            {"session-file", "<path>", "Save session for later unlock", false},
+            {"session-file", "<path>", "Keeps the session, and with it the lock", true},
         };
         help.examples = {
-            "erpl-adt object lock /sap/bc/adt/oo/classes/ZCL_TEST",
             "erpl-adt --json object lock /sap/bc/adt/oo/classes/ZCL_TEST --session-file=session.json",
         };
         router.Register("object", "lock", "Lock an object for editing",
@@ -8651,7 +9333,8 @@ void RegisterAllCommands(CommandRouter& router) {
             {"session-file", "<path>", "Session file for stateful workflow", false},
         };
         help.examples = {
-            "erpl-adt object unlock /sap/bc/adt/oo/classes/ZCL_TEST --handle=LOCK_HANDLE",
+            "erpl-adt object unlock /sap/bc/adt/oo/classes/ZCL_TEST --handle=LOCK_HANDLE "
+            "--session-file s.json  (LOCK_HANDLE: printed by object lock)",
         };
         router.Register("object", "unlock", "Unlock an object",
                          HandleObjectUnlock, std::move(help));
@@ -9084,6 +9767,8 @@ void RegisterAllCommands(CommandRouter& router) {
             {"db", "<path.duckdb>", "Also persist the feed into this DuckDB file (created if missing)", false},
             {"embed", "", "With --db: also embed entities via the Gemini API (needs GEMINI_API_KEY) for VSS search", false},
             {"resolve-ddic-types", "", "Also read the fields of includes and append structures, and length, description and fixed values of every TABL field (slower — one extra lookup per include, append list, data element and domain)", false},
+            {"no-iobj-details", "", "BW: do not read the InfoObjects the objects refer to (faster, fewer API calls)", false},
+            {"with-routine-source", "", "BW: also fetch the ABAP source of transformation routines (implied by --include-raw-source)", false},
             {"include-raw-source", "", "Also stash each object's full raw source/XML for later inspection (slower, larger DB — one extra fetch per object)", false},
             {"service-name", "<name>", "--format openmetadata: service name (default: erpl_adt)", false},
             {"system-id", "<id>", "--format openmetadata: system id (default: --sid)", false},
@@ -9124,6 +9809,59 @@ void RegisterAllCommands(CommandRouter& router) {
     }
 
     // -----------------------------------------------------------------------
+    // catalog get
+    // -----------------------------------------------------------------------
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt catalog get <path.duckdb> <id>";
+        help.args_description =
+            "<path.duckdb>    Path to a DuckDB file written by `catalog build --db`\n"
+            "  <id>             Entity ID (from `--json catalog search`)";
+        help.long_description =
+            "One cached entity with its fields (role, key, aggregation, unit), without an "
+            "ADT/SAP round-trip. A BW object also has a `bw` block: how it behaves "
+            "(InfoObject master data and texts, DataStore settings, CompositeProvider "
+            "mappings, query components, transformation rules, DTP filters).";
+        help.examples = {
+            "erpl-adt --json catalog search catalog.duckdb ZSALES",
+            "erpl-adt --json catalog get catalog.duckdb <id>",
+        };
+        router.Register("catalog", "get", "Show one cached entity with its fields and BW details",
+                         HandleCatalogGet, std::move(help));
+    }
+
+    // -----------------------------------------------------------------------
+    // catalog lineage
+    // -----------------------------------------------------------------------
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt catalog lineage <path.duckdb> <id|technical name> "
+                     "[--format svg|json] [--direction down|up|both] [--depth <n>] "
+                     "[--variant light|dark]";
+        help.args_description = "<path.duckdb>    Path to a DuckDB file written by `catalog build --db`";
+        help.long_description =
+            "Draws the data flow around one entity (DataSource, transformation, provider, "
+            "query) from the cache — no ADT/SAP round-trip. The picture is drawn by the "
+            "optional anofox_visualization DuckDB extension (BSL-1.1, not part of erpl-adt), "
+            "by default downloaded from the DuckDB community repository and loaded on first "
+            "use; set ERPL_ADT_NO_EXTENSION_INSTALL=1 to only load an installed one. --format json "
+            "gives the nodes and edges too, with or without the extension.";
+        help.flags = {
+            {"id", "<id|name>", "Entity id or technical name, instead of the argument", false},
+            {"format", "<svg|json>", "Output (default: svg, json with --json)", false},
+            {"direction", "<down|up|both>", "Which side of the flow (default: both)", false},
+            {"depth", "<n>", "Hops to follow, 1..8 (default: 3)", false},
+            {"variant", "<light|dark>", "Colours of the picture (default: light)", false},
+        };
+        help.examples = {
+            "erpl-adt catalog lineage catalog.duckdb --id ZSDC01 > lineage.svg",
+            "erpl-adt catalog lineage catalog.duckdb --id ZSDC01 --direction up --format json",
+        };
+        router.Register("catalog", "lineage", "Draw the data flow around one entity",
+                         HandleCatalogLineage, std::move(help));
+    }
+
+    // -----------------------------------------------------------------------
     // catalog annotate
     // -----------------------------------------------------------------------
     {
@@ -9141,13 +9879,14 @@ void RegisterAllCommands(CommandRouter& router) {
             "value' turns a search for \"procurement spend\" into a real hit. Never touches "
             "SAP — it only writes to the DuckDB file's business-overlay columns. An overlay "
             "entry referencing an unknown entity_id is reported as an orphan, not silently "
-            "dropped. An entry that cannot be written is reported and ends the command with exit "
+            "dropped, and ends the command with exit code 2; a technical name stands for the "
+            "id when only one entity has it. An entry that cannot be written is reported and ends the command with exit "
             "code 99, after the other entries were written. --embed re-embeds curated entities "
             "so semantic search reflects the new definition immediately; what could not be "
             "re-embedded is reported as a warning.";
         help.flags = {
             {"file", "<path>", "Bulk overlay YAML, keyed by entity_id", false},
-            {"id", "<id>", "Single entity ID to curate", false},
+            {"id", "<id|name>", "Entity ID or technical name to curate", false},
             {"definition", "<text>", "Business definition", false},
             {"owner", "<text>", "Business owner/contact", false},
             {"lob", "<text>", "Line of Business", false},
@@ -9197,8 +9936,17 @@ void RegisterAllCommands(CommandRouter& router) {
             "--resolve-ddic-types is kept as well, and that is no partial run. "
             "--resume needs the same scope and read options as the run it continues; when "
             "nothing is open it starts a new sync. "
-            "Records one sync_runs row per invocation (status ok/partial/interrupted), surfaced "
-            "via the catalog_sync_status MCP tool.";
+            "An object that is stored as it was read is not written again; only the time it was "
+            "read is updated. The summary line reads +added ~changed =unchanged -removed: "
+            "changed objects differ in what is stored of them (fields, relationships, BW "
+            "details), unchanged ones were read and are the same; curation made with catalog "
+            "annotate does not count. "
+            "A run in which every scope is missing or could not be read, and no object was met, "
+            "is failed and exits non-zero. Ctrl-C (SIGINT) or SIGTERM stops after the request "
+            "in progress, keeps the completed items, records the run as interrupted and exits "
+            "130 or 143; a second signal stops at once. "
+            "Records one sync_runs row per invocation (status ok/partial/failed/interrupted), "
+            "surfaced via the catalog_sync_status MCP tool.";
         help.flags = {
             {"sid", "<sid>", "System ID to stamp on entities (e.g. A4H) — required", true},
             {"package", "<pkg>[,<pkg>...]", "ABAP/DDIC/CDS package(s), comma-separated", false},
@@ -9207,6 +9955,8 @@ void RegisterAllCommands(CommandRouter& router) {
             {"resume", "", "Continue from the checkpoint left by an interrupted or partial sync of "
                            "the same scope and options, instead of starting over", false},
             {"resolve-ddic-types", "", "Also read the fields of includes and append structures, and length, description and fixed values of every TABL field (slower). Without it, what an earlier sync stored of these stays as it is", false},
+            {"no-iobj-details", "", "BW: do not read the InfoObjects the objects refer to (faster, fewer API calls)", false},
+            {"with-routine-source", "", "BW: also fetch the ABAP source of transformation routines (implied by --include-raw-source)", false},
             {"include-raw-source", "", "Also stash each object's full raw source/XML (slower, larger DB). Without it, stored source stays as it is", false},
         };
         help.examples = {
@@ -9225,11 +9975,11 @@ void RegisterAllCommands(CommandRouter& router) {
         help.usage = "erpl-adt catalog webui <path.duckdb> [--port <n>] [--host <addr>]";
         help.args_description = "<path.duckdb>    Path to a DuckDB file written by `catalog build --db`";
         help.long_description =
-            "Starts a single blocking server exposing the Flutter web catalog client "
-            "(erpl_catalog_kit) and its JSON-RPC catalog API on the same origin — the web "
+            "Starts a single blocking server exposing the catalog web UI "
+            "and its JSON-RPC catalog API on the same origin — the web "
             "UI is compiled into the erpl-adt binary itself, so no separate static file "
-            "server or CORS setup is needed. If the binary was built without 'make webui' "
-            "having been run first, this serves an instructional message instead of the app.\n\n"
+            "server or CORS setup is needed. If the binary was built without the web UI "
+            "(see 'make ui'), this serves an instructional message instead of the app.\n\n"
             "Access control: requests without an Origin header (curl, native clients), "
             "same-origin requests and loopback origins are allowed; any other browser "
             "origin is refused with 403 unless named with --cors-origin. Origin alone "
@@ -9261,6 +10011,47 @@ void RegisterAllCommands(CommandRouter& router) {
         };
         router.Register("catalog", "webui", "Serve the embedded web catalog client + API (blocking)",
                          HandleCatalogWebui, std::move(help));
+    }
+
+    // -----------------------------------------------------------------------
+    // catalog stats / catalog export: what the catalog holds, no SAP
+    // -----------------------------------------------------------------------
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt catalog stats <path.duckdb>";
+        help.args_description = "<path.duckdb>    Catalog file";
+        help.long_description =
+            "Counts of the stored catalog: entities, fields, edges, curated entities, the SAP "
+            "system and the last complete sync. No SAP connection.";
+        help.flags = {{"db", "<path.duckdb>", "Catalog file, instead of the argument", false}};
+        help.examples = {"erpl-adt catalog stats catalog.duckdb",
+                         "erpl-adt --json catalog stats catalog.duckdb"};
+        router.Register("catalog", "stats", "Show what the catalog holds", HandleCatalogStats,
+                        std::move(help));
+    }
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt catalog export --db <path.duckdb> [--format "
+                     "json|csv|openmetadata|mermaid] [--infoarea <a> | --package <p>] [--out <f>]";
+        help.args_description = "<path.duckdb>    Catalog file (or --db)";
+        help.long_description =
+            "Writes the stored catalog, with what was curated, to stdout or a file. It reads "
+            "the file only, never SAP. openmetadata holds DDIC and CDS tables; a scope "
+            "without any says so. csv has one row per object.";
+        help.flags = {
+            {"db", "<path.duckdb>", "Catalog file, instead of the argument", false},
+            {"format", "<f>", "json (default) | csv | openmetadata | mermaid", false},
+            {"infoarea", "<area>", "Only the objects of this BW InfoArea", false},
+            {"package", "<pkg>", "Only the objects of this ABAP package", false},
+            {"no-curation", "", "Leave out curated definitions, owners, LoB, confidentiality", false},
+            {"out", "<file>", "Write to this file instead of stdout", false},
+        };
+        help.examples = {
+            "erpl-adt catalog export --db catalog.duckdb --format csv --out catalog.csv",
+            "erpl-adt catalog export --db catalog.duckdb --format mermaid --infoarea ZSALES",
+        };
+        router.Register("catalog", "export", "Export the stored catalog (no SAP)",
+                        HandleCatalogExport, std::move(help));
     }
 
     // -----------------------------------------------------------------------
@@ -9414,6 +10205,7 @@ void RegisterAllCommands(CommandRouter& router) {
         help.long_description = "Read a BW object definition. Use --uri to pass the URI "
             "directly from search results (avoids type-to-path mapping issues).";
         help.flags = {
+            {"with-routine-source", "", "TRFN: also fetch the ABAP source of the routines", false},
             {"version", "<v>", "Version: a (active, default), m (modified), d (delivery)", false},
             {"source-system", "<name>", "Source system (required for RSDS, APCO)", false},
             {"uri", "<path>", "Direct URI from search results (overrides type/name path)", false},
@@ -9433,15 +10225,17 @@ void RegisterAllCommands(CommandRouter& router) {
     // bw read-trfn
     {
         CommandHelp help;
-        help.usage = "erpl-adt bw read-trfn <name> [--version=a|m|d]";
+        help.usage = "erpl-adt bw read-trfn <name> [--version=a|m|d] [--with-routine-source]";
         help.args_description = "<name>    Transformation name";
         help.long_description = "Read a BW transformation definition with source/target "
             "fields and mapping rules. Provides structured lineage data.";
         help.flags = {
             {"version", "<v>", "Version: a (active, default), m (modified), d (delivery)", false},
+            {"with-routine-source", "", "Also fetch the ABAP source of the routines", false},
         };
         help.examples = {
             "erpl-adt bw read-trfn ZTRFN_SALES",
+            "erpl-adt --json bw read-trfn ZTRFN_SALES --with-routine-source",
             "erpl-adt --json bw read-trfn ZTRFN_SALES --version=m",
         };
         router.Register("bw", "read-trfn", "Read BW transformation definition",
@@ -9454,7 +10248,9 @@ void RegisterAllCommands(CommandRouter& router) {
         help.usage = "erpl-adt bw read-adso <name> [--version=a|m|d]";
         help.args_description = "<name>    ADSO name";
         help.long_description = "Read a BW ADSO (Advanced DataStore Object) definition "
-            "with field list including types, lengths, and key flags.";
+            "with field list including types, lengths, key flags, role (characteristic, key "
+            "figure, unit ...), aggregation, unit and navigation attributes, plus the ADSO "
+            "settings and model type.";
         help.flags = {
             {"version", "<v>", "Version: a (active, default), m (modified), d (delivery)", false},
         };
@@ -9464,6 +10260,45 @@ void RegisterAllCommands(CommandRouter& router) {
         };
         router.Register("bw", "read-adso", "Read BW ADSO field structure",
                          HandleBwReadAdso, std::move(help));
+    }
+
+    // bw read-iobj
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt bw read-iobj <name> [--version=a|m|d]";
+        help.args_description = "<name>    InfoObject name";
+        help.long_description = "Read how a BW InfoObject behaves: type, aggregation and "
+            "exception aggregation, unit, non-cumulative flows, compounding, attributes, "
+            "master data, texts and hierarchies.";
+        help.flags = {
+            {"version", "<v>", "Version: a (active, default), m (modified), d (delivery)", false},
+            {"content-type", "<type>", "Media type to request instead of the negotiated one", false},
+        };
+        help.examples = {
+            "erpl-adt bw read-iobj 0D_FC_PRICE",
+            "erpl-adt --json bw read-iobj 0D_FC_N_STK",
+        };
+        router.Register("bw", "read-iobj", "Read BW InfoObject definition",
+                         HandleBwReadIobj, std::move(help));
+    }
+
+    // bw read-hcpr
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt bw read-hcpr <name> [--version=a|m|d]";
+        help.args_description = "<name>    CompositeProvider name";
+        help.long_description = "Read a BW CompositeProvider: its union and join nodes, the "
+            "part providers with their field mappings, join conditions, fields and settings.";
+        help.flags = {
+            {"version", "<v>", "Version: a (active, default), m (modified), d (delivery)", false},
+            {"content-type", "<type>", "Media type to request instead of the negotiated one", false},
+        };
+        help.examples = {
+            "erpl-adt bw read-hcpr ZSALES_CP",
+            "erpl-adt --json bw read-hcpr ZSALES_CP",
+        };
+        router.Register("bw", "read-hcpr", "Read BW CompositeProvider definition",
+                         HandleBwReadHcpr, std::move(help));
     }
 
     // bw read-dtp
@@ -9620,6 +10455,8 @@ void RegisterAllCommands(CommandRouter& router) {
             {"no-elem-edges", "",
              "Skip orphan ELEM XML parsing for provider edge recovery (faster, fewer API calls)",
              false},
+            {"no-iobj-details", "", "Do not read the referenced InfoObjects (faster)", false},
+            {"with-routine-source", "", "Also fetch the ABAP source of transformation routines", false},
             {"iobj-edges", "",
              "Show InfoObject nodes (dimensions, filters, variables) in Mermaid diagram",
              false},
@@ -9668,6 +10505,8 @@ void RegisterAllCommands(CommandRouter& router) {
              "Skip xref-based edge collection (faster, fewer API calls)", false},
             {"no-elem-edges", "",
              "Skip orphan ELEM XML parsing for provider edge recovery (faster)", false},
+            {"no-iobj-details", "", "Do not read the referenced InfoObjects (faster)", false},
+            {"with-routine-source", "", "Also fetch the ABAP source of transformation routines", false},
             {"iobj-edges", "",
              "Show InfoObject nodes (dimensions, filters, variables) in Mermaid diagram",
              false},
@@ -9713,6 +10552,8 @@ void RegisterAllCommands(CommandRouter& router) {
              "Skip xref-based edge collection (faster, fewer API calls)", false},
             {"no-elem-edges", "",
              "Skip orphan ELEM XML parsing for provider edge recovery (faster)", false},
+            {"no-iobj-details", "", "Do not read the referenced InfoObjects (faster)", false},
+            {"with-routine-source", "", "Also fetch the ABAP source of transformation routines", false},
             {"iobj-edges", "",
              "Show InfoObject nodes (dimensions, filters, variables) in Mermaid diagram",
              false},
@@ -10294,28 +11135,6 @@ void RegisterAllCommands(CommandRouter& router) {
         router.Register("bw", "job", "BW background job operations",
                          HandleBwJob, std::move(help));
     }
-
-    // -----------------------------------------------------------------------
-    // Unknown flags: every command warns and runs, except these, which refuse
-    // (exit 99, nothing done). They delete, release or execute something, or
-    // have a safety switch whose misspelling (--simulat, --no-wirte, --dryrun)
-    // would silently do the real thing. The abapgit group is strict as a
-    // whole (SetStrictFlags("abapgit") above).
-    // -----------------------------------------------------------------------
-    for (const auto& [group, action] : std::vector<std::pair<const char*, const char*>>{
-             {"object", "delete"},      // deletes a repository object
-             {"transport", "release"},  // releases a request (irreversible)
-             {"bw", "delete"},          // deletes a BW object
-             {"screen", "delete"},      // deletes a dynpro
-             {"bw", "activate"},        // --simulate / --validate are safety switches
-             {"bw", "transport"},       // write: --simulate is the dry run
-             {"bw", "locks"},           // delete removes another user's lock
-             {"bw", "job"},             // cancel / restart / cleanup
-             {"bw", "favorites"},       // clear
-             {"source", "edit"},        // --no-write is the dry run
-         }) {
-        router.SetStrictFlags(group, action);
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -10450,7 +11269,7 @@ int HandleLogin(int argc, const char* const* argv) {
     const auto auth = ParseAuthenticationMode(get("auth", "basic"));
     if (auth.IsErr()) {
         std::cerr << "Error: " << auth.Error().message << "\n";
-        return 99;
+        return 2;
     }
     const bool basic = auth.Value() == AuthenticationMode::Basic;
     ConnectionConfig authentication;
@@ -10474,7 +11293,7 @@ int HandleLogin(int argc, const char* const* argv) {
         auto principal = KerberosServicePrincipal::Create(*value);
         if (principal.IsErr()) {
             std::cerr << "Error: " << principal.Error() << '\n';
-            return 99;
+            return 2;
         }
         authentication.kerberos_principal = std::move(principal).Value();
     }
@@ -10507,11 +11326,11 @@ int HandleLogin(int argc, const char* const* argv) {
     }
     if (host.empty() && !authentication.message_server) {
         std::cerr << "Error: --host is required for login\n";
-        return 99;
+        return 2;
     }
     if (basic && user.empty()) {
         std::cerr << "Error: --user is required for login\n";
-        return 99;
+        return 2;
     }
     if (basic && password.empty()) {
         auto env_var = get("password-env", "SAP_PASSWORD");
@@ -10522,19 +11341,19 @@ int HandleLogin(int argc, const char* const* argv) {
     }
     if (basic && password.empty()) {
         std::cerr << "Error: --password is required for login\n";
-        return 99;
+        return 2;
     }
 
     auto port_result = ParsePort(port_str);
     if (port_result.IsErr()) {
         std::cerr << "Error: " << port_result.Error().message << "\n";
-        return 99;
+        return 2;
     }
 
     auto client_result = SapClient::Create(client);
     if (client_result.IsErr()) {
         std::cerr << "Error: Invalid --client: " << client_result.Error() << "\n";
-        return 99;
+        return 2;
     }
 
     auto language = get("language");
@@ -10542,7 +11361,7 @@ int HandleLogin(int argc, const char* const* argv) {
         auto lang_result = SapLanguage::Create(language);
         if (lang_result.IsErr()) {
             std::cerr << "Error: Invalid --language: " << lang_result.Error() << "\n";
-            return 99;
+            return 2;
         }
         language = std::move(lang_result).Value().Value();
     }

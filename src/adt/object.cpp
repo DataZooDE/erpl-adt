@@ -193,6 +193,24 @@ std::string BuildCreateXml(const CreateObjectParams& params,
 
 } // anonymous namespace
 
+std::string NormalizeCreateObjectType(const std::string& object_type) {
+    if (object_type.find('/') != std::string::npos) return object_type;
+    // `search --type` takes CLAS: so does create, when one subtype can be meant.
+    // PROG, FUGR and TABL name several; PROG and FUGR mean the main object.
+    std::string found;
+    int hits = 0;
+    for (const auto& t : kObjectTypes) {
+        const std::string id = t.type_id;
+        if (id == "PROG/P" && object_type == "PROG") return id;
+        if (id == "FUGR/F" && object_type == "FUGR") return id;
+        if (id.rfind(object_type + "/", 0) == 0) {
+            found = id;
+            ++hits;
+        }
+    }
+    return hits == 1 ? found : object_type;
+}
+
 Result<ObjectStructure, Error> GetObjectStructure(
     IAdtSession& session,
     const ObjectUri& uri) {
@@ -215,12 +233,16 @@ Result<ObjectStructure, Error> GetObjectStructure(
 // ---------------------------------------------------------------------------
 Result<ObjectUri, Error> CreateObject(
     IAdtSession& session,
-    const CreateObjectParams& params) {
+    const CreateObjectParams& requested) {
+    CreateObjectParams params = requested;
+    params.object_type = NormalizeCreateObjectType(params.object_type);
     const auto* type_info = FindObjectType(params.object_type);
     if (!type_info) {
-        return Result<ObjectUri, Error>::Err(Error{
-            "CreateObject", "", std::nullopt,
-            "Unknown object type: " + params.object_type, std::nullopt});
+        Error error{"CreateObject", "", std::nullopt,
+                    "Unknown object type: " + params.object_type, std::nullopt,
+                    ErrorCategory::Validation};
+        error.hint = "Use a type with its subtype, e.g. CLAS/OC, PROG/P, INTF/OI, DEVC/K.";
+        return Result<ObjectUri, Error>::Err(std::move(error));
     }
 
     if (params.object_type == "SRVB/SVB") {
@@ -266,8 +288,13 @@ Result<ObjectUri, Error> CreateObject(
             err.hint = "Add a description with --description 'text'.";
             return Result<ObjectUri, Error>::Err(std::move(err));
         }
-        return Result<ObjectUri, Error>::Err(
-            adt_utils::WriteError("CreateObject", url, http, type_info->content_type));
+        auto error = adt_utils::WriteError("CreateObject", url, http, type_info->content_type);
+        if (http.body.find("ExceptionResourceAlreadyExists") != std::string::npos ||
+            http.body.find("does already exist") != std::string::npos) {
+            error.category = ErrorCategory::Validation;
+            error.hint = "The object is there: write its source, or choose another name.";
+        }
+        return Result<ObjectUri, Error>::Err(std::move(error));
     }
 
     // Parse response to extract the created object's URI.

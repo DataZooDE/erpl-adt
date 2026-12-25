@@ -1,5 +1,6 @@
 #pragma once
 
+#include <erpl_adt/adt/search.hpp>
 #include <erpl_adt/adt/activation.hpp>
 #include <erpl_adt/adt/checks.hpp>
 #include <erpl_adt/adt/classrun.hpp>
@@ -107,6 +108,17 @@ int ReportActivationOutcome(const ActivationResult& act,
                             OutputFormatter& fmt,
                             const std::string& label,
                             std::ostream& err);
+
+// Resolve an object name (or ADT URI, returned as it is) like every command
+// does: an unknown name is NotFound, a name of several objects is an error
+// that lists their URIs. `type` limits the search; URIs below a prefix in
+// `not_meant` are not counted as long as another one is left.
+[[nodiscard]] Result<SearchResult, Error> ResolveObjectInfo(
+    IAdtSession& session, const std::string& name_or_uri,
+    const std::string& type = "",
+    const std::vector<std::string>& not_meant = {});
+[[nodiscard]] Result<std::string, Error> ResolveObjectUri(IAdtSession& session,
+                                                          const std::string& name_or_uri);
 
 // Resolve `activate` arguments (names or ADT URIs) to activation references,
 // in order, for one request. A URI carries type and name derived from it

@@ -1,0 +1,26 @@
+{
+ "counts": [
+  {
+   "depends_on": 3,
+   "used_by": 1
+  }
+ ],
+ "header": [
+  {
+   "display_name": "ZSDR01",
+   "domain": "BW",
+   "object_type": "ADSO",
+   "technical_name": "ZSDR01"
+  }
+ ],
+ "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+ "rows": [
+  {
+   "flow": true,
+   "kind": "hcpr_input",
+   "other_display_name": "Sales: orders and billing",
+   "other_object_type": "HCPR",
+   "other_technical_name": "ZSDC01"
+  }
+ ]
+}

@@ -42,26 +42,13 @@ ignored in favour of a stale cache.
 ### Unknown flags
 
 Every command checks its flags against the flags in its `--help` plus the
-global flags above. A misspelled flag is reported on stderr, with a suggestion
-when a known flag is close, and the command still runs:
+global flags above. A misspelled or unknown flag is an error (exit code 2) with a
+suggestion when a known flag is close, and nothing is done:
 
 ```bash
 $ erpl-adt source write ZCL_MY_CLASS --file src.abap --activte
-warning: unknown flag --activte for 'source write' (did you mean --activate?)
+Error: Unknown flag --activte for 'source write' (did you mean --activate?). Nothing was done; see 'erpl-adt source write --help'.
 ```
-
-Commands that delete, release or execute something, or whose safety switch a
-typo would turn off, refuse instead — exit code 99, nothing is done:
-
-```bash
-$ erpl-adt object delete /sap/bc/adt/oo/classes/zcl_old --transprt A4HK900042
-Error: Unknown flag --transprt for 'object delete' (did you mean --transport?). Nothing was done; see 'erpl-adt object delete --help'.
-```
-
-Strict commands: every `abapgit` command, `object delete`, `transport release`,
-`screen delete`, `source edit` (`--no-write`), `bw delete`, `bw activate`
-(`--simulate`, `--validate`), `bw transport` (`--simulate`), `bw locks`,
-`bw job` and `bw favorites`.
 
 ## Command Groups
 
@@ -98,11 +85,11 @@ erpl-adt object create --type SRVB/SVB --name ZORDER_BIND --package ZTEST --desc
 # Delete an object (auto-locks, then deletes)
 erpl-adt object delete /sap/bc/adt/oo/classes/ZCL_OLD --transport NPLK900001
 
-# Lock an object
-erpl-adt object lock /sap/bc/adt/oo/classes/ZCL_EXAMPLE
+# Lock an object; prints the lock handle
+erpl-adt object lock /sap/bc/adt/oo/classes/ZCL_EXAMPLE --session-file s.json
 
-# Unlock an object
-erpl-adt object unlock /sap/bc/adt/oo/classes/ZCL_EXAMPLE --handle LOCK_HANDLE
+# Unlock it in the same session; LOCK_HANDLE is the handle the lock command printed
+erpl-adt object unlock /sap/bc/adt/oo/classes/ZCL_EXAMPLE --handle LOCK_HANDLE --session-file s.json
 
 # Run an ABAP console class (IF_OO_ADT_CLASSRUN)
 erpl-adt object run ZCL_MY_RUNNER
@@ -374,10 +361,14 @@ front of `adt_search`.
 Use `--tools adt,bw,catalog` to expose only some tool families; the default is all of
 them. The set is fixed for the process and identical for every connection to it.
 
+`--catalog-db <file>` adds the `catalog_*` tools over a catalog file; with `--tools catalog` no SAP connection is
+set up. See [the catalog over MCP](mcp-setup.md#the-catalog-over-mcp).
+
 **Supported MCP methods:**
 - `initialize` -- handshake and capability negotiation
 - `tools/list` -- enumerate available tools
 - `tools/call` -- execute a tool by name
+- `resources/list`, `resources/read` -- the [MCP app](mcp-setup.md#mcp-apps) views of the catalog tools
 
 #### HTTP transport and access control
 
@@ -431,6 +422,10 @@ http:
   auth_token_env: ERPL_ADT_MCP_TOKEN     # the variable's name, never the token
 ```
 
+A server does not start with a config file that holds an unknown key (at the top level or under `http:`), a value of
+the wrong type, or `http.auth_token`; nor with an empty `--auth-token` or `--auth-token-env`, or an empty
+`ERPL_ADT_AUTH_TOKEN` / `SAP_AUTH_TOKEN` variable.
+
 The check applies to **browser requests only** — those carrying an `Origin` or a
 `Sec-Fetch-*` header. That is not a loophole: rebinding is a browser attack by
 construction, `/mcp` accepts POST only, and a browser always sends `Origin` on a POST,
@@ -445,7 +440,9 @@ browser at `http://buildbox.corp:8383` and a rebound one are identical on the wi
 is why this is an allowlist and not a heuristic.
 
 Authentication is off unless a token is configured. Binding beyond loopback without one
-warns on stderr; `/healthz` never requires the token so liveness probes keep working.
+warns on stderr; `/healthz` never requires the token so liveness probes keep working. `/health` and `/metrics` are
+404. Every answer says that it must not be framed (`X-Frame-Options: DENY`) or type-sniffed. Answers are compressed
+with brotli (quality 4) for clients that accept it.
 
 ### abapgit -- Classic GUI objects from abapGit files
 
@@ -511,7 +508,190 @@ Quick, throwaway screens with plain input fields (e.g. for tests). For complete
 screens with flow logic, tabstrips, table controls and GUI status, use
 `erpl-adt abapgit deploy`. The helper class always lives in a local package.
 
-### bw, catalog, login -- see the built-in help
+### bw -- what an object says about itself
+
+```bash
+# InfoObject: type, aggregation, exception aggregation (and its reference
+# characteristic), unit, non-cumulative flows, compounding, attributes,
+# master data / text / hierarchy settings
+erpl-adt --json bw read-iobj 0D_FC_PRICE
+
+# CompositeProvider: union and join nodes, part providers, field mappings
+erpl-adt --json bw read-hcpr ZSALES_CP
+
+# DataStore object: per field role, key, aggregation, unit; settings and model type
+erpl-adt --json bw read-adso ZSALES
+
+# Transformation with the ABAP source of its start/end/expert/field routines
+erpl-adt --json bw read-trfn ZTRFN_SALES --with-routine-source
+```
+
+`bw read <type> <name>` shows the same detail (`IOBJ`: an `infoobject` block;
+`TRFN` also takes `--with-routine-source`). What was not understood is in
+`warnings`.
+Exports (`bw export-area/-cube/-query`) read the InfoObjects their fields
+refer to; `--no-iobj-details` skips that. A release that serves no document of
+a type (NetWeaver BW: TRFN, DTP, RSDS) answers exit 2 with `route_missing`.
+
+### catalog -- edges (MCP tools `catalog_edges`, `catalog_where_used`, `catalog_lineage`)
+
+`catalog_edges {id, direction, kinds, max_results, cursor}` (served by `erpl-adt mcp --catalog-db` and
+`catalog webui`) lists the direct edges of one entity, of every kind. `direction` is the direction of the stored
+edge: `out` (default: edges from the entity) or `in` (edges to it). `kinds` keeps only these edge kinds (an unknown kind is an error), `max_results` defaults
+to 50, and `next_cursor` continues while `has_more` is true. It is read-only and calls no SAP system.
+
+Every edge these three tools return names both ends: `from_technical_name`, `from_object_type`,
+`from_display_name`, `to_technical_name`, `to_object_type` and `to_display_name`. The three fields of an end that
+is not in the catalog are `null`; `from_id` and `to_id` are always there.
+
+`catalog_where_used {id, max_results, cursor}` lists what uses the entity, that is what is affected if it changes,
+one hop. Data flow edges (`lineage`, `field_mapping`, `xref`, `elem-provider`, `hcpr_input`, and `uses` other than
+from a function module) run from the source to its user, so these are the edges from the entity; all other edges
+("from uses to") are the ones to it. Each edge names the user in `user_id`, `user_technical_name` and
+`user_object_type`; the answer carries `relation: "used-by"`.
+
+Only `catalog_stats` and `catalog_sync_status` carry the whole cache metadata (`schema_version`,
+`cache_synced_at`, `cache_synced_scope`, `cache_last_run`). Every other catalog answer has `cache_synced_at`, and
+`cache_last_run` only when that run was not `ok`.
+
+Entities (`catalog_get`, `catalog_search` hits) carry `system_sid`, and `catalog_stats` reports `system_sid` with
+`system_sids`: `system_sid` is `null` when the catalog is empty or holds several systems, which `system_sids` lists.
+
+### catalog -- BW detail
+
+```bash
+# --include-raw-source keeps each definition's XML; --no-iobj-details reads no
+# referenced InfoObjects; --with-routine-source adds routine ABAP
+erpl-adt catalog build --sid A4H --infoarea 0D_NW_DEMO --db bw.duckdb --include-raw-source
+
+# One entity: fields and, for BW objects, the `bw` block
+erpl-adt --json catalog get bw.duckdb <id>
+```
+
+The `bw_*` tables are keyed by `entity_id`, so they join with `entities`,
+`fields` and `edges` in DuckDB. Every row (but those of `bw_raw` and
+`bw_unknown_parts`) also has a `definition` column: the typed JSON of what the row
+stands for, e.g. `json_extract_string(definition, '$.name')`. It is empty for rows
+written before schema version 4 until the object is read again.
+
+`definition` holds what this version of `erpl-adt` reads, not the whole document:
+parts of the BW schemas that no reader keeps yet (most of queries, DTPs and
+transformations) are left out without a note. `schema_complete: false` and
+`bw_unknown_parts` only concern names that are unknown to the schema, such as
+those a newer release adds; their absence does not mean that everything was read.
+For the whole document, use `--include-raw-source` (`bw_raw`).
+
+The ABAP source of transformation routines is in the `abap_source`, `source_uri`
+and `extracted` columns of `bw_trfn_routines` only, never in a `definition`.
+A run without `--with-routine-source` keeps what an earlier one stored there.
+`bw_provider_fields` holds what a provider's
+element says itself; `fields` holds the effective values, including what comes
+from the InfoObject (also in `bw_infoobjects`, join on `info_object`).
+
+### catalog -- lineage (MCP tool `catalog_lineage`)
+
+`catalog_lineage` (served by `erpl-adt mcp --catalog-db` and `catalog webui`) walks the data flow of an entity,
+downstream (`direction: down`, the default) or upstream (`up`): edges of kind `lineage`, `field_mapping`, `uses`, `xref`, `elem-provider` and `hcpr_input` (an InfoProvider
+feeding a CompositeProvider). Structural relationships are not data flow and are not followed: foreign keys, CDS
+associations, and the BW kinds `uses_iobj`, `attribute`, `compounding`, `unit_of`, `reference`, `exception_ref`,
+`noncumulative_flow`, `stock_coverage` and `trfn_lookup`. `catalog_where_used` still lists all of them.
+A long chain comes in pages: while `has_more` is true pass `cursor` = `next_cursor` (`total_edges` counts the chain).
+
+### catalog -- lineage diagram (`catalog lineage`, MCP tool `catalog_lineage_diagram`)
+
+```bash
+erpl-adt catalog lineage catalog.duckdb ZSDC01 > lineage.svg               # both directions, 3 hops
+erpl-adt catalog lineage catalog.duckdb --id ZSDC01 --direction up --depth 8 --format json
+```
+
+The same data flow as `catalog_lineage`, upstream (negative `depth`) and downstream, with every node's BW layer as
+its `lane`. Every edge has a short `label`, drawn on its line: `DTP load`, `transform`, `load`, `union`, `join` or
+`input` (CompositeProvider), `provides` (query provider), `used by`, with the number of mapped fields where known.
+`uses` from a function module is a dependency and is left out. At most 150 nodes and 300 edges
+(`truncated`); upstream and downstream each get half of the room unless one needs less, and `omitted` counts what
+was left out on each side. Over MCP an answer is kept below about 80000 characters: a large SVG is left out (`svg`
+null, `reason` says so) and, if the nodes alone are too many, fewer are returned. `include_svg: true` returns
+everything, `include_svg: false` never draws, `max_nodes` sets the number of nodes. The SVG is drawn by `anofox_plot_diagram` of the
+[anofox_visualization](https://duckdb.org/community_extensions/extensions/anofox_visualization) DuckDB extension
+(BSL-1.1; not part of erpl-adt). **By default erpl-adt downloads and loads it on first use**: if it is not on
+disk yet, the first diagram (CLI, web UI or MCP call) installs this third-party native code from the DuckDB
+community repository into the erpl-adt process. Set `ERPL_ADT_NO_EXTENSION_INSTALL=1` to only load an installed
+one (nothing is downloaded); `ERPL_ADT_DUCKDB_EXTENSION_DIR` says where. A server (`catalog webui`, `mcp --http`)
+installs without holding up other requests and remembers a failed attempt for 10 minutes (see
+[extension downloads](proxies.md#duckdb-extension-downloads)). Without the extension
+`renderer` is `none`, `reason` says why, and nodes and edges are still answered. In the SVG every node box has
+`data-node="<entity id>"`, every edge `data-from` / `data-to`.
+
+### catalog -- export over MCP (`catalog_export`)
+
+The contract of `catalog_export` for the stored catalog (MCP clients and the web UI).
+
+Arguments, all optional:
+
+| Argument | Meaning |
+|----------|---------|
+| `format` | `json` (default), `csv`, `openmetadata`, `mermaid` |
+| `scope` | `{"infoarea": "..."}` or `{"package": "..."}`; default: everything |
+| `system_sid` | Only the stored objects of this SAP system (`catalog_stats` lists them in `system_sids`). Not `sid`, which reads SAP now; giving both is an error |
+| `include_curation` | default `true` |
+| `offset`, `limit` | Objects to skip and to return, in id order. `limit` 0 or absent: no limit of its own |
+| `max_chars` | Longest `text`. Default: about 35000 (38000 once escaped), so that the answer stays below about 80000. A page holds whole objects. With the default, an object that alone is longer is left out: the page is an empty document of the format asked for, `skipped` names the object's id and how to read it, and paging goes on; with an explicit value at least one object is returned. `0`: no limit |
+
+`max_chars: 0` is honoured over HTTP only. That is what `catalog export` through a running server uses, and the web
+UI, which also pages with `limit` and `offset` (1000 objects a call; Mermaid in one call) and joins the pages. Over stdio, `0` and values above 1000000 fall back to the default.
+
+`structuredContent`: `text`, `filename`, `mime_type`, `entity_count` (objects in `text`), `total_entities` (objects
+matching `scope` and `system_sid`), `truncated`, and only when `truncated` is true `next_offset` (pass it as
+`offset`) and `hint`; a scoped export adds `scope_counts`. Each page is a complete file of its format: pages cannot
+be concatenated as text, only their lists merged.
+
+A `system_sid` or `scope` with no objects is a tool error. `erpl-adt catalog export` writes the whole file.
+
+A scoped export (`--infoarea`, `--package`, `scope`) is self-contained for BW. SAP gives transformations, DTPs and
+InfoObjects no InfoArea, so each object says why it is there in `scope_reason` (a column in CSV):
+
+- `member`: listed in the InfoArea or package.
+- `connector`: a transformation, DTP or InfoSource that loads into a member, and the source it loads from. How that
+  source is loaded itself is not followed.
+- `referenced`: InfoObjects (and what they refer to) and providers of another area that a member is built on.
+
+`total_entities` counts all three, and `scope_counts` (JSON and `structuredContent`) says how many of each.
+`catalog_stats {scopes: true}` answers the same per package or InfoArea and system as `scope_totals`
+(`kind`, `system_sid`, `package_or_infoarea`, `members`, `total`), next to `scopes` (members per domain). In JSON,
+`edges` only join exported objects; edges from a member to something outside, or from outside into a member, are in
+`external_edges`. A package export of DDIC or CDS objects does not pull in other packages: see `external_edges`.
+
+The `openmetadata` profile carries the curation unless it is left out: the definition as `description` (the SAP text
+moves to `displayName`), the owner as `owners`, confidentiality and LoB as `tags` (`Confidentiality.<level>`,
+`LineOfBusiness.<lob>`). With objects of several systems each `fullyQualifiedName` carries its object's own system,
+`systemId` is empty and `systems` counts the objects of each (over the whole export, the same on every page).
+
+### catalog -- curation (`catalog annotate`, MCP tool `catalog_annotate`)
+
+Fields: `definition`, `owner`, `lob`, `confidentiality`. At least one must be given. `""` clears a field
+(`--owner ""`, `owner: ""`, `{"owner": ""}`); a field that is not given stays. An unknown field, a value that is not a
+text (also `null` or a bare `owner:` in YAML) and a confidentiality other than `Public`, `Internal` or `Confidential`
+are errors, from YAML, `--id` and MCP alike. The level is read in any case and stored as written above.
+
+Curation is not lost when SAP is read again. `catalog sync` and `catalog build --db` keep it on the objects they
+write. When an object is no longer found, its curation is set aside in the catalog file (table `curation_orphans`)
+and goes back onto it when an object with the same system, type and name is stored again. A sync warns about this, and
+`catalog stats` lists it (`orphaned_curation_count`, `orphaned_curation`, the first 50).
+
+### catalog -- sharing a file between processes
+
+`mcp --catalog-db` over stdio opens the file only while it answers a call, so the CLI, `catalog webui` and a sync
+can use it in between; while a server has it, the calls go through that server. An HTTP server holds the file for as
+long as it runs. `catalog search --mode vss|hybrid` is refused while a server holds the file.
+
+`mcp --catalog-db` starts although the file does not exist yet. The catalog tools answer with an error that says how to
+create it, and work once it is there, without a restart. Such an HTTP server holds the file only while it answers a
+call, like a stdio one.
+
+Curation is attributed to `cli` from the command line, `web` from the web UI and `mcp` from any other MCP client,
+unless `curated_by` says otherwise. Clearing every curation field removes the attribution too.
+
+### catalog, login -- see the built-in help
 
 `erpl-adt bw --help`, `erpl-adt catalog --help` and `erpl-adt login --help` list every action with its flags
 and examples; the README has an overview of each (BW/4HANA modeling, Catalog, Installation).
@@ -531,7 +711,7 @@ The deploy workflow is an idempotent state machine: `discover → create package
 |------|---------|
 | 0 | Success |
 | 1 | Connection / Authentication / Authorization / CSRF error |
-| 2 | Package / NotFound error |
+| 2 | Package / NotFound error (also an unknown catalog entity or a `catalog sync` scope SAP does not have), or a usage error: unknown command or flag, missing argument, bad value, a name that exists in several types (JSON category `validation`) |
 | 3 | Clone error |
 | 4 | Pull error |
 | 5 | Activation error, activation failed or its answer was unreadable (`activate`, `source write --activate`, `source edit --activate`, `bw activate`), `abapgit export` of an object without an active version, or SAP answered a severity other than OK (`service publish`, `service unpublish`) |
@@ -540,17 +720,20 @@ The deploy workflow is an idempotent state machine: `discover → create package
 | 8 | ATC check error, or a priority-1 ATC finding (`check`) / an error from `source check`, or an object SAP did not check |
 | 9 | Transport error |
 | 10 | Timeout |
-| 99 | Internal error, or invalid input (a bad flag value, a malformed number, a misspelled flag on a strict command, a name that exists in several types, a filter the system ignores) - the JSON error says which: category `internal` or `validation` |
+| 99 | Internal error (JSON category `internal`), or a run that ended in a short dump (`runtime_dump`) |
 
 5, 7 and 8 also report *outcomes*: the run worked, but what it found should stop a
 script. They are the same in text and `--json` mode, and with `--json` the result
 is still printed on stdout (`failed`/`error_messages`, `all_passed`/`total_failed`,
 `findings`/`error_count`). ATC priority 2 and 3 findings and syntax warnings exit 0.
 
+With `--json` errors are JSON on stderr, and the process exit code equals their `exit_code`.
+
 An exit code 0 can come with warnings: a result that may be incomplete says so on stderr, or in the JSON where it has a
 key for it (`warnings`, `truncated`, `unresolved_includes`, ...). JSON errors of an HTTP 404 carry `not_found`
 (`object_missing`, `route_missing` or `unknown`), and a name that means several objects lists them in `candidates`. `catalog sync` exits 0 with
-status `partial` when a scope could not be read completely.
+status `partial` when a scope could not be read completely, 2 when a scope does not exist in SAP, and 1 with
+status `failed` when nothing could be read. Interrupted by SIGINT or SIGTERM it exits 130 or 143.
 
 HTTP 403 is classified by what the response carries, not by the status alone: a
 403 with a SAP application error is not a token problem -- "currently

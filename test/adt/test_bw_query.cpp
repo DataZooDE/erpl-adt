@@ -1,10 +1,12 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <erpl_adt/adt/bw_json.hpp>
 #include <erpl_adt/adt/bw_query.hpp>
 #include "../../test/mocks/mock_adt_session.hpp"
 
 #include <algorithm>
 #include <fstream>
+#include <regex>
 #include <sstream>
 #include <string>
 
@@ -156,7 +158,8 @@ TEST_CASE("BwReadQueryComponent: renders filter member values, not just the "
             const auto it = ref.attributes.find("formula");
             REQUIRE(it != ref.attributes.end());
             CHECK(it->second ==
-                  "IN (Berlin, London, Paris, New York, San Francisco)");
+                  "IN (1514 \"Berlin\", 1552 \"London\", 1592 \"Paris\", "
+                  "1612 \"New York\", 1614 \"San Francisco\")");
         }
     }
     CHECK(found);
@@ -166,9 +169,8 @@ TEST_CASE("BwReadQueryComponent: renders variable semantics (processing "
           "type, mandatory/optional, default)",
           "[adt][bw][query]") {
     // Real captured traffic: 0D_NW_ACTCMON is a SAPExit-processed, Optional,
-    // SingleValue variable with a default of "1" — previously discarded
-    // entirely (procType/inputType/represents/defaultHint are child
-    // elements, which CollectAttributes' own-attributes-only read misses).
+    // SingleValue variable. Its <defaultValues> select nothing; the "1" in
+    // <defaultHint> is SAP's type hint, not a value of the characteristic.
     MockAdtSession mock;
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
         {200, {}, LoadFixture("bw/live_query_0D_FC_NW_C01_Q0007.xml")}));
@@ -182,7 +184,9 @@ TEST_CASE("BwReadQueryComponent: renders variable semantics (processing "
             found = true;
             const auto it = ref.attributes.find("formula");
             REQUIRE(it != ref.attributes.end());
-            CHECK(it->second == "SAPExit, optional, SingleValue, default: 1");
+            CHECK(it->second == "SAPExit, optional, SingleValue");
+            CHECK(ref.attributes.count("default_values") == 0);
+            CHECK(ref.attributes.at("default_hint") == "1");
         }
     }
     CHECK(found);
@@ -278,8 +282,8 @@ TEST_CASE("BwReadQueryComponent: an excluded value is not rendered as selected",
           "[adt][bw][query]") {
     const auto xml = LoadFixture("bw/live_query_0TCT_MC11_Q0200_trimmed.xml");
     CHECK(RenderedFormula(xml, "0TCT_MC11_RK104", "RESTRICTEDMEASURE") ==
-          "0TCTREQERR WHERE 0TCTBWOTYPE = CUBE AND 0TCTLSTAGRQ NOT IN (#)");
-    CHECK(RenderedFormula(xml, "0TCTSYSID", "FILTER_FIELD") == "NOT IN (Not assigned)");
+          "0TCTREQERR WHERE 0TCTBWOTYPE = CUBE AND 0TCTLSTAGRQ NOT IN (# \"Not Assigned\")");
+    CHECK(RenderedFormula(xml, "0TCTSYSID", "FILTER_FIELD") == "NOT IN (# \"Not assigned\")");
 }
 
 TEST_CASE("BwReadQueryComponent: a selection by variable is not dropped",
@@ -294,7 +298,7 @@ TEST_CASE("BwReadQueryComponent: restriction on another key figure, with a shift
           "[adt][bw][query]") {
     const auto xml = LoadFixture("bw/live_query_0TCT_MCA1_Q0111_XLCS_trimmed.xml");
     CHECK(RenderedFormula(xml, "0TCT_MCA1_RK323", "RESTRICTEDMEASURE") ==
-          "0TCT_MCA1_CK310 WHERE 0CALDAY BETWEEN 0DAT-2 AND 0DAT");
+          "0TCT_MCA1_CK310 WHERE 0CALDAY BETWEEN 0DAT - 2 AND 0DAT");
 }
 
 TEST_CASE("BwReadQueryComponent: a hierarchy node selection is named as one",
@@ -680,4 +684,376 @@ TEST_CASE("BwRenderQueryGraphMermaid: a partial diagram says so", "[adt][bw][que
     graph.warnings = {"Failed to resolve VARIABLE Z:\r\nHTTP 406"};
     const auto mmd = BwRenderQueryGraphMermaid(graph, options);
     CHECK(mmd.rfind("graph TD\n%% warning: Failed to resolve VARIABLE Z:  HTTP 406\n", 0) == 0);
+}
+
+// ---------------------------------------------------------------------------
+// Structured behaviour: exception aggregation, main definition, local members.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+BwQueryComponentDetail Component(const std::string& type, const std::string& fixture) {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, LoadFixture("bw/" + fixture)}));
+    auto result = BwReadQueryComponent(mock, type, "ZQ");
+    REQUIRE(result.IsOk());
+    return std::move(result).Value();
+}
+
+}  // namespace
+
+TEST_CASE("BwReadQueryComponent: the main key figure's own definition", "[adt][bw][query]") {
+    const auto d = Component("CKF", "bw_object_query_rkf.xml");
+    REQUIRE(d.definition.has_value());
+    CHECK(d.definition->name == "0TCT_CKF_Q0107_02");
+    CHECK(d.definition->kind == "formula");
+    CHECK(d.definition->formula == "0TCT_MCWS_RK101 [exception: CNT by 0TCTLPRNAME]");
+    REQUIRE(d.definition->exception_aggregation.has_value());
+    CHECK(d.definition->exception_aggregation->type == "CNT");
+    CHECK(d.definition->exception_aggregation->ref_characteristic == "0TCTLPRNAME");
+    CHECK_FALSE(d.definition->exception_aggregation->exclude);
+}
+
+TEST_CASE("BwReadQueryComponent: exception aggregation of subcomponents and reference 0",
+          "[adt][bw][query]") {
+    const auto d = Component("CKF", "bw_object_query_ckf.xml");
+    REQUIRE(d.definition.has_value());
+    CHECK(d.definition->exception_aggregation->type == "SUM");
+    CHECK(d.definition->exception_aggregation->ref_characteristic.empty());
+    const auto sub = std::find_if(d.references.begin(), d.references.end(), [](const auto& r) {
+        return r.name == "0TCTHP24_CK_109";
+    });
+    REQUIRE(sub != d.references.end());
+    REQUIRE(sub->exception_aggregation.has_value());
+    CHECK(sub->exception_aggregation->type == "SUM");
+    // The formula string keeps its suffix, as before.
+    CHECK(sub->attributes.at("formula") == "0TCTDURTION / 0TCTSTAUIK [exception: SUM]");
+}
+
+TEST_CASE("BwReadQueryComponent: a restricted subcomponent is structured",
+          "[adt][bw][query]") {
+    const auto d = Component("CKF", "bw_object_query_rkf.xml");
+    const auto sub = std::find_if(d.references.begin(), d.references.end(), [](const auto& r) {
+        return r.name == "0TCT_MCWS_RK101";
+    });
+    REQUIRE(sub != d.references.end());
+    CHECK(sub->key_figure == "0TCTLPROOCC");
+    REQUIRE(sub->restrictions.size() == 1);
+    CHECK(sub->restrictions[0].characteristic == "0TCTBWOTYPE");
+    REQUIRE(sub->restrictions[0].selections.size() == 1);
+    CHECK(sub->restrictions[0].selections[0].op == "Equal");
+    CHECK(sub->restrictions[0].selections[0].low == "AINX");
+    CHECK_FALSE(sub->restrictions[0].selections[0].exclude);
+    CHECK_FALSE(sub->exception_aggregation.has_value());
+}
+
+TEST_CASE("BwReadQueryComponent: a shifted interval whose variable is in fromValue",
+          "[adt][bw][query]") {
+    // Hand-made: `shift` on the token, no fromShift.
+    const std::string xml =
+        "<Qry:queryResource xmlns:Qry=\"http://www.sap.com/bw/Query.ecore\" "
+        "xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">"
+        "<Qry:subComponents xsi:type=\"Qry:Variable\" id=\"V1\" technicalName=\"ZMONTH\"/>"
+        "<Qry:subComponents xsi:type=\"Qry:RestrictedMeasure\" technicalName=\"RK\">"
+        "<Qry:member xsi:type=\"Qry:MemberSelection\">"
+        "<Qry:groups infoObject=\"1KYFNM\"><Qry:tokens selectionType=\"keyFigure\" "
+        "operator=\"Equal\"><Qry:fromValue><Qry:value>KF</Qry:value></Qry:fromValue></Qry:tokens>"
+        "</Qry:groups><Qry:groups infoObject=\"0CALMONTH\">"
+        "<Qry:tokens operator=\"Equal\" shift=\"-11\" toShift=\"0\">"
+        "<Qry:fromValue><Qry:variable>V1</Qry:variable></Qry:fromValue></Qry:tokens>"
+        "</Qry:groups></Qry:member></Qry:subComponents></Qry:queryResource>";
+    CHECK(RenderedFormula(xml, "RK", "RESTRICTEDMEASURE") ==
+          "KF WHERE 0CALMONTH BETWEEN ZMONTH - 11 AND ZMONTH");
+}
+
+TEST_CASE("BwReadQueryComponent: local structure members keep their restrictions",
+          "[adt][bw][query]") {
+    const auto d = Component("QUERY", "live_query_0D_FC_NW_C01_Q0007.xml");
+    CHECK_FALSE(d.definition.has_value());  // a query is not a key figure
+    REQUIRE(d.members.size() == 1);
+    const auto& member = d.members[0];
+    CHECK(member.kind == "selection");
+    CHECK(member.name == "0D_NW_NETV");
+    CHECK(member.description == "Net Value stat curr");
+    CHECK(member.key_figure == "0D_NW_NETV");
+    CHECK(member.formula == "0D_NW_NETV WHERE 0D_NW_VERS = 0 \"Actual\"");
+    REQUIRE(member.restrictions.size() == 1);
+    CHECK(member.restrictions[0].characteristic == "0D_NW_VERS");
+    CHECK(member.restrictions[0].selections[0].low == "0");
+    CHECK(member.restrictions[0].selections[0].low_text == "Actual");
+    CHECK(BwRestrictionsToJson(member.restrictions)[0]["selections"][0]["low_text"] == "Actual");
+}
+
+TEST_CASE("BwReadQueryComponent: a variable's default is what its default values select",
+          "[adt][bw][query]") {
+    const auto d = Component("QUERY", "live_query_0D_FC_AE_VAR_Q02.xml");
+    bool found = false;
+    for (const auto& ref : d.references) {
+        if (ref.type != "VARIABLE") continue;
+        const auto formula = ref.attributes.find("formula");
+        REQUIRE(formula != ref.attributes.end());
+        if (ref.name == "0D_FC_P21") {
+            found = true;
+            CHECK(ref.attributes.at("default_values") == "FC014 \"Pressure Cooker\"");
+            CHECK(formula->second.find("default: FC014 \"Pressure Cooker\"") !=
+                  std::string::npos);
+        } else {
+            INFO(ref.name << ": " << formula->second);
+            CHECK(formula->second.find("default:") == std::string::npos);
+        }
+    }
+    CHECK(found);
+}
+
+TEST_CASE("BwReadQueryComponent: reports the served media type", "[adt][bw][query][mediatype]") {
+    const auto d = Component("CKF", "bw_object_query_rkf.xml");
+    CHECK(d.media_type == "application/vnd.sap.bw.modeling.ckf-v1_10_0+xml");
+}
+
+TEST_CASE("BwQueryGraph, JSON and lines show exception aggregation, definition and members",
+          "[adt][bw][query][json]") {
+    const auto rkf = Component("CKF", "bw_object_query_rkf.xml");
+    nlohmann::json j = {{"name", "kept"}};
+    BwAddQueryJson(rkf, j);
+    CHECK(j.at("name") == "kept");
+    CHECK(j.at("definition").at("exception_aggregation").at("type") == "CNT");
+    CHECK(j.at("definition").at("exception_aggregation").at("ref_characteristic") ==
+          "0TCTLPRNAME");
+    CHECK(j.at("exception_aggregation").at("type") == "CNT");
+    CHECK(j.at("components")[0].at("restrictions")[0].at("characteristic") == "0TCTBWOTYPE");
+    CHECK(j.contains("media_type"));
+
+    const auto query = Component("QUERY", "live_query_0D_FC_NW_C01_Q0007.xml");
+    nlohmann::json q = nlohmann::json::object();
+    BwAddQueryJson(query, q);
+    CHECK(q.at("members")[0].at("key_figure") == "0D_NW_NETV");
+
+    const auto lines = BwQueryLines(rkf);
+    CHECK(std::any_of(lines.begin(), lines.end(), [](const auto& line) {
+        return line.first == "Exception Aggregation" && line.second == "CNT by 0TCTLPRNAME";
+    }));
+
+    const auto ckf = Component("CKF", "bw_object_query_ckf.xml");
+    const auto graph = BwBuildQueryGraph(ckf);
+    CHECK(std::any_of(graph.nodes.begin(), graph.nodes.end(), [](const auto& n) {
+        return n.name == "0TCTHP24_CK_109" && n.attributes.count("exception_aggregation") > 0;
+    }));
+    CHECK(graph.nodes[0].attributes.at("exception_aggregation") == "SUM");
+}
+
+namespace {
+
+nlohmann::json ReadCapture(const std::string& name) {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, LoadFixture("bw/live_query_0BWTCT_" + name + ".xml")}));
+    auto result = BwReadQueryComponent(mock, "QUERY", name);
+    REQUIRE(result.IsOk());
+    return BwQueryComponentToJson(result.Value());
+}
+
+}  // namespace
+
+TEST_CASE("BwReadQueryComponent: the 0BWTCT queries hold no unknown parts",
+          "[adt][bw][query]") {
+    for (const char* name : {"0TCT_MC11_Q0140", "0TCT_MC01_Q0114", "0TCT_MCWS_Q0107",
+                             "0D_FC_NW_C01_Q0011"}) {
+        INFO(name);
+        const auto document = ReadCapture(name);
+        CHECK(document.value("unknown_parts", nlohmann::json::array()) ==
+              nlohmann::json::array());
+    }
+}
+
+TEST_CASE("BwReadQueryComponent: exceptions of a query are typed", "[adt][bw][query]") {
+    const auto document = ReadCapture("0TCT_MC11_Q0140");
+    const auto& exception = document.at("main_component").at("exceptions").at(0);
+    CHECK(exception.at("description").at("default") == false);
+    CHECK(exception.at("default_hint").at("type") == "Constant");
+    CHECK(exception.at("defined_cell_first_struc").at("data_cell_mode") == "GivenElement");
+    CHECK(exception.at("defined_cell_first_struc").at("member").is_string());
+    CHECK(exception.at("data_cell_first_struc").at("data_cell_mode") == "EvaluatedElement");
+    const auto& token = exception.at("tokens").at(0);
+    CHECK(token.at("kind") == "SelectionTokenForException");
+    CHECK(token.at("alert_level") == "Critical1");
+    CHECK(token.at("operator") == "Between");
+    CHECK(token.at("from_value").at("value") == "1");
+    CHECK(token.at("to_value").at("value") == "2");
+}
+
+TEST_CASE("BwReadQueryComponent: member priorities of a query are numbers",
+          "[adt][bw][query]") {
+    // The backend writes priority="11 ", with a blank behind the number.
+    const auto priority = [](const nlohmann::json& document, const char* kind) {
+        return document.at("main_component")
+            .at("priorities")
+            .at(kind)
+            .at("tokens")
+            .at(0)
+            .at("priority");
+    };
+    const auto exceptions = ReadCapture("0TCT_MC11_Q0140");
+    CHECK(priority(exceptions, "emphasize") == 11);
+    CHECK(priority(exceptions, "single_values_as").is_number_integer());
+    CHECK(priority(ReadCapture("0TCT_MC01_Q0114"), "decimals").is_number_integer());
+    const auto signs = ReadCapture("0TCT_MCWS_Q0107");
+    CHECK(priority(signs, "sign_inversion") == 2);
+    CHECK(priority(signs, "formula_collision") == 5);
+}
+
+TEST_CASE("BwReadQueryComponent: a hierarchy's date by variable is read", "[adt][bw][query]") {
+    const auto document = ReadCapture("0D_FC_NW_C01_Q0011");
+    nlohmann::json date_to;
+    for (const auto& row : document.at("main_component").at("rows")) {
+        if (row.contains("hierarchy") && row.at("hierarchy").contains("date_to")) {
+            date_to = row.at("hierarchy").at("date_to");
+        }
+    }
+    CHECK(date_to.value("value", "") == "0D_NW_KEYD");
+    CHECK(date_to.value("type", "") == "VariableCIN");
+    CHECK(date_to.value("variable", "") == "00O2TM3G7VWQM0SGVPY0P77F0");
+}
+
+namespace {
+
+BwQueryComponentDetail ReadFixtureQuery(const std::string& fixture) {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, LoadFixture(fixture)}));
+    auto result = BwReadQueryComponent(mock, "QUERY", "Q");
+    REQUIRE(result.IsOk());
+    return result.Value();
+}
+
+// The formulas of the calculated key figures of a query, one per line.
+std::string Formulas(const BwQueryComponentDetail& detail) {
+    std::string all;
+    for (const auto& ref : detail.references) {
+        const auto it = ref.attributes.find("formula");
+        if (it != ref.attributes.end()) all += it->second + "\n";
+    }
+    for (const auto& member : detail.members) all += member.formula + "\n";
+    return all;
+}
+
+}  // namespace
+
+// The fixtures' trees: /(+(a, b), 2) and *(/(-(a, b), b), 100).
+TEST_CASE("BwReadQueryComponent: a formula keeps the grouping of its tree",
+          "[adt][bw][query]") {
+    const auto mc22 = Formulas(
+        ReadFixtureQuery("bw/live_query_0BWTCT_0TCT_MC22_Q0102.xml"));
+    CHECK(mc22.find("(0TCT_MC22_CK324 + 0TCT_MC22_CK424) / 2\n") != std::string::npos);
+
+    const auto mc01 = ReadFixtureQuery("bw/live_query_0BWTCT_0TCT_MC01_Q0122.xml");
+    const auto formulas = Formulas(mc01);
+    INFO(formulas);
+    CHECK(std::regex_search(formulas,
+                            std::regex(R"(\((\S+) - (\S+)\) / \2 \* 100)")));
+}
+
+TEST_CASE("BwReadQueryComponent: brackets only where the grouping needs them",
+          "[adt][bw][query]") {
+    const auto render = [](const std::string& token) {
+        MockAdtSession mock;
+        mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+            {200, {},
+             R"(<Qry:queryResource xmlns:Qry="q" xmlns:xsi="i"><Qry:mainComponent )"
+             R"(xsi:type="Qry:CalculatedMeasure" technicalName="C"><Qry:member )"
+             R"(xsi:type="Qry:MemberFormula"><Qry:formulaDefinition>)" + token +
+             R"(</Qry:formulaDefinition></Qry:member></Qry:mainComponent></Qry:queryResource>)"}));
+        auto result = BwReadQueryComponent(mock, "CKF", "C");
+        REQUIRE(result.IsOk());
+        REQUIRE(result.Value().definition.has_value());
+        return result.Value().definition->formula;
+    };
+    const auto op = [](const std::string& tag, const std::string& code,
+                       const std::string& left, const std::string& right) {
+        return "<Qry:" + tag + R"( xsi:type="Qry:FormulaInfixOperator" code=")" + code +
+               R"(">)" + left + right + "</Qry:" + tag + ">";
+    };
+    const auto leaf = [](const std::string& value) {
+        return R"(<Qry:childToken xsi:type="Qry:FormulaConstant" value=")" + value + R"("/>)";
+    };
+    const auto pair = [&](const std::string& code, const std::string& a, const std::string& b) {
+        return op("childToken", code, leaf(a), leaf(b));
+    };
+    CHECK(render(op("formulaToken", "-", pair("-", "a", "b"), leaf("c"))) == "a - b - c");
+    CHECK(render(op("formulaToken", "-", leaf("a"), pair("-", "b", "c"))) == "a - (b - c)");
+    CHECK(render(op("formulaToken", "+", leaf("a"), pair("+", "b", "c"))) == "a + b + c");
+    CHECK(render(op("formulaToken", "/", leaf("a"), pair("*", "b", "c"))) == "a / (b * c)");
+    CHECK(render(op("formulaToken", "+", pair("*", "a", "b"), leaf("c"))) == "a * b + c");
+    CHECK(render(op("formulaToken", "**", pair("**", "a", "b"), leaf("c"))) == "(a ** b) ** c");
+    CHECK(render(op("formulaToken", "*", pair("%A", "a", "b"), leaf("c"))) == "(a %A b) * c");
+    // A sign binds less than **: -2 ** 2 would read as -(2 ** 2).
+    const auto sign = [&](const std::string& value) {
+        return R"(<Qry:childToken xsi:type="Qry:FormulaSignOperator" code="-">)" + leaf(value) +
+               "</Qry:childToken>";
+    };
+    CHECK(render(op("formulaToken", "**", leaf("-2"), leaf("2"))) == "(-2) ** 2");
+    CHECK(render(op("formulaToken", "**", leaf("a"), leaf("-2"))) == "a ** (-2)");
+    CHECK(render(op("formulaToken", "**", sign("a"), leaf("2"))) == "(-(a)) ** 2");
+    CHECK(render(op("formulaToken", "*", leaf("-2"), leaf("a"))) == "-2 * a");
+}
+
+TEST_CASE("BwReadQueryComponent: labels SAP escapes twice are decoded", "[adt][bw][query]") {
+    const auto detail = ReadFixtureQuery("bw/live_query_0BWTCT_0TCT_MC01_Q0122.xml");
+    const auto json = BwQueryComponentToJson(detail).dump();
+    CHECK(json.find("&#x") == std::string::npos);
+    CHECK(json.find("Short-Term Total Time") != std::string::npos);
+    // The document itself stays as served.
+    CHECK(detail.raw_xml.find("&amp;#xD;&amp;#xA;") != std::string::npos);
+}
+
+TEST_CASE("BwReadQueryComponent: exceptions with their key figures and alert levels",
+          "[adt][bw][query]") {
+    const auto detail = ReadFixtureQuery("bw/live_query_0BWTCT_0TCT_MC22_Q0102.xml");
+    const auto json = BwQueryComponentToJson(detail);
+    REQUIRE(json.contains("exceptions"));
+    const auto& first = json.at("exceptions").at(0);
+    CHECK(first.at("description") == "Dev. of Dur. in %");
+    CHECK(first.at("active") == true);
+    REQUIRE(first.at("key_figures").size() == 1);
+    CHECK_FALSE(first.at("key_figures").at(0).at("name").get<std::string>().empty());
+    CHECK(first.at("levels").at(0) ==
+          nlohmann::json({{"level", "Critical1"}, {"severity", "critical"}, {"grade", 1},
+                          {"rank", 4}, {"color", "yellow"}, {"operator", "Between"},
+                          {"low", "10"}, {"high", "30"}}));
+    CHECK(first.at("levels").at(1) ==
+          nlohmann::json({{"level", "Bad1"}, {"severity", "bad"}, {"grade", 1}, {"rank", 7},
+                          {"color", "red"}, {"operator", "GreaterThan"}, {"low", "30"}}));
+}
+
+TEST_CASE("BwReadQueryComponent: the offset to a variable is part of the selection",
+          "[adt][bw][query]") {
+    // Captured live: "Orders" and "Orders previous year" differ only by shift="-12".
+    const auto xml = LoadFixture("bw/live_query_ZSDC01_Q002.xml");
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, xml}));
+    auto result = BwReadQueryComponent(mock, "QUERY", "ZSDC01_Q002");
+    REQUIRE(result.IsOk());
+    const auto json = BwQueryComponentToJson(result.Value()).dump();
+    CHECK(json.find("0CALMONTH = ZPN_MONTH\"") != std::string::npos);
+    CHECK(json.find("0CALMONTH = ZPN_MONTH - 12\"") != std::string::npos);
+    CHECK(json.find("\"low\":\"ZPN_MONTH - 12\"") != std::string::npos);
+    CHECK(json.find("\"low_shift\":-12") != std::string::npos);
+    CHECK(json.find("default: BETWEEN 20.2601 AND 20.2611") != std::string::npos);
+}
+
+TEST_CASE("BwReadQueryComponent: an interval shifted at one end of a variable",
+          "[adt][bw][query]") {
+    // Hand-made: the trial system has no query with a toShift on a variable.
+    const std::string xml =
+        "<Qry:queryResource xmlns:Qry=\"http://www.sap.com/bw/Query.ecore\" "
+        "xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">"
+        "<Qry:subComponents xsi:type=\"Qry:Variable\" id=\"V1\" technicalName=\"ZMONTH\"/>"
+        "<Qry:subComponents xsi:type=\"Qry:RestrictedMeasure\" technicalName=\"RK\">"
+        "<Qry:member xsi:type=\"Qry:MemberSelection\">"
+        "<Qry:groups infoObject=\"1KYFNM\"><Qry:tokens selectionType=\"keyFigure\" "
+        "operator=\"Equal\"><Qry:fromValue><Qry:value>KF</Qry:value></Qry:fromValue></Qry:tokens>"
+        "</Qry:groups><Qry:groups infoObject=\"0CALMONTH\">"
+        "<Qry:tokens xsi:type=\"Qry:SelectionVariable\" variable=\"V1\" shift=\"-12\" "
+        "toShift=\"0\" operator=\"Equal\"/></Qry:groups></Qry:member></Qry:subComponents>"
+        "</Qry:queryResource>";
+    CHECK(RenderedFormula(xml, "RK", "RESTRICTEDMEASURE") ==
+          "KF WHERE 0CALMONTH BETWEEN ZMONTH - 12 AND ZMONTH");
 }

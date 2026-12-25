@@ -10,6 +10,9 @@ namespace erpl_adt {
 
 namespace {
 
+// A misused command line: unknown command or flag, missing argument.
+constexpr int kUsageExitCode = 2;
+
 // Check if --json appears anywhere in argv (for pre-parse error formatting).
 bool HasJsonFlag(int argc, const char* const* argv) {
     for (int i = 1; i < argc; ++i) {
@@ -19,13 +22,13 @@ bool HasJsonFlag(int argc, const char* const* argv) {
 }
 
 // Emit a JSON-formatted error object to stderr.
-void PrintJsonError(const std::string& message, std::ostream& out) {
+void PrintJsonError(const std::string& message, std::ostream& out, int exit_code = kUsageExitCode) {
     // Built with the JSON library (the message holds user input, e.g. a flag
     // name) and in the shape of every other error: a usage error is
-    // category "validation", exit code 99 (#84).
+    // category "validation", exit code 2.
     out << nlohmann::json{{"error", {{"message", message},
                                      {"category", "validation"},
-                                     {"exit_code", 99}}}}
+                                     {"exit_code", exit_code}}}}
                .dump()
         << "\n";
 }
@@ -76,7 +79,9 @@ bool CommandRouter::IsBooleanFlag(std::string_view arg) {
            arg == "--no-telemetry" || arg == "--embed" || arg == "--resume" ||
            arg == "--resolve-ddic-types" || arg == "--include-raw-source" ||
            arg == "--keep-lock" || arg == "--dry-run" || arg == "--keep-helper" ||
-           arg == "--full" || arg == "--apply" || arg == "--capabilities";
+           arg == "--full" || arg == "--apply" || arg == "--capabilities" ||
+           arg == "--with-routine-source" || arg == "--no-iobj-details" ||
+           arg == "--no-curation";
 }
 
 void CommandRouter::Register(const std::string& group,
@@ -124,19 +129,6 @@ void CommandRouter::SetDefaultAction(const std::string& group,
     default_actions_[group] = action;
 }
 
-void CommandRouter::SetStrictFlags(const std::string& group) {
-    strict_flag_groups_.insert(group);
-}
-
-void CommandRouter::SetStrictFlags(const std::string& group, const std::string& action) {
-    strict_flag_commands_.insert(group + ":" + action);
-}
-
-bool CommandRouter::IsStrictFlags(const std::string& group, const std::string& action) const {
-    return strict_flag_groups_.count(group) > 0 ||
-           strict_flag_commands_.count(group + ":" + action) > 0;
-}
-
 const std::vector<std::string>& CommandRouter::GlobalFlagNames() {
     static const std::vector<std::string> names = {
         "host", "port", "user", "password", "password-env", "client", "language",
@@ -166,9 +158,9 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
                 if (HasGroup(group)) {
                     if (json_mode) {
                         PrintJsonError("Missing action for group '" + group + "'", std::cerr);
-                    } else {
-                        PrintGroupHelp(group, std::cout);
+                        return kUsageExitCode;
                     }
+                    PrintGroupHelp(group, std::cout);
                     return 0;
                 }
             }
@@ -180,15 +172,18 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
             std::cerr << "Error: " << err << "\n";
             PrintHelp(std::cerr);
         }
-        return 1;
+        return kUsageExitCode;
     }
 
     auto args = std::move(parse_result).Value();
     json_mode = json_mode || args.flags.count("json") > 0;
 
     if (args.bare_group && bare_default_groups_.count(args.group) == 0 && HasGroup(args.group)) {
-        if (json_mode) PrintJsonError("Missing action for group '" + args.group + "'", std::cerr);
-        else PrintGroupHelp(args.group, std::cout);
+        if (json_mode) {
+            PrintJsonError("Missing action for group '" + args.group + "'", std::cerr);
+            return kUsageExitCode;
+        }
+        PrintGroupHelp(args.group, std::cout);
         return 0;
     }
     if (args.action.empty()) {
@@ -206,7 +201,7 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
                     std::cerr << "Error: unknown command group '" << args.group << "'\n";
                     PrintHelp(std::cerr);
                 }
-                return 1;
+                return kUsageExitCode;
             }
             return 0;
         }
@@ -222,7 +217,7 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
                           << " <action> [args]\n";
                 PrintHelp(std::cerr);
             }
-            return 1;
+            return kUsageExitCode;
         }
     }
 
@@ -241,7 +236,7 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
                 std::cerr << "Error: unknown command group '" << args.group << "'\n";
                 PrintHelp(std::cerr);
             }
-            return 1;
+            return kUsageExitCode;
         }
         return 0;
     }
@@ -261,7 +256,7 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
                           << " " << args.action << "'\n";
                 PrintHelp(std::cerr);
             }
-            return 1;
+            return kUsageExitCode;
         }
         return 0;
     }
@@ -293,7 +288,7 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
                 PrintHelp(std::cerr);
             }
         }
-        return 1;
+        return kUsageExitCode;
     }
 
     std::vector<std::string> known = GlobalFlagNames();
@@ -302,7 +297,8 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
             known.push_back(f.name);
         }
     }
-    const bool strict = IsStrictFlags(args.group, args.action);
+    // A misspelt flag (--max-dept, --simulat) must not silently do something
+    // else than was meant, so no command runs with one.
     for (const auto& [flag, value] : args.flags) {
         if (std::find(known.begin(), known.end(), flag) != known.end()) {
             continue;
@@ -317,23 +313,35 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
             }
         }
         const std::string command = "'" + args.group + " " + args.action + "'";
-        if (!strict) {
-            std::cerr << "warning: unknown flag --" << flag << " for " << command << hint << "\n";
-            continue;
-        }
         const std::string message = "Unknown flag --" + flag + " for " + command + hint +
                                     ". Nothing was done; see 'erpl-adt " + args.group + " " +
                                     args.action + " --help'.";
         if (json_mode) {
-            PrintJsonError(message, std::cerr);
+            PrintJsonError(message, std::cerr, kUsageExitCode);
         } else {
             std::cerr << "Error: " << message << "\n";
         }
-        return 99;
+        return kUsageExitCode;
     }
 
     return it->second.handler(args);
 }
+
+namespace {
+
+// The scope of `catalog` commands can be given more than once and adds up;
+// every other flag keeps the last value.
+void SetFlag(CommandArgs& args, const std::string& key, const std::string& value) {
+    const auto before = args.flags.find(key);
+    if (args.group == "catalog" && (key == "package" || key == "infoarea") &&
+        before != args.flags.end()) {
+        before->second += "," + value;
+        return;
+    }
+    args.flags[key] = value;
+}
+
+}  // namespace
 
 Result<CommandArgs, std::string> CommandRouter::Parse(
     int argc, const char* const* argv) {
@@ -402,19 +410,19 @@ Result<CommandArgs, std::string> CommandRouter::Parse(
             if (eq != std::string_view::npos) {
                 auto key = std::string(arg.substr(2, eq - 2));
                 auto val = std::string(arg.substr(eq + 1));
-                args.flags[key] = val;
+                SetFlag(args, key, val);
                 ++i;
             } else {
                 auto key = std::string(arg.substr(2));
                 if (CommandRouter::IsBooleanFlag(arg)) {
-                    args.flags[key] = "true";
+                    SetFlag(args, key, "true");
                     ++i;
                 } else if (i + 1 < argc &&
                            std::string_view{argv[i + 1]}.substr(0, 2) != "--") {
-                    args.flags[key] = argv[i + 1];
+                    SetFlag(args, key, argv[i + 1]);
                     i += 2;
                 } else {
-                    args.flags[key] = "true";
+                    SetFlag(args, key, "true");
                     ++i;
                 }
             }

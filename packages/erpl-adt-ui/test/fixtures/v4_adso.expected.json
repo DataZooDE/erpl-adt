@@ -1,0 +1,16 @@
+{
+ "adso": [
+  {
+   "activate_data": true,
+   "cube_delta_only": false,
+   "direct_update": false,
+   "is_ncum": false,
+   "model_type": "standard",
+   "planning_mode": false,
+   "snapshot": false,
+   "unique_records": false,
+   "write_changelog": true
+  }
+ ],
+ "id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137"
+}

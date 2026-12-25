@@ -1,0 +1,41 @@
+{
+ "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
+ "x_query_axes": [
+  {
+   "axis": "rows",
+   "name": "0D_FC_CUST"
+  },
+  {
+   "axis": "columns",
+   "name": "1KYFNM"
+  },
+  {
+   "axis": "rows",
+   "name": "0D_FC_DREG"
+  }
+ ],
+ "x_query_conditions": [
+  {
+   "operator": "LessThan",
+   "value": "10"
+  },
+  {
+   "operator": "TopN",
+   "value": "5"
+  }
+ ],
+ "x_query_filters": [],
+ "x_query_keyfigures": [
+  {
+   "component_type": "selection",
+   "formula": "0D_FC_NETSA",
+   "name": "Net Sales (Analytic Engine - Demo)"
+  }
+ ],
+ "x_query_provider": [
+  {
+   "provider": "ZSDC01"
+  }
+ ],
+ "x_query_variables": []
+}

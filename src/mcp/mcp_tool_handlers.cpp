@@ -1,6 +1,9 @@
 #include <erpl_adt/mcp/mcp_tool_handlers.hpp>
 #include <erpl_adt/mcp/tool_metadata.hpp>
 
+#include <erpl_adt/adt/bw_hcpr.hpp>
+#include <erpl_adt/adt/bw_iobj.hpp>
+#include <erpl_adt/adt/bw_json.hpp>
 #include <erpl_adt/adt/bw_activation.hpp>
 #include <erpl_adt/adt/bw_discovery.hpp>
 #include <erpl_adt/adt/bw_jobs.hpp>
@@ -39,6 +42,7 @@
 #include <erpl_adt/adt/transport.hpp>
 #include <erpl_adt/adt/dumps.hpp>
 #include <erpl_adt/adt/xml_codec.hpp>
+#include <erpl_adt/cli/command_executor.hpp>
 
 #include <nlohmann/json.hpp>
 
@@ -129,6 +133,92 @@ int OptInt(const nlohmann::json& params, const std::string& key,
     return default_val;
 }
 
+// `fallback` when the option is absent or no boolean.
+bool OptBool(const nlohmann::json& params, const std::string& key, bool fallback = false) {
+    return params.contains(key) && params[key].is_boolean() ? params[key].get<bool>() : fallback;
+}
+
+// ---------------------------------------------------------------------------
+// Object arguments: a name or an ADT URI, as the CLI takes them
+// ---------------------------------------------------------------------------
+
+constexpr const char* kAdtPrefix = "/sap/bc/adt/";
+
+ToolResult MakeValidationResult(const std::string& operation, const std::string& message,
+                                const std::string& hint) {
+    Error error{operation, "", std::nullopt, message, std::nullopt,
+                ErrorCategory::Validation};
+    error.hint = hint;
+    return MakeErrorResult(error);
+}
+
+bool IsAdtUri(const std::string& value) { return value.rfind(kAdtPrefix, 0) == 0; }
+
+// A URL or a URI of something else: no object name looks like this (a
+// namespaced name such as /DMO/CL_X does start with a slash).
+std::optional<ToolResult> RefuseMalformedUri(const std::string& operation,
+                                             const std::string& value) {
+    const bool malformed = value.find("://") != std::string::npos ||
+                           value.rfind("sap/", 0) == 0 ||
+                           (value.rfind("/sap/", 0) == 0 && !IsAdtUri(value));
+    if (!malformed) return std::nullopt;
+    return MakeValidationResult(operation, "Not an ADT object URI: " + value,
+                                "Pass an object name, or a URI starting with /sap/bc/adt/ "
+                                "(adt_search returns it).");
+}
+
+// A resolver error worded for a tool caller instead of a command line.
+ToolResult MakeResolveError(Error error) {
+    if (error.category == ErrorCategory::NotFound) {
+        error.hint = "Use adt_search to find the object, then pass its name or URI as 'uri'.";
+    } else if (error.category == ErrorCategory::Validation) {
+        error.hint = "Nothing was done. Pass the URI of the object you mean as 'uri'.";
+    }
+    return MakeErrorResult(error);
+}
+
+// The object URI for a name or URI; nullopt with out_error set otherwise.
+std::optional<std::string> ObjectUriArg(IAdtSession& session, const std::string& operation,
+                                        const std::string& value, ToolResult& out_error) {
+    if (auto refused = RefuseMalformedUri(operation, value)) {
+        out_error = std::move(*refused);
+        return std::nullopt;
+    }
+    auto resolved = ResolveObjectUri(session, value);
+    if (resolved.IsErr()) {
+        out_error = MakeResolveError(std::move(resolved).Error());
+        return std::nullopt;
+    }
+    return std::move(resolved).Value();
+}
+
+std::optional<SourceTarget> SourceArg(IAdtSession& session, const std::string& operation,
+                                      const std::string& value, ToolResult& out_error) {
+    if (auto refused = RefuseMalformedUri(operation, value)) {
+        out_error = std::move(*refused);
+        return std::nullopt;
+    }
+    auto resolved = ResolveSourceTarget(session, value, std::nullopt);
+    if (resolved.IsErr()) {
+        out_error = MakeResolveError(std::move(resolved).Error());
+        return std::nullopt;
+    }
+    return std::move(resolved).Value();
+}
+
+// lock, unlock and delete take a URI only, as `erpl-adt object ...` does.
+std::optional<ObjectUri> UriOnlyArg(const std::string& operation, const std::string& value,
+                                    ToolResult& out_error) {
+    auto uri = ObjectUri::Create(value);
+    if (uri.IsErr()) {
+        out_error = MakeValidationResult(operation, "Invalid URI: " + uri.Error(),
+                                         "Pass the object URI (starting with /sap/bc/adt/) "
+                                         "that adt_search returns; this tool takes no name.");
+        return std::nullopt;
+    }
+    return std::move(uri).Value();
+}
+
 // ---------------------------------------------------------------------------
 // JSON Schema helpers
 // ---------------------------------------------------------------------------
@@ -139,6 +229,20 @@ nlohmann::json StringProp(const std::string& desc) {
 
 nlohmann::json IntProp(const std::string& desc) {
     return {{"type", "integer"}, {"description", desc}};
+}
+
+nlohmann::json IntProp(const std::string& desc, int minimum) {
+    return {{"type", "integer"}, {"description", desc}, {"minimum", minimum}};
+}
+
+nlohmann::json VersionProp() {
+    return {{"type", "string"},
+            {"enum", {"active", "inactive"}},
+            {"description", "Version: 'active' (default) or 'inactive'"}};
+}
+
+nlohmann::json BoolProp(const std::string& desc) {
+    return {{"type", "boolean"}, {"description", desc}};
 }
 
 nlohmann::json MakeSchema(nlohmann::json properties,
@@ -190,7 +294,9 @@ ToolResult HandleSearch(IAdtSession& session, const nlohmann::json& params) {
 ToolResult HandleReadObject(IAdtSession& session,
                             const nlohmann::json& params) {
     ToolResult err;
-    auto uri_str = RequireString(params, "uri", err);
+    auto arg = RequireString(params, "uri", err);
+    if (!arg) return err;
+    auto uri_str = ObjectUriArg(session, "adt_read_object", *arg, err);
     if (!uri_str) return err;
 
     auto uri_result = ObjectUri::Create(*uri_str);
@@ -227,8 +333,11 @@ ToolResult HandleReadSource(IAdtSession& session,
     auto uri = RequireString(params, "uri", err);
     if (!uri) return err;
 
+    auto target = SourceArg(session, "adt_read_source", *uri, err);
+    if (!target) return err;
+
     auto version = OptString(params, "version", "active");
-    auto result = ReadSource(session, *uri, version);
+    auto result = ReadSource(session, target->source_uri, version);
     if (result.IsErr()) return MakeErrorResult(result.Error());
 
     nlohmann::json j;
@@ -242,6 +351,13 @@ ToolResult HandleCheckSyntax(IAdtSession& session,
     ToolResult err;
     auto uri = RequireString(params, "uri", err);
     if (!uri) return err;
+
+    // As `source check`: a URI is checked as given, a name means its main source.
+    if (!IsAdtUri(*uri)) {
+        auto target = SourceArg(session, "adt_check_syntax", *uri, err);
+        if (!target) return err;
+        uri = target->source_uri;
+    }
 
     auto result = CheckSyntax(session, *uri,
                               OptString(params, "version", "active"));
@@ -267,7 +383,9 @@ ToolResult HandleCheckSyntax(IAdtSession& session,
 ToolResult HandleRunTests(IAdtSession& session,
                           const nlohmann::json& params) {
     ToolResult err;
-    auto uri = RequireString(params, "uri", err);
+    auto arg = RequireString(params, "uri", err);
+    if (!arg) return err;
+    auto uri = ObjectUriArg(session, "adt_run_tests", *arg, err);
     if (!uri) return err;
 
     auto result = RunTests(session, *uri);
@@ -278,8 +396,12 @@ ToolResult HandleRunTests(IAdtSession& session,
     j["total_methods"] = tr.TotalMethods();
     j["total_failed"] = tr.TotalFailed();
     j["total_skipped"] = tr.TotalSkipped();
-    j["all_passed"] = tr.AllPassed();
+    j["tests_run"] = tr.TotalMethods();
+    j["all_passed"] = tr.AllPassed() && tr.TotalMethods() > 0;
     j["passed"] = tr.AllPassed();  // the rule the CLI's exit 7 uses (#84)
+    if (tr.TotalMethods() == 0) {
+        j["note"] = "No test method was run: this says nothing about the code.";
+    }
     if (!tr.alerts.empty()) {
         j["alerts"] = nlohmann::json::array();
         for (const auto& a : tr.alerts) {
@@ -375,6 +497,8 @@ ToolResult HandleShowDump(IAdtSession& session, const nlohmann::json& params) {
 }
 
 // adt_run_atc
+constexpr int kAtcTimeoutSeconds = 120;
+
 // adt_publish_service / adt_unpublish_service (#104)
 ToolResult HandleServicePublishJob(IAdtSession& session, const nlohmann::json& params,
                                    ServicePublishAction action) {
@@ -397,12 +521,27 @@ ToolResult HandleServicePublishJob(IAdtSession& session, const nlohmann::json& p
 ToolResult HandleRunAtc(IAdtSession& session,
                         const nlohmann::json& params) {
     ToolResult err;
-    auto uri = RequireString(params, "uri", err);
+    auto arg = RequireString(params, "uri", err);
+    if (!arg) return err;
+    auto uri = ObjectUriArg(session, "adt_run_atc", *arg, err);
     if (!uri) return err;
 
     auto variant = OptString(params, "check_variant", "");
+    // ATC answers when it is done, and can take minutes; an agent's call must
+    // not sit there for the session's 10 minutes without a word.
+    const int seconds = OptInt(params, "timeout_seconds", kAtcTimeoutSeconds);
+    session.SetReadTimeout(std::chrono::seconds(seconds));
     auto result = RunAtcCheck(session, *uri, variant);
-    if (result.IsErr()) return MakeErrorResult(result.Error());
+    session.SetReadTimeout(std::nullopt);
+    if (result.IsErr()) {
+        auto error = result.Error();
+        if (error.category == ErrorCategory::Timeout) {
+            error.hint = "ATC did not answer within " + std::to_string(seconds) +
+                         " s. Pass a larger timeout_seconds. The run may still be going on in "
+                         "SAP.";
+        }
+        return MakeErrorResult(error);
+    }
 
     const auto& atc = result.Value();
     nlohmann::json j;
@@ -428,7 +567,8 @@ ToolResult HandleRunAtc(IAdtSession& session,
 // adt_list_transports
 ToolResult HandleListTransports(IAdtSession& session,
                                 const nlohmann::json& params) {
-    auto user = OptString(params, "user", "DEVELOPER");
+    auto user = OptString(params, "user");
+    if (user.empty()) user = session.LogonUserName();
     auto result = ListTransports(session, user);
     if (result.IsErr()) return MakeErrorResult(result.Error());
 
@@ -517,6 +657,9 @@ std::optional<CatalogBuildOptions> ParseCatalogBuildOptionsForMcp(const nlohmann
     options.packages = packages;
     options.infoareas = infoareas;
     options.max_depth = OptInt(params, "max_depth", 50);
+    options.include_raw_source = OptBool(params, "include_raw_source");
+    options.iobj_details = OptBool(params, "iobj_details", true);
+    options.with_routine_source = OptBool(params, "with_routine_source");
     return options;
 }
 
@@ -691,11 +834,11 @@ ToolResult HandleLock(IAdtSession& session,
     auto uri_str = RequireString(params, "uri", err);
     if (!uri_str) return err;
 
-    auto uri_result = ObjectUri::Create(*uri_str);
-    if (uri_result.IsErr()) return MakeParamError("Invalid URI: " + uri_result.Error());
+    auto uri_result = UriOnlyArg("adt_lock", *uri_str, err);
+    if (!uri_result) return err;
 
     session.SetStateful(true);
-    auto result = LockObject(session, uri_result.Value());
+    auto result = LockObject(session, *uri_result);
     if (result.IsErr()) {
         session.SetStateful(false);
         return MakeErrorResult(result.Error());
@@ -719,12 +862,12 @@ ToolResult HandleUnlock(IAdtSession& session,
     auto handle_str = RequireString(params, "lock_handle", err);
     if (!handle_str) return err;
 
-    auto uri_result = ObjectUri::Create(*uri_str);
-    if (uri_result.IsErr()) return MakeParamError("Invalid URI: " + uri_result.Error());
+    auto uri_result = UriOnlyArg("adt_unlock", *uri_str, err);
+    if (!uri_result) return err;
     auto handle_result = LockHandle::Create(*handle_str);
     if (handle_result.IsErr()) return MakeParamError("Invalid handle: " + handle_result.Error());
 
-    auto result = UnlockObject(session, uri_result.Value(), handle_result.Value());
+    auto result = UnlockObject(session, *uri_result, handle_result.Value());
     session.SetStateful(false);
     if (result.IsErr()) return MakeErrorResult(result.Error());
 
@@ -754,6 +897,9 @@ ToolResult HandleWriteSource(IAdtSession& session,
     if (!uri) return err;
     auto source = RequireString(params, "source", err);
     if (!source) return err;
+    auto target = SourceArg(session, "adt_write_source", *uri, err);
+    if (!target) return err;
+    uri = target->source_uri;
 
     std::optional<std::string> transport;
     auto transport_str = OptString(params, "transport");
@@ -774,14 +920,8 @@ ToolResult HandleWriteSource(IAdtSession& session,
                                   handle_result.Value(), transport);
         if (result.IsErr()) return MakeErrorResult(result.Error());
     } else {
-        // Auto-lock mode: derive object URI, lock -> write -> unlock.
-        auto obj_uri_str = DeriveObjectUriFromSourceUri(*uri);
-        if (!obj_uri_str) {
-            return MakeParamError(
-                "Cannot derive object URI from source URI "
-                "(expected /source/ or /includes/ segment): " + *uri);
-        }
-        auto obj_uri = ObjectUri::Create(*obj_uri_str);
+        // Auto-lock mode: lock -> write -> unlock.
+        auto obj_uri = ObjectUri::Create(target->object_uri);
         if (obj_uri.IsErr()) {
             return MakeParamError("Invalid object URI: " + obj_uri.Error());
         }
@@ -852,8 +992,8 @@ ToolResult HandleDeleteObject(IAdtSession& session,
     auto uri_str = RequireString(params, "uri", err);
     if (!uri_str) return err;
 
-    auto uri_result = ObjectUri::Create(*uri_str);
-    if (uri_result.IsErr()) return MakeParamError("Invalid URI: " + uri_result.Error());
+    auto uri_result = UriOnlyArg("adt_delete_object", *uri_str, err);
+    if (!uri_result) return err;
 
     std::optional<std::string> transport;
     auto transport_str = OptString(params, "transport");
@@ -869,24 +1009,24 @@ ToolResult HandleDeleteObject(IAdtSession& session,
         if (handle_result.IsErr()) {
             return MakeParamError("Invalid lock_handle: " + handle_result.Error());
         }
-        auto result = DeleteObject(session, uri_result.Value(),
+        auto result = DeleteObject(session, *uri_result,
                                    handle_result.Value(), transport);
         if (result.IsErr()) return MakeErrorResult(result.Error());
     } else {
         // Auto-lock mode.
         session.SetStateful(true);
-        auto lock_result = LockObject(session, uri_result.Value());
+        auto lock_result = LockObject(session, *uri_result);
         if (lock_result.IsErr()) {
             session.SetStateful(false);
             return MakeErrorResult(lock_result.Error());
         }
-        auto del_result = DeleteObject(session, uri_result.Value(),
+        auto del_result = DeleteObject(session, *uri_result,
                                        lock_result.Value().handle, transport);
-        auto unlocked = UnlockObject(session, uri_result.Value(),
+        auto unlocked = UnlockObject(session, *uri_result,
                                      lock_result.Value().handle);
         session.SetStateful(false);
         if (unlocked.IsErr()) {
-            lock_left_behind = LockLeftBehind(uri_result.Value(), unlocked.Error());
+            lock_left_behind = LockLeftBehind(*uri_result, unlocked.Error());
         }
         if (del_result.IsErr()) {
             return MakeErrorResult(del_result.Error(), lock_left_behind);
@@ -942,30 +1082,35 @@ ToolResult HandleActivateObject(IAdtSession& session,
     // `uris`: several objects in one activation request - SAP activates some
     // only together (a function group's main program with its group, #82).
     // Type and name are derived from each URI, as `erpl-adt activate` does.
-    std::vector<ActivateObjectParams> objects;
+    std::vector<std::string> wanted;
     if (params.contains("uris") && params["uris"].is_array() && !params["uris"].empty()) {
         for (const auto& u : params["uris"]) {
             if (!u.is_string() || u.get<std::string>().empty()) {
                 return MakeErrorResult(Error{"adt_activate", "", std::nullopt,
-                                             "uris must be a list of object URIs",
+                                             "uris must be a list of object names or URIs",
                                              std::nullopt, ErrorCategory::Validation});
             }
-            objects.push_back(ActivationParamsFromObjectUri(u.get<std::string>()));
+            wanted.push_back(u.get<std::string>());
         }
     } else {
         ToolResult err;
         auto uri = RequireString(params, "uri", err);
         if (!uri) return err;
+        wanted.push_back(*uri);
+    }
+    for (const auto& value : wanted) {
+        if (auto refused = RefuseMalformedUri("adt_activate", value)) return *refused;
+    }
 
-        ActivateObjectParams act_params;
-        act_params.uri = *uri;
-
-        auto type_str = OptString(params, "type");
-        if (!type_str.empty()) act_params.type = type_str;
-
-        auto name_str = OptString(params, "name");
-        if (!name_str.empty()) act_params.name = name_str;
-        objects.push_back(std::move(act_params));
+    // The CLI's `activate`: names are searched, a URI carries type and name.
+    auto resolved = ResolveActivationObjects(session, wanted);
+    if (resolved.IsErr()) return MakeResolveError(std::move(resolved).Error());
+    auto objects = std::move(resolved).Value();
+    if (!params.contains("uris")) {
+        const auto type_str = OptString(params, "type");
+        if (!type_str.empty()) objects.front().type = type_str;
+        const auto name_str = OptString(params, "name");
+        if (!name_str.empty()) objects.front().name = name_str;
     }
 
     auto result = ActivateObjects(session, objects);
@@ -991,7 +1136,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "Use wildcards (*). Returns object URIs needed for all other operations.",
         MakeSchema(
             {{"query", StringProp("Search pattern with wildcards (e.g., ZCL_*)")},
-             {"max_results", IntProp("Maximum number of results (default: 100)")},
+             {"max_results", IntProp("Maximum number of results (default: 100)", 1)},
              {"object_type", StringProp("Filter by type: CLAS, PROG, TABL, INTF, FUGR")}},
             {"query"}),
         [&session](const nlohmann::json& params) {
@@ -1003,7 +1148,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "Read metadata and structure of an ABAP object. "
         "Returns name, type, source URIs, includes, and version info.",
         MakeSchema(
-            {{"uri", StringProp("Object URI (e.g., /sap/bc/adt/oo/classes/zcl_example)")}},
+            {{"uri", StringProp("Object name (e.g. ZCL_EXAMPLE) or object URI (e.g. /sap/bc/adt/oo/classes/zcl_example)")}},
             {"uri"}),
         [&session](const nlohmann::json& params) {
             return HandleReadObject(session, params);
@@ -1013,8 +1158,8 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "adt_read_source",
         "Read the source code of an ABAP object. Returns plain text source.",
         MakeSchema(
-            {{"uri", StringProp("Source URI (e.g., /sap/bc/adt/oo/classes/zcl_test/source/main)")},
-             {"version", StringProp("Version: 'active' (default) or 'inactive'")}},
+            {{"uri", StringProp("Object name, object URI or source URI (e.g. ZCL_TEST or /sap/bc/adt/oo/classes/zcl_test/source/main)")},
+             {"version", VersionProp()}},
             {"uri"}),
         [&session](const nlohmann::json& params) {
             return HandleReadSource(session, params);
@@ -1027,8 +1172,8 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "Source written but not activated yet exists only in the inactive "
         "version: pass version 'inactive' to check it before activating.",
         MakeSchema(
-            {{"uri", StringProp("Source URI to check")},
-             {"version", StringProp("Version: 'active' (default) or 'inactive'")}},
+            {{"uri", StringProp("Object name, object URI or source URI to check")},
+             {"version", VersionProp()}},
             {"uri"}),
         [&session](const nlohmann::json& params) {
             return HandleCheckSyntax(session, params);
@@ -1040,7 +1185,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "Returns structured pass/fail results with assertion messages. "
         "The primary feedback loop for code changes.",
         MakeSchema(
-            {{"uri", StringProp("Object or package URI")}},
+            {{"uri", StringProp("Object or package name or URI")}},
             {"uri"}),
         [&session](const nlohmann::json& params) {
             return HandleRunTests(session, params);
@@ -1063,9 +1208,10 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "Run ABAP Test Cockpit quality checks. "
         "Returns findings with severity and line numbers.",
         MakeSchema(
-            {{"uri", StringProp("Object or package URI")},
+            {{"uri", StringProp("Object or package name or URI")},
              {"check_variant", StringProp("ATC check variant (default: the system check "
-                                          "variant from the ATC customizing; an unknown name is an error)")}},
+                                          "variant from the ATC customizing; an unknown name is an error)")},
+             {"timeout_seconds", IntProp("How long to wait for each answer of SAP (default: 120)", 1)}},
             {"uri"}),
         [&session](const nlohmann::json& params) {
             return HandleRunAtc(session, params);
@@ -1076,7 +1222,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "List transport requests for a user. "
         "Returns transport numbers, descriptions, and status.",
         MakeSchema(
-            {{"user", StringProp("SAP username (default: DEVELOPER)")}},
+            {{"user", StringProp("SAP username (default: the logon user)")}},
             nlohmann::json::array()),
         [&session](const nlohmann::json& params) {
             return HandleListTransports(session, params);
@@ -1163,7 +1309,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         MakeSchema(
             {{"root_package", StringProp("Root package name")},
              {"type_filter", StringProp("Filter by object type: CLAS, PROG, TABL")},
-             {"max_depth", IntProp("Maximum recursion depth (default: 50)")}},
+             {"max_depth", IntProp("Maximum recursion depth (default: 50)", 0)}},
             {"root_package"}),
         [&session](const nlohmann::json& params) {
             return HandlePackageTree(session, params);
@@ -1230,7 +1376,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "Automatically handles lock/unlock cycle unless lock_handle is provided. "
         "Provide complete source, not a diff.",
         MakeSchema(
-            {{"uri", StringProp("Source URI (e.g., /sap/bc/adt/oo/classes/zcl_test/source/main)")},
+            {{"uri", StringProp("Object name, object URI or source URI (e.g. ZCL_TEST or /sap/bc/adt/oo/classes/zcl_test/source/main)")},
              {"source", StringProp("Complete ABAP source code to write")},
              {"lock_handle", StringProp("Lock handle (skips auto-lock if provided)")},
              {"transport", StringProp("Transport request number")}},
@@ -1301,10 +1447,10 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "Pass uris instead of uri to activate several objects in one request - "
         "SAP activates some only together and then names them (failed > 0).",
         MakeSchema(
-            {{"uri", StringProp("Object URI (e.g., /sap/bc/adt/oo/classes/ZCL_MY_CLASS)")},
+            {{"uri", StringProp("Object name or URI (e.g. ZCL_MY_CLASS)")},
              {"uris", {{"type", "array"},
                        {"items", {{"type", "string"}}},
-                       {"description", "Several object URIs, activated in one request "
+                       {"description", "Several object names or URIs, activated in one request "
                                        "(instead of uri)"}}},
              {"type", StringProp("Object type (e.g., CLAS/OC)")},
              {"name", StringProp("Object name (e.g., ZCL_MY_CLASS)")}},
@@ -1341,6 +1487,26 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         [&session](const nlohmann::json& params) {
             return HandleServicePublishJob(session, params, ServicePublishAction::Unpublish);
         });
+
+    // Every adt_* tool refuses arguments it does not know or cannot read,
+    // rather than running without them.
+    for (const auto& schema : std::vector<ToolSchema>(registry.Tools())) {
+        if (ToolRegistry::FamilyOf(schema.name) != "adt") continue;
+        registry.Wrap(schema.name, [&schema](ToolHandler handler) -> ToolHandler {
+            return [name = schema.name, input = schema.input_schema,
+                    handler = std::move(handler)](const nlohmann::json& params) {
+                const auto problem = CheckArguments(input, params);
+                if (!problem.empty()) {
+                    return MakeValidationResult(name, problem, "Nothing was done.");
+                }
+                nlohmann::json given = params;
+                for (const auto& [key, value] : params.items()) {
+                    if (value.is_null()) given.erase(key);
+                }
+                return handler(given);
+            };
+        });
+    }
 
     // === BW Modeling tools ===
 
@@ -1457,6 +1623,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
              {"object_name", StringProp("Object name")},
              {"version", StringProp("Version: a (active, default), m (modified), d (delivery)")},
              {"source_system", StringProp("Source system; required for a DataSource (RSDS)")},
+             {"with_routine_source", BoolProp("TRFN: also fetch the ABAP source of the routines")},
              {"uri", StringProp("Direct URI from search results (overrides type/name path construction)")}},
             {}),
         [&session](const nlohmann::json& params) -> ToolResult {
@@ -1510,6 +1677,15 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             if (!meta.responsible.empty()) j["responsible"] = meta.responsible;
             if (!meta.created_at.empty()) j["created_at"] = meta.created_at;
             if (!meta.language.empty()) j["language"] = meta.language;
+            if (!meta.media_type.empty()) j["media_type"] = meta.media_type;
+            BwStructuredOptions structured_options;
+            structured_options.object_type = opts.object_type;
+            structured_options.source_system = source_system;
+            structured_options.routine_source = OptBool(params, "with_routine_source");
+            const auto structured =
+                BwReadStructuredDefinition(session, meta, structured_options);
+            if (!structured.key.empty()) j[structured.key] = structured.json;
+            if (!structured.warnings.empty()) j["warnings"] = structured.warnings;
             if (!meta.properties.empty()) {
                 nlohmann::json props = nlohmann::json::object();
                 for (const auto& kv : meta.properties) {
@@ -2631,10 +2807,12 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "bw_read_transformation",
         "Read a BW transformation (TRFN) with parsed field mappings. Returns "
         "source/target objects, source and target field lists, and transformation "
-        "rules (field-to-field mappings with rule types like StepDirect, StepFormula).",
+        "rules (field-to-field mappings with typed steps: direct, formula, constant, "
+        "routine, read, ...), flags, and routines as class and method.",
         MakeSchema(
             {{"name", StringProp("Transformation name")},
-             {"version", StringProp("Version: a (active, default), m (modified)")}},
+             {"version", StringProp("Version: a (active, default), m (modified)")},
+             {"with_routine_source", BoolProp("Also fetch the ABAP source of the routines")}},
             {"name"}),
         [&session](const nlohmann::json& params) -> ToolResult {
             ToolResult err;
@@ -2654,56 +2832,11 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             auto result = BwReadTransformation(session, *name, version, resolved_ct);
             if (result.IsErr()) return MakeErrorResult(result.Error());
 
-            const auto& detail = result.Value();
-            nlohmann::json j;
-            j["name"] = detail.name;
-            j["description"] = detail.description;
-            j["start_routine"] = detail.start_routine;
-            j["end_routine"] = detail.end_routine;
-            j["expert_routine"] = detail.expert_routine;
-            j["hana_runtime"] = detail.hana_runtime;
-            j["source_name"] = detail.source_name;
-            j["source_type"] = detail.source_type;
-            j["target_name"] = detail.target_name;
-            j["target_type"] = detail.target_type;
-
-            nlohmann::json src_fields = nlohmann::json::array();
-            for (const auto& f : detail.source_fields) {
-                src_fields.push_back({{"name", f.name},
-                                      {"type", f.type},
-                                      {"aggregation", f.aggregation},
-                                      {"key", f.key}});
+            auto detail = std::move(result).Value();
+            if (OptBool(params, "with_routine_source")) {
+                BwReadTrfnRoutineSources(session, detail);
             }
-            j["source_fields"] = src_fields;
-
-            nlohmann::json tgt_fields = nlohmann::json::array();
-            for (const auto& f : detail.target_fields) {
-                tgt_fields.push_back({{"name", f.name},
-                                      {"type", f.type},
-                                      {"aggregation", f.aggregation},
-                                      {"key", f.key}});
-            }
-            j["target_fields"] = tgt_fields;
-
-            nlohmann::json rules = nlohmann::json::array();
-            for (const auto& r : detail.rules) {
-                nlohmann::json rj;
-                rj["source_field"] = r.source_field;
-                rj["target_field"] = r.target_field;
-                rj["source_fields"] = r.source_fields;
-                rj["target_fields"] = r.target_fields;
-                rj["group_id"] = r.group_id;
-                rj["group_description"] = r.group_description;
-                rj["group_type"] = r.group_type;
-                rj["rule_type"] = r.rule_type;
-                if (!r.formula.empty()) rj["formula"] = r.formula;
-                if (!r.constant.empty()) rj["constant"] = r.constant;
-                if (!r.step_attributes.empty()) rj["step_attributes"] = r.step_attributes;
-                rules.push_back(std::move(rj));
-            }
-            j["rules"] = rules;
-            j["warnings"] = detail.warnings;
-            return MakeOkResult(j);
+            return MakeOkResult(BwTransformationToJson(detail));
         });
 
     registry.Register(
@@ -2732,25 +2865,48 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             auto result = BwReadAdsoDetail(session, *name, version, resolved_ct);
             if (result.IsErr()) return MakeErrorResult(result.Error());
 
-            const auto& detail = result.Value();
-            nlohmann::json j;
-            j["name"] = detail.name;
-            j["description"] = detail.description;
-            j["package"] = detail.package_name;
+            return MakeOkResult(BwAdsoDetailToJson(result.Value()));
+        });
 
-            nlohmann::json fields = nlohmann::json::array();
-            for (const auto& f : detail.fields) {
-                fields.push_back({{"name", f.name},
-                                  {"data_type", f.data_type},
-                                  {"length", f.length},
-                                  {"decimals", f.decimals},
-                                  {"key", f.key},
-                                  {"description", f.description},
-                                  {"info_object", f.info_object}});
-            }
-            j["fields"] = fields;
-            j["warnings"] = detail.warnings;
-            return MakeOkResult(j);
+    registry.Register(
+        "bw_read_iobj",
+        "Read a BW InfoObject: type, data type, aggregation and exception aggregation, "
+        "unit, non-cumulative flows, compounding, attributes, master data, texts and "
+        "hierarchies.",
+        MakeSchema(
+            {{"name", StringProp("InfoObject name")},
+             {"version", StringProp("Version: a (active, default), m (modified)")}},
+            {"name"}),
+        [&session](const nlohmann::json& params) -> ToolResult {
+            ToolResult err;
+            auto name = RequireString(params, "name", err);
+            if (!name) return err;
+            auto version = OptString(params, "version", "a");
+
+            // The reader negotiates the media type with discovery itself.
+            auto result = BwReadInfoObjectDetail(session, *name, version);
+            if (result.IsErr()) return MakeErrorResult(result.Error());
+            return MakeOkResult(BwInfoObjectToJson(result.Value()));
+        });
+
+    registry.Register(
+        "bw_read_hcpr",
+        "Read a BW CompositeProvider: union and join nodes, part providers with their "
+        "field mappings, join conditions, fields and settings.",
+        MakeSchema(
+            {{"name", StringProp("CompositeProvider name")},
+             {"version", StringProp("Version: a (active, default), m (modified)")}},
+            {"name"}),
+        [&session](const nlohmann::json& params) -> ToolResult {
+            ToolResult err;
+            auto name = RequireString(params, "name", err);
+            if (!name) return err;
+            auto version = OptString(params, "version", "a");
+
+            // The reader negotiates the media type with discovery itself.
+            auto result = BwReadCompositeProviderDetail(session, *name, version);
+            if (result.IsErr()) return MakeErrorResult(result.Error());
+            return MakeOkResult(BwHcprToJson(result.Value()));
         });
 
     registry.Register(
@@ -2779,51 +2935,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             auto result = BwReadDtpDetail(session, *name, version, resolved_ct);
             if (result.IsErr()) return MakeErrorResult(result.Error());
 
-            const auto& detail = result.Value();
-            nlohmann::json j;
-            j["name"] = detail.name;
-            j["description"] = detail.description;
-            j["type"] = detail.type;
-            j["source_name"] = detail.source_name;
-            j["source_type"] = detail.source_type;
-            j["target_name"] = detail.target_name;
-            j["target_type"] = detail.target_type;
-            j["source_system"] = detail.source_system;
-            j["request_selection_mode"] = detail.request_selection_mode;
-            j["extraction_settings"] = detail.extraction_settings;
-            j["execution_settings"] = detail.execution_settings;
-            j["runtime_properties"] = detail.runtime_properties;
-            j["error_handling"] = detail.error_handling;
-            j["dtp_execution"] = detail.dtp_execution;
-            j["semantic_group_fields"] = detail.semantic_group_fields;
-            nlohmann::json filter_fields = nlohmann::json::array();
-            for (const auto& f : detail.filter_fields) {
-                nlohmann::json selections = nlohmann::json::array();
-                for (const auto& s : f.selections) {
-                    selections.push_back({{"low", s.low},
-                                          {"high", s.high},
-                                          {"op", s.op},
-                                          {"excluding", s.excluding}});
-                }
-                filter_fields.push_back({{"name", f.name},
-                                         {"field", f.field},
-                                         {"selected", f.selected},
-                                         {"filter_selection", f.filter_selection},
-                                         {"selection_type", f.selection_type},
-                                         {"selections", selections}});
-            }
-            j["filter_fields"] = std::move(filter_fields);
-
-            nlohmann::json program_flow = nlohmann::json::array();
-            for (const auto& p : detail.program_flow) {
-                program_flow.push_back({{"id", p.id},
-                                        {"type", p.type},
-                                        {"name", p.name},
-                                        {"next", p.next}});
-            }
-            j["program_flow"] = std::move(program_flow);
-            j["warnings"] = detail.warnings;
-            return MakeOkResult(j);
+            return MakeOkResult(BwDtpToJson(result.Value()));
         });
 
     registry.Register(
@@ -2845,26 +2957,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             auto result = BwReadRsdsDetail(session, *name, *source_system, version);
             if (result.IsErr()) return MakeErrorResult(result.Error());
 
-            const auto& detail = result.Value();
-            nlohmann::json j;
-            j["name"] = detail.name;
-            j["source_system"] = detail.source_system;
-            j["description"] = detail.description;
-            j["package"] = detail.package_name;
-
-            nlohmann::json fields = nlohmann::json::array();
-            for (const auto& f : detail.fields) {
-                fields.push_back({{"segment_id", f.segment_id},
-                                  {"name", f.name},
-                                  {"description", f.description},
-                                  {"data_type", f.data_type},
-                                  {"length", f.length},
-                                  {"decimals", f.decimals},
-                                  {"key", f.key}});
-            }
-            j["fields"] = std::move(fields);
-            j["warnings"] = detail.warnings;
-            return MakeOkResult(j);
+            return MakeOkResult(BwRsdsToJson(result.Value()));
         });
 
     registry.Register(
@@ -2941,20 +3034,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             j["provenance"] = graph.provenance;
 
             // Backward-compatible fields retained during contract transition.
-            j["name"] = detail.name;
-            j["component_type"] = detail.component_type;
-            j["description"] = detail.description;
-            j["info_provider"] = detail.info_provider;
-            j["info_provider_type"] = detail.info_provider_type;
-            j["attributes"] = detail.attributes;
-            nlohmann::json refs = nlohmann::json::array();
-            for (const auto& r : detail.references) {
-                refs.push_back({{"name", r.name},
-                                {"type", r.type},
-                                {"role", r.role},
-                                {"attributes", r.attributes}});
-            }
-            j["references"] = std::move(refs);
+            j.update(BwQueryComponentToJson(detail));
             return MakeOkResult(j);
         });
 
@@ -3090,7 +3170,10 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
             {{"sid", StringProp("System ID to stamp on entities (e.g. A4H)")},
              {"package", StringProp("ABAP/DDIC/CDS package(s), comma-separated")},
              {"infoarea", StringProp("BW infoarea(s), comma-separated")},
-             {"max_depth", IntProp("Max package-tree recursion depth (default: 50)")}},
+             {"max_depth", IntProp("Max package-tree recursion depth (default: 50)")},
+             {"include_raw_source", BoolProp("Also return each object's raw source/XML")},
+             {"iobj_details", BoolProp("BW: read every referenced InfoObject (default: true)")},
+             {"with_routine_source", BoolProp("BW: also fetch transformation routine ABAP")}},
             {"sid"}),
         [&session](const nlohmann::json& params) {
             return HandleCatalogBuildTool(session, params);
@@ -3106,6 +3189,9 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
              {"package", StringProp("ABAP/DDIC/CDS package(s), comma-separated")},
              {"infoarea", StringProp("BW infoarea(s), comma-separated")},
              {"max_depth", IntProp("Max package-tree recursion depth (default: 50)")},
+             {"include_raw_source", BoolProp("Also return each object's raw source/XML")},
+             {"iobj_details", BoolProp("BW: read every referenced InfoObject (default: true)")},
+             {"with_routine_source", BoolProp("BW: also fetch transformation routine ABAP")},
              {"format", StringProp("json (default) | openmetadata | mermaid")},
              {"service_name", StringProp("OpenMetadata service name (default: erpl_adt)")},
              {"system_id", StringProp("OpenMetadata system id (default: sid)")}},

@@ -1,3 +1,5 @@
+#include "../helpers/unit_isolation.hpp"
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <erpl_adt/adt/catalog_ids.hpp>
@@ -29,6 +31,7 @@ struct DispatchResult {
 DispatchResult DispatchWithStderrCapture(CommandRouter& router,
                                          int argc,
                                          const char* const argv[]) {
+    const erpl_adt::test::UnreachableDestination unreachable;
     std::ostringstream err;
     auto* old = std::cerr.rdbuf(err.rdbuf());
     const int code = router.Dispatch(argc, argv);
@@ -39,6 +42,7 @@ DispatchResult DispatchWithStderrCapture(CommandRouter& router,
 DispatchResult DispatchCaptureBoth(CommandRouter& router,
                                    int argc,
                                    const char* const argv[]) {
+    const erpl_adt::test::UnreachableDestination unreachable;
     std::ostringstream err;
     std::ostringstream out;
     auto* old_err = std::cerr.rdbuf(err.rdbuf());
@@ -128,19 +132,19 @@ TEST_CASE("RegisterAllCommands: object group has 6 actions",
 }
 
 // ===========================================================================
-// Validation: missing positional args return exit code 99
+// Validation: missing positional args return exit code 2
 // ===========================================================================
 
-TEST_CASE("search query: missing pattern returns 99",
+TEST_CASE("search query: missing pattern returns 2",
           "[cli][executor]") {
     CommandRouter router;
     RegisterAllCommands(router);
     // No positional arg after "search query"
     const char* argv[] = {"erpl-adt", "search", "query"};
-    CHECK(router.Dispatch(3, argv) == 99);
+    CHECK(router.Dispatch(3, argv) == 2);
 }
 
-TEST_CASE("search short form: missing pattern returns 99",
+TEST_CASE("search short form: missing pattern returns 2",
           "[cli][executor]") {
     CommandRouter router;
     RegisterAllCommands(router);
@@ -158,31 +162,31 @@ TEST_CASE("package group has 3 actions (list, tree, exists)",
     CHECK(cmds.size() == 3);
 }
 
-TEST_CASE("package tree: missing name returns 99",
+TEST_CASE("package tree: missing name returns 2",
           "[cli][executor]") {
     CommandRouter router;
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "package", "tree"};
-    CHECK(router.Dispatch(3, argv) == 99);
+    CHECK(router.Dispatch(3, argv) == 2);
 }
 
-TEST_CASE("object lock: missing URI returns 99",
+TEST_CASE("object lock: missing URI returns 2",
           "[cli][executor]") {
     CommandRouter router;
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "object", "lock"};
-    CHECK(router.Dispatch(3, argv) == 99);
+    CHECK(router.Dispatch(3, argv) == 2);
 }
 
-TEST_CASE("source write: missing --file returns 99",
+TEST_CASE("source write: missing --file returns 2",
           "[cli][executor]") {
     CommandRouter router;
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "source", "write",
                           "/sap/bc/adt/oo/classes/foo/source/main",
                           "--handle", "abc123"};
-    // Has URI and handle but no --file -> 99
-    CHECK(router.Dispatch(6, argv) == 99);
+    // Has URI and handle but no --file -> 2
+    CHECK(router.Dispatch(6, argv) == 2);
 }
 
 TEST_CASE("source write: --activate with --handle is rejected before writing",
@@ -198,7 +202,7 @@ TEST_CASE("source write: --activate with --handle is rejected before writing",
                           "--file", "/tmp/does-not-matter.abap",
                           "--handle", "abc123", "--activate"};
     const auto result = DispatchCaptureBoth(router, 9, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     const auto combined = result.stdout_text + result.stderr_text;
     CHECK(combined.find("--activate") != std::string::npos);
     CHECK(combined.find("--handle") != std::string::npos);
@@ -216,35 +220,35 @@ TEST_CASE("source write: --activate without --handle is accepted",
                           "/sap/bc/adt/oo/classes/foo/source/main",
                           "--activate"};
     const auto result = DispatchCaptureBoth(router, 5, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     const auto combined = result.stdout_text + result.stderr_text;
     CHECK(combined.find("--file") != std::string::npos);
 }
 
-TEST_CASE("object delete: invalid URI returns 99",
+TEST_CASE("object delete: invalid URI returns 2",
           "[cli][executor]") {
     CommandRouter router;
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "object", "delete", "not-a-uri"};
-    CHECK(router.Dispatch(4, argv) == 99);
+    CHECK(router.Dispatch(4, argv) == 2);
 }
 
-TEST_CASE("transport create: missing --desc returns 99",
+TEST_CASE("transport create: missing --desc returns 2",
           "[cli][executor]") {
     CommandRouter router;
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "transport", "create",
                           "--package", "ZTEST"};
-    CHECK(router.Dispatch(5, argv) == 99);
+    CHECK(router.Dispatch(5, argv) == 2);
 }
 
-TEST_CASE("object create: missing --type returns 99",
+TEST_CASE("object create: missing --type returns 2",
           "[cli][executor]") {
     CommandRouter router;
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "object", "create",
                           "--name", "ZCL_FOO", "--package", "ZTEST"};
-    CHECK(router.Dispatch(7, argv) == 99);
+    CHECK(router.Dispatch(7, argv) == 2);
 }
 
 TEST_CASE("bw read-query: invalid component type fails before session setup",
@@ -253,7 +257,7 @@ TEST_CASE("bw read-query: invalid component type fails before session setup",
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "bw", "read-query", "foo", "ZQ_TEST"};
     const auto result = DispatchWithStderrCapture(router, 5, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     CHECK(result.stderr_text.find("Unsupported query component type") != std::string::npos);
 }
 
@@ -263,7 +267,7 @@ TEST_CASE("bw read-query: invalid --format fails before session setup",
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "bw", "read-query", "ZQ_TEST", "--format=dot"};
     const auto result = DispatchWithStderrCapture(router, 5, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     CHECK(result.stderr_text.find("Invalid --format") != std::string::npos);
 }
 
@@ -273,7 +277,7 @@ TEST_CASE("bw read-query: invalid --version fails before session setup",
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "bw", "read-query", "ZQ_TEST", "--version=x"};
     const auto result = DispatchWithStderrCapture(router, 5, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     CHECK(result.stderr_text.find("Invalid --version") != std::string::npos);
 }
 
@@ -283,7 +287,7 @@ TEST_CASE("bw read-query: invalid --layout fails before session setup",
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "bw", "read-query", "ZQ_TEST", "--layout=wide"};
     const auto result = DispatchWithStderrCapture(router, 5, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     CHECK(result.stderr_text.find("Invalid --layout") != std::string::npos);
 }
 
@@ -293,7 +297,7 @@ TEST_CASE("bw read-query: invalid --direction fails before session setup",
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "bw", "read-query", "ZQ_TEST", "--direction=BT"};
     const auto result = DispatchWithStderrCapture(router, 5, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     CHECK(result.stderr_text.find("Invalid --direction") != std::string::npos);
 }
 
@@ -303,7 +307,7 @@ TEST_CASE("bw read-query: invalid --focus-role fails before session setup",
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "bw", "read-query", "ZQ_TEST", "--focus-role=everything"};
     const auto result = DispatchWithStderrCapture(router, 5, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     CHECK(result.stderr_text.find("Invalid --focus-role") != std::string::npos);
 }
 
@@ -313,7 +317,7 @@ TEST_CASE("bw read-query: invalid --max-nodes-per-role fails before session setu
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "bw", "read-query", "ZQ_TEST", "--max-nodes-per-role=0"};
     const auto result = DispatchWithStderrCapture(router, 5, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     CHECK(result.stderr_text.find("Invalid --max-nodes-per-role") != std::string::npos);
 }
 
@@ -323,7 +327,7 @@ TEST_CASE("bw read-query: invalid --json-shape fails before session setup",
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "bw", "read-query", "ZQ_TEST", "--json-shape=flat"};
     const auto result = DispatchWithStderrCapture(router, 5, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     CHECK(result.stderr_text.find("Invalid --json-shape") != std::string::npos);
 }
 
@@ -333,7 +337,7 @@ TEST_CASE("bw read-query: --upstream-dtp requires query component type",
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "bw", "read-query", "variable", "ZVAR_FY", "--upstream-dtp=DTP_ZSALES"};
     const auto result = DispatchWithStderrCapture(router, 6, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     CHECK(result.stderr_text.find("--upstream-dtp is only supported") != std::string::npos);
 }
 
@@ -343,7 +347,7 @@ TEST_CASE("bw read-query: invalid --upstream mode fails before session setup",
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "bw", "read-query", "ZQ_TEST", "--upstream=smart"};
     const auto result = DispatchWithStderrCapture(router, 5, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     CHECK(result.stderr_text.find("Invalid --upstream") != std::string::npos);
 }
 
@@ -353,7 +357,7 @@ TEST_CASE("bw read-query: --upstream=auto requires query component type",
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "bw", "read-query", "variable", "ZVAR_FY", "--upstream=auto"};
     const auto result = DispatchWithStderrCapture(router, 6, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     CHECK(result.stderr_text.find("--upstream=auto is only supported") != std::string::npos);
 }
 
@@ -363,7 +367,7 @@ TEST_CASE("bw read-query: invalid --upstream-max-xref fails before session setup
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "bw", "read-query", "ZQ_TEST", "--upstream-max-xref=0"};
     const auto result = DispatchWithStderrCapture(router, 5, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     CHECK(result.stderr_text.find("Invalid --upstream-max-xref") != std::string::npos);
 }
 
@@ -373,7 +377,7 @@ TEST_CASE("bw read-query: invalid --lineage-max-steps fails before session setup
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "bw", "read-query", "ZQ_TEST", "--lineage-max-steps=0"};
     const auto result = DispatchWithStderrCapture(router, 5, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     CHECK(result.stderr_text.find("Invalid --lineage-max-steps") != std::string::npos);
 }
 
@@ -383,7 +387,7 @@ TEST_CASE("bw read-query: too many positional args fails with usage hint",
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "bw", "read-query", "query", "ZQ_TEST", "EXTRA"};
     const auto result = DispatchWithStderrCapture(router, 6, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     CHECK(result.stderr_text.find("Too many arguments") != std::string::npos);
 }
 
@@ -391,15 +395,15 @@ TEST_CASE("bw read-query: too many positional args fails with usage hint",
 // source read — pre-session validation
 // ===========================================================================
 
-TEST_CASE("source read: missing arg returns 99",
+TEST_CASE("source read: missing arg returns 2",
           "[cli][executor][source]") {
     CommandRouter router;
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "source", "read"};
-    CHECK(router.Dispatch(3, argv) == 99);
+    CHECK(router.Dispatch(3, argv) == 2);
 }
 
-TEST_CASE("source read: invalid --section value returns 99",
+TEST_CASE("source read: invalid --section value returns 2",
           "[cli][executor][source]") {
     CommandRouter router;
     RegisterAllCommands(router);
@@ -407,7 +411,7 @@ TEST_CASE("source read: invalid --section value returns 99",
                           "/sap/bc/adt/oo/classes/zcl_test/source/main",
                           "--section=bogus"};
     const auto result = DispatchWithStderrCapture(router, 5, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     CHECK(result.stderr_text.find("Invalid --section") != std::string::npos);
 }
 
@@ -516,7 +520,7 @@ TEST_CASE("bw export-area: missing infoarea prints export-area usage hint",
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "bw", "export-area"};
     const auto result = DispatchWithStderrCapture(router, 3, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     // Error must reference "export-area", not the stale "export".
     CHECK(result.stderr_text.find("export-area") != std::string::npos);
 }
@@ -525,13 +529,13 @@ TEST_CASE("bw export-area: missing infoarea prints export-area usage hint",
 // activate: missing positional arg (y21)
 // ===========================================================================
 
-TEST_CASE("activate run: missing object name returns 99",
+TEST_CASE("activate run: missing object name returns 2",
           "[cli][executor]") {
     CommandRouter router;
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "activate", "run"};
     const auto result = DispatchWithStderrCapture(router, 3, argv);
-    CHECK(result.exit_code == 99);
+    CHECK(result.exit_code == 2);
     CHECK(result.stderr_text.find("Missing object") != std::string::npos);
 }
 
@@ -1010,23 +1014,23 @@ TEST_CASE("service group has publish and unpublish", "[cli][executor][service]")
     CHECK(cmds.size() == 2);
 }
 
-TEST_CASE("service publish: missing binding returns 99", "[cli][executor][service]") {
+TEST_CASE("service publish: missing binding returns 2", "[cli][executor][service]") {
     CommandRouter router;
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "service", "publish"};
-    CHECK(router.Dispatch(3, argv) == 99);
+    CHECK(router.Dispatch(3, argv) == 2);
     const char* argv2[] = {"erpl-adt", "service", "unpublish"};
-    CHECK(router.Dispatch(3, argv2) == 99);
+    CHECK(router.Dispatch(3, argv2) == 2);
 }
 
-TEST_CASE("service publish: unknown --odata returns 99 before connecting",
+TEST_CASE("service publish: unknown --odata returns 2 before connecting",
           "[cli][executor][service]") {
     CommandRouter router;
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "service", "publish", "ZUI_ERPL_O2", "--odata", "v3"};
-    CHECK(router.Dispatch(6, argv) == 99);
+    CHECK(router.Dispatch(6, argv) == 2);
     const char* argv2[] = {"erpl-adt", "service", "unpublish", "ZUI_ERPL_O2", "--odata=v1"};
-    CHECK(router.Dispatch(5, argv2) == 99);
+    CHECK(router.Dispatch(5, argv2) == 2);
 }
 
 TEST_CASE("service publish: --odata and --service-version take values",
@@ -1243,13 +1247,13 @@ TEST_CASE("source check: plain name fails at session (not Invalid URI error)",
     CHECK(err.str().find("Invalid URI") == std::string::npos);
 }
 
-TEST_CASE("source write: --section invalid value returns 99 before session",
+TEST_CASE("source write: --section invalid value returns 2 before session",
           "[cli][executor][name-resolution]") {
     CommandRouter router;
     RegisterAllCommands(router);
     const char* argv[] = {"erpl-adt", "source", "write", "ZCL_TEST",
                           "--file", "/dev/null", "--section", "badvalue"};
-    CHECK(router.Dispatch(8, argv) == 99);
+    CHECK(router.Dispatch(8, argv) == 2);
 }
 
 // ===========================================================================
@@ -1263,7 +1267,7 @@ TEST_CASE("abapgit delete: misspelled --dryrun is refused with a hint",
     const char* argv[] = {"erpl-adt", "--host", "invalid.local", "abapgit", "delete",
                           "./no-such-repo", "--package", "$TMP", "--dryrun"};
     auto r = DispatchCaptureBoth(router, 9, argv);
-    CHECK(r.exit_code == 99);
+    CHECK(r.exit_code == 2);
     CHECK(r.stderr_text.find("--dryrun") != std::string::npos);
     CHECK(r.stderr_text.find("did you mean --dry-run?") != std::string::npos);
 }
@@ -1275,7 +1279,7 @@ TEST_CASE("abapgit deploy: misspelled --dry_run is refused with a hint",
     const char* argv[] = {"erpl-adt", "abapgit", "deploy", "./no-such-repo",
                           "--package", "$TMP", "--dry_run"};
     auto r = DispatchCaptureBoth(router, 7, argv);
-    CHECK(r.exit_code == 99);
+    CHECK(r.exit_code == 2);
     CHECK(r.stderr_text.find("did you mean --dry-run?") != std::string::npos);
 }
 
@@ -1300,7 +1304,7 @@ TEST_CASE("abapgit export: --transport is not an export flag",
     const char* argv[] = {"erpl-adt", "abapgit", "export", "./x", "--package", "$TMP",
                           "--objekt", "PROG:Z"};
     auto r = DispatchCaptureBoth(router, 8, argv);
-    CHECK(r.exit_code == 99);
+    CHECK(r.exit_code == 2);
     CHECK(r.stderr_text.find("did you mean --object?") != std::string::npos);
 }
 
@@ -1311,51 +1315,40 @@ TEST_CASE("abapgit deploy: an invalid --transport is refused before anything run
     const char* argv[] = {"erpl-adt", "abapgit", "deploy", "./no-such-repo", "--package",
                           "ZDEMO", "--transport", "A4HK9' OR '1"};
     auto r = DispatchCaptureBoth(router, 8, argv);
-    CHECK(r.exit_code == 99);
+    CHECK(r.exit_code == 2);
     CHECK(r.stderr_text.find("--transport") != std::string::npos);
 }
 
 // ===========================================================================
-// Unknown flags in every group: warn, or refuse where a typo is dangerous
+// Unknown flags in every group are refused
 // ===========================================================================
 
-TEST_CASE("source write: a misspelled --activate warns and the command continues",
+TEST_CASE("Every command refuses an unknown flag before doing anything",
           "[cli][executor][flags]") {
     CommandRouter router;
     RegisterAllCommands(router);
-    // --section badvalue makes the handler stop with 99 before any session,
-    // which proves it ran despite the unknown flag.
-    const char* argv[] = {"erpl-adt", "source", "write", "ZCL_TEST", "--file", "/dev/null",
-                          "--section", "badvalue", "--activte"};
-    auto r = DispatchCaptureBoth(router, 9, argv);
-    CHECK(r.exit_code == 99);
-    CHECK(r.stderr_text.find(
-              "warning: unknown flag --activte for 'source write' (did you mean --activate?)") !=
-          std::string::npos);
-    CHECK(r.stderr_text.find("section") != std::string::npos);
-}
-
-TEST_CASE("Destructive commands refuse unknown flags before doing anything",
-          "[cli][executor][flags]") {
-    CommandRouter router;
-    RegisterAllCommands(router);
-    const std::vector<std::pair<std::string, std::string>> destructive = {
-        {"object", "delete"},   {"transport", "release"}, {"bw", "delete"},
-        {"screen", "delete"},   {"bw", "activate"},       {"bw", "transport"},
-        {"bw", "locks"},        {"bw", "job"},            {"bw", "favorites"},
-        {"source", "edit"},     {"abapgit", "deploy"},    {"abapgit", "delete"},
-        {"abapgit", "status"},  {"abapgit", "export"},    {"abapgit", "cleanup"},
-    };
-    for (const auto& [group, action] : destructive) {
+    for (const auto& [group, action] : std::vector<std::pair<std::string, std::string>>{
+             {"object", "delete"}, {"transport", "release"}, {"bw", "delete"},
+             {"source", "write"}, {"search", "query"}, {"object", "read"}, {"bw", "read"},
+             {"catalog", "sync"}, {"catalog", "search"}, {"abapgit", "deploy"}}) {
         INFO(group << " " << action);
-        CHECK(router.IsStrictFlags(group, action));
         const char* argv[] = {"erpl-adt", "--host", "invalid.local", group.c_str(),
                               action.c_str(), "X", "--zz-not-a-flag"};
         auto r = DispatchCaptureBoth(router, 7, argv);
-        CHECK(r.exit_code == 99);
+        CHECK(r.exit_code == 2);
         CHECK(r.stderr_text.find("Unknown flag --zz-not-a-flag") != std::string::npos);
         CHECK(r.stderr_text.find("Nothing was done") != std::string::npos);
     }
+}
+
+TEST_CASE("catalog sync: --max-dept does not run a full sync", "[cli][executor][flags]") {
+    CommandRouter router;
+    RegisterAllCommands(router);
+    const char* argv[] = {"erpl-adt", "catalog", "sync", "x.duckdb", "--sid", "A4H",
+                          "--package", "Z", "--max-dept", "1"};
+    auto r = DispatchCaptureBoth(router, 10, argv);
+    CHECK(r.exit_code == 2);
+    CHECK(r.stderr_text.find("did you mean --max-depth?") != std::string::npos);
 }
 
 TEST_CASE("object delete: a misspelled --transport is refused with a hint",
@@ -1365,19 +1358,8 @@ TEST_CASE("object delete: a misspelled --transport is refused with a hint",
     const char* argv[] = {"erpl-adt", "object", "delete", "/sap/bc/adt/oo/classes/zcl_x",
                           "--transprt", "A4HK900001"};
     auto r = DispatchCaptureBoth(router, 6, argv);
-    CHECK(r.exit_code == 99);
+    CHECK(r.exit_code == 2);
     CHECK(r.stderr_text.find("did you mean --transport?") != std::string::npos);
-}
-
-TEST_CASE("Non-destructive commands only warn on unknown flags", "[cli][executor][flags]") {
-    CommandRouter router;
-    RegisterAllCommands(router);
-    for (const auto& [group, action] : std::vector<std::pair<std::string, std::string>>{
-             {"source", "write"}, {"search", "query"}, {"object", "read"}, {"bw", "read"},
-             {"transport", "list"}, {"object", "create"}}) {
-        INFO(group << " " << action);
-        CHECK_FALSE(router.IsStrictFlags(group, action));
-    }
 }
 
 // ===========================================================================
@@ -1422,10 +1404,14 @@ TEST_CASE("catalog annotate: a value that was not written fails the command",
     CHECK(json["write_errors"].size() == 1);
 
     CHECK(annotate("--json=true", "Size").exit_code == 0);
+    // A value the command line may not take is a usage error.
+    const char* bad[] = {"erpl-adt", "catalog", "annotate", path.c_str(), "--id",
+                         id.Value().c_str(), "--confidentiality", "secretish"};
+    CHECK(DispatchCaptureBoth(router, 8, bad).exit_code == 2);
     std::filesystem::remove(path);
 }
 
-TEST_CASE("catalog sync: the hint after an interrupted run repeats no options",
+TEST_CASE("catalog sync: a run that cannot connect leaves no catalog and no resume hint",
           "[cli][executor][catalog]") {
     const auto path = (std::filesystem::temp_directory_path() /
                        "erpl_adt_test_sync_hint.duckdb").string();
@@ -1438,7 +1424,48 @@ TEST_CASE("catalog sync: the hint after an interrupted run repeats no options",
                           "--package", "$TMP", "--resolve-ddic-types"};
     const auto result = DispatchCaptureBoth(router, 14, argv);
     CHECK(result.exit_code == 1);
-    CHECK(result.stderr_text.find("Repeat the same command with --resume") != std::string::npos);
+    CHECK(result.stderr_text.find("--resume to continue") == std::string::npos);
+    CHECK_FALSE(std::filesystem::exists(path));
     CHECK(result.stderr_text.find("catalog sync /") == std::string::npos);
     std::filesystem::remove(path);
+}
+
+TEST_CASE("catalog get: text mode prints scalar bw sections and leaves the definitions out",
+          "[cli][executor][catalog]") {
+    const auto path = std::filesystem::temp_directory_path() / "erpl_adt_catalog_get_text.duckdb";
+    std::filesystem::remove(path);
+    const auto id = DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", "ZADSO");
+    {
+        auto store = DuckDbCatalogStore::Open(path.string());
+        REQUIRE(store.IsOk());
+        CatalogEntity entity(id);
+        entity.domain = CatalogDomain::Bw;
+        entity.object_type = "ADSO";
+        entity.technical_name = "ZADSO";
+        entity.extracted_at = "2026-12-24T00:00:00Z";
+        entity.bw = CatalogBwDetail{};
+        entity.bw->rows.push_back({"bw_adso_settings",
+                                   {{"model_type", "standard"},
+                                    {"definition", {{"marker", "IN_DEFINITION"}}}}});
+        entity.bw->rows.push_back(
+            {"bw_unknown_parts", {{"ordinal", 0}, {"path", "newThing"}, {"total", 1}}});
+        REQUIRE(store.Value()->UpsertEntitiesAndFields({entity}, {}).IsOk());
+    }
+
+    CommandRouter router;
+    RegisterAllCommands(router);
+    const auto file = path.string();
+    const std::string key = id.Value();
+    const char* argv[] = {"erpl-adt", "catalog", "get", file.c_str(), key.c_str()};
+    const auto result = DispatchCaptureBoth(router, 5, argv);
+    std::filesystem::remove(path);
+
+    INFO(result.stdout_text);
+    CHECK(result.exit_code == 0);
+    CHECK(result.stdout_text.find("bw.schema_complete: false") != std::string::npos);
+    CHECK(result.stdout_text.find("bw.unknown_parts_total: 1") != std::string::npos);
+    CHECK(result.stdout_text.find("newThing") != std::string::npos);
+    CHECK(result.stdout_text.find("standard") != std::string::npos);
+    CHECK(result.stdout_text.find("IN_DEFINITION") == std::string::npos);
+    CHECK(result.stdout_text.find("--json") != std::string::npos);
 }

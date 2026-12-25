@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <erpl_adt/adt/catalog_hash.hpp>
 #include <erpl_adt/adt/catalog_ids.hpp>
 #include <erpl_adt/storage/duckdb_catalog_store.hpp>
 
@@ -8,12 +9,15 @@
 #endif
 #include <duckdb.hpp>
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <utility>
 #include <vector>
+
+#include <chrono>
 
 using namespace erpl_adt;
 
@@ -991,6 +995,7 @@ TEST_CASE("DuckDbCatalogStore: RecordSyncRun then RecentSyncRuns round-trips",
     run.added = 3;
     run.changed = 1;
     run.removed = 0;
+    run.unchanged = 250;
     run.status = "ok";
 
     REQUIRE(store->RecordSyncRun(run).IsOk());
@@ -1000,6 +1005,7 @@ TEST_CASE("DuckDbCatalogStore: RecordSyncRun then RecentSyncRuns round-trips",
     REQUIRE(runs.Value().size() == 1);
     CHECK(runs.Value()[0].id == "run-1");
     CHECK(runs.Value()[0].added == 3);
+    CHECK(runs.Value()[0].unchanged == 250);
     CHECK(runs.Value()[0].mode == "incremental");
 }
 
@@ -1127,7 +1133,7 @@ TEST_CASE("DuckDbCatalogStore: a file of schema version 1 is migrated with its c
     for (int open = 0; open < 2; ++open) {  // the second one finds it migrated
         auto store = DuckDbCatalogStore::Open(path);
         REQUIRE(store.IsOk());
-        CHECK(store.Value()->SchemaVersion().Value() == 2);
+        CHECK(store.Value()->SchemaVersion().Value() == 4);
         CHECK(store.Value()->GetEntity(table).Value().has_value());
         CHECK(store.Value()->GetEntity(adso).Value().has_value());
         CHECK(store.Value()->LoadSyncCheckpoint().Value().exists);
@@ -1169,4 +1175,277 @@ TEST_CASE("DuckDbCatalogStore: of two edges with one id the one with a mapping i
         CHECK(store->GetEdgesFrom(from, 10).Value()[0].field_mapping_json ==
               mapped.field_mapping_json);
     }
+}
+
+TEST_CASE("DuckDbCatalogStore: every written entity has the hash of its content",
+          "[storage][duckdb][unchanged]") {
+    auto store = DuckDbCatalogStore::Open(":memory:").Value();
+    const auto id = DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", "ZADSO");
+    CatalogEntity entity(id);
+    entity.domain = CatalogDomain::Bw;
+    entity.extracted_at = "2026-07-19T12:00:00Z";
+    entity.bw = CatalogBwDetail{};
+    entity.bw->rows.push_back({"bw_adso_settings", {{"model_type", "standard"}}});
+    CatalogField field(id);
+    field.id = id.Value() + "#A";
+    field.name = "A";
+    const auto expected = CatalogContentHash(entity, {field});
+
+    SECTION("by WriteFeed") {
+        CatalogFeed feed;
+        feed.entities = {entity};
+        feed.fields = {field};
+        REQUIRE(store->WriteFeed(feed).IsOk());
+    }
+    SECTION("by an upsert") {
+        REQUIRE(store->UpsertEntitiesAndFields({entity}, {field}).IsOk());
+    }
+    const auto unknown = DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", "ZNONE");
+    const auto hashes = store->GetContentHashes({id, unknown});
+    REQUIRE(hashes.IsOk());
+    CHECK(hashes.Value() == std::map<std::string, std::string>{{id.Value(), expected}});
+
+    // Without BW detail the rows stay, and so does their part of the hash.
+    entity.bw.reset();
+    entity.display_name = "new";
+    REQUIRE(store->UpsertEntitiesAndFields({entity}, {field}).IsOk());
+    const auto after = store->GetContentHashes({id}).Value().at(id.Value());
+    CHECK(after == CatalogContentHash(entity, {field}, expected));
+    CHECK(after.substr(after.rfind(':')) == expected.substr(expected.rfind(':')));
+}
+
+TEST_CASE("DuckDbCatalogStore: routine source that a run did not fetch does not change the hash",
+          "[storage][duckdb][unchanged]") {
+    auto store = DuckDbCatalogStore::Open(":memory:").Value();
+    const auto id = DeriveEntityId("A4H", CatalogDomain::Bw, "TRFN", "ZTRFN");
+    CatalogEntity entity(id);
+    entity.domain = CatalogDomain::Bw;
+    entity.extracted_at = "2026-07-19T12:00:00Z";
+    entity.bw = CatalogBwDetail{};
+    entity.bw->rows.push_back(
+        {"bw_trfn_routines",
+         {{"ordinal", 0}, {"kind", "start"}, {"definition", {{"kind", "start"}}}}});
+    auto with_source = entity;
+    auto& values = with_source.bw->rows[0].values;
+    values["abap_source"] = "WRITE 1.";
+    values["source_uri"] = "/x";
+    values["extracted"] = true;
+
+    REQUIRE(store->UpsertEntitiesAndFields({with_source}, {}).IsOk());
+    const auto hash = store->GetContentHashes({id}).Value().at(id.Value());
+    REQUIRE(store->UpsertEntitiesAndFields({entity}, {}).IsOk());
+    CHECK(store->GetContentHashes({id}).Value().at(id.Value()) == hash);
+
+    auto merged = *entity.bw;
+    KeepStoredRoutineSource(merged, store->GetBwRows(id).Value());
+    entity.bw = merged;
+    CHECK(CatalogContentHash(entity, {}) == hash);
+}
+
+TEST_CASE("DuckDbCatalogStore: a file of schema version 3 gets the new columns and keeps its data",
+          "[storage][duckdb][unchanged]") {
+    const auto path =
+        (std::filesystem::temp_directory_path() / "erpl_adt_test_schema_v3.duckdb").string();
+    std::filesystem::remove(path);
+    const auto id = DeriveEntityId("A4H", CatalogDomain::Ddic, "TABL", "ZTAB");
+    {
+        CatalogFeed feed;
+        CatalogEntity entity(id);
+        entity.domain = CatalogDomain::Ddic;
+        entity.extracted_at = "2026-07-19T10:00:00Z";
+        feed.entities = {entity};
+        auto store = DuckDbCatalogStore::Open(path).Value();
+        REQUIRE(store->WriteFeed(feed).IsOk());
+        CatalogSyncRunSummary run;
+        run.id = "run-1";
+        run.started_at = "2026-07-19T12:00:00Z";
+        run.finished_at = "2026-07-19T12:00:05Z";
+        run.added = 3;
+        REQUIRE(store->RecordSyncRun(run).IsOk());
+    }
+    {
+        duckdb::DuckDB db(path);
+        duckdb::Connection con(db);
+        for (const auto* sql : {"ALTER TABLE entities DROP COLUMN content_hash",
+                                "ALTER TABLE sync_runs DROP COLUMN unchanged"}) {
+            const auto result = con.Query(sql);
+            INFO(result->GetError());
+            REQUIRE_FALSE(result->HasError());
+        }
+    }
+    SECTION("read-only, without migration") {
+        auto store = DuckDbCatalogStore::Open(path, true).Value();
+        CHECK(store->GetEntity(id).Value().has_value());
+        const auto runs = store->RecentSyncRuns(10);
+        REQUIRE(runs.IsOk());
+        CHECK(runs.Value().at(0).added == 3);
+        CHECK(runs.Value().at(0).unchanged == 0);
+    }
+    SECTION("migrated") {
+        auto store = DuckDbCatalogStore::Open(path).Value();
+        CHECK(store->GetEntity(id).Value().has_value());
+        CHECK(store->GetContentHashes({id}).Value().empty());
+        CHECK(store->RecentSyncRuns(10).Value().at(0).added == 3);
+        CHECK(store->RecentSyncRuns(10).Value().at(0).unchanged == 0);
+    }
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("DuckDbCatalogStore: a file of a newer version is refused and left alone",
+          "[storage][duckdb]") {
+    const auto path = std::filesystem::temp_directory_path() / "erpl_adt_newer_schema.duckdb";
+    std::filesystem::remove(path);
+    REQUIRE(DuckDbCatalogStore::Open(path.string()).IsOk());
+    {
+        duckdb::DuckDB raw(path.string());
+        duckdb::Connection con(raw);
+        REQUIRE_FALSE(con.Query("INSERT INTO schema_version VALUES (99, now())")->HasError());
+    }
+    for (const bool read_only : {false, true}) {
+        auto opened = DuckDbCatalogStore::Open(path.string(), read_only);
+        REQUIRE(opened.IsErr());
+        CHECK(opened.Error().message.find("newer version of erpl-adt") != std::string::npos);
+        CHECK(opened.Error().message.find("99") != std::string::npos);
+    }
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("DuckDbCatalogStore: clearing every curation field ends the curation",
+          "[storage][duckdb][overlay]") {
+    auto store = DuckDbCatalogStore::Open(":memory:").Value();
+    CatalogEntity entity(DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", "ZONE"));
+    entity.system_sid = "A4H";
+    entity.domain = CatalogDomain::Bw;
+    entity.object_type = "ADSO";
+    entity.technical_name = "ZONE";
+    entity.extracted_at = "2026-07-19T10:00:00Z";
+    REQUIRE(store->UpsertEntitiesAndFields({entity}, {}).IsOk());
+
+    ICatalogStore::OverlayFields fields;
+    fields.owner = "ann";
+    fields.definition = "text";
+    REQUIRE(store->ApplyOverlay(entity.id, fields, "cli").IsOk());
+
+    ICatalogStore::OverlayFields clear_one;
+    clear_one.owner = "";
+    REQUIRE(store->ApplyOverlay(entity.id, clear_one, "cli").IsOk());
+    CHECK(store->GetEntity(entity.id).Value()->biz_curated_by.has_value());
+
+    ICatalogStore::OverlayFields clear_rest;
+    clear_rest.definition = "";
+    REQUIRE(store->ApplyOverlay(entity.id, clear_rest, "cli").IsOk());
+    const auto after = *store->GetEntity(entity.id).Value();
+    CHECK_FALSE(after.biz_curated_by.has_value());
+    CHECK_FALSE(after.biz_curated_at.has_value());
+}
+
+TEST_CASE("DuckDbCatalogStore: an object's cross reference to itself is not stored",
+          "[storage][duckdb][edges]") {
+    auto store = DuckDbCatalogStore::Open(":memory:").Value();
+    const auto id = DeriveEntityId("A4H", CatalogDomain::Bw, "CUBE", "0TCT_MC01");
+    const auto other = DeriveEntityId("A4H", CatalogDomain::Bw, "ELEM", "Q1");
+    CatalogFeed feed;
+    feed.system_sid = "A4H";
+    feed.built_at = "2026-07-19T10:00:00Z";
+    const auto xref = [](const EntityId& from, const EntityId& to) {
+        CatalogEdge edge(from, to);
+        edge.kind = "xref";
+        edge.id = from.Value() + ">" + to.Value();
+        edge.extracted_at = "2026-07-19T10:00:00Z";
+        return edge;
+    };
+    feed.edges = {xref(id, id), xref(other, id)};
+    REQUIRE(store->WriteFeed(feed).IsOk());
+    CHECK(store->GetEdgesTo(id, 10).Value().size() == 1);
+    REQUIRE(store->UpsertEdges({xref(other, other)}).IsOk());
+    CHECK(store->GetEdgesTo(other, 10).Value().empty());
+}
+
+// An export of a whole catalog read three queries per object, each a scan of
+// its table (U2): the bulk reads answer the same as the single ones.
+TEST_CASE("DuckDbCatalogStore: bulk reads answer as the single ones", "[storage][catalog]") {
+    auto store = DuckDbCatalogStore::Open(":memory:").Value();
+    REQUIRE(store->WriteFeed(MakeSampleFeed()).IsOk());
+
+    std::vector<EntityId> ids;
+    for (const auto& text : store->ListEntityIds().Value()) {
+        ids.push_back(EntityId::Create(text).Value());
+    }
+    std::reverse(ids.begin(), ids.end());
+    REQUIRE(ids.size() >= 2);
+    ids.push_back(DeriveEntityId("A4H", CatalogDomain::Ddic, "TABL", "NOT_THERE"));
+
+    const auto entities = store->GetEntities(ids);
+    REQUIRE(entities.IsOk());
+    REQUIRE(entities.Value().size() == ids.size() - 1);
+    const auto fields = store->GetFieldsOf(ids);
+    const auto edges = store->GetEdgesFromOf(ids);
+    REQUIRE(fields.IsOk());
+    REQUIRE(edges.IsOk());
+    std::size_t field_total = 0;
+    std::size_t edge_total = 0;
+    for (std::size_t i = 0; i + 1 < ids.size(); ++i) {
+        const auto& id = ids[i];
+        CHECK(entities.Value()[i].id.Value() == id.Value());
+        CHECK(entities.Value()[i].technical_name ==
+              store->GetEntity(id).Value()->technical_name);
+        const auto one_fields = store->GetFields(id).Value();
+        const auto one_edges = store->GetEdgesFrom(id, 1000).Value();
+        field_total += one_fields.size();
+        edge_total += one_edges.size();
+        if (one_fields.empty()) {
+            CHECK(fields.Value().count(id.Value()) == 0);
+        } else {
+            CHECK(fields.Value().at(id.Value()).size() == one_fields.size());
+            CHECK(fields.Value().at(id.Value())[0].name == one_fields[0].name);
+        }
+        if (!one_edges.empty()) {
+            CHECK(edges.Value().at(id.Value())[0].id == one_edges[0].id);
+        }
+    }
+    CHECK(field_total > 0);
+    CHECK(edge_total > 0);
+}
+
+TEST_CASE("DuckDbCatalogStore: curation of a deleted object is listed as orphaned",
+          "[storage][duckdb][overlay]") {
+    const auto file = std::filesystem::temp_directory_path() /
+                      ("erpl_adt_orphans_" +
+                       std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
+                       ".duckdb");
+    CatalogEntity entity(DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", "ZGONE"));
+    entity.system_sid = "A4H";
+    entity.domain = CatalogDomain::Bw;
+    entity.object_type = "ADSO";
+    entity.technical_name = "ZGONE";
+    entity.extracted_at = "2026-07-19T10:00:00Z";
+    {
+        auto store = DuckDbCatalogStore::Open(file.string()).Value();
+        REQUIRE(store->UpsertEntitiesAndFields({entity}, {}).IsOk());
+        ICatalogStore::OverlayFields fields;
+        fields.owner = "ann";
+        REQUIRE(store->ApplyOverlay(entity.id, fields, "cli").IsOk());
+        CHECK(store->ListOrphanedCuration().Value().empty());
+        REQUIRE(store->DeleteEntities({entity.id}).IsOk());
+        const auto orphans = store->ListOrphanedCuration();
+        REQUIRE(orphans.IsOk());
+        REQUIRE(orphans.Value().size() == 1);
+        CHECK(orphans.Value()[0].system_sid == "A4H");
+        CHECK(orphans.Value()[0].object_type == "ADSO");
+        CHECK(orphans.Value()[0].technical_name == "ZGONE");
+    }
+    // A file written before the table existed, opened read-only.
+    {
+        duckdb::DuckDB db(file.string());
+        duckdb::Connection con(db);
+        REQUIRE_FALSE(con.Query("DROP TABLE curation_orphans")->HasError());
+    }
+    {
+        auto reader = DuckDbCatalogStore::Open(file.string(), /*read_only=*/true);
+        REQUIRE(reader.IsOk());
+        const auto orphans = reader.Value()->ListOrphanedCuration();
+        REQUIRE(orphans.IsOk());
+        CHECK(orphans.Value().empty());
+    }
+    std::filesystem::remove(file);
 }

@@ -131,19 +131,33 @@ Logon language: the connection language is chosen with the global `--language <i
 
 ## Catalog Web UI
 
-`flutter/erpl_catalog_kit` is a Flutter web client for the `catalog_*` MCP tools (search, browse, lineage, curate, sync status, feed export). Its compiled web build can be embedded directly into the `erpl-adt` binary via CMakeRC (vendored as the `third_party/cmrc` submodule) and served same-origin with the JSON-RPC catalog API — no separate static file server, no CORS setup.
+`packages/erpl-adt-ui` is a Lit component kit over the `catalog_*` MCP tools, in the style of Escurel. One set of components and design tokens (`design/tokens.json` → `scripts/gen_ui_tokens.py` → CSS plus a Lit `css` module) serves three hosts, each with its own esbuild target and transport:
+
+| Host | Build output | How it reaches the tools |
+|---|---|---|
+| `erpl-adt catalog webui` | `packages/erpl-adt-ui/dist/web/` | HTTP, same-origin `/mcp` |
+| Tauri 2 desktop app `apps/erpl-adt-desktop` | `dist/desktop/`, synced to `apps/erpl-adt-desktop/ui/vendor/` | Rust command, so the bearer token never reaches page JS |
+| MCP apps (`ui://` resources) | `dist/mcp-apps/*.html`, single-file | SEP-1865 postMessage |
+
+The web build is embedded into the `erpl-adt` binary via CMakeRC (vendored as the `third_party/cmrc` submodule) and served same-origin with the JSON-RPC catalog API — no separate static file server, no CORS setup.
 
 ```bash
-make webui              # flutter build web (requires the Flutter SDK) — run once, or after any client change
-make release             # picks up flutter/erpl_catalog_kit/example/build/web if present, embeds it
+make ui                  # npm ci, build the kit, sync the desktop bundle (needs Node) — after a kit change
+make release             # embeds packages/erpl-adt-ui/dist/web
 ./build/erpl-adt catalog webui catalog.duckdb --port 8383   # blocks; open http://127.0.0.1:8383/
+
+cd packages/erpl-adt-ui && npm ci && npm test && npm run typecheck
+make ui-dod              # what the UI and MCP apps show must equal SQL (needs the duckdb CLI and pytest)
+make ui-dod-browser      # the same in chromium
 ```
 
-`make webui` is optional — C++-only contributors don't need the Flutter SDK. If `flutter/erpl_catalog_kit/example/build/web/index.html` doesn't exist at CMake configure time, `ERPL_ADT_HAVE_WEBUI` stays undefined and `erpl-adt catalog webui` still builds and runs, but serves a plain-text instructional message (`run 'make webui' ...`) instead of the app. `ERPL_ADT_HAVE_WEBUI` is a PUBLIC compile definition on `erpl_adt_lib` (unlike `ERPL_ADT_TELEMETRY_ENABLED`) so `test/mcp/test_mcp_http_server.cpp` can assert on whichever behavior the current build actually has.
+**Built assets are committed** (`dist/**`, `ui/vendor/**`), so the C++ build needs no Node toolchain. CI's `ui` job rebuilds them and fails if they differ from what is checked in. The build is deterministic and fails on any output that would load something from another origin. Components render catalog data through Lit templates only, never `unsafeHTML` / `innerHTML`.
 
-`McpHttpServer`'s `serve_webui` constructor parameter (default `false`) gates a catch-all `Get(".*")` route registered after `/mcp` and `/healthz`. It resolves the embedded `cmrc::embedded_filesystem` and falls back to `index.html` for any unmatched path — required because go_router does client-side routing (e.g. `/entity/<id>`), so a hard refresh or deep link must resolve client-side rather than 404.
+In a tree without `packages/erpl-adt-ui/dist/web/index.html` at CMake configure time, `ERPL_ADT_HAVE_WEBUI` stays undefined and `erpl-adt catalog webui` still builds and runs, but serves a plain-text instructional message (`Run 'make ui' ...`) instead of the app. `ERPL_ADT_HAVE_WEBUI` is a PUBLIC compile definition on `erpl_adt_lib` (unlike `ERPL_ADT_TELEMETRY_ENABLED`) so `test/mcp/test_mcp_http_server.cpp` can assert on whichever behavior the current build actually has.
 
-Both `.github/workflows/release.yaml` and `.github/workflows/build.yaml` run `make webui`'s equivalent (Flutter SDK setup + `flutter build web`) before configuring CMake, on all 4 platforms (linux-x86_64, macos-arm64, macos-x86_64, windows-x64) — so every released binary, and every CI build on every push/PR, embeds the web UI. `scripts/ci/webui_smoke.py` then starts `catalog webui` against a scratch DuckDB file and asserts the real app is served (`/` returns 200 HTML, `/main.dart.js` loads, the SPA deep-link fallback works), catching a silent embed failure before it ships — on every platform, not just one.
+`McpHttpServer`'s `serve_webui` constructor parameter (default `false`) gates a catch-all `Get(".*")` route registered after `/mcp` and `/healthz`. It resolves the embedded `cmrc::embedded_filesystem` and falls back to `index.html` for any unmatched path — required because the app routes client-side (e.g. `/entity/<id>`), so a hard refresh or deep link must resolve client-side rather than 404.
+
+`release.yaml` and `build.yaml` embed the committed web build on all 4 platforms (linux-x86_64, macos-arm64, macos-x86_64, windows-x64). `scripts/ci/webui_smoke.py` then starts `catalog webui` against a scratch DuckDB file and asserts the real app is served (`/` returns the kit's page, `/erpl-adt-ui.js` loads, the SPA deep-link fallback works), catching a silent embed failure before it ships — on every platform, not just one.
 
 ## CLI Verbosity
 
@@ -244,6 +258,15 @@ returns the same hits, so never send a filter because it "should" work. `repo/is
 only report it. `/infoprov/<missing>` answers 200 with an empty name. SAP_BW 7.5x serves no TRFN or DTPA
 documents, so those two readers follow `docs/bw-protocol-spec.md` and are **not measured**.
 
+BW definitions in the catalog (`bw_export.cpp`, `catalog_bw.cpp`, `catalog_sync.cpp`): two rules.
+*Ownership*: edges read from the definition of an object are owned by `<id>#def` (`DefinitionOwnerId`),
+dataflow edges by the object's id. A sync reads and replaces the two independently, so a failed
+definition read must not claim `#def` and a failed where-used list must not claim the id.
+*Understood in part is not the same as not read*: a reader that warns but recognises the core of a
+document (`BwInfoObjectRecognised`, a CompositeProvider's view nodes) has the definition, and what is
+gone from it leaves the store. An answer it does not recognise counts like a failed read: the stored
+values stay, including what other objects inherit from it (`inherited_unknown`), and nothing else.
+
 Auditing the BW surface is mechanical: list the calls, then probe each against a
 *non-existent* object so nothing can be mutated, and read what comes back. HTTP 405
 "Resource controller does not support method X" means the wrong verb; 415 names the type
@@ -319,7 +342,7 @@ Integration tests require `SAP_PASSWORD` env var. Defaults: localhost:50000, DEV
 
 **Acceptance criteria:** Integration tests are complete when `SAP_PASSWORD=... uv run pytest -v` in `test/integration_py/` passes all tests against a real SAP system.
 
-Exit codes: 0=success, 1=connection/auth/authorization, 2=package/notfound, 3=clone, 4=pull, 5=activation, 6=lock conflict, 7=test failure, 8=ATC check error, 9=transport error, 10=timeout, 99=internal or validation. `docs/cli-usage.md` has the full table, with what each verdict covers.
+Exit codes: 0=success, 1=connection/auth/authorization, 2=package/notfound, 3=clone, 4=pull, 5=activation, 6=lock conflict, 7=test failure, 8=ATC check error, 9=transport error, 10=timeout, 99=internal or validation. `docs/cli-usage.md` has the full table, with what each verdict covers. One exception to "99=validation": a usage error the command line itself shows (an unknown flag) exits 2, the same code as "not found".
 
 HTTP 403 is classified by evidence, not by status alone: a 403 carrying a SAP
 application error is not a CSRF problem — "currently editing"/"locked by" is a

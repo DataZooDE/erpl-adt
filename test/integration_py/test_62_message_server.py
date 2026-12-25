@@ -137,7 +137,10 @@ def test_message_server_profile_lists_and_rejects_auth_switch_without_crashing(p
 
 def test_export_system_id_does_not_select_message_server_routing(profiles_context):
     invoke, _, _ = profiles_context
-    result = invoke('profile', 'effective', '--host', 'direct.example.test', '--system-id', 'EXPORT', '--json')
+    # --system-id belongs to the exports; no connection setting goes by that name.
+    refused = invoke('profile', 'effective', '--host', 'direct.example.test', '--system-id', 'EXPORT', '--json')
+    assert refused.returncode == 2 and '--system-id' in refused.stderr, refused.stdout + refused.stderr
+    result = invoke('profile', 'effective', '--host', 'direct.example.test', '--json')
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(result.stdout)['connection']['host'] == 'direct.example.test'
 

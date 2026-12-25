@@ -59,14 +59,15 @@ erpl-adt logout
 |---|---|---|---|
 | 0 | Success | 6 | Lock conflict |
 | 1 | Connection / authentication | 7 | A unit test failed, or did not compile |
-| 2 | Not found | 8 | ATC priority-1 finding, or a syntax error (`source check`) |
+| 2 | Not found, or a usage error | 8 | ATC priority-1 finding, or a syntax error (`source check`) |
 | 3 | Clone error | 9 | Transport error |
 | 4 | Pull error | 10 | Timeout (raise `--timeout`) |
-| 5 | Activation failed | 99 | Internal error, or invalid input (`category: validation` in the JSON error) |
+| 5 | Activation failed | 99 | Internal error, or a run that ended in a short dump |
 
 5, 7 and 8 are the same with and without `--json`; with `--json` the result is still printed on stdout.
 Errors go to stderr as JSON with `--json`. `source write --activate --json` prints one object (`written`,
-`activation`). A name that exists in several types exits 99 and lists the URIs (`candidates`): pass one, or
+`activation`). A usage error (unknown flag, bad value; `category: validation` in the JSON error) exits 2. So does a
+name that exists in several types, which lists the URIs (`candidates`): pass one, or
 `--type` for `source read|edit|write`. Warnings on
 stderr mean the result may be incomplete, also with exit 0. `-v`/`-vv` log HTTP traffic at INFO/DEBUG to stderr.
 

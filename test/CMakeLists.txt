@@ -12,6 +12,7 @@ file(GLOB_RECURSE TEST_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/mcp/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/app/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/storage/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/helpers/unit_isolation.cpp"
 )
 
 if(TEST_SOURCES)
@@ -19,11 +20,19 @@ if(TEST_SOURCES)
     target_link_libraries(erpl_adt_tests PRIVATE
         erpl_adt_lib
         Catch2::Catch2WithMain
+        ${CMAKE_DL_LIBS}
     )
     if(MSVC)
         set_property(TARGET erpl_adt_tests PROPERTY
             MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     endif()
+    # A catalog file written by a build with DuckDB 1.4.3 (testdata/duckdb).
+    file(ARCHIVE_EXTRACT
+        INPUT ${CMAKE_CURRENT_SOURCE_DIR}/testdata/duckdb/catalog_v4_duckdb143.tar.gz
+        DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/testdata)
+    set_source_files_properties(storage/test_duckdb_engine.cpp PROPERTIES
+        COMPILE_DEFINITIONS
+        "ERPL_ADT_OLD_CATALOG=\"${CMAKE_CURRENT_BINARY_DIR}/testdata/catalog_v4_duckdb143.duckdb\"")
     include(Catch)
     catch_discover_tests(erpl_adt_tests)
 else()

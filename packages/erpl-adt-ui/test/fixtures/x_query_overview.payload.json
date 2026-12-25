@@ -1,0 +1,1787 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
+    "sections": [
+     "all"
+    ]
+   },
+   "structuredContent": {
+    "bw": {
+     "query_components": [
+      {
+       "calculation": {
+        "calculation.applyToResult": "false",
+        "calculation.cumulation": "false",
+        "calculation@default": "false",
+        "calculation@resultAs": "blank",
+        "calculation@singleValuesAs": "blank"
+       },
+       "component_type": "selection",
+       "conversions": {
+        "currencyConversion@default": "true",
+        "unitConversion@default": "true"
+       },
+       "definition": {
+        "calculation": {
+         "calculation.applyToResult": "false",
+         "calculation.cumulation": "false",
+         "calculation@default": "false",
+         "calculation@resultAs": "blank",
+         "calculation@singleValuesAs": "blank"
+        },
+        "conversions": {
+         "currencyConversion@default": "true",
+         "unitConversion@default": "true"
+        },
+        "description": "Net Value stat curr",
+        "formula": "0D_NW_NETV WHERE 0D_FC_DAREA = 0 \"Actual\"",
+        "id": "00O2TM3G7VWQM0SGIFTL1M8NG",
+        "key_figure": "0D_NW_NETV",
+        "kind": "selection",
+        "name": "0D_NW_NETV",
+        "restrictions": [
+         {
+          "characteristic": "0D_FC_DAREA",
+          "selections": [
+           {
+            "exclude": false,
+            "low": "0",
+            "low_text": "Actual",
+            "operator": "Equal"
+           }
+          ]
+         }
+        ]
+       },
+       "formula": "0D_NW_NETV WHERE 0D_FC_DAREA = 0 \"Actual\"",
+       "key_figure": "0D_NW_NETV",
+       "name": "Net Value stat curr",
+       "ordinal": 0,
+       "restrictions": [
+        {
+         "characteristic": "0D_FC_DAREA",
+         "selections": [
+          {
+           "exclude": false,
+           "low": "0",
+           "low_text": "Actual",
+           "operator": "Equal"
+          }
+         ]
+        }
+       ],
+       "role": "member"
+      },
+      {
+       "attributes": {
+        "authoringTool": "C",
+        "componentVersion": "100",
+        "contentRelease": "7.3/00",
+        "contentTimestamp": "20120628120806",
+        "default_hint": "1",
+        "dynamic": "false",
+        "formula": "SAPExit, optional, SingleValue",
+        "id": "00O2THX1807Z0TQPZE0Z0YOLZ",
+        "infoObject": "0CALMONTH",
+        "readyForInput": "false",
+        "reusable": "true",
+        "technicalName": "0D_NW_ACTCMON",
+        "timestamp": "20120628120806",
+        "xsi:type": "Qry:Variable"
+       },
+       "component_type": "VARIABLE",
+       "definition": {
+        "attributes": {
+         "authoringTool": "C",
+         "componentVersion": "100",
+         "contentRelease": "7.3/00",
+         "contentTimestamp": "20120628120806",
+         "default_hint": "1",
+         "dynamic": "false",
+         "formula": "SAPExit, optional, SingleValue",
+         "id": "00O2THX1807Z0TQPZE0Z0YOLZ",
+         "infoObject": "0CALMONTH",
+         "readyForInput": "false",
+         "reusable": "true",
+         "technicalName": "0D_NW_ACTCMON",
+         "timestamp": "20120628120806",
+         "xsi:type": "Qry:Variable"
+        },
+        "name": "0D_NW_ACTCMON",
+        "role": "subcomponent",
+        "type": "VARIABLE"
+       },
+       "formula": "SAPExit, optional, SingleValue",
+       "name": "0D_NW_ACTCMON",
+       "ordinal": 1,
+       "role": "subcomponent"
+      },
+      {
+       "attributes": {
+        "drillStateExec": "NodeCollapsed",
+        "flatPosition": "1",
+        "id": "00O2TM3G7VWQM0SGIFTL1LPOS",
+        "infoObjectName": "0D_FC_CUST__0D_FC_DREG",
+        "xsi:type": "Qry:Dimension"
+       },
+       "axis": "rows",
+       "component_type": "DIMENSION",
+       "definition": {
+        "attributes": {
+         "drillStateExec": "NodeCollapsed",
+         "flatPosition": "1",
+         "id": "00O2TM3G7VWQM0SGIFTL1LPOS",
+         "infoObjectName": "0D_FC_CUST__0D_FC_DREG",
+         "xsi:type": "Qry:Dimension"
+        },
+        "name": "0D_FC_CUST__0D_FC_DREG",
+        "role": "rows",
+        "type": "DIMENSION"
+       },
+       "name": "0D_FC_CUST__0D_FC_DREG",
+       "ordinal": 2,
+       "role": "rows"
+      },
+      {
+       "attributes": {
+        "drillStateExec": "NodeCollapsed",
+        "flatPosition": "0",
+        "id": "00O2TM3G7VWQM0SGIFTL1M2BW",
+        "infoObjectName": "1KYFNM",
+        "providerName": "ZSDC01",
+        "reusable": "false",
+        "suppressZeros": "true",
+        "xsi:type": "Qry:CustomDimension"
+       },
+       "axis": "columns",
+       "component_type": "DIMENSION",
+       "definition": {
+        "attributes": {
+         "drillStateExec": "NodeCollapsed",
+         "flatPosition": "0",
+         "id": "00O2TM3G7VWQM0SGIFTL1M2BW",
+         "infoObjectName": "1KYFNM",
+         "providerName": "ZSDC01",
+         "reusable": "false",
+         "suppressZeros": "true",
+         "xsi:type": "Qry:CustomDimension"
+        },
+        "name": "1KYFNM",
+        "role": "columns",
+        "type": "DIMENSION"
+       },
+       "name": "1KYFNM",
+       "ordinal": 3,
+       "role": "columns"
+      },
+      {
+       "attributes": {
+        "drillStateExec": "NodeCollapsed",
+        "flatPosition": "0",
+        "id": "00O2TM3G7VWQM0SGIFTL1LJD8",
+        "infoObjectName": "0D_FC_CUST__0D_FC_DAREA",
+        "xsi:type": "Qry:Dimension"
+       },
+       "axis": "free",
+       "component_type": "DIMENSION",
+       "definition": {
+        "attributes": {
+         "drillStateExec": "NodeCollapsed",
+         "flatPosition": "0",
+         "id": "00O2TM3G7VWQM0SGIFTL1LJD8",
+         "infoObjectName": "0D_FC_CUST__0D_FC_DAREA",
+         "xsi:type": "Qry:Dimension"
+        },
+        "name": "0D_FC_CUST__0D_FC_DAREA",
+        "role": "free",
+        "type": "DIMENSION"
+       },
+       "name": "0D_FC_CUST__0D_FC_DAREA",
+       "ordinal": 4,
+       "role": "free"
+      },
+      {
+       "attributes": {
+        "drillStateExec": "NodeCollapsed",
+        "flatPosition": "2",
+        "id": "00O2TM3G7VWQM0SGIFTL1LW0C",
+        "infoObjectName": "0CALMONTH",
+        "xsi:type": "Qry:Dimension"
+       },
+       "axis": "columns",
+       "component_type": "DIMENSION",
+       "definition": {
+        "attributes": {
+         "drillStateExec": "NodeCollapsed",
+         "flatPosition": "2",
+         "id": "00O2TM3G7VWQM0SGIFTL1LW0C",
+         "infoObjectName": "0CALMONTH",
+         "xsi:type": "Qry:Dimension"
+        },
+        "name": "0CALMONTH",
+        "role": "columns",
+        "type": "DIMENSION"
+       },
+       "name": "0CALMONTH",
+       "ordinal": 5,
+       "role": "columns"
+      },
+      {
+       "attributes": {
+        "drillStateExec": "NodeCollapsed",
+        "flatPosition": "0",
+        "id": "00O2TM3G7VWQM0SGIFTL1LD1O",
+        "infoObjectName": "0D_FC_CUST",
+        "xsi:type": "Qry:Dimension"
+       },
+       "axis": "free",
+       "component_type": "DIMENSION",
+       "definition": {
+        "attributes": {
+         "drillStateExec": "NodeCollapsed",
+         "flatPosition": "0",
+         "id": "00O2TM3G7VWQM0SGIFTL1LD1O",
+         "infoObjectName": "0D_FC_CUST",
+         "xsi:type": "Qry:Dimension"
+        },
+        "name": "0D_FC_CUST",
+        "role": "free",
+        "type": "DIMENSION"
+       },
+       "name": "0D_FC_CUST",
+       "ordinal": 6,
+       "role": "free"
+      },
+      {
+       "attributes": {
+        "dimension": "00O2TM3G7VWQM0SGIFTL1M2BW",
+        "flatPosition": "5",
+        "infoObject": "1KYFNM",
+        "usageType": "asStartValue",
+        "xsi:type": "Qry:StandardFilterSelection"
+       },
+       "component_type": "FILTER_FIELD",
+       "definition": {
+        "attributes": {
+         "dimension": "00O2TM3G7VWQM0SGIFTL1M2BW",
+         "flatPosition": "5",
+         "infoObject": "1KYFNM",
+         "usageType": "asStartValue",
+         "xsi:type": "Qry:StandardFilterSelection"
+        },
+        "name": "1KYFNM",
+        "role": "filter",
+        "type": "FILTER_FIELD"
+       },
+       "name": "1KYFNM",
+       "ordinal": 7,
+       "role": "filter"
+      },
+      {
+       "attributes": {
+        "dimension": "00O2TM3G7VWQM0SGIFTL1LW0C",
+        "flatPosition": "4",
+        "formula": "BETWEEN 0D_NW_ACTCMON - 6 AND 0D_NW_ACTCMON - 1",
+        "infoObject": "0CALMONTH",
+        "usageType": "asStartValue",
+        "xsi:type": "Qry:StandardFilterSelection"
+       },
+       "component_type": "FILTER_FIELD",
+       "definition": {
+        "attributes": {
+         "dimension": "00O2TM3G7VWQM0SGIFTL1LW0C",
+         "flatPosition": "4",
+         "formula": "BETWEEN 0D_NW_ACTCMON - 6 AND 0D_NW_ACTCMON - 1",
+         "infoObject": "0CALMONTH",
+         "usageType": "asStartValue",
+         "xsi:type": "Qry:StandardFilterSelection"
+        },
+        "name": "0CALMONTH",
+        "role": "filter",
+        "type": "FILTER_FIELD"
+       },
+       "formula": "BETWEEN 0D_NW_ACTCMON - 6 AND 0D_NW_ACTCMON - 1",
+       "name": "0CALMONTH",
+       "ordinal": 8,
+       "role": "filter"
+      },
+      {
+       "attributes": {
+        "dimension": "00O2TM3G7VWQM0SGIFTL1LPOS",
+        "flatPosition": "3",
+        "infoObject": "0D_FC_CUST__0D_FC_DREG",
+        "usageType": "asStartValue",
+        "xsi:type": "Qry:StandardFilterSelection"
+       },
+       "component_type": "FILTER_FIELD",
+       "definition": {
+        "attributes": {
+         "dimension": "00O2TM3G7VWQM0SGIFTL1LPOS",
+         "flatPosition": "3",
+         "infoObject": "0D_FC_CUST__0D_FC_DREG",
+         "usageType": "asStartValue",
+         "xsi:type": "Qry:StandardFilterSelection"
+        },
+        "name": "0D_FC_CUST__0D_FC_DREG",
+        "role": "filter",
+        "type": "FILTER_FIELD"
+       },
+       "name": "0D_FC_CUST__0D_FC_DREG",
+       "ordinal": 9,
+       "role": "filter"
+      },
+      {
+       "attributes": {
+        "dimension": "00O2TM3G7VWQM0SGIFTL1LJD8",
+        "flatPosition": "2",
+        "infoObject": "0D_FC_CUST__0D_FC_DAREA",
+        "usageType": "asStartValue",
+        "xsi:type": "Qry:StandardFilterSelection"
+       },
+       "component_type": "FILTER_FIELD",
+       "definition": {
+        "attributes": {
+         "dimension": "00O2TM3G7VWQM0SGIFTL1LJD8",
+         "flatPosition": "2",
+         "infoObject": "0D_FC_CUST__0D_FC_DAREA",
+         "usageType": "asStartValue",
+         "xsi:type": "Qry:StandardFilterSelection"
+        },
+        "name": "0D_FC_CUST__0D_FC_DAREA",
+        "role": "filter",
+        "type": "FILTER_FIELD"
+       },
+       "name": "0D_FC_CUST__0D_FC_DAREA",
+       "ordinal": 10,
+       "role": "filter"
+      },
+      {
+       "attributes": {
+        "dimension": "00O2TM3G7VWQM0SGIFTL1LD1O",
+        "flatPosition": "1",
+        "infoObject": "0D_FC_CUST",
+        "usageType": "asStartValue",
+        "xsi:type": "Qry:StandardFilterSelection"
+       },
+       "component_type": "FILTER_FIELD",
+       "definition": {
+        "attributes": {
+         "dimension": "00O2TM3G7VWQM0SGIFTL1LD1O",
+         "flatPosition": "1",
+         "infoObject": "0D_FC_CUST",
+         "usageType": "asStartValue",
+         "xsi:type": "Qry:StandardFilterSelection"
+        },
+        "name": "0D_FC_CUST",
+        "role": "filter",
+        "type": "FILTER_FIELD"
+       },
+       "name": "0D_FC_CUST",
+       "ordinal": 11,
+       "role": "filter"
+      },
+      {
+       "attributes": {
+        "dimension": "00O2TM3G7VWQM0SGIFTL1L6Q4",
+        "flatPosition": "0",
+        "formula": "IN (1514 \"Berlin\", 1552 \"London\", 1592 \"Paris\", 1612 \"New York\", 1614 \"San Francisco\")",
+        "infoObject": "0D_FC_DREG",
+        "usageType": "asFilter",
+        "xsi:type": "Qry:StandardFilterSelection"
+       },
+       "component_type": "FILTER_FIELD",
+       "definition": {
+        "attributes": {
+         "dimension": "00O2TM3G7VWQM0SGIFTL1L6Q4",
+         "flatPosition": "0",
+         "formula": "IN (1514 \"Berlin\", 1552 \"London\", 1592 \"Paris\", 1612 \"New York\", 1614 \"San Francisco\")",
+         "infoObject": "0D_FC_DREG",
+         "usageType": "asFilter",
+         "xsi:type": "Qry:StandardFilterSelection"
+        },
+        "name": "0D_FC_DREG",
+        "role": "filter",
+        "type": "FILTER_FIELD"
+       },
+       "formula": "IN (1514 \"Berlin\", 1552 \"London\", 1592 \"Paris\", 1612 \"New York\", 1614 \"San Francisco\")",
+       "name": "0D_FC_DREG",
+       "ordinal": 12,
+       "role": "filter"
+      },
+      {
+       "attributes": {
+        "constSelection": "false",
+        "drillStateExec": "EndNode",
+        "flatPosition": "3",
+        "id": "00O2TM3G7VWQM0SGIFTL1M8NG",
+        "xsi:type": "Qry:MemberSelection"
+       },
+       "component_type": "MEMBER",
+       "definition": {
+        "attributes": {
+         "constSelection": "false",
+         "drillStateExec": "EndNode",
+         "flatPosition": "3",
+         "id": "00O2TM3G7VWQM0SGIFTL1M8NG",
+         "xsi:type": "Qry:MemberSelection"
+        },
+        "name": "0D_NW_NETV",
+        "role": "member",
+        "type": "MEMBER"
+       },
+       "name": "0D_NW_NETV",
+       "ordinal": 13,
+       "role": "member"
+      },
+      {
+       "attributes": {
+        "exclude": "false",
+        "fromValueDesc": "Net Value in statistics currency (SAP NW Demo)",
+        "operator": "Equal",
+        "selectionType": "keyFigure",
+        "usageType": "asFilter",
+        "xsi:type": "Qry:SelectionRange"
+       },
+       "component_type": "KEY_FIGURE",
+       "definition": {
+        "attributes": {
+         "exclude": "false",
+         "fromValueDesc": "Net Value in statistics currency (SAP NW Demo)",
+         "operator": "Equal",
+         "selectionType": "keyFigure",
+         "usageType": "asFilter",
+         "xsi:type": "Qry:SelectionRange"
+        },
+        "name": "0D_NW_NETV",
+        "role": "key_figure",
+        "type": "KEY_FIGURE"
+       },
+       "name": "0D_NW_NETV",
+       "ordinal": 14,
+       "role": "key_figure"
+      },
+      {
+       "component_type": "QUERY",
+       "definition": {
+        "attributes": {
+         "xmlns:Qry": "http://www.sap.com/bw/Query.ecore",
+         "xmlns:adtCore": "http://www.sap.com/adt/core",
+         "xmlns:bwCore": "http://www.sap.com/bw/modeling/BwCore.ecore",
+         "xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance"
+        },
+        "component_type": "QUERY",
+        "description": "Sales overview",
+        "info_provider": "ZSDC01",
+        "info_provider_type": "",
+        "main_component": {
+         "adjust_formatting": true,
+         "authoring_tool": "C",
+         "columns": [
+          {
+           "default_hint": {
+            "type": "InfoObject",
+            "value": "1KYFNM"
+           },
+           "description": {
+            "default": true,
+            "value": "Key Figures"
+           },
+           "drill_state_exec": "NodeCollapsed",
+           "flat_position": 0,
+           "id": "00O2TM3G7VWQM0SGIFTL1M2BW",
+           "info_object_name": "1KYFNM",
+           "kind": "CustomDimension",
+           "members": [
+            {
+             "calculation": {
+              "apply_to_result": false,
+              "cumulation": "false",
+              "default": false,
+              "result_as": "blank",
+              "single_values_as": "blank"
+             },
+             "const_selection": false,
+             "currency_conversion": {
+              "default": true
+             },
+             "decimals": {
+              "default": true
+             },
+             "default_hint": {
+              "type": "Value",
+              "value": "0D_NW_NETV"
+             },
+             "description": {
+              "default": false,
+              "value": "Net Value stat curr"
+             },
+             "drill_state_exec": "EndNode",
+             "emphasize": {
+              "default": false,
+              "emphasize": false
+             },
+             "flat_position": 3,
+             "groups": [
+              {
+               "constant_selection": false,
+               "description": "Key Figures",
+               "info_object": "1KYFNM",
+               "kind": "SelectionGroup",
+               "tokens": [
+                {
+                 "exclude": false,
+                 "from_value": {
+                  "type": "Value",
+                  "value": "0D_NW_NETV"
+                 },
+                 "from_value_desc": "Net Value in statistics currency (SAP NW Demo)",
+                 "kind": "SelectionRange",
+                 "operator": "Equal",
+                 "selection_type": "keyFigure",
+                 "usage_type": "asFilter"
+                }
+               ]
+              },
+              {
+               "constant_selection": false,
+               "description": "Version (SAP NW Demo)",
+               "info_object": "0D_FC_DAREA",
+               "kind": "SelectionGroup",
+               "short_description": "Version",
+               "tokens": [
+                {
+                 "exclude": false,
+                 "from_value": {
+                  "internal_value": "0",
+                  "type": "Value",
+                  "value": "0"
+                 },
+                 "from_value_desc": "Actual",
+                 "kind": "SelectionRange",
+                 "operator": "Equal",
+                 "selection_type": "areaSelection",
+                 "usage_type": "asFilter"
+                }
+               ]
+              }
+             ],
+             "hidden": {
+              "default": false,
+              "type": "showAlways"
+             },
+             "id": "00O2TM3G7VWQM0SGIFTL1M8NG",
+             "kind": "MemberSelection",
+             "node_expanded": false,
+             "scaling": {
+              "default": true
+             },
+             "sign_inversion": {
+              "default": false,
+              "invert": false
+             },
+             "unit_conversion": {
+              "default": true
+             }
+            }
+           ],
+           "provider_name": "ZSDC01",
+           "reusable": false,
+           "suppress_zeros": true,
+           "visibility": "Standard"
+          },
+          {
+           "additional_info": {
+            "key_value_pairs": [
+             {
+              "key": "infoObjectType",
+              "value": "TIM"
+             }
+            ]
+           },
+           "attribute_selection": {
+            "id": "00O2TM3G7VWQM0SGIFTL1LW0C",
+            "kind": "AttributeSelection"
+           },
+           "cumulation": {
+            "default": true
+           },
+           "default_hint": {
+            "type": "InfoObject",
+            "value": "0CALMONTH"
+           },
+           "description": {
+            "default": true,
+            "short_value": "Calendar Year/Month",
+            "value": "Calendar Year/Month"
+           },
+           "display_level": {
+            "default": false,
+            "type": "Normal"
+           },
+           "drill_state_exec": "NodeCollapsed",
+           "f4access_navigation": {
+            "default": true
+           },
+           "f4access_variables": {
+            "default": true
+           },
+           "flat_position": 2,
+           "hierarchy": {
+            "active": false,
+            "expand_to_level": {
+             "default": true
+            },
+            "name": "",
+            "position_of_child_nodes": {
+             "default": false,
+             "up": false
+            },
+            "sorting": {
+             "default": true
+            },
+            "suppress_nodes": {
+             "default": false,
+             "suppress": false
+            },
+            "values_of_postable_nodes": {
+             "default": false,
+             "show": true
+            }
+           },
+           "id": "00O2TM3G7VWQM0SGIFTL1LW0C",
+           "info_object_name": "0CALMONTH",
+           "kind": "Dimension",
+           "planning": {
+            "default": true
+           },
+           "read_mode": {
+            "default": true,
+            "type": "masterdata"
+           },
+           "refresh_variables": {
+            "default": true
+           },
+           "result_presentation": {
+            "default": true
+           },
+           "sorting": {
+            "default": true
+           },
+           "value_presentation": {
+            "default": true
+           }
+          }
+         ],
+         "component_version": 101,
+         "content_release": "7.3/00",
+         "content_timestamp": "20120629115340",
+         "default_hint": "",
+         "description": {
+          "default": false,
+          "value": "Sales overview"
+         },
+         "document_links": {
+          "info_provider": "false",
+          "master_data": false,
+          "meta_data": false
+         },
+         "drill_state_exec": "NodeCollapsed",
+         "easy_query": false,
+         "entity_properties": {
+          "changed_at": "2017-07-13T09:43:13Z",
+          "changed_by": "SAP",
+          "created_by": "SAP",
+          "description": "Sales overview",
+          "info_area": "0D_NW_DEMO",
+          "language": "EN",
+          "link": [
+           {
+            "href": "/sap/bw/modeling/query/ZQ_SALES_OVERVIEW/A?compuid=00O2TM3G7VWQM0SGIFTL1KU30",
+            "rel": "self",
+            "title": "Sales overview",
+            "type": "application/vnd.sap-bw-modeling.query+xml"
+           },
+           {
+            "href": "/sap/bw/modeling/query/ZQ_SALES_OVERVIEW/A",
+            "rel": "edit",
+            "title": "Sales overview",
+            "type": "application/vnd.sap-bw-modeling.query+xml"
+           },
+           {
+            "href": "/sap/bw/modeling/cube/0d_nw_c01",
+            "rel": "related",
+            "title": "CUBE",
+            "type": "application/vnd.sap-bw-modeling.sapgui"
+           }
+          ],
+          "master_language": "EN",
+          "master_system": "",
+          "name": "ZQ_SALES_OVERVIEW",
+          "object_status": "inactive",
+          "package_ref": {
+           "name": ""
+          },
+          "responsible": "SAP",
+          "type": ""
+         },
+         "filter": {
+          "id": "00O2TM3G7VWQM0SGIFTL1L0EK",
+          "reusable": false,
+          "selections": [
+           {
+            "default_hint": {
+             "type": "InfoObject",
+             "value": "1KYFNM"
+            },
+            "dimension": "00O2TM3G7VWQM0SGIFTL1M2BW",
+            "flat_position": 5,
+            "info_object": "1KYFNM",
+            "kind": "StandardFilterSelection",
+            "usage_type": "asStartValue"
+           },
+           {
+            "default_hint": {
+             "type": "InfoObject",
+             "value": "0CALMONTH"
+            },
+            "dimension": "00O2TM3G7VWQM0SGIFTL1LW0C",
+            "flat_position": 4,
+            "info_object": "0CALMONTH",
+            "kind": "StandardFilterSelection",
+            "tokens": [
+             {
+              "exclude": false,
+              "from_shift": -6,
+              "from_value": {
+               "type": "VariableCIN",
+               "value": "0D_NW_ACTCMON",
+               "variable": "00O2THX1807Z0TQPZE0Z0YOLZ"
+              },
+              "from_value_desc": "",
+              "kind": "SelectionRange",
+              "operator": "Between",
+              "selection_type": "areaSelection",
+              "to_shift": -1,
+              "to_value": {
+               "type": "VariableCIN",
+               "value": "0D_NW_ACTCMON",
+               "variable": "00O2THX1807Z0TQPZE0Z0YOLZ"
+              },
+              "to_value_desc": "",
+              "usage_type": "asStartValue"
+             }
+            ],
+            "usage_type": "asStartValue"
+           },
+           {
+            "default_hint": {
+             "type": "InfoObject",
+             "value": "0D_FC_CUST__0D_FC_DREG"
+            },
+            "dimension": "00O2TM3G7VWQM0SGIFTL1LPOS",
+            "flat_position": 3,
+            "info_object": "0D_FC_CUST__0D_FC_DREG",
+            "kind": "StandardFilterSelection",
+            "usage_type": "asStartValue"
+           },
+           {
+            "default_hint": {
+             "type": "InfoObject",
+             "value": "0D_FC_CUST__0D_FC_DAREA"
+            },
+            "dimension": "00O2TM3G7VWQM0SGIFTL1LJD8",
+            "flat_position": 2,
+            "info_object": "0D_FC_CUST__0D_FC_DAREA",
+            "kind": "StandardFilterSelection",
+            "usage_type": "asStartValue"
+           },
+           {
+            "default_hint": {
+             "type": "InfoObject",
+             "value": "0D_FC_CUST"
+            },
+            "dimension": "00O2TM3G7VWQM0SGIFTL1LD1O",
+            "flat_position": 1,
+            "info_object": "0D_FC_CUST",
+            "kind": "StandardFilterSelection",
+            "usage_type": "asStartValue"
+           },
+           {
+            "default_hint": {
+             "type": "InfoObject",
+             "value": "0D_FC_DREG"
+            },
+            "dimension": "00O2TM3G7VWQM0SGIFTL1L6Q4",
+            "flat_position": 0,
+            "info_object": "0D_FC_DREG",
+            "kind": "StandardFilterSelection",
+            "local_dimension": {
+             "additional_info": {
+              "key_value_pairs": [
+               {
+                "key": "infoObjectType",
+                "value": "CHA"
+               }
+              ]
+             },
+             "attribute_selection": {
+              "id": "00O2TM3G7VWQM0SGIFTL1L6Q4",
+              "kind": "AttributeSelection"
+             },
+             "cumulation": {
+              "default": true
+             },
+             "default_hint": {
+              "type": "InfoObject",
+              "value": "0D_FC_DREG"
+             },
+             "description": {
+              "default": true,
+              "short_value": "Sales Organization",
+              "value": "Sales Organization (SAP NW Demo)"
+             },
+             "display_level": {
+              "default": false,
+              "type": "Normal"
+             },
+             "drill_state_exec": "NodeCollapsed",
+             "f4access_navigation": {
+              "default": true
+             },
+             "f4access_variables": {
+              "default": true
+             },
+             "flat_position": 0,
+             "hierarchy": {
+              "active": false,
+              "expand_to_level": {
+               "default": true
+              },
+              "name": "",
+              "position_of_child_nodes": {
+               "default": false,
+               "up": false
+              },
+              "sorting": {
+               "default": true
+              },
+              "suppress_nodes": {
+               "default": false,
+               "suppress": false
+              },
+              "values_of_postable_nodes": {
+               "default": false,
+               "show": true
+              }
+             },
+             "id": "00O2TM3G7VWQM0SGIFTL1L6Q4",
+             "info_object_name": "0D_FC_DREG",
+             "kind": "Dimension",
+             "planning": {
+              "default": true
+             },
+             "read_mode": {
+              "default": true,
+              "type": "masterdata"
+             },
+             "refresh_variables": {
+              "default": true
+             },
+             "result_presentation": {
+              "default": true
+             },
+             "sorting": {
+              "default": true
+             },
+             "value_presentation": {
+              "default": false,
+              "present_as": "Text",
+              "text_presentation": "short"
+             }
+            },
+            "tokens": [
+             {
+              "exclude": false,
+              "from_value": {
+               "internal_value": "1514",
+               "type": "Value",
+               "value": "1514"
+              },
+              "from_value_desc": "Berlin",
+              "kind": "SelectionRange",
+              "operator": "Equal",
+              "selection_type": "areaSelection",
+              "usage_type": "asFilter"
+             },
+             {
+              "exclude": false,
+              "from_value": {
+               "internal_value": "1552",
+               "type": "Value",
+               "value": "1552"
+              },
+              "from_value_desc": "London",
+              "kind": "SelectionRange",
+              "operator": "Equal",
+              "selection_type": "areaSelection",
+              "usage_type": "asFilter"
+             },
+             {
+              "exclude": false,
+              "from_value": {
+               "internal_value": "1592",
+               "type": "Value",
+               "value": "1592"
+              },
+              "from_value_desc": "Paris",
+              "kind": "SelectionRange",
+              "operator": "Equal",
+              "selection_type": "areaSelection",
+              "usage_type": "asFilter"
+             },
+             {
+              "exclude": false,
+              "from_value": {
+               "internal_value": "1612",
+               "type": "Value",
+               "value": "1612"
+              },
+              "from_value_desc": "New York",
+              "kind": "SelectionRange",
+              "operator": "Equal",
+              "selection_type": "areaSelection",
+              "usage_type": "asFilter"
+             },
+             {
+              "exclude": false,
+              "from_value": {
+               "internal_value": "1614",
+               "type": "Value",
+               "value": "1614"
+              },
+              "from_value_desc": "San Francisco",
+              "kind": "SelectionRange",
+              "operator": "Equal",
+              "selection_type": "areaSelection",
+              "usage_type": "asFilter"
+             }
+            ],
+            "usage_type": "asFilter"
+           }
+          ]
+         },
+         "first_custom_dimension": "00O2TM3G7VWQM0SGIFTL1M2BW",
+         "free": [
+          {
+           "additional_info": {
+            "key_value_pairs": [
+             {
+              "key": "infoObjectType",
+              "value": "CHA"
+             }
+            ]
+           },
+           "attribute_selection": {
+            "id": "00O2TM3G7VWQM0SGIFTL1LJD8",
+            "kind": "AttributeSelection"
+           },
+           "cumulation": {
+            "default": true
+           },
+           "default_hint": {
+            "type": "InfoObject",
+            "value": "0D_FC_CUST__0D_FC_DAREA"
+           },
+           "description": {
+            "default": true,
+            "short_value": "Product Category",
+            "value": "Product Category (SAP NW Demo)"
+           },
+           "display_level": {
+            "default": false,
+            "type": "Normal"
+           },
+           "drill_state_exec": "NodeCollapsed",
+           "f4access_navigation": {
+            "default": true
+           },
+           "f4access_variables": {
+            "default": true
+           },
+           "flat_position": 0,
+           "hierarchy": {
+            "active": false,
+            "expand_to_level": {
+             "default": true
+            },
+            "name": "",
+            "position_of_child_nodes": {
+             "default": false,
+             "up": false
+            },
+            "sorting": {
+             "default": true
+            },
+            "suppress_nodes": {
+             "default": false,
+             "suppress": false
+            },
+            "values_of_postable_nodes": {
+             "default": false,
+             "show": true
+            }
+           },
+           "id": "00O2TM3G7VWQM0SGIFTL1LJD8",
+           "info_object_name": "0D_FC_CUST__0D_FC_DAREA",
+           "kind": "Dimension",
+           "planning": {
+            "default": true
+           },
+           "read_mode": {
+            "default": true,
+            "type": "masterdata"
+           },
+           "refresh_variables": {
+            "default": true
+           },
+           "result_presentation": {
+            "default": true
+           },
+           "sorting": {
+            "default": true
+           },
+           "value_presentation": {
+            "default": false,
+            "present_as": "Text",
+            "text_presentation": "short"
+           }
+          },
+          {
+           "additional_info": {
+            "key_value_pairs": [
+             {
+              "key": "infoObjectType",
+              "value": "CHA"
+             }
+            ]
+           },
+           "attribute_selection": {
+            "id": "00O2TM3G7VWQM0SGIFTL1LD1O",
+            "kind": "AttributeSelection"
+           },
+           "cumulation": {
+            "default": true
+           },
+           "default_hint": {
+            "type": "InfoObject",
+            "value": "0D_FC_CUST"
+           },
+           "description": {
+            "default": true,
+            "short_value": "Product",
+            "value": "Product (SAP NW Demo)"
+           },
+           "display_level": {
+            "default": false,
+            "type": "Normal"
+           },
+           "drill_state_exec": "NodeCollapsed",
+           "f4access_navigation": {
+            "default": true
+           },
+           "f4access_variables": {
+            "default": true
+           },
+           "flat_position": 0,
+           "hierarchy": {
+            "active": false,
+            "expand_to_level": {
+             "default": true
+            },
+            "name": "",
+            "position_of_child_nodes": {
+             "default": false,
+             "up": false
+            },
+            "sorting": {
+             "default": true
+            },
+            "suppress_nodes": {
+             "default": false,
+             "suppress": false
+            },
+            "values_of_postable_nodes": {
+             "default": false,
+             "show": true
+            }
+           },
+           "id": "00O2TM3G7VWQM0SGIFTL1LD1O",
+           "info_object_name": "0D_FC_CUST",
+           "kind": "Dimension",
+           "planning": {
+            "default": true
+           },
+           "read_mode": {
+            "default": true,
+            "type": "masterdata"
+           },
+           "refresh_variables": {
+            "default": true
+           },
+           "result_presentation": {
+            "default": true
+           },
+           "sorting": {
+            "default": true
+           },
+           "value_presentation": {
+            "default": false,
+            "present_as": "Text",
+            "text_presentation": "standard"
+           }
+          }
+         ],
+         "gen_time_stamp": "2012-06-28T15:43:41Z",
+         "gen_uni_id": "00O2THX1807Z0T5451DO7DODF",
+         "hana_view": false,
+         "id": "00O2TM3G7VWQM0SGIFTL1KU30",
+         "key_date": {
+          "default": true
+         },
+         "kind": "Query",
+         "modified": "false",
+         "odata_support": false,
+         "planning": {
+          "input_mode": false,
+          "new_lines": false,
+          "read_posted": false,
+          "symmetrical": false
+         },
+         "provider_name": "ZSDC01",
+         "result_position": {
+          "on_left": false,
+          "on_top": false
+         },
+         "reusable": true,
+         "rfc_enabled": false,
+         "rows": [
+          {
+           "additional_info": {
+            "key_value_pairs": [
+             {
+              "key": "infoObjectType",
+              "value": "CHA"
+             }
+            ]
+           },
+           "attribute_selection": {
+            "id": "00O2TM3G7VWQM0SGIFTL1LPOS",
+            "kind": "AttributeSelection"
+           },
+           "cumulation": {
+            "default": true
+           },
+           "default_hint": {
+            "type": "InfoObject",
+            "value": "0D_FC_CUST__0D_FC_DREG"
+           },
+           "description": {
+            "default": true,
+            "short_value": "Product Group",
+            "value": "Product Group (SAP NW Demo)"
+           },
+           "display_level": {
+            "default": false,
+            "type": "Normal"
+           },
+           "drill_state_exec": "NodeCollapsed",
+           "f4access_navigation": {
+            "default": true
+           },
+           "f4access_variables": {
+            "default": true
+           },
+           "flat_position": 1,
+           "hierarchy": {
+            "active": false,
+            "expand_to_level": {
+             "default": true
+            },
+            "name": "",
+            "position_of_child_nodes": {
+             "default": false,
+             "up": false
+            },
+            "sorting": {
+             "default": true
+            },
+            "suppress_nodes": {
+             "default": false,
+             "suppress": false
+            },
+            "values_of_postable_nodes": {
+             "default": false,
+             "show": true
+            }
+           },
+           "id": "00O2TM3G7VWQM0SGIFTL1LPOS",
+           "info_object_name": "0D_FC_CUST__0D_FC_DREG",
+           "kind": "Dimension",
+           "planning": {
+            "default": true
+           },
+           "read_mode": {
+            "default": true,
+            "type": "masterdata"
+           },
+           "refresh_variables": {
+            "default": true
+           },
+           "result_presentation": {
+            "default": true
+           },
+           "sorting": {
+            "default": true
+           },
+           "value_presentation": {
+            "default": false,
+            "present_as": "Text",
+            "text_presentation": "short"
+           }
+          }
+         ],
+         "runtime_properties": {
+          "force_cache_usage": false,
+          "force_dbpush_down": 0,
+          "materialize_intermediate_query_result_enum_field": "0",
+          "read_child_members": false
+         },
+         "sheet_id": "00O2TM3G7VWQM0SGIFTL1MEZ0",
+         "show_scaling_factor": false,
+         "sign_presentation": "inFrontOf",
+         "support_formula_mode": false,
+         "suppress_repeated_key_values": true,
+         "technical_name": "ZQ_SALES_OVERVIEW",
+         "timestamp": "20170713094313",
+         "uni_disp_hier_cols": {
+          "active": false,
+          "level": "00"
+         },
+         "uni_disp_hier_rows": {
+          "active": false,
+          "level": "00"
+         },
+         "zero_presentation": {
+          "custom_value": "",
+          "kind": "withCurrency"
+         },
+         "zero_suppression": {
+          "columns": false,
+          "rows": false
+         }
+        },
+        "media_type": "application/vnd.sap.bw.modeling.query-v1_11_0+xml",
+        "members": [
+         {
+          "calculation": {
+           "calculation.applyToResult": "false",
+           "calculation.cumulation": "false",
+           "calculation@default": "false",
+           "calculation@resultAs": "blank",
+           "calculation@singleValuesAs": "blank"
+          },
+          "conversions": {
+           "currencyConversion@default": "true",
+           "unitConversion@default": "true"
+          },
+          "description": "Net Value stat curr",
+          "formula": "0D_NW_NETV WHERE 0D_FC_DAREA = 0 \"Actual\"",
+          "id": "00O2TM3G7VWQM0SGIFTL1M8NG",
+          "key_figure": "0D_NW_NETV",
+          "kind": "selection",
+          "name": "0D_NW_NETV",
+          "restrictions": [
+           {
+            "characteristic": "0D_FC_DAREA",
+            "selections": [
+             {
+              "exclude": false,
+              "low": "0",
+              "low_text": "Actual",
+              "operator": "Equal"
+             }
+            ]
+           }
+          ]
+         }
+        ],
+        "name": "ZQ_SALES_OVERVIEW",
+        "references": [
+         {
+          "attributes": {
+           "authoringTool": "C",
+           "componentVersion": "100",
+           "contentRelease": "7.3/00",
+           "contentTimestamp": "20120628120806",
+           "default_hint": "1",
+           "dynamic": "false",
+           "formula": "SAPExit, optional, SingleValue",
+           "id": "00O2THX1807Z0TQPZE0Z0YOLZ",
+           "infoObject": "0CALMONTH",
+           "readyForInput": "false",
+           "reusable": "true",
+           "technicalName": "0D_NW_ACTCMON",
+           "timestamp": "20120628120806",
+           "xsi:type": "Qry:Variable"
+          },
+          "name": "0D_NW_ACTCMON",
+          "role": "subcomponent",
+          "type": "VARIABLE"
+         },
+         {
+          "attributes": {
+           "drillStateExec": "NodeCollapsed",
+           "flatPosition": "1",
+           "id": "00O2TM3G7VWQM0SGIFTL1LPOS",
+           "infoObjectName": "0D_FC_CUST__0D_FC_DREG",
+           "xsi:type": "Qry:Dimension"
+          },
+          "name": "0D_FC_CUST__0D_FC_DREG",
+          "role": "rows",
+          "type": "DIMENSION"
+         },
+         {
+          "attributes": {
+           "drillStateExec": "NodeCollapsed",
+           "flatPosition": "0",
+           "id": "00O2TM3G7VWQM0SGIFTL1M2BW",
+           "infoObjectName": "1KYFNM",
+           "providerName": "ZSDC01",
+           "reusable": "false",
+           "suppressZeros": "true",
+           "xsi:type": "Qry:CustomDimension"
+          },
+          "name": "1KYFNM",
+          "role": "columns",
+          "type": "DIMENSION"
+         },
+         {
+          "attributes": {
+           "drillStateExec": "NodeCollapsed",
+           "flatPosition": "0",
+           "id": "00O2TM3G7VWQM0SGIFTL1LJD8",
+           "infoObjectName": "0D_FC_CUST__0D_FC_DAREA",
+           "xsi:type": "Qry:Dimension"
+          },
+          "name": "0D_FC_CUST__0D_FC_DAREA",
+          "role": "free",
+          "type": "DIMENSION"
+         },
+         {
+          "attributes": {
+           "drillStateExec": "NodeCollapsed",
+           "flatPosition": "2",
+           "id": "00O2TM3G7VWQM0SGIFTL1LW0C",
+           "infoObjectName": "0CALMONTH",
+           "xsi:type": "Qry:Dimension"
+          },
+          "name": "0CALMONTH",
+          "role": "columns",
+          "type": "DIMENSION"
+         },
+         {
+          "attributes": {
+           "drillStateExec": "NodeCollapsed",
+           "flatPosition": "0",
+           "id": "00O2TM3G7VWQM0SGIFTL1LD1O",
+           "infoObjectName": "0D_FC_CUST",
+           "xsi:type": "Qry:Dimension"
+          },
+          "name": "0D_FC_CUST",
+          "role": "free",
+          "type": "DIMENSION"
+         },
+         {
+          "attributes": {
+           "dimension": "00O2TM3G7VWQM0SGIFTL1M2BW",
+           "flatPosition": "5",
+           "infoObject": "1KYFNM",
+           "usageType": "asStartValue",
+           "xsi:type": "Qry:StandardFilterSelection"
+          },
+          "name": "1KYFNM",
+          "role": "filter",
+          "type": "FILTER_FIELD"
+         },
+         {
+          "attributes": {
+           "dimension": "00O2TM3G7VWQM0SGIFTL1LW0C",
+           "flatPosition": "4",
+           "formula": "BETWEEN 0D_NW_ACTCMON - 6 AND 0D_NW_ACTCMON - 1",
+           "infoObject": "0CALMONTH",
+           "usageType": "asStartValue",
+           "xsi:type": "Qry:StandardFilterSelection"
+          },
+          "name": "0CALMONTH",
+          "role": "filter",
+          "type": "FILTER_FIELD"
+         },
+         {
+          "attributes": {
+           "dimension": "00O2TM3G7VWQM0SGIFTL1LPOS",
+           "flatPosition": "3",
+           "infoObject": "0D_FC_CUST__0D_FC_DREG",
+           "usageType": "asStartValue",
+           "xsi:type": "Qry:StandardFilterSelection"
+          },
+          "name": "0D_FC_CUST__0D_FC_DREG",
+          "role": "filter",
+          "type": "FILTER_FIELD"
+         },
+         {
+          "attributes": {
+           "dimension": "00O2TM3G7VWQM0SGIFTL1LJD8",
+           "flatPosition": "2",
+           "infoObject": "0D_FC_CUST__0D_FC_DAREA",
+           "usageType": "asStartValue",
+           "xsi:type": "Qry:StandardFilterSelection"
+          },
+          "name": "0D_FC_CUST__0D_FC_DAREA",
+          "role": "filter",
+          "type": "FILTER_FIELD"
+         },
+         {
+          "attributes": {
+           "dimension": "00O2TM3G7VWQM0SGIFTL1LD1O",
+           "flatPosition": "1",
+           "infoObject": "0D_FC_CUST",
+           "usageType": "asStartValue",
+           "xsi:type": "Qry:StandardFilterSelection"
+          },
+          "name": "0D_FC_CUST",
+          "role": "filter",
+          "type": "FILTER_FIELD"
+         },
+         {
+          "attributes": {
+           "dimension": "00O2TM3G7VWQM0SGIFTL1L6Q4",
+           "flatPosition": "0",
+           "formula": "IN (1514 \"Berlin\", 1552 \"London\", 1592 \"Paris\", 1612 \"New York\", 1614 \"San Francisco\")",
+           "infoObject": "0D_FC_DREG",
+           "usageType": "asFilter",
+           "xsi:type": "Qry:StandardFilterSelection"
+          },
+          "name": "0D_FC_DREG",
+          "role": "filter",
+          "type": "FILTER_FIELD"
+         },
+         {
+          "attributes": {
+           "constSelection": "false",
+           "drillStateExec": "EndNode",
+           "flatPosition": "3",
+           "id": "00O2TM3G7VWQM0SGIFTL1M8NG",
+           "xsi:type": "Qry:MemberSelection"
+          },
+          "name": "0D_NW_NETV",
+          "role": "member",
+          "type": "MEMBER"
+         },
+         {
+          "attributes": {
+           "exclude": "false",
+           "fromValueDesc": "Net Value in statistics currency (SAP NW Demo)",
+           "operator": "Equal",
+           "selectionType": "keyFigure",
+           "usageType": "asFilter",
+           "xsi:type": "Qry:SelectionRange"
+          },
+          "name": "0D_NW_NETV",
+          "role": "key_figure",
+          "type": "KEY_FIGURE"
+         }
+        ],
+        "schema_version": "1.0",
+        "sub_components": [
+         {
+          "authoring_tool": "C",
+          "component_version": 100,
+          "content_release": "7.3/00",
+          "content_timestamp": "20120628120806",
+          "currency": "",
+          "date_to": "00000000",
+          "default_hint": {
+           "type": "Constant",
+           "value": "1"
+          },
+          "default_selection": "",
+          "default_values": {
+           "selections": [
+            {
+             "info_object": "0CALMONTH",
+             "param_selection_type": "Default",
+             "usage_type": "asFilter"
+            }
+           ]
+          },
+          "description": {
+           "default": false,
+           "value": "Current month (NW Demo Model)"
+          },
+          "dynamic": false,
+          "entity_properties": {
+           "changed_at": "2012-06-28T12:08:06Z",
+           "changed_by": "SAP",
+           "created_at": "2012-06-28T12:03:56Z",
+           "created_by": "SAP",
+           "description": "Current month (NW Demo Model)",
+           "info_area": "NODESNOTCONNECTED",
+           "language": "EN",
+           "link": [
+            {
+             "href": "/sap/bw/modeling/variable/0d_nw_actcmon/a?compuid=00O2THX1807Z0TQPZE0Z0YOLZ",
+             "rel": "self",
+             "title": "Current month (NW Demo Model)",
+             "type": "application/vnd.sap-bw-modeling.variable+xml"
+            },
+            {
+             "href": "/sap/bw/modeling/variable/0d_nw_actcmon/a",
+             "rel": "edit",
+             "title": "Current month (NW Demo Model)",
+             "type": "application/vnd.sap-bw-modeling.variable+xml"
+            }
+           ],
+           "master_language": "EN",
+           "master_system": "",
+           "name": "0D_NW_ACTCMON",
+           "object_status": "inactive",
+           "package_ref": {
+            "name": ""
+           },
+           "responsible": "SAP",
+           "type": ""
+          },
+          "hierarchy_name": "",
+          "id": "00O2THX1807Z0TQPZE0Z0YOLZ",
+          "info_object": "0CALMONTH",
+          "input_type": "Optional",
+          "kind": "Variable",
+          "proc_type": "SAPExit",
+          "ready_for_input": false,
+          "replacement_path": "",
+          "represents": "SingleValue",
+          "reusable": true,
+          "technical_name": "0D_NW_ACTCMON",
+          "timestamp": "20120628120806",
+          "type": "CharacteristicValue",
+          "unit": "",
+          "version": ""
+         }
+        ]
+       },
+       "name": "ZQ_SALES_OVERVIEW",
+       "ordinal": 15,
+       "role": "component"
+      }
+     ]
+    },
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "changed_at": "2017-07-13 09:43:13",
+    "changed_by": "SAP",
+    "curated": false,
+    "display_name": "Sales overview",
+    "domain": "BW",
+    "extracted_at": "2026-12-24 09:00:00",
+    "fields": [
+     {
+      "name": "0CALMONTH",
+      "role": "column"
+     },
+     {
+      "name": "0D_FC_CUST",
+      "role": "free"
+     },
+     {
+      "name": "0D_FC_CUST__0D_FC_DAREA",
+      "role": "free"
+     },
+     {
+      "name": "0D_FC_CUST__0D_FC_DREG",
+      "role": "row"
+     },
+     {
+      "annotations": {
+       "selection": "IN (1514 \"Berlin\", 1552 \"London\", 1592 \"Paris\", 1612 \"New York\", 1614 \"San Francisco\")"
+      },
+      "name": "0D_FC_DREG",
+      "role": "filter"
+     },
+     {
+      "annotations": {
+       "variable": "SAPExit, optional, SingleValue"
+      },
+      "name": "0D_NW_ACTCMON",
+      "role": "variable"
+     },
+     {
+      "name": "0D_NW_NETV",
+      "role": "key_figure"
+     },
+     {
+      "name": "1KYFNM",
+      "role": "column"
+     }
+    ],
+    "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
+    "object_type": "ELEM",
+    "package_or_infoarea": "ZFIXTURES",
+    "system_sid": "A4H",
+    "technical_name": "ZQ_SALES_OVERVIEW"
+   },
+   "tool": "catalog_get"
+  },
+  {
+   "arguments": {
+    "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
+    "max_results": 500
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "edges": [
+     {
+      "from_display_name": "Sales overview",
+      "from_id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
+      "from_object_type": "ELEM",
+      "from_technical_name": "ZQ_SALES_OVERVIEW",
+      "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44->07038f03616a8f0301f3a80ba86a357eef418e17e8ce0b33d49929fc851b381b#uses_iobj",
+      "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "Calendar Year/Month",
+      "to_id": "07038f03616a8f0301f3a80ba86a357eef418e17e8ce0b33d49929fc851b381b",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0CALMONTH"
+     },
+     {
+      "from_display_name": "Sales overview",
+      "from_id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
+      "from_object_type": "ELEM",
+      "from_technical_name": "ZQ_SALES_OVERVIEW",
+      "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44->5e49f94d1446776e753c30e2fcd2cda7e97d1b7dd52753feb8752d46ceb6364b#uses_iobj",
+      "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "Customer Number (Analytic Engine - DEMO)",
+      "to_id": "5e49f94d1446776e753c30e2fcd2cda7e97d1b7dd52753feb8752d46ceb6364b",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0D_FC_CUST"
+     },
+     {
+      "from_display_name": "Sales overview",
+      "from_id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
+      "from_object_type": "ELEM",
+      "from_technical_name": "ZQ_SALES_OVERVIEW",
+      "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44->acf5995bc483264079ab18f91da7aeaf527fed5d158d609326a2727eefe9ad36#uses_iobj",
+      "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "0D_NW_NETV",
+      "to_id": "acf5995bc483264079ab18f91da7aeaf527fed5d158d609326a2727eefe9ad36",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0D_NW_NETV"
+     },
+     {
+      "from_display_name": "Sales overview",
+      "from_id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
+      "from_object_type": "ELEM",
+      "from_technical_name": "ZQ_SALES_OVERVIEW",
+      "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44->d110460186feeb0bd10eb66ea6b72b91464c2a03d55da46bb6e8227d44bdfb09#uses_iobj",
+      "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "0D_FC_DAREA",
+      "to_id": "d110460186feeb0bd10eb66ea6b72b91464c2a03d55da46bb6e8227d44bdfb09",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0D_FC_DAREA"
+     },
+     {
+      "from_display_name": "Sales overview",
+      "from_id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
+      "from_object_type": "ELEM",
+      "from_technical_name": "ZQ_SALES_OVERVIEW",
+      "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44->e6f171193d1f5e980d3baa9fd9f4840a12f9ef4cd24d4695be5dc2afc9524aeb#uses_iobj",
+      "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "0D_FC_DREG",
+      "to_id": "e6f171193d1f5e980d3baa9fd9f4840a12f9ef4cd24d4695be5dc2afc9524aeb",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0D_FC_DREG"
+     }
+    ],
+    "has_more": false,
+    "next_cursor": null
+   },
+   "tool": "catalog_edges"
+  },
+  {
+   "arguments": {
+    "direction": "in",
+    "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
+    "max_results": 500
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "edges": [
+     {
+      "from_display_name": "Sales: orders and billing",
+      "from_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+      "from_object_type": "HCPR",
+      "from_technical_name": "ZSDC01",
+      "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
+      "kind": "xref",
+      "kinds": [
+       "xref"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "Sales overview",
+      "to_id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
+      "to_object_type": "ELEM",
+      "to_technical_name": "ZQ_SALES_OVERVIEW"
+     }
+    ],
+    "has_more": false,
+    "next_cursor": null
+   },
+   "tool": "catalog_edges"
+  }
+ ],
+ "case": "x_query_overview"
+}

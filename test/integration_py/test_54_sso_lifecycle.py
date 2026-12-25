@@ -3,9 +3,14 @@ import json
 import os
 from pathlib import Path
 import queue
+import shutil
+import socket
 import ssl
 import subprocess
+import tarfile
 import threading
+import time
+import urllib.request
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -175,7 +180,8 @@ def test_x509_existing_session_file_does_not_orphan_probe_logons(lifecycle_peer,
 
 def test_x509_mcp_initializes_offline_and_recovers_when_backend_returns(lifecycle_peer, tmp_path):
     binary, flags, env, state = lifecycle_peer
-    process = McpPeer([binary, *flags, "--catalog-db", str(tmp_path / "catalog.duckdb"), "mcp"],
+    catalog = tmp_path / "catalog.duckdb"
+    process = McpPeer([binary, *flags, "--catalog-db", str(catalog), "mcp"],
                       cwd=tmp_path, env=env)
     call = process.request
 
@@ -189,8 +195,12 @@ def test_x509_mcp_initializes_offline_and_recovers_when_backend_returns(lifecycl
                        "params": {"name": "adt_discover", "arguments": {}}})
         assert failed["result"]["isError"]
         requests_before_local = len(state["requests"])
-        local = call({"jsonrpc": "2.0", "id": 20, "method": "tools/call",
-                      "params": {"name": "catalog_stats", "arguments": {}}})
+        stats = {"name": "catalog_stats", "arguments": {}}
+        absent = call({"jsonrpc": "2.0", "id": 19, "method": "tools/call", "params": stats})
+        assert_no_catalog(absent["result"])
+        assert not catalog.exists()
+        create_catalog(catalog)
+        local = call({"jsonrpc": "2.0", "id": 20, "method": "tools/call", "params": stats})
         assert not local["result"].get("isError"), local
         assert len(state["requests"]) == requests_before_local, "Local tools must not contact SAP"
         state["available"] = True
@@ -207,6 +217,59 @@ def test_x509_mcp_initializes_offline_and_recovers_when_backend_returns(lifecycl
     finally:
         process.close()
     assert set(state["issued"]) == set(state["ended"]), state
+
+
+def assert_no_catalog(result):
+    assert result.get("isError"), result
+    text = result["content"][0]["text"]
+    assert "No catalog at" in text and "erpl-adt catalog sync" in text, text
+
+
+def create_catalog(path):
+    """What a first sync leaves behind: the checked-in fixture catalog."""
+    archive = Path(__file__).parent.parent / "testdata/duckdb/catalog_v4_duckdb143.tar.gz"
+    with tarfile.open(archive) as tar:
+        with tar.extractfile("catalog_v4_duckdb143.duckdb") as source, open(path, "wb") as target:
+            shutil.copyfileobj(source, target)
+
+
+def test_http_mcp_starts_before_the_catalog_file_exists(tmp_path):
+    binary = str(Path(os.getenv("ERPL_ADT_BINARY", Path(__file__).parents[2] / "build/erpl-adt")).resolve())
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("SAP_", "ERPL_ADT_"))}
+    env["ERPL_ADT_TELEMETRY"] = "0"
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    catalog = tmp_path / "catalog.duckdb"
+
+    def stats():
+        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "catalog_stats", "arguments": {}}}
+        request = urllib.request.Request(f"http://127.0.0.1:{port}/mcp", json.dumps(body).encode(),
+                                         {"Content-Type": "application/json",
+                                          "Accept": "application/json, text/event-stream"})
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(request, timeout=15) as response:
+            return json.loads(response.read())["result"]
+
+    log_path = tmp_path / "mcp.log"
+    with open(log_path, "w") as log:
+        process = subprocess.Popen(
+            [binary, "mcp", "--http", "--mcp-port", str(port), "--catalog-db", str(catalog),
+             "--tools", "catalog"], cwd=tmp_path, env=env, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            deadline = time.monotonic() + 30
+            while "listening on" not in log_path.read_text():
+                assert process.poll() is None and time.monotonic() < deadline, log_path.read_text()
+                time.sleep(0.1)
+            assert_no_catalog(stats())
+            assert not catalog.exists()
+            create_catalog(catalog)
+            found = stats()
+            assert not found.get("isError"), found
+        finally:
+            process.terminate()
+            process.wait(timeout=10)
 
 
 def test_session_file_save_failure_is_reported_as_failure(lifecycle_peer, tmp_path):
@@ -261,7 +324,7 @@ def test_x509_expected_identity_failure_prevents_lock_mutation(lifecycle_peer, t
     binary, flags, env, state = lifecycle_peer
     state["available"] = True
     state["user"] = "OTHER_USER"
-    result = subprocess.run([binary, *flags, "--user", "EXPECTED_USER", "--json",
+    result = subprocess.run([binary, *flags, "--user", "EXPECTED_USER", "--json", "--session-file", str(tmp_path / "session.json"),
                              "object", "lock", "/sap/bc/adt/oo/classes/ztest"],
                             cwd=tmp_path, env=env, capture_output=True, text=True, timeout=15)
     assert result.returncode == 1, result.stderr

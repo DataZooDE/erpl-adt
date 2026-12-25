@@ -176,6 +176,10 @@ For SAP *data* in DuckDB, install the erpl plugin as well (`/plugin marketplace 
 `/plugin install erpl@erpl`). `make check-plugin` checks every command line in the plugin against the built
 binary's `--help`; to try local changes run `claude --plugin-dir ./plugins/erpl-adt`.
 
+Read how an object behaves, not only that it exists: an InfoObject's aggregation, units, non-cumulative flows and
+attributes (`bw read-iobj 0D_FC_PRICE`), a CompositeProvider's unions, joins and field mappings (`bw read-hcpr`), and
+the same detail per field in `bw read-adso`. `catalog build --infoarea … --db` keeps all of it in `bw_*` tables.
+
 ## Full reference
 
 Run `erpl-adt --help` for the complete command listing. Key commands:
@@ -192,7 +196,7 @@ OBJECT — Read, create, delete, lock/unlock ABAP objects
       --description, --transport
       --responsible <user>                Person responsible (default: logon user)
   object delete <uri>                     Delete an ABAP object
-  object lock <uri>                       Lock an object for editing
+  object lock <uri> --session-file <f>    Lock an object for editing
   object read <name-or-uri>               Read object structure
   object run <class-name-or-uri>          Run an ABAP console class (IF_OO_ADT_CLASSRUN);
                                           a short dump is named in the error hint
@@ -263,17 +267,17 @@ GLOBAL FLAGS
 BW, CATALOG, MCP, LOGIN — see the sections below and `erpl-adt <command> --help`
 
 EXIT CODES
-  0  Success           1  Connection/auth     2  Not found
+  0  Success           1  Connection/auth     2  Not found / usage error
   3  Clone error       4  Pull error          5  Activation failed
   6  Lock conflict     7  Unit test failed    8  ATC / syntax error
-  9  Transport error   10 Timeout             99 Internal error / invalid input
+  9  Transport error   10 Timeout             99 Internal error
 
   5, 7 and 8 are outcomes, the same in text and --json mode: activate (failed > 0),
   test (a method failed) and check (a priority-1 finding) or source check (an error
   message) exit non-zero, and the JSON on stdout still says what failed.
 
-  Exit 99 is an internal error or invalid input; with --json the error's category
-  ("internal" or "validation") says which.
+  A usage error (unknown command or flag, missing argument, bad value) exits 2 with
+  category "validation". With --json the exit code equals the error's exit_code.
 ```
 
 ## MCP server
@@ -322,6 +326,10 @@ Every catalog command needs an explicit scope (`--package`/`--infoarea`) — the
 erpl-adt search 'Z*' --type DEVC --json   # all custom-namespace packages
 ```
 
+![The catalog web UI: a BW object with its definition, mappings, lineage and dependencies](docs/demos/catalog-object.png)
+
+The [catalog guide](docs/catalog-ui.md) walks through the web UI and the desktop app.
+
 **Build** — `erpl-adt catalog build` always builds the feed; add `--db` to persist it, `--format` to render it differently, both, or neither:
 
 ```bash
@@ -345,27 +353,38 @@ erpl-adt catalog build --sid A4H --package ZMY_PACKAGE --format openmetadata
 erpl-adt catalog sync catalog.duckdb --sid A4H --package ZMY_PACKAGE
 # [1/1] package ZMY_PACKAGE (elapsed 0m4s, ETA 0s)   <- one progress line per item, on stderr
 
-# interrupted (connection drop, auth expiry, Ctrl-C)? everything already synced is
-# durably committed — pick up exactly where it left off instead of starting over:
+# interrupted (connection drop, auth expiry, Ctrl-C)? every package/infoarea that was
+# finished is committed — continue behind it instead of starting over:
 erpl-adt catalog sync catalog.duckdb --sid A4H --package ZMY_PACKAGE --resume
 ```
 
+A package or infoarea is committed as a whole: an interrupted run keeps the finished ones and nothing of the one in
+progress, and says how many were committed. While one is read, a line every 25 objects shows that it moves.
+
 Checkpoint/audit state (which items are done, whether the last attempt was interrupted) lives in the same DuckDB file as the catalog data — one artifact, no sidecar file to lose track of or leave behind.
+
+The catalog file is written with DuckDB 2.0.1. A file that an earlier release wrote opens as before and keeps its storage format, so that release can still read it. A file that this release creates cannot be opened by older `erpl-adt` builds, nor by a `duckdb` CLI older than 2.0.
 
 What a sync removes and keeps:
 
 - An entity is removed only if this run listed its package or infoarea completely and did not find it. That covers sub-packages. It never happens on a resumed run.
 - Whatever SAP failed to list, render or read keeps its stored data. The run ends with status `partial` (exit 0), and `incomplete_scopes` and `warnings` say what to repeat with `--resume`.
+- A package or infoarea SAP does not have makes the command exit 2. A run that read nothing (wrong password, no
+  connection, every scope missing or timing out) has status `failed`, exits non-zero, and does not leave a new catalog file behind.
+- Ctrl-C or SIGTERM stops after the request in progress, records the run as `interrupted` and exits 130 or 143; a second signal stops at once.
 - What you leave out (`--max-depth`, no `--resolve-ddic-types`) is kept too, but does not make the run partial. Without `--resolve-ddic-types`, the fields of includes and append structures, lengths and fixed values are not read; those an earlier sync stored stay.
 - `--resume` needs the same options as the interrupted run. With nothing left to resume it starts a new sync.
 
 Opening a catalog file migrates it to the current schema; an older erpl-adt can no longer write to it.
+
+**BW detail** — for infoareas, fields carry role, key, aggregation and unit, every referenced InfoObject is read once and becomes an entity (`--no-iobj-details` skips that), and the `bw_*` tables hold how each object behaves. `--include-raw-source` also keeps each definition's XML, `--with-routine-source` the transformation routines' ABAP. `erpl-adt catalog get catalog.duckdb <id>` shows one entity with its `bw` block. A sync removes a referenced InfoObject once nothing in the catalog refers to it (only after a complete, not resumed run).
 
 **Maintain:**
 
 ```bash
 # Incremental sync — diffs against what's already stored, writes only the delta
 erpl-adt catalog sync catalog.duckdb --sid A4H --package ZMY_PACKAGE
+# Sync ok: +3 ~1 =250 -0 (scope: ...)   <- added, changed, unchanged, removed
 
 # Curate business context — optional; the catalog works fine without it.
 # Technical metadata gives you the *what* (a table's fields); this adds the
@@ -382,15 +401,55 @@ erpl-adt catalog annotate catalog.duckdb --file overlay.yaml   # bulk, keyed by 
 
 ```bash
 # CLI — fast, cache-only, no SAP round-trip
-erpl-adt catalog search catalog.duckdb "procurement value" --mode hybrid
+erpl-adt catalog search catalog.duckdb "procurement value"      # --mode hybrid needs --embed at build time and GEMINI_API_KEY
+erpl-adt catalog get catalog.duckdb ZSDC01                       # one object with fields and BW details
+erpl-adt catalog lineage catalog.duckdb ZSDC01 > lineage.svg     # data flow picture, see the guide
 
 # Web UI — search, browse, lineage, curate, sync status, feed export
 erpl-adt catalog webui catalog.duckdb --port 8383   # then open http://127.0.0.1:8383/
 
 # MCP — catalog_search/catalog_get/catalog_lineage/catalog_where_used/... for AI agents
-erpl-adt mcp --catalog-db catalog.duckdb            # stdio
-erpl-adt mcp --catalog-db catalog.duckdb --http     # JSON-RPC over HTTP
+erpl-adt mcp --catalog-db catalog.duckdb --tools catalog         # stdio
+erpl-adt mcp --catalog-db catalog.duckdb --tools catalog --http  # JSON-RPC over HTTP
+
+# What is in the file, and all of it as a file — no SAP
+erpl-adt catalog stats catalog.duckdb
+erpl-adt catalog export --db catalog.duckdb --format csv --out catalog.csv   # json|csv|openmetadata|mermaid
 ```
+
+### Connect an AI client to the catalog
+
+No SAP connection or profile is needed. Let erpl-adt write the entry:
+
+```bash
+erpl-adt setup mcp --client claude-desktop --executable "$(command -v erpl-adt)" \
+    --catalog-db /absolute/path/catalog.duckdb --write
+```
+
+or add it by hand (Claude Desktop `claude_desktop_config.json`, Claude Code `.mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "erpl-adt": {
+      "command": "/usr/local/bin/erpl-adt",
+      "args": ["mcp", "--catalog-db", "/absolute/path/catalog.duckdb", "--tools", "catalog"]
+    }
+  }
+}
+```
+
+### One process per catalog
+
+A DuckDB file is held by one process at a time. While `catalog webui` (or the desktop app, or `mcp --http`) serves a
+catalog, it writes `<file>.server.json` next to it (readable by you only; it holds the port and the token, and is
+removed on exit). `mcp --catalog-db`, `catalog search`, `get`, `lineage`, `annotate`, `stats` and `export` then ask that
+server instead of opening the file. `catalog sync` and `catalog build --db` need the file for themselves: stop the server
+first. `mcp --http` cannot serve a catalog that another process already serves. A stdio `mcp --catalog-db` opens the file only while it answers a call, so it can be started
+first (Claude Desktop does) and the web UI, the CLI and a sync still work.
+
+`mcp --catalog-db` also starts before the first sync has written the file: until then the catalog tools answer with an
+error that says how to create it.
 
 Both HTTP servers (`mcp --http` and `catalog webui`) refuse cross-origin browser requests
 with 403 — a page you visit cannot post writes to your SAP system through them. Requests
@@ -402,9 +461,44 @@ and the address bound are served, and a browser asking for any other name is ref
 you name it with `--allowed-hosts` (or `ERPL_ADT_ALLOWED_HOSTS`, or `http.allowed_hosts`
 in a `--config` file). See [docs/cli-usage.md](docs/cli-usage.md#http-transport-and-access-control).
 
-The web UI ([`flutter/erpl_catalog_kit`](flutter/erpl_catalog_kit), compiled and embedded straight into the `erpl-adt` binary — see [Building from source](#building-from-source)) is **read-only against the cache except for curation**: Search, Browse, Entity Detail, Lineage, and Driver Tree all query the same fast `catalog_*` MCP tools the CLI and AI agents use; the Curate screen is the only one that writes, via `catalog_annotate`. There's no build/sync button — `catalog webui` doesn't hold a live SAP connection, so building, exporting, and syncing stay CLI-only operations. The Sync Status screen shows past sync runs and cache health, and Feed Export surfaces the exact `erpl-adt catalog build --format ...` command to run for each format, rather than re-implementing either client-side.
+### Share the web UI safely
 
-![catalog explorer](docs/demos/catalog-explorer.png)
+The catalog can hold table and field names, business definitions and owners, and anyone who reaches the API can
+curate it. By default the server listens on `127.0.0.1` only. Before others get access:
+
+1. **Require a token.** `export ERPL_ADT_WEBUI_TOKEN=$(openssl rand -hex 32)` and start with
+   `--auth-token-env ERPL_ADT_WEBUI_TOKEN` (not `--auth-token`, which shows in the process list). In a terminal the
+   server prints a link `http://host:port/#token=…`; when its output goes to a log, a token from the environment is
+   left out and you add it to the address yourself. The part after `#` is never sent to the server, and the page removes it from the
+   address bar and keeps the token for the tab. Without a link the page asks for the token.
+2. **Bind deliberately.** `--host 0.0.0.0` (or one interface address) only together with a token.
+3. **Terminate TLS in front.** erpl-adt speaks plain HTTP, so the token and the data travel readable. Put a reverse
+   proxy with TLS before it, keep erpl-adt on `127.0.0.1`, and name the public host:
+
+```bash
+erpl-adt catalog webui catalog.duckdb --auth-token-env ERPL_ADT_WEBUI_TOKEN --allowed-hosts catalog.example.com \
+    --cors-origin https://catalog.example.com
+```
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name catalog.example.com;
+    ssl_certificate     /etc/ssl/catalog.pem;
+    ssl_certificate_key /etc/ssl/catalog.key;
+    location / {
+        proxy_pass http://127.0.0.1:8383;
+        proxy_set_header Host $host;
+    }
+}
+```
+
+The token is one shared secret: it does not tell readers apart. Edits from the web UI are recorded as `web`, from MCP
+as `mcp`, from the CLI as `cli`.
+
+The web UI ([`packages/erpl-adt-ui`](packages/erpl-adt-ui), compiled and embedded straight into the `erpl-adt` binary — see [Building from source](#building-from-source)) is **read-only against the cache except for curation**: Discover, the entity pages and Relationships all query the same fast `catalog_*` MCP tools the CLI and AI agents use; the Curate screen is the only one that writes, via `catalog_annotate`. There's no build/sync button — `catalog webui` doesn't hold a live SAP connection, so building, exporting, and syncing stay CLI-only operations. The Sync Status screen shows past sync runs and cache health, and Export downloads the stored catalog, or one package or InfoArea of it, as JSON, CSV, OpenMetadata or Mermaid; where a `erpl-adt catalog build` command reads the same scope from SAP again, it is shown beside the download.
+
+The same components also run in a Tauri desktop app (`apps/erpl-adt-desktop`) and as MCP apps inside an agent's chat.
 
 ## Classic GUI objects from git (abapGit files)
 
@@ -486,14 +580,12 @@ Linux builds also require MIT Kerberos development headers (`libkrb5-dev` on Deb
 
 macOS builds compile the pinned MIT Kerberos vcpkg port statically and use the system Kerberos framework for native credential caches. The build needs Autoconf, Automake, Libtool and pkg-config; the resulting binary does not require Homebrew Kerberos. Windows uses the system Kerberos SSPI package. See the [SSO configuration guide](docs/sso.md#http-negotiate--kerberos) for credential selection and the remaining acceptance limits.
 
-To also embed the [catalog web UI](#catalog) into the binary (optional — not required for the CLI/MCP server), build the Flutter client first, then rebuild:
+The [catalog web UI](#catalog) is embedded into the binary from its committed build in `packages/erpl-adt-ui/dist/web`, so building from source needs no Node toolchain. After changing the UI, rebuild it first:
 
 ```bash
-make webui      # flutter build web — requires the Flutter SDK
-make release    # picks up the build output and embeds it via CMakeRC
+make ui         # builds the Lit kit — requires Node.js
+make release    # embeds the build output via CMakeRC
 ```
-
-Without `make webui`, `erpl-adt catalog webui` still builds and runs, but serves an instructional message instead of the app.
 
 To run the tests:
 

@@ -2,12 +2,19 @@
 
 #include <erpl_adt/adt/catalog_build.hpp>
 #include <erpl_adt/adt/catalog_model.hpp>
+#include <erpl_adt/adt/i_adt_session.hpp>
 #include <erpl_adt/storage/i_catalog_store.hpp>
 
 #include <functional>
+#include <memory>
 #include <string>
 
 namespace erpl_adt {
+
+// The session CatalogSync reads through: `inner`, but every request after
+// `stop` turns true is refused. `inner` must outlive it.
+[[nodiscard]] std::unique_ptr<IAdtSession> MakeInterruptibleSession(IAdtSession& inner,
+                                                                    std::function<bool()> stop);
 
 // ---------------------------------------------------------------------------
 // Progress + checkpoint/resume support for CatalogSync. Reported once per
@@ -41,6 +48,10 @@ struct CatalogSyncPipelineOptions {
     // processed or skipped because a resumed run already completed it —
     // skipped items are NOT reported, only fresh work is).
     CatalogSyncProgressCallback on_progress;
+
+    // Asked between requests: true stops the run. What is committed stays, the
+    // item in progress is not written, and the run is recorded "interrupted".
+    std::function<bool()> interrupted;
 
     // Receives remarks for the user that are no warning, e.g. that there was
     // nothing to resume.

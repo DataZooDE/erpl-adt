@@ -1,0 +1,29 @@
+{
+ "downstream": [
+  {
+   "depth": 1,
+   "technical_name": "ZDTP_ERP_SALES"
+  },
+  {
+   "depth": 1,
+   "technical_name": "ZSDR01"
+  },
+  {
+   "depth": 1,
+   "technical_name": "ZTRFN_COMPLEX"
+  },
+  {
+   "depth": 2,
+   "technical_name": "ZSDC01"
+  },
+  {
+   "depth": 3,
+   "technical_name": "ZQ_SALES_BY_CUSTOMER"
+  },
+  {
+   "depth": 3,
+   "technical_name": "ZQ_SALES_OVERVIEW"
+  }
+ ],
+ "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a"
+}

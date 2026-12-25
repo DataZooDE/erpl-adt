@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>erpl-adt Catalog</title>
+    <link rel="stylesheet" href="vendor/erpl-adt-ui.css" />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <erpl-desktop></erpl-desktop>
+    <dialog id="config-panel" aria-labelledby="config-title">
+      <h2 id="config-title">Claude Desktop config</h2>
+      <p id="config-why"></p>
+      <textarea id="config-text" readonly rows="14" spellcheck="false" aria-labelledby="config-title"></textarea>
+      <p><button type="button" id="config-close">Close</button></p>
+    </dialog>
+    <script type="module" src="vendor/erpl-adt-ui.js"></script>
+    <script type="module" src="boot.js"></script>
+  </body>
+</html>

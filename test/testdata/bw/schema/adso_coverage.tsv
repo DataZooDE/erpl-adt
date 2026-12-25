@@ -1,0 +1,189 @@
+# path	schema_class	status_today	json_today
+/dataStore@fieldNamePrefix	bwcore:BwEntity	member	.field_name_prefix
+/dataStore@planningEnabled	bwcore:BwEntity	member	.planning_enabled
+/dataStore@setableRuntimeProperties	bwcore:BwEntity	member	.setable_runtime_properties
+/dataStore@version	bwcore:BwEntity	member	.version
+/dataStore@virtualNavigationAttributes	bwcore:BwEntity	member	.virtual_navigation_attributes
+/dataStore@withColumnView	bwcore:BwEntity	member	.with_column_view
+/dataStore@withHanaModel	bwcore:BwEntity	member	.with_hana_model
+/dataStore@activateData	adso:DataStore	member	.activate_data
+/dataStore@autorefresh	adso:DataStore	member	.autorefresh
+/dataStore@checkDeltaConsistency	adso:DataStore	member	.check_delta_consistency
+/dataStore@coldConnectionName	adso:DataStore	member	.cold_connection_name
+/dataStore@compatibilityViews	adso:DataStore	member	.compatibility_views
+/dataStore@conversionNecessary	adso:DataStore	member	.conversion_necessary
+/dataStore@cubeDeltaOnly	adso:DataStore	member	.cube_delta_only
+/dataStore@dapOrigin	adso:DataStore	member	.dap_origin
+/dataStore@directUpdate	adso:DataStore	member	.model_type
+/dataStore@dynamicPartitionGranularity	adso:DataStore	member	.dynamic_partition_granularity
+/dataStore@dynamicPartitions	adso:DataStore	member	.dynamic_partitions
+/dataStore@dynamicTieringPerPartition	adso:DataStore	member	.dynamic_tiering_per_partition
+/dataStore@exceptionalUpdate	adso:DataStore	member	.exceptional_update
+/dataStore@expectedRowCount	adso:DataStore	member	.expected_row_count
+/dataStore@extendedAqTable	adso:DataStore	member	.extended_aq_table
+/dataStore@forceNoConcat	adso:DataStore	member	.force_no_concat
+/dataStore@invertedIndividuals	adso:DataStore	member	.inverted_individuals
+/dataStore@isNcum	adso:DataStore	member	.is_ncum
+/dataStore@isReportingObject	adso:DataStore	member	.is_reporting_object
+/dataStore@logRalOutput	adso:DataStore	member	.log_ral_output
+/dataStore@mergeMode	adso:DataStore	member	.merge_mode
+/dataStore@ncumtim	adso:DataStore	member	.ncum_time
+/dataStore@nextRemodelingVersion	adso:DataStore	member	.next_remodeling_version
+/dataStore@noAqDeletion	adso:DataStore	member	.no_aq_deletion
+/dataStore@oDataGen	adso:DataStore	member	.odata_gen
+/dataStore@planningMode	adso:DataStore	member	.planning_mode
+/dataStore@pushMode	adso:DataStore	member	.push_mode
+/dataStore@snapShotScenario	adso:DataStore	member	.snap_shot_scenario
+/dataStore@temperatureSchema	adso:DataStore	member	.temperature_schema
+/dataStore@type	adso:DataStore	member	.type
+/dataStore@uniqueDataRecords	adso:DataStore	member	.unique_data_records
+/dataStore@uomObject	adso:DataStore	member	.uom_object
+/dataStore@writeChangelog	adso:DataStore	member	.write_changelog
+/dataStore@schemaVersion	ST	member	.schema_version
+/dataStore@nameQualifier	ST	member	.name_qualifier
+/dataStore@objectType	ST	member	.object_type
+/dataStore@dataCategory	ST	member	.data_category
+/dataStore@deploymentSchemaName	ST	member	.deployment_schema_name
+/dataStore@physicalSchemaName	ST	member	.physical_schema_name
+/dataStore@readOnly	ST	member	.read_only
+/dataStore/endUserTexts@textType	ST	member	.end_user_texts.text_type
+/dataStore/endUserTexts@label	ST	member	.description
+/dataStore/endUserTexts@quickInfo	ST	member	.end_user_texts.quick_info
+/dataStore/validityElements	adso:DataStore	member	.validity_elements[0]
+/dataStore/hashElements	adso:DataStore	member	.hash_elements[0]
+/dataStore/tlogoProperties/infoArea	bwcore:BwEntityProperties	member	.tlogo_properties.info_area
+/dataStore/tlogoProperties/applicationComponent	bwcore:BwEntityProperties	member	.tlogo_properties.application_component
+/dataStore/tlogoProperties/objectVersion	bwcore:BwEntityProperties	member	.tlogo_properties.object_version
+/dataStore/tlogoProperties/objectStatus	bwcore:BwEntityProperties	member	.tlogo_properties.object_status
+/dataStore/tlogoProperties/contentState	bwcore:BwEntityProperties	member	.tlogo_properties.content_state
+/dataStore/dimension@name	bwcore:Dimension	member	.dimension[0].name
+/dataStore/dimension/child	bwcore:Dimension	member	.dimension[0].child[0]
+/dataStore/dataStoreIndex@tableType	adso:DataStoreIndex	member	.data_store_index[0].table_type
+/dataStore/partitioningCriteria@field	adso:Partitioning	member	.partitioning_criteria[0].field
+/dataStore/partitioningCriteria@intHighValue	adso:Partitioning	member	.partitioning_criteria[0].int_high_value
+/dataStore/partitioningCriteria@intLowValue	adso:Partitioning	member	.partitioning_criteria[0].int_low_value
+/dataStore/partitioningCriteria@partitionNumber	adso:Partitioning	member	.partitioning_criteria[0].partition_number
+/dataStore/partitioningCriteria@rangeHigh	adso:Partitioning	member	.partitioning_criteria[0].range_high
+/dataStore/partitioningCriteria@rangeLow	adso:Partitioning	member	.partitioning_criteria[0].range_low
+/dataStore/partitioningCriteria@temperature	adso:Partitioning	member	.partitioning_criteria[0].temperature
+/dataStore/template@objectName	adso:Template	member	.template.object_name
+/dataStore/template@tlogo	adso:Template	member	.template.tlogo
+/dataStore/tables@ddicStatus	adso:Tables	member	.tables[0].ddic_status
+/dataStore/tables@tableName	adso:Tables	member	.tables[0].table_name
+/dataStore/tables@tableType	adso:Tables	member	.tables[0].table_type
+/dataStore/anonymizationRule@name	dpp:AnonymizationRuleType	member	.anonymization_rule[0].name
+/dataStore/anonymizationRule@nameType	dpp:AnonymizationRuleType	member	.anonymization_rule[0].name_type
+/dataStore/anonymizationRule@ruleContentType	dpp:AnonymizationRuleType	member	.anonymization_rule[0].rule_content_type
+/dataStore/anonymizationRule@ruleDef	dpp:AnonymizationRuleType	member	.anonymization_rule[0].rule_def
+/dataStore/anonymizationRule@ruleSubType	dpp:AnonymizationRuleType	member	.anonymization_rule[0].rule_sub_type
+/dataStore/anonymizationRule@ruleType	dpp:AnonymizationRuleType	member	.anonymization_rule[0].rule_type
+/dataStore/chaConst@field	adso:ChaConst	member	.cha_const[0].field
+/dataStore/chaConst@options	adso:ChaConst	member	.cha_const[0].options
+/dataStore/chaConst@rangeHigh	adso:ChaConst	member	.cha_const[0].range_high
+/dataStore/chaConst@rangeLow	adso:ChaConst	member	.cha_const[0].range_low
+/dataStore/semanticGroup@groupField	adso:SemanticGroup	member	.semantic_group[0].group_field
+/dataStore/semanticGroup@groupName	adso:SemanticGroup	member	.semantic_group[0].group_name
+/dataStore/referencedSemanticGroup@name	adso:ReferencedSemanticGroup	member	.referenced_semantic_group[0].name
+/dataStore/elementInitialization@elementIsInfoObject	adso:ElementInitialization	member	.element_initialization[0].element_is_info_object
+/dataStore/elementInitialization@elementName	adso:ElementInitialization	member	.element_initialization[0].element_name
+/dataStore/elementInitialization@intValue	adso:ElementInitialization	member	.element_initialization[0].int_value
+/dataStore/elementInitialization@json	adso:ElementInitialization	member	.element_initialization[0].json
+/dataStore/elementInitialization@mode	adso:ElementInitialization	member	.element_initialization[0].mode
+/dataStore/elementInitialization@remodelingVersion	adso:ElementInitialization	member	.element_initialization[0].remodeling_version
+/dataStore/elementInitialization@sourceElement	adso:ElementInitialization	member	.element_initialization[0].source_element
+/dataStore/elementInitialization@srcElementIsInfoObject	adso:ElementInitialization	member	.element_initialization[0].src_element_is_info_object
+/dataStore/elementInitialization@value	adso:ElementInitialization	member	.element_initialization[0].value
+/dataStore/pushURI@description	adso:PushURI	member	.push_uri[0].description
+/dataStore/pushURI@method	adso:PushURI	member	.push_uri[0].method
+/dataStore/pushURI@relation	adso:PushURI	member	.push_uri[0].relation
+/dataStore/pushURI@URI	adso:PushURI	member	.push_uri[0].uri
+/dataStore/element@name	ST	member	.fields[0].name
+/dataStore/element@aggregationBehavior	ST	member	.fields[0].aggregation
+/dataStore/element@infoObjectName	ST	member	.fields[0].info_object
+/dataStore/element@dimension	ST	member	.fields[0].dimension
+/dataStore/element@baseInfoObjectName	ST	member	.fields[0].base_iobj
+/dataStore/element@sidDeterminationMode	ST	member	.fields[0].sid_determination_mode
+/dataStore/element@sidKeyfigure	ST	member	.fields[0].sid_keyfigure
+/dataStore/element@conversionRoutine	ST	member	.fields[0].conversion_routine
+/dataStore/element@conversionType	ST	member	.fields[0].conversion_type
+/dataStore/element@lowerCase	ST	member	.fields[0].lower_case
+/dataStore/element@timeDependent	ST	member	.fields[0].time_dependent
+/dataStore/element@hidden	ST	member	.fields[0].hidden
+/dataStore/element@uuid	ST	member	.fields[0].uuid
+/dataStore/element@associationLastChanged	ST	member	.fields[0].association_last_changed
+/dataStore/element/descriptions@textType	ST	member	.fields[0].descriptions.text_type
+/dataStore/element/descriptions@label	ST	member	.fields[0].descriptions.label
+/dataStore/element/descriptions@quickInfo	ST	member	.fields[0].descriptions.quick_info
+/dataStore/element/endUserTexts@textType	ST	member	.fields[0].end_user_texts.text_type
+/dataStore/element/endUserTexts@label	ST	member	.fields[0].end_user_texts.label
+/dataStore/element/endUserTexts@quickInfo	ST	member	.fields[0].end_user_texts.quick_info
+/dataStore/element/inlineType@name	ST	member	.fields[0].data_type
+/dataStore/element/inlineType@primitiveType	ST	member	.fields[0].inline_type.primitive_type
+/dataStore/element/inlineType@length	ST	member	.fields[0].length
+/dataStore/element/inlineType@globalElementName	ST	member	.fields[0].inline_type.global_element_name
+/dataStore/element/inlineType@precision	ST	member	.fields[0].length
+/dataStore/element/inlineType@scale	ST	member	.fields[0].decimals
+/dataStore/element/inlineType@semanticType	ST	member	.fields[0].inline_type.semantic_type
+/dataStore/element/inlineType/dataElementName		member	.fields[0].inline_type.data_element_name
+/dataStore/element/fixedUnit@intValue	ST	member	.fields[0].fixed_unit_int_value
+/dataStore/element/fixedUnit		member	.fields[0].fixed_unit
+/dataStore/element/restriction@element	ST	member	.fields[0].restriction.element
+/dataStore/element/restriction/valueFilter@value	ST	member	.fields[0].restriction.value_filter[0].value
+/dataStore/element/restriction/valueFilter@valueInt	ST	member	.fields[0].restriction.value_filter[0].value_int
+/dataStore/element/localProperties/descriptions@textType	ST	member	.fields[0].local_properties.descriptions.text_type
+/dataStore/element/localProperties/descriptions@label	ST	member	.fields[0].description
+/dataStore/element/localProperties/descriptions@quickInfo	ST	member	.fields[0].local_properties.descriptions.quick_info
+/dataStore/element/localProperties/endUserTexts@textType	ST	member	.fields[0].local_properties.end_user_texts.text_type
+/dataStore/element/localProperties/endUserTexts@label	ST	member	.fields[0].local_properties.end_user_texts.label
+/dataStore/element/localProperties/endUserTexts@quickInfo	ST	member	.fields[0].local_properties.end_user_texts.quick_info
+/dataStore/element/localProperties/inlineType@name	ST	member	.fields[0].local_properties.inline_type.name
+/dataStore/element/localProperties/inlineType@primitiveType	ST	member	.fields[0].local_properties.inline_type.primitive_type
+/dataStore/element/localProperties/inlineType@length	ST	member	.fields[0].local_properties.inline_type.length
+/dataStore/element/localProperties/inlineType@globalElementName	ST	member	.fields[0].local_properties.inline_type.global_element_name
+/dataStore/element/localProperties/inlineType@precision	ST	member	.fields[0].local_properties.inline_type.precision
+/dataStore/element/localProperties/inlineType@scale	ST	member	.fields[0].local_properties.inline_type.scale
+/dataStore/element/localProperties/inlineType@semanticType	ST	member	.fields[0].local_properties.inline_type.semantic_type
+/dataStore/element/localProperties/inlineType/dataElementName		member	.fields[0].local_properties.inline_type.data_element_name
+/dataStore/element/localProperties/documentProperty		member	.fields[0].local_properties.document_property
+/dataStore/element/localProperties/display		member	.fields[0].local_properties.display
+/dataStore/element/localProperties/selection		member	.fields[0].local_properties.selection
+/dataStore/element/localProperties/filterValueSelectionMode		member	.fields[0].local_properties.filter_value_selection_mode
+/dataStore/element/localProperties/referentialIntegrity		member	.fields[0].local_properties.referential_integrity
+/dataStore/element/localProperties/authorizationRelevant		member	.fields[0].local_properties.authorization_relevant
+/dataStore/element/localProperties/digitsToDisplay		member	.fields[0].local_properties.digits_to_display
+/dataStore/element/localProperties/decimalPlaces		member	.fields[0].decimal_places
+/dataStore/element/navigationAttribute@infoObjectName	ST	member	.fields[0].nav_attributes[0].info_object
+/dataStore/element/navigationAttribute@infoObjectType	ST	member	.fields[0].nav_attributes[0].info_object_type
+/dataStore/element/navigationAttribute/descriptions@textType	ST	member	.fields[0].nav_attributes[0].descriptions.text_type
+/dataStore/element/navigationAttribute/descriptions@label	ST	member	.fields[0].nav_attributes[0].description
+/dataStore/element/navigationAttribute/descriptions@quickInfo	ST	member	.fields[0].nav_attributes[0].descriptions.quick_info
+/dataStore/element/navigationAttribute/endUserTexts@textType	ST	member	.fields[0].nav_attributes[0].end_user_texts.text_type
+/dataStore/element/navigationAttribute/endUserTexts@label	ST	member	.fields[0].nav_attributes[0].end_user_texts.label
+/dataStore/element/navigationAttribute/endUserTexts@quickInfo	ST	member	.fields[0].nav_attributes[0].end_user_texts.quick_info
+/dataStore/element/navigationAttribute/alias		member	.fields[0].nav_attributes[0].alias
+/dataStore/element/navigationAttribute/localProperties/descriptions@textType	ST	member	.fields[0].nav_attributes[0].local_properties.descriptions.text_type
+/dataStore/element/navigationAttribute/localProperties/descriptions@label	ST	member	.fields[0].nav_attributes[0].local_properties.descriptions.label
+/dataStore/element/navigationAttribute/localProperties/descriptions@quickInfo	ST	member	.fields[0].nav_attributes[0].local_properties.descriptions.quick_info
+/dataStore/element/navigationAttribute/localProperties/endUserTexts@textType	ST	member	.fields[0].nav_attributes[0].local_properties.end_user_texts.text_type
+/dataStore/element/navigationAttribute/localProperties/endUserTexts@label	ST	member	.fields[0].nav_attributes[0].local_properties.end_user_texts.label
+/dataStore/element/navigationAttribute/localProperties/endUserTexts@quickInfo	ST	member	.fields[0].nav_attributes[0].local_properties.end_user_texts.quick_info
+/dataStore/element/navigationAttribute/localProperties/display		member	.fields[0].nav_attributes[0].display
+/dataStore/element/navigationAttribute/localProperties/filterValueSelectionMode		member	.fields[0].nav_attributes[0].local_properties.filter_value_selection_mode
+/dataStore/element/compoundInfoObject		member	.fields[0].compounding[0]
+/dataStore/element/associationType		member	.fields[0].association_type
+/dataStore/element/associationValid		member	.fields[0].association_valid
+/dataStore/element/consumptionViewProperties@objectType	ST	member	.fields[0].consumption_view_properties.object_type
+/dataStore/element/consumptionViewProperties@metaObject	ST	member	.fields[0].consumption_view_properties.meta_object
+/dataStore/element/consumptionViewProperties@odsOnly	ST	member	.fields[0].consumption_view_properties.ods_only
+/dataStore/element/consumptionViewProperties@nonCumulative	ST	member	.fields[0].consumption_view_properties.non_cumulative
+/dataStore/element/consumptionViewProperties@fieldName	ST	member	.fields[0].consumption_view_properties.field_name
+/dataStore/element/consumptionViewProperties@sidConversionType	ST	member	.fields[0].consumption_view_properties.sid_conversion_type
+/dataStore/element/consumptionViewProperties		member	.fields[0].consumption_view_properties.value
+/dataStore/element/Parameter@mandatory	ST	member	.fields[0].parameter.mandatory
+/dataStore/element/Parameter@multipleSelections	ST	member	.fields[0].parameter.multiple_selections
+/dataStore/element/Parameter/defaultValue@valueInt	ST	member	.fields[0].parameter.default_value.value_int
+/dataStore/element/Parameter/defaultValue		member	.fields[0].parameter.default_value.value
+/dataStore/element/Parameter/defaultExpression@nil	ST	member	.fields[0].parameter.default_expression.nil
+/dataStore/element/Parameter/defaultExpression@language	ST	member	.fields[0].parameter.default_expression.language
+/dataStore/element/Parameter/defaultExpression/formula		member	.fields[0].parameter.default_expression.formula
+/dataStore/keyElement		member	.fields[0].key

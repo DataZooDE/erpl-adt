@@ -1,10 +1,19 @@
 #pragma once
 
+#include <functional>
+#include <erpl_adt/adt/bw_element_detail.hpp>
+#include <erpl_adt/adt/bw_hcpr.hpp>
+#include <erpl_adt/adt/bw_iobj.hpp>
+#include <erpl_adt/adt/bw_lineage.hpp>
+#include <erpl_adt/adt/bw_rsds.hpp>
+
 #include <erpl_adt/adt/bw_lineage_graph.hpp>
 #include <erpl_adt/adt/bw_query.hpp>
 #include <erpl_adt/adt/i_adt_session.hpp>
 #include <erpl_adt/core/result.hpp>
 
+#include <map>
+#include <set>
 #include <optional>
 #include <string>
 #include <vector>
@@ -22,6 +31,7 @@ struct BwQueryIobjRef {
     // Human-readable formula (calculated key figure) or restriction
     // (restricted key figure) — unset for every other role.
     std::optional<std::string> formula;
+    std::optional<BwExceptionAggregation> exception_aggregation;
 };
 
 // ---------------------------------------------------------------------------
@@ -36,14 +46,32 @@ struct BwExportedField {
     int length = 0;
     int decimals = 0;
     bool key = false;
+    std::optional<BwElementDetail> element;  // InfoProvider fields only
 };
 
 // What an export knows about the definition (fields, components) of an object.
 enum class BwDefinition {
     Mentioned,  // only named by another object, e.g. in a where-used list
-    Failed,     // asked for, but not or not completely read
-    Read,
+    Failed,     // asked for, but not read: the request failed or the content is unrecognised
+    Read,       // read; see BwExportedObject::incomplete
 };
+
+// The definition of an object as read: how it behaves. At most one is set.
+struct BwObjectDefinition {
+    std::optional<BwInfoObjectDetail> iobj;
+    std::optional<BwAdsoDetail> adso;
+    std::optional<BwInfoProviderDetail> provider;
+    std::optional<BwHcprDetail> hcpr;
+    std::optional<BwQueryComponentDetail> query;
+    std::optional<BwTransformationDetail> trfn;
+    std::optional<BwDtpDetail> dtp;
+    std::optional<BwRsdsDetail> rsds;
+};
+
+// InfoObjects already read in this run; empty: it could not be read.
+// What was read of an InfoObject, or why it could not be: every export that
+// needs it takes the same outcome.
+using BwIobjCache = std::map<std::string, Result<BwInfoObjectDetail, Error>>;
 
 // ---------------------------------------------------------------------------
 // BwExportedObject — one BW object (ADSO, RSDS, TRFN, DTPA, QUERY, …) with
@@ -59,11 +87,19 @@ struct BwExportedObject {
     std::string uri;
 
     BwDefinition definition = BwDefinition::Mentioned;
+    // The reader did not understand every part of the definition. What it did
+    // understand is used; the warnings of the export say what was left out.
+    bool incomplete = false;
     // All dataflow edges that come from this object's own reads are there: the
     // users of an InfoProvider, the lineage of a DTP.
     bool dataflow_read = false;
+    // The system cannot deliver the definition (HTTP 404): why, for the reader
+    // of the catalog. The object stays Mentioned, this is no failed read.
+    std::string details_unavailable;
+    int details_unavailable_status = 0;
 
     std::vector<BwExportedField> fields;
+    BwObjectDefinition detail;
 
     // DTP-specific
     std::string dtp_source_name;
@@ -97,6 +133,13 @@ struct BwExportOptions {
     bool include_elem_provider_edges = true;  // Parse orphan ELEM XMLs to recover missing provider edges
     bool include_iobj_refs = false;           // Also harvest iobj_refs from ELEM XMLs (--iobj-edges)
     std::vector<std::string> types_filter;  // empty = all
+    // Read every InfoObject the objects refer to, and the ones those refer to,
+    // up to max_depth steps.
+    bool include_iobj_details = false;
+    bool include_routine_source = false;  // ABAP code of transformation routines
+    BwIobjCache* iobj_cache = nullptr;    // shared between exports of one run
+    // Told after each object that was read: how many so far.
+    std::function<void(std::size_t)> on_object = {};
 };
 
 // ---------------------------------------------------------------------------
@@ -118,6 +161,11 @@ struct BwInfoareaExport {
     std::vector<std::string> cut_areas;         // infoareas and folders below max_depth
     std::vector<std::string> warnings;
     std::vector<BwLineageProvenance> provenance;
+    // The InfoObjects read for include_iobj_details, by name.
+    std::map<std::string, BwInfoObjectDetail> iobjects;
+    bool iobj_read_failed = false;  // one could not be read, although it may exist
+    std::set<std::string> iobj_unread;  // InfoObjects whose definition was not read
+    bool root_empty = false;  // SAP listed nothing below the infoarea itself
 };
 
 // ---------------------------------------------------------------------------

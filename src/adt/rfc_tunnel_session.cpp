@@ -106,6 +106,9 @@ Result<HttpResponse, Error> RfcTunnelSession::Put(std::string_view path, std::st
 Result<HttpResponse, Error> RfcTunnelSession::Delete(std::string_view path, const HttpHeaders& headers) {
     return Request("DELETE", path, "", "", headers);
 }
+void RfcTunnelSession::SetReadTimeout(std::optional<std::chrono::seconds> timeout) {
+    client_->SetReadTimeout(timeout);
+}
 void RfcTunnelSession::SetStateful(bool enabled) {
     if (stateful_ && !enabled) client_->Close();
     stateful_ = enabled;

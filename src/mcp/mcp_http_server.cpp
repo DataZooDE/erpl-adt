@@ -2,6 +2,9 @@
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
+#ifdef CPPHTTPLIB_BROTLI_SUPPORT
+#include <brotli/encode.h>
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -20,6 +23,22 @@ namespace erpl_adt {
 
 namespace {
 
+void AttributeToAgent(nlohmann::json& message) {
+    if (!message.is_object() || message.value("method", nlohmann::json()) != "tools/call") return;
+    const auto params = message.find("params");
+    if (params == message.end() || !params->is_object() ||
+        params->value("name", nlohmann::json()) != "catalog_annotate") {
+        return;
+    }
+    auto& args = (*params)["arguments"];
+    if (args.is_null()) args = nlohmann::json::object();
+    if (args.is_object() && !args.contains("curated_by")) args["curated_by"] = "mcp";
+}
+
+}  // namespace
+
+namespace {
+
 std::string ToLowerAscii(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -27,9 +46,9 @@ std::string ToLowerAscii(std::string s) {
 }
 
 #ifdef ERPL_ADT_HAVE_WEBUI
-// Maps a request path's extension to a Content-Type. Flutter web's build
-// output relies on the browser trusting these — a missing/wrong .wasm or
-// .js mapping is the kind of thing that fails silently as a blank page.
+// Maps a request path's extension to a Content-Type. The browser loads the web
+// UI as an ES module, which it refuses without a JavaScript type — a wrong
+// mapping fails silently as a blank page.
 std::string_view MimeTypeForPath(const std::string& path) {
     auto dot = path.find_last_of('.');
     if (dot == std::string::npos) {
@@ -49,10 +68,67 @@ std::string_view MimeTypeForPath(const std::string& path) {
     if (ext == ".woff") return "font/woff";
     if (ext == ".woff2") return "font/woff2";
     if (ext == ".ttf") return "font/ttf";
-    if (ext == ".symbols") return "text/plain";
     return "application/octet-stream";
 }
 #endif
+
+// cpp-httplib compresses a body it is given with brotli at quality 11, which
+// takes ten times as long as everything else together. So the body is
+// compressed here at a fast quality and handed over as a sized content
+// provider, which cpp-httplib sends as it is.
+constexpr int kBrotliQuality = 4;
+constexpr std::size_t kSmallestCompressed = 1024;
+
+#ifdef CPPHTTPLIB_BROTLI_SUPPORT
+bool CompressBrotli(const std::string& in, std::string& out) {
+    std::size_t size = BrotliEncoderMaxCompressedSize(in.size());
+    if (size == 0) return false;
+    out.resize(size);
+    if (!BrotliEncoderCompress(kBrotliQuality, BROTLI_DEFAULT_WINDOW, BROTLI_DEFAULT_MODE,
+                               in.size(), reinterpret_cast<const uint8_t*>(in.data()), &size,
+                               reinterpret_cast<uint8_t*>(&out[0]))) {
+        return false;
+    }
+    out.resize(size);
+    return true;
+}
+#endif
+
+// What cpp-httplib would compress: text, JSON, JavaScript, XML, SVG.
+[[maybe_unused]] bool IsCompressible(std::string_view type) {
+    type = type.substr(0, type.find(';'));
+    return type.rfind("text/", 0) == 0 || type == "application/json" ||
+           type == "application/javascript" || type == "application/xml" ||
+           type == "image/svg+xml";
+}
+
+void SendBody(const httplib::Request& req, httplib::Response& res, std::string body,
+              const std::string& content_type) {
+#ifdef CPPHTTPLIB_BROTLI_SUPPORT
+    if (body.size() >= kSmallestCompressed && IsCompressible(content_type) &&
+        req.get_header_value("Accept-Encoding").find("br") != std::string::npos) {
+        std::string packed;
+        if (CompressBrotli(body, packed)) {
+            body.swap(packed);
+            res.set_header("Content-Encoding", "br");
+            res.set_header("Vary", "Accept-Encoding");
+        }
+    }
+#else
+    static_cast<void>(req);
+#endif
+    if (body.empty()) {
+        res.set_content(std::move(body), content_type);
+        return;
+    }
+    const auto size = body.size();
+    const auto shared = std::make_shared<const std::string>(std::move(body));
+    res.set_content_provider(
+        size, content_type,
+        [shared](std::size_t offset, std::size_t length, httplib::DataSink& sink) {
+            return sink.write(shared->data() + offset, length);
+        });
+}
 
 // The name part of a Host header, for quoting back in the remedy — the flag
 // takes a host, and "buildbox.corp:8383" would work but reads like a typo.
@@ -162,8 +238,8 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui)
 McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
                              HttpSecurityOptions security)
     : impl_(std::make_unique<Impl>(std::move(registry), std::move(security))) {
-    // CORS + Origin validation. A browser-based client (erpl_catalog_kit's
-    // Flutter web build, HLD.md §4 hosted mode) needs CORS headers to reach
+    // CORS + Origin validation. A browser-based client (the catalog web
+    // UI served elsewhere, HLD.md §4 hosted mode) needs CORS headers to reach
     // /mcp at all — but this endpoint executes SAP writes, so the origin
     // asking has to be one we accept, and the answer is never "*" unless the
     // operator asked for it. What is allowed by default (same-origin,
@@ -189,6 +265,12 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
         // browser attack, and a browser announces itself: Origin on every
         // POST, Sec-Fetch-* on everything modern. curl and native MCP clients
         // may go on using whatever hostname they like.
+        // No page may frame this one, and no browser may guess a type.
+        res.set_header("X-Frame-Options", "DENY");
+        res.set_header("Content-Security-Policy", "frame-ancestors 'none'");
+        res.set_header("X-Content-Type-Options", "nosniff");
+        res.set_header("Referrer-Policy", "no-referrer");
+
         const auto host = req.get_header_value("Host");
         const auto origin = req.get_header_value("Origin");
         if (!IsAllowed(ClassifyHost(host, impl_->security))) {
@@ -253,8 +335,6 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
             return;
         }
 
-        std::lock_guard<std::mutex> lock(impl_->mcp_mutex);
-
         nlohmann::json message;
         try {
             message = nlohmann::json::parse(req.body);
@@ -266,6 +346,15 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
             res.set_content(err.dump(), "application/json");
             return;
         }
+
+        // What a tool call has to fetch first is fetched before the lock is
+        // taken: other calls go on meanwhile.
+        impl_->mcp.Prepare(message);
+        // A browser names its page in Origin: that is the web UI. Any other
+        // client is an agent, also on the web UI's server.
+        if (!req.has_header("Origin")) AttributeToAgent(message);
+
+        std::unique_lock<std::mutex> lock(impl_->mcp_mutex);
 
         std::optional<nlohmann::json> response;
         try {
@@ -281,6 +370,8 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
             res.set_content(err.dump(), "application/json");
             return;
         }
+        // Compressing a large answer holds up no other call.
+        lock.unlock();
 
         if (!response.has_value()) {
             // Notification (e.g. notifications/initialized) — no body per
@@ -297,7 +388,7 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
             response->at("error").value("code", 0) == -32601) {
             res.status = 404;
         }
-        res.set_content(response->dump(), "application/json");
+        SendBody(req, res, response->dump(), "application/json");
     });
 
     // /mcp answers POST only. Registered here, before the web UI's catch-all
@@ -319,6 +410,15 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
         res.set_content(R"({"status":"ok"})", "application/json");
     });
 
+    // Where monitoring looks by habit: not the web page with a 200.
+    const auto not_found = [](const httplib::Request&, httplib::Response& res) {
+        res.status = 404;
+        res.set_content(R"({"error":"not found; the health check is /healthz"})",
+                        "application/json");
+    };
+    impl_->http.Get("/health", not_found);
+    impl_->http.Get("/metrics", not_found);
+
     if (serve_webui) {
 #ifdef ERPL_ADT_HAVE_WEBUI
         impl_->http.Get(".*", [](const httplib::Request& req, httplib::Response& res) {
@@ -327,23 +427,24 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
             // "assets/foo.png"), not absolute.
             std::string path = req.path.empty() ? "" : req.path.substr(1);
             if (!fs.is_file(path)) {
-                // SPA fallback: go_router does client-side path routing (e.g.
+                // SPA fallback: the app does client-side path routing (e.g.
                 // /entity/<id>), so a hard refresh or deep link on any such path
                 // must still serve index.html — the app's own router resolves it
                 // client-side. A real missing asset (e.g. a stale cached path)
                 // also falls through here, but that's indistinguishable from a
-                // valid deep link without duplicating the Flutter route table.
+                // valid deep link without duplicating the app's route table.
                 path = "index.html";
             }
             auto file = fs.open(path);
-            res.set_content(std::string(file.begin(), file.end()), std::string(MimeTypeForPath(path)));
+            SendBody(req, res, std::string(file.begin(), file.end()),
+                     std::string(MimeTypeForPath(path)));
         });
 #else
         impl_->http.Get(".*", [](const httplib::Request&, httplib::Response& res) {
             res.status = 501;
             res.set_content(
-                "Web UI not embedded in this build. Run 'make webui' (requires the "
-                "Flutter SDK) and rebuild erpl-adt.\n",
+                "Web UI not embedded in this build. Run 'make ui' (requires "
+                "Node) and rebuild erpl-adt.\n",
                 "text/plain");
         });
 #endif
@@ -355,6 +456,23 @@ McpHttpServer::~McpHttpServer() = default;
 bool McpHttpServer::Run(const std::string& host, uint16_t port) {
     return impl_->http.listen(host, port);
 }
+
+bool McpHttpServer::Bind(const std::string& host, uint16_t port) {
+    // httplib's default sets SO_REUSEPORT: a second server on a taken port would
+    // start and take over part of the requests.
+    impl_->http.set_socket_options([](socket_t sock) {
+#ifdef _WIN32
+        const int option = SO_EXCLUSIVEADDRUSE;
+#else
+        const int option = SO_REUSEADDR;
+#endif
+        const int yes = 1;
+        ::setsockopt(sock, SOL_SOCKET, option, reinterpret_cast<const char*>(&yes), sizeof(yes));
+    });
+    return impl_->http.bind_to_port(host, port);
+}
+
+bool McpHttpServer::Serve() { return impl_->http.listen_after_bind(); }
 
 void McpHttpServer::Stop() { impl_->http.stop(); }
 

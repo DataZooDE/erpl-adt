@@ -1,0 +1,350 @@
+{
+ "rows_ADSO": [
+  {
+   "display_name": "ZSDR01",
+   "object_subtype": null,
+   "technical_name": "ZSDR01"
+  },
+  {
+   "display_name": "ZSDR02",
+   "object_subtype": null,
+   "technical_name": "ZSDR02"
+  },
+  {
+   "display_name": "erpl-adt field reader test",
+   "object_subtype": null,
+   "technical_name": "ZT133E1"
+  }
+ ],
+ "rows_HCPR": [
+  {
+   "display_name": "Sales: orders and billing",
+   "object_subtype": null,
+   "technical_name": "ZSDC01"
+  }
+ ],
+ "rows_IOBJ": [
+  {
+   "display_name": "0CALDAY",
+   "object_subtype": null,
+   "technical_name": "0CALDAY"
+  },
+  {
+   "display_name": "Calendar Year/Month",
+   "object_subtype": "TIM",
+   "technical_name": "0CALMONTH"
+  },
+  {
+   "display_name": "0CALMONTH2",
+   "object_subtype": null,
+   "technical_name": "0CALMONTH2"
+  },
+  {
+   "display_name": "0CALYEAR",
+   "object_subtype": null,
+   "technical_name": "0CALYEAR"
+  },
+  {
+   "display_name": "Currency Key",
+   "object_subtype": "UNI",
+   "technical_name": "0CURRENCY"
+  },
+  {
+   "display_name": "0DATEFROM",
+   "object_subtype": null,
+   "technical_name": "0DATEFROM"
+  },
+  {
+   "display_name": "0DATETO",
+   "object_subtype": null,
+   "technical_name": "0DATETO"
+  },
+  {
+   "display_name": "0D_FC_COUN",
+   "object_subtype": null,
+   "technical_name": "0D_FC_COUN"
+  },
+  {
+   "display_name": "Customer Number (Analytic Engine - DEMO)",
+   "object_subtype": "CHA",
+   "technical_name": "0D_FC_CUST"
+  },
+  {
+   "display_name": "0D_FC_DAREA",
+   "object_subtype": null,
+   "technical_name": "0D_FC_DAREA"
+  },
+  {
+   "display_name": "0D_FC_DREG",
+   "object_subtype": null,
+   "technical_name": "0D_FC_DREG"
+  },
+  {
+   "display_name": "0D_FC_INDUS",
+   "object_subtype": null,
+   "technical_name": "0D_FC_INDUS"
+  },
+  {
+   "display_name": "0D_FC_K_IN",
+   "object_subtype": null,
+   "technical_name": "0D_FC_K_IN"
+  },
+  {
+   "display_name": "0D_FC_K_OUT",
+   "object_subtype": null,
+   "technical_name": "0D_FC_K_OUT"
+  },
+  {
+   "display_name": "0D_FC_NETSA",
+   "object_subtype": null,
+   "technical_name": "0D_FC_NETSA"
+  },
+  {
+   "display_name": "Stock Balance (Analytic Engine - Demo)",
+   "object_subtype": "KYF",
+   "technical_name": "0D_FC_N_STK"
+  },
+  {
+   "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+   "object_subtype": "KYF",
+   "technical_name": "0D_FC_PRICE"
+  },
+  {
+   "display_name": "0D_NW_NETV",
+   "object_subtype": null,
+   "technical_name": "0D_NW_NETV"
+  },
+  {
+   "display_name": "0MATERIAL",
+   "object_subtype": null,
+   "technical_name": "0MATERIAL"
+  },
+  {
+   "display_name": "0NUMDAY",
+   "object_subtype": null,
+   "technical_name": "0NUMDAY"
+  },
+  {
+   "display_name": "0NUMWDAY",
+   "object_subtype": null,
+   "technical_name": "0NUMWDAY"
+  },
+  {
+   "display_name": "0UNIT",
+   "object_subtype": null,
+   "technical_name": "0UNIT"
+  },
+  {
+   "display_name": "ZBILCOST",
+   "object_subtype": null,
+   "technical_name": "ZBILCOST"
+  },
+  {
+   "display_name": "ZBILQTY",
+   "object_subtype": null,
+   "technical_name": "ZBILQTY"
+  },
+  {
+   "display_name": "ZBILUSD",
+   "object_subtype": null,
+   "technical_name": "ZBILUSD"
+  },
+  {
+   "display_name": "ZBILVAL",
+   "object_subtype": null,
+   "technical_name": "ZBILVAL"
+  },
+  {
+   "display_name": "ZCOUNTER",
+   "object_subtype": null,
+   "technical_name": "ZCOUNTER"
+  },
+  {
+   "display_name": "ZCOUNTRY",
+   "object_subtype": null,
+   "technical_name": "ZCOUNTRY"
+  },
+  {
+   "display_name": "ZCUSTGRP",
+   "object_subtype": null,
+   "technical_name": "ZCUSTGRP"
+  },
+  {
+   "display_name": "ZCUSTOMER",
+   "object_subtype": null,
+   "technical_name": "ZCUSTOMER"
+  },
+  {
+   "display_name": "ZCUSTSALE",
+   "object_subtype": null,
+   "technical_name": "ZCUSTSALE"
+  },
+  {
+   "display_name": "ZDISTRCH",
+   "object_subtype": null,
+   "technical_name": "ZDISTRCH"
+  },
+  {
+   "display_name": "ZDIVISION",
+   "object_subtype": null,
+   "technical_name": "ZDIVISION"
+  },
+  {
+   "display_name": "ZDOCTYPE",
+   "object_subtype": null,
+   "technical_name": "ZDOCTYPE"
+  },
+  {
+   "display_name": "ZMARGIN",
+   "object_subtype": null,
+   "technical_name": "ZMARGIN"
+  },
+  {
+   "display_name": "ZMATERIAL",
+   "object_subtype": null,
+   "technical_name": "ZMATERIAL"
+  },
+  {
+   "display_name": "ZMATLGRP",
+   "object_subtype": null,
+   "technical_name": "ZMATLGRP"
+  },
+  {
+   "display_name": "ZMATLTYPE",
+   "object_subtype": null,
+   "technical_name": "ZMATLTYPE"
+  },
+  {
+   "display_name": "ZORDCOST",
+   "object_subtype": null,
+   "technical_name": "ZORDCOST"
+  },
+  {
+   "display_name": "ZORDQTY",
+   "object_subtype": null,
+   "technical_name": "ZORDQTY"
+  },
+  {
+   "display_name": "ZORDVAL",
+   "object_subtype": null,
+   "technical_name": "ZORDVAL"
+  },
+  {
+   "display_name": "ZPLANT",
+   "object_subtype": null,
+   "technical_name": "ZPLANT"
+  },
+  {
+   "display_name": "ZPRODH",
+   "object_subtype": null,
+   "technical_name": "ZPRODH"
+  },
+  {
+   "display_name": "ZREGION",
+   "object_subtype": null,
+   "technical_name": "ZREGION"
+  },
+  {
+   "display_name": "ZREJREAS",
+   "object_subtype": null,
+   "technical_name": "ZREJREAS"
+  },
+  {
+   "display_name": "ZREJVAL",
+   "object_subtype": null,
+   "technical_name": "ZREJVAL"
+  },
+  {
+   "display_name": "ZSALESDST",
+   "object_subtype": null,
+   "technical_name": "ZSALESDST"
+  },
+  {
+   "display_name": "ZSALESOFF",
+   "object_subtype": null,
+   "technical_name": "ZSALESOFF"
+  },
+  {
+   "display_name": "ZSALESORG",
+   "object_subtype": null,
+   "technical_name": "ZSALESORG"
+  }
+ ],
+ "rows_TRFN": [
+  {
+   "display_name": "Complex Transformation",
+   "object_subtype": null,
+   "technical_name": "ZTRFN_COMPLEX"
+  }
+ ],
+ "subtypes": [
+  {
+   "domain": "BW",
+   "n": 1,
+   "object_subtype": "CHA",
+   "object_type": "IOBJ"
+  },
+  {
+   "domain": "BW",
+   "n": 2,
+   "object_subtype": "KYF",
+   "object_type": "IOBJ"
+  },
+  {
+   "domain": "BW",
+   "n": 1,
+   "object_subtype": "TIM",
+   "object_type": "IOBJ"
+  },
+  {
+   "domain": "BW",
+   "n": 1,
+   "object_subtype": "UNI",
+   "object_type": "IOBJ"
+  }
+ ],
+ "top": [
+  {
+   "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+   "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+   "technical_name": "0D_FC_PRICE"
+  }
+ ],
+ "types": [
+  {
+   "domain": "BW",
+   "n": 3,
+   "object_type": "ADSO"
+  },
+  {
+   "domain": "BW",
+   "n": 1,
+   "object_type": "DTPA"
+  },
+  {
+   "domain": "BW",
+   "n": 3,
+   "object_type": "ELEM"
+  },
+  {
+   "domain": "BW",
+   "n": 1,
+   "object_type": "HCPR"
+  },
+  {
+   "domain": "BW",
+   "n": 49,
+   "object_type": "IOBJ"
+  },
+  {
+   "domain": "BW",
+   "n": 1,
+   "object_type": "RSDS"
+  },
+  {
+   "domain": "BW",
+   "n": 1,
+   "object_type": "TRFN"
+  }
+ ]
+}

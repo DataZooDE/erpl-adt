@@ -26,11 +26,15 @@ struct HttpSecurityFlagValues {
     std::string auth_token_env;  // --auth-token-env
     std::string config_path;     // -c / --config (optional)
     std::string bind_host;       // the address being bound
+    // The flag was on the command line, whatever its value: an empty one (an
+    // unset variable in a unit file) must not mean "no token".
+    bool has_auth_token = false;
+    bool has_auth_token_env = false;
 };
 
 // Resolve the options, reporting an unusable configuration on `err` and
-// returning nullopt — an unreadable --config, or an --auth-token-env naming a
-// variable that is not set. Environment names are the usual pair, project
+// returning nullopt — an unreadable --config, an empty --auth-token, or an
+// --auth-token-env naming a variable that is not set. Environment names are the usual pair, project
 // prefix first: ERPL_ADT_ALLOWED_HOSTS / SAP_ALLOWED_HOSTS, and likewise for
 // CORS_ORIGIN and AUTH_TOKEN.
 [[nodiscard]] std::optional<HttpSecurityOptions> ResolveHttpSecurityFromCli(

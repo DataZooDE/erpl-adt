@@ -92,13 +92,12 @@ if(ERPL_ADT_HAVE_TELEMETRY)
         ${CMAKE_SOURCE_DIR}/third_party/posthog-telemetry/include)
 endif()
 
-# --- Embedded web UI (Flutter web build baked into the binary via CMakeRC) ---
-# Optional: the C++ build must not require the Flutter/Dart toolchain. If
-# `make webui` (flutter build web) hasn't been run, WEBUI_WEB_DIR won't
-# contain index.html and we skip the resource library entirely — `erpl-adt
-# catalog webui` still builds, it just serves an instructional message
-# instead of the app. See ERPL_ADT_HAVE_WEBUI below.
-set(WEBUI_WEB_DIR "${CMAKE_SOURCE_DIR}/flutter/erpl_catalog_kit/example/build/web")
+# --- Embedded web UI (the Lit kit's web build baked into the binary via CMakeRC) ---
+# packages/erpl-adt-ui/dist/web is committed, so the C++ build needs no Node
+# toolchain; `make ui` rebuilds it. In a tree without it we skip the resource
+# library entirely — `erpl-adt catalog webui` still builds, it just serves an
+# instructional message instead of the app. See ERPL_ADT_HAVE_WEBUI below.
+set(WEBUI_WEB_DIR "${CMAKE_SOURCE_DIR}/packages/erpl-adt-ui/dist/web")
 if(EXISTS "${WEBUI_WEB_DIR}/index.html")
     # CMakeRC.cmake's own cmake_minimum_required(3.12) predates CMP0091 — same
     # issue as the posthog-telemetry submodule above — so force the policy NEW
@@ -124,7 +123,7 @@ if(EXISTS "${WEBUI_WEB_DIR}/index.html")
     message(STATUS "Web UI: embedding ${WEBUI_WEB_DIR} into the binary")
 else()
     set(ERPL_ADT_HAVE_WEBUI FALSE)
-    message(STATUS "Web UI: no build output at ${WEBUI_WEB_DIR} — run 'make webui' to embed it. "
+    message(STATUS "Web UI: no build output at ${WEBUI_WEB_DIR} — run 'make ui' to embed it. "
                     "'erpl-adt catalog webui' will build but serve an instructional message instead of the app.")
 endif()
 
@@ -145,6 +144,23 @@ cmrc_add_resource_library(erpl_abap_resources
 )
 if(MSVC)
     set_property(TARGET erpl_abap_resources PROPERTY
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
+# --- Embedded MCP App views ---
+# The ui:// resources of the MCP server: single-file HTML, built from
+# packages/erpl-adt-ui and committed under its dist/mcp-apps, so the C++ build
+# needs no Node toolchain.
+set(MCP_APPS_DIR "${CMAKE_SOURCE_DIR}/packages/erpl-adt-ui/dist/mcp-apps")
+file(GLOB MCP_APP_FILES CONFIGURE_DEPENDS "${MCP_APPS_DIR}/*.html")
+cmrc_add_resource_library(mcp_app_resources
+    ALIAS mcp_apps::rc
+    NAMESPACE mcp_apps
+    WHENCE "${MCP_APPS_DIR}"
+    ${MCP_APP_FILES}
+)
+if(MSVC)
+    set_property(TARGET mcp_app_resources PROPERTY
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
@@ -174,7 +190,7 @@ if(LIB_SOURCES)
         $<IF:$<TARGET_EXISTS:duckdb>,duckdb,duckdb_static>
     )
     target_link_libraries(erpl_adt_lib PUBLIC datazoo_banner)
-    target_link_libraries(erpl_adt_lib PRIVATE erpl_abap::rc)
+    target_link_libraries(erpl_adt_lib PRIVATE erpl_abap::rc mcp_apps::rc)
     if(ERPL_ADT_HAVE_TELEMETRY)
         target_link_libraries(erpl_adt_lib PRIVATE posthog_telemetry)
         target_compile_definitions(erpl_adt_lib PRIVATE ERPL_ADT_TELEMETRY_ENABLED=1)
@@ -187,7 +203,10 @@ if(LIB_SOURCES)
         target_compile_definitions(erpl_adt_lib PUBLIC ERPL_ADT_HAVE_WEBUI=1)
     endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        target_link_options(erpl_adt_lib PUBLIC -static-libgcc -static-libstdc++)
+        # Not -static-libgcc: a loaded DuckDB extension (anofox_visualization)
+        # unwinds with libgcc_s, and an error it throws into our frames aborted
+        # the process while they had an unwinder of their own.
+        target_link_options(erpl_adt_lib PUBLIC -static-libstdc++)
         find_path(ERPL_GSSAPI_INCLUDE_DIR gssapi/gssapi_ext.h REQUIRED)
         target_include_directories(erpl_adt_lib PRIVATE ${ERPL_GSSAPI_INCLUDE_DIR})
         target_link_libraries(erpl_adt_lib PRIVATE ${CMAKE_DL_LIBS})
@@ -237,7 +256,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    target_link_options(erpl-adt PRIVATE -static-libgcc -static-libstdc++)
+    target_link_options(erpl-adt PRIVATE -static-libstdc++)
 elseif(MSVC)
     set_property(TARGET erpl-adt PROPERTY
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

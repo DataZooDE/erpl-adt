@@ -91,7 +91,8 @@ Result<BwDataFlowDetail, Error> BwReadDataFlow(
 
     const auto path = BwObjectPath("DMOD", name, version);
     auto xml = bw_read::GetXml(
-        session, path, {content_type.empty() ? BwDefaultMediaType("DMOD") : content_type},
+        session, path,
+        bw_read::Accepts(session, "DMOD", content_type, {BwDefaultMediaType("DMOD")}),
         "BwReadDataFlow", "BW DataFlow", "DMOD " + name);
     if (xml.IsErr()) {
         return Result<BwDataFlowDetail, Error>::Err(std::move(xml).Error());

@@ -2,7 +2,11 @@
 
 #include <erpl_adt/core/catalog_types.hpp>
 
+#include <nlohmann/json.hpp>
+
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -15,6 +19,20 @@ enum class CatalogDetail {
     FieldsMissing,  // some fields were not looked up: the stored ones stay
     None,           // the definition could not be read: all stored details stay
     Reference,      // only mentioned by another object: never replaces a stored entity
+};
+
+// ---------------------------------------------------------------------------
+// BW behaviour that the generic entity/field/edge shape cannot hold: rows of the
+// store's bw_* tables. `values` maps column name to value; the store adds
+// entity_id and rejects an unknown table or column and a value of the wrong type.
+// ---------------------------------------------------------------------------
+struct CatalogBwRow {
+    std::string table;  // e.g. "bw_adso_settings"
+    nlohmann::json values;
+};
+
+struct CatalogBwDetail {
+    std::vector<CatalogBwRow> rows;
 };
 
 // ---------------------------------------------------------------------------
@@ -54,6 +72,13 @@ struct CatalogEntity {
     std::string raw_json;          // full source payload, for drill-down (may be empty)
 
     CatalogDetail detail = CatalogDetail::Full;
+
+    // Set when a BW definition was read: it replaces the stored rows.
+    std::optional<CatalogBwDetail> bw{};
+
+    // Only in a scoped export: member (listed in the scope), connector (loads
+    // into it) or referenced (used by one of those).
+    std::optional<std::string> scope_reason{};
 };
 
 // ---------------------------------------------------------------------------
@@ -75,6 +100,7 @@ struct CatalogField {
     std::optional<std::string> unit;
     std::optional<std::string> formula;      // calculated key figure expression
     bool is_key = false;                     // DDIC: part of the table's primary key
+    std::optional<int> ordinal{};            // BW provider column, set by catalog export
     std::optional<std::string> check_table;  // DDIC: foreign-key target table (also emitted as a "fk" edge)
     std::optional<std::string> fixed_values_json;   // DDIC: domain's allowed values, [{low,high,text}]
     std::optional<std::string> source_expression;   // CDS: raw pre-`as` field expression
@@ -83,7 +109,20 @@ struct CatalogField {
     // Not stored: these attributes were not looked up, empty does not mean none.
     bool type_details_unknown = false;  // length, decimals, description
     bool fixed_values_unknown = false;
+    // What a BW field takes from its InfoObject is unknown, the InfoObject was
+    // not read; role_guessed: so is its role.
+    bool inherited_unknown = false;
+    bool role_guessed = false;
 };
+
+// An edge read from the definition of an object is owned by this, not by the
+// object's id, which owns the edges of its dataflow: the two are read, and so
+// replaced, independently.
+inline constexpr const char* kDefinitionOwnerSuffix = "#def";
+
+[[nodiscard]] inline std::string DefinitionOwnerId(const EntityId& id) {
+    return id.Value() + kDefinitionOwnerSuffix;
+}
 
 // ---------------------------------------------------------------------------
 // CatalogEdge — a relationship between two entities.
@@ -122,6 +161,16 @@ struct CatalogFeed {
     std::vector<CatalogField> fields;
     std::vector<CatalogEdge> edges;
     std::vector<std::string> warnings;
+    // The entities of each object type whose definition has parts this version
+    // does not know (ids, as in entities).
+    std::map<std::string, std::set<std::string>> unknown_parts_by_type{};
+    // Only in an export: edges with an end that is not in `entities`, and, for a
+    // scoped one, how many entities of the whole scope have each scope_reason.
+    std::optional<std::vector<CatalogEdge>> external_edges{};
+    std::map<std::string, std::size_t> scope_counts{};
+    // SAP system -> entities, of a whole export of which `entities` may be one
+    // page. Empty: what `entities` holds is all there is.
+    std::map<std::string, std::size_t> systems{};
 };
 
 // ---------------------------------------------------------------------------
@@ -138,9 +187,11 @@ struct CatalogSyncRunSummary {
     int added = 0;
     int changed = 0;
     int removed = 0;
+    int unchanged = 0;  // read again, and stored as read
     // ok | partial (something in scope could not be read; nothing was removed
-    // there) | interrupted
+    // there) | failed (nothing was read) | interrupted
     std::string status;
+    std::vector<std::string> missing_scopes;  // SAP has no such package/infoarea
     std::vector<std::string> incomplete_scopes;  // e.g. "package:ZFOO"
     std::vector<std::string> warnings;           // what exactly was not read
 };

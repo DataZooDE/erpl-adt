@@ -1,0 +1,1000 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
+    "sections": [
+     "all"
+    ]
+   },
+   "structuredContent": {
+    "bw": {
+     "query_components": [
+      {
+       "calculation": {
+        "calculation.applyToResult": "false",
+        "calculation.cumulation": "false",
+        "calculation@default": "false",
+        "calculation@resultAs": "blank",
+        "calculation@singleValuesAs": "blank"
+       },
+       "component_type": "selection",
+       "conversions": {
+        "currencyConversion@default": "true",
+        "unitConversion@default": "true"
+       },
+       "definition": {
+        "calculation": {
+         "calculation.applyToResult": "false",
+         "calculation.cumulation": "false",
+         "calculation@default": "false",
+         "calculation@resultAs": "blank",
+         "calculation@singleValuesAs": "blank"
+        },
+        "conversions": {
+         "currencyConversion@default": "true",
+         "unitConversion@default": "true"
+        },
+        "description": "Net Sales (Analytic Engine - Demo)",
+        "formula": "0D_FC_NETSA",
+        "id": "486MZ67YTIAD2AZQ2JDN18YMV",
+        "key_figure": "0D_FC_NETSA",
+        "kind": "selection",
+        "name": "0D_FC_NETSA"
+       },
+       "formula": "0D_FC_NETSA",
+       "key_figure": "0D_FC_NETSA",
+       "name": "Net Sales (Analytic Engine - Demo)",
+       "ordinal": 0,
+       "role": "member"
+      },
+      {
+       "attributes": {
+        "drillStateExec": "NodeCollapsed",
+        "flatPosition": "1",
+        "id": "486MZ5D8PNVIZSTXF749X13RR",
+        "infoObjectName": "0D_FC_CUST",
+        "xsi:type": "Qry:Dimension"
+       },
+       "axis": "rows",
+       "component_type": "DIMENSION",
+       "definition": {
+        "attributes": {
+         "drillStateExec": "NodeCollapsed",
+         "flatPosition": "1",
+         "id": "486MZ5D8PNVIZSTXF749X13RR",
+         "infoObjectName": "0D_FC_CUST",
+         "xsi:type": "Qry:Dimension"
+        },
+        "name": "0D_FC_CUST",
+        "role": "rows",
+        "type": "DIMENSION"
+       },
+       "name": "0D_FC_CUST",
+       "ordinal": 1,
+       "role": "rows"
+      },
+      {
+       "attributes": {
+        "drillStateExec": "NodeCollapsed",
+        "flatPosition": "0",
+        "id": "486MZ60AAJONJOG9WPBAR6ZX3",
+        "infoObjectName": "1KYFNM",
+        "providerName": "ZSDC01",
+        "reusable": "false",
+        "suppressZeros": "true",
+        "xsi:type": "Qry:CustomDimension"
+       },
+       "axis": "columns",
+       "component_type": "DIMENSION",
+       "definition": {
+        "attributes": {
+         "drillStateExec": "NodeCollapsed",
+         "flatPosition": "0",
+         "id": "486MZ60AAJONJOG9WPBAR6ZX3",
+         "infoObjectName": "1KYFNM",
+         "providerName": "ZSDC01",
+         "reusable": "false",
+         "suppressZeros": "true",
+         "xsi:type": "Qry:CustomDimension"
+        },
+        "name": "1KYFNM",
+        "role": "columns",
+        "type": "DIMENSION"
+       },
+       "name": "1KYFNM",
+       "ordinal": 2,
+       "role": "columns"
+      },
+      {
+       "attributes": {
+        "drillStateExec": "NodeCollapsed",
+        "flatPosition": "2",
+        "id": "486MZ5KX8MH8IFDDL16M732HJ",
+        "infoObjectName": "0D_FC_DREG",
+        "xsi:type": "Qry:Dimension"
+       },
+       "axis": "rows",
+       "component_type": "DIMENSION",
+       "definition": {
+        "attributes": {
+         "drillStateExec": "NodeCollapsed",
+         "flatPosition": "2",
+         "id": "486MZ5KX8MH8IFDDL16M732HJ",
+         "infoObjectName": "0D_FC_DREG",
+         "xsi:type": "Qry:Dimension"
+        },
+        "name": "0D_FC_DREG",
+        "role": "rows",
+        "type": "DIMENSION"
+       },
+       "name": "0D_FC_DREG",
+       "ordinal": 3,
+       "role": "rows"
+      },
+      {
+       "attributes": {
+        "dimension": "486MZ5KX8MH8IFDDL16M732HJ",
+        "flatPosition": "2",
+        "infoObject": "0D_FC_DREG",
+        "usageType": "asStartValue",
+        "xsi:type": "Qry:StandardFilterSelection"
+       },
+       "component_type": "FILTER_FIELD",
+       "definition": {
+        "attributes": {
+         "dimension": "486MZ5KX8MH8IFDDL16M732HJ",
+         "flatPosition": "2",
+         "infoObject": "0D_FC_DREG",
+         "usageType": "asStartValue",
+         "xsi:type": "Qry:StandardFilterSelection"
+        },
+        "name": "0D_FC_DREG",
+        "role": "filter",
+        "type": "FILTER_FIELD"
+       },
+       "name": "0D_FC_DREG",
+       "ordinal": 4,
+       "role": "filter"
+      },
+      {
+       "attributes": {
+        "dimension": "486MZ5D8PNVIZSTXF749X13RR",
+        "flatPosition": "1",
+        "infoObject": "0D_FC_CUST",
+        "usageType": "asStartValue",
+        "xsi:type": "Qry:StandardFilterSelection"
+       },
+       "component_type": "FILTER_FIELD",
+       "definition": {
+        "attributes": {
+         "dimension": "486MZ5D8PNVIZSTXF749X13RR",
+         "flatPosition": "1",
+         "infoObject": "0D_FC_CUST",
+         "usageType": "asStartValue",
+         "xsi:type": "Qry:StandardFilterSelection"
+        },
+        "name": "0D_FC_CUST",
+        "role": "filter",
+        "type": "FILTER_FIELD"
+       },
+       "name": "0D_FC_CUST",
+       "ordinal": 5,
+       "role": "filter"
+      },
+      {
+       "attributes": {
+        "constSelection": "false",
+        "drillStateExec": "EndNode",
+        "flatPosition": "3",
+        "id": "486MZ67YTIAD2AZQ2JDN18YMV",
+        "xsi:type": "Qry:MemberSelection"
+       },
+       "component_type": "MEMBER",
+       "definition": {
+        "attributes": {
+         "constSelection": "false",
+         "drillStateExec": "EndNode",
+         "flatPosition": "3",
+         "id": "486MZ67YTIAD2AZQ2JDN18YMV",
+         "xsi:type": "Qry:MemberSelection"
+        },
+        "name": "0D_FC_NETSA",
+        "role": "member",
+        "type": "MEMBER"
+       },
+       "name": "0D_FC_NETSA",
+       "ordinal": 6,
+       "role": "member"
+      },
+      {
+       "attributes": {
+        "exclude": "false",
+        "fromValueDesc": "Net Sales (Analytic Engine - Demo)",
+        "operator": "Equal",
+        "selectionType": "keyFigure",
+        "usageType": "asFilter",
+        "xsi:type": "Qry:SelectionRange"
+       },
+       "component_type": "KEY_FIGURE",
+       "definition": {
+        "attributes": {
+         "exclude": "false",
+         "fromValueDesc": "Net Sales (Analytic Engine - Demo)",
+         "operator": "Equal",
+         "selectionType": "keyFigure",
+         "usageType": "asFilter",
+         "xsi:type": "Qry:SelectionRange"
+        },
+        "name": "0D_FC_NETSA",
+        "role": "key_figure",
+        "type": "KEY_FIGURE"
+       },
+       "name": "0D_FC_NETSA",
+       "ordinal": 7,
+       "role": "key_figure"
+      },
+      {
+       "component_type": "QUERY",
+       "definition": {
+        "attributes": {
+         "xmlns:Qry": "http://www.sap.com/bw/Query.ecore",
+         "xmlns:adtCore": "http://www.sap.com/adt/core",
+         "xmlns:bwCore": "http://www.sap.com/bw/modeling/BwCore.ecore",
+         "xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance"
+        },
+        "component_type": "QUERY",
+        "description": "",
+        "info_provider": "ZSDC01",
+        "info_provider_type": "",
+        "main_component": {
+         "adjust_formatting": true,
+         "authoring_tool": "C",
+         "columns": [
+          {
+           "default_hint": {
+            "type": "InfoObject",
+            "value": "1KYFNM"
+           },
+           "description": {
+            "default": true,
+            "value": "Key Figures"
+           },
+           "drill_state_exec": "NodeCollapsed",
+           "flat_position": 0,
+           "id": "486MZ60AAJONJOG9WPBAR6ZX3",
+           "info_object_name": "1KYFNM",
+           "kind": "CustomDimension",
+           "members": [
+            {
+             "calculation": {
+              "apply_to_result": false,
+              "cumulation": "false",
+              "default": false,
+              "result_as": "blank",
+              "single_values_as": "blank"
+             },
+             "const_selection": false,
+             "currency_conversion": {
+              "default": true
+             },
+             "decimals": {
+              "default": true
+             },
+             "default_hint": {
+              "type": "InfoObject",
+              "value": "0D_FC_NETSA"
+             },
+             "description": {
+              "default": true,
+              "short_value": "Net Sales",
+              "value": "Net Sales (Analytic Engine - Demo)"
+             },
+             "drill_state_exec": "EndNode",
+             "emphasize": {
+              "default": false,
+              "emphasize": false
+             },
+             "flat_position": 3,
+             "groups": [
+              {
+               "constant_selection": false,
+               "description": "Key Figures",
+               "info_object": "1KYFNM",
+               "kind": "SelectionGroup",
+               "tokens": [
+                {
+                 "exclude": false,
+                 "from_value": {
+                  "type": "Value",
+                  "value": "0D_FC_NETSA"
+                 },
+                 "from_value_desc": "Net Sales (Analytic Engine - Demo)",
+                 "kind": "SelectionRange",
+                 "operator": "Equal",
+                 "selection_type": "keyFigure",
+                 "usage_type": "asFilter"
+                }
+               ]
+              }
+             ],
+             "hidden": {
+              "default": false,
+              "type": "showAlways"
+             },
+             "id": "486MZ67YTIAD2AZQ2JDN18YMV",
+             "kind": "MemberSelection",
+             "node_expanded": false,
+             "scaling": {
+              "default": true
+             },
+             "sign_inversion": {
+              "default": false,
+              "invert": false
+             },
+             "unit_conversion": {
+              "default": true
+             }
+            }
+           ],
+           "provider_name": "ZSDC01",
+           "reusable": false,
+           "suppress_zeros": true,
+           "visibility": "Standard"
+          }
+         ],
+         "component_version": 101,
+         "conditions": [
+          {
+           "active": true,
+           "assigned_characteristics": [
+            "0D_FC_CUST"
+           ],
+           "assignment": "individual",
+           "default_hint": {
+            "type": "Constant",
+            "value": "1"
+           },
+           "description": {
+            "default": false,
+            "value": ""
+           },
+           "id": "486MZ6FNCGW2KXJ68DFZBAXCN",
+           "info_object": "1CONDITION",
+           "tokens": [
+            {
+             "first_member": {
+              "custom_dimension": "486MZ60AAJONJOG9WPBAR6ZX3",
+              "member": "486MZ67YTIAD2AZQ2JDN18YMV"
+             },
+             "from_value": {
+              "type": "Value",
+              "value": "10"
+             },
+             "from_value_desc": "",
+             "kind": "SelectionTokenForCondition",
+             "operator": "LessThan"
+            }
+           ]
+          },
+          {
+           "active": true,
+           "assignment": "allIndependently",
+           "default_hint": {
+            "type": "Constant",
+            "value": "2"
+           },
+           "description": {
+            "default": false,
+            "value": ""
+           },
+           "id": "486MZ6NBVFHS3K2ME7IBLCW2F",
+           "info_object": "1CONDITION",
+           "tokens": [
+            {
+             "first_member": {
+              "custom_dimension": "486MZ60AAJONJOG9WPBAR6ZX3",
+              "member": "486MZ67YTIAD2AZQ2JDN18YMV"
+             },
+             "from_value": {
+              "type": "Value",
+              "value": "5"
+             },
+             "from_value_desc": "",
+             "kind": "SelectionTokenForCondition",
+             "operator": "TopN"
+            }
+           ]
+          }
+         ],
+         "content_release": "",
+         "content_timestamp": "0",
+         "default_hint": "",
+         "description": {
+          "default": false,
+          "value": ""
+         },
+         "document_links": {
+          "info_provider": "false",
+          "master_data": false,
+          "meta_data": false
+         },
+         "drill_state_exec": "NodeCollapsed",
+         "easy_query": false,
+         "entity_properties": {
+          "changed_at": "2017-07-13T09:38:44Z",
+          "changed_by": "SAP",
+          "created_at": "2007-12-20T10:43:30Z",
+          "created_by": "SAP",
+          "description": "Sales by customer",
+          "info_area": "0RSFC_AE_DEMO",
+          "language": "EN",
+          "link": [
+           {
+            "href": "/sap/bw/modeling/query/ZQ_SALES_BY_CUSTOMER/A?compuid=486MZ4XVNQO3YJR13IZLCX6C7",
+            "rel": "self",
+            "title": "",
+            "type": "application/vnd.sap-bw-modeling.query+xml"
+           },
+           {
+            "href": "/sap/bw/modeling/query/ZQ_SALES_BY_CUSTOMER/A",
+            "rel": "edit",
+            "title": "",
+            "type": "application/vnd.sap-bw-modeling.query+xml"
+           },
+           {
+            "href": "/sap/bw/modeling/cube/zsdc01",
+            "rel": "related",
+            "title": "CUBE",
+            "type": "application/vnd.sap-bw-modeling.sapgui"
+           }
+          ],
+          "master_language": "EN",
+          "master_system": "",
+          "name": "ZQ_SALES_BY_CUSTOMER",
+          "object_status": "inactive",
+          "package_ref": {
+           "name": ""
+          },
+          "responsible": "SAP",
+          "type": ""
+         },
+         "filter": {
+          "id": "486MZ55K6P9TH6AH9D1XMZ51Z",
+          "reusable": false,
+          "selections": [
+           {
+            "default_hint": {
+             "type": "InfoObject",
+             "value": "0D_FC_DREG"
+            },
+            "dimension": "486MZ5KX8MH8IFDDL16M732HJ",
+            "flat_position": 2,
+            "info_object": "0D_FC_DREG",
+            "kind": "StandardFilterSelection",
+            "usage_type": "asStartValue"
+           },
+           {
+            "default_hint": {
+             "type": "InfoObject",
+             "value": "0D_FC_CUST"
+            },
+            "dimension": "486MZ5D8PNVIZSTXF749X13RR",
+            "flat_position": 1,
+            "info_object": "0D_FC_CUST",
+            "kind": "StandardFilterSelection",
+            "usage_type": "asStartValue"
+           }
+          ]
+         },
+         "first_custom_dimension": "486MZ60AAJONJOG9WPBAR6ZX3",
+         "gen_time_stamp": "2008-01-16T08:53:04Z",
+         "gen_uni_id": "486MZ72OXCP74T5IPVN05GTHZ",
+         "hana_view": false,
+         "id": "486MZ4XVNQO3YJR13IZLCX6C7",
+         "key_date": {
+          "default": true
+         },
+         "kind": "Query",
+         "modified": "false",
+         "nearline_storage": {
+          "default": false,
+          "type": "Value",
+          "value": "#"
+         },
+         "odata_support": false,
+         "planning": {
+          "input_mode": false,
+          "new_lines": false,
+          "read_posted": false,
+          "symmetrical": false
+         },
+         "provider_name": "ZSDC01",
+         "request_status": {
+          "default": false,
+          "type": "Value",
+          "value": "#"
+         },
+         "result_position": {
+          "on_left": false,
+          "on_top": false
+         },
+         "reusable": true,
+         "rfc_enabled": false,
+         "rows": [
+          {
+           "additional_info": {
+            "key_value_pairs": [
+             {
+              "key": "infoObjectType",
+              "value": "CHA"
+             }
+            ]
+           },
+           "attribute_selection": {
+            "id": "486MZ5D8PNVIZSTXF749X13RR",
+            "kind": "AttributeSelection"
+           },
+           "cumulation": {
+            "default": true
+           },
+           "default_hint": {
+            "type": "InfoObject",
+            "value": "0D_FC_CUST"
+           },
+           "description": {
+            "default": true,
+            "short_value": "Customer",
+            "value": "Customer Number (Analytic Engine - DEMO)"
+           },
+           "display_level": {
+            "default": true
+           },
+           "drill_state_exec": "NodeCollapsed",
+           "f4access_navigation": {
+            "default": true
+           },
+           "f4access_variables": {
+            "default": true
+           },
+           "flat_position": 1,
+           "hierarchy": {
+            "active": true,
+            "expand_to_level": {
+             "default": false,
+             "level": "04"
+            },
+            "name": {
+             "type": "Value",
+             "value": "0D_FC_CUST_H0003"
+            },
+            "position_of_child_nodes": {
+             "default": false,
+             "up": false
+            },
+            "sorting": {
+             "default": true
+            },
+            "suppress_nodes": {
+             "default": false,
+             "suppress": false
+            },
+            "values_of_postable_nodes": {
+             "default": false,
+             "show": true
+            },
+            "version": {
+             "type": "Value",
+             "value": "1"
+            }
+           },
+           "id": "486MZ5D8PNVIZSTXF749X13RR",
+           "info_object_name": "0D_FC_CUST",
+           "kind": "Dimension",
+           "planning": {
+            "default": true
+           },
+           "read_mode": {
+            "default": true,
+            "type": "masterdata"
+           },
+           "refresh_variables": {
+            "default": true
+           },
+           "result_presentation": {
+            "default": true
+           },
+           "sorting": {
+            "default": true
+           },
+           "value_presentation": {
+            "default": false,
+            "present_as": "Text",
+            "text_presentation": "standard"
+           }
+          },
+          {
+           "additional_info": {
+            "key_value_pairs": [
+             {
+              "key": "infoObjectType",
+              "value": "CHA"
+             }
+            ]
+           },
+           "attribute_selection": {
+            "id": "486MZ5KX8MH8IFDDL16M732HJ",
+            "kind": "AttributeSelection"
+           },
+           "cumulation": {
+            "default": true
+           },
+           "default_hint": {
+            "type": "InfoObject",
+            "value": "0D_FC_DREG"
+           },
+           "description": {
+            "default": true,
+            "short_value": "Product",
+            "value": "Product (Analytic Engine - Demo)"
+           },
+           "display_level": {
+            "default": true
+           },
+           "drill_state_exec": "NodeCollapsed",
+           "f4access_navigation": {
+            "default": true
+           },
+           "f4access_variables": {
+            "default": true
+           },
+           "flat_position": 2,
+           "hierarchy": {
+            "active": false,
+            "expand_to_level": {
+             "default": true
+            },
+            "name": "",
+            "position_of_child_nodes": {
+             "default": false,
+             "up": false
+            },
+            "sorting": {
+             "default": true
+            },
+            "suppress_nodes": {
+             "default": false,
+             "suppress": false
+            },
+            "values_of_postable_nodes": {
+             "default": false,
+             "show": true
+            }
+           },
+           "id": "486MZ5KX8MH8IFDDL16M732HJ",
+           "info_object_name": "0D_FC_DREG",
+           "kind": "Dimension",
+           "planning": {
+            "default": true
+           },
+           "read_mode": {
+            "default": true,
+            "type": "masterdata"
+           },
+           "refresh_variables": {
+            "default": true
+           },
+           "result_presentation": {
+            "default": true
+           },
+           "sorting": {
+            "default": true
+           },
+           "value_presentation": {
+            "default": true
+           }
+          }
+         ],
+         "runtime_properties": {
+          "cache_mode": "D",
+          "calculate_with_high_precision": false,
+          "force_cache_usage": false,
+          "force_dbpush_down": 0,
+          "hana_optimizations": 0,
+          "info_provider_grouping": 0,
+          "materialize_intermediate_query_result_enum_field": "0",
+          "no_parallel_processing": false,
+          "read_child_members": false,
+          "read_mode": "H",
+          "update_cache_by_delta_process": true,
+          "use_selection_of_structure_elements": false
+         },
+         "sheet_id": "486MZ5SLRL2Y11WTQV8YH517B",
+         "show_scaling_factor": false,
+         "sign_presentation": "inFrontOf",
+         "support_formula_mode": false,
+         "suppress_repeated_key_values": true,
+         "technical_name": "ZQ_SALES_BY_CUSTOMER",
+         "timestamp": "20170713093844",
+         "uni_disp_hier_cols": {
+          "active": false,
+          "level": "00"
+         },
+         "uni_disp_hier_rows": {
+          "active": false,
+          "level": "00"
+         },
+         "zero_presentation": {
+          "custom_value": "",
+          "kind": "withCurrency"
+         },
+         "zero_suppression": {
+          "columns": false,
+          "rows": false
+         }
+        },
+        "media_type": "application/vnd.sap.bw.modeling.query-v1_11_0+xml",
+        "members": [
+         {
+          "calculation": {
+           "calculation.applyToResult": "false",
+           "calculation.cumulation": "false",
+           "calculation@default": "false",
+           "calculation@resultAs": "blank",
+           "calculation@singleValuesAs": "blank"
+          },
+          "conversions": {
+           "currencyConversion@default": "true",
+           "unitConversion@default": "true"
+          },
+          "description": "Net Sales (Analytic Engine - Demo)",
+          "formula": "0D_FC_NETSA",
+          "id": "486MZ67YTIAD2AZQ2JDN18YMV",
+          "key_figure": "0D_FC_NETSA",
+          "kind": "selection",
+          "name": "0D_FC_NETSA"
+         }
+        ],
+        "name": "ZQ_SALES_BY_CUSTOMER",
+        "references": [
+         {
+          "attributes": {
+           "drillStateExec": "NodeCollapsed",
+           "flatPosition": "1",
+           "id": "486MZ5D8PNVIZSTXF749X13RR",
+           "infoObjectName": "0D_FC_CUST",
+           "xsi:type": "Qry:Dimension"
+          },
+          "name": "0D_FC_CUST",
+          "role": "rows",
+          "type": "DIMENSION"
+         },
+         {
+          "attributes": {
+           "drillStateExec": "NodeCollapsed",
+           "flatPosition": "0",
+           "id": "486MZ60AAJONJOG9WPBAR6ZX3",
+           "infoObjectName": "1KYFNM",
+           "providerName": "ZSDC01",
+           "reusable": "false",
+           "suppressZeros": "true",
+           "xsi:type": "Qry:CustomDimension"
+          },
+          "name": "1KYFNM",
+          "role": "columns",
+          "type": "DIMENSION"
+         },
+         {
+          "attributes": {
+           "drillStateExec": "NodeCollapsed",
+           "flatPosition": "2",
+           "id": "486MZ5KX8MH8IFDDL16M732HJ",
+           "infoObjectName": "0D_FC_DREG",
+           "xsi:type": "Qry:Dimension"
+          },
+          "name": "0D_FC_DREG",
+          "role": "rows",
+          "type": "DIMENSION"
+         },
+         {
+          "attributes": {
+           "dimension": "486MZ5KX8MH8IFDDL16M732HJ",
+           "flatPosition": "2",
+           "infoObject": "0D_FC_DREG",
+           "usageType": "asStartValue",
+           "xsi:type": "Qry:StandardFilterSelection"
+          },
+          "name": "0D_FC_DREG",
+          "role": "filter",
+          "type": "FILTER_FIELD"
+         },
+         {
+          "attributes": {
+           "dimension": "486MZ5D8PNVIZSTXF749X13RR",
+           "flatPosition": "1",
+           "infoObject": "0D_FC_CUST",
+           "usageType": "asStartValue",
+           "xsi:type": "Qry:StandardFilterSelection"
+          },
+          "name": "0D_FC_CUST",
+          "role": "filter",
+          "type": "FILTER_FIELD"
+         },
+         {
+          "attributes": {
+           "constSelection": "false",
+           "drillStateExec": "EndNode",
+           "flatPosition": "3",
+           "id": "486MZ67YTIAD2AZQ2JDN18YMV",
+           "xsi:type": "Qry:MemberSelection"
+          },
+          "name": "0D_FC_NETSA",
+          "role": "member",
+          "type": "MEMBER"
+         },
+         {
+          "attributes": {
+           "exclude": "false",
+           "fromValueDesc": "Net Sales (Analytic Engine - Demo)",
+           "operator": "Equal",
+           "selectionType": "keyFigure",
+           "usageType": "asFilter",
+           "xsi:type": "Qry:SelectionRange"
+          },
+          "name": "0D_FC_NETSA",
+          "role": "key_figure",
+          "type": "KEY_FIGURE"
+         }
+        ],
+        "schema_version": "1.0"
+       },
+       "name": "ZQ_SALES_BY_CUSTOMER",
+       "ordinal": 8,
+       "role": "component"
+      }
+     ]
+    },
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "changed_at": "2017-07-13 09:38:44",
+    "changed_by": "SAP",
+    "curated": false,
+    "display_name": "Sales by customer",
+    "domain": "BW",
+    "extracted_at": "2026-12-24 09:00:00",
+    "fields": [
+     {
+      "name": "0D_FC_CUST",
+      "role": "row"
+     },
+     {
+      "name": "0D_FC_DREG",
+      "role": "row"
+     },
+     {
+      "name": "0D_FC_NETSA",
+      "role": "key_figure"
+     },
+     {
+      "name": "1KYFNM",
+      "role": "column"
+     }
+    ],
+    "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
+    "object_type": "ELEM",
+    "package_or_infoarea": "ZFIXTURES",
+    "system_sid": "A4H",
+    "technical_name": "ZQ_SALES_BY_CUSTOMER"
+   },
+   "tool": "catalog_get"
+  },
+  {
+   "arguments": {
+    "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
+    "max_results": 500
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "edges": [
+     {
+      "from_display_name": "Sales by customer",
+      "from_id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
+      "from_object_type": "ELEM",
+      "from_technical_name": "ZQ_SALES_BY_CUSTOMER",
+      "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059->5e49f94d1446776e753c30e2fcd2cda7e97d1b7dd52753feb8752d46ceb6364b#uses_iobj",
+      "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "Customer Number (Analytic Engine - DEMO)",
+      "to_id": "5e49f94d1446776e753c30e2fcd2cda7e97d1b7dd52753feb8752d46ceb6364b",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0D_FC_CUST"
+     },
+     {
+      "from_display_name": "Sales by customer",
+      "from_id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
+      "from_object_type": "ELEM",
+      "from_technical_name": "ZQ_SALES_BY_CUSTOMER",
+      "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059->8cfb3fb393e4db89c62aae8055495b494f8b097534eee1f239dbe77a1b54ade1#uses_iobj",
+      "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "0D_FC_NETSA",
+      "to_id": "8cfb3fb393e4db89c62aae8055495b494f8b097534eee1f239dbe77a1b54ade1",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0D_FC_NETSA"
+     },
+     {
+      "from_display_name": "Sales by customer",
+      "from_id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
+      "from_object_type": "ELEM",
+      "from_technical_name": "ZQ_SALES_BY_CUSTOMER",
+      "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059->e6f171193d1f5e980d3baa9fd9f4840a12f9ef4cd24d4695be5dc2afc9524aeb#uses_iobj",
+      "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "0D_FC_DREG",
+      "to_id": "e6f171193d1f5e980d3baa9fd9f4840a12f9ef4cd24d4695be5dc2afc9524aeb",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0D_FC_DREG"
+     }
+    ],
+    "has_more": false,
+    "next_cursor": null
+   },
+   "tool": "catalog_edges"
+  },
+  {
+   "arguments": {
+    "direction": "in",
+    "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
+    "max_results": 500
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "edges": [
+     {
+      "from_display_name": "Sales: orders and billing",
+      "from_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+      "from_object_type": "HCPR",
+      "from_technical_name": "ZSDC01",
+      "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
+      "kind": "elem-provider",
+      "kinds": [
+       "elem-provider"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "Sales by customer",
+      "to_id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
+      "to_object_type": "ELEM",
+      "to_technical_name": "ZQ_SALES_BY_CUSTOMER"
+     }
+    ],
+    "has_more": false,
+    "next_cursor": null
+   },
+   "tool": "catalog_edges"
+  }
+ ],
+ "case": "x_query_customer"
+}

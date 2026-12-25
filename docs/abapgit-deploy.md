@@ -37,7 +37,7 @@ resolved through the repository scan, so its folder decides its package
 outside a repository, `--package` is used. All commands accept `--json`.
 Flags are checked strictly (as for every destructive command, see
 [cli-usage.md](cli-usage.md#unknown-flags)): an unknown flag such as `--dryrun` fails with exit
-code 99 and a "did you mean --dry-run?" hint, before anything runs.
+code 2 and a "did you mean --dry-run?" hint, before anything runs.
 
 ## What a deploy does
 
@@ -339,13 +339,13 @@ cache (see *Own deploys*).
 |---|---|
 | 0 | everything deployed / unchanged / exported |
 | 1 | authorization, guard rail (SAP object, namespace not changeable), connection |
-| 2 | object or path not found, package/folder problem |
+| 2 | usage error (unknown flag, missing or invalid argument), object or path not found, package/folder problem |
 | 5 | SAP rejected an object (syntax, activation) |
 | 6 | lock conflict (someone holds the object) or drift (changed outside git) |
 | 8 | the deploy cannot write a part (unsupported part, update module) |
 | 9 | transport problem (missing `--transport`, object locked in another request) |
 | 10 | timeout, or the system answered "too many requests" |
-| 99 | usage error (unknown flag, invalid argument), a local file that cannot be read, parsed or written, or internal error |
+| 99 | a local file that cannot be read, parsed or written, or internal error |
 
 Failures are classified by evidence, never by (translated) message text: the
 helper's own verdict from the function module's exception, else SAP's T100

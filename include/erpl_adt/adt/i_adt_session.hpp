@@ -3,7 +3,10 @@
 #include <erpl_adt/core/result.hpp>
 
 #include <chrono>
+#include <optional>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -42,6 +45,18 @@ struct PollResult {
     PollStatus status = PollStatus::Running;
     std::string body;
     std::chrono::milliseconds elapsed{0};
+};
+
+// ---------------------------------------------------------------------------
+// BwDiscoveryCache — the BW discovery document of one session. It names the
+// media type versions this backend serves, so it is read once and reused.
+// ---------------------------------------------------------------------------
+struct BwDiscoveryResult;
+
+struct BwDiscoveryCache {
+    std::mutex mutex;
+    std::shared_ptr<const BwDiscoveryResult> result;
+    bool refused = false;  // the backend answered, but without a document
 };
 
 // ---------------------------------------------------------------------------
@@ -93,6 +108,19 @@ public:
     [[nodiscard]] virtual Result<HttpResponse, Error> Delete(
         std::string_view path,
         const HttpHeaders& headers = {}) = 0;
+
+    // Where BwDiscover keeps its answer. nullptr (the default) means this
+    // session does not negotiate BW media types on its own.
+    // The cache belongs to the outermost session, the one callers hold: a
+    // wrapper around a session returns a cache of its own, not the wrapped
+    // one's. A new session type that does not override this negotiates nothing,
+    // it falls back to the built-in types and what a 406 answer names.
+    [[nodiscard]] virtual BwDiscoveryCache* DiscoveryCache() { return nullptr; }
+
+    // How long the following requests wait for an answer; nullopt goes back to
+    // the session's own limit (--timeout). A session that cannot change it
+    // ignores this.
+    virtual void SetReadTimeout(std::optional<std::chrono::seconds> /*timeout*/) {}
 
     // -- Stateful session ----------------------------------------------------
     // Stateful sessions maintain a SAP context ID across requests, required

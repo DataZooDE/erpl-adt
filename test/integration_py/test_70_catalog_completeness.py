@@ -106,7 +106,9 @@ class TestSyncKeepsWhatItCouldNotRead:
         with cli_without_routes(failing=[listing_of(PACKAGE)]) as runner:
             code, out, err = outcome(runner.run_no_json(
                 "catalog", "sync", db, "--sid", SID, "--package", PACKAGE))
-        assert "Sync partial" in out
+        # The only requested scope could not be listed: the run failed (exit 1).
+        assert code == 1
+        assert "Sync failed" in out
         assert f"package:{PACKAGE}" in out
         assert "Warning:" in err
 
@@ -366,7 +368,7 @@ class TestSyncRemovesOnlyWhatIsGone:
 
         cli.run_ok("object", "delete", uri)
         data = sync()
-        assert (data["added"], data["changed"], data["removed"]) == (0, 1, 1)
+        assert (data["added"], data["changed"], data["unchanged"], data["removed"]) == (0, 0, 1, 1)
         assert names() == {"ZT133F_KEPT"}
 
     def test_without_resolve_ddic_types_after_with(self, cli, tmp_path):
@@ -404,12 +406,13 @@ class TestSyncRemovesOnlyWhatIsGone:
             requests = list(runner.proxied)
         assert code == 0, err
         assert "Nothing to resume" in err
-        assert json.loads(out)["changed"] > 0
+        assert json.loads(out)["unchanged"] > 0
         assert any("nodestructure" in path for _, path in requests)
 
         # An open scope is only continued with the same options.
         with cli_without_routes(failing=[listing_of(PACKAGE)]) as runner:
-            assert runner.run_ok(*sync)["status"] == "partial"
+            # Nothing at all was read, so the run failed; its scope stays open.
+            assert runner.run_exit(*sync, exit_code=1)["status"] == "failed"
         code, out, err = outcome(cli.run(*sync, "--resume", "--max-depth", "1"))
-        assert code == 99, out
+        assert code == 2, out
         assert "--max-depth" in json.loads(err)["error"]["message"]

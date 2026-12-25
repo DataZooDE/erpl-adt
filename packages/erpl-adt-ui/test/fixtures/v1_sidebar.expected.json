@@ -1,0 +1,28 @@
+{
+ "v1_domain_counts": [
+  {
+   "domain": "ABAP",
+   "n": 0
+  },
+  {
+   "domain": "DDIC",
+   "n": 0
+  },
+  {
+   "domain": "CDS",
+   "n": 0
+  },
+  {
+   "domain": "BW",
+   "n": 59
+  }
+ ],
+ "v1_footer": [
+  {
+   "entity_count": 59,
+   "last_status": "partial",
+   "schema_version": 4,
+   "synced": "09:10"
+  }
+ ]
+}

@@ -1,0 +1,154 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "id": "cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "edges": [
+     {
+      "detail": {
+       "aggregation": "AV0"
+      },
+      "from_display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+      "from_id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+      "from_object_type": "IOBJ",
+      "from_technical_name": "0D_FC_PRICE",
+      "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5->cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065#exception_ref",
+      "kind": "exception_ref",
+      "kinds": [
+       "exception_ref"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "0CALDAY",
+      "to_id": "cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0CALDAY",
+      "user_id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+      "user_object_type": "IOBJ",
+      "user_technical_name": "0D_FC_PRICE"
+     },
+     {
+      "from_display_name": "Sales: orders and billing",
+      "from_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+      "from_object_type": "HCPR",
+      "from_technical_name": "ZSDC01",
+      "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065#uses_iobj",
+      "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "0CALDAY",
+      "to_id": "cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0CALDAY",
+      "user_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+      "user_object_type": "HCPR",
+      "user_technical_name": "ZSDC01"
+     },
+     {
+      "from_display_name": "erpl-adt field reader test",
+      "from_id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137",
+      "from_object_type": "ADSO",
+      "from_technical_name": "ZT133E1",
+      "id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137->cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065#uses_iobj",
+      "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "0CALDAY",
+      "to_id": "cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0CALDAY",
+      "user_id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137",
+      "user_object_type": "ADSO",
+      "user_technical_name": "ZT133E1"
+     }
+    ],
+    "has_more": false,
+    "next_cursor": null,
+    "relation": "used-by"
+   },
+   "tool": "catalog_where_used"
+  },
+  {
+   "arguments": {
+    "direction": "in",
+    "id": "cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "edges": [
+     {
+      "detail": {
+       "aggregation": "AV0"
+      },
+      "from_display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+      "from_id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+      "from_object_type": "IOBJ",
+      "from_technical_name": "0D_FC_PRICE",
+      "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5->cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065#exception_ref",
+      "kind": "exception_ref",
+      "kinds": [
+       "exception_ref"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "0CALDAY",
+      "to_id": "cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0CALDAY"
+     },
+     {
+      "from_display_name": "Sales: orders and billing",
+      "from_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+      "from_object_type": "HCPR",
+      "from_technical_name": "ZSDC01",
+      "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065#uses_iobj",
+      "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "0CALDAY",
+      "to_id": "cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0CALDAY"
+     },
+     {
+      "from_display_name": "erpl-adt field reader test",
+      "from_id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137",
+      "from_object_type": "ADSO",
+      "from_technical_name": "ZT133E1",
+      "id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137->cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065#uses_iobj",
+      "kind": "uses_iobj",
+      "kinds": [
+       "uses_iobj"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "0CALDAY",
+      "to_id": "cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065",
+      "to_object_type": "IOBJ",
+      "to_technical_name": "0CALDAY"
+     }
+    ],
+    "has_more": false,
+    "next_cursor": null
+   },
+   "tool": "catalog_edges"
+  }
+ ],
+ "case": "c3_used_by"
+}

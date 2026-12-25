@@ -1,0 +1,3 @@
+# Python side of the SQL DoD harness. Also needed on PATH: the `duckdb` CLI
+# (the Python duckdb module is not used).
+pytest>=8

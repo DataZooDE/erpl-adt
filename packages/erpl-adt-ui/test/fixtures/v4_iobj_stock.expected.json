@@ -1,0 +1,18 @@
+{
+ "id": "c9cd651f3f769e3df609049ad081ef94a487141f21e35db42210f87d88cb743a",
+ "iobj": [
+  {
+   "aggregation": "SUM",
+   "decimals": null,
+   "exception_aggregation": "LAS",
+   "exception_ref_iobj": null,
+   "fixed_currency": null,
+   "fixed_unit": null,
+   "inflow_iobj": "0D_FC_K_IN",
+   "inventory_type": "2",
+   "iobj_type": "KYF",
+   "outflow_iobj": "0D_FC_K_OUT",
+   "unit_iobj": null
+  }
+ ]
+}

@@ -94,6 +94,18 @@ Two vendor prefixes exist (legacy inconsistency):
 
 The server advertises supported versions via the ADT discovery document. The client selects the highest mutually-compatible version.
 
+erpl-adt negotiates each object read in this order: the newest version discovery
+(`/sap/bw/modeling/discovery`, `app:accept`) announces for the type, read once per
+session; the built-in default; the type a 406/415 answer names in `T100KEY-V1`.
+Parsers match local names and keep unknown attributes, so a newer document is
+still read.
+
+Versions observed on an A4H trial (SAP_BW): `iobj-v2_3_0` (406 for `v2_1_0`, which an
+earlier capture of its discovery announced), `adso-v1_2_0`, `hcpr-v1_13_0`,
+`iprov-v1_13_0` (no `app:accept`), `query-v1_10_0`, `ckf`/`rkf`/`variable-v1_9_0`,
+`filter`/`structure-v1_8_0`, `rsds-v1_0_0`, `lsys-v1_0_0`, `area-v1_1_0`. Both the
+`vnd.sap.bw.modeling.` and `vnd.sap-bw-modeling.` spellings occur.
+
 ---
 
 ## 3. XML Namespace Reference
@@ -1347,12 +1359,29 @@ All BW object types use Eclipse Modeling Framework (EMF) for XML serialization. 
 | `group` | Group | 0..* | Transformation rule groups |
 
 **Structure Element Attributes:** `name`, `description`, `id` (int), `type`, `subType`, `objectStatus`
-**Structure Child:** `<segment>` (0..*) containing `<element>` (TransformationElement) entries
+**Structure Child:** `<segment>` (0..*), with `id`, `name`, `<element>` (TransformationElement) entries and
+`<dimension name="...">` entries that list their fields as `<child>` texts
 
-**TransformationElement Attributes:** `posit`, `intType`, `aggregationType`, `defaultAggregationType`, `key` (boolean), `transferRoutine`, `performMasterDataCheck` (boolean), `masterDataCheckObjectName`, `masterDataCheckObjectType`
+**TransformationElement Attributes:** `posit`, `intType`, `aggregationType`, `defaultAggregationType`, `key` (boolean), `transferRoutine`, `performMasterDataCheck` (boolean), `masterDataCheckObjectName`, `masterDataCheckObjectType`, `aggregationCanBeOverwritten` (boolean), `groupedExtraction` (boolean)
 
-**Group Attributes:** `id` (int), `description`, `type` (enum: `STANDARD`, `TECHNICAL`, `NEW`, `GLOBAL`)
+A TransformationElement also has the full body of the shared BW element (`BwElement`), as in ADSO and RSDS
+documents: the element attributes and children, `<localProperties>` (`LocalCharacteristicProperties`,
+`LocalKeyfigureProperties`, `LocalNavigationAttributeProperties`), `<navigationAttribute>` and
+`<fieldProperties>` (`rsds:FieldProperties`).
+
+**Group Attributes:** `id` (int), `description`, `type` (enum: `STANDARD`, `TECHNICAL`, `NEW`, `GLOBAL`),
+`sourceSegment`, `targetSegment`
 **Group Child:** `<rule>` (0..*) containing `<source>`, `<target>`, `<step>` elements
+
+**Rule Attributes:** `id` (int), `description`, `conversiontype` (e.g. `NO_CONVERSION`), `routinetype` (e.g. `START`),
+`readOnly` (boolean). **Rule Child:** `<refRule>` (text), a rule this one refers to.
+
+**Rule `<source>` (OutParameter):** `id`, `<input>` (the parameter it feeds, text), `<elementRef>` (the structure
+element). **Rule `<target>` (InParameter):** `id`, `<output>` (text), `<elementRef>`, `executeTransferRoutine`
+(boolean), `performConversionExit` (e.g. `YES`).
+
+**Step:** `id`, `rank` (e.g. `MAIN`), `type`, and `<input>`/`<output>` parameters, each with an `id`, the reference
+to the other end (`<output>` inside `<input>`, `<input>` inside `<output>`) and `<element>` entries.
 
 **Step Element Types (polymorphic, determined by type attribute):**
 
@@ -1360,15 +1389,15 @@ All BW object types use Eclipse Modeling Framework (EMF) for XML serialization. 
 |-----------|---------------|
 | `StepDirect` | (none -- direct mapping) |
 | `StepConstant` | `constant` |
-| `StepFormula` | `formula` |
+| `StepFormula` | `formula`, `hanaRuntime` |
 | `StepConversion` | `conversionTlogo`, `conversionType` |
 | `StepRoutine` | `classNameM`, `methodNameM`, `hanaRuntime` |
-| `StepRead` | `objectName`, `objectType`, `errorHandling`, `timeDependencyType` |
+| `StepRead` | `objectName`, `objectType`, `errorHandling`, `timeDependencyType`, `timeDependencyValue`, `constant` |
 | `StepTime` | (time-related) |
 | `StepHierarchySplit` | (hierarchy splitting) |
 | `StepInitial` | (initial value) |
 | `StepNoUpdate` | (skip update) |
-| `StepExpert` | (expert routine) |
+| `StepExpert` | (expert routine), `hanaRuntime` |
 | `StepODQMode` | (ODQ mode) |
 
 ### 21.5 DTPA (Data Transfer Process)
@@ -1413,6 +1442,46 @@ All BW object types use Eclipse Modeling Framework (EMF) for XML serialization. 
 - `<dataStoreObject>` -- DataStore Object
 - `<openHubDestination>` -- Open Hub Destination
 - `<dataHubDataSet>` -- Data Hub DataSet
+
+**Source and target references.** In the client model `<source>` and `<target>` can also carry the reference
+themselves: `name`, `type`, `tlogo`, `description`, `reference` (class `DTPObject`), without a variant child.
+The objects under `overview/object` (and `errorDtp`, `processChain`, `infoObject`) are of the same class, or of
+its subclasses `Source` and `Target`, which hold the settings of one variant.
+
+**Source settings (`xsi:type="dtpa:Source"`), one child per variant:**
+| Child | Class | Attributes and children |
+|-------|-------|-------------------------|
+| `compositeProvider` | SourceCompositeProvider | `currencyConversion`, `keyDateForMasterData`, `suppressDatabaseAggregation`, `useAggregates`, `virtualProvidersAvailable`; `deltaInit` |
+| `dataSource` | SourceDataSource | `dataSource`, `packagingInformationAvailable`, `reqCloseHours`, `reqMaxNumberDPs`, `setDontResetSubscr`, `type`; `sourceSystem`, `adapter` (the RSDS adapter, extractor or converter block with `admissibleAttributes`, `genericProperty`, `segmentMapping`, `fileRoutine`), `hierarchyHeader` (`id`, `description`) |
+| `dataStoreObject` | SourceDataStoreObject | `cubeLike`, `keyDateForMasterData`, `suppressDatabaseAggregation`; `deltaInit` |
+| `hanaAnalysisProcess`, `dataHubDataSet` | - | none |
+
+`deltaInit` (SourceDeltaInit) has `archive`.
+
+**Target settings (`xsi:type="dtpa:Target"`), one child per variant:**
+| Child | Class | Attributes |
+|-------|-------|------------|
+| `dataStoreObject` | TargetDataStoreObject | `historicalTransactions`, `referentialIntegrity`, `triggerDatabaseMerge` |
+| `infoObjectMasterData` | TargetInfoObjectMasterData | `handleDuplicateRecords`, `newRecordsOnly`, `referentialIntegrity` |
+| `infoObjectHierarchy` | TargetInfoObjectHierarchies | `activateHierarchy`, `hierarchyName`, `updateMode` |
+| `infoObjectXXL` | TargetXXLInfoObject | `handleDuplicateRecords` |
+| `openHubDestination` | TargetOpenHubDestination | `dummy`, `requestStateSetExternally` |
+| `dataHubDataSet` | - | none |
+
+**Settings blocks:**
+| Element | Attributes and children |
+|---------|-------------------------|
+| `generalInformation` | `errorProgram`, `filterProgram`, `hapProgram`; `tlogoProperties`, `texts` (`language`, `shortText`, `longText`) |
+| `requestSelection` | `deltaInitWithoutData`, `extractAllGreenRequests`, `getAllNewDataRequestByRequest`, `onlyGetDeltaOnce`, `onlyRetrieveLastRequest`, `retrieveUntilNoMoreNewData` |
+| `extractionSettings` | `allowedExtractionModes`, `deltaSettingStatus`, `extractionMode`, `packageSize`, `parallelExtraction` |
+| `execution` | `automaticallyRepeatRedRequestsInProcessChain`, `overallStatusOfRequest`, `processingMode`, `technicalRequestStatus`; `sapHANAExecution` (`allowed`, `selected`) |
+| `runtimeProperties` | `levelOfDetail`; `timeInterval` (`interval`, `unit`), `requestStatus` (`deleted`, `green`), `temporaryStorage/storage` (`type`, `substep`, `description`, `selectable`, `selected`), `batchManager` (`batchClass`, `parallelProcesses`, `serverName`, `serverType`) |
+| `errorHandling` | `dtisRecords`, `numberOfErrorsPerPackage`, `requestHandling`, `trackRecords`; `errorDtp` |
+| `semanticGroup` | `groupField` (`name`, `description`, `field`, `keyField`, `infoObjectType`, `reference`) |
+| `filter` | `globalRoutineCode`; `fields` with `classNameM`/`methodNameM` (the routine's class and method), `routine/code`, `variable` (`name`, `description`, `periv`), `selection` (`operator`, `excluding`, `low`, `high`, each `value` and `description`), `infoObject`, `operators` |
+| `programFlow` | `node` (`node`, `parent`, `text`, `icon`) |
+| `usageInProcessChains` | `processChain` |
+| `admissibleAttributes` | `attribute` and its `value`s |
 
 **Filter Element Children:**
 - `<fields>` (0..*) -- FilterField with `name`, `field`, `selected`, `filterSelection`, `selectionType`
@@ -1485,6 +1554,62 @@ All BW object types use Eclipse Modeling Framework (EMF) for XML serialization. 
 - EMF Namespace: `http://www.sap.com/bw/modeling/Segr.ecore`
 - Root: `<semanticGroup>` -- contains members with criteria
 - Key elements: `<members>` with `name`, `status`, `criteria` (range-based filters)
+
+### InfoObject document as captured (A4H, iobj-v2_3_0)
+
+Fixtures: `test/testdata/bw/live_iobj_*.xml`. Root `iobj:infoObject` with
+`xsi:type` `iobj:Keyfigure` or `iobj:Characteristic`; `infoObjectType`
+(`CHA`, `KYF`, `TIM`, `UNI`, ...), `dataType`, `texts language shortText longText`.
+
+- Key figure: root `keyfigureType`, `inventoryType` (0 cumulative, 1 non-cumulative
+  with value change, 2 non-cumulative with inflow and outflow);
+  `aggregationType`; `exceptionAggregation/aggregationType` (`AV0`, `AV1`, `LAS`,
+  `MIN`, `CNT`) with `referencedCharacteristic name` when one is set; `fixedUnit`
+  or `unitCurrencyInfoObjectRef name`; `inventoryContext/inFlowRef|outFlowRef`;
+  `stockCoverageProperties calculationType periods` with the stock and demand key
+  figures and the time granularity.
+- Characteristic: `compoundInfoObject*`, `masterDataProperties withMasterData`,
+  `textProperties withTexts longTextAvailable`, `hierarchyProperties
+  withHierarchies versionDependent timeDependency`, `attributeN name type="NAV|DIS"
+  timeDependent displayInQuery`, `masterDataAccess type`.
+
+### DataStore object document as captured (A4H, adso-v1_2_0)
+
+- Root `adso:dataStore`; flags `activateData`, `writeChangelog`,
+  `uniqueDataRecords`, `directUpdate`, `planningMode`, `isNcum`, `ncumtim`,
+  `snapShotScenario`, `cubeDeltaOnly`, `noAqDeletion`, `checkDeltaConsistency`.
+- `element xsi:type="adso:AdsoElement"`: `name`, `infoObjectName`,
+  `aggregationBehavior`, `sidDeterminationMode`, `dimension="#///GROUP1"`,
+  `inlineType`, `unitCurrencyElement` (`#///<element>`), `localProperties
+  xsi:type`, `consumptionViewProperties objectType`; `keyElement` children name
+  the keys. `objectType` `MTA` is a meta characteristic of a provider (`1CUDIM`),
+  and `X__Y` as InfoObject name is the navigation attribute `Y` of `X`.
+- Creating: `POST /sap/bw/modeling/adso/{name}` with a document that names
+  InfoObjects and their `inlineType globalElementName` is completed by the
+  backend; the document read back (name replaced) creates an equal copy. An
+  InfoArea (`area`, `BwInfoArea.ecore`) is created the same way and is active at
+  once.
+
+### CompositeProvider document as captured (A4H, hcpr-v1_13_0)
+
+Fixture: `test/testdata/bw/live_hcpr_ZSDC01.xml`.
+
+- Root `Composite:compositeView`; its attributes are the provider's settings
+  (`schemaVersion`, `temporalJoin`, `leftOuterOnCondition`, `stackable`,
+  `clientDependent`, `mproCompatibilityMode`, ...). `defaultNode="#///U1"` names the
+  node whose fields the provider offers.
+- `viewNode xsi:type="View:Union"` with `name`, `element` children (same shape as in
+  ADSO documents, references written `#///U1/0CURRENCY`) and `input` children.
+- `input xsi:type="Composite:CompositeInput" name alias selectAll`: `entity` is
+  `<PROVIDER>.composite#//`; the alias (`U1.ADSO.1`) carries the provider type.
+  Each `mapping xsi:type="Type:ElementMapping" targetName sourceName`.
+- Not captured (the trial system has none): join nodes and constant mappings. From
+  the backend's `RSO_COMPOSITE_VIEW_ST113`, `CL_HCPR_VIEW_NODE`, `CL_RSEM_MAPPING`
+  and `IF_HCPR_MODEL_TYPES`: `viewNode xsi:type="View:JoinNode"`; `join joinType
+  cardinality leftInput rightInput` with `leftElementName`/`rightElementName`
+  children; an input that is another node has a `viewNode` child (`#///J1`) instead
+  of `entity`; `mapping xsi:type="Type:ConstantElementMapping" value intValue`, or
+  `null="true"`.
 
 ---
 

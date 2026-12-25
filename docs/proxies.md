@@ -154,6 +154,27 @@ sanitized doctor result. Do not attach proxy passwords, authorization headers,
 client keys or an unreviewed PAC script. Follow the existing tracing and GitHub
 issue-reporting instructions for diagnostics.
 
+## DuckDB extension downloads
+
+The catalog uses DuckDB extensions that are not part of the binary. They are fetched over HTTP, not by the SAP
+connection, so the `proxy_*` settings above do not apply to them; DuckDB uses the `HTTP_PROXY` environment variable
+(`http://[user:password@]host:port`).
+
+| Extension | From | When | Without it |
+|-----------|------|------|------------|
+| `fts` | `extensions.duckdb.org` (with DuckDB's mirror as fallback) | first command that writes a catalog (`sync`, `build --db`, `annotate`, starting `webui`) | search matches names, parts of names and typos, without full-text ranking |
+| `vss` | same | same | no vector and hybrid search |
+| `anofox_visualization` (BSL-1.1) | `community-extensions.duckdb.org` | first lineage diagram | the diagram has no SVG; nodes and edges are answered |
+
+They are kept in `~/.duckdb/extensions` (some 70 MB) and loaded from there without any request. Commands that only
+read (`search`, `stats`, `get`, `export`) never download. A download waits 3 seconds to connect and 5 seconds for
+data, is not retried, and after a failure is not tried again by that process for 10 minutes.
+
+- `ERPL_ADT_NO_EXTENSION_INSTALL=1` switches all downloads off.
+- `ERPL_ADT_DUCKDB_EXTENSION_DIR` keeps the extensions elsewhere. For a machine without internet access, copy that
+  directory (`~/.duckdb/extensions`) from a machine of the same platform and erpl-adt version.
+- `ERPL_ADT_DUCKDB_EXTENSION_REPOSITORY` installs from an internal mirror of the repository layout instead.
+
 ## Acceptance coverage
 
 The regression tests run actual CLI/MCP processes through a controlled CONNECT

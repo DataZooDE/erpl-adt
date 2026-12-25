@@ -3,6 +3,134 @@
 All notable changes to `erpl-adt` are documented here. Versions follow `vYYYY.MM.DD` (the date of the
 release); same-day re-cuts append `.N`. Earlier releases are described in their GitHub release notes.
 
+## Unreleased
+
+- **[fix]** Ctrl-C or SIGTERM in `catalog sync` no longer kills the process when the request in progress takes more
+  than 30 s: the run is recorded as `interrupted` and the exit code is 130/143.
+- **[fix] !** A config file with HTTP security settings under `mcp:` or `connection:`, or an unknown key under `mcp:`,
+  is refused instead of starting the server without them.
+- **[fix]** An object too large for a `catalog_export` page leaves an empty page of the format asked for, not a CSV
+  one. MCP tools refuse integers that do not fit instead of cutting them. `setup mcp --catalog-db` accepts a catalog
+  that does not exist yet. An extension download ends after 5 minutes or 512 MiB.
+- **[docs]** New catalog guide for the web UI and desktop app (`docs/catalog-ui.md`); the MCP setup guide covers the
+  catalog, its tools, the MCP apps and the extensions; the architecture document covers the catalog and the UI.
+- **[fix]** The HTTP servers compress answers at a fast brotli level (a catalog export took 48 s instead of 4 s), the
+  catalog export reads in bulk, and the web UI's Export page lists its scopes from counts and downloads a large export
+  in pages. `catalog_stats` takes `scopes: true`.
+- **[fix] !** DuckDB extensions (`fts`, `vss`, `anofox_visualization`) are downloaded once with short timeouts, never
+  by a command that only reads; `ERPL_ADT_NO_EXTENSION_INSTALL=1` covers all of them.
+  `ERPL_ADT_DUCKDB_EXTENSION_REPOSITORY` names a mirror.
+- **[fix] !** `catalog sync` in which every scope failed (timeouts) is `failed`. SIGINT and SIGTERM record the run as
+  `interrupted` (exit 130/143). `cache_last_run` is the latest run, failed ones included; new
+  `cache_synced_status`.
+- **[fix] !** `mcp --http` and `catalog webui` refuse to start on unknown config keys, wrong types or an empty token.
+  They send `X-Frame-Options`, `nosniff` and `Referrer-Policy`; `/health` and `/metrics` are 404.
+- **[fix] !** `catalog export` with an InfoArea or package is self-contained: it brings the transformations, DTPs, load
+  sources and InfoObjects of a BW scope, marks each object with `scope_reason`, and lists edges that leave the export
+  in `external_edges` instead of `edges`. `total_entities` counts all of them.
+- **[fix]** Curation is no longer lost: `catalog build --db` keeps it, and the curation of an object that a sync or
+  build no longer finds is set aside and returns with the object (`catalog stats` lists it). "curated entities" counts
+  every curated object, not only those with a definition.
+- **[fix] !** `catalog annotate` and `catalog_annotate` reject unknown fields, calls without a field and unknown
+  confidentiality levels (any case is accepted and normalised); `""` clears a field.
+- **[fix]** The OpenMetadata export of the stored catalog carries the curation, and uses each object's own system in
+  its fully qualified name.
+- **[fix] !** BW query restrictions and filters show the offset to a variable: `0CALMONTH = ZPN_MONTH - 12`
+  (before, the offset was dropped; offsets are now written with spaces, `0DAT - 2`). Structured selections carry
+  `low_shift`/`high_shift`.
+- **[fix]** `bw export-area`: every end of a dataflow edge is a node (`role: external` when it is no object of the
+  export); `openmetadata` lists all InfoProviders, takes its lineage from the dataflow and names other ends in
+  `externalEntities`; `mermaid` draws CompositeProviders as such and labels transformations and DTPs.
+- **[fix]** `bw search --type` with a type the search does not index (e.g. `RSPC`, `HIER`) reports that instead of
+  SAP's error page.
+- **[fix] !** BW query variables show `default:` only for what their default values select; SAP's type hint
+  (`default_hint`, e.g. "0000") is no longer printed as a default.
+- **[fix] !** Filter and restriction texts name values by key, followed by the text: `IN (1514 "Berlin", ...)`.
+  Structured restrictions carry `low_text`/`high_text`.
+- **[fix] !** Catalog fields carry `formula` only for calculated and restricted key figures; variable settings and
+  filter values are in `annotations.variable` / `annotations.selection`. `catalog_driver_tree` includes the object's
+  own formula (run `catalog sync` again for catalogs written before).
+- **[fix]** `catalog sync --no-iobj-details` keeps stored InfoObject descriptions; a MultiProvider gets no edge to
+  itself; a name shared with an `RRCA` entry means the provider; `catalog export` JSON lists provider fields in column
+  order with `ordinal`.
+- **[feature]** Lineage edges carry a short `label` (`DTP load`, `transform`, `union · 12 fields`, `provides`,
+  ...), drawn in the diagram and returned by `catalog_lineage` and `catalog_lineage_diagram`.
+- **[fix] !** MCP `catalog_where_used` lists what uses an object. For data flow (`hcpr_input`, `xref`, `lineage`, ...)
+  it listed the object's sources before: a provider now shows its queries and CompositeProviders, not its inputs.
+  `catalog_edges` with `direction: "in"` still gives the edges to an object.
+- **[fix] !** MCP catalog answers stay small by default: `catalog_export` returns about 35000 characters a page (was
+  200000), `catalog_lineage` pages long chains (`cursor`), `catalog_lineage_diagram` leaves out a large SVG unless
+  `include_svg: true`, and only `catalog_stats` and `catalog_sync_status` repeat the whole cache metadata.
+- **[fix]** A cut lineage diagram keeps both sides and says how much is left out (`omitted`). Unknown
+  `object_type`, `subtype`, `domain` and edge kinds are errors that list the valid values.
+- **[fix]** `mcp --catalog-db` starts although the catalog file does not exist yet, so a client can be configured
+  before the first sync. The catalog tools report the missing file per call and work once it is there.
+- **[feature] !** An unknown flag is an error (exit 2) on every command; before, most commands warned and ran.
+- **[fix] !** Usage errors (unknown command, missing argument, bad value, ambiguous name; JSON category `validation`)
+  exit 2 like unknown flags; before they exited 99, or 1 for an unknown command. A bare group with `--json`
+  exits 2 (it exited 0), and an unknown command with `--json` answers in JSON and names the right word.
+- **[fix] !** The MCP `adt_*` tools take an object name or a URI, resolved as the CLI does (`adt_lock`, `adt_unlock`
+  and `adt_delete_object` still take a URI). `adt_read_source` and `adt_write_source` accept an object URI and work on
+  its main source. Unknown arguments, wrong types and out-of-range values are refused. `adt_list_transports` defaults
+  to the logon user (was `DEVELOPER`). `adt_run_class` and `adt_unpublish_service` are marked destructive.
+- **[fix] !** `object lock` needs `--session-file` (exit 2 without): the lock ended with the command.
+- **[fix] !** Activation `activated` counts the activated objects (it counted SAP's messages: 0 on success, 1 on
+  failure). `adt_run_class` and `object run` of a class without `IF_OO_ADT_CLASSRUN` are errors (`validation`), as is
+  creating an object that exists. `adt_run_tests` with no test method answers `all_passed: false` and `tests_run: 0`.
+  `adt_run_atc` waits 120 s for SAP (`timeout_seconds` changes it).
+- **[fix]** `object create --type CLAS` (and other types with one subtype) is accepted.
+- **[feature] !** `catalog sync` ends with status `failed` (non-zero exit) when nothing could be read, exits 2 for a
+  package or InfoArea SAP does not have, and leaves no new file behind. MCP catalog tools answer an unknown entity with
+  a tool error instead of an empty result, take `technical_name` as well as `id`, and `catalog_get` answers a bounded
+  part of large entities (`sections:["all"]` for everything).
+- **[feature]** One server per catalog is shared: other `mcp` and `catalog` commands go through it. New
+  `catalog stats`, `catalog export`, MCP `catalog_export`, `setup mcp --catalog-db`, and a `#token=` link for
+  `catalog webui --auth-token`.
+- **[feature]** `catalog lineage` and the MCP tool `catalog_lineage_diagram` draw the data flow around an entity,
+  from DataSource to query. The SVG comes from the optional `anofox_visualization` DuckDB extension (BSL-1.1),
+  loaded at runtime and never shipped with `erpl-adt`; without it the nodes and edges are answered alone.
+- **[feature] !** The catalog is stored with DuckDB 2.0.1 (was 1.4.3). Existing catalog files open and keep their
+  storage format. Catalog files created by this version cannot be opened by older `erpl-adt` builds or by a `duckdb`
+  CLI older than 2.0 ("Trying to read a database file with version number 999").
+- **[fix] !** MCP `catalog_lineage` follows the BW data flow into CompositeProviders (`hcpr_input` edges), so the
+  downstream of an ADSO now lists the CompositeProviders built on it and what they feed. Every client of the tool gets
+  more edges than before for BW objects. Structural edges (`uses_iobj`, `attribute`, `unit_of`, `trfn_lookup`, ...) are
+  still not followed.
+- **[feature] !** The catalog web UI is rewritten as a Lit component kit (`packages/erpl-adt-ui`) that also serves
+  a Tauri desktop app and MCP apps; Flutter is removed. `make ui` replaces `make webui`. The built assets are
+  committed, so building `erpl-adt` from source needs no UI toolchain and every such build embeds the web UI.
+- **[feature] !** `catalog sync` no longer writes an object that is stored as it was read, and reports these as
+  `unchanged` (text: `+added ~changed =unchanged -removed`; also in `catalog_sync_status`). `changed` now counts real
+  changes only; it used to count every object that was read again. The first sync of an existing catalog file writes
+  every object once, and so reports them as changed.
+- **[feature]** The catalog captures how BW objects behave: corrected field roles, keys, aggregation and units,
+  referenced InfoObjects as entities, new edge kinds (also the delta key figure of value-change non-cumulatives,
+  reference characteristics and stock-coverage time granularity), and dedicated `bw_*` tables (schema version 4, migrated in
+  place). `--no-iobj-details`, `--with-routine-source`; `--include-raw-source` now stores BW definitions.
+- **[feature]** Every option of a BW field (inline type, texts, local properties, navigation attributes, parameter,
+  restriction, consumption view and field properties) is read for ADSOs, CompositeProviders, DataSources and
+  transformations, shown by `bw read` and stored in the `definition` of the `bw_*` tables.
+  `definition` holds what this version reads, not the whole document; routine ABAP source is only in the
+  `bw_trfn_routines` columns.
+- **[feature]** `catalog get <db> <id>`; `catalog_get` returns a `bw` block.
+- **[feature]** The web UI shows the `bw` block on a BW tab (InfoObject, ADSO, CompositeProvider, transformation),
+  marks incomplete definitions, and lists unchanged objects per sync run.
+- **[feature]** `bw read-iobj`, `bw read-hcpr` and richer ADSO, query, transformation, DTP and DataSource readers;
+  newer BW media types are negotiated.
+- **[feature]** `catalog sync` removes InfoObjects that were only read because something referred to them, once
+  nothing does (complete, not resumed runs, with InfoObject details).
+- **[feature]** A definition understood only in part (a newer release) is used and flagged with a warning; one that
+  cannot be read leaves what the catalog stored. `bw read` shows such warnings.
+- **[feature]** Elements and attributes a newer BW release adds are kept under `extra` and named: `bw read` and
+  `catalog get` say `"schema_complete": false` with `unknown_parts`, and `catalog build`/`sync` warn once per type.
+  This concerns names unknown to the BW schemas only: parts the schemas know and no reader keeps yet are not flagged.
+- **[feature]** MCP tool `catalog_edges` lists the direct edges of one entity, outgoing or incoming, with an
+  optional kind filter and paging. It, `catalog_where_used` and `catalog_lineage` now give the technical name, object
+  type and display name of both ends of every edge (`from_*`, `to_*`; `null` for an end not in the catalog).
+- **[feature]** MCP `catalog_get` and `catalog_search` name the SAP system of an entity (`system_sid`), and
+  `catalog_stats` the system or systems in the catalog (`system_sid`, `system_sids`).
+- **[feature]** MCP `catalog_get` says who last changed an entity in SAP (`changed_by`), when the catalog knows it.
+
 ## v2026.12.05
 
 - **[feature]** `setup mcp` also writes the configuration of agy (`~/.gemini/config/mcp_config.json`) and Codex

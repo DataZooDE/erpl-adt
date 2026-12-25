@@ -1,0 +1,383 @@
+{
+ "hcpr_inputs": [
+  {
+   "alias": "U1.ADSO.1",
+   "input": "ZSDR01",
+   "node": "U1",
+   "provider": "ZSDR01",
+   "provider_type": "ADSO"
+  },
+  {
+   "alias": "U1.ADSO.2",
+   "input": "ZSDR02",
+   "node": "U1",
+   "provider": "ZSDR02",
+   "provider_type": "ADSO"
+  }
+ ],
+ "hcpr_mapping_counts": [
+  {
+   "input": "ZSDR01",
+   "n": 22,
+   "node": "U1"
+  },
+  {
+   "input": "ZSDR02",
+   "n": 21,
+   "node": "U1"
+  }
+ ],
+ "hcpr_mappings": [
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "0CALDAY",
+   "target_field": "0CALDAY"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "0CALMONTH",
+   "target_field": "0CALMONTH"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZDOCTYPE",
+   "target_field": "ZDOCTYPE"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZREJREAS",
+   "target_field": "ZREJREAS"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZSALESORG",
+   "target_field": "ZSALESORG"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZDISTRCH",
+   "target_field": "ZDISTRCH"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZDIVISION",
+   "target_field": "ZDIVISION"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZCUSTOMER",
+   "target_field": "ZCUSTOMER"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZCUSTSALE",
+   "target_field": "ZCUSTSALE"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZCUSTGRP",
+   "target_field": "ZCUSTGRP"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZREGION",
+   "target_field": "ZREGION"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZMATERIAL",
+   "target_field": "ZMATERIAL"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZMATLGRP",
+   "target_field": "ZMATLGRP"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZPRODH",
+   "target_field": "ZPRODH"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZPLANT",
+   "target_field": "ZPLANT"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "0UNIT",
+   "target_field": "0UNIT"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "0CURRENCY",
+   "target_field": "0CURRENCY"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZORDQTY",
+   "target_field": "ZORDQTY"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZORDVAL",
+   "target_field": "ZORDVAL"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZREJVAL",
+   "target_field": "ZREJVAL"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZORDCOST",
+   "target_field": "ZORDCOST"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR01",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZCOUNTER",
+   "target_field": "ZCOUNTER"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "0CALDAY",
+   "target_field": "0CALDAY"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "0CALMONTH",
+   "target_field": "0CALMONTH"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZDOCTYPE",
+   "target_field": "ZDOCTYPE"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZSALESORG",
+   "target_field": "ZSALESORG"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZDISTRCH",
+   "target_field": "ZDISTRCH"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZDIVISION",
+   "target_field": "ZDIVISION"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZCUSTOMER",
+   "target_field": "ZCUSTOMER"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZCUSTSALE",
+   "target_field": "ZCUSTSALE"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZCUSTGRP",
+   "target_field": "ZCUSTGRP"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZMATERIAL",
+   "target_field": "ZMATERIAL"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZMATLGRP",
+   "target_field": "ZMATLGRP"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZPRODH",
+   "target_field": "ZPRODH"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZPLANT",
+   "target_field": "ZPLANT"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "0UNIT",
+   "target_field": "0UNIT"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "0CURRENCY",
+   "target_field": "0CURRENCY"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZBILQTY",
+   "target_field": "ZBILQTY"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZBILVAL",
+   "target_field": "ZBILVAL"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZBILCOST",
+   "target_field": "ZBILCOST"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZMARGIN",
+   "target_field": "ZMARGIN"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZBILUSD",
+   "target_field": "ZBILUSD"
+  },
+  {
+   "constant": null,
+   "input": "ZSDR02",
+   "is_null": false,
+   "node": "U1",
+   "source_field": "ZCOUNTER",
+   "target_field": "ZCOUNTER"
+  }
+ ],
+ "hcpr_nodes": [
+  {
+   "node": "U1",
+   "node_type": "union"
+  }
+ ],
+ "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284"
+}

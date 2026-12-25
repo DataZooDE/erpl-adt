@@ -7,6 +7,7 @@ using namespace erpl_adt;
 namespace {
 struct Request { std::string method; std::string path; std::string body; HttpHeaders headers; };
 struct State {
+    std::vector<std::optional<std::chrono::seconds>> read_timeouts;
     std::vector<Request> requests;
     int closes = 0;
     int connections = 0;
@@ -40,6 +41,9 @@ public:
     }
     std::string AuthenticatedUser() const override { return state_.user; }
     void Close() override { ++state_.closes; }
+    void SetReadTimeout(std::optional<std::chrono::seconds> timeout) override {
+        state_.read_timeouts.push_back(timeout);
+    }
 private:
     State& state_;
 };
@@ -286,4 +290,14 @@ TEST_CASE("Capability diagnostics stop after terminal RFC errors", "[rfc][sessio
     const auto latched = session.Get("/sap/bc/adt/test");
     REQUIRE(latched.IsErr());
     CHECK(latched.Error().IsSessionFailure());
+}
+
+TEST_CASE("RFC tunnel passes a request time limit to the connection", "[rfc][session]") {
+    State state;
+    RfcTunnelSession session(std::make_unique<Client>(state));
+    session.SetReadTimeout(std::chrono::seconds(120));
+    session.SetReadTimeout(std::nullopt);
+    REQUIRE(state.read_timeouts.size() == 2);
+    CHECK(state.read_timeouts[0] == std::chrono::seconds(120));
+    CHECK_FALSE(state.read_timeouts[1].has_value());
 }

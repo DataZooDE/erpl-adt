@@ -56,21 +56,6 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install autoconf automake libtool pkgconf
 
-      - name: Install unzip (Windows; subosito/flutter-action needs it)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: choco install unzip -y --no-progress
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - name: Build catalog web UI
-        shell: bash
-        run: cd flutter/erpl_catalog_kit/example && flutter pub get && flutter build web
-
       - name: Cache vcpkg binary cache
         uses: actions/cache@v5
         with:
@@ -148,8 +133,20 @@ jobs:
         if: runner.os != 'Windows'
         run: python3 scripts/ci/webui_smoke.py --binary build/erpl-adt
 
-      - name: Set up uv for session lifecycle E2E
+      - name: Set up uv (UI acceptance, release tooling, E2E)
         uses: astral-sh/setup-uv@v6
+
+      - name: Catalog UI SQL acceptance (payloads equal SQL)
+        if: runner.os == 'Linux'
+        env:
+          ERPL_ADT_BINARY: ${{ github.workspace }}/build/erpl-adt
+          DUCKDB_CLI_VERSION: v2.0.1
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/duckdb_cli.tar.gz" "https://github.com/duckdb/duckdb/releases/download/$DUCKDB_CLI_VERSION/duckdb-cli-linux-amd64.tar.gz"
+          mkdir -p "$RUNNER_TEMP/duckdb-cli"
+          tar xzf "$RUNNER_TEMP/duckdb_cli.tar.gz" -C "$RUNNER_TEMP/duckdb-cli" duckdb
+          chmod +x "$RUNNER_TEMP/duckdb-cli/duckdb"
+          PATH="$RUNNER_TEMP/duckdb-cli:$PATH" uv run --no-project --with-requirements scripts/ci/ui_dod/requirements.txt pytest -q scripts/ci/ui_dod
 
       - name: Release tooling regression tests
         run: uv run --project test/integration_py python -m unittest discover -s test/ci -v
@@ -239,6 +236,12 @@ jobs:
           ERPL_ADT_BINARY: ${{ github.workspace }}/build/erpl-adt${{ runner.os == 'Windows' && '.exe' || '' }}
         run: uv run --project test/integration_py pytest -q test/integration_py/test_58_mcp_setup.py -k "not real_sap"
 
+      - name: Unknown command and sync signal process acceptance
+        shell: bash
+        env:
+          ERPL_ADT_BINARY: ${{ github.workspace }}/build/erpl-adt${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: uv run --project test/integration_py pytest -q test/integration_py/test_77_sync_signal.py test/integration_py/test_78_cli_unknown_command.py
+
       - name: Named profile process acceptance
         shell: bash
         run: uv run --project test/integration_py pytest -q test/integration_py/test_59_profiles.py -k "not live"
@@ -286,3 +289,70 @@ jobs:
         with:
           name: erpl-adt-windows-x64-failed-acceptance-diagnostic
           path: build/erpl-adt.exe
+
+  ui:
+    # The kit's outputs are committed so that the C++ jobs need no Node: this
+    # job proves they are what the sources build.
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    name: UI kit
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: packages/erpl-adt-ui/package-lock.json
+
+      - name: Build the kit
+        run: make ui
+
+      - name: Test and typecheck
+        run: cd packages/erpl-adt-ui && npm test && npm run typecheck
+
+      - name: Committed assets are up to date
+        run: |
+          git diff --exit-code -- packages/erpl-adt-ui/dist apps/erpl-adt-desktop/ui/vendor
+          test -z "$(git status --porcelain -- packages/erpl-adt-ui/dist)"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+
+      - name: Repository rules
+        run: uv run --no-project --with pytest pytest -q scripts/ci/test_no_*.py
+
+  desktop:
+    # The Tauri app is built separately from the binary, with cargo, and loads the committed kit.
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    name: Desktop app
+    defaults:
+      run:
+        working-directory: apps/erpl-adt-desktop
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install Tauri system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked

@@ -190,9 +190,8 @@ enum class ErrorCategory {
     // Not an erpl-adt failure: exit code 99 as before (#89, not breaking),
     // the hint names the dump.
     RuntimeDump,
-    // Invalid input - a bad flag value, a malformed number, an unknown
-    // option. Exit code 99 like Internal (#84: kept, not breaking), but its
-    // own category so a script can tell it from an internal error.
+    // Invalid input - a missing argument, a bad flag value, a malformed
+    // number. Exit code 2, like an unknown flag.
     Validation,
     Internal,
 };
@@ -277,7 +276,7 @@ struct Error {
             case ErrorCategory::TransportError:  return 9;
             case ErrorCategory::Timeout:         return 10;
             case ErrorCategory::RuntimeDump:     return 99;
-            case ErrorCategory::Validation:      return 99;
+            case ErrorCategory::Validation:      return 2;
             case ErrorCategory::Internal:        return 99;
         }
         return 99;

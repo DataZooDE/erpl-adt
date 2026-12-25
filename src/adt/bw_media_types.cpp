@@ -18,13 +18,14 @@ std::string ToLower(std::string s) {
 std::string BwDefaultMediaType(const std::string& tlogo) {
     const auto lower = ToLower(tlogo);
     if (lower == "adso")   return "application/vnd.sap.bw.modeling.adso-v1_2_0+xml";
-    // InfoObject — confirmed live against A4H: the previously-hardcoded
-    // "application/xml" 406s ("Your BW client is outdated... Back end
-    // supports vnd.sap-bw-modeling.iobj-v2_1_0") — note the dash-form
-    // "sap-bw-modeling" namespace, unlike every other BW media type here,
-    // which uses dot-form "sap.bw.modeling".
-    if (lower == "iobj")   return "application/vnd.sap-bw-modeling.iobj-v2_1_0+xml";
-    if (lower == "hcpr")   return "application/vnd.sap.bw.modeling.hcpr-v1_2_0+xml";
+    // Versions measured on A4H. A newer backend announces its own in discovery,
+    // which wins over these (bw_read::Accepts).
+    // InfoObject uses the dash-form "sap-bw-modeling" namespace, unlike the
+    // other types, which use the dot-form "sap.bw.modeling".
+    if (lower == "iobj")   return "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml";
+    if (lower == "hcpr")   return "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml";
+    // The generic InfoProvider view; its media type name is "iprov".
+    if (lower == "infoprov") return "application/vnd.sap.bw.modeling.iprov-v1_13_0+xml";
     if (lower == "trfn")   return "application/vnd.sap.bw.modeling.trfn-v1_0_0+xml";
     if (lower == "dtpa")   return "application/vnd.sap.bw.modeling.dtpa-v1_0_0+xml";
     if (lower == "rsds")   return "application/vnd.sap.bw.modeling.rsds+xml";

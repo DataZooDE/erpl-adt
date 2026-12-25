@@ -1,0 +1,455 @@
+{
+ "depends_on": [
+  {
+   "kind": "elem-provider",
+   "to_display_name": "Sales by customer",
+   "to_object_type": "ELEM",
+   "to_technical_name": "ZQ_SALES_BY_CUSTOMER"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "0CALDAY",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "0CALDAY"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "Calendar Year/Month",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "0CALMONTH"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "Currency Key",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "0CURRENCY"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "0UNIT",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "0UNIT"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZBILCOST",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZBILCOST"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZBILQTY",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZBILQTY"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZBILUSD",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZBILUSD"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZBILVAL",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZBILVAL"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZCOUNTER",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZCOUNTER"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZCOUNTRY",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZCOUNTRY"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZCUSTGRP",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZCUSTGRP"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZCUSTOMER",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZCUSTOMER"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZCUSTSALE",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZCUSTSALE"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZDISTRCH",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZDISTRCH"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZDIVISION",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZDIVISION"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZDOCTYPE",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZDOCTYPE"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZMARGIN",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZMARGIN"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZMATERIAL",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZMATERIAL"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZMATLGRP",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZMATLGRP"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZMATLTYPE",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZMATLTYPE"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZORDCOST",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZORDCOST"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZORDQTY",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZORDQTY"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZORDVAL",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZORDVAL"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZPLANT",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZPLANT"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZPRODH",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZPRODH"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZREGION",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZREGION"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZREJREAS",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZREJREAS"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZREJVAL",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZREJVAL"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZSALESDST",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZSALESDST"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZSALESOFF",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZSALESOFF"
+  },
+  {
+   "kind": "uses_iobj",
+   "to_display_name": "ZSALESORG",
+   "to_object_type": "IOBJ",
+   "to_technical_name": "ZSALESORG"
+  },
+  {
+   "kind": "xref",
+   "to_display_name": "Sales overview",
+   "to_object_type": "ELEM",
+   "to_technical_name": "ZQ_SALES_OVERVIEW"
+  }
+ ],
+ "hcpr_mapping_counts": [
+  {
+   "input": "ZSDR01",
+   "n": 22,
+   "node": "U1"
+  },
+  {
+   "input": "ZSDR02",
+   "n": 21,
+   "node": "U1"
+  }
+ ],
+ "header": [
+  {
+   "curated": false,
+   "display_name": "Sales: orders and billing",
+   "domain": "BW",
+   "extracted_at": "2026-12-24 09:00:00",
+   "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+   "incomplete": false,
+   "object_type": "HCPR",
+   "technical_name": "ZSDC01"
+  }
+ ],
+ "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+ "rail_depends_on": [
+  {
+   "display_name": "ZSDR01",
+   "flow": true,
+   "kind": "hcpr_input",
+   "technical_name": "ZSDR01"
+  },
+  {
+   "display_name": "ZSDR02",
+   "flow": true,
+   "kind": "hcpr_input",
+   "technical_name": "ZSDR02"
+  },
+  {
+   "display_name": "0CALDAY",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "0CALDAY"
+  },
+  {
+   "display_name": "Calendar Year/Month",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "0CALMONTH"
+  },
+  {
+   "display_name": "Currency Key",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "0CURRENCY"
+  },
+  {
+   "display_name": "0UNIT",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "0UNIT"
+  },
+  {
+   "display_name": "ZBILCOST",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZBILCOST"
+  },
+  {
+   "display_name": "ZBILQTY",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZBILQTY"
+  },
+  {
+   "display_name": "ZBILUSD",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZBILUSD"
+  },
+  {
+   "display_name": "ZBILVAL",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZBILVAL"
+  },
+  {
+   "display_name": "ZCOUNTER",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZCOUNTER"
+  },
+  {
+   "display_name": "ZCOUNTRY",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZCOUNTRY"
+  },
+  {
+   "display_name": "ZCUSTGRP",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZCUSTGRP"
+  },
+  {
+   "display_name": "ZCUSTOMER",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZCUSTOMER"
+  },
+  {
+   "display_name": "ZCUSTSALE",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZCUSTSALE"
+  },
+  {
+   "display_name": "ZDISTRCH",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZDISTRCH"
+  },
+  {
+   "display_name": "ZDIVISION",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZDIVISION"
+  },
+  {
+   "display_name": "ZDOCTYPE",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZDOCTYPE"
+  },
+  {
+   "display_name": "ZMARGIN",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZMARGIN"
+  },
+  {
+   "display_name": "ZMATERIAL",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZMATERIAL"
+  },
+  {
+   "display_name": "ZMATLGRP",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZMATLGRP"
+  },
+  {
+   "display_name": "ZMATLTYPE",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZMATLTYPE"
+  },
+  {
+   "display_name": "ZORDCOST",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZORDCOST"
+  },
+  {
+   "display_name": "ZORDQTY",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZORDQTY"
+  },
+  {
+   "display_name": "ZORDVAL",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZORDVAL"
+  },
+  {
+   "display_name": "ZPLANT",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZPLANT"
+  },
+  {
+   "display_name": "ZPRODH",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZPRODH"
+  },
+  {
+   "display_name": "ZREGION",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZREGION"
+  },
+  {
+   "display_name": "ZREJREAS",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZREJREAS"
+  },
+  {
+   "display_name": "ZREJVAL",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZREJVAL"
+  },
+  {
+   "display_name": "ZSALESDST",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZSALESDST"
+  },
+  {
+   "display_name": "ZSALESOFF",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZSALESOFF"
+  },
+  {
+   "display_name": "ZSALESORG",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZSALESORG"
+  }
+ ],
+ "rail_used_by": [
+  {
+   "display_name": "Sales by customer",
+   "flow": true,
+   "kind": "elem-provider",
+   "technical_name": "ZQ_SALES_BY_CUSTOMER"
+  },
+  {
+   "display_name": "Sales overview",
+   "flow": true,
+   "kind": "xref",
+   "technical_name": "ZQ_SALES_OVERVIEW"
+  }
+ ],
+ "used_by": [
+  {
+   "from_display_name": "ZSDR01",
+   "from_object_type": "ADSO",
+   "from_technical_name": "ZSDR01",
+   "kind": "hcpr_input"
+  },
+  {
+   "from_display_name": "ZSDR02",
+   "from_object_type": "ADSO",
+   "from_technical_name": "ZSDR02",
+   "kind": "hcpr_input"
+  }
+ ]
+}

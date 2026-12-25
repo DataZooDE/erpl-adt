@@ -1,0 +1,30 @@
+{
+ "depends_on": [
+  {
+   "display_name": "0CALDAY",
+   "flow": false,
+   "kind": "exception_ref",
+   "technical_name": "0CALDAY"
+  },
+  {
+   "display_name": "Currency Key",
+   "flow": false,
+   "kind": "unit_of",
+   "technical_name": "0CURRENCY"
+  }
+ ],
+ "downstream": [],
+ "drivers": [],
+ "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
+ "provenance": [
+  {
+   "changed_at": "2017-07-13 09:37:15",
+   "changed_by": "BWDEVELOPER",
+   "domain": "BW",
+   "extracted_at": "2026-12-24 09:00:00",
+   "package_or_infoarea": "ZFIXTURES",
+   "system_sid": "A4H"
+  }
+ ],
+ "used_by": []
+}

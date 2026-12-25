@@ -2,6 +2,7 @@
 
 #include <erpl_adt/core/result.hpp>
 
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -23,6 +24,8 @@ struct TransportRequest {
     // Request verified TLS binding; an expected value additionally pins it before headers are sent.
     bool require_tls_channel_binding = false;
     std::optional<std::string> expected_tls_server_end_point;
+    // Instead of the session's read timeout, for this request.
+    std::optional<std::chrono::seconds> read_timeout;
 };
 struct TransportResponse {
     int status = 0;

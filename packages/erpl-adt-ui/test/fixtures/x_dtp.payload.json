@@ -1,0 +1,149 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+    "sections": [
+     "all"
+    ]
+   },
+   "structuredContent": {
+    "bw": {
+     "dtp_settings": {
+      "definition": {
+       "description": "Load sales from ERP",
+       "document_name": "ZDTP_ERP_SALES",
+       "dtp_execution": {},
+       "error_handling": {},
+       "execution_settings": {},
+       "extraction_settings": {},
+       "filter_fields": [],
+       "media_type": "application/vnd.sap.bw.modeling.dtpa-v1_0_0+xml",
+       "name": "ZDTP_ERP_SALES",
+       "program_flow": [],
+       "request_selection": {},
+       "request_selection_mode": "",
+       "runtime_properties": {},
+       "semantic_group_fields": [],
+       "settings": {},
+       "source": {
+        "data_source": {
+         "name": "ZRSDS_ERP",
+         "source_system": "ERPCLNT100"
+        }
+       },
+       "source_name": "ZRSDS_ERP",
+       "source_system": "ERPCLNT100",
+       "source_type": "RSDS",
+       "target": {
+        "data_store_object": {
+         "name": "ZSDR01"
+        }
+       },
+       "target_name": "ZSDR01",
+       "target_type": "ADSO",
+       "type": "STANDARD",
+       "warnings": []
+      },
+      "dtp_type": "STANDARD",
+      "media_type": "application/vnd.sap.bw.modeling.dtpa-v1_0_0+xml",
+      "source_name": "ZRSDS_ERP",
+      "source_system": "ERPCLNT100",
+      "source_type": "RSDS",
+      "target_name": "ZSDR01",
+      "target_type": "ADSO"
+     }
+    },
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "curated": false,
+    "display_name": "Load sales from ERP",
+    "domain": "BW",
+    "extracted_at": "2026-12-24 09:00:00",
+    "fields": [],
+    "id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+    "object_type": "DTPA",
+    "package_or_infoarea": "ZFIXTURES",
+    "system_sid": "A4H",
+    "technical_name": "ZDTP_ERP_SALES"
+   },
+   "tool": "catalog_get"
+  },
+  {
+   "arguments": {
+    "id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+    "max_results": 500
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "edges": [
+     {
+      "from_display_name": "Load sales from ERP",
+      "from_id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+      "from_object_type": "DTPA",
+      "from_technical_name": "ZDTP_ERP_SALES",
+      "id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639->fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "kind": "lineage",
+      "kinds": [
+       "lineage"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "ZSDR01",
+      "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "to_object_type": "ADSO",
+      "to_technical_name": "ZSDR01"
+     }
+    ],
+    "has_more": false,
+    "next_cursor": null
+   },
+   "tool": "catalog_edges"
+  },
+  {
+   "arguments": {
+    "direction": "in",
+    "id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+    "max_results": 500
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "edges": [
+     {
+      "from_display_name": "ERP Source",
+      "from_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+      "from_object_type": "RSDS",
+      "from_technical_name": "ZRSDS_ERP",
+      "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a->a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+      "kind": "lineage",
+      "kinds": [
+       "lineage"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "Load sales from ERP",
+      "to_id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+      "to_object_type": "DTPA",
+      "to_technical_name": "ZDTP_ERP_SALES"
+     }
+    ],
+    "has_more": false,
+    "next_cursor": null
+   },
+   "tool": "catalog_edges"
+  }
+ ],
+ "case": "x_dtp"
+}

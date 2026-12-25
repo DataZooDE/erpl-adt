@@ -1,0 +1,17 @@
+{
+ "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+ "rows": [
+  {
+   "depth": 1,
+   "technical_name": "ZSDC01"
+  },
+  {
+   "depth": 2,
+   "technical_name": "ZQ_SALES_BY_CUSTOMER"
+  },
+  {
+   "depth": 2,
+   "technical_name": "ZQ_SALES_OVERVIEW"
+  }
+ ]
+}

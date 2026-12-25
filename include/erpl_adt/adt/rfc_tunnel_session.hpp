@@ -18,6 +18,9 @@ public:
         const HttpHeaders& headers) = 0;
     [[nodiscard]] virtual std::string AuthenticatedUser() const = 0;
     virtual void Close() = 0;
+    // How long the following calls may take before they are cancelled; nullopt
+    // leaves the connection's own limit.
+    virtual void SetReadTimeout(std::optional<std::chrono::seconds> /*timeout*/) {}
 };
 
 // Parameter names use the NW RFC ABI spelling. Connection validation and
@@ -27,6 +30,7 @@ public:
 
 class RfcTunnelSession final : public IAdtSession {
 public:
+    [[nodiscard]] BwDiscoveryCache* DiscoveryCache() override { return &discovery_cache_; }
     explicit RfcTunnelSession(std::unique_ptr<IRfcTunnelClient> client,
                              std::chrono::seconds poll_interval = std::chrono::seconds{2},
                              std::string expected_user = {});
@@ -43,6 +47,7 @@ public:
     [[nodiscard]] Result<HttpResponse, Error> Delete(std::string_view path,
         const HttpHeaders& headers = {}) override;
     void SetStateful(bool enabled) override;
+    void SetReadTimeout(std::optional<std::chrono::seconds> timeout) override;
     [[nodiscard]] bool IsStateful() const override;
     bool RecoverForNextOperation() override;
     [[nodiscard]] Result<void, Error> SaveSession(const std::string& path) const override;
@@ -51,6 +56,7 @@ public:
     [[nodiscard]] Result<PollResult, Error> PollUntilComplete(std::string_view location_url,
         std::chrono::seconds timeout) override;
 private:
+    BwDiscoveryCache discovery_cache_;
     [[nodiscard]] Result<void, Error> EnsureIdentity() const;
     [[nodiscard]] Result<HttpResponse, Error> Request(std::string_view method,
         std::string_view path, std::string_view body, std::string_view content_type,

@@ -3,6 +3,9 @@
 #include <erpl_adt/adt/catalog_model.hpp>
 #include <erpl_adt/core/result.hpp>
 
+#include <functional>
+#include <limits>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -53,6 +56,13 @@ class ICatalogStore {
 public:
     virtual ~ICatalogStore() = default;
 
+    // Runs `write`: everything it writes to this store is committed together,
+    // or, if it returns an error or one of its writes fails, not at all. The
+    // search index is rebuilt once, after the commit. A batch inside a batch
+    // is part of the outer one.
+    [[nodiscard]] virtual Result<void, Error> InBatch(
+        const std::function<Result<void, Error>()>& write) = 0;
+
     // Writes every entity/field/edge in `feed` (upsert by primary key) and
     // rebuilds the derived search text/FTS index. Does not touch sync_runs.
     [[nodiscard]] virtual Result<void, Error> WriteFeed(const CatalogFeed& feed) = 0;
@@ -60,8 +70,30 @@ public:
     [[nodiscard]] virtual Result<std::optional<CatalogEntity>, Error> GetEntity(
         const EntityId& id) = 0;
 
+    // The ids of the entities with this technical name (case-insensitive),
+    // ordered by id; `object_type` narrows them when it is not empty.
+    [[nodiscard]] virtual Result<std::vector<EntityId>, Error> FindEntitiesByName(
+        const std::string& technical_name, const std::string& object_type = "") = 0;
+
     [[nodiscard]] virtual Result<std::vector<CatalogField>, Error> GetFields(
         const EntityId& entity_id) = 0;
+
+    // The rows of the bw_* tables for one entity; empty for a non-BW entity
+    // and for a file written before these tables existed.
+    [[nodiscard]] virtual Result<std::vector<CatalogBwRow>, Error> GetBwRows(
+        const EntityId& entity_id) = 0;
+
+    // GetBwRows of many entities, with one query per bw table. An entity
+    // without rows is left out.
+    [[nodiscard]] virtual Result<std::map<std::string, std::vector<CatalogBwRow>>, Error>
+        GetBwRowsOf(const std::vector<EntityId>& ids) = 0;
+
+    // The SAP systems the stored entities come from.
+    [[nodiscard]] virtual Result<std::set<std::string>, Error> ListSystemIds() = 0;
+
+    // The ids of the entities of one SAP system.
+    [[nodiscard]] virtual Result<std::set<std::string>, Error> ListEntityIdsOfSystem(
+        const std::string& system_sid) = 0;
 
     // Edges pointing AT `id` (catalog-wide where-used) and edges pointing
     // FROM `id` (outgoing lineage/uses), ordered by edge id and each capped at
@@ -69,7 +101,7 @@ public:
     [[nodiscard]] virtual Result<std::vector<CatalogEdge>, Error> GetEdgesTo(
         const EntityId& id, int max_results, int offset = 0) = 0;
     [[nodiscard]] virtual Result<std::vector<CatalogEdge>, Error> GetEdgesFrom(
-        const EntityId& id, int max_results) = 0;
+        const EntityId& id, int max_results, int offset = 0) = 0;
 
     // Latest first. With `status`, only the runs that ended like that.
     [[nodiscard]] virtual Result<std::vector<CatalogSyncRunSummary>, Error> RecentSyncRuns(
@@ -117,6 +149,16 @@ public:
     [[nodiscard]] virtual Result<std::vector<ObjectSubtypeCount>, Error>
         ListObjectSubtypeCounts(const std::string& query = "") = 0;
 
+    // Curation of an object that a sync or a build no longer found. It is kept,
+    // and goes back onto the object when one with the same id (system, type,
+    // name) is written again.
+    struct OrphanedCuration {
+        std::string system_sid;
+        std::string object_type;
+        std::string technical_name;
+    };
+    [[nodiscard]] virtual Result<std::vector<OrphanedCuration>, Error> ListOrphanedCuration() = 0;
+
     // Business overlay fields for one entity (`catalog annotate`, P3).
     // std::nullopt fields are left unchanged; empty string clears a field.
     // Fails (rather than silently creating a stub) if `id` isn't an
@@ -131,6 +173,84 @@ public:
     [[nodiscard]] virtual Result<void, Error> ApplyOverlay(
         const EntityId& id, const OverlayFields& fields, const std::string& curated_by) = 0;
 
+    // Makes what ApplyOverlay wrote searchable. It rebuilds the whole text
+    // index, so call it once after a batch.
+    [[nodiscard]] virtual Result<void, Error> RefreshSearchIndex() = 0;
+
+    // --- Reading many at once ------------------------------------------
+    // What an export of a whole catalog reads: one call for a batch of
+    // entities instead of three queries each. The answers are those of
+    // GetEntity, GetFields and GetEdgesFrom; an unknown id is left out.
+    // The defaults ask one by one.
+    [[nodiscard]] virtual Result<std::vector<CatalogEntity>, Error> GetEntities(
+        const std::vector<EntityId>& ids) {
+        using R = Result<std::vector<CatalogEntity>, Error>;
+        std::vector<CatalogEntity> entities;
+        for (const auto& id : ids) {
+            auto found = GetEntity(id);
+            if (found.IsErr()) return R::Err(std::move(found).Error());
+            auto entity = std::move(found).Value();
+            if (entity.has_value()) entities.push_back(std::move(*entity));
+        }
+        return R::Ok(std::move(entities));
+    }
+    [[nodiscard]] virtual Result<std::map<std::string, std::vector<CatalogField>>, Error>
+        GetFieldsOf(const std::vector<EntityId>& ids) {
+        using R = Result<std::map<std::string, std::vector<CatalogField>>, Error>;
+        std::map<std::string, std::vector<CatalogField>> fields;
+        for (const auto& id : ids) {
+            auto found = GetFields(id);
+            if (found.IsErr()) return R::Err(std::move(found).Error());
+            if (!found.Value().empty()) fields[id.Value()] = std::move(found).Value();
+        }
+        return R::Ok(std::move(fields));
+    }
+    [[nodiscard]] virtual Result<std::map<std::string, std::vector<CatalogEdge>>, Error>
+        GetEdgesFromOf(const std::vector<EntityId>& ids) {
+        using R = Result<std::map<std::string, std::vector<CatalogEdge>>, Error>;
+        std::map<std::string, std::vector<CatalogEdge>> edges;
+        for (const auto& id : ids) {
+            auto found = GetEdgesFrom(id, std::numeric_limits<int>::max() - 1);
+            if (found.IsErr()) return R::Err(std::move(found).Error());
+            if (!found.Value().empty()) edges[id.Value()] = std::move(found).Value();
+        }
+        return R::Ok(std::move(edges));
+    }
+
+    // How many objects each (domain, system, package or InfoArea) holds; an
+    // empty name: objects without one. What can be exported is read off this
+    // without reading the objects.
+    struct ScopeCount {
+        std::string domain;
+        std::string system_sid;
+        std::string package_or_infoarea;
+        int64_t count = 0;
+    };
+    [[nodiscard]] virtual Result<std::vector<ScopeCount>, Error> ListScopeCounts() {
+        return Result<std::vector<ScopeCount>, Error>::Ok({});
+    }
+
+    // An object of what a scoped export holds. A scope is a BW InfoArea or an
+    // ABAP package of one system.
+    struct ScopeObject {
+        std::string kind;  // "infoarea" | "package"
+        std::string system_sid;
+        std::string name;
+        std::string id;
+        std::string reason;  // member | connector | referenced
+    };
+    // The objects of the scope `name`, or of every scope when it is empty, in one
+    // query. SAP gives transformations, DTPs and InfoObjects no InfoArea, so
+    // besides its members a scope has, over BW edges: the providers its
+    // providers are composed of, the transformations and DTPs that load them
+    // with their sources, and the InfoObjects all of these refer to.
+    [[nodiscard]] virtual Result<std::vector<ScopeObject>, Error> ListScopeObjects(
+        const std::string& name, CatalogScopeKind kind) = 0;
+
+    // The edges that point at one of `ids`, ordered by target and edge id.
+    [[nodiscard]] virtual Result<std::vector<CatalogEdge>, Error> GetEdgesToOf(
+        const std::vector<EntityId>& ids) = 0;
+
     // --- Incremental sync (P4) -----------------------------------------
     // Currently-stored entity IDs, for diffing against a freshly built
     // feed (added = in feed, not here; removed = here, not in feed).
@@ -144,11 +264,34 @@ public:
         const std::vector<std::string>& package_or_infoarea_filter = {},
         CatalogScopeKind kind = CatalogScopeKind::Any) = 0;
 
+    // BW InfoObjects that no scope lists (no package_or_infoarea) and that no
+    // other object leads to, directly or through other InfoObjects. They were
+    // read because something referred to them, and nothing does any more. One
+    // that was curated is never among them: its text cannot be read again.
+    [[nodiscard]] virtual Result<std::vector<std::string>, Error>
+        ListUnreferencedInfoObjects() = 0;
+
     // Upserts exactly these entities (replacing any existing row with the
     // same id) and replaces their fields wholesale — for the "added" and
     // "changed" set of an incremental sync, not a full-feed rebuild.
     [[nodiscard]] virtual Result<void, Error> UpsertEntitiesAndFields(
         const std::vector<CatalogEntity>& entities, const std::vector<CatalogField>& fields) = 0;
+
+    // --- What a sync need not write again -------------------------------
+    // The content hash (see adt/catalog_hash.hpp) stored with each of these
+    // entities; an entity that is not stored, or has none, is left out. Every
+    // write of an entity stores its hash.
+    [[nodiscard]] virtual Result<std::map<std::string, std::string>, Error> GetContentHashes(
+        const std::vector<EntityId>& ids) = 0;
+
+    // Says that these entities were read again, and found as stored.
+    [[nodiscard]] virtual Result<void, Error> RefreshExtractedAt(
+        const std::vector<EntityId>& ids, const std::string& extracted_at) = 0;
+
+    // The stored edges that have one of these ids or were read from one of
+    // these owners, with owner_id: what UpsertEdges would replace.
+    [[nodiscard]] virtual Result<std::vector<CatalogEdge>, Error> GetStoredEdges(
+        const std::vector<std::string>& ids, const std::vector<std::string>& owners) = 0;
 
     // Deletes these entities, their fields and the edges that start at them or
     // were read from them — the "removed" set of an incremental sync.
@@ -188,9 +331,10 @@ public:
 
     [[nodiscard]] virtual Result<SyncCheckpointState, Error> LoadSyncCheckpoint() = 0;
 
-    // Full-text search over technical_name/display_name/object_type
-    // (BM25-ranked), highest score first. An empty (or "*") query browses
-    // all entities in technical-name order instead of ranking a match.
+    // Ranked search, best first: the technical name, a prefix or part of it,
+    // BM25 over name, description and curation, then over field texts, and, when
+    // that finds next to nothing, typos. Ties go by technical name. An empty
+    // (or "*") query browses all entities in technical-name order.
     [[nodiscard]] virtual Result<std::vector<CatalogSearchHit>, Error> SearchFts(
         const std::string& query, int max_results) = 0;
 

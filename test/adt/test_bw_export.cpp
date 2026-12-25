@@ -1,8 +1,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <erpl_adt/adt/bw_export.hpp>
+#include <nlohmann/json.hpp>
 #include "../../test/mocks/mock_adt_session.hpp"
 
+#include <cctype>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -401,6 +403,29 @@ TEST_CASE("BwExportCube: ADSO read fails, type falls back to CUBE stub",
     CHECK(exp.objects[0].fields.empty());
 }
 
+TEST_CASE("BwRenderExportCatalogJson: iobj_refs keep formula and exception aggregation",
+          "[adt][bw][export]") {
+    BwInfoareaExport exp;
+    BwExportedObject obj;
+    obj.name = "ZQ";
+    obj.type = "ELEM";
+    BwQueryIobjRef ref;
+    ref.name = "ZCKF";
+    ref.role = "calculated_key_figure";
+    ref.formula = "A / B [exception: AV0 by 0CALDAY]";
+    ref.exception_aggregation = BwExceptionAggregation{};
+    ref.exception_aggregation->type = "AV0";
+    ref.exception_aggregation->ref_characteristic = "0CALDAY";
+    obj.iobj_refs.push_back(ref);
+    exp.objects.push_back(std::move(obj));
+
+    const auto j = nlohmann::json::parse(BwRenderExportCatalogJson(exp));
+    const auto& out = j.at("objects")[0].at("iobj_refs")[0];
+    CHECK(out.at("formula") == "A / B [exception: AV0 by 0CALDAY]");
+    CHECK(out.at("exception_aggregation").at("type") == "AV0");
+    CHECK(out.at("exception_aggregation").at("ref_characteristic") == "0CALDAY");
+}
+
 // ---------------------------------------------------------------------------
 // BwRenderExportCatalogJson tests
 // ---------------------------------------------------------------------------
@@ -692,4 +717,210 @@ TEST_CASE("BwExportInfoarea: says which infoareas lie below the depth", "[adt][b
     CHECK(result.Value().incomplete_lists.empty());
     REQUIRE(result.Value().warnings.size() == 1);
     CHECK(result.Value().warnings[0].find("0DEEP") != std::string::npos);
+}
+
+// ---------------------------------------------------------------------------
+// Data flow from the where-used lists of a live system (A4H, SAP_BW 816), which
+// serves no TRFN or DTP document: the users of an ADSO include the
+// transformation that writes into it.
+// ---------------------------------------------------------------------------
+namespace {
+
+// Answers by the path, so that the order of the reads does not matter.
+class FlowSap : public MockAdtSession {
+public:
+    Result<HttpResponse, Error> Get(std::string_view path, const HttpHeaders&) override {
+        std::string lower(path);
+        for (auto& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        requests.push_back(lower);
+        for (const auto& [part, fixture] : routes) {
+            if (lower.find(part) == std::string::npos) continue;
+            if (!broken.empty() && lower.find(broken) != std::string::npos) {
+                return Result<HttpResponse, Error>::Ok({500, {}, ""});
+            }
+            return Result<HttpResponse, Error>::Ok({200, {}, LoadFixture("bw/" + fixture)});
+        }
+        return Result<HttpResponse, Error>::Ok({404, {}, ""});
+    }
+
+    // The first match wins: an association is asked for after the object name.
+    std::vector<std::pair<std::string, std::string>> routes = {
+        {"infoproviderstructure/area/zerpl_lineage/hcpr", "live_nodes_ZERPL_LINEAGE_hcpr.xml"},
+        {"infoproviderstructure/area/zerpl_lineage/adso", "live_nodes_ZERPL_LINEAGE_adso.xml"},
+        {"infoproviderstructure/area/zerpl_lineage", "live_nodes_ZERPL_LINEAGE.xml"},
+        {"objectname=zerpl_sal&objectversion=a&association=005",
+         "live_xref_adso_ZERPL_SAL_receive.xml"},
+        {"objecttype=adso&objectname=zerpl_sal", "live_xref_adso_ZERPL_SAL.xml"},
+        {"objecttype=hcpr&objectname=zerpl_hcpr", "live_xref_hcpr_ZERPL_HCPR.xml"},
+        {"objecttype=trfn&objectname=0kc49aevdjsqdzreql9b8vexegog4zsg&objectversion=a&association=005",
+         "live_xref_trfn_ZERPL_receive.xml"},
+        {"objecttype=trfn&objectname=0kc49aevdjsqdzreql9b8vexegog4zsg&objectversion=a&association=004",
+         "live_xref_trfn_ZERPL_send.xml"},
+        {"objecttype=dtpa&objectname=dtp_04tfnxdaavgwbnwq0ftevojmx&objectversion=a&association=005",
+         "live_xref_dtp_ZERPL_receive.xml"},
+        {"objecttype=dtpa&objectname=dtp_04tfnxdaavgwbnwq0ftevojmx&objectversion=a&association=004",
+         "live_xref_dtp_ZERPL_send.xml"},
+        {"/modeling/adso/zerpl_sal/", "live_adso_ZERPL_SAL.xml"},
+        {"/modeling/hcpr/zerpl_hcpr/", "live_hcpr_ZERPL_HCPR.xml"},
+        {"/modeling/rsds/zerpl_ds_sales/zerpl_file/", "live_rsds_ZERPL_DS_SALES.xml"},
+        {"/modeling/query/zerpl_q_sales/", "live_query_ZERPL_Q_SALES.xml"},
+    };
+    std::string broken;
+    std::vector<std::string> requests;
+};
+
+std::set<std::string> FlowEdges(const BwInfoareaExport& exp) {
+    std::set<std::string> out;
+    for (const auto& e : exp.dataflow_edges) out.insert(e.from + " " + e.type + " " + e.to);
+    return out;
+}
+
+const std::string kTrfn = "0KC49AEVDJSQDZREQL9B8VEXEGOG4ZSG";
+const std::string kDtp = "DTP_04TFNXDAAVGWBNWQ0FTEVOJMX";
+
+BwExportOptions FlowOptions() {
+    BwExportOptions opts;
+    opts.infoarea_name = "ZERPL_LINEAGE";
+    opts.include_queries = false;
+    opts.include_iobj_details = false;
+    return opts;
+}
+
+}  // namespace
+
+TEST_CASE("BwExportInfoarea: the writers in a where-used list point into the provider",
+          "[adt][bw][export]") {
+    FlowSap sap;
+    auto result = BwExportInfoarea(sap, FlowOptions());
+    REQUIRE(result.IsOk());
+    const auto& exp = result.Value();
+
+    CHECK(FlowEdges(exp) == std::set<std::string>{
+                                "ZERPL_DS_SALES lineage " + kTrfn,
+                                kTrfn + " lineage ZERPL_SAL",
+                                "ZERPL_DS_SALES lineage " + kDtp,
+                                kDtp + " lineage ZERPL_SAL",
+                                "ZERPL_SAL xref ZERPL_HCPR",
+                                "ZERPL_HCPR xref ZERPL_Q_SALES",
+                            });
+    CHECK(exp.incomplete_lists.empty());
+
+    bool source_read = false;
+    for (const auto& obj : exp.objects) {
+        if (obj.type != "RSDS") continue;
+        CHECK(obj.name == "ZERPL_DS_SALES");
+        CHECK(obj.fields.size() == 6);
+        source_read = obj.definition == BwDefinition::Read;
+    }
+    CHECK(source_read);
+    // The system has no documents for the transformation and the DTPs: each
+    // says so, once per type a warning does, and the area stays complete.
+    int unavailable = 0;
+    for (const auto& obj : exp.objects) {
+        if (obj.type != "TRFN" && obj.type != "DTPA") continue;
+        CHECK(obj.definition == BwDefinition::Mentioned);
+        CHECK(obj.details_unavailable.find("not available from this system") !=
+              std::string::npos);
+        CHECK(obj.details_unavailable_status == 404);
+        ++unavailable;
+    }
+    CHECK(unavailable >= 2);
+    CHECK(std::count_if(exp.warnings.begin(), exp.warnings.end(), [](const std::string& w) {
+              return w.find("not available from this system") != std::string::npos;
+          }) == 2);
+}
+
+TEST_CASE("BwExportInfoarea: without the direction of a writer no edge is guessed",
+          "[adt][bw][export]") {
+    FlowSap sap;
+    sap.broken = "association=";  // the lists that say the direction
+    auto result = BwExportInfoarea(sap, FlowOptions());
+    REQUIRE(result.IsOk());
+    const auto& exp = result.Value();
+
+    CHECK(FlowEdges(exp) == std::set<std::string>{"ZERPL_SAL xref ZERPL_HCPR",
+                                                  "ZERPL_HCPR xref ZERPL_Q_SALES"});
+    CHECK_FALSE(exp.incomplete_lists.empty());
+}
+
+TEST_CASE("BwExportInfoarea: every end of a dataflow edge is a node",
+          "[adt][bw][export]") {
+    FlowSap sap;
+    auto result = BwExportInfoarea(sap, FlowOptions());
+    REQUIRE(result.IsOk());
+    std::set<std::string> nodes;
+    for (const auto& node : result.Value().dataflow_nodes) nodes.insert(node.id);
+    for (const auto& edge : result.Value().dataflow_edges) {
+        INFO(edge.from << " -> " << edge.to);
+        CHECK(nodes.count(edge.from) == 1);
+        CHECK(nodes.count(edge.to) == 1);
+    }
+}
+
+namespace {
+
+// A CompositeProvider fed by an ADSO through a DTP, read by a query.
+BwInfoareaExport FlowedComposite() {
+    BwInfoareaExport exp;
+    exp.infoarea = "ZAREA";
+    const auto add = [&exp](const std::string& name, const std::string& type,
+                            const std::string& description) {
+        BwExportedObject obj;
+        obj.name = name;
+        obj.type = type;
+        obj.description = description;
+        exp.objects.push_back(obj);
+    };
+    add("ZSTORE", "ADSO", "Store");
+    add("ZCOMP", "HCPR", "Composite");
+    add("DTP_X1", "DTPA", "Store to Composite");
+    const auto edge = [&exp](const std::string& from, const std::string& to,
+                             const std::string& from_type, const std::string& to_type) {
+        BwLineageEdge e;
+        e.from = from;
+        e.to = to;
+        e.attributes["from_type"] = from_type;
+        e.attributes["to_type"] = to_type;
+        exp.dataflow_edges.push_back(e);
+    };
+    edge("ZSTORE", "DTP_X1", "ADSO", "DTPA");
+    edge("DTP_X1", "ZCOMP", "DTPA", "HCPR");
+    edge("ZCOMP", "ZQUERY", "HCPR", "ELEM");
+    for (const auto& [name, type] : std::vector<std::pair<std::string, std::string>>{
+             {"ZSTORE", "ADSO"}, {"DTP_X1", "DTPA"}, {"ZCOMP", "HCPR"}, {"ZQUERY", "ELEM"}}) {
+        BwLineageNode node;
+        node.id = name;
+        node.name = name;
+        node.type = type;
+        exp.dataflow_nodes.push_back(node);
+    }
+    return exp;
+}
+
+}  // namespace
+
+TEST_CASE("BwRenderExportOpenMetadata: providers are tables and the dataflow is lineage",
+          "[adt][bw][export]") {
+    const auto om = nlohmann::json::parse(
+        BwRenderExportOpenMetadataJson(FlowedComposite(), "bw", "A4H"));
+    REQUIRE(om["tables"].size() == 2);
+    CHECK(om["tables"][1]["name"] == "ZCOMP");
+    CHECK(om["tables"][1]["tableType"] == "View");
+    REQUIRE(om["lineage"].size() == 2);
+    CHECK(om["lineage"][0]["fromEntity"] == "bw.A4H.ZAREA.ZCOMP");
+    CHECK(om["lineage"][0]["toEntity"] == "bw.A4H.ZAREA.ZQUERY");
+    CHECK(om["lineage"][1]["fromEntity"] == "bw.A4H.ZAREA.ZSTORE");
+    CHECK(om["lineage"][1]["toEntity"] == "bw.A4H.ZAREA.ZCOMP");
+    CHECK(om["lineage"][1]["via"] == "DTP_X1");
+    CHECK(om["lineage"][1]["viaType"] == "DTP");
+    REQUIRE(om["externalEntities"].size() == 1);
+    CHECK(om["externalEntities"][0]["name"] == "ZQUERY");
+}
+
+TEST_CASE("BwRenderExportMermaid: a CompositeProvider and a DTP are labelled as such",
+          "[adt][bw][export]") {
+    const auto mmd = BwRenderExportMermaid(FlowedComposite());
+    CHECK(mmd.find("subgraph CompositeProviders") != std::string::npos);
+    CHECK(mmd.find("subgraph InfoCubes") == std::string::npos);
+    CHECK(mmd.find("DTP_X1([\"DTP<br/>Store to Composite\"])") != std::string::npos);
 }

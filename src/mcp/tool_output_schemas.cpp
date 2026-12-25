@@ -56,7 +56,9 @@ json RunTestsSchema() {
     return Obj({{"total_methods", Int("Number of test methods executed")},
                 {"total_failed", Int("Number of methods that failed")},
                 {"total_skipped", Int("Number of methods skipped")},
-                {"all_passed", Bool("True when nothing failed")},
+                {"tests_run", Int("Test methods that were run")},
+                {"all_passed", Bool("True when at least one test ran and nothing failed")},
+                {"note", Str("Set when no test ran")},
                 {"passed", Bool("The verdict: true when no test method, test class (class_setup, "
                                 "class_teardown) or object failed (the CLI exits 7 otherwise)")},
                 {"alerts", ArrayOf(alert, "Alerts of the run or an object, e.g. test code that "
@@ -117,7 +119,7 @@ json ActivateSchema() {
              {"line", Int("1-based line in that include")},
              {"column", Int("Column in that line")}},
             {"type", "text"});
-    return Obj({{"activated", Int("Messages that are not errors")},
+    return Obj({{"activated", Int("Objects activated; 0 when there was nothing to activate or it failed")},
                 {"failed", Int("Errors plus objects left inactive")},
                 {"error_messages", ArrayOf(Str("Message text"), "The message texts, in order")},
                 {"messages", ArrayOf(message, "The same messages with type and place")},
@@ -188,6 +190,7 @@ json CatalogEntitySchema(bool with_score) {
         {"object_subtype", Str("Object subtype, when the type has one")},
         {"technical_name", Str("Technical name in SAP")},
         {"display_name", Str("Human-readable name")},
+        {"system_sid", Str("SAP system id the entity was read from")},
         {"package_or_infoarea", Str("ABAP package, or the InfoArea that was synced")},
         {"abap_package", Str("ABAP package of a BW object, when known")},
         {"biz_definition", Str("Curated business definition")},
@@ -197,11 +200,13 @@ json CatalogEntitySchema(bool with_score) {
         {"biz_curated_by", Str("Who last curated this entity")},
         {"biz_curated_at", Str("When it was last curated, ISO 8601")},
         {"extracted_at", Str("When it was last extracted from SAP, ISO 8601")},
+        {"changed_by", Str("Who last changed it in SAP; search hits do not carry it")},
         {"changed_at", Str("Last change timestamp in SAP, ISO 8601")},
         {"source_table", Str("Source table the row came from")},
+        {"curated", Bool("Whether a steward has curated this entity")},
     };
     if (with_score) {
-        properties["score"] = Num("Relevance score for this hit");
+        properties["score"] = Num("Relevance score for this hit; higher ranks first");
     }
     return Obj(std::move(properties), {"id", "technical_name"});
 }
@@ -216,22 +221,89 @@ json CatalogSearchSchema() {
         {"hits", "has_more"});
 }
 
-// -- catalog_lineage --------------------------------------------------------
+// -- catalog edges ----------------------------------------------------------
+// One edge as catalog_lineage and catalog_edges emit it; `extra` adds the
+// fields only one of them has.
+json CatalogEdgeSchema(json extra = json::object()) {
+    json properties = {
+        {"id", Str("Edge id")},
+        {"from_id", Str("Source entity id")},
+        {"to_id", Str("Target entity id")},
+        {"kind", Str("Relationship kind")},
+        {"resolution", Str("How the edge was resolved")},
+        // Stored JSON, passed through: arrays or objects.
+        {"field_mapping", {{"description", "Field-level mapping, when known"}}},
+        {"detail", {{"description", "Kind-specific detail"}}},
+    };
+    for (const std::string side : {"from", "to"}) {
+        const std::string end = side == "from" ? "source" : "target";
+        for (const auto& [field, what] :
+             {std::pair{"_technical_name", "Technical name"},
+              std::pair{"_object_type", "Object type"},
+              std::pair{"_display_name", "Display name"}}) {
+            properties[side + field] = {
+                {"type", json::array({"string", "null"})},
+                {"description",
+                 std::string(what) + " of the " + end + ", null when not in the catalog"}};
+        }
+    }
+    properties.update(extra);
+    return Obj(std::move(properties), {"from_id", "to_id", "kind"});
+}
+
 json CatalogLineageSchema() {
-    const json edge = Obj({{"id", Str("Edge id")},
-                           {"from_id", Str("Source entity id")},
+    const json edge =
+        CatalogEdgeSchema({{"depth", Int("Hops from the start entity, 1 is a direct edge")},
+                           {"label", Str("What the edge is, e.g. DTP load, union")}});
+    return Obj({{"direction", Str("down or up, as walked")},
+                {"chain", ArrayOf(edge, "Lineage edges of all branches, nearest first")},
+                {"truncated", Bool("True when the flow goes on behind the last edges shown")},
+                {"truncated_by", Str("max_depth or max_edges, when truncated")},
+                {"has_more", Bool("True when the chain goes on in another page")},
+                {"next_cursor", Int("cursor of the next page")},
+                {"total_edges", Int("Edges of the whole chain, when paged")},
+                {"note", Str("Why the chain is empty")}},
+               {"direction", "chain", "truncated"});
+}
+
+json CatalogLineageDiagramSchema() {
+    const json node = Obj({{"id", Str("Entity id, as in the data-node attribute of the SVG")},
+                           {"technical_name", Str("Technical name, the id when not in the catalog")},
+                           {"object_type", Str("Object type")},
+                           {"subtype", Str("BW query elements: REP, VAR, CKF, RKF, FILT, STR")},
+                           {"display_name", Str("Display name")},
+                           {"depth", Int("Hops from the start entity, negative upstream")},
+                           {"lane", Str("Source, Transformation, Storage, Virtual, Query or Other")}},
+                          {"id", "technical_name", "depth", "lane"});
+    const json edge = Obj({{"from_id", Str("Source entity id")},
                            {"to_id", Str("Target entity id")},
                            {"kind", Str("Relationship kind")},
-                           {"resolution", Str("How the edge was resolved")},
-                           // Stored JSON, passed through: arrays or objects.
-                           {"field_mapping", {{"description", "Field-level mapping, when known"}}},
-                           {"detail", {{"description", "Kind-specific detail"}}},
-                           {"depth", Int("Hops from the start entity, 1 is a direct edge")}},
+                           {"label", Str("What the line says, e.g. DTP load, union")}},
                           {"from_id", "to_id", "kind"});
-    return Obj({{"chain", ArrayOf(edge, "Lineage edges of all branches, nearest first")},
-                {"truncated", Bool("True when the flow goes on behind the last edges shown")},
-                {"truncated_by", Str("max_depth or max_edges, when truncated")}},
-               {"chain", "truncated"});
+    return Obj({{"svg", {{"type", json::array({"string", "null"})},
+                         {"description", "The diagram, null when renderer is none"}}},
+                {"renderer", Str("anofox or none")},
+                {"reason", Str("Why there is no picture, when renderer is none")},
+                {"nodes", ArrayOf(node, "Entities of the diagram, by lane and depth")},
+                {"edges", ArrayOf(edge, "Data flow edges between them")},
+                {"truncated", Bool("True when the flow goes on behind what is shown")},
+                {"omitted",
+                 Obj({{"upstream", Int("Objects left out upstream")},
+                      {"downstream", Int("Objects left out downstream")}},
+                     {"upstream", "downstream"})}},
+               {"svg", "renderer", "nodes", "edges", "truncated"});
+}
+
+json CatalogEdgesSchema() {
+    return Obj(
+        {{"edges", ArrayOf(CatalogEdgeSchema(
+                                   {{"kinds", ArrayOf(Str("Relationship kind"),
+                                                      "Every kind this row stands for")}}),
+                               "Direct edges of the entity, by edge id")},
+         {"has_more", Bool("True when more edges follow this page")},
+         {"next_cursor", {{"type", json::array({"integer", "null"})},
+                          {"description", "Cursor for the next page, or null"}}}},
+        {"edges", "has_more"});
 }
 
 // -- abapgit_* ----------------------------------------------------------------
@@ -269,6 +341,173 @@ json AbapGitReportSchema() {
                {"command", "objects", "exit_code"});
 }
 
+// -- bw read tools ------------------------------------------------------------
+json InfoObjectSchema() {
+    const json names = ArrayOf(Str("InfoObject name"), "InfoObjects");
+    const json exception = Obj({{"type", Str("Exception aggregation, e.g. LAS, AV0")},
+                                {"ref_characteristic", Str("Reference characteristic")}});
+    const json attribute = Obj({{"name", Str("Attribute InfoObject")},
+                                {"type", Str("NAV or DIS")},
+                                {"time_dependent", Bool("Time-dependent attribute")},
+                                {"nav_name", Str("Navigation attribute name")}});
+    return Obj({{"name", Str("InfoObject name")},
+                {"iobj_type", Str("CHA, KYF, TIM, UNI, DPA or XXL")},
+                {"data_type", Str("ABAP dictionary type")},
+                {"aggregation", Str("Standard aggregation of a key figure")},
+                {"exception_aggregation", exception},
+                {"unit_iobj", Str("Unit or currency InfoObject")},
+                {"fixed_unit", Str("Fixed unit of measure")},
+                {"inventory", Str("cumulative, noncumulative_value_change or "
+                                  "noncumulative_inflow_outflow")},
+                {"inflow", Str("Inflow key figure")},
+                {"outflow", Str("Outflow key figure")},
+                {"value_change", Str("Delta key figure of a non-cumulative with value change")},
+                {"stock_coverage", {{"type", "object"},
+                                    {"description", "Stock and demand key figure, periods and "
+                                                    "time granularity"}}},
+                {"reference_iobj", Str("Reference characteristic")},
+                {"compounding", names},
+                {"attributes", ArrayOf(attribute, "Attributes of a characteristic")},
+                {"master_data", {{"type", "object"}}},
+                {"text_properties", {{"type", "object"}}},
+                {"hierarchies", {{"type", "object"}}},
+                {"extra", {{"type", "object"},
+                           {"description", "Attributes of the document without a field"}}},
+                {"media_type", Str("Document format SAP served")},
+                {"warnings", ArrayOf(Str("Warning"), "What could not be read")}},
+               {"name", "iobj_type"});
+}
+
+json AdsoSchema() {
+    const json field = Obj({{"name", Str("Field name")},
+                            {"info_object", Str("InfoObject, if the field is one")},
+                            {"data_type", Str("ABAP dictionary type")},
+                            {"key", Bool("Part of the key")},
+                            {"role", Str("characteristic, time_characteristic, unit, "
+                                         "key_figure, navigation_attribute or technical")},
+                            {"aggregation", Str("Aggregation behaviour")},
+                            {"unit_element", Str("Field holding the unit or currency")},
+                            {"compounding", ArrayOf(Str("Field"), "Compounded to")}},
+                           {"name", "key"});
+    return Obj({{"name", Str("ADSO name")},
+                {"fields", ArrayOf(field, "Fields")},
+                {"settings", {{"type", "object"}, {"description", "Flags of the ADSO"}}},
+                {"model_type", Str("standard, data_mart, staging or direct_update; absent "
+                                   "when the flags do not say")},
+                {"media_type", Str("Document format SAP served")},
+                {"warnings", ArrayOf(Str("Warning"), "What could not be read")}},
+               {"name", "fields"});
+}
+
+json HcprSchema() {
+    const json field = Obj({{"name", Str("Field name")},
+                            {"info_object", Str("InfoObject, if the field is one")},
+                            {"key", Bool("Part of the key")},
+                            {"role", Str("Characteristic, key figure, unit, ...")},
+                            {"aggregation", Str("Aggregation behaviour")}},
+                           {"name"});
+    const json mapping = Obj({{"target", Str("Field of the node")},
+                              {"source", Str("Field of the input")},
+                              {"constant", Str("Constant value instead of a source")},
+                              {"null", Bool("The field is filled with null")}},
+                             {"target"});
+    const json input = Obj({{"name", Str("Input name")},
+                            {"provider", Str("Part provider or node")},
+                            {"provider_type", Str("ADSO, IOBJ, NODE, ... if known")},
+                            {"mappings", ArrayOf(mapping, "Field mappings")}},
+                           {"name", "mappings"});
+    const json node = Obj({{"name", Str("Node name")},
+                           {"type", Str("union or join")},
+                           {"joins", ArrayOf({{"type", "object"}}, "Join conditions")},
+                           {"elements", ArrayOf(field, "Fields of the node")},
+                           {"inputs", ArrayOf(input, "Inputs")}},
+                          {"name", "type"});
+    return Obj({{"name", Str("CompositeProvider name")},
+                {"settings", {{"type", "object"}, {"description", "Root flags"}}},
+                {"default_node", Str("Node whose fields are offered")},
+                {"nodes", ArrayOf(node, "Union and join nodes")},
+                {"fields", ArrayOf(field, "Fields of the default node")},
+                {"media_type", Str("Document format SAP served")},
+                {"warnings", ArrayOf(Str("Warning"), "What could not be read")}},
+               {"name", "nodes", "fields"});
+}
+
+json TrfnSchema() {
+    const json step = Obj({{"kind", Str("direct, formula, constant, conversion, routine, read, "
+                                        "time, initial, noupdate, expert, ...")},
+                           {"formula", Str("Formula")},
+                           {"lookup_object", Str("Object read by a lookup")},
+                           {"routine_class", Str("Class of the routine")},
+                           {"routine_method", Str("Method of the routine")}},
+                          {"kind"});
+    const json rule = Obj({{"rule_type", Str("Step type as SAP names it")},
+                           {"step", step}},
+                          {"rule_type"});
+    const json routine = Obj({{"kind", Str("start, end, expert or field")},
+                              {"class", Str("Class holding the routine")},
+                              {"method", Str("Method")},
+                              {"source", Str("ABAP source, with with_routine_source")},
+                              {"extracted", Bool("The source is just this routine")}},
+                             {"kind", "method"});
+    return Obj({{"name", Str("Transformation name")},
+                {"source_name", Str("Source object")},
+                {"target_name", Str("Target object")},
+                {"hana_runtime", Bool("Runs in SAP HANA")},
+                {"settings", {{"type", "object"}, {"description", "Root flags"}}},
+                {"rules", ArrayOf(rule, "Field rules")},
+                {"routines", ArrayOf(routine, "Start, end, expert and field routines")},
+                {"media_type", Str("Document format SAP served")},
+                {"warnings", ArrayOf(Str("Warning"), "What could not be read")}},
+               {"name", "rules"});
+}
+
+json DtpSchema() {
+    return Obj({{"name", Str("DTP name")},
+                {"source_name", Str("Source object")},
+                {"target_name", Str("Target object")},
+                {"request_selection", {{"type", "object"}, {"description", "Delta or full load settings"}}},
+                {"settings", {{"type", "object"}, {"description", "Other root attributes"}}},
+                {"semantic_group_fields", ArrayOf(Str("Field"), "Semantic groups")},
+                {"filter_fields", ArrayOf({{"type", "object"}}, "Filter selections and routines")},
+                {"media_type", Str("Document format SAP served")},
+                {"warnings", ArrayOf(Str("Warning"), "What could not be read")}},
+               {"name"});
+}
+
+json RsdsSchema() {
+    const json field = Obj({{"name", Str("Field name")},
+                            {"data_type", Str("ABAP dictionary type")},
+                            {"key", Bool("Part of the key")},
+                            {"transfer", Bool("Field is transferred")}},
+                           {"name"});
+    return Obj({{"name", Str("DataSource name")},
+                {"source_system", Str("Source system")},
+                {"type", Str("TRAN, ATTR, TEXT or HIER")},
+                {"delta_process", Str("Delta process")},
+                {"segments", ArrayOf({{"type", "object"}}, "Segments")},
+                {"fields", ArrayOf(field, "Fields")},
+                {"media_type", Str("Document format SAP served")},
+                {"warnings", ArrayOf(Str("Warning"), "What could not be read")}},
+               {"name", "fields"});
+}
+
+json BwObjectSchema() {
+    return Obj({{"name", Str("Object name")},
+                {"type", Str("Object type (TLOGO)")},
+                {"version", Str("Version read")},
+                {"status", Str("Object status")},
+                {"properties", {{"type", "object"}, {"description", "Root attributes"}}},
+                {"media_type", Str("Document format SAP served")},
+                {"infoobject", InfoObjectSchema()},
+                {"hcpr", HcprSchema()},
+                {"trfn", TrfnSchema()},
+                {"dtp", DtpSchema()},
+                {"rsds", RsdsSchema()},
+                {"warnings", ArrayOf(Str("Warning"),
+                                     "What of the definition was not understood or read")}},
+               {"name", "type"});
+}
+
 }  // namespace
 
 size_t ApplyToolOutputSchemas(ToolRegistry& registry) {
@@ -276,6 +515,13 @@ size_t ApplyToolOutputSchemas(ToolRegistry& registry) {
     // Everything else stays text + structuredContent without a declared
     // schema; adding one is cheap when a tool proves to need it.
     const std::vector<std::pair<std::string, json>> schemas = {
+        {"bw_read_object", BwObjectSchema()},
+        {"bw_read_adso", AdsoSchema()},
+        {"bw_read_iobj", InfoObjectSchema()},
+        {"bw_read_hcpr", HcprSchema()},
+        {"bw_read_transformation", TrfnSchema()},
+        {"bw_read_dtp", DtpSchema()},
+        {"bw_read_rsds", RsdsSchema()},
         {"adt_run_tests", RunTestsSchema()},
         {"adt_run_atc", RunAtcSchema()},
         {"adt_check_syntax", CheckSyntaxSchema()},
@@ -285,6 +531,8 @@ size_t ApplyToolOutputSchemas(ToolRegistry& registry) {
         {"adt_unpublish_service", ServicePublishSchema()},
         {"catalog_search", CatalogSearchSchema()},
         {"catalog_lineage", CatalogLineageSchema()},
+        {"catalog_lineage_diagram", CatalogLineageDiagramSchema()},
+        {"catalog_edges", CatalogEdgesSchema()},
         {"abapgit_status", AbapGitReportSchema()},
         {"abapgit_deploy", AbapGitReportSchema()},
         {"abapgit_export", AbapGitReportSchema()},

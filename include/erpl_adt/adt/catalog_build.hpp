@@ -1,10 +1,14 @@
 #pragma once
 
+#include <functional>
+#include <erpl_adt/adt/bw_export.hpp>
 #include <erpl_adt/adt/catalog_model.hpp>
 #include <erpl_adt/adt/i_adt_session.hpp>
 #include <erpl_adt/core/result.hpp>
 
+#include <map>
 #include <optional>
+#include <chrono>
 #include <set>
 #include <string>
 #include <vector>
@@ -17,6 +21,24 @@ namespace erpl_adt {
 // `packages` walks ABAP/DDIC/CDS objects via ListPackageTree (recursive);
 // `infoareas` walks BW objects via BwExportInfoarea. Either may be empty.
 // ---------------------------------------------------------------------------
+// When a long read says how far it is: every 25 objects, and when `every` has
+// passed since it last did.
+class ProgressThrottle {
+public:
+    ProgressThrottle(std::chrono::steady_clock::duration every,
+                     std::chrono::steady_clock::time_point start)
+        : every_(every), last_(start) {}
+    [[nodiscard]] bool Due(std::size_t done, std::chrono::steady_clock::time_point now) {
+        if (done % 25 != 0 && now - last_ < every_) return false;
+        last_ = now;
+        return true;
+    }
+
+private:
+    std::chrono::steady_clock::duration every_;
+    std::chrono::steady_clock::time_point last_;
+};
+
 struct CatalogBuildOptions {
     std::string system_sid;
     std::vector<std::string> packages;
@@ -31,6 +53,20 @@ struct CatalogBuildOptions {
     // carrying full source for all of them by default would bloat the
     // DB for little benefit.
     bool include_raw_source = false;
+    // BW: read every InfoObject the objects refer to (--no-iobj-details).
+    bool iobj_details = true;
+    // BW: fetch the ABAP source of transformation routines
+    // (--with-routine-source; implied by include_raw_source).
+    bool with_routine_source = false;
+    // Told after each object of a package or infoarea that was read: how many
+    // of the current scope so far.
+    std::function<void(std::size_t)> on_object = {};
+};
+
+// What the BW scopes of one run share, so that each InfoObject is read once.
+struct CatalogBwCache {
+    BwIobjCache iobjects;
+    std::set<std::string> emitted;  // InfoObjects already in a feed
 };
 
 // ---------------------------------------------------------------------------
@@ -66,6 +102,14 @@ struct CatalogScopeRead {
     std::set<std::string> edges_read;
     // Something that was asked for could not be read.
     bool failed = false;
+    // SAP says there is no such package or infoarea.
+    bool missing = false;
+    // An infoarea with nothing in its list. SAP answers that way for an empty
+    // one and for one that does not exist.
+    bool listed_nothing = false;
+    // Referenced InfoObjects whose definition was not read. They do not make
+    // the scope one to resume, but the run is not complete.
+    std::set<std::string> unread;
 };
 
 // ---------------------------------------------------------------------------
@@ -82,12 +126,16 @@ struct CatalogScopeRead {
 // object can be listed by one scope and only mentioned by another.
 void RemoveDuplicates(CatalogFeed& feed);
 
+// One warning per object type whose definitions are not completely understood.
+[[nodiscard]] std::vector<std::string> UnknownPartsWarnings(
+    const std::map<std::string, std::set<std::string>>& by_type);
+
 [[nodiscard]] Result<CatalogScopeRead, Error> BuildAbapDdicCdsScope(
     IAdtSession& session, const std::string& package, const CatalogBuildOptions& options,
     CatalogFeed& feed, std::set<std::string>& seen_ids);
 
 [[nodiscard]] Result<CatalogScopeRead, Error> BuildBwScope(
     IAdtSession& session, const std::string& infoarea, const CatalogBuildOptions& options,
-    CatalogFeed& feed, std::set<std::string>& seen_ids);
+    CatalogFeed& feed, std::set<std::string>& seen_ids, CatalogBwCache* cache = nullptr);
 
 } // namespace erpl_adt

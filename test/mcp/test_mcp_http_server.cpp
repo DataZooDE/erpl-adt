@@ -4,8 +4,12 @@
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
+#ifdef CPPHTTPLIB_BROTLI_SUPPORT
+#include <brotli/encode.h>
+#endif
 
 #include <chrono>
+#include <future>
 #include <thread>
 
 using namespace erpl_adt;
@@ -278,7 +282,7 @@ TEST_CASE("McpHttpServer: serve_webui=false leaves unknown paths 404 (no behavio
 
 #ifdef ERPL_ADT_HAVE_WEBUI
 
-TEST_CASE("McpHttpServer: serve_webui=true serves the embedded Flutter web app",
+TEST_CASE("McpHttpServer: serve_webui=true serves the embedded catalog web UI",
           "[mcp][http][webui]") {
     McpHttpServer server(MakeEchoRegistry(), /*serve_webui=*/true);
     auto port = static_cast<uint16_t>(TestPort() + 4);
@@ -292,14 +296,14 @@ TEST_CASE("McpHttpServer: serve_webui=true serves the embedded Flutter web app",
     REQUIRE(index != nullptr);
     CHECK(index->status == 200);
     CHECK(index->get_header_value("Content-Type") == "text/html; charset=utf-8");
-    CHECK(index->body.find("<html") != std::string::npos);
+    CHECK(index->body.find("<erpl-app-shell") != std::string::npos);
 
-    auto script = client.Get("/main.dart.js");
+    auto script = client.Get("/erpl-adt-ui.js");
     REQUIRE(script != nullptr);
     CHECK(script->status == 200);
     CHECK(script->get_header_value("Content-Type") == "application/javascript");
 
-    // SPA fallback: go_router does client-side routing, so a deep link with
+    // SPA fallback: the app's router resolves paths client-side, so a deep link with
     // no matching embedded file must still resolve to index.html (200), not
     // a raw 404 — a hard refresh on e.g. /entity/<id> must keep working.
     auto deep_link = client.Get("/entity/abc123");
@@ -331,7 +335,7 @@ TEST_CASE("McpHttpServer: serve_webui=true without an embedded build returns an 
     auto response = client.Get("/");
     REQUIRE(response != nullptr);
     CHECK(response->status == 501);
-    CHECK(response->body.find("make webui") != std::string::npos);
+    CHECK(response->body.find("make ui") != std::string::npos);
 
     server.Stop();
     server_thread.join();
@@ -707,6 +711,148 @@ TEST_CASE("McpHttpServer: a refused request with a body gets the whole 403",
         if (!refused) continue;
         CHECK(refused->status == 403);
         CHECK(refused->body.find("--cors-origin") != std::string::npos);
+    }
+
+    server.Stop();
+    server_thread.join();
+}
+
+TEST_CASE("McpHttpServer: what a tool prepares does not hold up other calls",
+          "[mcp][http]") {
+    std::promise<void> started;
+    std::promise<void> finish;
+    auto may_finish = finish.get_future().share();
+    auto registry = MakeEchoRegistry();
+    registry.Register("slow_tool", "", {{"type", "object"}}, [](const nlohmann::json&) {
+        return ToolResult{false, nlohmann::json::array()};
+    });
+    registry.SetPrepare("slow_tool", [&started, may_finish] {
+        started.set_value();
+        (void)may_finish.wait_for(std::chrono::seconds(20));
+    });
+    McpHttpServer server(std::move(registry));
+    const uint16_t port = 18564;
+    REQUIRE(server.Bind("127.0.0.1", port));
+    std::thread serving([&] { (void)server.Serve(); });
+
+    const auto post = [=](const std::string& body) {
+        httplib::Client client("127.0.0.1", port);
+        client.set_read_timeout(10);
+        const auto response = client.Post("/mcp", body, "application/json");
+        return response ? response->status : 0;
+    };
+    std::thread slow([&] {
+        (void)post(R"({"jsonrpc":"2.0","id":1,"method":"tools/call",)"
+                   R"("params":{"name":"slow_tool","arguments":{}}})");
+    });
+    const bool preparing =
+        started.get_future().wait_for(std::chrono::seconds(10)) == std::future_status::ready;
+    const int meanwhile = post(R"({"jsonrpc":"2.0","id":2,"method":"ping"})");
+    finish.set_value();
+    slow.join();
+    server.Stop();
+    serving.join();
+
+    CHECK(preparing);
+    CHECK(meanwhile != 0);
+}
+
+TEST_CASE("McpHttpServer: curation is attributed to the web UI only for a browser",
+          "[mcp][http]") {
+    std::vector<std::string> seen;
+    ToolRegistry registry;
+    registry.Register("catalog_annotate", "", {{"type", "object"}},
+                      [&](const nlohmann::json& args) {
+                          seen.push_back(args.value("curated_by", "(default)"));
+                          return ToolResult{false, nlohmann::json::array()};
+                      });
+    McpHttpServer server(std::move(registry));
+    const uint16_t port = 18565;
+    REQUIRE(server.Bind("127.0.0.1", port));
+    std::thread serving([&] { (void)server.Serve(); });
+
+    const auto post = [=](const httplib::Headers& headers, const std::string& arguments) {
+        httplib::Client client("127.0.0.1", port);
+        const auto response = client.Post(
+            "/mcp", headers,
+            R"({"jsonrpc":"2.0","id":1,"method":"tools/call",)"
+            R"("params":{"name":"catalog_annotate","arguments":)" + arguments + "}}",
+            "application/json");
+        return response ? response->status : 0;
+    };
+    const int plain = post({}, "{}");
+    const int named = post({}, R"({"curated_by":"ann"})");
+    const int browser = post({{"Origin", "http://127.0.0.1:18565"}}, "{}");
+    server.Stop();
+    serving.join();
+
+    CHECK(plain == 200);
+    CHECK(named == 200);
+    CHECK(browser == 200);
+    CHECK(seen == std::vector<std::string>{"mcp", "ann", "(default)"});
+}
+
+#ifdef CPPHTTPLIB_BROTLI_SUPPORT
+// cpp-httplib compresses with brotli at its maximum quality (11): a catalog
+// export took 48 s instead of 4 s, and browsers always ask for br (U1).
+TEST_CASE("McpHttpServer: responses are brotli-compressed at a fast level", "[mcp][http]") {
+    McpHttpServer server(MakeEchoRegistry());
+    auto port = static_cast<uint16_t>(TestPort() + 40);
+    std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+    std::string text;
+    for (int i = 0; i < 20000; ++i) text += "object " + std::to_string(i * 7919) + ";";
+    nlohmann::json call = {{"jsonrpc", "2.0"},
+                           {"id", 1},
+                           {"method", "tools/call"},
+                           {"params", {{"name", "echo"}, {"arguments", {{"text", text}}}}}};
+
+    httplib::Client client("127.0.0.1", port);
+    client.set_decompress(false);
+    auto plain = client.Post("/mcp", {{"Accept-Encoding", "identity"}}, call.dump(),
+                             "application/json");
+    auto packed = client.Post("/mcp", {{"Accept-Encoding", "gzip, deflate, br"}}, call.dump(),
+                              "application/json");
+    REQUIRE(plain != nullptr);
+    REQUIRE(packed != nullptr);
+    CHECK_FALSE(plain->has_header("Content-Encoding"));
+    CHECK(packed->get_header_value("Content-Encoding") == "br");
+    CHECK(packed->get_header_value("Content-Length") == std::to_string(packed->body.size()));
+
+    std::string expected(BrotliEncoderMaxCompressedSize(plain->body.size()), '\0');
+    std::size_t size = expected.size();
+    REQUIRE(BrotliEncoderCompress(4, BROTLI_DEFAULT_WINDOW, BROTLI_DEFAULT_MODE,
+                                  plain->body.size(),
+                                  reinterpret_cast<const uint8_t*>(plain->body.data()), &size,
+                                  reinterpret_cast<uint8_t*>(&expected[0])));
+    expected.resize(size);
+    CHECK(packed->body == expected);
+
+    server.Stop();
+    server_thread.join();
+}
+#endif
+
+TEST_CASE("McpHttpServer: answers cannot be framed or sniffed, and probe paths are no web page",
+          "[mcp][http][security]") {
+    McpHttpServer server(MakeEchoRegistry(), /*serve_webui=*/true);
+    auto port = static_cast<uint16_t>(TestPort() + 42);
+    std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+    httplib::Client client("127.0.0.1", port);
+    for (const char* path : {"/", "/healthz"}) {
+        auto response = client.Get(path);
+        REQUIRE(response != nullptr);
+        CHECK(response->get_header_value("X-Frame-Options") == "DENY");
+        CHECK(response->get_header_value("Content-Security-Policy") == "frame-ancestors 'none'");
+        CHECK(response->get_header_value("X-Content-Type-Options") == "nosniff");
+    }
+    for (const char* path : {"/health", "/metrics"}) {
+        auto response = client.Get(path);
+        REQUIRE(response != nullptr);
+        CHECK(response->status == 404);
     }
 
     server.Stop();

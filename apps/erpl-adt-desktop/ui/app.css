@@ -1,0 +1,41 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--canvas-bg, #fff);
+  color: var(--ink, #1a2433);
+  font: 13px/1.5 system-ui, sans-serif;
+}
+
+erpl-desktop {
+  display: grid;
+  height: 100%;
+}
+
+#placeholder {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 4rem 1.5rem;
+}
+
+#config-panel {
+  width: min(40rem, calc(100vw - 4rem));
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--line-strong, #9aa5b1);
+  border-radius: 6px;
+  background: var(--canvas-bg, #fff);
+  color: var(--ink, #1a2433);
+}
+
+#config-panel h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+
+#config-text {
+  box-sizing: border-box;
+  width: 100%;
+  background: inherit;
+  color: inherit;
+  font: 12px/1.5 ui-monospace, monospace;
+}

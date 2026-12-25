@@ -1,0 +1,929 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+    "sections": [
+     "all"
+    ]
+   },
+   "structuredContent": {
+    "bw": {
+     "schema_complete": false,
+     "trfn_fields": [
+      {
+       "data_type": "C",
+       "definition": {
+        "aggregation": "",
+        "extra": {
+         "newAttr": "n"
+        },
+        "int_type": "C",
+        "key": true,
+        "master_data_check_object_name": "0MATERIAL",
+        "master_data_check_object_type": "IOBJ",
+        "name": "MATNR",
+        "perform_master_data_check": true,
+        "posit": 1,
+        "transfer_routine": "CONV",
+        "type": "C"
+       },
+       "extra": {
+        "newAttr": "n"
+       },
+       "is_key": true,
+       "name": "MATNR",
+       "ordinal": 0,
+       "side": "source"
+      },
+      {
+       "data_type": "C",
+       "definition": {
+        "aggregation": "",
+        "int_type": "C",
+        "key": true,
+        "name": "WERKS",
+        "type": "C"
+       },
+       "is_key": true,
+       "name": "WERKS",
+       "ordinal": 1,
+       "side": "source"
+      },
+      {
+       "aggregation": "SUM",
+       "data_type": "P",
+       "definition": {
+        "aggregation": "SUM",
+        "aggregation_type": "SUM",
+        "default_aggregation": "MAX",
+        "default_aggregation_type": "MAX",
+        "int_type": "P",
+        "key": false,
+        "name": "AMOUNT",
+        "posit": 3,
+        "type": "P"
+       },
+       "is_key": false,
+       "name": "AMOUNT",
+       "ordinal": 2,
+       "side": "source"
+      },
+      {
+       "data_type": "C",
+       "definition": {
+        "aggregation": "",
+        "int_type": "C",
+        "key": false,
+        "name": "WAERS",
+        "type": "C"
+       },
+       "is_key": false,
+       "name": "WAERS",
+       "ordinal": 3,
+       "side": "source"
+      },
+      {
+       "data_type": "C",
+       "definition": {
+        "aggregation": "",
+        "int_type": "C",
+        "key": true,
+        "name": "MATERIAL",
+        "type": "C"
+       },
+       "is_key": true,
+       "name": "MATERIAL",
+       "ordinal": 0,
+       "side": "target"
+      },
+      {
+       "data_type": "C",
+       "definition": {
+        "aggregation": "",
+        "int_type": "C",
+        "key": true,
+        "name": "PLANT",
+        "type": "C"
+       },
+       "is_key": true,
+       "name": "PLANT",
+       "ordinal": 1,
+       "side": "target"
+      },
+      {
+       "aggregation": "SUM",
+       "data_type": "P",
+       "definition": {
+        "aggregation": "SUM",
+        "aggregation_type": "SUM",
+        "int_type": "P",
+        "key": false,
+        "name": "AMOUNT_LOC",
+        "type": "P"
+       },
+       "is_key": false,
+       "name": "AMOUNT_LOC",
+       "ordinal": 2,
+       "side": "target"
+      },
+      {
+       "data_type": "C",
+       "definition": {
+        "aggregation": "",
+        "int_type": "C",
+        "key": false,
+        "name": "FIXED_FLAG",
+        "type": "C"
+       },
+       "is_key": false,
+       "name": "FIXED_FLAG",
+       "ordinal": 3,
+       "side": "target"
+      }
+     ],
+     "trfn_routines": [
+      {
+       "class_name": "ZCL_TRFN_ROUTINE",
+       "definition": {
+        "class": "ZCL_TRFN_ROUTINE",
+        "kind": "start",
+        "method": "START_FORM"
+       },
+       "kind": "start",
+       "method": "START_FORM",
+       "ordinal": 0
+      },
+      {
+       "class_name": "ZCL_TRFN_ROUTINE",
+       "definition": {
+        "class": "ZCL_TRFN_ROUTINE",
+        "kind": "end",
+        "method": "END_FORM"
+       },
+       "kind": "end",
+       "method": "END_FORM",
+       "ordinal": 1
+      },
+      {
+       "class_name": "ZCL_TRFN_ROUTINE",
+       "definition": {
+        "class": "ZCL_TRFN_ROUTINE",
+        "kind": "expert",
+        "method": "EXPERT_FORM"
+       },
+       "kind": "expert",
+       "method": "EXPERT_FORM",
+       "ordinal": 2
+      },
+      {
+       "class_name": "ZCL_TRFN_ROUTINE",
+       "definition": {
+        "class": "ZCL_TRFN_ROUTINE",
+        "field": "MATERIAL",
+        "kind": "field",
+        "method": "MAP_FIELD",
+        "rule_id": "5"
+       },
+       "field": "MATERIAL",
+       "kind": "field",
+       "method": "MAP_FIELD",
+       "ordinal": 3,
+       "rule_id": "5"
+      }
+     ],
+     "trfn_rules": [
+      {
+       "attributes": {
+        "xsi:type": "trfn:StepDirect"
+       },
+       "definition": {
+        "constant": "",
+        "formula": "",
+        "group_description": "Business",
+        "group_id": "10",
+        "group_type": "STANDARD",
+        "id": "1",
+        "rule_type": "StepDirect",
+        "source_field": "MATNR",
+        "source_fields": [
+         "MATNR"
+        ],
+        "sources": [
+         {}
+        ],
+        "step": {
+         "kind": "direct",
+         "type": "StepDirect"
+        },
+        "step_attributes": {
+         "xsi:type": "trfn:StepDirect"
+        },
+        "target_field": "MATERIAL",
+        "target_fields": [
+         "MATERIAL"
+        ],
+        "targets": [
+         {}
+        ]
+       },
+       "group_id": "10",
+       "kind": "direct",
+       "ordinal": 0,
+       "rule_id": "1",
+       "rule_type": "StepDirect",
+       "source_fields": [
+        "MATNR"
+       ],
+       "target_fields": [
+        "MATERIAL"
+       ]
+      },
+      {
+       "attributes": {
+        "conversionTlogo": "UNIT",
+        "conversionType": "CONVERSION_EXIT_ALPHA",
+        "xsi:type": "trfn:StepConversion"
+       },
+       "definition": {
+        "constant": "",
+        "formula": "",
+        "group_description": "Business",
+        "group_id": "10",
+        "group_type": "STANDARD",
+        "id": "2",
+        "rule_type": "StepConversion",
+        "source_field": "WERKS",
+        "source_fields": [
+         "WERKS"
+        ],
+        "sources": [
+         {}
+        ],
+        "step": {
+         "conversion_tlogo": "UNIT",
+         "conversion_type": "CONVERSION_EXIT_ALPHA",
+         "kind": "conversion",
+         "type": "StepConversion"
+        },
+        "step_attributes": {
+         "conversionTlogo": "UNIT",
+         "conversionType": "CONVERSION_EXIT_ALPHA",
+         "xsi:type": "trfn:StepConversion"
+        },
+        "target_field": "PLANT",
+        "target_fields": [
+         "PLANT"
+        ],
+        "targets": [
+         {}
+        ]
+       },
+       "group_id": "10",
+       "kind": "conversion",
+       "ordinal": 1,
+       "rule_id": "2",
+       "rule_type": "StepConversion",
+       "source_fields": [
+        "WERKS"
+       ],
+       "target_fields": [
+        "PLANT"
+       ]
+      },
+      {
+       "attributes": {
+        "formula": "SOURCE_FIELDS-AMOUNT * 1.19",
+        "xsi:type": "trfn:StepFormula"
+       },
+       "definition": {
+        "constant": "",
+        "formula": "SOURCE_FIELDS-AMOUNT * 1.19",
+        "group_description": "Business",
+        "group_id": "10",
+        "group_type": "STANDARD",
+        "id": "3",
+        "rule_type": "StepFormula",
+        "source_field": "AMOUNT",
+        "source_fields": [
+         "AMOUNT",
+         "WAERS"
+        ],
+        "sources": [
+         {},
+         {}
+        ],
+        "step": {
+         "formula": "SOURCE_FIELDS-AMOUNT * 1.19",
+         "kind": "formula",
+         "type": "StepFormula"
+        },
+        "step_attributes": {
+         "formula": "SOURCE_FIELDS-AMOUNT * 1.19",
+         "xsi:type": "trfn:StepFormula"
+        },
+        "target_field": "AMOUNT_LOC",
+        "target_fields": [
+         "AMOUNT_LOC"
+        ],
+        "targets": [
+         {}
+        ]
+       },
+       "formula": "SOURCE_FIELDS-AMOUNT * 1.19",
+       "group_id": "10",
+       "kind": "formula",
+       "ordinal": 2,
+       "rule_id": "3",
+       "rule_type": "StepFormula",
+       "source_fields": [
+        "AMOUNT",
+        "WAERS"
+       ],
+       "target_fields": [
+        "AMOUNT_LOC"
+       ]
+      },
+      {
+       "attributes": {
+        "constant": "X",
+        "xsi:type": "trfn:StepConstant"
+       },
+       "constant": "X",
+       "definition": {
+        "constant": "X",
+        "formula": "",
+        "group_description": "Technical",
+        "group_id": "20",
+        "group_type": "TECHNICAL",
+        "id": "4",
+        "rule_type": "StepConstant",
+        "source_field": "",
+        "source_fields": [],
+        "step": {
+         "constant": "X",
+         "kind": "constant",
+         "type": "StepConstant"
+        },
+        "step_attributes": {
+         "constant": "X",
+         "xsi:type": "trfn:StepConstant"
+        },
+        "target_field": "FIXED_FLAG",
+        "target_fields": [
+         "FIXED_FLAG"
+        ],
+        "targets": [
+         {}
+        ]
+       },
+       "group_id": "20",
+       "kind": "constant",
+       "ordinal": 3,
+       "rule_id": "4",
+       "rule_type": "StepConstant",
+       "source_fields": [],
+       "target_fields": [
+        "FIXED_FLAG"
+       ]
+      },
+      {
+       "attributes": {
+        "classNameM": "ZCL_TRFN_ROUTINE",
+        "hanaRuntime": "true",
+        "methodNameM": "MAP_FIELD",
+        "xsi:type": "trfn:StepRoutine"
+       },
+       "definition": {
+        "constant": "",
+        "formula": "",
+        "group_description": "Technical",
+        "group_id": "20",
+        "group_type": "TECHNICAL",
+        "id": "5",
+        "rule_type": "StepRoutine",
+        "source_field": "MATERIAL",
+        "source_fields": [
+         "MATERIAL"
+        ],
+        "sources": [
+         {}
+        ],
+        "step": {
+         "hana_runtime": true,
+         "kind": "routine",
+         "routine_class": "ZCL_TRFN_ROUTINE",
+         "routine_method": "MAP_FIELD",
+         "type": "StepRoutine"
+        },
+        "step_attributes": {
+         "classNameM": "ZCL_TRFN_ROUTINE",
+         "hanaRuntime": "true",
+         "methodNameM": "MAP_FIELD",
+         "xsi:type": "trfn:StepRoutine"
+        },
+        "target_field": "MATERIAL",
+        "target_fields": [
+         "MATERIAL"
+        ],
+        "targets": [
+         {}
+        ]
+       },
+       "group_id": "20",
+       "kind": "routine",
+       "ordinal": 4,
+       "routine_class": "ZCL_TRFN_ROUTINE",
+       "routine_method": "MAP_FIELD",
+       "rule_id": "5",
+       "rule_type": "StepRoutine",
+       "source_fields": [
+        "MATERIAL"
+       ],
+       "target_fields": [
+        "MATERIAL"
+       ]
+      },
+      {
+       "attributes": {
+        "errorHandling": "NO_ERROR",
+        "objectName": "0MATERIAL",
+        "objectType": "IOBJ",
+        "timeDependencyType": "VALID_AT",
+        "xsi:type": "trfn:StepRead"
+       },
+       "definition": {
+        "constant": "",
+        "formula": "",
+        "group_description": "Technical",
+        "group_id": "20",
+        "group_type": "TECHNICAL",
+        "id": "6",
+        "rule_type": "StepRead",
+        "source_field": "MATERIAL",
+        "source_fields": [
+         "MATERIAL"
+        ],
+        "sources": [
+         {}
+        ],
+        "step": {
+         "error_handling": "NO_ERROR",
+         "kind": "read",
+         "lookup_object": "0MATERIAL",
+         "lookup_type": "IOBJ",
+         "time_dependency": "VALID_AT",
+         "type": "StepRead"
+        },
+        "step_attributes": {
+         "errorHandling": "NO_ERROR",
+         "objectName": "0MATERIAL",
+         "objectType": "IOBJ",
+         "timeDependencyType": "VALID_AT",
+         "xsi:type": "trfn:StepRead"
+        },
+        "target_field": "MATERIAL",
+        "target_fields": [
+         "MATERIAL"
+        ],
+        "targets": [
+         {}
+        ]
+       },
+       "group_id": "20",
+       "kind": "read",
+       "lookup_object": "0MATERIAL",
+       "lookup_type": "IOBJ",
+       "ordinal": 5,
+       "rule_id": "6",
+       "rule_type": "StepRead",
+       "source_fields": [
+        "MATERIAL"
+       ],
+       "target_fields": [
+        "MATERIAL"
+       ]
+      }
+     ],
+     "trfn_settings": {
+      "definition": {
+       "abap_program": "GPZTRFN",
+       "check_units_for_consistency": true,
+       "class_name_a": "ZCL_TRFN_GEN",
+       "class_name_m": "ZCL_TRFN_ROUTINE",
+       "description": "Complex Transformation",
+       "enable_error_handling_in_routines": false,
+       "end_routine": "END_FORM",
+       "expert_routine": "EXPERT_FORM",
+       "extra": {
+        "newerFlag": "7",
+        "source.segment.element@newAttr": "n"
+       },
+       "groups": [
+        {
+         "description": "Business",
+         "id": "10",
+         "type": "STANDARD"
+        },
+        {
+         "description": "Technical",
+         "id": "20",
+         "type": "TECHNICAL"
+        }
+       ],
+       "hana_runtime": true,
+       "initialize_null_values": true,
+       "media_type": "application/vnd.sap.bw.modeling.trfn-v1_0_0+xml",
+       "name": "ZTRFN_COMPLEX",
+       "routines": [
+        {
+         "class": "ZCL_TRFN_ROUTINE",
+         "kind": "start",
+         "method": "START_FORM"
+        },
+        {
+         "class": "ZCL_TRFN_ROUTINE",
+         "kind": "end",
+         "method": "END_FORM"
+        },
+        {
+         "class": "ZCL_TRFN_ROUTINE",
+         "kind": "expert",
+         "method": "EXPERT_FORM"
+        },
+        {
+         "class": "ZCL_TRFN_ROUTINE",
+         "field": "MATERIAL",
+         "kind": "field",
+         "method": "MAP_FIELD",
+         "rule_id": "5"
+        }
+       ],
+       "rules": [
+        {
+         "constant": "",
+         "formula": "",
+         "group_description": "Business",
+         "group_id": "10",
+         "group_type": "STANDARD",
+         "id": "1",
+         "rule_type": "StepDirect",
+         "source_field": "MATNR",
+         "source_fields": [
+          "MATNR"
+         ],
+         "sources": [
+          {}
+         ],
+         "step": {
+          "kind": "direct",
+          "type": "StepDirect"
+         },
+         "step_attributes": {
+          "xsi:type": "trfn:StepDirect"
+         },
+         "target_field": "MATERIAL",
+         "target_fields": [
+          "MATERIAL"
+         ],
+         "targets": [
+          {}
+         ]
+        },
+        {
+         "constant": "",
+         "formula": "",
+         "group_description": "Business",
+         "group_id": "10",
+         "group_type": "STANDARD",
+         "id": "2",
+         "rule_type": "StepConversion",
+         "source_field": "WERKS",
+         "source_fields": [
+          "WERKS"
+         ],
+         "sources": [
+          {}
+         ],
+         "step": {
+          "conversion_tlogo": "UNIT",
+          "conversion_type": "CONVERSION_EXIT_ALPHA",
+          "kind": "conversion",
+          "type": "StepConversion"
+         },
+         "step_attributes": {
+          "conversionTlogo": "UNIT",
+          "conversionType": "CONVERSION_EXIT_ALPHA",
+          "xsi:type": "trfn:StepConversion"
+         },
+         "target_field": "PLANT",
+         "target_fields": [
+          "PLANT"
+         ],
+         "targets": [
+          {}
+         ]
+        },
+        {
+         "constant": "",
+         "formula": "SOURCE_FIELDS-AMOUNT * 1.19",
+         "group_description": "Business",
+         "group_id": "10",
+         "group_type": "STANDARD",
+         "id": "3",
+         "rule_type": "StepFormula",
+         "source_field": "AMOUNT",
+         "source_fields": [
+          "AMOUNT",
+          "WAERS"
+         ],
+         "sources": [
+          {},
+          {}
+         ],
+         "step": {
+          "formula": "SOURCE_FIELDS-AMOUNT * 1.19",
+          "kind": "formula",
+          "type": "StepFormula"
+         },
+         "step_attributes": {
+          "formula": "SOURCE_FIELDS-AMOUNT * 1.19",
+          "xsi:type": "trfn:StepFormula"
+         },
+         "target_field": "AMOUNT_LOC",
+         "target_fields": [
+          "AMOUNT_LOC"
+         ],
+         "targets": [
+          {}
+         ]
+        },
+        {
+         "constant": "X",
+         "formula": "",
+         "group_description": "Technical",
+         "group_id": "20",
+         "group_type": "TECHNICAL",
+         "id": "4",
+         "rule_type": "StepConstant",
+         "source_field": "",
+         "source_fields": [],
+         "step": {
+          "constant": "X",
+          "kind": "constant",
+          "type": "StepConstant"
+         },
+         "step_attributes": {
+          "constant": "X",
+          "xsi:type": "trfn:StepConstant"
+         },
+         "target_field": "FIXED_FLAG",
+         "target_fields": [
+          "FIXED_FLAG"
+         ],
+         "targets": [
+          {}
+         ]
+        },
+        {
+         "constant": "",
+         "formula": "",
+         "group_description": "Technical",
+         "group_id": "20",
+         "group_type": "TECHNICAL",
+         "id": "5",
+         "rule_type": "StepRoutine",
+         "source_field": "MATERIAL",
+         "source_fields": [
+          "MATERIAL"
+         ],
+         "sources": [
+          {}
+         ],
+         "step": {
+          "hana_runtime": true,
+          "kind": "routine",
+          "routine_class": "ZCL_TRFN_ROUTINE",
+          "routine_method": "MAP_FIELD",
+          "type": "StepRoutine"
+         },
+         "step_attributes": {
+          "classNameM": "ZCL_TRFN_ROUTINE",
+          "hanaRuntime": "true",
+          "methodNameM": "MAP_FIELD",
+          "xsi:type": "trfn:StepRoutine"
+         },
+         "target_field": "MATERIAL",
+         "target_fields": [
+          "MATERIAL"
+         ],
+         "targets": [
+          {}
+         ]
+        },
+        {
+         "constant": "",
+         "formula": "",
+         "group_description": "Technical",
+         "group_id": "20",
+         "group_type": "TECHNICAL",
+         "id": "6",
+         "rule_type": "StepRead",
+         "source_field": "MATERIAL",
+         "source_fields": [
+          "MATERIAL"
+         ],
+         "sources": [
+          {}
+         ],
+         "step": {
+          "error_handling": "NO_ERROR",
+          "kind": "read",
+          "lookup_object": "0MATERIAL",
+          "lookup_type": "IOBJ",
+          "time_dependency": "VALID_AT",
+          "type": "StepRead"
+         },
+         "step_attributes": {
+          "errorHandling": "NO_ERROR",
+          "objectName": "0MATERIAL",
+          "objectType": "IOBJ",
+          "timeDependencyType": "VALID_AT",
+          "xsi:type": "trfn:StepRead"
+         },
+         "target_field": "MATERIAL",
+         "target_fields": [
+          "MATERIAL"
+         ],
+         "targets": [
+          {}
+         ]
+        }
+       ],
+       "sap_hana_execution_possible": "MUST_NOT",
+       "schema_complete": false,
+       "settings": {
+        "HANARuntime": "true",
+        "abapProgram": "GPZTRFN",
+        "checkUnitsForConsistency": "true",
+        "classNameA": "ZCL_TRFN_GEN",
+        "classNameM": "ZCL_TRFN_ROUTINE",
+        "description": "Complex Transformation",
+        "enableErrorHandlingInRoutines": "false",
+        "endRoutine": "END_FORM",
+        "expertRoutine": "EXPERT_FORM",
+        "initializeNullValues": "true",
+        "newerFlag": "7",
+        "sapHANAExecutionPossible": "MUST_NOT",
+        "startRoutine": "START_FORM"
+       },
+       "source": {
+        "description": "ERP Source",
+        "name": "ZRSDS_ERP",
+        "segments": [
+         {}
+        ],
+        "type": "RSDS"
+       },
+       "source_fields": [
+        {
+         "aggregation": "",
+         "extra": {
+          "newAttr": "n"
+         },
+         "int_type": "C",
+         "key": true,
+         "master_data_check_object_name": "0MATERIAL",
+         "master_data_check_object_type": "IOBJ",
+         "name": "MATNR",
+         "perform_master_data_check": true,
+         "posit": 1,
+         "transfer_routine": "CONV",
+         "type": "C"
+        },
+        {
+         "aggregation": "",
+         "int_type": "C",
+         "key": true,
+         "name": "WERKS",
+         "type": "C"
+        },
+        {
+         "aggregation": "SUM",
+         "aggregation_type": "SUM",
+         "default_aggregation": "MAX",
+         "default_aggregation_type": "MAX",
+         "int_type": "P",
+         "key": false,
+         "name": "AMOUNT",
+         "posit": 3,
+         "type": "P"
+        },
+        {
+         "aggregation": "",
+         "int_type": "C",
+         "key": false,
+         "name": "WAERS",
+         "type": "C"
+        }
+       ],
+       "source_name": "ZRSDS_ERP",
+       "source_type": "RSDS",
+       "start_routine": "START_FORM",
+       "target": {
+        "description": "Sales orders",
+        "name": "ZSDR01",
+        "segments": [
+         {}
+        ],
+        "type": "ADSO"
+       },
+       "target_fields": [
+        {
+         "aggregation": "",
+         "int_type": "C",
+         "key": true,
+         "name": "MATERIAL",
+         "type": "C"
+        },
+        {
+         "aggregation": "",
+         "int_type": "C",
+         "key": true,
+         "name": "PLANT",
+         "type": "C"
+        },
+        {
+         "aggregation": "SUM",
+         "aggregation_type": "SUM",
+         "int_type": "P",
+         "key": false,
+         "name": "AMOUNT_LOC",
+         "type": "P"
+        },
+        {
+         "aggregation": "",
+         "int_type": "C",
+         "key": false,
+         "name": "FIXED_FLAG",
+         "type": "C"
+        }
+       ],
+       "target_name": "ZSDR01",
+       "target_type": "ADSO",
+       "unknown_parts": [
+        "newerFlag",
+        "source.segment.element@newAttr"
+       ],
+       "unknown_parts_total": 2,
+       "warnings": []
+      },
+      "media_type": "application/vnd.sap.bw.modeling.trfn-v1_0_0+xml",
+      "settings": {
+       "HANARuntime": "true",
+       "abapProgram": "GPZTRFN",
+       "checkUnitsForConsistency": "true",
+       "classNameA": "ZCL_TRFN_GEN",
+       "classNameM": "ZCL_TRFN_ROUTINE",
+       "description": "Complex Transformation",
+       "enableErrorHandlingInRoutines": "false",
+       "endRoutine": "END_FORM",
+       "expertRoutine": "EXPERT_FORM",
+       "initializeNullValues": "true",
+       "newerFlag": "7",
+       "sapHANAExecutionPossible": "MUST_NOT",
+       "startRoutine": "START_FORM"
+      },
+      "source_name": "ZRSDS_ERP",
+      "source_type": "RSDS",
+      "target_name": "ZSDR01",
+      "target_type": "ADSO"
+     },
+     "unknown_parts": [
+      "newerFlag",
+      "source.segment.element@newAttr"
+     ],
+     "unknown_parts_total": 2
+    },
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "curated": false,
+    "display_name": "Complex Transformation",
+    "domain": "BW",
+    "extracted_at": "2026-12-24 09:00:00",
+    "fields": [],
+    "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+    "object_type": "TRFN",
+    "package_or_infoarea": "ZFIXTURES",
+    "system_sid": "A4H",
+    "technical_name": "ZTRFN_COMPLEX"
+   },
+   "tool": "catalog_get"
+  }
+ ],
+ "case": "v4_trfn"
+}

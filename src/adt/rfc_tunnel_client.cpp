@@ -1,3 +1,4 @@
+#include <erpl_adt/adt/call_deadline.hpp>
 #include <erpl_adt/adt/rfc_tunnel_session.hpp>
 
 #ifdef ERPL_ADT_WITH_RFC
@@ -116,6 +117,7 @@ public:
         : parameters_(std::move(parameters)) {}
     ~RfcTunnelClient() override { Close(); }
     std::string AuthenticatedUser() const override { return user_; }
+    void SetReadTimeout(std::optional<std::chrono::seconds> timeout) override { read_timeout_ = timeout; }
     void Close() override {
         if (connection_) {
             RFC_ERROR_INFO error{};
@@ -189,8 +191,23 @@ public:
                           static_cast<unsigned>(body.size()), &error) != RFC_OK) {
             return Result<HttpResponse, Error>::Err(RfcError("BuildRfcBody", error));
         }
-        if (RfcInvoke(connection_, function.Get(), &error) != RFC_OK) {
+        // RFC has no per-call timeout, but RfcCancel may be called from a second
+        // thread. A cancelled connection is unusable and has to be closed.
+        CallDeadline deadline(
+            [connection = connection_] {
+                RFC_ERROR_INFO cancel_error{};
+                return RfcCancel(connection, &cancel_error) == RFC_OK;
+            },
+            read_timeout_);
+        const RFC_RC invoked = RfcInvoke(connection_, function.Get(), &error);
+        const bool cancelled = deadline.Finish();
+        if (invoked != RFC_OK) {
             auto failure = RfcError("InvokeRfcTunnel", error);
+            if (cancelled) {
+                failure.category = ErrorCategory::Timeout;
+                failure.message = "request timed out after " +
+                                  std::to_string(read_timeout_->count()) + "s (cancelled RFC call)";
+            }
             Close();
             return Result<HttpResponse, Error>::Err(std::move(failure));
         }
@@ -238,12 +255,15 @@ public:
             return Result<HttpResponse, Error>::Err(RfcError("ReadRfcBody", error));
         }
         result.body.assign(bytes.begin(), bytes.begin() + written);
+        // The answer came in just as the limit ran out: it counts, the connection does not.
+        if (cancelled) Close();
         return Result<HttpResponse, Error>::Ok(std::move(result));
     }
 private:
     const std::map<std::string, std::string> parameters_;
     RFC_CONNECTION_HANDLE connection_ = nullptr;
     std::string user_;
+    std::optional<std::chrono::seconds> read_timeout_;
 };
 } // namespace
 Result<std::unique_ptr<IRfcTunnelClient>, Error> CreateRfcTunnelClient(

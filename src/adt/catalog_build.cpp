@@ -1,4 +1,7 @@
 #include <erpl_adt/adt/catalog_build.hpp>
+#include <erpl_adt/adt/packages.hpp>
+
+#include "catalog_bw_map.hpp"
 
 #include <erpl_adt/adt/bw_export.hpp>
 #include <erpl_adt/adt/catalog_ids.hpp>
@@ -287,9 +290,26 @@ Result<CatalogScopeRead, Error> BuildAbapDdicCdsScope(IAdtSession& session,
                                 *options.type_filter + " were read");
     }
 
+    // An empty list is also the answer for a package that does not exist.
+    if (tree.Value().empty() && !read.failed && !options.type_filter.has_value()) {
+        auto name = PackageName::Create(package);
+        if (name.IsOk()) {
+            auto existence = ResolvePackageExistence(session, name.Value());
+            if (existence.IsOk() && !existence.Value().exists) {
+                read.missing = true;
+                read.listed.clear();
+                feed.warnings.push_back("package " + package +
+                                        " does not exist in SAP; check the name");
+                return R::Ok(std::move(read));
+            }
+        }
+    }
+
     std::size_t tables_not_expanded = 0;
     NoSourceByType no_source;
+    std::size_t objects_read = 0;
     for (const auto& entry : tree.Value()) {
+        if (options.on_object) options.on_object(++objects_read);
         auto domain = ClassifyAbapObjectType(entry.object_type);
         auto entity = MakeEntity(options.system_sid, domain, entry.object_type,
                                   entry.object_name, entry.description,
@@ -458,28 +478,68 @@ Result<CatalogScopeRead, Error> BuildAbapDdicCdsScope(IAdtSession& session,
     return R::Ok(std::move(read));
 }
 
+// Counts the entities that are flagged as not completely understood.
+void NoteUnknownParts(const CatalogEntity& entity, CatalogFeed& feed) {
+    if (!entity.bw.has_value()) return;
+    for (const auto& row : entity.bw->rows) {
+        if (row.table != "bw_unknown_parts") continue;
+        feed.unknown_parts_by_type[entity.object_type].insert(entity.id.Value());
+        return;
+    }
+}
+
+// Whether the export read what the object is made of, not only that it exists.
+bool HasStructuredDefinition(const BwExportedObject& obj) {
+    const auto& d = obj.detail;
+    return d.iobj || d.adso || d.hcpr || d.provider || d.query || d.trfn || d.dtp || d.rsds ||
+           !obj.iobj_refs.empty();
+}
+
 Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
                                               const std::string& infoarea,
                                               const CatalogBuildOptions& options,
                                               CatalogFeed& feed,
-                                              std::set<std::string>& seen_ids) {
+                                              std::set<std::string>& seen_ids,
+                                              CatalogBwCache* cache) {
     using R = Result<CatalogScopeRead, Error>;
     CatalogScopeRead read;
+    CatalogBwCache own_cache;
+    if (cache == nullptr) cache = &own_cache;
     BwExportOptions bw_options;
+    bw_options.include_iobj_details = options.iobj_details;
+    bw_options.include_routine_source =
+        options.with_routine_source || options.include_raw_source;
+    bw_options.iobj_cache = &cache->iobjects;
     bw_options.infoarea_name = infoarea;
     bw_options.max_depth = options.max_depth;
     bw_options.include_lineage = true;
+    bw_options.on_object = options.on_object;
 
     auto exported = BwExportInfoarea(session, bw_options);
     if (exported.IsErr()) {
         if (IsFatalForWholeBuild(exported.Error())) {
             return R::Err(std::move(exported).Error());
         }
-        feed.warnings.push_back("infoarea " + infoarea + ": " + exported.Error().ToString());
+        auto error = exported.Error();
+        // A 404 that is neither an inactive service (an ICF error page) nor a
+        // route this release lacks: the infoarea is not there.
+        if (error.http_status == 404 && !error.html_page &&
+            error.not_found != NotFoundKind::RouteMissing) {
+            read.missing = true;
+            error.hint.reset();
+            feed.warnings.push_back("infoarea " + infoarea +
+                                    " does not exist in SAP; check the name (" +
+                                    error.ToString() + ")");
+            return R::Ok(std::move(read));
+        }
+        feed.warnings.push_back("infoarea " + infoarea + ": " + error.ToString());
         read.failed = true;
         return R::Ok(std::move(read));
     }
-    read.failed = !exported.Value().incomplete_lists.empty();
+    read.listed_nothing = exported.Value().root_empty;
+    read.unread = exported.Value().iobj_unread;
+    read.failed = !exported.Value().incomplete_lists.empty() ||
+                  exported.Value().iobj_read_failed;
     if (exported.Value().incomplete_lists.empty() && exported.Value().cut_areas.empty()) {
         read.listed.insert(infoarea);
     }
@@ -493,6 +553,8 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
     for (const auto& obj : exported.Value().objects) {
         name_to_type.emplace(obj.name, obj.type);  // first wins
     }
+    const catalog_bw::Context context{options.system_sid, exported.Value(), name_to_type,
+                                      options.include_raw_source, UtcTimestampNow()};
 
     for (const auto& obj : exported.Value().objects) {
         auto entity = MakeEntity(options.system_sid, CatalogDomain::Bw, obj.type, obj.name,
@@ -507,7 +569,10 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
                 read.failed = true;
                 break;
             case BwDefinition::Mentioned:
-                entity.detail = CatalogDetail::Reference;
+                // With a reason why there are none, the entity is written.
+                entity.detail = obj.details_unavailable.empty()
+                                    ? CatalogDetail::Reference
+                                    : CatalogDetail::FieldsMissing;
                 entity.package_or_infoarea.reset();
                 break;
         }
@@ -520,31 +585,16 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
         }
         if (entity.detail == CatalogDetail::Full) seen_ids.insert(entity.id.Value());
 
-        for (const auto& bf : obj.fields) {
-            CatalogField field(entity.id);
-            field.id = MakeFieldId(entity.id, bf.name);
-            field.name = bf.name;
-            if (!bf.description.empty()) field.description = bf.description;
-            if (!bf.data_type.empty()) field.data_type = bf.data_type;
-            if (bf.length != 0) field.length = bf.length;
-            if (bf.decimals != 0) field.decimals = bf.decimals;
-            if (!bf.info_object.empty()) field.role = "characteristic";
-            feed.fields.push_back(std::move(field));
-        }
-
-        // A query (ELEM) has no field list of its own — its "fields" are
-        // the characteristics/key figures/variables/filters it's built
-        // from, captured as iobj_refs with a role (row/column/free/filter/
-        // variable/key_figure/restricted_key_figure/calculated_key_figure)
-        // rather than a data type/length. Restricted/calculated key figures
-        // additionally carry a human-readable formula/restriction string.
-        for (const auto& ref : obj.iobj_refs) {
-            CatalogField field(entity.id);
-            field.id = MakeFieldId(entity.id, ref.name);
-            field.name = ref.name;
-            if (!ref.role.empty()) field.role = ref.role;
-            if (ref.formula.has_value() && !ref.formula->empty()) field.formula = *ref.formula;
-            feed.fields.push_back(std::move(field));
+        catalog_bw::MapObject(context, obj, entity, feed);
+        if (obj.definition == BwDefinition::Read) {
+            // Only a definition that was mapped says which edges it has now.
+            if (HasStructuredDefinition(obj)) {
+                read.edges_read.insert(DefinitionOwnerId(entity.id));
+            }
+            // Listed without reading what it is made of: stored details stay.
+            if (obj.type == "IOBJ" && !options.iobj_details) {
+                entity.detail = CatalogDetail::FieldsMissing;
+            }
         }
 
         if (obj.lineage.has_value()) {
@@ -560,6 +610,30 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
             }
         }
 
+        NoteUnknownParts(entity, feed);
+        feed.entities.push_back(std::move(entity));
+    }
+
+    // InfoObjects the objects refer to. No scope listed them, so no sync of
+    // this infoarea removes them.
+    for (const auto& [name, iobj] : exported.Value().iobjects) {
+        auto entity = MakeEntity(options.system_sid, CatalogDomain::Bw, "IOBJ", name,
+                                  iobj.description, std::nullopt);
+        if (name_to_type.count(name) != 0 || seen_ids.count(entity.id.Value()) != 0 ||
+            !cache->emitted.insert(entity.id.Value()).second) {
+            continue;
+        }
+        entity.object_subtype = iobj.iobj_type;
+        if (!iobj.package_name.empty()) entity.abap_package = iobj.package_name;
+        // Understood in part it is the definition; not recognised, it is none.
+        if (!iobj.warnings.empty() && !BwInfoObjectRecognised(iobj)) {
+            entity.detail = CatalogDetail::None;
+            read.failed = true;
+        } else {
+            catalog_bw::MapReferencedInfoObject(context, iobj, entity, feed);
+            read.edges_read.insert(DefinitionOwnerId(entity.id));
+        }
+        NoteUnknownParts(entity, feed);
         feed.entities.push_back(std::move(entity));
     }
 
@@ -575,26 +649,33 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
     for (const auto& dfe : exported.Value().dataflow_edges) {
         // Node ids of a DTP's lineage graph, converted above with their types.
         if (dfe.from.rfind("obj:", 0) == 0 || dfe.from.rfind("field:", 0) == 0) continue;
-        auto from_it = name_to_type.find(dfe.from);
-        auto to_it = name_to_type.find(dfe.to);
-        auto from_id = DeriveEntityId(options.system_sid, CatalogDomain::Bw,
-            from_it != name_to_type.end() ? from_it->second : "unknown", dfe.from);
-        auto to_id = DeriveEntityId(options.system_sid, CatalogDomain::Bw,
-            to_it != name_to_type.end() ? to_it->second : "unknown", dfe.to);
+        // An edge may say the types: a DataSource and a provider can share a name.
+        const auto type_of = [&](const std::string& attribute, const std::string& name) {
+            const auto said = dfe.attributes.find(attribute);
+            if (said != dfe.attributes.end()) return said->second;
+            const auto known = name_to_type.find(name);
+            return known != name_to_type.end() ? known->second : std::string("unknown");
+        };
+        const auto from_type = type_of("from_type", dfe.from);
+        const auto to_type = type_of("to_type", dfe.to);
+        auto from_id = DeriveEntityId(options.system_sid, CatalogDomain::Bw, from_type, dfe.from);
+        auto to_id = DeriveEntityId(options.system_sid, CatalogDomain::Bw, to_type, dfe.to);
 
-        if (from_it == name_to_type.end()) {
+        if (from_type == "unknown") {
             feed.entities.push_back(
                 MakeReference(options.system_sid, CatalogDomain::Bw, dfe.from));
         }
-        if (to_it == name_to_type.end()) {
+        if (to_type == "unknown") {
             feed.entities.push_back(MakeReference(options.system_sid, CatalogDomain::Bw, dfe.to));
         }
 
         CatalogEdge edge(from_id, to_id);
         edge.id = from_id.Value() + "->" + to_id.Value();
         edge.kind = dfe.type.empty() ? "uses" : dfe.type;
-        // A query names its provider; the users of a provider are its own list.
-        edge.owner_id = (dfe.type == "elem-provider" ? to_id : from_id).Value();
+        // A query names its provider; the users of a provider are its own list;
+        // the two sides of a data flow belong to the transformation or DTP.
+        const bool into_flow = dfe.type == "lineage" && (to_type == "TRFN" || to_type == "DTPA");
+        edge.owner_id = (dfe.type == "elem-provider" || into_flow ? to_id : from_id).Value();
         edge.extracted_at = UtcTimestampNow();
         feed.edges.push_back(std::move(edge));
     }
@@ -636,6 +717,10 @@ void ReconcileStubEdges(CatalogFeed& feed) {
 
     std::set<std::string> still_referenced_stubs;
     for (auto& edge : feed.edges) {
+        // A part provider of unknown type is where its edge starts.
+        if (stub_name_by_id.count(edge.from_id.Value()) != 0) {
+            still_referenced_stubs.insert(edge.from_id.Value());
+        }
         auto stub_it = stub_name_by_id.find(edge.to_id.Value());
         if (stub_it == stub_name_by_id.end()) continue;  // not targeting a stub
 
@@ -647,7 +732,9 @@ void ReconcileStubEdges(CatalogFeed& feed) {
         auto real_id = EntityId::Create(real_it->second);
         if (real_id.IsErr()) continue;  // malformed id — leave the edge as-is
         edge.to_id = real_id.Value();
-        edge.id = edge.from_id.Value() + "->" + edge.to_id.Value();
+        const auto kind = edge.id.find('#');  // "from->to#kind#..."
+        edge.id = edge.from_id.Value() + "->" + edge.to_id.Value() +
+                  (kind == std::string::npos ? std::string() : edge.id.substr(kind));
     }
 
     // Drop stub entities no edge points at anymore (either reconciled away,
@@ -670,12 +757,25 @@ void RemoveDuplicates(CatalogFeed& feed) {
         const auto [known, is_new] = index.emplace(entity.id.Value(), entities.size());
         if (is_new) {
             entities.push_back(std::move(entity));
-        } else if (entity.detail < entities[known->second].detail) {  // best first
+        } else if (entity.detail < entities[known->second].detail ||  // best first
+                   (entity.detail == entities[known->second].detail &&
+                    !entities[known->second].package_or_infoarea &&
+                    entity.package_or_infoarea)) {
             entities[known->second] = std::move(entity);
         }
     }
     feed.entities = std::move(entities);
     feed.edges = UniqueEdges(std::move(feed.edges));
+}
+
+std::vector<std::string> UnknownPartsWarnings(
+    const std::map<std::string, std::set<std::string>>& by_type) {
+    std::vector<std::string> warnings;
+    for (const auto& [type, ids] : by_type) {
+        warnings.push_back(std::to_string(ids.size()) + " " + type +
+                           " objects have parts this erpl-adt does not know; update erpl-adt");
+    }
+    return warnings;
 }
 
 Result<CatalogFeed, Error> CatalogBuild(IAdtSession& session, const CatalogBuildOptions& options) {
@@ -690,8 +790,9 @@ Result<CatalogFeed, Error> CatalogBuild(IAdtSession& session, const CatalogBuild
             return Result<CatalogFeed, Error>::Err(std::move(result).Error());
         }
     }
+    CatalogBwCache bw_cache;
     for (const auto& infoarea : options.infoareas) {
-        auto result = BuildBwScope(session, infoarea, options, feed, seen_ids);
+        auto result = BuildBwScope(session, infoarea, options, feed, seen_ids, &bw_cache);
         if (result.IsErr()) {
             return Result<CatalogFeed, Error>::Err(std::move(result).Error());
         }
@@ -699,6 +800,9 @@ Result<CatalogFeed, Error> CatalogBuild(IAdtSession& session, const CatalogBuild
 
     RemoveDuplicates(feed);
     ReconcileStubEdges(feed);
+    for (auto& warning : UnknownPartsWarnings(feed.unknown_parts_by_type)) {
+        feed.warnings.push_back(std::move(warning));
+    }
 
     // Deterministic ordering (NFR-2): stable across runs on unchanged data.
     std::sort(feed.entities.begin(), feed.entities.end(),

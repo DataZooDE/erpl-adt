@@ -68,7 +68,7 @@ class TestActivateWithHandleRejected:
             "--handle", "DEADBEEF",
             "--activate",
         )
-        assert result.returncode == 99
+        assert result.returncode == 2
         # Names both flags and the way out.
         assert "--activate" in result.stderr
         assert "--handle" in result.stderr
@@ -76,8 +76,8 @@ class TestActivateWithHandleRejected:
 
 
 class TestInvalidInputIsValidation:
-    """A wrong argument is not an internal error: same exit code 99 (#84,
-    not breaking), but category "validation" in the JSON, so a script or an
+    """A wrong argument is not an internal error: exit code 2, like an unknown
+    flag, and category "validation" in the JSON, so a script or an
     agent can tell "fix your call" from "erpl-adt is broken"."""
 
     @pytest.mark.parametrize("args", [
@@ -87,8 +87,8 @@ class TestInvalidInputIsValidation:
         ("object", "delete", "/sap/bc/adt/oo/classes/zzz", "--transprt", "X"),  # strict flag
         ("transport", "show"),                              # CLI: missing argument
     ], ids=["malformed-transport", "unknown-version", "misspelled-flag", "missing-arg"])
-    def test_exit_99_category_validation(self, cli, args):
+    def test_exit_2_category_validation(self, cli, args):
         result = cli.run(*args)
-        assert result.returncode == 99, result.stdout + result.stderr
+        assert result.returncode == 2, result.stdout + result.stderr
         error = json.loads(result.stderr)["error"]
         assert error["category"] == "validation", error

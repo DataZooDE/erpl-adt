@@ -136,7 +136,7 @@ TEST_CASE("login: missing --host returns 99", "[cli][credentials]") {
         "--password", "pass"
     };
     int rc = HandleLogin(6, argv);
-    CHECK(rc == 99);
+    CHECK(rc == 2);
 }
 
 TEST_CASE("login: missing --password returns 99", "[cli][credentials]") {
@@ -152,7 +152,7 @@ TEST_CASE("login: missing --password returns 99", "[cli][credentials]") {
         "--user", "DEV"
     };
     int rc = HandleLogin(6, argv);
-    CHECK(rc == 99);
+    CHECK(rc == 2);
 }
 
 TEST_CASE("login: invalid --port returns 99", "[cli][credentials]") {
@@ -167,7 +167,7 @@ TEST_CASE("login: invalid --port returns 99", "[cli][credentials]") {
         "--port", "not-a-number"
     };
     int rc = HandleLogin(10, argv);
-    CHECK(rc == 99);
+    CHECK(rc == 2);
 
     std::ifstream ifs(".adt.creds");
     CHECK_FALSE(ifs.good());
@@ -185,7 +185,7 @@ TEST_CASE("login: invalid --client returns 99", "[cli][credentials]") {
         "--client", "12"
     };
     int rc = HandleLogin(10, argv);
-    CHECK(rc == 99);
+    CHECK(rc == 2);
 
     std::ifstream ifs(".adt.creds");
     CHECK_FALSE(ifs.good());

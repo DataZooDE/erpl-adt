@@ -274,6 +274,18 @@ ActivationResult ResolvePreaudit(IAdtSession& session,
     return result;
 }
 
+// The answer lists messages, not objects. `activated` is the requested
+// objects when SAP says it activated without errors, and 0 otherwise (nothing
+// to activate, or a failure).
+Result<ActivationResult, Error> CountObjects(Result<ActivationResult, Error> answer,
+                                             size_t requested) {
+    if (answer.IsErr()) return answer;
+    auto result = std::move(answer).Value();
+    result.activated = result.activation_executed && result.failed == 0
+                           ? static_cast<int>(requested) : 0;
+    return Result<ActivationResult, Error>::Ok(std::move(result));
+}
+
 } // namespace
 
 Result<std::vector<InactiveObject>, Error> GetInactiveObjects(
@@ -408,7 +420,8 @@ Result<ActivationResult, Error> ActivateObjects(
             return Result<ActivationResult, Error>::Ok(
                 ResolvePreaudit(session, objects, *preaudit));
         }
-        return ParseActivationAnswer(poll.Value().body, kActivateObjectPath);
+        return CountObjects(ParseActivationAnswer(poll.Value().body, kActivateObjectPath),
+                            objects.size());
     }
 
     // Synchronous: 200 with activation result.
@@ -417,7 +430,8 @@ Result<ActivationResult, Error> ActivateObjects(
             return Result<ActivationResult, Error>::Ok(
                 ResolvePreaudit(session, objects, *preaudit));
         }
-        return ParseActivationAnswer(http.body, kActivateObjectPath);
+        return CountObjects(ParseActivationAnswer(http.body, kActivateObjectPath),
+                            objects.size());
     }
 
     return Result<ActivationResult, Error>::Err(

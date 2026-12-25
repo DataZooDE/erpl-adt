@@ -1,0 +1,57 @@
+{
+ "depends_on": [],
+ "header": [
+  {
+   "curated": false,
+   "display_name": "0CALDAY",
+   "domain": "BW",
+   "extracted_at": "2026-12-24 09:00:00",
+   "id": "cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065",
+   "incomplete": false,
+   "object_type": "IOBJ",
+   "technical_name": "0CALDAY"
+  }
+ ],
+ "id": "cc438641f3639fb7982c13225fca5b475682f8b8229a5b56ccbe0b4779e09065",
+ "rail_depends_on": [],
+ "rail_used_by": [
+  {
+   "display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+   "flow": false,
+   "kind": "exception_ref",
+   "technical_name": "0D_FC_PRICE"
+  },
+  {
+   "display_name": "Sales: orders and billing",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZSDC01"
+  },
+  {
+   "display_name": "erpl-adt field reader test",
+   "flow": false,
+   "kind": "uses_iobj",
+   "technical_name": "ZT133E1"
+  }
+ ],
+ "used_by": [
+  {
+   "from_display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
+   "from_object_type": "IOBJ",
+   "from_technical_name": "0D_FC_PRICE",
+   "kind": "exception_ref"
+  },
+  {
+   "from_display_name": "Sales: orders and billing",
+   "from_object_type": "HCPR",
+   "from_technical_name": "ZSDC01",
+   "kind": "uses_iobj"
+  },
+  {
+   "from_display_name": "erpl-adt field reader test",
+   "from_object_type": "ADSO",
+   "from_technical_name": "ZT133E1",
+   "kind": "uses_iobj"
+  }
+ ]
+}

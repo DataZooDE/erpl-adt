@@ -57,7 +57,7 @@ def check_dependencies(platform, output, tool=None):
                 raise ValueError("Unresolved or malformed ldd dependency: " + line)
             name, resolved = match.groups()
             base = Path(name).name
-            if not re.fullmatch(r"(?:linux-vdso\.so\.\d+|lib(?:c|m|pthread|dl|rt|resolv|util)\.so\.\d+|ld-linux[^/]*\.so\.\d+)", base):
+            if not re.fullmatch(r"(?:linux-vdso\.so\.\d+|lib(?:c|m|pthread|dl|rt|resolv|util)\.so\.\d+|libgcc_s\.so\.1|ld-linux[^/]*\.so\.\d+)", base):
                 raise ValueError("Non-system Linux dependency: " + name)
             location = resolved or name
             if not base.startswith("linux-vdso") and not location.startswith(("/lib/", "/lib64/", "/usr/lib/", "/usr/lib64/")):

@@ -1,0 +1,68 @@
+{
+ "bw": {
+  "infoobject": {
+   "aggregation": "SUM",
+   "data_element": "/BI0/OID_FC_N_STK",
+   "data_type": "INT4",
+   "exception_aggregation": "LAS",
+   "field_name": "D_FC_N_STK",
+   "inflow_iobj": "0D_FC_K_IN",
+   "info_area": "NODESNOTCONNECTED",
+   "inventory": "noncumulative_inflow_outflow",
+   "inventory_type": "2",
+   "iobj_type": "KYF",
+   "keyfigure_type": "INT",
+   "length": 10,
+   "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
+   "outflow_iobj": "0D_FC_K_OUT",
+   "subtype": "Keyfigure"
+  },
+  "texts": [
+   {
+    "language": "D",
+    "long_text": "Bestandsmenge (Analytic Engine - Demo)",
+    "short_text": "Bestandsmenge (Analy"
+   },
+   {
+    "language": "E",
+    "long_text": "Stock Balance (Analytic Engine - Demo)",
+    "short_text": "Stock Balance (Analy"
+   }
+  ]
+ },
+ "cache_last_run": {
+  "finished_at": "2026-12-24 08:57:04",
+  "scope": "infoarea:ZFIXTURES",
+  "status": "ok"
+ },
+ "cache_synced_at": "2026-12-24 08:57:04",
+ "cache_synced_scope": "infoarea:ZFIXTURES",
+ "changed_at": "2017-07-13 09:39:21",
+ "display_name": "Stock Balance (Analytic Engine - Demo)",
+ "domain": "BW",
+ "extracted_at": "2026-12-24 08:57:04",
+ "fields": [
+  {
+   "aggregation": "SUM",
+   "annotations": {
+    "exception_aggregation": {
+     "type": "LAS"
+    },
+    "info_object": "0D_FC_N_STK",
+    "media_type": "application/vnd.sap-bw-modeling.iobj-v2_3_0+xml",
+    "non_cumulative": true
+   },
+   "data_type": "INT4",
+   "description": "Stock Balance (Analytic Engine - Demo)",
+   "length": 10,
+   "name": "0D_FC_N_STK",
+   "role": "key_figure"
+  }
+ ],
+ "id": "c9cd651f3f769e3df609049ad081ef94a487141f21e35db42210f87d88cb743a",
+ "object_subtype": "KYF",
+ "object_type": "IOBJ",
+ "package_or_infoarea": "ZFIXTURES",
+ "schema_version": 4,
+ "technical_name": "0D_FC_N_STK"
+}

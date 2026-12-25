@@ -103,7 +103,7 @@ class TestDiagnoseAShortDump:
         lower = cli.run_ok("dump", "list", "--owner", "developer", "--since", since_arg)
         assert dump["id"] in [d["id"] for d in lower]
         bad = cli.run("dump", "list", "--since", "yesterday")
-        assert bad.returncode == 99 and '"category":"validation"' in bad.stderr, bad.stderr
+        assert bad.returncode == 2 and '"category":"validation"' in bad.stderr, bad.stderr
 
         # The same through MCP.
         listed_mcp, shown_mcp = mcp_call(cli, [

@@ -1,0 +1,251 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+    "sections": [
+     "all"
+    ]
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "curated": false,
+    "display_name": "ZSDR01",
+    "domain": "BW",
+    "extracted_at": "2026-12-24 09:00:00",
+    "fields": [],
+    "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+    "object_type": "ADSO",
+    "system_sid": "A4H",
+    "technical_name": "ZSDR01"
+   },
+   "tool": "catalog_get"
+  },
+  {
+   "arguments": {
+    "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "edges": [
+     {
+      "detail": {
+       "alias": "U1.ADSO.1",
+       "node": "U1",
+       "node_type": "union"
+      },
+      "field_mapping": [
+       {
+        "from_field": "0CALDAY",
+        "to_field": "0CALDAY"
+       },
+       {
+        "from_field": "0CALMONTH",
+        "to_field": "0CALMONTH"
+       },
+       {
+        "from_field": "ZDOCTYPE",
+        "to_field": "ZDOCTYPE"
+       },
+       {
+        "from_field": "ZREJREAS",
+        "to_field": "ZREJREAS"
+       },
+       {
+        "from_field": "ZSALESORG",
+        "to_field": "ZSALESORG"
+       },
+       {
+        "from_field": "ZDISTRCH",
+        "to_field": "ZDISTRCH"
+       },
+       {
+        "from_field": "ZDIVISION",
+        "to_field": "ZDIVISION"
+       },
+       {
+        "from_field": "ZCUSTOMER",
+        "to_field": "ZCUSTOMER"
+       },
+       {
+        "from_field": "ZCUSTSALE",
+        "to_field": "ZCUSTSALE"
+       },
+       {
+        "from_field": "ZCUSTGRP",
+        "to_field": "ZCUSTGRP"
+       },
+       {
+        "from_field": "ZREGION",
+        "to_field": "ZREGION"
+       },
+       {
+        "from_field": "ZMATERIAL",
+        "to_field": "ZMATERIAL"
+       },
+       {
+        "from_field": "ZMATLGRP",
+        "to_field": "ZMATLGRP"
+       },
+       {
+        "from_field": "ZPRODH",
+        "to_field": "ZPRODH"
+       },
+       {
+        "from_field": "ZPLANT",
+        "to_field": "ZPLANT"
+       },
+       {
+        "from_field": "0UNIT",
+        "to_field": "0UNIT"
+       },
+       {
+        "from_field": "0CURRENCY",
+        "to_field": "0CURRENCY"
+       },
+       {
+        "from_field": "ZORDQTY",
+        "to_field": "ZORDQTY"
+       },
+       {
+        "from_field": "ZORDVAL",
+        "to_field": "ZORDVAL"
+       },
+       {
+        "from_field": "ZREJVAL",
+        "to_field": "ZREJVAL"
+       },
+       {
+        "from_field": "ZORDCOST",
+        "to_field": "ZORDCOST"
+       },
+       {
+        "from_field": "ZCOUNTER",
+        "to_field": "ZCOUNTER"
+       }
+      ],
+      "from_display_name": "ZSDR01",
+      "from_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "from_object_type": "ADSO",
+      "from_technical_name": "ZSDR01",
+      "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046->76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284#hcpr_input#U1#U1.ADSO.1",
+      "kind": "hcpr_input",
+      "kinds": [
+       "hcpr_input"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "Sales: orders and billing",
+      "to_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+      "to_object_type": "HCPR",
+      "to_technical_name": "ZSDC01"
+     }
+    ],
+    "has_more": false,
+    "next_cursor": null
+   },
+   "tool": "catalog_edges"
+  },
+  {
+   "arguments": {
+    "direction": "in",
+    "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "edges": [
+     {
+      "from_display_name": "Load sales from ERP",
+      "from_id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+      "from_object_type": "DTPA",
+      "from_technical_name": "ZDTP_ERP_SALES",
+      "id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639->fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "kind": "lineage",
+      "kinds": [
+       "lineage"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "ZSDR01",
+      "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "to_object_type": "ADSO",
+      "to_technical_name": "ZSDR01"
+     },
+     {
+      "from_display_name": "Complex Transformation",
+      "from_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+      "from_object_type": "TRFN",
+      "from_technical_name": "ZTRFN_COMPLEX",
+      "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8->fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "kind": "lineage",
+      "kinds": [
+       "lineage"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "ZSDR01",
+      "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "to_object_type": "ADSO",
+      "to_technical_name": "ZSDR01"
+     },
+     {
+      "field_mapping": [
+       {
+        "from_field": "MATNR",
+        "rule_type": "StepDirect",
+        "to_field": "MATERIAL"
+       },
+       {
+        "from_field": "WERKS",
+        "rule_type": "StepConversion",
+        "to_field": "PLANT"
+       },
+       {
+        "formula": "SOURCE_FIELDS-AMOUNT * 1.19",
+        "from_field": "AMOUNT",
+        "rule_type": "StepFormula",
+        "to_field": "AMOUNT_LOC"
+       },
+       {
+        "formula": "SOURCE_FIELDS-AMOUNT * 1.19",
+        "from_field": "WAERS",
+        "rule_type": "StepFormula",
+        "to_field": "AMOUNT_LOC"
+       }
+      ],
+      "from_display_name": "ERP Source",
+      "from_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+      "from_object_type": "RSDS",
+      "from_technical_name": "ZRSDS_ERP",
+      "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a->fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "kind": "lineage",
+      "kinds": [
+       "lineage"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "ZSDR01",
+      "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "to_object_type": "ADSO",
+      "to_technical_name": "ZSDR01"
+     }
+    ],
+    "has_more": false,
+    "next_cursor": null
+   },
+   "tool": "catalog_edges"
+  }
+ ],
+ "case": "v7_input_used_by"
+}

@@ -524,12 +524,16 @@ Result<BwObjectMetadata, Error> BwReadObject(
                             options.source_system.value_or(""));
     }
 
-    const auto accept = options.object_type.empty() && !options.content_type.has_value()
-        ? std::string("application/xml")
-        : MediaType(options.content_type, options.object_type);
+    const auto override_type = options.content_type.value_or("");
+    const auto accepts = options.object_type.empty()
+        ? std::vector<std::string>{override_type.empty() ? "application/xml" : override_type}
+        : bw_read::Accepts(session, options.object_type, override_type,
+                           {BwDefaultMediaType(options.object_type)});
+    std::string media_type;
     auto xml = bw_read::GetXml(
-        session, path, {accept}, "BwReadObject", "BW object",
-        options.object_name.empty() ? path : options.object_type + " " + options.object_name);
+        session, path, accepts, "BwReadObject", "BW object",
+        options.object_name.empty() ? path : options.object_type + " " + options.object_name,
+        &media_type);
     if (xml.IsErr()) {
         return Result<BwObjectMetadata, Error>::Err(std::move(xml).Error());
     }
@@ -541,6 +545,7 @@ Result<BwObjectMetadata, Error> BwReadObject(
         meta.type = options.object_type;
         meta.version = version;
         meta.raw_xml = xml.Value();
+        meta.media_type = media_type;
         return Result<BwObjectMetadata, Error>::Ok(std::move(meta));
     }
 
@@ -549,6 +554,7 @@ Result<BwObjectMetadata, Error> BwReadObject(
     if (result.IsOk()) {
         auto& meta = const_cast<BwObjectMetadata&>(result.Value());
         meta.version = version;
+        meta.media_type = media_type;
     }
     return result;
 }

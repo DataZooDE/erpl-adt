@@ -1,0 +1,97 @@
+<!doctype html>
+<!-- A scripted MCP Apps (SEP-1865) host for tests: host.html?app=<name>&tool=<tool>&args=<json>
+     [&theme=dark]. It loads /mcp-apps/<name>.html in a sandboxed frame, answers the handshake,
+     calls <tool> on /mcp, pushes its input and result into the app and forwards the app's own
+     tools/call requests. Served by scripts/ci/ui_dod/devserve.py.
+     Further parameters:
+       mode=noinit|hang|noresult|cancel  never answers ui/initialize, never answers the app's
+                                         tools/call, never sends a result, cancels the call
+       maxHeight=<px>                    containerDimensions.maxHeight
+       log=1                             lists what the app sent below the frame, and offers
+                                         buttons to change the theme and to ping the app -->
+<html lang="en">
+<meta charset="utf-8">
+<title>MCP app test host</title>
+<style>
+  html, body { margin: 0; }
+  iframe { display: block; width: 100%; height: 900px; border: 0; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+</style>
+<div id="controls" hidden>
+  <button id="dark">host: dark</button> <button id="ping">host: ping</button>
+</div>
+<iframe id="app" sandbox="allow-scripts" title="MCP app"></iframe>
+<pre id="log" hidden></pre>
+<pre id="size" hidden></pre>
+<script type="module">
+const query = new URLSearchParams(location.search);
+const frame = document.getElementById("app");
+const tool = query.get("tool");
+const args = JSON.parse(query.get("args") ?? "{}");
+const mode = query.get("mode");
+const maxHeight = Number(query.get("maxHeight") ?? 0);
+const logged = query.get("log") === "1";
+let nextId = 1;
+if (logged) for (const id of ["controls", "log", "size"]) document.getElementById(id).hidden = false;
+const log = (line) => { document.getElementById("log").textContent += `${line}\n`; };
+
+const send = (message) => frame.contentWindow.postMessage({ jsonrpc: "2.0", ...message }, "*");
+
+document.getElementById("dark").addEventListener("click", () =>
+  send({ method: "ui/notifications/host-context-changed", params: { theme: "dark" } }));
+document.getElementById("ping").addEventListener("click", () => send({ id: "host-ping", method: "ping" }));
+
+async function mcp(method, params) {
+  const response = await fetch("/mcp", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params }),
+  });
+  return response.json();
+}
+
+addEventListener("message", async (event) => {
+  if (event.source !== frame.contentWindow) return;
+  const { jsonrpc, id, method, params } = event.data ?? {};
+  if (jsonrpc !== "2.0") return;
+  if (method === undefined) return log(`answer ${id} ${JSON.stringify(event.data.result ?? event.data.error)}`);
+  if (method === "ui/notifications/size-changed") {
+    document.getElementById("size").textContent = `size ${params.width}x${params.height}`;
+  } else {
+    log(`${method} ${JSON.stringify(params?.structuredContent ?? params?.arguments ?? {})}`);
+  }
+  if (method === "ui/initialize") {
+    if (mode === "noinit") return;
+    send({ id, result: {
+      protocolVersion: params?.protocolVersion,
+      hostInfo: { name: "erpl-adt-test-host", version: "1" },
+      hostCapabilities: { serverTools: {}, updateModelContext: { text: {}, structuredContent: {} } },
+      hostContext: {
+        theme: query.get("theme") ?? "light",
+        ...(maxHeight && { containerDimensions: { maxHeight } }),
+      },
+    } });
+  } else if (method === "ui/notifications/initialized") {
+    if (!tool) return;
+    send({ method: "ui/notifications/tool-input", params: { arguments: args } });
+    if (mode === "noresult") return;
+    if (mode === "cancel") return send({ method: "ui/notifications/tool-cancelled", params: { reason: "user" } });
+    const answer = await mcp("tools/call", { name: tool, arguments: args });
+    send({ method: "ui/notifications/tool-result", params: answer.result });
+  } else if (method === "tools/call") {
+    if (mode === "hang") return;
+    log(`tool ${params.name}`);
+    const answer = await mcp(method, params);
+    send(answer.error ? { id, error: answer.error } : { id, result: answer.result });
+  } else if (method === "ui/notifications/size-changed") {
+    if (params?.height > 0) frame.style.height = `${params.height}px`;
+  } else if (method === "ui/update-model-context") {
+    send({ id, result: {} });
+  } else if (id !== undefined) {
+    send({ id, error: { code: -32601, message: `not supported by the test host: ${method}` } });
+  }
+});
+
+frame.src = `/mcp-apps/${encodeURIComponent(query.get("app") ?? "")}.html`;
+</script>
+</html>

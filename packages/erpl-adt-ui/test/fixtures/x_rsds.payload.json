@@ -1,0 +1,626 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+    "sections": [
+     "all"
+    ]
+   },
+   "structuredContent": {
+    "abap_package": "ZPKG",
+    "bw": {
+     "provider_fields": [
+      {
+       "data_type": "CHAR",
+       "definition": {
+        "data_type": "CHAR",
+        "description": "Material",
+        "key": true,
+        "length": 18,
+        "name": "MATNR"
+       },
+       "description": "Material",
+       "is_key": true,
+       "length": 18,
+       "name": "MATNR",
+       "ordinal": 0
+      },
+      {
+       "data_type": "CHAR",
+       "definition": {
+        "data_type": "CHAR",
+        "description": "Plant",
+        "key": true,
+        "length": 4,
+        "name": "WERKS"
+       },
+       "description": "Plant",
+       "is_key": true,
+       "length": 4,
+       "name": "WERKS",
+       "ordinal": 1
+      },
+      {
+       "data_type": "DEC",
+       "definition": {
+        "data_type": "DEC",
+        "description": "Quantity",
+        "key": false,
+        "length": 13,
+        "name": "AMOUNT"
+       },
+       "description": "Quantity",
+       "is_key": false,
+       "length": 13,
+       "name": "AMOUNT",
+       "ordinal": 2
+      },
+      {
+       "data_type": "CHAR",
+       "definition": {
+        "data_type": "CHAR",
+        "description": "Currency",
+        "key": false,
+        "length": 5,
+        "name": "WAERS"
+       },
+       "description": "Currency",
+       "is_key": false,
+       "length": 5,
+       "name": "WAERS",
+       "ordinal": 3
+      }
+     ],
+     "rsds_fields": [
+      {
+       "conversion_routine": "MATN1",
+       "data_type": "CHAR",
+       "definition": {
+        "conversion_routine": "MATN1",
+        "data_type": "CHAR",
+        "decimals": 0,
+        "description": "Material",
+        "description_text": {
+         "label": "Material"
+        },
+        "field_properties": {
+         "conversion_exit_source": "ALPHA",
+         "output_length": 18,
+         "position": 1,
+         "selection_options": "X",
+         "selection_type": "P",
+         "transfer": true
+        },
+        "inline_type": {
+         "length": 18,
+         "name": "CHAR"
+        },
+        "key": true,
+        "length": 18,
+        "name": "MATNR",
+        "output_length": 18,
+        "position": 1,
+        "properties": {
+         "conversionExitSource": "ALPHA",
+         "selectionOptions": "X",
+         "selectionType": "P"
+        },
+        "segment_id": "0001",
+        "transfer": true
+       },
+       "description": "Material",
+       "is_key": true,
+       "length": 18,
+       "name": "MATNR",
+       "ordinal": 0,
+       "output_length": 18,
+       "position": 1,
+       "properties": {
+        "conversionExitSource": "ALPHA",
+        "selectionOptions": "X",
+        "selectionType": "P"
+       },
+       "segment": "0001",
+       "transfer": true
+      },
+      {
+       "data_type": "CHAR",
+       "definition": {
+        "data_type": "CHAR",
+        "decimals": 0,
+        "description": "Plant",
+        "description_text": {
+         "label": "Plant"
+        },
+        "field_properties": {
+         "position": 2,
+         "transfer": false,
+         "transfer_not_allowed": true
+        },
+        "inline_type": {
+         "length": 4,
+         "name": "CHAR"
+        },
+        "key": true,
+        "length": 4,
+        "name": "WERKS",
+        "position": 2,
+        "properties": {
+         "transferNotAllowed": "true"
+        },
+        "segment_id": "0001",
+        "transfer": false
+       },
+       "description": "Plant",
+       "is_key": true,
+       "length": 4,
+       "name": "WERKS",
+       "ordinal": 1,
+       "position": 2,
+       "properties": {
+        "transferNotAllowed": "true"
+       },
+       "segment": "0001",
+       "transfer": false
+      },
+      {
+       "data_type": "DEC",
+       "decimals": 3,
+       "definition": {
+        "data_type": "DEC",
+        "decimals": 3,
+        "description": "Quantity",
+        "description_text": {
+         "label": "Quantity"
+        },
+        "field_properties": {
+         "position": 3,
+         "transfer": true
+        },
+        "inline_type": {
+         "name": "DEC",
+         "precision": 13,
+         "scale": 3
+        },
+        "key": false,
+        "length": 13,
+        "name": "AMOUNT",
+        "position": 3,
+        "precision": 13,
+        "scale": 3,
+        "segment_id": "0001",
+        "transfer": true
+       },
+       "description": "Quantity",
+       "is_key": false,
+       "length": 13,
+       "name": "AMOUNT",
+       "ordinal": 2,
+       "position": 3,
+       "segment": "0001",
+       "transfer": true
+      },
+      {
+       "data_type": "CHAR",
+       "definition": {
+        "data_type": "CHAR",
+        "decimals": 0,
+        "description": "Currency",
+        "description_text": {
+         "label": "Currency"
+        },
+        "field_properties": {
+         "position": 4,
+         "transfer": true
+        },
+        "inline_type": {
+         "length": 5,
+         "name": "CHAR"
+        },
+        "key": false,
+        "length": 5,
+        "name": "WAERS",
+        "position": 4,
+        "segment_id": "0001",
+        "transfer": true
+       },
+       "description": "Currency",
+       "is_key": false,
+       "length": 5,
+       "name": "WAERS",
+       "ordinal": 3,
+       "position": 4,
+       "segment": "0001",
+       "transfer": true
+      }
+     ],
+     "rsds_settings": {
+      "adapter": {
+       "category": "E",
+       "currently_used": true,
+       "generic_property": [
+        {
+         "attribute": "CONTEXT",
+         "value": "SAPI"
+        }
+       ],
+       "kind": "OdpAdapter",
+       "name": "ODP",
+       "semantics": "F"
+      },
+      "application_component": "SD",
+      "definition": {
+       "adapter": {
+        "category": "E",
+        "currently_used": true,
+        "generic_property": [
+         {
+          "attribute": "CONTEXT",
+          "value": "SAPI"
+         }
+        ],
+        "kind": "OdpAdapter",
+        "name": "ODP",
+        "semantics": "F"
+       },
+       "application_component": "SD",
+       "conversion_properties": {
+        "decimal_character": "."
+       },
+       "delta_process": "AIMD",
+       "delta_properties": {
+        "delta": "AIMD",
+        "real_time": false
+       },
+       "description": "ERP Source",
+       "description_text": {
+        "label": "ERP Source",
+        "text_type": "long"
+       },
+       "fields": [
+        {
+         "conversion_routine": "MATN1",
+         "data_type": "CHAR",
+         "decimals": 0,
+         "description": "Material",
+         "description_text": {
+          "label": "Material"
+         },
+         "field_properties": {
+          "conversion_exit_source": "ALPHA",
+          "output_length": 18,
+          "position": 1,
+          "selection_options": "X",
+          "selection_type": "P",
+          "transfer": true
+         },
+         "inline_type": {
+          "length": 18,
+          "name": "CHAR"
+         },
+         "key": true,
+         "length": 18,
+         "name": "MATNR",
+         "output_length": 18,
+         "position": 1,
+         "properties": {
+          "conversionExitSource": "ALPHA",
+          "selectionOptions": "X",
+          "selectionType": "P"
+         },
+         "segment_id": "0001",
+         "transfer": true
+        },
+        {
+         "data_type": "CHAR",
+         "decimals": 0,
+         "description": "Plant",
+         "description_text": {
+          "label": "Plant"
+         },
+         "field_properties": {
+          "position": 2,
+          "transfer": false,
+          "transfer_not_allowed": true
+         },
+         "inline_type": {
+          "length": 4,
+          "name": "CHAR"
+         },
+         "key": true,
+         "length": 4,
+         "name": "WERKS",
+         "position": 2,
+         "properties": {
+          "transferNotAllowed": "true"
+         },
+         "segment_id": "0001",
+         "transfer": false
+        },
+        {
+         "data_type": "DEC",
+         "decimals": 3,
+         "description": "Quantity",
+         "description_text": {
+          "label": "Quantity"
+         },
+         "field_properties": {
+          "position": 3,
+          "transfer": true
+         },
+         "inline_type": {
+          "name": "DEC",
+          "precision": 13,
+          "scale": 3
+         },
+         "key": false,
+         "length": 13,
+         "name": "AMOUNT",
+         "position": 3,
+         "precision": 13,
+         "scale": 3,
+         "segment_id": "0001",
+         "transfer": true
+        },
+        {
+         "data_type": "CHAR",
+         "decimals": 0,
+         "description": "Currency",
+         "description_text": {
+          "label": "Currency"
+         },
+         "field_properties": {
+          "position": 4,
+          "transfer": true
+         },
+         "inline_type": {
+          "length": 5,
+          "name": "CHAR"
+         },
+         "key": false,
+         "length": 5,
+         "name": "WAERS",
+         "position": 4,
+         "segment_id": "0001",
+         "transfer": true
+        }
+       ],
+       "generic_delta_properties": {
+        "gen_delta_field": "#///0001/MATNR",
+        "gen_delta_type": "D"
+       },
+       "media_type": "application/vnd.sap.bw.modeling.rsds+xml",
+       "name": "ZRSDS_ERP",
+       "package": "ZPKG",
+       "segments": [
+        {
+         "date_from_field": "DATEFROM",
+         "date_to_field": "/BIC/ZTO",
+         "description": "Sales items",
+         "description_text": {
+          "label": "Sales items"
+         },
+         "id": "0001",
+         "language_field": "SPRAS",
+         "technical_segment_info": {
+          "psa_version": "001"
+         }
+        }
+       ],
+       "settings": {
+        "applicationComponent": "SD",
+        "sourceSystemName": "ERPCLNT100",
+        "type": "TRAN"
+       },
+       "source_system": "ERPCLNT100",
+       "source_system_name": "ERPCLNT100",
+       "tlogo_properties": {
+        "name": "ZRSDS_ERP",
+        "object_version": "A",
+        "package_ref": {
+         "name": "ZPKG"
+        }
+       },
+       "type": "TRAN",
+       "warnings": []
+      },
+      "delta": {
+       "conversion": {
+        "decimal_character": "."
+       },
+       "generic_delta": {
+        "gen_delta_field": "#///0001/MATNR",
+        "gen_delta_type": "D"
+       },
+       "properties": {
+        "delta": "AIMD",
+        "real_time": false
+       }
+      },
+      "delta_process": "AIMD",
+      "media_type": "application/vnd.sap.bw.modeling.rsds+xml",
+      "rsds_type": "TRAN",
+      "segments": [
+       {
+        "date_from_field": "DATEFROM",
+        "date_to_field": "/BIC/ZTO",
+        "description": "Sales items",
+        "description_text": {
+         "label": "Sales items"
+        },
+        "id": "0001",
+        "language_field": "SPRAS",
+        "technical_segment_info": {
+         "psa_version": "001"
+        }
+       }
+      ],
+      "settings": {
+       "applicationComponent": "SD",
+       "sourceSystemName": "ERPCLNT100",
+       "type": "TRAN"
+      },
+      "source_system": "ERPCLNT100"
+     }
+    },
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "curated": false,
+    "display_name": "ERP Source",
+    "domain": "BW",
+    "extracted_at": "2026-12-24 09:00:00",
+    "fields": [
+     {
+      "data_type": "DEC",
+      "decimals": 3,
+      "description": "Quantity",
+      "length": 13,
+      "name": "AMOUNT"
+     },
+     {
+      "data_type": "CHAR",
+      "description": "Material",
+      "is_key": true,
+      "length": 18,
+      "name": "MATNR"
+     },
+     {
+      "data_type": "CHAR",
+      "description": "Currency",
+      "length": 5,
+      "name": "WAERS"
+     },
+     {
+      "data_type": "CHAR",
+      "description": "Plant",
+      "is_key": true,
+      "length": 4,
+      "name": "WERKS"
+     }
+    ],
+    "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+    "object_type": "RSDS",
+    "package_or_infoarea": "ZFIXTURES",
+    "system_sid": "A4H",
+    "technical_name": "ZRSDS_ERP"
+   },
+   "tool": "catalog_get"
+  },
+  {
+   "arguments": {
+    "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+    "max_results": 500
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "edges": [
+     {
+      "from_display_name": "ERP Source",
+      "from_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+      "from_object_type": "RSDS",
+      "from_technical_name": "ZRSDS_ERP",
+      "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a->a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+      "kind": "lineage",
+      "kinds": [
+       "lineage"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "Load sales from ERP",
+      "to_id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+      "to_object_type": "DTPA",
+      "to_technical_name": "ZDTP_ERP_SALES"
+     },
+     {
+      "from_display_name": "ERP Source",
+      "from_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+      "from_object_type": "RSDS",
+      "from_technical_name": "ZRSDS_ERP",
+      "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a->d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+      "kind": "lineage",
+      "kinds": [
+       "lineage"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "Complex Transformation",
+      "to_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+      "to_object_type": "TRFN",
+      "to_technical_name": "ZTRFN_COMPLEX"
+     },
+     {
+      "field_mapping": [
+       {
+        "from_field": "MATNR",
+        "rule_type": "StepDirect",
+        "to_field": "MATERIAL"
+       },
+       {
+        "from_field": "WERKS",
+        "rule_type": "StepConversion",
+        "to_field": "PLANT"
+       },
+       {
+        "formula": "SOURCE_FIELDS-AMOUNT * 1.19",
+        "from_field": "AMOUNT",
+        "rule_type": "StepFormula",
+        "to_field": "AMOUNT_LOC"
+       },
+       {
+        "formula": "SOURCE_FIELDS-AMOUNT * 1.19",
+        "from_field": "WAERS",
+        "rule_type": "StepFormula",
+        "to_field": "AMOUNT_LOC"
+       }
+      ],
+      "from_display_name": "ERP Source",
+      "from_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+      "from_object_type": "RSDS",
+      "from_technical_name": "ZRSDS_ERP",
+      "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a->fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "kind": "lineage",
+      "kinds": [
+       "lineage"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "ZSDR01",
+      "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "to_object_type": "ADSO",
+      "to_technical_name": "ZSDR01"
+     }
+    ],
+    "has_more": false,
+    "next_cursor": null
+   },
+   "tool": "catalog_edges"
+  },
+  {
+   "arguments": {
+    "direction": "in",
+    "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+    "max_results": 500
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "edges": [],
+    "has_more": false,
+    "next_cursor": null
+   },
+   "tool": "catalog_edges"
+  }
+ ],
+ "case": "x_rsds"
+}

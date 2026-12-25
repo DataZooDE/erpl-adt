@@ -67,6 +67,7 @@ Result<IAdtSession*, Error> DeferredCredentialSession::Inner() {
         if (created.IsErr()) return Result<IAdtSession*, Error>::Err(created.Error());
         inner_ = std::move(created).Value();
         inner_->SetStateful(stateful_);
+        inner_->SetReadTimeout(read_timeout_);
     }
     return Result<IAdtSession*, Error>::Ok(inner_.get());
 }
@@ -106,6 +107,11 @@ Result<HttpResponse, Error> DeferredCredentialSession::Delete(std::string_view p
 void DeferredCredentialSession::SetStateful(bool enabled) {
     stateful_ = enabled;
     if (inner_) inner_->SetStateful(enabled);
+}
+
+void DeferredCredentialSession::SetReadTimeout(std::optional<std::chrono::seconds> timeout) {
+    read_timeout_ = timeout;
+    if (inner_) inner_->SetReadTimeout(timeout);
 }
 
 bool DeferredCredentialSession::IsStateful() const {

@@ -275,3 +275,19 @@ TEST_CASE("BwSearchObjects: all filters combined", "[adt][bw][search]") {
     CHECK(path.find("changedBy=ADMIN") != std::string::npos);
     CHECK(path.find("createdBy=DEVELOPER") != std::string::npos);
 }
+
+TEST_CASE("BwSearchObjects: an unsupported object type is named, not a dump",
+          "[adt][bw][search]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {500, {}, "<html><body>Invalid value in the dynamic table &copy;</body></html>"}));
+    auto options = MakeSearchOptions("*");
+    options.object_type = "RSPC";
+
+    auto result = BwSearchObjects(mock, options);
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().category == ErrorCategory::Validation);
+    CHECK(result.Error().message ==
+          "BW search on this system does not support the object type 'RSPC'");
+    CHECK_FALSE(result.Error().sap_error.has_value());
+}

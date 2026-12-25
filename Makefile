@@ -1,4 +1,4 @@
-.PHONY: release debug test test-integration-py test-integration-py-smoke webui clean submodules
+.PHONY: release debug test test-integration-py test-integration-py-smoke ui clean submodules
 
 BUILD_DIR := build
 
@@ -40,14 +40,12 @@ test-integration-py:
 test-integration-py-smoke:
 	cd test/integration_py && uv run pytest -v -m smoke
 
-# Build the Flutter web client so CMake can embed it into the erpl-adt
-# binary (see CMakeLists.txt's ERPL_ADT_HAVE_WEBUI guard). Requires the
-# Flutter SDK; run this once before `make release`/`make debug` if you want
-# `erpl-adt catalog webui` to serve the real app instead of the
-# instructional fallback message. Re-run after any flutter/erpl_catalog_kit
-# change, then re-run `make release` to pick up the new build output.
-webui:
-	cd flutter/erpl_catalog_kit/example && flutter build web
+# Rebuild the catalog UI kit (web UI, desktop bundle, MCP apps) and sync the
+# desktop bundle into the Tauri app. Needs Node. The outputs are committed, so
+# the C++ build does not need this; run it after a change of the kit, commit the
+# outputs, then re-run `make release` to embed them.
+ui:
+	cd packages/erpl-adt-ui && npm ci && npm run build && npm run sync-desktop
 
 clean:
 	rm -rf $(BUILD_DIR)
@@ -57,3 +55,22 @@ clean:
 .PHONY: check-plugin
 check-plugin:
 	python3 scripts/check_plugin_docs.py --binary $(BUILD_DIR)/erpl-adt
+
+# SQL DoD harness of the catalog UI and MCP apps (scripts/ci/ui_dod): what a
+# screen or app shows must equal SQL against a fixture catalog. Needs the built
+# binary (ERPL_ADT_BINARY, default build/erpl-adt), the duckdb CLI and pytest.
+.PHONY: ui-dod ui-dod-fixtures
+
+ui-dod:
+	python3 -m pytest scripts/ci/ui_dod
+
+# Regenerate the checked-in payloads and expected values from the fixture.
+ui-dod-fixtures:
+	python3 scripts/ci/ui_dod/export_fixtures.py
+
+# The same tests in /usr/bin/chromium against dist/web (needs `npm ci` in
+# packages/erpl-adt-ui).
+.PHONY: ui-dod-browser
+
+ui-dod-browser:
+	UI_DOD_BROWSER=1 python3 -m pytest scripts/ci/ui_dod -m browser

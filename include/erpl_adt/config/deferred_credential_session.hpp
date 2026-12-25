@@ -18,6 +18,7 @@ namespace erpl_adt {
 // credential store unlocked in the meantime is picked up without a restart.
 class DeferredCredentialSession final : public IAdtSession {
 public:
+    [[nodiscard]] BwDiscoveryCache* DiscoveryCache() override { return &discovery_cache_; }
     using Factory = std::function<Result<std::unique_ptr<IAdtSession>, Error>()>;
 
     // `user` is the configured SAP user, returned by LogonUserName() before the
@@ -36,6 +37,7 @@ public:
     [[nodiscard]] Result<HttpResponse, Error> Delete(std::string_view path,
                                                      const HttpHeaders& headers) override;
     void SetStateful(bool enabled) override;
+    void SetReadTimeout(std::optional<std::chrono::seconds> timeout) override;
     [[nodiscard]] bool IsStateful() const override;
     [[nodiscard]] Result<std::string, Error> FetchCsrfToken() override;
     [[nodiscard]] Result<void, Error> SaveSession(const std::string& path) const override;
@@ -45,12 +47,14 @@ public:
                                                               std::chrono::seconds timeout) override;
 
 private:
+    BwDiscoveryCache discovery_cache_;
     [[nodiscard]] Result<IAdtSession*, Error> Inner();
 
     Factory factory_;
     std::string user_;
     std::unique_ptr<IAdtSession> inner_;
     bool stateful_ = false;
+    std::optional<std::chrono::seconds> read_timeout_;
 };
 
 // The factory reports a missing credential with MissingCredentialError and any

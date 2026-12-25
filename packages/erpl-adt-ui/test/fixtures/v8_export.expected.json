@@ -1,0 +1,14 @@
+{
+ "scopes": [
+  {
+   "domain": "BW",
+   "n": 11,
+   "scope": "ZFIXTURES"
+  }
+ ],
+ "systems": [
+  {
+   "system_sid": "A4H"
+  }
+ ]
+}

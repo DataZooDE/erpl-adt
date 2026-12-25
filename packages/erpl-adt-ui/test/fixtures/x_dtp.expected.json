@@ -1,0 +1,13 @@
+{
+ "id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+ "x_dtp": [
+  {
+   "dtp_type": "STANDARD",
+   "source_name": "ZRSDS_ERP",
+   "source_system": "ERPCLNT100",
+   "source_type": "RSDS",
+   "target_name": "ZSDR01",
+   "target_type": "ADSO"
+  }
+ ]
+}

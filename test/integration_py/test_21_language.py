@@ -47,5 +47,5 @@ class TestLanguage:
     def test_invalid_language_rejected(self, cli):
         """A malformed language code fails validation before any request."""
         result = cli.run_fail("search", "T000", extra_flags=["--language", "XYZ"])
-        assert result.returncode == 99
+        assert result.returncode == 2
         assert "Invalid --language" in result.stdout + result.stderr

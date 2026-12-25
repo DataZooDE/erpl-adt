@@ -176,3 +176,36 @@ TEST_CASE("RetainFamilies preserves registration order",
     CHECK(registry.Tools()[1].name == "adt_read_source");
     CHECK(registry.Tools()[2].name == "catalog_search");
 }
+
+TEST_CASE("ToolRegistry: a second registration of a name replaces the first", "[mcp][registry]") {
+    ToolRegistry registry;
+    const auto answer = [](const std::string& text) {
+        return [text](const nlohmann::json&) {
+            return ToolResult{false, nlohmann::json::array({{{"type", "text"}, {"text", text}}})};
+        };
+    };
+    registry.Register("a_x", "first", nlohmann::json::object(), answer("first"));
+    registry.Register("b_y", "other", nlohmann::json::object(), answer("other"));
+    registry.Register("a_x", "second", nlohmann::json::object(), answer("second"));
+
+    REQUIRE(registry.Tools().size() == 2);
+    CHECK(registry.Tools()[0].name == "a_x");
+    CHECK(registry.Tools()[0].description == "second");
+    CHECK(registry.Execute("a_x", {}).content[0]["text"] == "second");
+}
+
+TEST_CASE("ToolRegistry: a schema maximum and the int range are enforced", "[mcp][registry]") {
+    ToolRegistry registry;
+    int ran = 0;
+    registry.Register("count", "Count",
+                      {{"type", "object"},
+                       {"properties", {{"n", {{"type", "integer"}, {"maximum", 10}}}}}},
+                      [&ran](const nlohmann::json&) -> ToolResult {
+                          ++ran;
+                          return {false, nlohmann::json::array()};
+                      });
+    CHECK_FALSE(registry.Execute("count", {{"n", 10}}).is_error);
+    CHECK(registry.Execute("count", {{"n", 11}}).is_error);
+    CHECK(registry.Execute("count", {{"n", 4294967296LL}}).is_error);
+    CHECK(ran == 1);
+}

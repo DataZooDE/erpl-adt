@@ -20,6 +20,7 @@
 #include <erpl_adt/core/terminal.hpp>
 #include <erpl_adt/core/version.hpp>
 #include <erpl_adt/mcp/mcp_server.hpp>
+#include <erpl_adt/mcp/catalog_server.hpp>
 #include <erpl_adt/mcp/catalog_tool_handlers.hpp>
 #include <erpl_adt/mcp/http_security.hpp>
 #include <erpl_adt/mcp/http_security_sources.hpp>
@@ -128,7 +129,11 @@ void PrintMcpHelp(std::ostream& out) {
     out << "  --http               Serve JSON-RPC over HTTP at POST /mcp instead of stdio\n";
     out << "  --mcp-host <addr>    Address to bind with --http (default: 127.0.0.1)\n";
     out << "  --mcp-port <n>       Port to bind with --http (default: 8383)\n";
-    out << "  --catalog-db <path>  Also expose the catalog_* tools over a DuckDB cache\n";
+    out << "  --catalog-db <path>  Also expose the catalog_* tools over a catalog file. Until\n";
+    out << "                       it exists (before the first sync) they report that.\n";
+    out << "                       While 'catalog webui' or the desktop app holds it, the\n";
+    out << "                       calls go through that server. With --tools catalog no\n";
+    out << "                       SAP connection is set up.\n";
     out << "  --tools <families>   Expose only these tool families (adt, bw, catalog,\n";
     out << "                       abapgit; comma-separated). Default: all registered families\n";
     out << "  --abapgit-root <dir> Folder the abapgit_* tools may read and write; paths\n";
@@ -189,7 +194,7 @@ static std::string_view GetFirstPositionalArg(int argc, const char* const* argv)
         if (arg == "-v" || arg == "-vv") continue;
         if (arg.substr(0, 2) == "--") {
             auto eq = arg.find('=');
-            if (eq == std::string_view::npos && i + 1 < argc &&
+            if (eq == std::string_view::npos && !erpl_adt::CommandRouter::IsBooleanFlag(arg) && i + 1 < argc &&
                 std::string_view{argv[i + 1]}.substr(0, 2) != "--") {
                 ++i;
             }
@@ -413,6 +418,193 @@ bool FindMcpCommand(int argc, const char* const* argv) {
     return false;
 }
 
+// The catalog_* tools of `db`, on this process or through the one that serves
+// it. A server that holds the file opens it once, for the process lifetime
+// (NFR-1).
+//
+// Opened read-write, not read-only: catalog_annotate shares the connection, and
+// DuckDB lets one process write a file. A `catalog webui` that holds it is used
+// through its /mcp instead (mcp/catalog_server.hpp).
+//
+// `http`: whether this process is to serve over HTTP. It may only serve a
+// catalog it holds itself: a second server would take over the discovery file
+// and hand out the first one's token access under its own, maybe weaker, rules.
+//
+// A file that is not there yet (a client configured before the first sync) does
+// not stop the server: each call looks for it and says how to create it.
+//
+// `published_db` is set to `db` when this process holds the file for as long as
+// it serves, and so has to say so in the discovery file.
+int AttachCatalog(erpl_adt::ToolRegistry& registry, const std::string& db, bool http,
+                  std::string& published_db) {
+    using namespace erpl_adt;
+    const auto served_elsewhere = [db](const CatalogServerInfo& info) {
+        Error error{"mcp", db, std::nullopt,
+                    "The catalog is already served by process " + std::to_string(info.pid) +
+                        " on " + info.Url() + "; 'mcp --http' cannot serve it a second time.",
+                    std::nullopt, ErrorCategory::LockConflict};
+        error.hint = "Use that server, stop it first, or run mcp without --http.";
+        return error;
+    };
+    std::error_code ec;
+    if (!std::filesystem::exists(db, ec) && !ec) {
+        std::cerr << "Warning: --catalog-db: " << NoCatalogError(db).ToString() << "\n";
+        // Over HTTP too the file is held only for a call (McpHttpServer runs
+        // one at a time), so nothing is published.
+        RegisterOnDemandCatalogTools(
+            registry,
+            [db, http, served_elsewhere](bool read_only) {
+                auto access = OpenCatalogAccess(db, read_only);
+                if (http && access.IsOk() && access.Value().remote) {
+                    return Result<CatalogAccess, Error>::Err(
+                        served_elsewhere(access.Value().remote->info()));
+                }
+                return access;
+            },
+            "mcp");
+        return kExitSuccess;
+    }
+    auto access = OpenCatalogAccess(db, /*read_only=*/false);
+    if (access.IsErr()) {
+        std::cerr << "Error: --catalog-db: " << access.Error().ToString() << "\n";
+        return access.Error().ExitCode();
+    }
+    if (access.Value().remote) {
+        const auto& info = access.Value().remote->info();
+        if (http) {
+            const auto error = served_elsewhere(info);
+            std::cerr << "Error: " << error.ToString() << "\n";
+            return error.ExitCode();
+        }
+        std::cerr << "The catalog is served by process " << info.pid << " on " << info.Url()
+                  << "; the catalog tools go through it.\n";
+    }
+    if (http) {
+        // Served from here: held for as long as the server runs.
+        RegisterCatalogStoreTools(registry, access.Value().store, nullptr, "mcp");
+        published_db = db;
+    } else {
+        // Closed again at once: a stdio server holds the file only for a call.
+        std::move(access).Value().store.reset();
+        RegisterOnDemandCatalogTools(
+            registry, [db](bool read_only) { return OpenCatalogAccess(db, read_only); }, "mcp");
+    }
+    return kExitSuccess;
+}
+
+std::vector<std::string> SplitFamilies(const std::string& list) {
+    std::vector<std::string> families;
+    std::string current;
+    for (char c : list + ",") {
+        if (c != ',' && c != ' ') {
+            current.push_back(c);
+        } else if (!current.empty()) {
+            families.push_back(current);
+            current.clear();
+        }
+    }
+    return families;
+}
+
+// Applies --tools and serves the registry until the client goes away.
+// `held_db`: the catalog file this process holds, empty for none.
+int ServeMcp(const std::map<std::string, std::string>& flags,
+             erpl_adt::ToolRegistry registry, const std::string& held_db) {
+    using namespace erpl_adt;
+    const auto get = [&](const std::string& key, const std::string& def = "") {
+        auto it = flags.find(key);
+        return (it != flags.end()) ? it->second : def;
+    };
+
+    // --tools: expose only the named families. 77 tools is a large slice of an
+    // agent's prompt and most sessions use one family; an ABAP developer
+    // rarely needs the 40+ bw_* tools. The set is fixed for the process, the
+    // same for every connection to it, which is what MCP requires.
+    if (!get("tools").empty()) {
+        static const std::vector<std::string> kKnownFamilies = {"adt", "bw",
+                                                                 "catalog", "abapgit"};
+        const auto families = SplitFamilies(get("tools"));
+
+        for (const auto& family : families) {
+            if (std::find(kKnownFamilies.begin(), kKnownFamilies.end(), family) ==
+                kKnownFamilies.end()) {
+                std::cerr << "Error: --tools: unknown family '" << family
+                          << "'. Known families: adt, bw, catalog, abapgit.\n";
+                return kExitInternal;
+            }
+        }
+        const auto removed = registry.RetainFamilies(families);
+        std::cerr << "Exposing " << registry.Tools().size() << " tools ("
+                  << removed << " hidden by --tools)\n";
+    }
+
+    const bool http_transport = get("http") == "true";
+
+    // Flush on SIGTERM/SIGINT — a long-lived server must explicitly drain.
+    std::signal(SIGTERM, McpTelemetrySignalHandler);
+    std::signal(SIGINT, McpTelemetrySignalHandler);
+
+    if (http_transport) {
+        uint16_t mcp_port = 8383;
+        if (!get("mcp-port").empty()) {
+            std::string port_parse_error;
+            if (!ParsePort(get("mcp-port"), &mcp_port, &port_parse_error)) {
+                std::cerr << "Error: --mcp-port: " << port_parse_error << "\n";
+                return kExitInternal;
+            }
+        }
+        auto mcp_host = get("mcp-host", "127.0.0.1");
+
+        HttpSecurityFlagValues security_flags;
+        security_flags.cors_origin = get("cors-origin");
+        security_flags.allowed_hosts = get("allowed-hosts");
+        security_flags.auth_token = get("auth-token");
+        security_flags.auth_token_env = get("auth-token-env");
+        security_flags.has_auth_token = flags.count("auth-token") != 0;
+        security_flags.has_auth_token_env = flags.count("auth-token-env") != 0;
+        security_flags.config_path = get("config");
+        security_flags.bind_host = mcp_host;
+        auto security = ResolveHttpSecurityFromCli(security_flags, std::cerr);
+        if (!security.has_value()) {
+            return kExitInternal;
+        }
+
+        // server_started { transport, tool_count }: same tool contract as
+        // stdio (BRD.md FR-MCP-2) — a thin HTTP shim, not a second registry.
+        Telemetry::ServerStarted("http", static_cast<int>(registry.Tools().size()));
+
+        // The discovery file says who holds the catalog. With the catalog
+        // tools hidden by --tools, nothing keeps it open here.
+        const std::string published_db =
+            registry.HasTool("catalog_search") ? held_db : std::string();
+        McpHttpServer server(std::move(registry), /*serve_webui=*/false, *security);
+        const auto served = ServeCatalog(
+            server, mcp_host, mcp_port, published_db, security->auth_token,
+            [&] {
+                std::cerr << "erpl-adt MCP HTTP server listening on http://" << mcp_host << ":"
+                          << mcp_port << "/mcp\n";
+                PrintHttpSecurityPosture(*security, std::cerr);
+            });
+        if (served.IsErr()) {
+            std::cerr << "Error: " << served.Error().ToString() << "\n";
+            Telemetry::Flush();
+            return served.Error().ExitCode();
+        }
+    } else {
+        // server_started { transport, tool_count }: counts/kinds only. The MCP
+        // server speaks JSON-RPC over stdio. One $session_id spans this whole uptime.
+        Telemetry::ServerStarted("stdio", static_cast<int>(registry.Tools().size()));
+
+        // Create and run the MCP server (blocks until EOF on stdin).
+        McpServer server(std::move(registry));
+        server.Run();
+    }
+
+    // Clean shutdown: drain buffered events before exit.
+    Telemetry::Flush();
+    return 0;
+}
+
 // MCP startup and execution share one connection-flag parser.
 int HandleMcpServer(int argc, const char* const* argv) {
     using namespace erpl_adt;
@@ -428,6 +620,34 @@ int HandleMcpServer(int argc, const char* const* argv) {
         auto it = flags.find(key);
         return (it != flags.end()) ? it->second : def;
     };
+
+    // A misspelt flag must not start a server that lacks what it was meant to say.
+    {
+        std::set<std::string> known = {"http", "mcp-host", "mcp-port", "catalog-db", "tools",
+                                       "abapgit-root", "cors-origin", "allowed-hosts",
+                                       "auth-token", "auth-token-env"};
+        for (const auto& name : CommandRouter::GlobalFlagNames()) known.insert(name);
+        for (const auto& [flag, value] : flags) {
+            if (known.count(flag) == 0) {
+                std::cerr << "Error: Unknown flag --" << flag
+                          << " for 'mcp'. Nothing was done; see 'erpl-adt mcp --help'.\n";
+                return 2;
+            }
+        }
+    }
+
+    // A catalog and only its tools: nothing here talks to SAP, so none is asked
+    // for. This is the entry `setup mcp --catalog-db` writes.
+    if (flags.count("catalog-db") != 0 && flags.count("tools") != 0 &&
+        SplitFamilies(flags.at("tools")) == std::vector<std::string>{"catalog"} &&
+        flags.count("host") == 0 && flags.count("profile") == 0) {
+        ToolRegistry registry;
+        std::string held_db;
+        const int rc =
+            AttachCatalog(registry, flags.at("catalog-db"), get("http") == "true", held_db);
+        if (rc != kExitSuccess) return rc;
+        return ServeMcp(flags, std::move(registry), held_db);
+    }
 
     // A credential that can change while the server runs (a password variable
     // the client did not pass on, a locked or unreachable OS credential store)
@@ -505,121 +725,14 @@ int HandleMcpServer(int argc, const char* const* argv) {
         RegisterAbapGitTools(registry, *session, std::move(abapgit));
     }
 
-    // catalog_* tools (BRD.md FR-MCP-1) — opened once here, for the process
-    // lifetime (NFR-1). Optional: absent unless --catalog-db is passed,
-    // since not every deployment has a sunk catalog.
-    //
-    // Opened read-write, not read-only: catalog_annotate (P3 curation)
-    // shares this same connection, and DuckDB file-locking doesn't allow a
-    // second read-write connection from another process while this one is
-    // open. Trade-off accepted for now — a concurrent external `catalog
-    // sync`/`catalog annotate` CLI run against the same file while this MCP
-    // server holds it open will fail to open, rather than the NFR-2 ideal
-    // of never blocking. Revisit (e.g. two connections, or MVCC-based
-    // snapshot reads) once incremental sync (P4) needs true concurrent
-    // read+write.
+    std::string held_db;
     if (!get("catalog-db").empty()) {
-        auto store_result = DuckDbCatalogStore::Open(get("catalog-db"));
-        if (store_result.IsErr()) {
-            std::cerr << "Error: --catalog-db: " << store_result.Error().ToString() << "\n";
-            return kExitInternal;
-        }
-        std::shared_ptr<DuckDbCatalogStore> catalog_store(std::move(store_result).Value());
-        RegisterCatalogStoreTools(registry, catalog_store);
+        const int rc =
+            AttachCatalog(registry, get("catalog-db"), get("http") == "true", held_db);
+        if (rc != kExitSuccess) return rc;
     }
 
-    // --tools: expose only the named families. 77 tools is a large slice of an
-    // agent's prompt and most sessions use one family; an ABAP developer
-    // rarely needs the 40+ bw_* tools. The set is fixed for the process, the
-    // same for every connection to it, which is what MCP requires.
-    if (!get("tools").empty()) {
-        static const std::vector<std::string> kKnownFamilies = {"adt", "bw",
-                                                                 "catalog", "abapgit"};
-        std::vector<std::string> families;
-        std::string current;
-        auto flush = [&]() {
-            if (!current.empty()) {
-                families.push_back(current);
-                current.clear();
-            }
-        };
-        for (char c : get("tools")) {
-            if (c == ',' || c == ' ') {
-                flush();
-            } else {
-                current.push_back(c);
-            }
-        }
-        flush();
-
-        for (const auto& family : families) {
-            if (std::find(kKnownFamilies.begin(), kKnownFamilies.end(), family) ==
-                kKnownFamilies.end()) {
-                std::cerr << "Error: --tools: unknown family '" << family
-                          << "'. Known families: adt, bw, catalog, abapgit.\n";
-                return kExitInternal;
-            }
-        }
-        const auto removed = registry.RetainFamilies(families);
-        std::cerr << "Exposing " << registry.Tools().size() << " tools ("
-                  << removed << " hidden by --tools)\n";
-    }
-
-    const bool http_transport = get("http") == "true";
-
-    // Flush on SIGTERM/SIGINT — a long-lived server must explicitly drain.
-    std::signal(SIGTERM, McpTelemetrySignalHandler);
-    std::signal(SIGINT, McpTelemetrySignalHandler);
-
-    if (http_transport) {
-        uint16_t mcp_port = 8383;
-        if (!get("mcp-port").empty()) {
-            std::string port_parse_error;
-            if (!ParsePort(get("mcp-port"), &mcp_port, &port_parse_error)) {
-                std::cerr << "Error: --mcp-port: " << port_parse_error << "\n";
-                return kExitInternal;
-            }
-        }
-        auto mcp_host = get("mcp-host", "127.0.0.1");
-
-        HttpSecurityFlagValues security_flags;
-        security_flags.cors_origin = get("cors-origin");
-        security_flags.allowed_hosts = get("allowed-hosts");
-        security_flags.auth_token = get("auth-token");
-        security_flags.auth_token_env = get("auth-token-env");
-        security_flags.config_path = get("config");
-        security_flags.bind_host = mcp_host;
-        auto security = ResolveHttpSecurityFromCli(security_flags, std::cerr);
-        if (!security.has_value()) {
-            return kExitInternal;
-        }
-
-        // server_started { transport, tool_count }: same tool contract as
-        // stdio (BRD.md FR-MCP-2) — a thin HTTP shim, not a second registry.
-        Telemetry::ServerStarted("http", static_cast<int>(registry.Tools().size()));
-
-        McpHttpServer server(std::move(registry), /*serve_webui=*/false, *security);
-        std::cerr << "erpl-adt MCP HTTP server listening on http://" << mcp_host << ":"
-                  << mcp_port << "/mcp\n";
-        PrintHttpSecurityPosture(*security, std::cerr);
-        if (!server.Run(mcp_host, mcp_port)) {
-            std::cerr << "Error: failed to bind " << mcp_host << ":" << mcp_port << "\n";
-            Telemetry::Flush();
-            return kExitInternal;
-        }
-    } else {
-        // server_started { transport, tool_count }: counts/kinds only. The MCP
-        // server speaks JSON-RPC over stdio. One $session_id spans this whole uptime.
-        Telemetry::ServerStarted("stdio", static_cast<int>(registry.Tools().size()));
-
-        // Create and run the MCP server (blocks until EOF on stdin).
-        McpServer server(std::move(registry));
-        server.Run();
-    }
-
-    // Clean shutdown: drain buffered events before exit.
-    Telemetry::Flush();
-    return 0;
+    return ServeMcp(flags, std::move(registry), held_db);
 }
 
 } // anonymous namespace
@@ -809,9 +922,18 @@ int main(int argc, const char* argv[]) {
         static const std::set<std::string_view> kLegacySubcommands = {
             "deploy", "status", "pull", "activate", "discover"};
         if (!first.empty() && !kLegacySubcommands.count(first)) {
-            std::cerr << "Error: unknown command '" << first
-                      << "'. Run 'erpl-adt --help' to see all available command groups.\n";
-            return kExitInternal;
+            const std::string message = "Unknown command '" + std::string(first) +
+                "'. Run 'erpl-adt --help' to see all available command groups.";
+            bool json = false;
+            for (int i = 1; i < argc; ++i) json = json || std::string_view{argv[i]} == "--json";
+            if (json) {
+                std::cerr << nlohmann::json{{"error", {{"message", message},
+                                                       {"category", "validation"},
+                                                       {"exit_code", 2}}}}.dump() << "\n";
+            } else {
+                std::cerr << "Error: " << message << "\n";
+            }
+            return 2;
         }
     }
 

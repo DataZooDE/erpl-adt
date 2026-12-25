@@ -2,23 +2,41 @@
 
 #include <yaml-cpp/yaml.h>
 
-#include <set>
+#include <cctype>
 
 namespace erpl_adt {
 
 namespace {
 
-bool IsValidConfidentiality(const std::string& value) {
-    static const std::set<std::string> kAllowed = {"Public", "Internal", "Confidential"};
-    return kAllowed.count(value) > 0;
-}
-
-std::optional<std::string> OptScalar(const YAML::Node& node, const char* key) {
-    if (!node[key] || !node[key].IsScalar()) return std::nullopt;
-    return node[key].as<std::string>();
-}
-
 } // anonymous namespace
+
+std::optional<std::string> NormalizeConfidentiality(const std::string& value) {
+    const auto lower = [](std::string text) {
+        for (auto& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return text;
+    };
+    if (value.empty()) return value;
+    for (const char* allowed : {"Public", "Internal", "Confidential"}) {
+        if (lower(value) == lower(allowed)) return std::string(allowed);
+    }
+    return std::nullopt;
+}
+
+std::optional<std::string> CheckOverlayEntry(OverlayEntry& entry) {
+    if (!entry.definition && !entry.owner && !entry.lob && !entry.confidentiality) {
+        return "nothing to curate: give definition, owner, lob or confidentiality "
+               "(\"\" clears a field)";
+    }
+    if (entry.confidentiality) {
+        auto normal = NormalizeConfidentiality(*entry.confidentiality);
+        if (!normal) {
+            return "invalid confidentiality '" + *entry.confidentiality +
+                   "' (expected Public|Internal|Confidential)";
+        }
+        entry.confidentiality = std::move(normal);
+    }
+    return std::nullopt;
+}
 
 Result<std::vector<OverlayEntry>, std::string> ParseOverlayYaml(const std::string& yaml_text) {
     std::vector<OverlayEntry> entries;
@@ -51,15 +69,27 @@ Result<std::vector<OverlayEntry>, std::string> ParseOverlayYaml(const std::strin
                 "Overlay entry '" + entry.entity_id + "' must be a map of business fields");
         }
 
-        entry.definition = OptScalar(node, "definition");
-        entry.owner = OptScalar(node, "owner");
-        entry.lob = OptScalar(node, "lob");
-        entry.confidentiality = OptScalar(node, "confidentiality");
-        if (entry.confidentiality.has_value() && !IsValidConfidentiality(*entry.confidentiality)) {
+        const auto fail = [&entry](const std::string& why) {
             return Result<std::vector<OverlayEntry>, std::string>::Err(
-                "Overlay entry '" + entry.entity_id + "': invalid confidentiality '" +
-                *entry.confidentiality + "' (expected Public|Internal|Confidential)");
+                "Overlay entry '" + entry.entity_id + "': " + why);
+        };
+        for (const auto& field : node) {
+            const auto key = field.first.as<std::string>();
+            auto* target = key == "definition"        ? &entry.definition
+                           : key == "owner"           ? &entry.owner
+                           : key == "lob"             ? &entry.lob
+                           : key == "confidentiality" ? &entry.confidentiality
+                                                      : nullptr;
+            if (target == nullptr) {
+                return fail("unknown field '" + key +
+                            "' (definition, owner, lob, confidentiality)");
+            }
+            if (!field.second.IsScalar()) {
+                return fail("'" + key + "' needs a text; \"\" clears the field");
+            }
+            *target = field.second.as<std::string>();
         }
+        if (auto why = CheckOverlayEntry(entry)) return fail(*why);
 
         entries.push_back(std::move(entry));
     }
@@ -71,7 +101,11 @@ ApplyOverlayResult ApplyOverlay(ICatalogStore& store, const std::vector<OverlayE
                                  const std::string& curated_by) {
     ApplyOverlayResult result;
 
-    for (const auto& entry : entries) {
+    for (auto entry : entries) {
+        if (auto why = CheckOverlayEntry(entry)) {
+            result.write_errors.push_back(entry.entity_id + ": " + *why);
+            continue;
+        }
         auto id = EntityId::Create(entry.entity_id);
         if (id.IsErr()) {
             result.orphan_ids.push_back(entry.entity_id);
@@ -100,6 +134,11 @@ ApplyOverlayResult ApplyOverlay(ICatalogStore& store, const std::vector<OverlayE
             continue;
         }
         ++result.applied_count;
+    }
+
+    if (result.applied_count > 0) {
+        auto refreshed = store.RefreshSearchIndex();
+        if (refreshed.IsErr()) result.write_errors.push_back(refreshed.Error().ToString());
     }
 
     return result;

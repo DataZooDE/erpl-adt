@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Hand-made from docs/bw-protocol-spec.md 21.5. NetWeaver based BW serves no DTPA document, so there is no capture. -->
+<!-- Hand-made from docs/bw-protocol-spec.md 21.5. NetWeaver based BW serves no DTPA document, so there is no capture,
+     and the A4H backend has no simple transformation for it either (only CL_RSO_RES_DTPA_URI_BILDR): unverified. -->
 <dtpa:dataTransferProcess xmlns:dtpa="http://www.sap.com/bw/modeling/DataTransferProcess.ecore"
     name="ZDTP_COMPLEX"
     description="Complex DTP"
-    type="FLEXIBLE">
+    type="FLEXIBLE" newerFlag="7">
   <source><dataSource name="ZRSDS_ERP" sourceSystem="ERPCLNT100"/></source>
   <target><dataStoreObject name="ZADSO_STAGE"/></target>
 
-  <requestSelection mode="DELTA" onlyLastRequest="false"/>
+  <requestSelection mode="DELTA" onlyLastRequest="false" getAllNewDataRequestByRequest="true"/>
   <extractionSettings packageSize="50000" parallelExtraction="true"/>
   <execution processingMode="SERIAL" sapHanaExecution="true"/>
   <runtimeProperties maxRuntimeSec="3600" tempStorage="HANA"/>
@@ -15,6 +16,7 @@
   <filter>
     <fields name="CALDAY" field="0CALDAY" selected="true" filterSelection="BT" selectionType="RANGE">
       <selection low="20240101" high="20241231" operator="BT" excluding="false"/>
+      <routine>l_t_range-low = sy-datum.</routine>
     </fields>
     <fields name="COMP_CODE" field="0COMP_CODE" selected="true" filterSelection="EQ" selectionType="SINGLE">
       <selection low="1000" operator="EQ" excluding="false"/>

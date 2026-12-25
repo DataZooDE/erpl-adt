@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Least privilege: dialog and clipboard are only used from Rust",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

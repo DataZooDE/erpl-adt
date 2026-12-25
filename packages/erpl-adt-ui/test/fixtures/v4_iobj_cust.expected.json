@@ -1,0 +1,32 @@
+{
+ "attributes": [
+  {
+   "attr_type": "NAV",
+   "attribute_iobj": "0D_FC_INDUS",
+   "nav_name": "0D_FC_CUST__0D_FC_INDUS",
+   "time_dependent": true
+  },
+  {
+   "attr_type": "NAV",
+   "attribute_iobj": "0D_FC_COUN",
+   "nav_name": "0D_FC_CUST__0D_FC_COUN",
+   "time_dependent": false
+  }
+ ],
+ "id": "5e49f94d1446776e753c30e2fcd2cda7e97d1b7dd52753feb8752d46ceb6364b",
+ "iobj": [
+  {
+   "aggregation": null,
+   "decimals": null,
+   "exception_aggregation": null,
+   "exception_ref_iobj": null,
+   "fixed_currency": null,
+   "fixed_unit": null,
+   "inflow_iobj": null,
+   "inventory_type": null,
+   "iobj_type": "CHA",
+   "outflow_iobj": null,
+   "unit_iobj": null
+  }
+ ]
+}

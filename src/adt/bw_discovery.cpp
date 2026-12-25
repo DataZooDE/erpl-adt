@@ -5,11 +5,36 @@
 #include <tinyxml2.h>
 
 #include <algorithm>
+#include <array>
 #include <string>
 
 namespace erpl_adt {
 
 namespace {
+
+// "...adso-v1_12_0+xml" -> {1, 12, 0}; parts left out are zero. All zero for an
+// unversioned type, and for a version that is not one to three numbers of sane
+// size followed by "+" or nothing: the server's text must not outrank a real one.
+std::array<int, 3> VersionOf(const std::string& content_type) {
+    constexpr std::array<int, 3> kUnversioned{0, 0, 0};
+    constexpr int kLargestPart = 1000000;
+    const auto start = content_type.rfind("-v");
+    if (start == std::string::npos) return kUnversioned;
+    std::array<int, 3> version = kUnversioned;
+    size_t pos = start + 2;
+    for (size_t i = 0; i < version.size(); ++i) {
+        const size_t first = pos;
+        while (pos < content_type.size() &&
+               std::isdigit(static_cast<unsigned char>(content_type[pos])) != 0) {
+            version[i] = version[i] * 10 + (content_type[pos++] - '0');
+            if (version[i] > kLargestPart) return kUnversioned;
+        }
+        if (pos == first) return kUnversioned;
+        if (pos >= content_type.size() || content_type[pos] == '+') return version;
+        if (content_type[pos++] != '_') return kUnversioned;
+    }
+    return kUnversioned;  // a fourth part
+}
 
 const char* kBwDiscoveryPath = "/sap/bw/modeling/discovery";
 
@@ -105,7 +130,10 @@ Result<BwDiscoveryResult, Error> ParseDiscoveryResponse(std::string_view xml) {
                 // <accept> or <app:accept>
                 if (NameEndsWith(child_name, "accept")) {
                     const char* text = child->GetText();
-                    if (text) content_type = text;
+                    if (text && (content_type.empty() ||
+                                 VersionOf(content_type) < VersionOf(text))) {
+                        content_type = text;
+                    }
                 }
             }
 
@@ -195,6 +223,12 @@ Result<BwDiscoveryResult, Error> ParseDiscoveryResponse(std::string_view xml) {
 } // anonymous namespace
 
 Result<BwDiscoveryResult, Error> BwDiscover(IAdtSession& session) {
+    auto* cache = session.DiscoveryCache();
+    if (cache != nullptr) {
+        std::lock_guard<std::mutex> lock(cache->mutex);
+        if (cache->result) return Result<BwDiscoveryResult, Error>::Ok(*cache->result);
+    }
+
     HttpHeaders headers;
     headers["Accept"] = "application/atomsvc+xml";
 
@@ -211,7 +245,14 @@ Result<BwDiscoveryResult, Error> BwDiscover(IAdtSession& session) {
         return Result<BwDiscoveryResult, Error>::Err(std::move(error));
     }
 
-    return ParseDiscoveryResponse(http.body);
+    auto parsed = ParseDiscoveryResponse(http.body);
+    if (cache != nullptr) {
+        std::lock_guard<std::mutex> lock(cache->mutex);
+        if (parsed.IsOk()) {
+            cache->result = std::make_shared<const BwDiscoveryResult>(parsed.Value());
+        }
+    }
+    return parsed;
 }
 
 Result<std::string, Error> BwResolveEndpoint(
@@ -263,9 +304,9 @@ std::string BwResolveContentType(
     std::transform(lower_tlogo.begin(), lower_tlogo.end(), lower_tlogo.begin(),
                    [](unsigned char c) { return std::tolower(c); });
 
-    // Two-pass search: first prefer versioned content types (from <app:accept>),
-    // then fall back to any non-empty content type.  Versioned types contain
-    // "-v" followed by a version number (e.g. "-v2_1_0+xml").
+    // Prefer the newest versioned type (from <app:accept>; versioned types
+    // contain "-v", e.g. "-v2_1_0+xml"), else any non-empty content type.
+    std::string best;
     std::string fallback;
     for (const auto& entry : discovery.services) {
         std::string lower_term = entry.term;
@@ -275,13 +316,14 @@ std::string BwResolveContentType(
             continue;
         }
         if (entry.content_type.find("-v") != std::string::npos) {
-            return entry.content_type;
-        }
-        if (fallback.empty()) {
+            if (best.empty() || VersionOf(best) < VersionOf(entry.content_type)) {
+                best = entry.content_type;
+            }
+        } else if (fallback.empty()) {
             fallback = entry.content_type;
         }
     }
-    return fallback;
+    return best.empty() ? fallback : best;
 }
 
 std::string BwObjectMediaType(IAdtSession& session, const std::string& tlogo) {

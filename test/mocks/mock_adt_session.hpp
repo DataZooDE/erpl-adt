@@ -76,6 +76,13 @@ public:
 
     MockAdtSession() = default;
 
+    // Opt in to the per-session BW discovery cache, as real sessions have it.
+    // Off by default so that a test's queued responses are the object reads.
+    void EnableDiscoveryCache() { discovery_cache_enabled_ = true; }
+    BwDiscoveryCache* DiscoveryCache() override {
+        return discovery_cache_enabled_ ? &discovery_cache_ : nullptr;
+    }
+
     // -- Enqueue canned responses -------------------------------------------
 
     void EnqueueGet(Result<HttpResponse, Error> response) {
@@ -209,6 +216,13 @@ public:
         return Dequeue(delete_responses_, "Delete", path);
     }
 
+    void SetReadTimeout(std::optional<std::chrono::seconds> timeout) override {
+        read_timeouts_.push_back(timeout);
+    }
+    [[nodiscard]] const std::vector<std::optional<std::chrono::seconds>>& ReadTimeouts() const {
+        return read_timeouts_;
+    }
+
     void SetStateful(bool enabled) override {
         stateful_ = enabled;
     }
@@ -269,11 +283,14 @@ private:
 
     // Call history
     std::vector<GetCall> get_calls_;
+    bool discovery_cache_enabled_ = false;
+    BwDiscoveryCache discovery_cache_;
     std::vector<PostCall> post_calls_;
     std::vector<PutCall> put_calls_;
     std::vector<DeleteCall> delete_calls_;
     std::vector<PollCall> poll_calls_;
     size_t csrf_call_count_ = 0;
+    std::vector<std::optional<std::chrono::seconds>> read_timeouts_;
     bool stateful_ = false;
 };
 

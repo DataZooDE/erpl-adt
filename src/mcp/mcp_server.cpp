@@ -2,6 +2,7 @@
 
 #include <erpl_adt/core/telemetry.hpp>
 #include <erpl_adt/core/version.hpp>
+#include <erpl_adt/mcp/ui_resources.hpp>
 
 #include <chrono>
 #include <optional>
@@ -13,6 +14,30 @@ McpServer::McpServer(ToolRegistry registry,
                      std::istream& in,
                      std::ostream& out)
     : registry_(std::move(registry)), in_(in), out_(out) {}
+
+namespace {
+
+// A client over stdio is a model's context: it cannot ask catalog_export for
+// everything, or for more than this. Over HTTP (the web UI's download) it can.
+constexpr long long kMaxStdioExportChars = 1000000;
+
+void LimitExport(nlohmann::json& message) {
+    if (!message.is_object() || message.value("method", nlohmann::json()) != "tools/call") return;
+    const auto params = message.find("params");
+    if (params == message.end() || !params->is_object() ||
+        params->value("name", nlohmann::json()) != "catalog_export") {
+        return;
+    }
+    const auto args = params->find("arguments");
+    if (args == params->end() || !args->is_object()) return;
+    const auto max = args->find("max_chars");
+    if (max != args->end() && max->is_number() &&
+        (max->get<double>() <= 0 || max->get<double>() > kMaxStdioExportChars)) {
+        args->erase("max_chars");
+    }
+}
+
+}  // namespace
 
 void McpServer::Run() {
     std::string line;
@@ -29,6 +54,7 @@ void McpServer::Run() {
             continue;
         }
 
+        LimitExport(message);
         std::optional<nlohmann::json> response;
         try {
             response = HandleMessage(message);
@@ -94,12 +120,20 @@ std::optional<nlohmann::json> McpServer::HandleMessage(
 
     auto id = message["id"];
 
-    if (method == "initialize") {
+    if (method == "ping") {
+        return MakeResult(id, nlohmann::json::object());
+    } else if (method == "initialize") {
         return HandleInitialize(params, id);
     } else if (method == "tools/list") {
         return HandleToolsList(id);
     } else if (method == "tools/call") {
         return HandleToolsCall(params, id);
+    } else if (method == "resources/list") {
+        return MakeResult(id, {{"resources", ListUiResources(registry_)}});
+    } else if (method == "resources/read") {
+        return HandleResourcesRead(params, id);
+    } else if (method == "resources/templates/list") {
+        return MakeResult(id, {{"resourceTemplates", nlohmann::json::array()}});
     } else {
         return MakeError(id, -32601, "Method not found: " + method);
     }
@@ -111,6 +145,14 @@ std::optional<nlohmann::json> McpServer::HandleMessage(
 // aspirational. Anything newer negotiates down to it.
 const char* const kSupportedProtocolVersions[] = {"2025-06-18", "2025-03-26",
                                                   "2024-11-05"};
+
+void McpServer::Prepare(const nlohmann::json& message) const {
+    if (!message.is_object() || message.value("method", nlohmann::json()) != "tools/call") return;
+    const auto params = message.find("params");
+    if (params == message.end() || !params->is_object()) return;
+    const auto name = params->find("name");
+    if (name != params->end() && name->is_string()) registry_.Prepare(name->get<std::string>());
+}
 
 nlohmann::json McpServer::HandleInitialize(
     const nlohmann::json& params, const nlohmann::json& id) {
@@ -135,7 +177,13 @@ nlohmann::json McpServer::HandleInitialize(
     nlohmann::json result;
     result["protocolVersion"] = negotiated;
     result["capabilities"] = {
-        {"tools", nlohmann::json::object()}
+        {"tools", nlohmann::json::object()},
+        // The views are static: nothing to subscribe to, and the list is
+        // fixed for the life of the process.
+        {"resources", {{"subscribe", false}, {"listChanged", false}}},
+        {"extensions",
+         {{kMcpUiExtensionId,
+           {{"mimeTypes", nlohmann::json::array({kMcpAppMimeType})}}}}}
     };
     result["serverInfo"] = {
         {"name", "erpl-adt"},
@@ -165,6 +213,10 @@ nlohmann::json McpServer::HandleToolsList(const nlohmann::json& id) {
         }
         if (!schema.output_schema.is_null()) {
             tool["outputSchema"] = schema.output_schema;
+        }
+        // MCP Apps hosts render this tool's result with the linked view.
+        if (const auto view = UiResourceUriForTool(schema.name)) {
+            tool["_meta"] = {{"ui", {{"resourceUri", *view}}}};
         }
         tools.push_back(std::move(tool));
     }
@@ -213,7 +265,8 @@ nlohmann::json McpServer::HandleToolsCall(
                         TelemetryProp::Num("duration_ms", static_cast<long long>(tel_ms))});
 
     nlohmann::json response_result;
-    response_result["content"] = result.content;
+    // Moved, not copied: an export is many megabytes.
+    response_result["content"] = std::move(result.content);
     // Both, deliberately: the spec asks a tool returning structured content to
     // also serialize it into a text block, so clients that predate
     // structuredContent keep working unchanged.
@@ -221,14 +274,32 @@ nlohmann::json McpServer::HandleToolsCall(
         // MCP revisions supported by this server require an object here.
         // Keep the original JSON in the text block for existing consumers.
         response_result["structuredContent"] = result.structured.is_object()
-            ? result.structured
-            : nlohmann::json{{"result", result.structured}};
+            ? std::move(result.structured)
+            : nlohmann::json{{"result", std::move(result.structured)}};
     }
     if (result.is_error) {
         response_result["isError"] = true;
     }
 
-    return MakeResult(id, response_result);
+    return MakeResult(id, std::move(response_result));
+}
+
+nlohmann::json McpServer::HandleResourcesRead(
+    const nlohmann::json& params, const nlohmann::json& id) {
+    if (!params.contains("uri") || !params["uri"].is_string() ||
+        params["uri"].get<std::string>().empty()) {
+        return MakeError(id, -32602,
+                         "resources/read requires a non-empty string 'uri'");
+    }
+    const auto uri = params["uri"].get<std::string>();
+    auto contents = ReadUiResource(registry_, uri);
+    if (!contents) {
+        // -32002 is MCP's "resource not found".
+        auto error = MakeError(id, -32002, "Resource not found: " + uri);
+        error["error"]["data"] = {{"uri", uri}};
+        return error;
+    }
+    return MakeResult(id, *contents);
 }
 
 nlohmann::json McpServer::MakeError(

@@ -1,0 +1,159 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "id": "2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "chain": [
+     {
+      "depth": 1,
+      "detail": {
+       "alias": "U1.ADSO.2",
+       "node": "U1",
+       "node_type": "union"
+      },
+      "field_mapping": [
+       {
+        "from_field": "0CALDAY",
+        "to_field": "0CALDAY"
+       },
+       {
+        "from_field": "0CALMONTH",
+        "to_field": "0CALMONTH"
+       },
+       {
+        "from_field": "ZDOCTYPE",
+        "to_field": "ZDOCTYPE"
+       },
+       {
+        "from_field": "ZSALESORG",
+        "to_field": "ZSALESORG"
+       },
+       {
+        "from_field": "ZDISTRCH",
+        "to_field": "ZDISTRCH"
+       },
+       {
+        "from_field": "ZDIVISION",
+        "to_field": "ZDIVISION"
+       },
+       {
+        "from_field": "ZCUSTOMER",
+        "to_field": "ZCUSTOMER"
+       },
+       {
+        "from_field": "ZCUSTSALE",
+        "to_field": "ZCUSTSALE"
+       },
+       {
+        "from_field": "ZCUSTGRP",
+        "to_field": "ZCUSTGRP"
+       },
+       {
+        "from_field": "ZMATERIAL",
+        "to_field": "ZMATERIAL"
+       },
+       {
+        "from_field": "ZMATLGRP",
+        "to_field": "ZMATLGRP"
+       },
+       {
+        "from_field": "ZPRODH",
+        "to_field": "ZPRODH"
+       },
+       {
+        "from_field": "ZPLANT",
+        "to_field": "ZPLANT"
+       },
+       {
+        "from_field": "0UNIT",
+        "to_field": "0UNIT"
+       },
+       {
+        "from_field": "0CURRENCY",
+        "to_field": "0CURRENCY"
+       },
+       {
+        "from_field": "ZBILQTY",
+        "to_field": "ZBILQTY"
+       },
+       {
+        "from_field": "ZBILVAL",
+        "to_field": "ZBILVAL"
+       },
+       {
+        "from_field": "ZBILCOST",
+        "to_field": "ZBILCOST"
+       },
+       {
+        "from_field": "ZMARGIN",
+        "to_field": "ZMARGIN"
+       },
+       {
+        "from_field": "ZBILUSD",
+        "to_field": "ZBILUSD"
+       },
+       {
+        "from_field": "ZCOUNTER",
+        "to_field": "ZCOUNTER"
+       }
+      ],
+      "from_display_name": "ZSDR02",
+      "from_id": "2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b",
+      "from_object_type": "ADSO",
+      "from_technical_name": "ZSDR02",
+      "id": "2c79c5fdd0fd15f62e26594cc4b749a2608f9543ced40ace461c0e9b0163991b->76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284#hcpr_input#U1#U1.ADSO.2",
+      "kind": "hcpr_input",
+      "label": "union · 21 fields",
+      "resolution": "resolved",
+      "to_display_name": "Sales: orders and billing",
+      "to_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+      "to_object_type": "HCPR",
+      "to_technical_name": "ZSDC01"
+     },
+     {
+      "depth": 2,
+      "from_display_name": "Sales: orders and billing",
+      "from_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+      "from_object_type": "HCPR",
+      "from_technical_name": "ZSDC01",
+      "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
+      "kind": "elem-provider",
+      "label": "provides",
+      "resolution": "resolved",
+      "to_display_name": "Sales by customer",
+      "to_id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
+      "to_object_type": "ELEM",
+      "to_technical_name": "ZQ_SALES_BY_CUSTOMER"
+     },
+     {
+      "depth": 2,
+      "from_display_name": "Sales: orders and billing",
+      "from_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
+      "from_object_type": "HCPR",
+      "from_technical_name": "ZSDC01",
+      "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
+      "kind": "xref",
+      "label": "provides",
+      "resolution": "resolved",
+      "to_display_name": "Sales overview",
+      "to_id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
+      "to_object_type": "ELEM",
+      "to_technical_name": "ZQ_SALES_OVERVIEW"
+     }
+    ],
+    "direction": "down",
+    "truncated": false
+   },
+   "tool": "catalog_lineage"
+  }
+ ],
+ "case": "c2_downstream_zsdr02"
+}

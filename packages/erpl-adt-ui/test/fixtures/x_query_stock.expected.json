@@ -1,0 +1,52 @@
+{
+ "id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2",
+ "x_query_axes": [
+  {
+   "axis": "rows",
+   "name": "0CALMONTH"
+  },
+  {
+   "axis": "columns",
+   "name": "1KYFNM"
+  }
+ ],
+ "x_query_conditions": [],
+ "x_query_filters": [
+  {
+   "formula": "2007",
+   "kind": "Fixed",
+   "name": "0CALYEAR"
+  }
+ ],
+ "x_query_keyfigures": [
+  {
+   "component_type": "selection",
+   "formula": "0D_FC_NETSA",
+   "name": "Net Sales (Analytic Engine - Demo)"
+  },
+  {
+   "component_type": "selection",
+   "formula": "0D_FC_NETSA WHERE 0CALMONTH = 0CURMEM_CALMONTH - 1",
+   "name": "Previous"
+  },
+  {
+   "component_type": "formula",
+   "formula": "Net Sales (Analytic Engine - Demo) - Previous",
+   "name": "Difference"
+  }
+ ],
+ "x_query_provider": [
+  {
+   "provider": "ZT133E1"
+  }
+ ],
+ "x_query_variables": [
+  {
+   "description": "CURRENT MEMBER (0CALMONTH)",
+   "info_object": "0CALMONTH",
+   "input_type": "Optional",
+   "name": "0CURMEM_CALMONTH",
+   "proc_type": "ReplacementPath"
+  }
+ ]
+}

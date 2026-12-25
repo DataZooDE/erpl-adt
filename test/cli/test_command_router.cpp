@@ -13,6 +13,14 @@ using namespace erpl_adt;
 // Parse
 // ===========================================================================
 
+namespace {
+CommandHelp HelpWithFlag(const std::string& name) {
+    CommandHelp help;
+    help.flags = {{name, "<v>", "a flag", false}};
+    return help;
+}
+}  // namespace
+
 TEST_CASE("CommandRouter::Parse: group and action", "[cli][router]") {
     const char* argv[] = {"erpl-adt", "search", "objects"};
     auto result = CommandRouter::Parse(3, argv);
@@ -125,7 +133,7 @@ TEST_CASE("CommandRouter: default action with flags before positional",
         CHECK(args.positional[0] == "Z*");
         CHECK(args.flags.at("max") == "10");
         return 0;
-    });
+    }, HelpWithFlag("max"));
     router.SetDefaultAction("search", "query");
 
     const char* argv[] = {"erpl-adt", "search", "--max=10", "Z*"};
@@ -139,7 +147,7 @@ TEST_CASE("CommandRouter: unknown command returns 1", "[cli][router]") {
     const char* argv[] = {"erpl-adt", "unknown", "cmd"};
     int exit_code = router.Dispatch(3, argv);
 
-    CHECK(exit_code == 1);
+    CHECK(exit_code == 2);
 }
 
 TEST_CASE("CommandRouter: handler return code propagated", "[cli][router]") {
@@ -374,7 +382,7 @@ TEST_CASE("CommandRouter: unknown group with --help returns 1", "[cli][router][h
 
     const char* argv[] = {"erpl-adt", "nonexistent", "--help"};
     int exit_code = router.Dispatch(3, argv);
-    CHECK(exit_code == 1);
+    CHECK(exit_code == 2);
 }
 
 // ===========================================================================
@@ -445,7 +453,7 @@ TEST_CASE("CommandRouter: default action with flags", "[cli][router][default]") 
         auto it = args.flags.find("type");
         if (it != args.flags.end()) captured_type = it->second;
         return 0;
-    });
+    }, HelpWithFlag("type"));
     router.SetDefaultAction("search", "query");
 
     const char* argv[] = {"erpl-adt", "search", "ZCL_*", "--type", "CLAS"};
@@ -524,7 +532,7 @@ TEST_CASE("CommandRouter: --json unknown command outputs JSON error", "[cli][rou
 
     const char* argv[] = {"erpl-adt", "--json", "bogus", "cmd"};
     int exit_code = router.Dispatch(4, argv);
-    CHECK(exit_code == 1);
+    CHECK(exit_code == 2);
 }
 
 TEST_CASE("CommandRouter: --json missing group outputs JSON error", "[cli][router][json]") {
@@ -533,7 +541,7 @@ TEST_CASE("CommandRouter: --json missing group outputs JSON error", "[cli][route
 
     const char* argv[] = {"erpl-adt", "--json"};
     int exit_code = router.Dispatch(2, argv);
-    CHECK(exit_code == 1);
+    CHECK(exit_code == 2);
 }
 
 TEST_CASE("CommandRouter: --no-xref-edges is treated as boolean flag (5lu)", "[cli][router]") {
@@ -564,7 +572,7 @@ TEST_CASE("CommandRouter: --json unknown action in known group outputs JSON erro
 
     const char* argv[] = {"erpl-adt", "--json", "search", "nonexistent"};
     int exit_code = router.Dispatch(4, argv);
-    CHECK(exit_code == 1);
+    CHECK(exit_code == 2);
 }
 
 // ===========================================================================
@@ -595,7 +603,7 @@ CommandHelp HelpWithActivate() {
 
 }  // namespace
 
-TEST_CASE("CommandRouter: unknown flag warns and still runs the command",
+TEST_CASE("CommandRouter: an unknown flag is an error and nothing runs",
           "[cli][router][flags]") {
     CommandRouter router;
     bool called = false;
@@ -603,10 +611,19 @@ TEST_CASE("CommandRouter: unknown flag warns and still runs the command",
                     HelpWithActivate());
     const char* argv[] = {"erpl-adt", "g", "a", "--activte"};
     auto r = DispatchCapturingStderr(router, 4, argv);
-    CHECK(called);
-    CHECK(r.code == 0);
-    CHECK(r.err.find("warning: unknown flag --activte for 'g a' (did you mean --activate?)") !=
+    CHECK_FALSE(called);
+    CHECK(r.code == 2);
+    CHECK(r.err.find("Unknown flag --activte for 'g a' (did you mean --activate?)") !=
           std::string::npos);
+    CHECK(r.err.find("Nothing was done") != std::string::npos);
+
+    // In JSON mode a JSON error with category and exit code, properly escaped (#84).
+    const char* argv_json[] = {"erpl-adt", "--json", "g", "a", "--act\"ivte"};
+    auto j = DispatchCapturingStderr(router, 5, argv_json);
+    CHECK(j.code == 2);
+    const auto parsed = nlohmann::json::parse(j.err);
+    CHECK(parsed["error"]["category"] == "validation");
+    CHECK(parsed["error"]["exit_code"] == 2);
 }
 
 TEST_CASE("CommandRouter: known and global flags do not warn", "[cli][router][flags]") {
@@ -619,54 +636,24 @@ TEST_CASE("CommandRouter: known and global flags do not warn", "[cli][router][fl
     CHECK(r.err.empty());
 }
 
-TEST_CASE("CommandRouter: unknown flag without a close match warns without a hint",
+TEST_CASE("CommandRouter: an unknown flag without a close match gets no hint",
           "[cli][router][flags]") {
     CommandRouter router;
     router.Register("g", "a", "desc", [](const CommandArgs&) { return 0; }, HelpWithActivate());
     const char* argv[] = {"erpl-adt", "g", "a", "--completely-different"};
     auto r = DispatchCapturingStderr(router, 4, argv);
-    CHECK(r.code == 0);
-    CHECK(r.err.find("warning: unknown flag --completely-different for 'g a'") !=
-          std::string::npos);
+    CHECK(r.code == 2);
     CHECK(r.err.find("did you mean") == std::string::npos);
 }
 
-TEST_CASE("CommandRouter: a strict command refuses an unknown flag without running",
-          "[cli][router][flags]") {
-    CommandRouter router;
-    bool called = false;
-    router.Register("g", "a", "desc", [&](const CommandArgs&) { called = true; return 0; },
-                    HelpWithActivate());
-    router.Register("g", "b", "desc", [](const CommandArgs&) { return 0; }, HelpWithActivate());
-    router.SetStrictFlags("g", "a");
-    const char* argv[] = {"erpl-adt", "g", "a", "--activte"};
-    auto r = DispatchCapturingStderr(router, 4, argv);
-    CHECK_FALSE(called);
-    CHECK(r.code == 99);
-    CHECK(r.err.find("did you mean --activate?") != std::string::npos);
-    CHECK(r.err.find("Nothing was done") != std::string::npos);
-    // Only that command is strict.
-    const char* argv_b[] = {"erpl-adt", "g", "b", "--activte"};
-    CHECK(DispatchCapturingStderr(router, 4, argv_b).code == 0);
+TEST_CASE("CommandRouter::Parse: repeated scope flags of catalog add up", "[cli][router]") {
+    const char* argv[] = {"erpl-adt", "catalog", "sync", "c.duckdb", "--infoarea", "ZA",
+                          "--package", "ZP", "--infoarea=ZB", "--package", "ZQ,ZR"};
+    auto result = CommandRouter::Parse(11, argv);
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().flags.at("infoarea") == "ZA,ZB");
+    CHECK(result.Value().flags.at("package") == "ZP,ZQ,ZR");
 
-    // In JSON mode the refusal is a JSON error with category and exit code,
-    // properly escaped (#84).
-    const char* argv_json[] = {"erpl-adt", "--json", "g", "a", "--act\"ivte"};
-    auto j = DispatchCapturingStderr(router, 5, argv_json);
-    CHECK(j.code == 99);
-    const auto parsed = nlohmann::json::parse(j.err);
-    CHECK(parsed["error"]["category"] == "validation");
-    CHECK(parsed["error"]["exit_code"] == 99);
-    CHECK(parsed["error"]["message"].get<std::string>().find("Nothing was done") !=
-          std::string::npos);
-}
-
-TEST_CASE("CommandRouter: IsStrictFlags reports group and command strictness",
-          "[cli][router][flags]") {
-    CommandRouter router;
-    router.SetStrictFlags("grp");
-    router.SetStrictFlags("g", "a");
-    CHECK(router.IsStrictFlags("grp", "anything"));
-    CHECK(router.IsStrictFlags("g", "a"));
-    CHECK_FALSE(router.IsStrictFlags("g", "b"));
+    const char* other[] = {"erpl-adt", "bw", "search", "x", "--infoarea", "ZA", "--infoarea", "ZB"};
+    CHECK(CommandRouter::Parse(8, other).Value().flags.at("infoarea") == "ZB");
 }

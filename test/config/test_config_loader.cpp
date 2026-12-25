@@ -4,6 +4,8 @@
 #include <erpl_adt/config/http_security_config.hpp>
 
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -636,4 +638,51 @@ TEST_CASE("LoadHttpSecuritySettings: a missing file is an error",
           "[config][yaml][security]") {
     auto result = LoadHttpSecuritySettings(TestDataPath("no_such_config.yaml"));
     CHECK(result.IsErr());
+}
+
+// A misspelt key used to be passed over, and the server started with
+// authentication silently off (O6).
+TEST_CASE("LoadHttpSecuritySettings: unknown keys and wrong types are refused",
+          "[config][yaml][security]") {
+    const auto path =
+        std::filesystem::temp_directory_path() / "erpl_adt_http_security_bad.yaml";
+    for (const auto* yaml :
+         {"htpp:\n  auth_token_env: T\n", "http:\n  auth_token_envv: T\n",
+          "auth_token: plain\n", "http:\n  auth_token: plain\n",
+          "http:\n  auth_token_env: [A, B]\n", "http:\n  auth_token_env: ''\n",
+          "http:\n  allowed_hosts: {a: b}\n", "http: yes\n", "- a\n"}) {
+        std::ofstream(path) << yaml;
+        INFO(yaml);
+        CHECK(LoadHttpSecuritySettings(path.string()).IsErr());
+    }
+    for (const auto* yaml : {"", "connection:\n  host: h\n", "http:\n",
+                             "mcp:\n  abapgit_root: .\ntracing: {}\n"}) {
+        std::ofstream(path) << yaml;
+        INFO(yaml);
+        CHECK(LoadHttpSecuritySettings(path.string()).IsOk());
+    }
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("LoadHttpSecuritySettings: HTTP settings under another block are refused",
+          "[config][yaml][security]") {
+    const auto path =
+        std::filesystem::temp_directory_path() / "erpl_adt_http_security_misplaced.yaml";
+    for (const auto* block : {"mcp", "connection"}) {
+        for (const auto* key :
+             {"auth_token", "auth_token_env", "allowed_hosts", "cors_origin"}) {
+            std::ofstream(path) << block << ":\n  " << key << ": X\n";
+            INFO(block << "." << key);
+            const auto result = LoadHttpSecuritySettings(path.string());
+            REQUIRE(result.IsErr());
+            CHECK(result.Error().message.find("belongs under http:") != std::string::npos);
+        }
+    }
+    std::ofstream(path) << "mcp:\n  abapgit_rot: .\n";
+    const auto unknown = LoadHttpSecuritySettings(path.string());
+    REQUIRE(unknown.IsErr());
+    CHECK(unknown.Error().message.find("unknown key 'mcp.abapgit_rot'") != std::string::npos);
+    std::ofstream(path) << "mcp: yes\n";
+    CHECK(LoadHttpSecuritySettings(path.string()).IsErr());
+    std::filesystem::remove(path);
 }
