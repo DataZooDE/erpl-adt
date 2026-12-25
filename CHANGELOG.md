@@ -5,6 +5,16 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 ## Unreleased
 
+- **[fix] !** `catalog export` with an InfoArea or package is self-contained: it brings the transformations, DTPs, load
+  sources and InfoObjects of a BW scope, marks each object with `scope_reason`, and lists edges that leave the export
+  in `external_edges` instead of `edges`. `total_entities` counts all of them.
+- **[fix]** Curation is no longer lost: `catalog build --db` keeps it, and the curation of an object that a sync or
+  build no longer finds is set aside and returns with the object (`catalog stats` lists it). "curated entities" counts
+  every curated object, not only those with a definition.
+- **[fix] !** `catalog annotate` and `catalog_annotate` reject unknown fields, calls without a field and unknown
+  confidentiality levels (any case is accepted and normalised); `""` clears a field.
+- **[fix]** The OpenMetadata export of the stored catalog carries the curation, and uses each object's own system in
+  its fully qualified name.
 - **[feature] !** An unknown flag is an error (exit 2) on every command; before, most commands warned and ran.
 - **[feature] !** `catalog sync` ends with status `failed` (non-zero exit) when nothing could be read, exits 2 for a
   package or InfoArea SAP does not have, and leaves no new file behind. MCP catalog tools answer an unknown entity with

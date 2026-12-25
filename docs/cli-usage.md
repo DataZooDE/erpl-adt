@@ -620,6 +620,35 @@ therefore passes `max_chars: 0` rather than joining pages.
 
 A `system_sid` or `scope` with no objects is a tool error. `erpl-adt catalog export` writes the whole file.
 
+A scoped export (`--infoarea`, `--package`, `scope`) is self-contained for BW. SAP gives transformations, DTPs and
+InfoObjects no InfoArea, so each object says why it is there in `scope_reason` (a column in CSV):
+
+- `member`: listed in the InfoArea or package.
+- `connector`: a transformation, DTP or InfoSource that loads into a member, and the source it loads from. How that
+  source is loaded itself is not followed.
+- `referenced`: InfoObjects (and what they refer to) and providers of another area that a member is built on.
+
+`total_entities` counts all three, and `scope_counts` (JSON and `structuredContent`) says how many of each. In JSON,
+`edges` only join exported objects; edges from a member to something outside, or from outside into a member, are in
+`external_edges`. A package export of DDIC or CDS objects does not pull in other packages: see `external_edges`.
+
+The `openmetadata` profile carries the curation unless it is left out: the definition as `description` (the SAP text
+moves to `displayName`), the owner as `owners`, confidentiality and LoB as `tags` (`Confidentiality.<level>`,
+`LineOfBusiness.<lob>`). With objects of several systems each `fullyQualifiedName` carries its object's own system,
+`systemId` is empty and `systemIds` lists them.
+
+### catalog -- curation (`catalog annotate`, MCP tool `catalog_annotate`)
+
+Fields: `definition`, `owner`, `lob`, `confidentiality`. At least one must be given. `""` clears a field
+(`--owner ""`, `owner: ""`, `{"owner": ""}`); a field that is not given stays. An unknown field, a value that is not a
+text (also `null` or a bare `owner:` in YAML) and a confidentiality other than `Public`, `Internal` or `Confidential`
+are errors, from YAML, `--id` and MCP alike. The level is read in any case and stored as written above.
+
+Curation is not lost when SAP is read again. `catalog sync` and `catalog build --db` keep it on the objects they
+write. When an object is no longer found, its curation is set aside in the catalog file (table `curation_orphans`)
+and goes back onto it when an object with the same system, type and name is stored again. A sync warns about this, and
+`catalog stats` lists it (`orphaned_curation_count`, `orphaned_curation`, the first 50).
+
 ### catalog -- sharing a file between processes
 
 `mcp --catalog-db` over stdio opens the file only while it answers a call, so the CLI, `catalog webui` and a sync
