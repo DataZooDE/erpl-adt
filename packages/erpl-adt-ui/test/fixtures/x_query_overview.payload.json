@@ -36,7 +36,7 @@
          "unitConversion@default": "true"
         },
         "description": "Net Value stat curr",
-        "formula": "0D_NW_NETV WHERE 0D_FC_DAREA = 0",
+        "formula": "0D_NW_NETV WHERE 0D_FC_DAREA = 0 \"Actual\"",
         "id": "00O2TM3G7VWQM0SGIFTL1M8NG",
         "key_figure": "0D_NW_NETV",
         "kind": "selection",
@@ -48,13 +48,14 @@
            {
             "exclude": false,
             "low": "0",
+            "low_text": "Actual",
             "operator": "Equal"
            }
           ]
          }
         ]
        },
-       "formula": "0D_NW_NETV WHERE 0D_FC_DAREA = 0",
+       "formula": "0D_NW_NETV WHERE 0D_FC_DAREA = 0 \"Actual\"",
        "key_figure": "0D_NW_NETV",
        "name": "Net Value stat curr",
        "ordinal": 0,
@@ -65,6 +66,7 @@
           {
            "exclude": false,
            "low": "0",
+           "low_text": "Actual",
            "operator": "Equal"
           }
          ]
@@ -78,8 +80,9 @@
         "componentVersion": "100",
         "contentRelease": "7.3/00",
         "contentTimestamp": "20120628120806",
+        "default_hint": "1",
         "dynamic": "false",
-        "formula": "SAPExit, optional, SingleValue, default: 1",
+        "formula": "SAPExit, optional, SingleValue",
         "id": "00O2THX1807Z0TQPZE0Z0YOLZ",
         "infoObject": "0CALMONTH",
         "readyForInput": "false",
@@ -95,8 +98,9 @@
          "componentVersion": "100",
          "contentRelease": "7.3/00",
          "contentTimestamp": "20120628120806",
+         "default_hint": "1",
          "dynamic": "false",
-         "formula": "SAPExit, optional, SingleValue, default: 1",
+         "formula": "SAPExit, optional, SingleValue",
          "id": "00O2THX1807Z0TQPZE0Z0YOLZ",
          "infoObject": "0CALMONTH",
          "readyForInput": "false",
@@ -109,7 +113,7 @@
         "role": "subcomponent",
         "type": "VARIABLE"
        },
-       "formula": "SAPExit, optional, SingleValue, default: 1",
+       "formula": "SAPExit, optional, SingleValue",
        "name": "0D_NW_ACTCMON",
        "ordinal": 1,
        "role": "subcomponent"
@@ -382,7 +386,7 @@
        "attributes": {
         "dimension": "00O2TM3G7VWQM0SGIFTL1L6Q4",
         "flatPosition": "0",
-        "formula": "IN (Berlin, London, Paris, New York, San Francisco)",
+        "formula": "IN (1514 \"Berlin\", 1552 \"London\", 1592 \"Paris\", 1612 \"New York\", 1614 \"San Francisco\")",
         "infoObject": "0D_FC_DREG",
         "usageType": "asFilter",
         "xsi:type": "Qry:StandardFilterSelection"
@@ -392,7 +396,7 @@
         "attributes": {
          "dimension": "00O2TM3G7VWQM0SGIFTL1L6Q4",
          "flatPosition": "0",
-         "formula": "IN (Berlin, London, Paris, New York, San Francisco)",
+         "formula": "IN (1514 \"Berlin\", 1552 \"London\", 1592 \"Paris\", 1612 \"New York\", 1614 \"San Francisco\")",
          "infoObject": "0D_FC_DREG",
          "usageType": "asFilter",
          "xsi:type": "Qry:StandardFilterSelection"
@@ -401,7 +405,7 @@
         "role": "filter",
         "type": "FILTER_FIELD"
        },
-       "formula": "IN (Berlin, London, Paris, New York, San Francisco)",
+       "formula": "IN (1514 \"Berlin\", 1552 \"London\", 1592 \"Paris\", 1612 \"New York\", 1614 \"San Francisco\")",
        "name": "0D_FC_DREG",
        "ordinal": 12,
        "role": "filter"
@@ -1293,7 +1297,7 @@
            "unitConversion@default": "true"
           },
           "description": "Net Value stat curr",
-          "formula": "0D_NW_NETV WHERE 0D_FC_DAREA = 0",
+          "formula": "0D_NW_NETV WHERE 0D_FC_DAREA = 0 \"Actual\"",
           "id": "00O2TM3G7VWQM0SGIFTL1M8NG",
           "key_figure": "0D_NW_NETV",
           "kind": "selection",
@@ -1305,6 +1309,7 @@
              {
               "exclude": false,
               "low": "0",
+              "low_text": "Actual",
               "operator": "Equal"
              }
             ]
@@ -1320,8 +1325,9 @@
            "componentVersion": "100",
            "contentRelease": "7.3/00",
            "contentTimestamp": "20120628120806",
+           "default_hint": "1",
            "dynamic": "false",
-           "formula": "SAPExit, optional, SingleValue, default: 1",
+           "formula": "SAPExit, optional, SingleValue",
            "id": "00O2THX1807Z0TQPZE0Z0YOLZ",
            "infoObject": "0CALMONTH",
            "readyForInput": "false",
@@ -1462,7 +1468,7 @@
           "attributes": {
            "dimension": "00O2TM3G7VWQM0SGIFTL1L6Q4",
            "flatPosition": "0",
-           "formula": "IN (Berlin, London, Paris, New York, San Francisco)",
+           "formula": "IN (1514 \"Berlin\", 1552 \"London\", 1592 \"Paris\", 1612 \"New York\", 1614 \"San Francisco\")",
            "infoObject": "0D_FC_DREG",
            "usageType": "asFilter",
            "xsi:type": "Qry:StandardFilterSelection"
@@ -1612,12 +1618,16 @@
       "role": "row"
      },
      {
-      "formula": "IN (Berlin, London, Paris, New York, San Francisco)",
+      "annotations": {
+       "selection": "IN (1514 \"Berlin\", 1552 \"London\", 1592 \"Paris\", 1612 \"New York\", 1614 \"San Francisco\")"
+      },
       "name": "0D_FC_DREG",
       "role": "filter"
      },
      {
-      "formula": "SAPExit, optional, SingleValue, default: 1",
+      "annotations": {
+       "variable": "SAPExit, optional, SingleValue"
+      },
       "name": "0D_NW_ACTCMON",
       "role": "variable"
      },

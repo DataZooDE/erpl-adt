@@ -30,7 +30,7 @@
    "name": "0CALMONTH"
   },
   {
-   "formula": "IN (Berlin, London, Paris, New York, San Francisco)",
+   "formula": "IN (1514 \"Berlin\", 1552 \"London\", 1592 \"Paris\", 1612 \"New York\", 1614 \"San Francisco\")",
    "kind": "Fixed",
    "name": "0D_FC_DREG"
   }
@@ -38,7 +38,7 @@
  "x_query_keyfigures": [
   {
    "component_type": "selection",
-   "formula": "0D_NW_NETV WHERE 0D_FC_DAREA = 0",
+   "formula": "0D_NW_NETV WHERE 0D_FC_DAREA = 0 \"Actual\"",
    "name": "Net Value stat curr"
   }
  ],
