@@ -288,8 +288,13 @@ Result<ObjectUri, Error> CreateObject(
             err.hint = "Add a description with --description 'text'.";
             return Result<ObjectUri, Error>::Err(std::move(err));
         }
-        return Result<ObjectUri, Error>::Err(
-            adt_utils::WriteError("CreateObject", url, http, type_info->content_type));
+        auto error = adt_utils::WriteError("CreateObject", url, http, type_info->content_type);
+        if (http.body.find("ExceptionResourceAlreadyExists") != std::string::npos ||
+            http.body.find("does already exist") != std::string::npos) {
+            error.category = ErrorCategory::Validation;
+            error.hint = "The object is there: write its source, or choose another name.";
+        }
+        return Result<ObjectUri, Error>::Err(std::move(error));
     }
 
     // Parse response to extract the created object's URI.
