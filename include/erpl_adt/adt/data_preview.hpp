@@ -34,6 +34,9 @@ struct PreviewQuery {
     std::vector<std::string> columns;  // empty: all
     std::vector<PreviewFilter> where;
     int rows = kDefaultPreviewRows;    // 1 .. kMaxPreviewRows
+    // FIELD LIKE 'VALUE%', for looking things up; not offered to callers of the
+    // tool or the CLI. '_' and '%' in the value match as wildcards.
+    std::optional<PreviewFilter> starts_with{};
 };
 
 struct PreviewColumn {

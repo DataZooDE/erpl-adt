@@ -185,8 +185,11 @@ def _preview(path: str, statement: str) -> tuple[int, bytes]:
     message = {"ZSECRET": (403, "No authorization to read ZSECRET")}.get(name)
     if name not in PREVIEW:
         status, text = message or (400, f"{name} is unknown")
+        # An unknown table is told apart by its message number, as SAP sends it.
+        keys = ('<properties><entry key="T100KEY-ID">ADT_DATAPREVIEW_MSG</entry>'
+                '<entry key="T100KEY-NO">022</entry></properties>' if status == 400 else "")
         return status, (f'<exc:exception xmlns:exc="http://www.sap.com/abapxml/types/communicationframework">'
-                        f"<message>{escape(text)}</message></exc:exception>").encode()
+                        f"<message>{escape(text)}</message>{keys}</exc:exception>").encode()
     columns, rows = PREVIEW[name]
     limit = int(re.search(r"rownumber=(\d+)", path, re.I).group(1))
     return 200, _preview_xml(columns, rows[:limit])

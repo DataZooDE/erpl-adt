@@ -13,7 +13,8 @@ erpl-adt --json data preview MARA --columns MATNR,MTART --where MTART=FERT
 
 - `--rows` 1 to 1000, default 100.
 - `--where FIELD=VALUE` is an equality filter; repeat it for more (AND). No SQL is accepted: names
-  are checked against the ABAP name pattern and values are quoted.
+  are checked against the ABAP name pattern and values are quoted. A value is at most 253 characters,
+  and one with several blanks in a row is refused: SAP's data preview collapses them.
 - `--columns` and `--where` take the database column names, which in BW differ from the InfoObject
   names: `0CALDAY` is the column `CALDAY`, a custom `ZMAT` is `/BIC/ZMAT`. A preview shows them.
 - `--timeout` applies; without it a preview gives up after 60 seconds.
@@ -25,12 +26,13 @@ erpl-adt --json data preview MARA --columns MATNR,MTART --where MTART=FERT
 | Table, view | `table` | its own name | |
 | ADSO | `adso` | `/BIC/A<name>2`, else `...1` | `active`, `inbound` (`1`), `changelog` (`3`) |
 | InfoObject | `infoobject` | `/BIC/P<name>` (`OBJVERS = 'A'`) | `attributes`, `time-dependent` (`Q`), `texts` (`T`) |
-| DataSource | `datasource` | the PSA table listed in `RSTSODS` | the source system (required) |
+| DataSource | `datasource` | the PSA table `RSTSODS` lists for it | the source system (required) |
 
 A name starting with `0` is in `/BI0/` without the `0` (`0CUSTOMER` is `/BI0/PCUSTOMER`); `/NS/NAME`
 is `/NS/PNAME`. Without `--type` the name is read as a table or view, and if there is none, as an ADSO
-or InfoObject. Key figures have no master data. BW/4HANA keeps no PSA, so a DataSource there has no
-data to show.
+or InfoObject. Key figures have no master data, and a DataSource that has loaded nothing may have no
+PSA table. Texts of a characteristic are not always language-dependent: then there is no `LANGU`
+column to filter by.
 
 ## MCP
 

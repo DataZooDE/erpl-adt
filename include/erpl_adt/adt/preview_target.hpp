@@ -17,8 +17,7 @@ namespace erpl_adt {
 //               T<name> texts
 //   0-objects   /BI0/ and the name without its leading 0 (0CUSTOMER ->
 //               /BI0/PCUSTOMER); /NS/NAME -> /NS/PNAME
-//   DataSource  the PSA table listed in RSTSODS, where the system has one
-//               (BW/4HANA has no PSA)
+//   DataSource  the PSA table RSTSODS lists for it and its source system
 //   table/view  its own name
 // ---------------------------------------------------------------------------
 enum class PreviewKind { Table, Adso, InfoObject, DataSource };

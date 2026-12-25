@@ -9817,7 +9817,7 @@ void RegisterAllCommands(CommandRouter& router) {
             "API (POST /sap/bc/adt/datapreview/freestyle, as Eclipse does). Read only. "
             "BW objects are mapped to their generated tables: an ADSO to its active data "
             "(/BIC/A<name>2), an InfoObject to its master data (/BIC/P<name>, active "
-            "version) or texts, a DataSource to its PSA table where the system has one. "
+            "version) or texts, a DataSource to the PSA table RSTSODS lists for it (name its source system with --part). "
             "A name alone is read as a table or view; if there is none, as an ADSO or "
             "InfoObject. Filters are equality only; no SQL is taken.";
         help.flags = {

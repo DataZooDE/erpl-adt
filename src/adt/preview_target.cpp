@@ -36,15 +36,12 @@ std::string Generated(const std::string& name, char letter, const std::string& s
     return std::string("/BIC/") + letter + name + suffix;
 }
 
-bool IsDenied(const Error& error) {
-    return error.category == ErrorCategory::Authorization ||
-           error.category == ErrorCategory::Authentication ||
-           error.category == ErrorCategory::Connection ||
-           error.category == ErrorCategory::Timeout;
+bool IsMissing(const Error& error) {
+    return error.category == ErrorCategory::NotFound;
 }
 
-// The first of `tables` that can be read. A table that is not there answers
-// with an error, so the next is tried; being refused or unreachable is final.
+// The first of `tables` that is there. Only "there is no such table" goes on to
+// the next one: after any other error other data would answer the question.
 Result<ObjectPreview, Error> ReadFirst(IAdtSession& session, const PreviewRequest& request,
                                        const std::vector<PreviewTable>& tables) {
     using R = Result<ObjectPreview, Error>;
@@ -77,9 +74,7 @@ Result<ObjectPreview, Error> ReadFirst(IAdtSession& session, const PreviewReques
             return R::Ok(std::move(preview));
         }
         auto error = std::move(read).Error();
-        if (error.category == ErrorCategory::Validation || IsDenied(error)) {
-            return R::Err(std::move(error));
-        }
+        if (!IsMissing(error)) return R::Err(std::move(error));
         if (!first) first = std::move(error);
     }
     return R::Err(first ? std::move(*first) : Invalid("Nothing to read"));
@@ -90,30 +85,43 @@ Result<ObjectPreview, Error> ReadPsa(IAdtSession& session, const PreviewRequest&
     using R = Result<ObjectPreview, Error>;
     const auto name = Upper(request.object);
     const Error none{"DataPreview", name, std::nullopt,
-                     "No PSA table found for DataSource " + name +
-                         ". BW/4HANA keeps no PSA: preview the source table or view, or the "
-                         "object it loads.",
+                     "No PSA table found for DataSource " + name + " of source system " +
+                         Upper(request.part) +
+                         ". Preview the source table or view, or the object it loads.",
                      std::nullopt, ErrorCategory::NotFound};
-    // ODSNAME is the DataSource padded to 30 characters, then the source system.
-    PreviewQuery lookup;
-    lookup.table = "RSTSODS";
-    lookup.columns = {"ODSNAME", "ODSNAME_TECH"};
-    std::string padded = name;
-    if (padded.size() >= 30 || request.part.size() > 10) return R::Err(none);
     if (request.part.empty()) {
         return R::Err(Invalid("A DataSource needs its source system: give it as the part"));
     }
-    padded.resize(30, ' ');
-    lookup.where = {{"ODSNAME", padded + Upper(request.part)}};
-    lookup.rows = 1;
+    if (name.size() > 30 || request.part.size() > 10) return R::Err(none);
+    // Measured on BW/4HANA 2023: the entry of a DataSource's table has USERAPP
+    // NEW_DS and, as USEROBJ, the DataSource padded to 30 characters followed by
+    // the source system. The preview collapses those blanks in a statement, so
+    // the entries of the DataSource are read and compared here.
+    std::string object = name;
+    object.resize(30, ' ');
+    object += Upper(request.part);
+    PreviewQuery lookup;
+    lookup.table = "RSTSODS";
+    lookup.columns = {"USEROBJ", "ODSNAME_TECH", "VERSION"};
+    lookup.where = {{"USERAPP", "NEW_DS"}, {"OBJSTAT", "ACT"}};
+    lookup.starts_with = PreviewFilter{"USEROBJ", name.size() < 30 ? name + " " : name};
+    lookup.rows = kMaxPreviewRows;
     auto found = ReadDataPreview(session, lookup);
     if (found.IsErr()) {
-        if (IsDenied(found.Error())) return R::Err(std::move(found).Error());
-        return R::Err(none);
+        if (IsMissing(found.Error())) return R::Err(none);
+        return R::Err(std::move(found).Error());
     }
-    const auto& rows = found.Value().rows;
-    if (rows.empty() || rows.front().size() < 2 || rows.front()[1].empty()) return R::Err(none);
-    return ReadFirst(session, request, {{rows.front()[1], "PSA data", {}}});
+    // A changed DataSource has a table per version: the last one is current.
+    std::string table;
+    std::string version;
+    for (const auto& row : found.Value().rows) {
+        if (row.size() < 3 || row[0] != object || row[1].empty()) continue;
+        if (!table.empty() && row[2] < version) continue;
+        table = row[1];
+        version = row[2];
+    }
+    if (table.empty()) return R::Err(none);
+    return ReadFirst(session, request, {{table, "PSA data", {}}});
 }
 
 }  // namespace
@@ -189,7 +197,7 @@ Result<ObjectPreview, Error> PreviewObject(IAdtSession& session, const PreviewRe
         auto preview = ReadFirst(session, request, tables.Value());
         if (preview.IsErr() && *kind.Value() == PreviewKind::InfoObject) {
             auto error = std::move(preview).Error();
-            if (!IsDenied(error) && !error.hint.has_value()) {
+            if (IsMissing(error) && !error.hint.has_value()) {
                 error.hint = "Only characteristics with master data have these tables; "
                              "key figures and units have none.";
             }
@@ -200,15 +208,12 @@ Result<ObjectPreview, Error> PreviewObject(IAdtSession& session, const PreviewRe
 
     // A name only: a table or view of that name, else the ADSO or InfoObject.
     auto direct = ReadFirst(session, request, {{Upper(request.object), "rows", {}}});
-    if (direct.IsOk() || IsDenied(direct.Error()) ||
-        direct.Error().category == ErrorCategory::Validation) {
-        return direct;
-    }
+    if (direct.IsOk() || !IsMissing(direct.Error())) return direct;
     for (const auto guess : {PreviewKind::Adso, PreviewKind::InfoObject}) {
         auto tables = PreviewTables(guess, request.object, request.part);
         if (tables.IsErr()) continue;
         auto preview = ReadFirst(session, request, tables.Value());
-        if (preview.IsOk()) return preview;
+        if (preview.IsOk() || !IsMissing(preview.Error())) return preview;
     }
     auto error = std::move(direct).Error();
     error.hint = "No table, ADSO or InfoObject of this name could be read; say what it is "

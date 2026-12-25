@@ -18,8 +18,9 @@ namespace {
 
 constexpr const char* kFreestyle = "/sap/bc/adt/datapreview/freestyle";
 constexpr const char* kDdic = "/sap/bc/adt/datapreview/ddic";
-// Longest ABAP character literal.
-constexpr std::size_t kMaxValue = 255;
+// SAP cuts a source line after 255 characters (measured: it then answers "Only one SELECT
+// statement is allowed"), so a quoted literal, which has a line to itself, may not be longer.
+constexpr std::size_t kMaxLiteral = 255;
 
 Error Invalid(const std::string& message) {
     Error error{"DataPreview", "", std::nullopt, message, std::nullopt, ErrorCategory::Validation};
@@ -66,6 +67,33 @@ const tinyxml2::XMLElement* Child(const tinyxml2::XMLElement& parent, const char
     return nullptr;
 }
 
+// "FIELD = 'value'", the literal on a line of its own.
+Result<std::string, Error> Condition(const std::string& name, const std::string& comparison,
+                                     const std::string& value) {
+    using R = Result<std::string, Error>;
+    const auto field = Identifier(name);
+    if (!field) return R::Err(Invalid("Not a column name: '" + name + "'"));
+    std::string quoted = "'";
+    for (char c : value) {
+        quoted += c;
+        if (c == '\'') quoted += c;
+    }
+    quoted += "'";
+    if (quoted.size() > kMaxLiteral ||
+        std::any_of(value.begin(), value.end(),
+                    [](unsigned char c) { return c < 0x20 || c == 0x7f; })) {
+        return R::Err(Invalid("The value for " + *field +
+                              " is longer than 253 characters or has control characters"));
+    }
+    // Measured: the data preview collapses runs of blanks, inside literals too.
+    if (value.find("  ") != std::string::npos) {
+        return R::Err(Invalid("The value for " + *field +
+                              " has several blanks in a row, which SAP's data preview collapses; "
+                              "it cannot be filtered on"));
+    }
+    return R::Ok(*field + " " + comparison + "\n" + quoted);
+}
+
 }  // namespace
 
 Result<PreviewFilter, Error> ParsePreviewFilter(const std::string& text) {
@@ -99,21 +127,14 @@ Result<std::string, Error> BuildPreviewStatement(const PreviewQuery& query) {
     }
     sql += "\n  FROM " + *table;
     for (std::size_t i = 0; i < query.where.size(); ++i) {
-        const auto& filter = query.where[i];
-        const auto field = Identifier(filter.field);
-        if (!field) return R::Err(Invalid("Not a column name: '" + filter.field + "'"));
-        if (filter.value.size() > kMaxValue ||
-            std::any_of(filter.value.begin(), filter.value.end(),
-                        [](unsigned char c) { return c < 0x20 || c == 0x7f; })) {
-            return R::Err(Invalid("The value for " + *field +
-                                  " is longer than 255 characters or has control characters"));
-        }
-        std::string quoted;
-        for (char c : filter.value) {
-            quoted += c;
-            if (c == '\'') quoted += c;
-        }
-        sql += std::string(i ? "\n  AND " : "\n  WHERE ") + *field + " = '" + quoted + "'";
+        auto condition = Condition(query.where[i].field, "=", query.where[i].value);
+        if (condition.IsErr()) return R::Err(std::move(condition).Error());
+        sql += (i ? "\n  AND " : "\n  WHERE ") + condition.Value();
+    }
+    if (query.starts_with) {
+        auto condition = Condition(query.starts_with->field, "LIKE", query.starts_with->value + "%");
+        if (condition.IsErr()) return R::Err(std::move(condition).Error());
+        sql += (query.where.empty() ? "\n  WHERE " : "\n  AND ") + condition.Value();
     }
     return R::Ok(sql);
 }
@@ -159,6 +180,10 @@ Result<DataPreview, Error> ParseDataPreview(const std::string& xml) {
             return R::Err(Broken("The columns of the answer have different lengths"));
         }
     }
+    // The ddic route answers totalRows 0: a total below the rows is none.
+    if (preview.total_rows && *preview.total_rows < static_cast<long long>(count)) {
+        preview.total_rows.reset();
+    }
     preview.rows.resize(count);
     for (std::size_t row = 0; row < count; ++row) {
         preview.rows[row].reserve(by_column.size());
@@ -185,7 +210,14 @@ Result<DataPreview, Error> ReadDataPreview(IAdtSession& session, const PreviewQu
     if (response.IsErr()) return R::Err(std::move(response).Error());
     const auto& http = response.Value();
     if (http.status_code != 200) {
-        return R::Err(Error::FromHttpStatus("DataPreview", endpoint, http.status_code, http.body));
+        auto error = Error::FromHttpStatus("DataPreview", endpoint, http.status_code, http.body);
+        // "Cannot find '<table>'", recognised by its message number in any logon language.
+        if (http.status_code == 400 &&
+            http.body.find("\"T100KEY-ID\">ADT_DATAPREVIEW_MSG<") != std::string::npos &&
+            http.body.find("\"T100KEY-NO\">022<") != std::string::npos) {
+            error.category = ErrorCategory::NotFound;
+        }
+        return R::Err(std::move(error));
     }
     auto parsed = ParseDataPreview(http.body);
     if (parsed.IsErr()) return parsed;
