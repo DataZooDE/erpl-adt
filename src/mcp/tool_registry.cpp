@@ -1,8 +1,38 @@
 #include <erpl_adt/mcp/tool_registry.hpp>
 
+#include <erpl_adt/core/result.hpp>
+
 #include <algorithm>
+#include <limits>
 
 namespace erpl_adt {
+
+namespace {
+
+// Handlers read integers as int: what does not fit would be cut to another
+// value without a word. Empty when `value` fits `property`.
+std::string CheckIntegerRange(const std::string& name, const nlohmann::json& property,
+                              const nlohmann::json& value) {
+    if (!value.is_number_integer()) return {};
+    const auto type = property.value("type", std::string());
+    if (type != "integer") return {};
+    constexpr auto kMin = std::numeric_limits<int>::min();
+    constexpr auto kMax = std::numeric_limits<int>::max();
+    // As double: exact for every int, and no wrap for large unsigned values.
+    const auto number = value.get<double>();
+    const auto maximum = property.value("maximum", static_cast<double>(kMax));
+    if (number > maximum || number > kMax) {
+        return "Argument '" + name + "' must be at most " +
+               (property.contains("maximum") && maximum <= kMax ? property["maximum"].dump()
+                                                                : std::to_string(kMax));
+    }
+    if (number < kMin) {
+        return "Argument '" + name + "' must be at least " + std::to_string(kMin);
+    }
+    return {};
+}
+
+}  // namespace
 
 std::string CheckArguments(const nlohmann::json& input_schema,
                            const nlohmann::json& arguments) {
@@ -32,6 +62,8 @@ std::string CheckArguments(const nlohmann::json& input_schema,
             return wrong("Argument '" + name + "' must be at least " +
                          (*property)["minimum"].dump());
         }
+        const auto range = CheckIntegerRange(name, *property, value);
+        if (!range.empty()) return wrong(range);
         if (property->contains("enum")) {
             const auto& values = (*property)["enum"];
             if (std::find(values.begin(), values.end(), value) == values.end()) {
@@ -176,6 +208,26 @@ ToolResult ToolRegistry::Execute(const std::string& name,
         unknown.content = nlohmann::json::array(
             {{{"type", "text"}, {"text", "Unknown tool: " + name}}});
         return unknown;
+    }
+
+    // For every tool, before a handler converts an argument.
+    for (const auto& schema : schemas_) {
+        if (schema.name != name || !params.is_object()) continue;
+        const auto properties =
+            schema.input_schema.value("properties", nlohmann::json::object());
+        for (const auto& [key, value] : params.items()) {
+            const auto property = properties.find(key);
+            if (property == properties.end()) continue;
+            const auto problem = CheckIntegerRange(key, *property, value);
+            if (problem.empty()) continue;
+            const Error error{name, "", std::nullopt, problem + ".", std::nullopt,
+                              ErrorCategory::Validation};
+            ToolResult refused;
+            refused.is_error = true;
+            refused.content =
+                nlohmann::json::array({{{"type", "text"}, {"text", error.ToJson()}}});
+            return refused;
+        }
     }
 
     try {

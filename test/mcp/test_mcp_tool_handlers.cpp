@@ -1807,3 +1807,24 @@ TEST_CASE("The most-parsed tools declare an outputSchema",
     }
     CHECK(found == want_schema.size());
 }
+
+TEST_CASE("MCP tools refuse an integer that does not fit before any request", "[mcp][tools]") {
+    MockAdtSession mock;
+    auto registry = MakeRegistry(mock);
+    const std::vector<std::pair<std::string, nlohmann::json>> calls = {
+        {"adt_search", {{"query", "Z*"}, {"max_results", 4294967297LL}}},
+        {"adt_run_atc", {{"name", "ZCL_X"}, {"timeout_seconds", 4294967296LL}}},
+        {"bw_valuehelp", {{"domain", "infoobjects"}, {"max_rows", 2147483648LL}}},
+        {"bw_reporting", {{"compid", "ZQ"}, {"from_row", 18446744073709551615ULL}}},
+        {"bw_reporting", {{"compid", "ZQ"}, {"to_row", -2147483649LL}}}};
+    for (const auto& [tool, arguments] : calls) {
+        INFO(tool << " " << arguments.dump());
+        REQUIRE(registry.HasTool(tool));
+        const auto result = CallTool(registry, tool, arguments);
+        REQUIRE(result.is_error);
+        const auto text = result.content[0]["text"].get<std::string>();
+        CHECK(text.find("\"category\":\"validation\"") != std::string::npos);
+    }
+    CHECK(mock.GetCallCount() == 0);
+    CHECK(mock.PostCallCount() == 0);
+}

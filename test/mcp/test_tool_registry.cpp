@@ -193,3 +193,19 @@ TEST_CASE("ToolRegistry: a second registration of a name replaces the first", "[
     CHECK(registry.Tools()[0].description == "second");
     CHECK(registry.Execute("a_x", {}).content[0]["text"] == "second");
 }
+
+TEST_CASE("ToolRegistry: a schema maximum and the int range are enforced", "[mcp][registry]") {
+    ToolRegistry registry;
+    int ran = 0;
+    registry.Register("count", "Count",
+                      {{"type", "object"},
+                       {"properties", {{"n", {{"type", "integer"}, {"maximum", 10}}}}}},
+                      [&ran](const nlohmann::json&) -> ToolResult {
+                          ++ran;
+                          return {false, nlohmann::json::array()};
+                      });
+    CHECK_FALSE(registry.Execute("count", {{"n", 10}}).is_error);
+    CHECK(registry.Execute("count", {{"n", 11}}).is_error);
+    CHECK(registry.Execute("count", {{"n", 4294967296LL}}).is_error);
+    CHECK(ran == 1);
+}
