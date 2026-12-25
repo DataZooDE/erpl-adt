@@ -35,6 +35,8 @@ keeps trickling response data can extend the total duration.
 Each check has a stage, status, detail and next action. A failed check stops later
 checks; `unknown` means the doctor did not verify that property. Exit status is 0
 when discovery and required identity checks succeed, and 1 for a diagnostic failure.
+An unknown option is a usage error: it exits 2 before the doctor runs, and with
+`--json` it prints the general JSON error object on stderr instead of a report.
 
 JSON contains `schema_version`, `ok` and a `checks` array. This is the same diagnostic
 report as the human-readable output, with stable field names. For example:
