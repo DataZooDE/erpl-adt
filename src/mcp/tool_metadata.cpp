@@ -43,18 +43,15 @@ const std::vector<ToolMetadata>& ToolMetadataTable() {
         // side effects of its own, so these are not read-only.
         {"adt_run_tests",          "Run ABAP Unit tests",           Writes(true)},
         {"adt_run_atc",            "Run ATC checks",                Writes(true)},
-        {"adt_run_class",          "Run a class",                   Writes()},
-
+        
         // -- ADT: mutating --------------------------------------------------
         {"adt_lock",               "Lock object for editing",       Writes()},
         {"adt_unlock",             "Release object lock",           Writes(true)},
         {"adt_create_object",      "Create object",                 Writes()},
         {"adt_create_transport",   "Create transport request",      Writes()},
         {"adt_activate",           "Activate object",               Writes(true)},
-        // Publishing twice leaves the service published; unpublishing removes
-        // only the endpoint (the binding stays and can be published again).
+        // Publishing twice leaves the service published.
         {"adt_publish_service",    "Publish OData service",         Writes(true)},
-        {"adt_unpublish_service",  "Unpublish OData service",       Writes(true)},
 
         // -- ADT: destructive ------------------------------------------------
         // write_source overwrites source that may not exist anywhere else;
@@ -62,6 +59,10 @@ const std::vector<ToolMetadata>& ToolMetadataTable() {
         {"adt_write_source",       "Overwrite source code",         Destroys()},
         {"adt_delete_object",      "Delete object",                 Destroys()},
         {"adt_release_transport",  "Release transport (final)",     Destroys()},
+        // runs arbitrary ABAP, which may change or delete data.
+        {"adt_run_class",          "Run a class",                   Destroys()},
+        // takes a live endpoint down (the binding stays).
+        {"adt_unpublish_service",  "Unpublish OData service",       {false, true, true}},
 
         // -- BW: read -------------------------------------------------------
         {"bw_discover",            "Discover BW services",          Reads()},

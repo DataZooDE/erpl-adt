@@ -72,6 +72,12 @@ struct ToolResult {
 // A tool handler takes a JSON params object and returns a ToolResult.
 using ToolHandler = std::function<ToolResult(const nlohmann::json& params)>;
 
+// What is wrong with `arguments` for a tool with this input schema: an unknown
+// name, a wrong type, a value below "minimum" or outside "enum". Empty when
+// nothing is. null stands for "not given".
+[[nodiscard]] std::string CheckArguments(const nlohmann::json& input_schema,
+                                         const nlohmann::json& arguments);
+
 // ---------------------------------------------------------------------------
 // ToolRegistry — registry of MCP tools.
 // ---------------------------------------------------------------------------

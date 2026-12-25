@@ -42,6 +42,7 @@
 #include <erpl_adt/adt/transport.hpp>
 #include <erpl_adt/adt/dumps.hpp>
 #include <erpl_adt/adt/xml_codec.hpp>
+#include <erpl_adt/cli/command_executor.hpp>
 
 #include <nlohmann/json.hpp>
 
@@ -138,6 +139,87 @@ bool OptBool(const nlohmann::json& params, const std::string& key, bool fallback
 }
 
 // ---------------------------------------------------------------------------
+// Object arguments: a name or an ADT URI, as the CLI takes them
+// ---------------------------------------------------------------------------
+
+constexpr const char* kAdtPrefix = "/sap/bc/adt/";
+
+ToolResult MakeValidationResult(const std::string& operation, const std::string& message,
+                                const std::string& hint) {
+    Error error{operation, "", std::nullopt, message, std::nullopt,
+                ErrorCategory::Validation};
+    error.hint = hint;
+    return MakeErrorResult(error);
+}
+
+bool IsAdtUri(const std::string& value) { return value.rfind(kAdtPrefix, 0) == 0; }
+
+// A URL or a URI of something else: no object name looks like this (a
+// namespaced name such as /DMO/CL_X does start with a slash).
+std::optional<ToolResult> RefuseMalformedUri(const std::string& operation,
+                                             const std::string& value) {
+    const bool malformed = value.find("://") != std::string::npos ||
+                           value.rfind("sap/", 0) == 0 ||
+                           (value.rfind("/sap/", 0) == 0 && !IsAdtUri(value));
+    if (!malformed) return std::nullopt;
+    return MakeValidationResult(operation, "Not an ADT object URI: " + value,
+                                "Pass an object name, or a URI starting with /sap/bc/adt/ "
+                                "(adt_search returns it).");
+}
+
+// A resolver error worded for a tool caller instead of a command line.
+ToolResult MakeResolveError(Error error) {
+    if (error.category == ErrorCategory::NotFound) {
+        error.hint = "Use adt_search to find the object, then pass its name or URI as 'uri'.";
+    } else if (error.category == ErrorCategory::Validation) {
+        error.hint = "Nothing was done. Pass the URI of the object you mean as 'uri'.";
+    }
+    return MakeErrorResult(error);
+}
+
+// The object URI for a name or URI; nullopt with out_error set otherwise.
+std::optional<std::string> ObjectUriArg(IAdtSession& session, const std::string& operation,
+                                        const std::string& value, ToolResult& out_error) {
+    if (auto refused = RefuseMalformedUri(operation, value)) {
+        out_error = std::move(*refused);
+        return std::nullopt;
+    }
+    auto resolved = ResolveObjectUri(session, value);
+    if (resolved.IsErr()) {
+        out_error = MakeResolveError(std::move(resolved).Error());
+        return std::nullopt;
+    }
+    return std::move(resolved).Value();
+}
+
+std::optional<SourceTarget> SourceArg(IAdtSession& session, const std::string& operation,
+                                      const std::string& value, ToolResult& out_error) {
+    if (auto refused = RefuseMalformedUri(operation, value)) {
+        out_error = std::move(*refused);
+        return std::nullopt;
+    }
+    auto resolved = ResolveSourceTarget(session, value, std::nullopt);
+    if (resolved.IsErr()) {
+        out_error = MakeResolveError(std::move(resolved).Error());
+        return std::nullopt;
+    }
+    return std::move(resolved).Value();
+}
+
+// lock, unlock and delete take a URI only, as `erpl-adt object ...` does.
+std::optional<ObjectUri> UriOnlyArg(const std::string& operation, const std::string& value,
+                                    ToolResult& out_error) {
+    auto uri = ObjectUri::Create(value);
+    if (uri.IsErr()) {
+        out_error = MakeValidationResult(operation, "Invalid URI: " + uri.Error(),
+                                         "Pass the object URI (starting with /sap/bc/adt/) "
+                                         "that adt_search returns; this tool takes no name.");
+        return std::nullopt;
+    }
+    return std::move(uri).Value();
+}
+
+// ---------------------------------------------------------------------------
 // JSON Schema helpers
 // ---------------------------------------------------------------------------
 
@@ -147,6 +229,16 @@ nlohmann::json StringProp(const std::string& desc) {
 
 nlohmann::json IntProp(const std::string& desc) {
     return {{"type", "integer"}, {"description", desc}};
+}
+
+nlohmann::json IntProp(const std::string& desc, int minimum) {
+    return {{"type", "integer"}, {"description", desc}, {"minimum", minimum}};
+}
+
+nlohmann::json VersionProp() {
+    return {{"type", "string"},
+            {"enum", {"active", "inactive"}},
+            {"description", "Version: 'active' (default) or 'inactive'"}};
 }
 
 nlohmann::json BoolProp(const std::string& desc) {
@@ -202,7 +294,9 @@ ToolResult HandleSearch(IAdtSession& session, const nlohmann::json& params) {
 ToolResult HandleReadObject(IAdtSession& session,
                             const nlohmann::json& params) {
     ToolResult err;
-    auto uri_str = RequireString(params, "uri", err);
+    auto arg = RequireString(params, "uri", err);
+    if (!arg) return err;
+    auto uri_str = ObjectUriArg(session, "adt_read_object", *arg, err);
     if (!uri_str) return err;
 
     auto uri_result = ObjectUri::Create(*uri_str);
@@ -239,8 +333,11 @@ ToolResult HandleReadSource(IAdtSession& session,
     auto uri = RequireString(params, "uri", err);
     if (!uri) return err;
 
+    auto target = SourceArg(session, "adt_read_source", *uri, err);
+    if (!target) return err;
+
     auto version = OptString(params, "version", "active");
-    auto result = ReadSource(session, *uri, version);
+    auto result = ReadSource(session, target->source_uri, version);
     if (result.IsErr()) return MakeErrorResult(result.Error());
 
     nlohmann::json j;
@@ -254,6 +351,13 @@ ToolResult HandleCheckSyntax(IAdtSession& session,
     ToolResult err;
     auto uri = RequireString(params, "uri", err);
     if (!uri) return err;
+
+    // As `source check`: a URI is checked as given, a name means its main source.
+    if (!IsAdtUri(*uri)) {
+        auto target = SourceArg(session, "adt_check_syntax", *uri, err);
+        if (!target) return err;
+        uri = target->source_uri;
+    }
 
     auto result = CheckSyntax(session, *uri,
                               OptString(params, "version", "active"));
@@ -279,7 +383,9 @@ ToolResult HandleCheckSyntax(IAdtSession& session,
 ToolResult HandleRunTests(IAdtSession& session,
                           const nlohmann::json& params) {
     ToolResult err;
-    auto uri = RequireString(params, "uri", err);
+    auto arg = RequireString(params, "uri", err);
+    if (!arg) return err;
+    auto uri = ObjectUriArg(session, "adt_run_tests", *arg, err);
     if (!uri) return err;
 
     auto result = RunTests(session, *uri);
@@ -409,7 +515,9 @@ ToolResult HandleServicePublishJob(IAdtSession& session, const nlohmann::json& p
 ToolResult HandleRunAtc(IAdtSession& session,
                         const nlohmann::json& params) {
     ToolResult err;
-    auto uri = RequireString(params, "uri", err);
+    auto arg = RequireString(params, "uri", err);
+    if (!arg) return err;
+    auto uri = ObjectUriArg(session, "adt_run_atc", *arg, err);
     if (!uri) return err;
 
     auto variant = OptString(params, "check_variant", "");
@@ -440,7 +548,8 @@ ToolResult HandleRunAtc(IAdtSession& session,
 // adt_list_transports
 ToolResult HandleListTransports(IAdtSession& session,
                                 const nlohmann::json& params) {
-    auto user = OptString(params, "user", "DEVELOPER");
+    auto user = OptString(params, "user");
+    if (user.empty()) user = session.LogonUserName();
     auto result = ListTransports(session, user);
     if (result.IsErr()) return MakeErrorResult(result.Error());
 
@@ -706,11 +815,11 @@ ToolResult HandleLock(IAdtSession& session,
     auto uri_str = RequireString(params, "uri", err);
     if (!uri_str) return err;
 
-    auto uri_result = ObjectUri::Create(*uri_str);
-    if (uri_result.IsErr()) return MakeParamError("Invalid URI: " + uri_result.Error());
+    auto uri_result = UriOnlyArg("adt_lock", *uri_str, err);
+    if (!uri_result) return err;
 
     session.SetStateful(true);
-    auto result = LockObject(session, uri_result.Value());
+    auto result = LockObject(session, *uri_result);
     if (result.IsErr()) {
         session.SetStateful(false);
         return MakeErrorResult(result.Error());
@@ -734,12 +843,12 @@ ToolResult HandleUnlock(IAdtSession& session,
     auto handle_str = RequireString(params, "lock_handle", err);
     if (!handle_str) return err;
 
-    auto uri_result = ObjectUri::Create(*uri_str);
-    if (uri_result.IsErr()) return MakeParamError("Invalid URI: " + uri_result.Error());
+    auto uri_result = UriOnlyArg("adt_unlock", *uri_str, err);
+    if (!uri_result) return err;
     auto handle_result = LockHandle::Create(*handle_str);
     if (handle_result.IsErr()) return MakeParamError("Invalid handle: " + handle_result.Error());
 
-    auto result = UnlockObject(session, uri_result.Value(), handle_result.Value());
+    auto result = UnlockObject(session, *uri_result, handle_result.Value());
     session.SetStateful(false);
     if (result.IsErr()) return MakeErrorResult(result.Error());
 
@@ -769,6 +878,9 @@ ToolResult HandleWriteSource(IAdtSession& session,
     if (!uri) return err;
     auto source = RequireString(params, "source", err);
     if (!source) return err;
+    auto target = SourceArg(session, "adt_write_source", *uri, err);
+    if (!target) return err;
+    uri = target->source_uri;
 
     std::optional<std::string> transport;
     auto transport_str = OptString(params, "transport");
@@ -789,14 +901,8 @@ ToolResult HandleWriteSource(IAdtSession& session,
                                   handle_result.Value(), transport);
         if (result.IsErr()) return MakeErrorResult(result.Error());
     } else {
-        // Auto-lock mode: derive object URI, lock -> write -> unlock.
-        auto obj_uri_str = DeriveObjectUriFromSourceUri(*uri);
-        if (!obj_uri_str) {
-            return MakeParamError(
-                "Cannot derive object URI from source URI "
-                "(expected /source/ or /includes/ segment): " + *uri);
-        }
-        auto obj_uri = ObjectUri::Create(*obj_uri_str);
+        // Auto-lock mode: lock -> write -> unlock.
+        auto obj_uri = ObjectUri::Create(target->object_uri);
         if (obj_uri.IsErr()) {
             return MakeParamError("Invalid object URI: " + obj_uri.Error());
         }
@@ -867,8 +973,8 @@ ToolResult HandleDeleteObject(IAdtSession& session,
     auto uri_str = RequireString(params, "uri", err);
     if (!uri_str) return err;
 
-    auto uri_result = ObjectUri::Create(*uri_str);
-    if (uri_result.IsErr()) return MakeParamError("Invalid URI: " + uri_result.Error());
+    auto uri_result = UriOnlyArg("adt_delete_object", *uri_str, err);
+    if (!uri_result) return err;
 
     std::optional<std::string> transport;
     auto transport_str = OptString(params, "transport");
@@ -884,24 +990,24 @@ ToolResult HandleDeleteObject(IAdtSession& session,
         if (handle_result.IsErr()) {
             return MakeParamError("Invalid lock_handle: " + handle_result.Error());
         }
-        auto result = DeleteObject(session, uri_result.Value(),
+        auto result = DeleteObject(session, *uri_result,
                                    handle_result.Value(), transport);
         if (result.IsErr()) return MakeErrorResult(result.Error());
     } else {
         // Auto-lock mode.
         session.SetStateful(true);
-        auto lock_result = LockObject(session, uri_result.Value());
+        auto lock_result = LockObject(session, *uri_result);
         if (lock_result.IsErr()) {
             session.SetStateful(false);
             return MakeErrorResult(lock_result.Error());
         }
-        auto del_result = DeleteObject(session, uri_result.Value(),
+        auto del_result = DeleteObject(session, *uri_result,
                                        lock_result.Value().handle, transport);
-        auto unlocked = UnlockObject(session, uri_result.Value(),
+        auto unlocked = UnlockObject(session, *uri_result,
                                      lock_result.Value().handle);
         session.SetStateful(false);
         if (unlocked.IsErr()) {
-            lock_left_behind = LockLeftBehind(uri_result.Value(), unlocked.Error());
+            lock_left_behind = LockLeftBehind(*uri_result, unlocked.Error());
         }
         if (del_result.IsErr()) {
             return MakeErrorResult(del_result.Error(), lock_left_behind);
@@ -957,30 +1063,35 @@ ToolResult HandleActivateObject(IAdtSession& session,
     // `uris`: several objects in one activation request - SAP activates some
     // only together (a function group's main program with its group, #82).
     // Type and name are derived from each URI, as `erpl-adt activate` does.
-    std::vector<ActivateObjectParams> objects;
+    std::vector<std::string> wanted;
     if (params.contains("uris") && params["uris"].is_array() && !params["uris"].empty()) {
         for (const auto& u : params["uris"]) {
             if (!u.is_string() || u.get<std::string>().empty()) {
                 return MakeErrorResult(Error{"adt_activate", "", std::nullopt,
-                                             "uris must be a list of object URIs",
+                                             "uris must be a list of object names or URIs",
                                              std::nullopt, ErrorCategory::Validation});
             }
-            objects.push_back(ActivationParamsFromObjectUri(u.get<std::string>()));
+            wanted.push_back(u.get<std::string>());
         }
     } else {
         ToolResult err;
         auto uri = RequireString(params, "uri", err);
         if (!uri) return err;
+        wanted.push_back(*uri);
+    }
+    for (const auto& value : wanted) {
+        if (auto refused = RefuseMalformedUri("adt_activate", value)) return *refused;
+    }
 
-        ActivateObjectParams act_params;
-        act_params.uri = *uri;
-
-        auto type_str = OptString(params, "type");
-        if (!type_str.empty()) act_params.type = type_str;
-
-        auto name_str = OptString(params, "name");
-        if (!name_str.empty()) act_params.name = name_str;
-        objects.push_back(std::move(act_params));
+    // The CLI's `activate`: names are searched, a URI carries type and name.
+    auto resolved = ResolveActivationObjects(session, wanted);
+    if (resolved.IsErr()) return MakeResolveError(std::move(resolved).Error());
+    auto objects = std::move(resolved).Value();
+    if (!params.contains("uris")) {
+        const auto type_str = OptString(params, "type");
+        if (!type_str.empty()) objects.front().type = type_str;
+        const auto name_str = OptString(params, "name");
+        if (!name_str.empty()) objects.front().name = name_str;
     }
 
     auto result = ActivateObjects(session, objects);
@@ -1006,7 +1117,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "Use wildcards (*). Returns object URIs needed for all other operations.",
         MakeSchema(
             {{"query", StringProp("Search pattern with wildcards (e.g., ZCL_*)")},
-             {"max_results", IntProp("Maximum number of results (default: 100)")},
+             {"max_results", IntProp("Maximum number of results (default: 100)", 1)},
              {"object_type", StringProp("Filter by type: CLAS, PROG, TABL, INTF, FUGR")}},
             {"query"}),
         [&session](const nlohmann::json& params) {
@@ -1018,7 +1129,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "Read metadata and structure of an ABAP object. "
         "Returns name, type, source URIs, includes, and version info.",
         MakeSchema(
-            {{"uri", StringProp("Object URI (e.g., /sap/bc/adt/oo/classes/zcl_example)")}},
+            {{"uri", StringProp("Object name (e.g. ZCL_EXAMPLE) or object URI (e.g. /sap/bc/adt/oo/classes/zcl_example)")}},
             {"uri"}),
         [&session](const nlohmann::json& params) {
             return HandleReadObject(session, params);
@@ -1028,8 +1139,8 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "adt_read_source",
         "Read the source code of an ABAP object. Returns plain text source.",
         MakeSchema(
-            {{"uri", StringProp("Source URI (e.g., /sap/bc/adt/oo/classes/zcl_test/source/main)")},
-             {"version", StringProp("Version: 'active' (default) or 'inactive'")}},
+            {{"uri", StringProp("Object name, object URI or source URI (e.g. ZCL_TEST or /sap/bc/adt/oo/classes/zcl_test/source/main)")},
+             {"version", VersionProp()}},
             {"uri"}),
         [&session](const nlohmann::json& params) {
             return HandleReadSource(session, params);
@@ -1042,8 +1153,8 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "Source written but not activated yet exists only in the inactive "
         "version: pass version 'inactive' to check it before activating.",
         MakeSchema(
-            {{"uri", StringProp("Source URI to check")},
-             {"version", StringProp("Version: 'active' (default) or 'inactive'")}},
+            {{"uri", StringProp("Object name, object URI or source URI to check")},
+             {"version", VersionProp()}},
             {"uri"}),
         [&session](const nlohmann::json& params) {
             return HandleCheckSyntax(session, params);
@@ -1055,7 +1166,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "Returns structured pass/fail results with assertion messages. "
         "The primary feedback loop for code changes.",
         MakeSchema(
-            {{"uri", StringProp("Object or package URI")}},
+            {{"uri", StringProp("Object or package name or URI")}},
             {"uri"}),
         [&session](const nlohmann::json& params) {
             return HandleRunTests(session, params);
@@ -1078,7 +1189,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "Run ABAP Test Cockpit quality checks. "
         "Returns findings with severity and line numbers.",
         MakeSchema(
-            {{"uri", StringProp("Object or package URI")},
+            {{"uri", StringProp("Object or package name or URI")},
              {"check_variant", StringProp("ATC check variant (default: the system check "
                                           "variant from the ATC customizing; an unknown name is an error)")}},
             {"uri"}),
@@ -1091,7 +1202,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "List transport requests for a user. "
         "Returns transport numbers, descriptions, and status.",
         MakeSchema(
-            {{"user", StringProp("SAP username (default: DEVELOPER)")}},
+            {{"user", StringProp("SAP username (default: the logon user)")}},
             nlohmann::json::array()),
         [&session](const nlohmann::json& params) {
             return HandleListTransports(session, params);
@@ -1178,7 +1289,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         MakeSchema(
             {{"root_package", StringProp("Root package name")},
              {"type_filter", StringProp("Filter by object type: CLAS, PROG, TABL")},
-             {"max_depth", IntProp("Maximum recursion depth (default: 50)")}},
+             {"max_depth", IntProp("Maximum recursion depth (default: 50)", 0)}},
             {"root_package"}),
         [&session](const nlohmann::json& params) {
             return HandlePackageTree(session, params);
@@ -1245,7 +1356,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "Automatically handles lock/unlock cycle unless lock_handle is provided. "
         "Provide complete source, not a diff.",
         MakeSchema(
-            {{"uri", StringProp("Source URI (e.g., /sap/bc/adt/oo/classes/zcl_test/source/main)")},
+            {{"uri", StringProp("Object name, object URI or source URI (e.g. ZCL_TEST or /sap/bc/adt/oo/classes/zcl_test/source/main)")},
              {"source", StringProp("Complete ABAP source code to write")},
              {"lock_handle", StringProp("Lock handle (skips auto-lock if provided)")},
              {"transport", StringProp("Transport request number")}},
@@ -1316,10 +1427,10 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "Pass uris instead of uri to activate several objects in one request - "
         "SAP activates some only together and then names them (failed > 0).",
         MakeSchema(
-            {{"uri", StringProp("Object URI (e.g., /sap/bc/adt/oo/classes/ZCL_MY_CLASS)")},
+            {{"uri", StringProp("Object name or URI (e.g. ZCL_MY_CLASS)")},
              {"uris", {{"type", "array"},
                        {"items", {{"type", "string"}}},
-                       {"description", "Several object URIs, activated in one request "
+                       {"description", "Several object names or URIs, activated in one request "
                                        "(instead of uri)"}}},
              {"type", StringProp("Object type (e.g., CLAS/OC)")},
              {"name", StringProp("Object name (e.g., ZCL_MY_CLASS)")}},
@@ -1356,6 +1467,26 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         [&session](const nlohmann::json& params) {
             return HandleServicePublishJob(session, params, ServicePublishAction::Unpublish);
         });
+
+    // Every adt_* tool refuses arguments it does not know or cannot read,
+    // rather than running without them.
+    for (const auto& schema : std::vector<ToolSchema>(registry.Tools())) {
+        if (ToolRegistry::FamilyOf(schema.name) != "adt") continue;
+        registry.Wrap(schema.name, [&schema](ToolHandler handler) -> ToolHandler {
+            return [name = schema.name, input = schema.input_schema,
+                    handler = std::move(handler)](const nlohmann::json& params) {
+                const auto problem = CheckArguments(input, params);
+                if (!problem.empty()) {
+                    return MakeValidationResult(name, problem, "Nothing was done.");
+                }
+                nlohmann::json given = params;
+                for (const auto& [key, value] : params.items()) {
+                    if (value.is_null()) given.erase(key);
+                }
+                return handler(given);
+            };
+        });
+    }
 
     // === BW Modeling tools ===
 

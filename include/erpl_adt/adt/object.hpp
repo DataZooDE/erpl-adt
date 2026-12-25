@@ -84,6 +84,8 @@ struct CreateObjectParams {
 // Endpoint: POST /sap/bc/adt/{creationPath}?corrNr={transport}
 // Returns the URI of the created object.
 // ---------------------------------------------------------------------------
+[[nodiscard]] std::string NormalizeCreateObjectType(const std::string& object_type);
+
 [[nodiscard]] Result<ObjectUri, Error> CreateObject(
     IAdtSession& session,
     const CreateObjectParams& params);

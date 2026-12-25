@@ -443,6 +443,8 @@ void MaybeDeleteSessionFile(const CommandArgs& args) {
     }
 }
 
+} // anonymous namespace
+
 // ---------------------------------------------------------------------------
 // ResolveObjectInfo — resolve an object name to its search hit.
 //
@@ -457,8 +459,8 @@ void MaybeDeleteSessionFile(const CommandArgs& args) {
 // ---------------------------------------------------------------------------
 Result<SearchResult, Error> ResolveObjectInfo(
     IAdtSession& session, const std::string& name_or_uri,
-    const std::string& type = "",
-    const std::vector<std::string>& not_meant = {}) {
+    const std::string& type,
+    const std::vector<std::string>& not_meant) {
     using R = Result<SearchResult, Error>;
     if (name_or_uri.find("/sap/bc/adt/") == 0) {
         SearchResult sr;
@@ -564,6 +566,8 @@ Result<std::string, Error> ResolveObjectUri(IAdtSession& session,
     }
     return Result<std::string, Error>::Ok(std::move(info).Value().uri);
 }
+
+namespace {
 
 // Resolve a BW endpoint from discovery and expand its URI template.
 // `rel` picks which of a type's templates to use ("self", "latest-version");
@@ -1090,7 +1094,7 @@ int HandleObjectCreate(const CommandArgs& args) {
     FeatureTimer ft(feature::kObjectWrite);  // { object_type, op, duration_ms }
     ft.SetStr("op", "create");
 
-    auto obj_type = GetFlag(args, "type");
+    const auto obj_type = NormalizeCreateObjectType(GetFlag(args, "type"));
     ft.SetStr("object_type", ClassifyObjectType(obj_type));
     auto name = GetFlag(args, "name");
     auto package = GetFlag(args, "package");
