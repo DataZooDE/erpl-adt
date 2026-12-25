@@ -24,6 +24,9 @@ struct BwQuerySelection {
     bool variable = false;
     std::string low_text{};  // what SAP shows for the key `low`
     std::string high_text{};
+    // The offset to a variable's value, e.g. -12; `low` and `high` show it too.
+    std::string low_shift{};
+    std::string high_shift{};
 };
 
 struct BwQueryRestriction {

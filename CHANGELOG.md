@@ -5,6 +5,9 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 ## Unreleased
 
+- **[fix] !** BW query restrictions and filters show the offset to a variable: `0CALMONTH = ZPN_MONTH - 12`
+  (before, the offset was dropped; offsets are now written with spaces, `0DAT - 2`). Structured selections carry
+  `low_shift`/`high_shift`.
 - **[fix] !** BW query variables show `default:` only for what their default values select; SAP's type hint
   (`default_hint`, e.g. "0000") is no longer printed as a default.
 - **[fix] !** Filter and restriction texts name values by key, followed by the text: `IN (1514 "Berlin", ...)`.

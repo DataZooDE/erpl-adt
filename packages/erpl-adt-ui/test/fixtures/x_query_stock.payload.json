@@ -74,7 +74,7 @@
          "unitConversion@default": "true"
         },
         "description": "Previous",
-        "formula": "0D_FC_NETSA WHERE 0CALMONTH = 0CURMEM_CALMONTH",
+        "formula": "0D_FC_NETSA WHERE 0CALMONTH = 0CURMEM_CALMONTH - 1",
         "id": "0008I83HW93E011J04SLR2VZY",
         "key_figure": "0D_FC_NETSA",
         "kind": "selection",
@@ -85,7 +85,8 @@
           "selections": [
            {
             "exclude": false,
-            "low": "0CURMEM_CALMONTH",
+            "low": "0CURMEM_CALMONTH - 1",
+            "low_shift": -1,
             "operator": "Equal",
             "variable": true
            }
@@ -93,7 +94,7 @@
          }
         ]
        },
-       "formula": "0D_FC_NETSA WHERE 0CALMONTH = 0CURMEM_CALMONTH",
+       "formula": "0D_FC_NETSA WHERE 0CALMONTH = 0CURMEM_CALMONTH - 1",
        "key_figure": "0D_FC_NETSA",
        "name": "Previous",
        "ordinal": 1,
@@ -103,7 +104,8 @@
          "selections": [
           {
            "exclude": false,
-           "low": "0CURMEM_CALMONTH",
+           "low": "0CURMEM_CALMONTH - 1",
+           "low_shift": -1,
            "operator": "Equal",
            "variable": true
           }
@@ -1020,7 +1022,7 @@
            "unitConversion@default": "true"
           },
           "description": "Previous",
-          "formula": "0D_FC_NETSA WHERE 0CALMONTH = 0CURMEM_CALMONTH",
+          "formula": "0D_FC_NETSA WHERE 0CALMONTH = 0CURMEM_CALMONTH - 1",
           "id": "0008I83HW93E011J04SLR2VZY",
           "key_figure": "0D_FC_NETSA",
           "kind": "selection",
@@ -1031,7 +1033,8 @@
             "selections": [
              {
               "exclude": false,
-              "low": "0CURMEM_CALMONTH",
+              "low": "0CURMEM_CALMONTH - 1",
+              "low_shift": -1,
               "operator": "Equal",
               "variable": true
              }
