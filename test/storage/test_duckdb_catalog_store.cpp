@@ -17,6 +17,8 @@
 #include <utility>
 #include <vector>
 
+#include <chrono>
+
 using namespace erpl_adt;
 
 namespace {
@@ -1403,4 +1405,47 @@ TEST_CASE("DuckDbCatalogStore: bulk reads answer as the single ones", "[storage]
     }
     CHECK(field_total > 0);
     CHECK(edge_total > 0);
+}
+
+TEST_CASE("DuckDbCatalogStore: curation of a deleted object is listed as orphaned",
+          "[storage][duckdb][overlay]") {
+    const auto file = std::filesystem::temp_directory_path() /
+                      ("erpl_adt_orphans_" +
+                       std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
+                       ".duckdb");
+    CatalogEntity entity(DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", "ZGONE"));
+    entity.system_sid = "A4H";
+    entity.domain = CatalogDomain::Bw;
+    entity.object_type = "ADSO";
+    entity.technical_name = "ZGONE";
+    entity.extracted_at = "2026-07-19T10:00:00Z";
+    {
+        auto store = DuckDbCatalogStore::Open(file.string()).Value();
+        REQUIRE(store->UpsertEntitiesAndFields({entity}, {}).IsOk());
+        ICatalogStore::OverlayFields fields;
+        fields.owner = "ann";
+        REQUIRE(store->ApplyOverlay(entity.id, fields, "cli").IsOk());
+        CHECK(store->ListOrphanedCuration().Value().empty());
+        REQUIRE(store->DeleteEntities({entity.id}).IsOk());
+        const auto orphans = store->ListOrphanedCuration();
+        REQUIRE(orphans.IsOk());
+        REQUIRE(orphans.Value().size() == 1);
+        CHECK(orphans.Value()[0].system_sid == "A4H");
+        CHECK(orphans.Value()[0].object_type == "ADSO");
+        CHECK(orphans.Value()[0].technical_name == "ZGONE");
+    }
+    // A file written before the table existed, opened read-only.
+    {
+        duckdb::DuckDB db(file.string());
+        duckdb::Connection con(db);
+        REQUIRE_FALSE(con.Query("DROP TABLE curation_orphans")->HasError());
+    }
+    {
+        auto reader = DuckDbCatalogStore::Open(file.string(), /*read_only=*/true);
+        REQUIRE(reader.IsOk());
+        const auto orphans = reader.Value()->ListOrphanedCuration();
+        REQUIRE(orphans.IsOk());
+        CHECK(orphans.Value().empty());
+    }
+    std::filesystem::remove(file);
 }
