@@ -139,6 +139,72 @@ TEST_CASE("LoadExtension: a silent repository is waited for once, briefly",
     CHECK(repository.Requests() == 1);
 }
 
+namespace {
+
+// A repository that answers with whatever `serve` writes.
+class OddRepository {
+public:
+    explicit OddRepository(httplib::Server::Handler serve) {
+        server_.Get(".*", std::move(serve));
+        port_ = server_.bind_to_any_port("127.0.0.1");
+        thread_ = std::thread([this] { server_.listen_after_bind(); });
+        server_.wait_until_ready();
+    }
+    ~OddRepository() {
+        server_.stop();
+        thread_.join();
+    }
+    std::string Url() const { return "http://127.0.0.1:" + std::to_string(port_); }
+
+private:
+    httplib::Server server_;
+    std::thread thread_;
+    int port_ = 0;
+};
+
+}  // namespace
+
+TEST_CASE("LoadExtension: a download that trickles is given up", "[storage][extensions]") {
+    // A byte every 100 ms, so no single read ever times out.
+    OddRepository repository([](const httplib::Request&, httplib::Response& res) {
+        res.set_chunked_content_provider(
+            "application/octet-stream", [](size_t offset, httplib::DataSink& sink) {
+                if (offset >= 80) {
+                    sink.done();
+                    return true;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                return sink.write("x", 1);
+            });
+    });
+    EmptyDirectory directory("trickle");
+    ExtensionOptions options;
+    options.directory = directory.path.string();
+    options.repository = repository.Url();
+    options.total_timeout = std::chrono::seconds(1);
+    Database database(options);
+
+    const auto failed = LoadExtension(database.con, {"fts"}, options);
+    REQUIRE(failed.has_value());
+    CHECK(failed->find("took longer than 1 s") != std::string::npos);
+}
+
+TEST_CASE("LoadExtension: an oversized download is given up", "[storage][extensions]") {
+    OddRepository repository([](const httplib::Request&, httplib::Response& res) {
+        res.set_content(std::string(2 * 1024 * 1024, 'x'), "application/octet-stream");
+    });
+    EmptyDirectory directory("oversized");
+    ExtensionOptions options;
+    options.directory = directory.path.string();
+    options.repository = repository.Url();
+    options.max_bytes = 1024 * 1024;
+    Database database(options);
+
+    const auto failed = LoadExtension(database.con, {"fts"}, options);
+    REQUIRE(failed.has_value());
+    CHECK(failed->find("larger than 1048576 bytes") != std::string::npos);
+}
+
 TEST_CASE("LoadExtension: nothing is downloaded when switched off or only reading",
           "[storage][extensions]") {
     SilentRepository repository;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <functional>
 #include <optional>
 #include <string>
@@ -30,6 +31,9 @@ struct ExtensionOptions {
     std::chrono::seconds connect_timeout{3};
     // Between two reads, not for a whole download.
     std::chrono::seconds read_timeout{5};
+    // For a whole download, and the most it may hold.
+    std::chrono::seconds total_timeout{300};
+    std::size_t max_bytes = 512 * 1024 * 1024;
     std::chrono::steady_clock::duration retry_after = std::chrono::minutes(10);
 
     // ERPL_ADT_NO_EXTENSION_INSTALL, ERPL_ADT_DUCKDB_EXTENSION_DIR and

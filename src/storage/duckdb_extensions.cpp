@@ -34,8 +34,10 @@ std::string Quoted(const std::string& text) {
 class BoundedHttpClient final : public duckdb::HTTPClient {
 public:
     BoundedHttpClient(duckdb::HTTPParams& params, const duckdb::string& base,
-                      std::chrono::seconds connect_timeout)
-        : duckdb::HTTPClient(base), client_(base), connect_timeout_(connect_timeout) {
+                      std::chrono::seconds connect_timeout,
+                      std::chrono::seconds total_timeout, std::size_t max_bytes)
+        : duckdb::HTTPClient(base), client_(base), connect_timeout_(connect_timeout),
+          total_timeout_(total_timeout), max_bytes_(max_bytes) {
         Initialize(params);
     }
 
@@ -58,15 +60,32 @@ public:
     duckdb::unique_ptr<duckdb::HTTPResponse> Get(duckdb::GetRequestInfo& info) override {
         httplib::Headers headers;
         for (const auto& entry : info.headers) headers.insert(entry);
-        auto result = client_.Get(info.path, headers);
+        // The read timeout starts again with every byte, so the whole answer
+        // needs its own limits.
+        const auto deadline = std::chrono::steady_clock::now() + total_timeout_;
+        std::string body;
+        std::string refused;
+        auto result = client_.Get(
+            info.path, headers, [&](const char* data, std::size_t length) {
+                if (std::chrono::steady_clock::now() > deadline) {
+                    refused = "the download took longer than " +
+                              std::to_string(total_timeout_.count()) + " s";
+                } else if (length > max_bytes_ - body.size()) {
+                    refused = "the download is larger than " + std::to_string(max_bytes_) +
+                              " bytes";
+                } else {
+                    body.append(data, length);
+                }
+                return refused.empty();
+            });
         if (!result) {
             auto failed = duckdb::make_uniq<duckdb::HTTPResponse>(duckdb::HTTPStatusCode::INVALID);
-            failed->request_error = httplib::to_string(result.error());
+            failed->request_error = refused.empty() ? httplib::to_string(result.error()) : refused;
             return failed;
         }
         auto response = duckdb::make_uniq<duckdb::HTTPResponse>(
             duckdb::HTTPUtil::ToStatusCode(result->status));
-        response->body = std::move(result->body);
+        response->body = std::move(body);
         response->reason = result->reason;
         for (const auto& entry : result->headers) {
             response->headers.Append(entry.first, entry.second);
@@ -98,12 +117,15 @@ public:
 private:
     httplib::Client client_;
     std::chrono::seconds connect_timeout_;
+    std::chrono::seconds total_timeout_;
+    std::size_t max_bytes_;
 };
 
 class BoundedHttpUtil final : public duckdb::HTTPUtil {
 public:
-    BoundedHttpUtil(std::chrono::seconds connect_timeout, std::chrono::seconds read_timeout)
-        : connect_timeout_(connect_timeout), read_timeout_(read_timeout) {}
+    explicit BoundedHttpUtil(const ExtensionOptions& options)
+        : connect_timeout_(options.connect_timeout), read_timeout_(options.read_timeout),
+          total_timeout_(options.total_timeout), max_bytes_(options.max_bytes) {}
 
     duckdb::string GetName() const override { return "erpl-adt"; }
 
@@ -119,12 +141,15 @@ public:
 
     duckdb::unique_ptr<duckdb::HTTPClient> InitializeClient(
         duckdb::HTTPParams& params, const duckdb::string& base) override {
-        return duckdb::make_uniq<BoundedHttpClient>(params, base, connect_timeout_);
+        return duckdb::make_uniq<BoundedHttpClient>(params, base, connect_timeout_,
+                                                    total_timeout_, max_bytes_);
     }
 
 private:
     std::chrono::seconds connect_timeout_;
     std::chrono::seconds read_timeout_;
+    std::chrono::seconds total_timeout_;
+    std::size_t max_bytes_;
 };
 
 struct Failure {
@@ -165,8 +190,7 @@ void ConfigureExtensions(duckdb::DuckDB& db, duckdb::Connection& con,
     // A query that needs an extension must not download it on its own.
     con.Query("SET autoinstall_known_extensions=false");
     duckdb::DBConfig::GetConfig(*db.instance)
-        .SetHTTPUtil(duckdb::make_shared_ptr<BoundedHttpUtil>(options.connect_timeout,
-                                                              options.read_timeout));
+        .SetHTTPUtil(duckdb::make_shared_ptr<BoundedHttpUtil>(options));
 }
 
 std::optional<std::string> LoadExtension(duckdb::Connection& con,
