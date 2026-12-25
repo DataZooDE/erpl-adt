@@ -86,7 +86,7 @@ erpl-adt object create --type SRVB/SVB --name ZORDER_BIND --package ZTEST --desc
 erpl-adt object delete /sap/bc/adt/oo/classes/ZCL_OLD --transport NPLK900001
 
 # Lock an object
-erpl-adt object lock /sap/bc/adt/oo/classes/ZCL_EXAMPLE
+erpl-adt object lock /sap/bc/adt/oo/classes/ZCL_EXAMPLE --session-file s.json
 
 # Unlock an object
 erpl-adt object unlock /sap/bc/adt/oo/classes/ZCL_EXAMPLE --handle LOCK_HANDLE

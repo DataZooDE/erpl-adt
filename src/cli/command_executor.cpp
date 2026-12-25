@@ -1616,6 +1616,15 @@ int HandleObjectLock(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError("Missing object URI. Usage: erpl-adt object lock <uri>"));
         return 2;
     }
+    if (GetFlag(args, "session-file").empty()) {
+        auto error = MakeValidationError(
+            "object lock needs --session-file: the lock ends with the session, which ends "
+            "with this command, so the handle would be useless");
+        error.hint = "Pass --session-file <path> and use the same file for the write and the "
+                     "unlock. 'source write' and 'object delete' lock by themselves.";
+        fmt.PrintError(error);
+        return 2;
+    }
 
     auto uri_result = ObjectUri::Create(args.positional[0]);
     if (uri_result.IsErr()) {
@@ -9244,13 +9253,12 @@ void RegisterAllCommands(CommandRouter& router) {
     // -----------------------------------------------------------------------
     {
         CommandHelp help;
-        help.usage = "erpl-adt object lock <uri> [flags]";
+        help.usage = "erpl-adt object lock <uri> --session-file <path> [flags]";
         help.args_description = "<uri>    Object URI";
         help.flags = {
-            {"session-file", "<path>", "Save session for later unlock", false},
+            {"session-file", "<path>", "Keeps the session, and with it the lock", true},
         };
         help.examples = {
-            "erpl-adt object lock /sap/bc/adt/oo/classes/ZCL_TEST",
             "erpl-adt --json object lock /sap/bc/adt/oo/classes/ZCL_TEST --session-file=session.json",
         };
         router.Register("object", "lock", "Lock an object for editing",

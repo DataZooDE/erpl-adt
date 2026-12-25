@@ -136,7 +136,7 @@ def test_contract_parse_failure_includes_line_diagnostics():
     assert "parse" in err["message"].lower()
 
 
-def test_contract_lock_conflict_maps_to_exit_6():
+def test_contract_lock_conflict_maps_to_exit_6(tmp_path):
     def csrf(_):
         return 200, {"x-csrf-token": "stub-token"}, "<discovery/>"
 
@@ -155,7 +155,8 @@ def test_contract_lock_conflict_maps_to_exit_6():
 
     with StubAdtServer(callbacks) as server:
         cli = _make_runner(server.port)
-        result = cli.run("object", "lock", "/sap/bc/adt/oo/classes/zcl_demo")
+        result = cli.run("object", "lock", "/sap/bc/adt/oo/classes/zcl_demo",
+                         "--session-file", str(tmp_path / "session.json"))
 
     assert result.returncode == 6
     err = json.loads(result.stderr)["error"]
@@ -163,7 +164,7 @@ def test_contract_lock_conflict_maps_to_exit_6():
     assert err["exit_code"] == 6
 
 
-def test_contract_lock_html_session_refusal_is_actionable():
+def test_contract_lock_html_session_refusal_is_actionable(tmp_path):
     """Reproduce the SAP session refusal reported in issue #102 end-to-end."""
     def csrf(_):
         return 200, {"x-csrf-token": "stub-token"}, "<discovery/>"
@@ -180,7 +181,8 @@ def test_contract_lock_html_session_refusal_is_actionable():
 
     with StubAdtServer(callbacks) as server:
         cli = _make_runner(server.port)
-        result = cli.run("object", "lock", "/sap/bc/adt/oo/classes/zcl_demo")
+        result = cli.run("object", "lock", "/sap/bc/adt/oo/classes/zcl_demo",
+                         "--session-file", str(tmp_path / "session.json"))
 
     assert result.returncode == 1
     err = json.loads(result.stderr)["error"]

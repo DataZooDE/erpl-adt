@@ -65,3 +65,12 @@ TEST_CASE("validation errors exit 2", "[cli][exit]") {
     error.category = ErrorCategory::Validation;
     CHECK(error.ExitCode() == 2);
 }
+
+TEST_CASE("object lock without --session-file is refused", "[cli][exit]") {
+    // The lock ends with the session, which ends with the command.
+    const auto run = Dispatch({"--json", "object", "lock", "/sap/bc/adt/oo/classes/zcl_x"});
+    CHECK(run.exit_code == 2);
+    const auto j = nlohmann::json::parse(run.err);
+    CHECK(j["error"]["category"] == "validation");
+    CHECK(j["error"]["message"].get<std::string>().find("--session-file") != std::string::npos);
+}
