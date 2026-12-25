@@ -12,6 +12,7 @@ file(GLOB_RECURSE TEST_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/mcp/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/app/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/storage/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/catalog/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/helpers/unit_isolation.cpp"
 )
 

@@ -598,6 +598,8 @@ A run without `--with-routine-source` keeps what an earlier one stored there.
 element says itself; `fields` holds the effective values, including what comes
 from the InfoObject (also in `bw_infoobjects`, join on `info_object`).
 
+`catalog webui --live` also lets the page of a BW query run it in SAP; see [bw-run-query.md](bw-run-query.md). `erpl-adt bw run-query` does the same from the command line.
+
 ### catalog -- lineage (MCP tool `catalog_lineage`)
 
 `catalog_lineage` (served by `erpl-adt mcp --catalog-db` and `catalog webui`) walks the data flow of an entity,

@@ -338,8 +338,10 @@ void SetFlag(CommandArgs& args, const std::string& key, const std::string& value
         before->second += "," + value;
         return;
     }
-    // Each --where is one filter; a value holds no newline.
-    if (args.group == "data" && key == "where" && before != args.flags.end()) {
+    // Each --where is one filter, each --var one `NAME=VALUE`; a value holds no
+    // newline.
+    if (((args.group == "data" && key == "where") || (args.group == "bw" && key == "var")) &&
+        before != args.flags.end()) {
         before->second += "\n" + value;
         return;
     }

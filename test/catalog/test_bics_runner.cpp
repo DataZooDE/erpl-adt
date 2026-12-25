@@ -1,0 +1,196 @@
+#include <erpl_adt/catalog/bics_runner.hpp>
+#include <erpl_adt/mcp/tool_metadata.hpp>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <cstdlib>
+#include <filesystem>
+
+using namespace erpl_adt;
+
+namespace {
+
+class FakeRunner final : public IBicsQueryRunner {
+public:
+    Result<RunQueryResult, Error> Run(const RunQueryRequest& request) override {
+        requests.push_back(request);
+        if (error) return Result<RunQueryResult, Error>::Err(*error);
+        return Result<RunQueryResult, Error>::Ok(result);
+    }
+    std::vector<RunQueryRequest> requests;
+    RunQueryResult result{"ZQ", {{"REGION", "VARCHAR"}, {"REVENUE", "DOUBLE"}}, {}, false};
+    std::optional<Error> error;
+};
+
+ConnectionConfig Connection() {
+    ConnectionConfig c;
+    c.host = "sap.example";
+    c.client = SapClient::Create("001").Value();
+    c.user = "DEV";
+    c.password = "s3cr'et";
+    return c;
+}
+
+ToolResult Call(const std::shared_ptr<FakeRunner>& runner, const nlohmann::json& args) {
+    ToolRegistry registry;
+    RegisterBwRunQueryTool(registry, runner);
+    return registry.Execute("bw_run_query", args);
+}
+
+} // namespace
+
+TEST_CASE("BICS variables are read from NAME=VALUE and NAME=LOW..HIGH", "[bics]") {
+    const auto parsed =
+        ParseBicsVariables({"zyear=2026", "ZDATE=20260101..20260131", "ZCOUNTRY=DE", "ZTEXT=a=b"});
+    REQUIRE(parsed.IsOk());
+    const auto& v = parsed.Value();
+    REQUIRE(v.size() == 4);
+    CHECK(v[0].name == "ZYEAR");
+    CHECK(v[0].op == "EQ");
+    CHECK(v[0].low == "2026");
+    CHECK(v[1].op == "BT");
+    CHECK(v[1].low == "20260101");
+    CHECK(v[1].high == "20260131");
+    CHECK(v[3].low == "a=b");
+    CHECK(ParseBicsVariables({"NOVALUE"}).IsErr());
+    CHECK(ParseBicsVariables({"=1"}).IsErr());
+}
+
+TEST_CASE("the RFC secret takes the profile's host, sysnr and credentials", "[bics]") {
+    auto parameters = BwRfcParameters(Connection());
+    REQUIRE(parameters.IsOk());
+    CHECK(parameters.Value().at("ashost") == "sap.example");
+    CHECK(parameters.Value().at("sysnr") == "00");
+    CHECK(parameters.Value().at("client") == "001");
+    CHECK(parameters.Value().at("user") == "DEV");
+    CHECK(parameters.Value().at("lang") == "EN");
+    const auto sql = BicsSecretSql(parameters.Value());
+    CHECK(sql.find("TYPE sap_rfc") != std::string::npos);
+    CHECK(sql.find("PASSWD 's3cr''et'") != std::string::npos);
+
+    auto connection = Connection();
+    connection.sysnr = "42";
+    CHECK(BwRfcParameters(connection, "app.example").Value().at("ashost") == "app.example");
+    CHECK(BwRfcParameters(connection).Value().at("sysnr") == "42");
+    CHECK(BwRfcParameters(connection, "", "07").Value().at("sysnr") == "07");
+
+    connection.password.clear();
+    CHECK(BwRfcParameters(connection).IsErr());
+    connection = Connection();
+    connection.auth = AuthenticationMode::Negotiate;
+    CHECK(BwRfcParameters(connection).IsErr());
+}
+
+TEST_CASE("one statement runs a query with its variables and one row to spare", "[bics]") {
+    RunQueryRequest request;
+    request.query = "zq_sales";
+    request.max_rows = 10;
+    request.variables = ParseBicsVariables({"ZV=O'Brien"}).Value();
+    const auto sql = BicsBeginSql(request, "s1");
+    CHECK(sql ==
+          "SELECT * FROM sap_bics_begin('ZQ_SALES', id => 's1', \"return\" => 'RESULT', "
+          "secret => 'erpl_adt_bw', variables => [{'NAME': 'ZV', 'SIGN': 'I', 'OP': 'EQ', "
+          "'LOW': 'O''Brien', 'HIGH': ''}]) LIMIT 11");
+}
+
+TEST_CASE("errors carry neither the echoed SQL nor the password", "[bics]") {
+    const std::string message =
+        "IO Error: RFC_LOGON_FAILURE\nLINE        3458\nname or password s3cr'et is wrong\n\n"
+        "LINE 1: CREATE SECRET x (PASSWD 's3cr''et')\n               ^";
+    CHECK(CleanBicsError(message, "s3cr'et") ==
+          "IO Error: RFC_LOGON_FAILURE\nLINE        3458\nname or password *** is wrong");
+}
+
+TEST_CASE("an RFC failure is told in one line", "[bics]") {
+    CHECK(CleanBicsError("IO Error: RFC logon: RFC_COMMUNICATION_FAILURE: \nLOCATION    CPIC\n"
+                         "ERROR       partner 'h:3300' not reached\nRELEASE     753",
+                         "") ==
+          "IO Error: RFC logon: RFC_COMMUNICATION_FAILURE: partner 'h:3300' not reached");
+}
+
+TEST_CASE("the result JSON is cut to the size asked for", "[bics]") {
+    RunQueryResult result{"ZQ", {{"C", "VARCHAR"}}, {}, false};
+    for (int i = 0; i < 100; ++i) result.rows.push_back({std::string(100, 'x')});
+    const auto all = RunQueryResultJson(result);
+    CHECK(all.at("row_count") == 100);
+    CHECK(all.at("truncated") == false);
+    const auto cut = RunQueryResultJson(result, 2000);
+    CHECK(cut.dump().size() <= 2000);
+    CHECK(cut.at("row_count").get<int>() > 0);
+    CHECK(cut.at("row_count").get<int>() < 100);
+    CHECK(cut.at("truncated") == true);
+}
+
+TEST_CASE("bw_run_query passes its arguments to the runner", "[bics][mcp]") {
+    auto runner = std::make_shared<FakeRunner>();
+    runner->result.rows.push_back({"EMEA", 12.5});
+    const auto answer = Call(runner, {{"query", "ZQ"}, {"variables", {"ZV=1"}}, {"max_rows", 7}});
+    REQUIRE_FALSE(answer.is_error);
+    REQUIRE(runner->requests.size() == 1);
+    CHECK(runner->requests[0].max_rows == 7);
+    CHECK(runner->requests[0].variables.at(0).name == "ZV");
+    CHECK(answer.structured.at("rows").at(0).at(1) == 12.5);
+    CHECK(answer.structured.at("columns").at(0).at("name") == "REGION");
+
+    CHECK_FALSE(Call(runner, {{"query", "ZQ"}}).is_error);
+    CHECK(runner->requests.back().max_rows == kDefaultMcpRunQueryRows);
+}
+
+TEST_CASE("bw_run_query refuses bad arguments without calling SAP", "[bics][mcp]") {
+    auto runner = std::make_shared<FakeRunner>();
+    CHECK(Call(runner, nlohmann::json::object()).is_error);
+    CHECK(Call(runner, {{"query", "ZQ"}, {"variables", "ZV=1"}}).is_error);
+    CHECK(Call(runner, {{"query", "ZQ"}, {"variables", {"ZV"}}}).is_error);
+    CHECK(Call(runner, {{"query", "ZQ"}, {"max_rows", 100000}}).is_error);
+    CHECK(runner->requests.empty());
+}
+
+TEST_CASE("bw_run_query reports the runner's error and is read-only", "[bics][mcp]") {
+    auto runner = std::make_shared<FakeRunner>();
+    runner->error = Error{"bw run-query", "ZQ", std::nullopt, "no authorization", std::nullopt,
+                          ErrorCategory::Authorization};
+    const auto answer = Call(runner, {{"query", "ZQ"}});
+    CHECK(answer.is_error);
+    CHECK(answer.content.at(0).at("text").get<std::string>().find("no authorization") !=
+          std::string::npos);
+
+    ToolRegistry registry;
+    RegisterBwRunQueryTool(registry, runner);
+    ApplyToolMetadata(registry);
+    CHECK(registry.Tools().at(0).annotations.read_only);
+}
+
+TEST_CASE("without the erpl extension a query says what is missing", "[bics]") {
+    const auto directory = std::filesystem::temp_directory_path() / "erpl-adt-no-erpl";
+    std::filesystem::create_directories(directory);
+    BicsRunnerOptions options;
+    options.allow_install = false;
+    options.extension_directory = directory.string();
+    auto runner = MakeBicsQueryRunner(
+        [] { return BwRfcParameters(Connection()); }, options);
+    RunQueryRequest request;
+    request.query = "ZQ";
+    const auto result = runner->Run(request);
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().message.find("needs the erpl extension and the SAP NW RFC SDK") !=
+          std::string::npos);
+    CHECK(result.Error().message.find("s3cr") == std::string::npos);
+
+    request.query = "ZQ'; DROP";
+    CHECK(runner->Run(request).Error().category == ErrorCategory::Validation);
+}
+
+// Against a real system, only when asked for: ERPL_ADT_LIVE_BICS=<query> with
+// SAP_HOST, SAP_USER, SAP_PASSWORD, SAP_CLIENT (and SAP_RFC_SYSNR).
+TEST_CASE("live: a BW query returns a table", "[bics][.live]") {
+    const char* query = std::getenv("ERPL_ADT_LIVE_BICS");
+    if (query == nullptr) SKIP("ERPL_ADT_LIVE_BICS is not set");
+    auto runner = MakeBicsQueryRunner(RfcParametersFromFlags({}));
+    RunQueryRequest request;
+    request.query = query;
+    request.max_rows = 100;
+    const auto result = runner->Run(request);
+    INFO((result.IsErr() ? result.Error().ToString() : std::string()));
+    REQUIRE(result.IsOk());
+    CHECK_FALSE(result.Value().columns.empty());
+}

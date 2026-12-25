@@ -61,7 +61,7 @@ TEST_CASE("bw group registers all sub-commands",
     // The bw group is the largest in the CLI. If a command is added or
     // removed, this guard test ensures the change is intentional and that
     // the corresponding test below is added/removed too.
-    CHECK(cmds.size() == 42);
+    CHECK(cmds.size() == 43);
 
     // Spot-check the canonical action names. Sorted for stable output.
     std::set<std::string> actions;
@@ -75,11 +75,27 @@ TEST_CASE("bw group registers all sub-commands",
         "locks",         "message",       "move",          "nodepath",
         "nodes",         "qprops",        "read",          "read-adso",
         "read-dmod",     "read-dtp",      "read-hcpr",     "read-iobj",     "read-query",
-        "read-rsds",     "read-trfn",     "reporting",     "save",          "search",
+        "read-rsds",     "read-trfn",     "reporting",     "run-query",     "save",
+        "search",
         "search-md",     "sysinfo",       "transport",     "unlock",
         "validate",      "valuehelp",     "virtualfolders", "xref",
     };
     CHECK(actions == expected);
+}
+
+TEST_CASE("bw run-query checks its arguments before it connects",
+          "[cli][executor][bw]") {
+    CommandRouter router;
+    RegisterAllCommands(router);
+    const char* missing[] = {"erpl-adt", "bw", "run-query"};
+    const auto no_query = DispatchCapture(router, 3, missing);
+    CHECK(no_query.exit_code == 99);
+    CHECK(no_query.stderr_text.find("Missing query name") != std::string::npos);
+
+    const char* bad[] = {"erpl-adt", "bw", "run-query", "ZQ", "--var", "A=1", "--var", "B"};
+    const auto bad_variable = DispatchCapture(router, 8, bad);
+    CHECK(bad_variable.exit_code == 99);
+    CHECK(bad_variable.stderr_text.find("not 'B'") != std::string::npos);
 }
 
 TEST_CASE("bw group default action is search",

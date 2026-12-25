@@ -8,6 +8,10 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 - **[feature]** Data preview of tables, CDS views, ADSOs, InfoObjects and DataSources: `data preview`, the MCP
   tool `adt_data_preview`, and on the object pages of the catalog web UI with `catalog webui --live`
   (see `docs/data-preview.md`).
+- **[feature]** Run a BW query: `erpl-adt bw run-query <QUERY> --var NAME=VALUE`, the MCP tool `bw_run_query`, and a
+  "Run query" panel on a query's page with `catalog webui --live`. It runs over RFC with the optional `erpl` DuckDB
+  extension (BSL-1.1), downloaded at runtime and never shipped with `erpl-adt`. See `docs/bw-run-query.md`.
+
 
 ## v2026.12.25.1
 

@@ -1,3 +1,4 @@
+#include <erpl_adt/catalog/bics_runner.hpp>
 #include <erpl_adt/config/connection_destination.hpp>
 #include <erpl_adt/config/atomic_private_file.hpp>
 #include <erpl_adt/config/file_write_lock.hpp>
@@ -4123,6 +4124,80 @@ int HandleCatalogSync(const CommandArgs& args) {
 }
 
 // ---------------------------------------------------------------------------
+// bw run-query
+// ---------------------------------------------------------------------------
+int HandleBwRunQuery(const CommandArgs& args) {
+    OutputFormatter fmt(JsonMode(args), ColorMode(args));
+
+    if (args.positional.empty()) {
+        fmt.PrintError(MakeValidationError(
+            "Missing query name. Usage: erpl-adt bw run-query <QUERY> [--var NAME=VALUE ...]"));
+        return 99;
+    }
+    RunQueryRequest request;
+    request.query = args.positional[0];
+
+    std::vector<std::string> specs;
+    std::stringstream given(GetFlag(args, "var"));
+    for (std::string line; std::getline(given, line);) specs.push_back(line);
+    auto variables = ParseBicsVariables(specs);
+    if (variables.IsErr()) {
+        fmt.PrintError(variables.Error());
+        return 99;
+    }
+    request.variables = std::move(variables).Value();
+
+    if (HasFlag(args, "rows")) {
+        auto rows = ParseIntInRange(GetFlag(args, "rows"), 1, kMaxRunQueryRows, "--rows");
+        if (rows.IsErr()) {
+            fmt.PrintError(rows.Error());
+            return 99;
+        }
+        request.max_rows = rows.Value();
+    }
+    if (HasFlag(args, "timeout")) {
+        auto seconds = ParseIntInRange(GetFlag(args, "timeout"), 1, 3600, "--timeout");
+        if (seconds.IsErr()) {
+            fmt.PrintError(seconds.Error());
+            return 99;
+        }
+        request.timeout = std::chrono::seconds(seconds.Value());
+    }
+
+    auto result = MakeBicsQueryRunner(RfcParametersFromFlags(args.flags))->Run(request);
+    if (result.IsErr()) {
+        fmt.PrintError(result.Error());
+        return result.Error().ExitCode();
+    }
+    const auto& table = result.Value();
+    if (fmt.IsJsonMode()) {
+        fmt.PrintJson(RunQueryResultJson(table).dump());
+        return 0;
+    }
+    std::vector<std::string> headers;
+    for (const auto& column : table.columns) headers.push_back(column.name);
+    std::vector<std::vector<std::string>> rows;
+    for (const auto& row : table.rows) {
+        std::vector<std::string> cells;
+        for (const auto& cell : row) {
+            cells.push_back(cell.is_null()     ? std::string()
+                            : cell.is_string() ? cell.get<std::string>()
+                                               : cell.dump());
+        }
+        rows.push_back(std::move(cells));
+    }
+    if (rows.empty()) {
+        std::cout << "The query returned no data.\n";
+        return 0;
+    }
+    fmt.PrintTable(headers, rows);
+    if (table.truncated) {
+        std::cerr << "Only the first " << rows.size() << " rows are shown; see --rows.\n";
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
 // catalog webui
 // ---------------------------------------------------------------------------
 // The token as the fragment of a URL; a fragment is never sent to a server.
@@ -4183,10 +4258,12 @@ int HandleCatalogWebui(const CommandArgs& args) {
         return error.ExitCode();
     }
 
-    // --live: also offer the data preview, read with this process's SAP logon.
+    // --live: also offer the data preview and Run query, read with this
+    // process's SAP logon.
     // Off unless asked for: the web UI works from the file alone.
     std::unique_ptr<IAdtSession> session;
     std::string system;
+    std::shared_ptr<IBicsQueryRunner> queries;
     if (HasFlag(args, "live")) {
         const bool loopback = host == "127.0.0.1" || host == "::1" || host == "localhost";
         if (!loopback && GetFlag(args, "auth-token").empty() &&
@@ -4219,6 +4296,8 @@ int HandleCatalogWebui(const CommandArgs& args) {
             return created.Error().ExitCode();
         }
         session = std::move(created).Value();
+        // BW queries run over RFC, resolved from the same flags at the first one.
+        queries = MakeBicsQueryRunner(RfcParametersFromFlags(std::move(flags)));
     }
 
     ToolRegistry registry([&session] {
@@ -4226,6 +4305,7 @@ int HandleCatalogWebui(const CommandArgs& args) {
     });
     RegisterCatalogStoreTools(registry, access.store, nullptr, "web");
     if (session) RegisterDataPreviewTool(registry, *session, system);
+    if (queries) RegisterBwRunQueryTool(registry, queries);
 
     HttpSecurityFlagValues security_flags;
     security_flags.cors_origin = GetFlag(args, "cors-origin");
@@ -8867,7 +8947,7 @@ void PrintBwGroupHelp(const CommandRouter& router, std::ostream& out, bool color
         std::vector<std::string> actions;
     };
     const std::vector<Category> categories = {
-        {"SEARCH & READ",    {"search", "read", "read-adso", "read-iobj", "read-hcpr", "read-trfn", "read-dtp", "read-rsds", "read-query", "read-dmod", "lineage", "export-area", "export-query", "export-cube", "discover"}},
+        {"SEARCH & READ",    {"search", "read", "read-adso", "read-iobj", "read-hcpr", "read-trfn", "read-dtp", "read-rsds", "read-query", "run-query", "read-dmod", "lineage", "export-area", "export-query", "export-cube", "discover"}},
         {"CROSS-REFERENCES", {"xref", "nodes", "nodepath"}},
         {"REPOSITORY",       {"search-md", "favorites", "applog", "message"}},
         {"LIFECYCLE",        {"create", "lock", "unlock", "save", "delete", "activate"}},
@@ -10148,9 +10228,11 @@ void RegisterAllCommands(CommandRouter& router) {
             {"port", "<n>", "Port to listen on (default: 8383)", false},
             {"host", "<addr>", "Host/address to bind (default: 127.0.0.1)", false},
             {"catalog-db", "<path.duckdb>", "DuckDB file, instead of the positional argument", false},
-            {"live", "", "Offer data preview, read live from SAP (--profile, .adt.creds, SAP_HOST, or --sap-host and --user ...)", false},
+            {"live", "", "Offer data preview and Run query (BW), read live from SAP (--profile, .adt.creds, SAP_HOST, or --sap-host and --user ...)", false},
             {"sap-host", "<host>", "SAP host for --live (--host is the web server's)", false},
             {"sap-port", "<port>", "SAP port for --live (--port is the web server's)", false},
+            {"rfc-host", "<host>", "With --live: application server for RFC when it is not --host of the connection", false},
+            {"rfc-sysnr", "<nn>", "With --live: SAP instance number for RFC (default 00)", false},
             {"cors-origin", "<list>", "Comma-separated extra origins allowed to call the API", false},
             {"allowed-hosts", "<list>", "Host headers this server answers to beyond loopback and IP literals; a browser using any other is refused", false},
             {"config", "<path>", "YAML file whose http: block supplies these settings", false},
@@ -10534,6 +10616,32 @@ void RegisterAllCommands(CommandRouter& router) {
         };
         router.Register("bw", "read-query", "Read BW query-family component",
                          HandleBwReadQuery, std::move(help));
+    }
+
+    // bw run-query
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt bw run-query <QUERY> [--var NAME=VALUE ...] [--rows <n>]";
+        help.args_description = "<QUERY>    Technical name of the BW query";
+        help.long_description =
+            "Run a BW query over RFC and print its result table, with the query's own "
+            "rows and columns. It needs the optional erpl DuckDB extension (BSL-1.1, not "
+            "part of erpl-adt, downloaded from get.erpl.io on first use), which bundles "
+            "the SAP NW RFC SDK. Host, client, user and password are those of the "
+            "connection; RFC connects to instance --rfc-sysnr (default 00).";
+        help.flags = {
+            {"var", "<NAME=VALUE>", "Variable value, or NAME=LOW..HIGH; repeatable, in SAP's internal format", false},
+            {"rows", "<n>", "Rows to return (default and maximum 1000)", false},
+            {"rfc-host", "<host>", "Application server for RFC when it is not --host", false},
+            {"rfc-sysnr", "<nn>", "SAP instance number for RFC (default 00)", false},
+        };
+        help.examples = {
+            "erpl-adt bw run-query ZQ_SALES",
+            "erpl-adt --json bw run-query ZQ_SALES --var ZVAR_YEAR=2026 --rows 100",
+            "erpl-adt bw run-query ZQ_SALES --var ZVAR_DATE=20260101..20260131 --rfc-sysnr 00",
+        };
+        router.Register("bw", "run-query", "Run a BW query and show its result",
+                         HandleBwRunQuery, std::move(help));
     }
 
     // bw read-dmod
