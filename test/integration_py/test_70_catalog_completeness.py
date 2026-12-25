@@ -106,7 +106,9 @@ class TestSyncKeepsWhatItCouldNotRead:
         with cli_without_routes(failing=[listing_of(PACKAGE)]) as runner:
             code, out, err = outcome(runner.run_no_json(
                 "catalog", "sync", db, "--sid", SID, "--package", PACKAGE))
-        assert "Sync partial" in out
+        # The only requested scope could not be listed: the run failed (exit 1).
+        assert code == 1
+        assert "Sync failed" in out
         assert f"package:{PACKAGE}" in out
         assert "Warning:" in err
 

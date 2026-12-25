@@ -29,7 +29,14 @@ def _run_with_editor(cli, editor_cmd, *extra_args, timeout=60):
             cmd.append(a)
     cmd += ["source", "edit"] + [str(a) for a in extra_args]
 
-    masked_cmd = [a if "--password" not in a else "***" for a in cmd]
+    masked_cmd = []
+    for a in cmd:
+        if masked_cmd and masked_cmd[-1] == "--password":
+            masked_cmd.append("***")
+        elif a.startswith("--password="):
+            masked_cmd.append("--password=***")
+        else:
+            masked_cmd.append(a)
     print(f"\n$ EDITOR={editor_cmd!r} {' '.join(masked_cmd)}", file=sys.stderr)
 
     result = subprocess.run(
