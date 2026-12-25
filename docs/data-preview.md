@@ -14,6 +14,8 @@ erpl-adt --json data preview MARA --columns MATNR,MTART --where MTART=FERT
 - `--rows` 1 to 1000, default 100.
 - `--where FIELD=VALUE` is an equality filter; repeat it for more (AND). No SQL is accepted: names
   are checked against the ABAP name pattern and values are quoted.
+- `--columns` and `--where` take the database column names, which in BW differ from the InfoObject
+  names: `0CALDAY` is the column `CALDAY`, a custom `ZMAT` is `/BIC/ZMAT`. A preview shows them.
 - `--timeout` applies; without it a preview gives up after 60 seconds.
 
 ## Which table is read
