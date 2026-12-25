@@ -89,6 +89,8 @@ public:
 
     [[nodiscard]] std::string LogonUserName() const override;
 
+    void SetReadTimeout(std::optional<std::chrono::seconds> timeout) override;
+
     [[nodiscard]] Result<HttpResponse, Error> Get(
         std::string_view path,
         const HttpHeaders& headers = {}) override;

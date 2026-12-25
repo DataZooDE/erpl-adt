@@ -396,8 +396,12 @@ ToolResult HandleRunTests(IAdtSession& session,
     j["total_methods"] = tr.TotalMethods();
     j["total_failed"] = tr.TotalFailed();
     j["total_skipped"] = tr.TotalSkipped();
-    j["all_passed"] = tr.AllPassed();
+    j["tests_run"] = tr.TotalMethods();
+    j["all_passed"] = tr.AllPassed() && tr.TotalMethods() > 0;
     j["passed"] = tr.AllPassed();  // the rule the CLI's exit 7 uses (#84)
+    if (tr.TotalMethods() == 0) {
+        j["note"] = "No test method was run: this says nothing about the code.";
+    }
     if (!tr.alerts.empty()) {
         j["alerts"] = nlohmann::json::array();
         for (const auto& a : tr.alerts) {
@@ -493,6 +497,8 @@ ToolResult HandleShowDump(IAdtSession& session, const nlohmann::json& params) {
 }
 
 // adt_run_atc
+constexpr int kAtcTimeoutSeconds = 120;
+
 // adt_publish_service / adt_unpublish_service (#104)
 ToolResult HandleServicePublishJob(IAdtSession& session, const nlohmann::json& params,
                                    ServicePublishAction action) {
@@ -521,8 +527,21 @@ ToolResult HandleRunAtc(IAdtSession& session,
     if (!uri) return err;
 
     auto variant = OptString(params, "check_variant", "");
+    // ATC answers when it is done, and can take minutes; an agent's call must
+    // not sit there for the session's 10 minutes without a word.
+    const int seconds = OptInt(params, "timeout_seconds", kAtcTimeoutSeconds);
+    session.SetReadTimeout(std::chrono::seconds(seconds));
     auto result = RunAtcCheck(session, *uri, variant);
-    if (result.IsErr()) return MakeErrorResult(result.Error());
+    session.SetReadTimeout(std::nullopt);
+    if (result.IsErr()) {
+        auto error = result.Error();
+        if (error.category == ErrorCategory::Timeout) {
+            error.hint = "ATC did not answer within " + std::to_string(seconds) +
+                         " s. Pass a larger timeout_seconds. The run may still be going on in "
+                         "SAP.";
+        }
+        return MakeErrorResult(error);
+    }
 
     const auto& atc = result.Value();
     nlohmann::json j;
@@ -1191,7 +1210,8 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         MakeSchema(
             {{"uri", StringProp("Object or package name or URI")},
              {"check_variant", StringProp("ATC check variant (default: the system check "
-                                          "variant from the ATC customizing; an unknown name is an error)")}},
+                                          "variant from the ATC customizing; an unknown name is an error)")},
+             {"timeout_seconds", IntProp("How long to wait for each answer of SAP (default: 120)", 1)}},
             {"uri"}),
         [&session](const nlohmann::json& params) {
             return HandleRunAtc(session, params);

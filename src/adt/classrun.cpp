@@ -71,6 +71,22 @@ Result<ClassRunResult, Error> RunClass(
             Error::FromHttpStatus("RunClass", path, http.status_code, http.body));
     }
 
+    // A class without the interface also answers 200, with a translated
+    // explanation as its "output"; the class names in it stay.
+    const auto names = [&http](const char* what) {
+        return http.body.find(what) != std::string::npos;
+    };
+    if (names("IF_OO_ADT_CLASSRUN") && names("CL_XCO_CP_ADT_SIMPLE_CLASSRUN") &&
+        names("CL_DEMO_CLASSRUN")) {
+        Error error{"RunClass", path, std::nullopt,
+                    name + " cannot be run: it does not implement IF_OO_ADT_CLASSRUN "
+                    "(or has no active version that does)",
+                    std::nullopt, ErrorCategory::Validation};
+        error.hint = "Add 'INTERFACES if_oo_adt_classrun.' with its method main, and activate "
+                     "the class.";
+        return Result<ClassRunResult, Error>::Err(std::move(error));
+    }
+
     return Result<ClassRunResult, Error>::Ok(
         ClassRunResult{std::string(class_name), http.body});
 }

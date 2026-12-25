@@ -301,8 +301,9 @@ public:
         }
         if (!WinHttpSetOption(handle.Get(), WINHTTP_OPTION_DISABLE_FEATURE, &disabled, sizeof(disabled)) ||
             !WinHttpSetTimeouts(handle.Get(), Milliseconds(options_.connect_timeout),
-                Milliseconds(options_.connect_timeout), Milliseconds(options_.read_timeout),
-                Milliseconds(options_.read_timeout)) ||
+                Milliseconds(options_.connect_timeout),
+                Milliseconds(request.read_timeout.value_or(options_.read_timeout)),
+                Milliseconds(request.read_timeout.value_or(options_.read_timeout))) ||
             !WinHttpSetOption(handle.Get(), WINHTTP_OPTION_CLIENT_CERT_CONTEXT,
                 const_cast<CERT_CONTEXT*>(certificate_.get()), sizeof(CERT_CONTEXT))) {
             return Outcome::Err(LastError("WinHttpSetOption"));

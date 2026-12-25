@@ -3,6 +3,7 @@
 #include <erpl_adt/core/result.hpp>
 
 #include <chrono>
+#include <optional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -115,6 +116,11 @@ public:
     // one's. A new session type that does not override this negotiates nothing,
     // it falls back to the built-in types and what a 406 answer names.
     [[nodiscard]] virtual BwDiscoveryCache* DiscoveryCache() { return nullptr; }
+
+    // How long the following requests wait for an answer; nullopt goes back to
+    // the session's own limit (--timeout). A session that cannot change it
+    // ignores this.
+    virtual void SetReadTimeout(std::optional<std::chrono::seconds> /*timeout*/) {}
 
     // -- Stateful session ----------------------------------------------------
     // Stateful sessions maintain a SAP context ID across requests, required

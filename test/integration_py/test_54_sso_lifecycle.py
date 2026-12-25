@@ -261,7 +261,7 @@ def test_x509_expected_identity_failure_prevents_lock_mutation(lifecycle_peer, t
     binary, flags, env, state = lifecycle_peer
     state["available"] = True
     state["user"] = "OTHER_USER"
-    result = subprocess.run([binary, *flags, "--user", "EXPECTED_USER", "--json",
+    result = subprocess.run([binary, *flags, "--user", "EXPECTED_USER", "--json", "--session-file", str(tmp_path / "session.json"),
                              "object", "lock", "/sap/bc/adt/oo/classes/ztest"],
                             cwd=tmp_path, env=env, capture_output=True, text=True, timeout=15)
     assert result.returncode == 1, result.stderr

@@ -128,6 +128,9 @@ public:
         if (leaving) identified_ = false;
     }
     bool IsStateful() const override { return session_->IsStateful(); }
+    void SetReadTimeout(std::optional<std::chrono::seconds> timeout) override {
+        session_->SetReadTimeout(timeout);
+    }
     Result<std::string, Error> FetchCsrfToken() override {
         const auto identified = Identify();
         if (identified.IsErr()) return Result<std::string, Error>::Err(identified.Error());

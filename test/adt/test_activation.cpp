@@ -367,7 +367,7 @@ TEST_CASE("ActivateObject: sync 200 with error messages", "[adt][activation]") {
     REQUIRE(result.IsOk());
     CHECK(result.Value().total == 2);
     CHECK(result.Value().failed == 1);
-    CHECK(result.Value().activated == 1);
+    CHECK(result.Value().activated == 0);
     CHECK(result.Value().error_messages.size() == 2);
     CHECK(result.Value().error_messages[0] == "Syntax error in class ZCL_BROKEN");
     CHECK(result.Value().error_messages[1] == "Unused variable X");

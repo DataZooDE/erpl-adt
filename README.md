@@ -196,7 +196,7 @@ OBJECT — Read, create, delete, lock/unlock ABAP objects
       --description, --transport
       --responsible <user>                Person responsible (default: logon user)
   object delete <uri>                     Delete an ABAP object
-  object lock <uri>                       Lock an object for editing
+  object lock <uri> --session-file <f>    Lock an object for editing
   object read <name-or-uri>               Read object structure
   object run <class-name-or-uri>          Run an ABAP console class (IF_OO_ADT_CLASSRUN);
                                           a short dump is named in the error hint

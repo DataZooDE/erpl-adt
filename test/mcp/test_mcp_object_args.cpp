@@ -168,3 +168,92 @@ TEST_CASE("object create: CLAS means CLAS/OC", "[mcp][args]") {
     CHECK(NormalizeCreateObjectType("PROG/I") == "PROG/I");
     CHECK(NormalizeCreateObjectType("NOPE") == "NOPE");
 }
+
+// -- found live on A4H -------------------------------------------------------
+
+namespace {
+
+std::string ActivationAnswer(bool executed, const std::string& messages = "") {
+    return std::string("<?xml version=\"1.0\"?><chkl:messages xmlns:chkl=\"http://www.sap.com/"
+                       "abapxml/checklist\"><chkl:properties checkExecuted=\"true\" "
+                       "activationExecuted=\"") +
+           (executed ? "true" : "false") + "\"/>" + messages + "</chkl:messages>";
+}
+
+nlohmann::json Activate(const std::string& answer) {
+    MockAdtSession mock;
+    mock.EnqueueCsrfToken(Result<std::string, Error>::Ok("token"));
+    mock.EnqueuePost(Ok(answer));
+    auto r = Call(mock, "adt_activate", {{"uri", kClassUri}});
+    REQUIRE_FALSE(r.is_error);
+    return r.structured;
+}
+
+}  // namespace
+
+TEST_CASE("adt_activate: activated counts objects, not messages", "[mcp][live]") {
+    const auto ok = Activate(ActivationAnswer(true));
+    CHECK(ok["activated"] == 1);
+    CHECK(ok["failed"] == 0);
+    CHECK(ok["passed"] == true);
+
+    const auto failed = Activate(ActivationAnswer(
+        false,
+        "<msg type=\"W\"><shortText><txt>Activation was cancelled.</txt></shortText></msg>"
+        "<msg type=\"E\"><shortText><txt>Field X is unknown.</txt></shortText></msg>"));
+    CHECK(failed["activated"] == 0);
+    CHECK(failed["failed"] == 1);
+    CHECK(failed["passed"] == false);
+}
+
+TEST_CASE("adt_run_class: a class without the classrun interface is an error", "[mcp][live]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Ok("<x/>"));
+    mock.EnqueuePost(Ok(
+        "\nFor console output, a class must implement IF_OO_ADT_CLASSRUN \neither directly or by "
+        "inheriting from an appropriate class such as \nCL_XCO_CP_ADT_SIMPLE_CLASSRUN (ABAP "
+        "Cloud), CL_XCO_ADT_CR_SIMPLE_ABSTR (Standard ABAP), \nor CL_DEMO_CLASSRUN (ABAP Cloud "
+        "and Standard ABAP)."));
+    auto r = Call(mock, "adt_run_class", {{"class_name", "ZCL_X"}});
+    REQUIRE(r.is_error);
+    CHECK(Text(r).find("\"category\":\"validation\"") != std::string::npos);
+}
+
+TEST_CASE("adt_run_tests: no test at all is not all_passed", "[mcp][live]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Ok("<x/>"));
+    mock.EnqueueCsrfToken(Result<std::string, Error>::Ok("token"));
+    mock.EnqueuePost(Ok("<?xml version=\"1.0\"?><aunit:runResult "
+                        "xmlns:aunit=\"http://www.sap.com/adt/aunit\"/>"));
+    auto r = Call(mock, "adt_run_tests", {{"uri", kClassUri}});
+    INFO(Text(r));
+    REQUIRE_FALSE(r.is_error);
+    CHECK(r.structured["all_passed"] == false);
+    CHECK(r.structured["passed"] == true);  // the CLI's exit rule: nothing failed
+    CHECK(r.structured.contains("note"));
+}
+
+TEST_CASE("object create: an existing object is not an internal error", "[mcp][live]") {
+    MockAdtSession mock;
+    mock.EnqueuePost(Result<HttpResponse, Error>::Ok(
+        {400, {}, "<?xml version=\"1.0\"?><exc:exception "
+                  "xmlns:exc=\"http://www.sap.com/abapxml/types/communicationframework\">"
+                  "<type id=\"ExceptionResourceAlreadyExists\"/><message lang=\"EN\">Resource "
+                  "CLASS ZCL_X does already exist.</message></exc:exception>"}));
+    auto r = Call(mock, "adt_create_object",
+                  {{"object_type", "CLAS/OC"}, {"name", "ZCL_X"}, {"package_name", "$TMP"}});
+    REQUIRE(r.is_error);
+    CHECK(Text(r).find("\"category\":\"validation\"") != std::string::npos);
+}
+
+TEST_CASE("adt_run_atc: waits 120 s unless told otherwise", "[mcp][live]") {
+    for (const auto& [args, seconds] :
+         {std::pair<nlohmann::json, int>{{{"uri", kClassUri}}, 120},
+          std::pair<nlohmann::json, int>{{{"uri", kClassUri}, {"timeout_seconds", 7}}, 7}}) {
+        MockAdtSession mock;
+        Call(mock, "adt_run_atc", args);
+        REQUIRE(mock.ReadTimeouts().size() == 2);  // set, then back to the default
+        CHECK(mock.ReadTimeouts()[0] == std::chrono::seconds(seconds));
+        CHECK_FALSE(mock.ReadTimeouts()[1].has_value());
+    }
+}
