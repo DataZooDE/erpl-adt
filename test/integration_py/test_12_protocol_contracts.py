@@ -422,7 +422,7 @@ def test_contract_bw_read_query_auto_upstream_strict_ambiguous_fails():
             "bw", "read-query", "query", "ZQ_SALES", "--upstream=auto", "--lineage-strict"
         )
 
-    assert result.returncode == 99
+    assert result.returncode == 2
     assert "strict upstream resolution failed" in result.stderr.lower()
 
 
