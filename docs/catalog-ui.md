@@ -34,7 +34,8 @@ first.
 
 ### Access token
 
-Without a token anyone who can reach the port can read and curate. The default bind is `127.0.0.1`.
+Without a token anyone who can reach the port can read and curate. The default bind is `127.0.0.1`. The server does
+not start with an empty token or with a `--config` file that holds an unknown key or a value of the wrong type.
 
 ```sh
 export ERPL_ADT_WEBUI_TOKEN=$(openssl rand -hex 32)
@@ -96,12 +97,13 @@ The relationship page has the tabs **Used by**, **Depends on**, **Upstream**, **
 ![Lineage graph from DataSource to queries](demos/catalog-lineage.png)
 
 The graph groups objects by BW layer (Source, Transformation, Storage, Virtual, Query). The current object is
-framed. Select a node to open it, scroll to move around, and use **−**, **+** and **Fit** to zoom. The graph says
+framed, and each connection says what it is (`DTP load`, `transform`, `union`, `provides`, …, with the number of
+mapped fields where known). Select a node to open it, scroll to move around, and use **−**, **+** and **Fit** to zoom. The graph says
 when not everything is shown; a picture holds at most 150 nodes and 300 connections.
 
 The picture is drawn by the optional
 [anofox_visualization](https://duckdb.org/community_extensions/extensions/anofox_visualization) DuckDB extension,
-which the server downloads when the first graph is asked for. See
+which the server downloads when the first graph is asked for, with one short attempt. See
 [the runtime extension](mcp-setup.md#the-lineage-picture-and-its-extension) for its licence and how to switch the
 download off. Without it use the Table view.
 
@@ -109,22 +111,28 @@ download off. Without it use the Table view.
 
 **Curate** edits definition, owner, line of business and confidentiality (Public, Internal, Confidential). **Save**
 is enabled once something changed; leaving with unsaved edits asks first. Edits from the web UI are recorded as
-`web`, from the command line as `cli`, from MCP as `mcp`. Curation is kept in the catalog file and is not written
-to SAP.
+`web`, from the command line as `cli`, from MCP as `mcp`. Emptying a field and saving clears it.
+
+Curation is kept in the catalog file and is not written to SAP. A later `catalog sync` or `catalog build --db` keeps
+it. If an object is no longer found, its curation is set aside and returns when the object is stored again (see
+[curation](cli-usage.md#catalog----curation-catalog-annotate-mcp-tool-catalog_annotate)).
 
 ### Export
 
 ![Export: scope, format and download](demos/catalog-export.png)
 
 Choose a scope (one package or InfoArea, or the whole catalog), a format (JSON feed, CSV, OpenMetadata, Mermaid)
-and whether to include business context, then **Download**. OpenMetadata holds DDIC and CDS tables only. Where a
+and whether to include business context, then **Download**. A package or InfoArea export also brings what a BW
+scope needs to make sense: the loads into its members and the InfoObjects and providers they are built on. The scope
+list therefore shows the number of objects in the export and, where it differs, how many are listed in the area
+itself. A large export is fetched in pages of 1000 objects. OpenMetadata holds DDIC and CDS tables only. Where a
 `catalog build` command reads the same scope from SAP again, the page shows it for copying. The command-line
 equivalent is `erpl-adt catalog export`.
 
 ### Sync status
 
 Counts of entities, fields, edges, unresolved edges and curated objects, and the past `catalog sync` runs with
-their result and warnings. The web UI cannot start a sync.
+their result (ok, partial, failed or interrupted) and warnings. The web UI cannot start a sync.
 
 ## Panels, keyboard and dark mode
 

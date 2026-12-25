@@ -62,7 +62,7 @@ The `Error` struct carries structured context:
 | `sap_error` | optional\<string\> | SAP-specific error text |
 | `category` | ErrorCategory | Categorized error type for exit codes |
 
-`ErrorCategory` enum: Connection, Authentication, CsrfToken, NotFound, PackageError, CloneError, PullError, ActivationError, LockConflict, TestFailure, CheckError, TransportError, Timeout, Internal.
+`ErrorCategory` enum: Connection, Authentication, CsrfToken, NotFound, PackageError, CloneError, PullError, ActivationError, LockConflict, TestFailure, CheckError, TransportError, Timeout, Validation, Internal (and others; see `core/result.hpp`).
 
 ### Session Layer
 
@@ -229,6 +229,7 @@ flowchart LR
 | `bw_*` | how BW objects behave, keyed by `entity_id` |
 | `entity_embeddings` | vectors for semantic search, if the `vss` extension is there |
 | `search_docs` | text index source for the `fts` extension |
+| `curation_orphans` | curation of objects no longer found, until they return |
 | `sync_runs`, `sync_checkpoint`, `sync_checkpoint_items` | history and resume state |
 
 An edge has a kind and a direction. Data flow kinds (such as `lineage`, `field_mapping`, `hcpr_input`) point from
@@ -239,15 +240,23 @@ the source of the data to its consumer and are what lineage walks. Other kinds a
 
 `catalog sync` reads one package or InfoArea at a time and commits it as a whole, recording a checkpoint so that
 `--resume` can continue. It writes only objects whose stored content changed, keeps what could not be read
-(status `partial`), and removes objects only from a scope it listed completely. Curation is stored beside the SAP
-metadata and is not overwritten by a sync of the same object.
+(status `partial`), and removes objects only from a scope it listed completely. A run that read nothing is `failed`,
+one stopped by SIGINT or SIGTERM `interrupted`. Curation survives `sync` and `build --db`: that of a vanished object
+moves to `curation_orphans` and returns with the same system, type and name.
+
+### Export
+
+`catalog export` and `catalog_export` read the store only. A package or InfoArea scope adds the loads into its
+members and what they refer to (`scope_reason`: `member`, `connector`, `referenced`); edges leaving the export are
+listed in `external_edges`.
 
 ### Server
 
 `catalog webui` and `mcp --http` are one HTTP server: `POST /mcp` (JSON-RPC, the same `catalog_*` tools) and, for
 `webui`, the embedded static files. It binds `127.0.0.1` by default, checks `Origin` and `Host`, and requires a
 bearer token when one is configured (see [access control](cli-usage.md#http-transport-and-access-control)). The web
-page carries a Content Security Policy that allows only its own origin. A server writes `<catalog>.server.json`
+page carries a Content Security Policy that allows only its own origin, and answers forbid framing and type
+sniffing. Unknown config keys, wrong types and empty tokens stop the server at startup. A server writes `<catalog>.server.json`
 (host, port, token; owner only). Other `erpl-adt` processes use it only if the process it names holds the file's
 lock, and forward their calls to it.
 
@@ -265,7 +274,8 @@ is committed and embedded in the binary:
 
 `catalog_lineage_diagram` builds a graph from the edges (at most 150 nodes and 300 edges), hands it to
 `anofox_plot_diagram` of the `anofox_visualization` extension in a separate in-memory DuckDB, and styles the SVG.
-The extension is BSL-1.1, loaded at runtime and never linked or shipped. The UI kit puts the SVG into the page
+The extension is BSL-1.1, loaded at runtime and never linked or shipped; a copy on disk is loaded first, otherwise
+one bounded download is tried ([extension downloads](proxies.md#duckdb-extension-downloads)). The UI kit puts the SVG into the page
 only after filtering it against a list of allowed elements, attributes and styles. Without the extension the tool
 answers nodes and edges with `renderer: "none"`.
 
@@ -373,7 +383,7 @@ Every operation returns `Result<T, Error>`. Exceptions are reserved for programm
 | Category | Exit Code |
 |----------|-----------|
 | Connection, Authentication, CsrfToken | 1 |
-| NotFound, PackageError | 2 |
+| NotFound, PackageError, Validation | 2 |
 | CloneError | 3 |
 | PullError | 4 |
 | ActivationError | 5 |

@@ -57,6 +57,9 @@ erpl-adt catalog annotate catalog.duckdb --id <entity_id> --definition 'Booked s
 erpl-adt catalog annotate catalog.duckdb --file overlay.yaml
 ```
 
+Curation survives `sync` and `build --db`; `""` clears a field. A package or InfoArea export also holds the loads
+into it and what it refers to (`scope_reason`).
+
 ## Browse
 
 ```bash

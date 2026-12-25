@@ -9850,7 +9850,7 @@ void RegisterAllCommands(CommandRouter& router) {
             "use; set ERPL_ADT_NO_EXTENSION_INSTALL=1 to only load an installed one. --format json "
             "gives the nodes and edges too, with or without the extension.";
         help.flags = {
-            {"id", "<id|name>", "Entity id or technical name", true},
+            {"id", "<id|name>", "Entity id or technical name, instead of the argument", false},
             {"format", "<svg|json>", "Output (default: svg, json with --json)", false},
             {"direction", "<down|up|both>", "Which side of the flow (default: both)", false},
             {"depth", "<n>", "Hops to follow, 1..8 (default: 3)", false},
