@@ -127,10 +127,13 @@ TEST_CASE("BwElement: ADSO fields, including plain fields without InfoObject",
 
 TEST_CASE("BwElement: a non-cumulative key figure is marked", "[adt][bw][element]") {
     auto xml = LoadFixture("live_adso_ZT133E1.xml");
-    const std::string from = "<descriptions label=\"Quantity pieces\"/>\n    </localProperties>";
-    const auto at = xml.find(from);
+    // Two steps: a Windows checkout ends the lines of the fixture with CRLF.
+    const auto label = xml.find("<descriptions label=\"Quantity pieces\"/>");
+    REQUIRE(label != std::string::npos);
+    const std::string end = "</localProperties>";
+    const auto at = xml.find(end, label);
     REQUIRE(at != std::string::npos);
-    xml.insert(at + from.size(), "<consumptionViewProperties nonCumulative=\"true\"/>");
+    xml.insert(at + end.size(), "<consumptionViewProperties nonCumulative=\"true\"/>");
     const auto adso = Adso(xml);
     CHECK(Element(adso, "QTY").non_cumulative);
     CHECK(Element(adso, "QTY").extra.count("nonCumulative") == 0);
