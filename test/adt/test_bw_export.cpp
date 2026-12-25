@@ -842,3 +842,85 @@ TEST_CASE("BwExportInfoarea: without the direction of a writer no edge is guesse
                                                   "ZERPL_HCPR xref ZERPL_Q_SALES"});
     CHECK_FALSE(exp.incomplete_lists.empty());
 }
+
+TEST_CASE("BwExportInfoarea: every end of a dataflow edge is a node",
+          "[adt][bw][export]") {
+    FlowSap sap;
+    auto result = BwExportInfoarea(sap, FlowOptions());
+    REQUIRE(result.IsOk());
+    std::set<std::string> nodes;
+    for (const auto& node : result.Value().dataflow_nodes) nodes.insert(node.id);
+    for (const auto& edge : result.Value().dataflow_edges) {
+        INFO(edge.from << " -> " << edge.to);
+        CHECK(nodes.count(edge.from) == 1);
+        CHECK(nodes.count(edge.to) == 1);
+    }
+}
+
+namespace {
+
+// A CompositeProvider fed by an ADSO through a DTP, read by a query.
+BwInfoareaExport FlowedComposite() {
+    BwInfoareaExport exp;
+    exp.infoarea = "ZAREA";
+    const auto add = [&exp](const std::string& name, const std::string& type,
+                            const std::string& description) {
+        BwExportedObject obj;
+        obj.name = name;
+        obj.type = type;
+        obj.description = description;
+        exp.objects.push_back(obj);
+    };
+    add("ZSTORE", "ADSO", "Store");
+    add("ZCOMP", "HCPR", "Composite");
+    add("DTP_X1", "DTPA", "Store to Composite");
+    const auto edge = [&exp](const std::string& from, const std::string& to,
+                             const std::string& from_type, const std::string& to_type) {
+        BwLineageEdge e;
+        e.from = from;
+        e.to = to;
+        e.attributes["from_type"] = from_type;
+        e.attributes["to_type"] = to_type;
+        exp.dataflow_edges.push_back(e);
+    };
+    edge("ZSTORE", "DTP_X1", "ADSO", "DTPA");
+    edge("DTP_X1", "ZCOMP", "DTPA", "HCPR");
+    edge("ZCOMP", "ZQUERY", "HCPR", "ELEM");
+    for (const auto& [name, type] : std::vector<std::pair<std::string, std::string>>{
+             {"ZSTORE", "ADSO"}, {"DTP_X1", "DTPA"}, {"ZCOMP", "HCPR"}, {"ZQUERY", "ELEM"}}) {
+        BwLineageNode node;
+        node.id = name;
+        node.name = name;
+        node.type = type;
+        exp.dataflow_nodes.push_back(node);
+    }
+    return exp;
+}
+
+}  // namespace
+
+TEST_CASE("BwRenderExportOpenMetadata: providers are tables and the dataflow is lineage",
+          "[adt][bw][export]") {
+    const auto om = nlohmann::json::parse(
+        BwRenderExportOpenMetadataJson(FlowedComposite(), "bw", "A4H"));
+    REQUIRE(om["tables"].size() == 2);
+    CHECK(om["tables"][1]["name"] == "ZCOMP");
+    CHECK(om["tables"][1]["tableType"] == "View");
+    REQUIRE(om["lineage"].size() == 2);
+    CHECK(om["lineage"][0]["fromEntity"] == "bw.A4H.ZAREA.ZCOMP");
+    CHECK(om["lineage"][0]["toEntity"] == "bw.A4H.ZAREA.ZQUERY");
+    CHECK(om["lineage"][1]["fromEntity"] == "bw.A4H.ZAREA.ZSTORE");
+    CHECK(om["lineage"][1]["toEntity"] == "bw.A4H.ZAREA.ZCOMP");
+    CHECK(om["lineage"][1]["via"] == "DTP_X1");
+    CHECK(om["lineage"][1]["viaType"] == "DTP");
+    REQUIRE(om["externalEntities"].size() == 1);
+    CHECK(om["externalEntities"][0]["name"] == "ZQUERY");
+}
+
+TEST_CASE("BwRenderExportMermaid: a CompositeProvider and a DTP are labelled as such",
+          "[adt][bw][export]") {
+    const auto mmd = BwRenderExportMermaid(FlowedComposite());
+    CHECK(mmd.find("subgraph CompositeProviders") != std::string::npos);
+    CHECK(mmd.find("subgraph InfoCubes") == std::string::npos);
+    CHECK(mmd.find("DTP_X1([\"DTP<br/>Store to Composite\"])") != std::string::npos);
+}
