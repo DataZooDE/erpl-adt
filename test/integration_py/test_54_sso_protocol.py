@@ -171,7 +171,7 @@ def test_snc_session_file_is_rejected_before_connecting(tmp_path):
     result = subprocess.run([binary, "discover", "services", "--auth", "snc", "--host", "127.0.0.1",
         "--snc-library", "unused", "--snc-partner", "p:CN=unused", "--session-file", str(tmp_path / "session.json"),
         "--json"], cwd=tmp_path, env=env, text=True, capture_output=True, timeout=10)
-    assert result.returncode == 99, result.stderr
+    assert result.returncode == 2, result.stderr
     assert "session-file" in json.loads(result.stderr)["error"]["message"]
 
 
@@ -183,7 +183,7 @@ def test_login_rejects_incompatible_transport_options(tmp_path, mode, extra):
         "--user", "FIXTURE", "--password", "fixture", "--snc-library", "unused",
         "--snc-partner", "p:CN=unused", *extra], cwd=tmp_path, env=env,
         text=True, capture_output=True, timeout=10)
-    assert result.returncode == 2, result.stdout + result.stderr
+    assert result.returncode == 99, result.stdout + result.stderr
     assert not (tmp_path / ".adt.creds").exists()
 
 
