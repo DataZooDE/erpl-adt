@@ -17,6 +17,8 @@ public:
         if (error) return Result<RunQueryResult, Error>::Err(*error);
         return Result<RunQueryResult, Error>::Ok(result);
     }
+    void Prepare() override { ++prepared; }
+    int prepared = 0;
     std::vector<RunQueryRequest> requests;
     RunQueryResult result{"ZQ", {{"REGION", "VARCHAR"}, {"REVENUE", "DOUBLE"}}, {}, false};
     std::optional<Error> error;
@@ -108,6 +110,15 @@ TEST_CASE("an RFC failure is told in one line", "[bics]") {
           "IO Error: RFC logon: RFC_COMMUNICATION_FAILURE: partner 'h:3300' not reached");
 }
 
+TEST_CASE("a wrongly asked query is the caller's error", "[bics]") {
+    CHECK(BicsQueryError("ZQ", "Invalid Input Error: BEx variable 'ZNOPE' is not an input-ready "
+                               "variable of this query.")
+              .category == ErrorCategory::Validation);
+    CHECK(BicsQueryError("ZQ", "IO Error: RFC_LOGON_FAILURE").category ==
+          ErrorCategory::Authentication);
+    CHECK(BicsQueryError("ZQ", "IO Error: something else").category == ErrorCategory::Internal);
+}
+
 TEST_CASE("the result JSON is cut to the size asked for", "[bics]") {
     RunQueryResult result{"ZQ", {{"C", "VARCHAR"}}, {}, false};
     for (int i = 0; i < 100; ++i) result.rows.push_back({std::string(100, 'x')});
@@ -158,6 +169,41 @@ TEST_CASE("bw_run_query reports the runner's error and is read-only", "[bics][mc
     RegisterBwRunQueryTool(registry, runner);
     ApplyToolMetadata(registry);
     CHECK(registry.Tools().at(0).annotations.read_only);
+}
+
+TEST_CASE("erpl is installed over HTTPS from its own repository only", "[bics]") {
+    CHECK(std::string(kErplRepository) == "https://get.erpl.io");
+}
+
+TEST_CASE("erpl is loaded for a bw_run_query call, not for starting or listing",
+          "[bics][mcp]") {
+    auto runner = std::make_shared<FakeRunner>();
+    ToolRegistry registry;
+    RegisterBwRunQueryTool(registry, runner);
+    ApplyToolMetadata(registry);
+    CHECK(registry.Tools().size() == 1);
+    registry.Prepare("another_tool");
+    CHECK(runner->prepared == 0);
+    CHECK(runner->requests.empty());
+    registry.Prepare("bw_run_query");
+    CHECK(runner->prepared == 1);
+}
+
+TEST_CASE("making a query runner asks for no connection and downloads nothing", "[bics]") {
+    int asked = 0;
+    BicsRunnerOptions options;
+    const auto directory = std::filesystem::temp_directory_path() / "erpl-adt-unused-erpl";
+    std::filesystem::remove_all(directory);
+    options.extension_directory = directory.string();
+    ToolRegistry registry;
+    RegisterBwRunQueryTool(registry, MakeBicsQueryRunner(
+                                         [&asked] {
+                                             ++asked;
+                                             return BwRfcParameters(Connection());
+                                         },
+                                         options));
+    CHECK(asked == 0);
+    CHECK_FALSE(std::filesystem::exists(directory));
 }
 
 TEST_CASE("without the erpl extension a query says what is missing", "[bics]") {

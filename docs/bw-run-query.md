@@ -6,18 +6,30 @@
 The query runs over **RFC** (BICS), not over the HTTP connection the ADT commands use. That is done by the
 [ERPL](https://erpl.io) DuckDB extension.
 
-## The erpl extension and its license
+## The erpl extension: what is downloaded
 
-- `erpl` is **not part of `erpl-adt`**. It is licensed under the Business Source License 1.1 (DataZoo GmbH),
-  which among other things does not allow offering it to third parties on a hosted or embedded basis. Read its
-  [license](https://github.com/DataZooDE/erpl/blob/main/LICENSE) before you serve query results to others.
-- It is downloaded at runtime from `https://get.erpl.io` on first use (a few hundred MB), into the DuckDB
-  extension directory, and contains the SAP NetWeaver RFC SDK it needs.
-- DuckDB does not sign it, so `erpl-adt` loads it into a separate in-memory DuckDB that accepts unsigned
-  extensions and holds nothing else.
-- `ERPL_ADT_NO_EXTENSION_INSTALL=1` forbids the download; `ERPL_ADT_DUCKDB_EXTENSION_DIR` names the
-  extension directory. Without the extension every run fails with a message saying so, and everything else
-  works as before.
+`erpl` is **not part of `erpl-adt`** and nothing of it is linked or shipped. It is fetched on your machine,
+only when you use this feature:
+
+| | |
+|---|---|
+| What | the `erpl` DuckDB extension, which unpacks `erpl_rfc`, `erpl_bics`, `erpl_odp`, `erpl_ape` and the SAP NetWeaver RFC SDK libraries next to itself. DuckDB's `httpfs` and `json` extensions come along, from DuckDB's own repository |
+| From | `https://get.erpl.io`, HTTPS only. This is fixed in the program; no flag, variable or tool argument changes it |
+| To | the DuckDB extension directory (`~/.duckdb/extensions`), about 600 MB |
+| When | on the first `bw run-query`, or the first call of `bw_run_query` (also from the web UI). Starting `mcp` or `catalog webui`, and every other command, downloads and loads nothing |
+
+**It is not signed by DuckDB.** `erpl-adt` accepts it on the strength of the HTTPS connection to `get.erpl.io`
+alone. It is loaded into a separate in-memory DuckDB that allows unsigned extensions and holds nothing else;
+the DuckDB of the catalog keeps refusing them. Whoever can write to the extension directory can replace the
+files, as with any program of your user.
+
+**License.** `erpl` is under the Business Source License 1.1 (DataZoo GmbH), which among other things does not
+allow offering it to third parties on a hosted or embedded basis. Read its
+[license](https://github.com/DataZooDE/erpl/blob/main/LICENSE) before you serve query results to others.
+
+- `ERPL_ADT_NO_EXTENSION_INSTALL=1` forbids the download. `ERPL_ADT_DUCKDB_EXTENSION_DIR` names another
+  extension directory, for example one filled in advance. Without the extension every run fails with a
+  message saying so, and everything else works as before.
 - `erpl` sends anonymous usage telemetry; it is switched off when `erpl-adt`'s own telemetry is off
   (see [TELEMETRY.md](../TELEMETRY.md)).
 
@@ -45,7 +57,10 @@ erpl-adt --json bw run-query ZQ_SALES --var ZVAR_YEAR=2026 --var ZVAR_DATE=20260
 
 `--var` is repeatable; a name given twice selects both values; `LOW..HIGH` is an interval. Values are in SAP's
 internal format (dates `YYYYMMDD`, keys with their leading zeros). Rows and columns are the query's own.
-At most 1000 rows are returned. `--timeout` (seconds, default 120) bounds the wait for SAP.
+At most 1000 rows are returned, and each query is one RFC logon.
+
+The table is the one BW answers with: total rows (`Result`, `Overall Result`) are rows of it, hierarchies add
+`..._HIER_LEVEL` columns, and a structure without a technical name has its internal ID as the column name. `--timeout` (seconds, default 120) bounds the wait for SAP.
 
 ## MCP
 

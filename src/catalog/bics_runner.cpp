@@ -146,26 +146,11 @@ struct Engine {
     }
 };
 
-Error QueryError(const std::string& query, const std::string& message) {
-    const auto has = [&](const char* part) { return message.find(part) != std::string::npos; };
-    if (has("RFC_LOGON_FAILURE")) {
-        return RunError(query, message, ErrorCategory::Authentication,
-                        "No further queries are sent by this process, so the user is not "
-                        "locked. Fix the credentials and start again.");
-    }
-    if (has("RFC_COMMUNICATION_FAILURE")) {
-        return RunError(query, message, ErrorCategory::Connection,
-                        "BW queries use RFC, not HTTP: check --rfc-sysnr (SAP_RFC_SYSNR, default "
-                        "00) and --rfc-host; the gateway port is 33<sysnr>.");
-    }
-    return RunError(query, message, ErrorCategory::Internal);
-}
-
 Result<RunQueryResult, Error> Execute(Engine& engine, const RunQueryRequest& request,
                                       const std::string& state_id) {
     using Answer = Result<RunQueryResult, Error>;
     const auto fail = [&](const std::string& message) {
-        return Answer::Err(QueryError(request.query, CleanBicsError(message, engine.password)));
+        return Answer::Err(BicsQueryError(request.query, CleanBicsError(message, engine.password)));
     };
     // In a transaction all erpl calls share one SAP session: one logon. A
     // query only reads, so it ends with ROLLBACK.
@@ -196,9 +181,10 @@ Result<RunQueryResult, Error> Execute(Engine& engine, const RunQueryRequest& req
         }
     }
     result.reset();
-    (void)engine.Statement("ROLLBACK");
-    // The session state is only of use for navigation, which is not offered.
+    // The session state is only of use for navigation, which is not offered. It
+    // is ended inside the transaction: outside it, that is a logon of its own.
     (void)engine.Statement("SELECT * FROM sap_bics_end(" + Quoted(state_id) + ")");
+    (void)engine.Statement("ROLLBACK");
     if (error) return fail(*error);
     return Answer::Ok(std::move(out));
 }
@@ -323,9 +309,9 @@ private:
         auto failed = engine->Statement("LOAD erpl");
         if (failed) {
             if (!options_.allow_install) return *failed + " (installing it is switched off)";
-            std::cerr << "Installing the erpl extension from https://get.erpl.io ...\n";
-            if (auto install =
-                    engine->Statement("INSTALL erpl FROM 'https://get.erpl.io'")) {
+            std::cerr << "Installing the erpl extension from " << kErplRepository << " ...\n";
+            if (auto install = engine->Statement(std::string("INSTALL erpl FROM ") +
+                                                 Quoted(kErplRepository))) {
                 return install;
             }
             if (auto again = engine->Statement("LOAD erpl")) return again;
@@ -478,6 +464,25 @@ std::string BicsBeginSql(const RunQueryRequest& request, const std::string& stat
     }
     // One more than asked for tells whether the result was cut.
     return sql + ") LIMIT " + std::to_string(request.max_rows + 1);
+}
+
+Error BicsQueryError(const std::string& query, const std::string& message) {
+    const auto has = [&](const char* part) { return message.find(part) != std::string::npos; };
+    if (has("RFC_LOGON_FAILURE")) {
+        return RunError(query, message, ErrorCategory::Authentication,
+                        "No further queries are sent by this process, so the user is not "
+                        "locked. Fix the credentials and start again.");
+    }
+    if (has("RFC_COMMUNICATION_FAILURE")) {
+        return RunError(query, message, ErrorCategory::Connection,
+                        "BW queries use RFC, not HTTP: check --rfc-sysnr (SAP_RFC_SYSNR, default "
+                        "00) and --rfc-host; the gateway port is 33<sysnr>.");
+    }
+    // How erpl reports what was asked for wrongly, e.g. an unknown variable.
+    if (has("Invalid Input Error")) {
+        return RunError(query, message, ErrorCategory::Validation);
+    }
+    return RunError(query, message, ErrorCategory::Internal);
 }
 
 std::string CleanBicsError(const std::string& message, const std::string& password) {

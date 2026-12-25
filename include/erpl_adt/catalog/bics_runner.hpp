@@ -26,6 +26,9 @@ namespace erpl_adt {
 // MCP tool and the web UI share; tests use a fake one.
 // ---------------------------------------------------------------------------
 
+// The only place erpl is installed from. HTTPS is what vouches for it: DuckDB
+// does not sign it. No flag, variable or tool argument changes it.
+inline constexpr const char* kErplRepository = "https://get.erpl.io";
 inline constexpr int kDefaultRunQueryRows = 1000;
 inline constexpr int kMaxRunQueryRows = 1000;
 inline constexpr int kDefaultMcpRunQueryRows = 100;
@@ -107,6 +110,9 @@ using RfcParameterProvider =
 [[nodiscard]] std::shared_ptr<IBicsQueryRunner> MakeBicsQueryRunner(
     RfcParameterProvider parameters,
     BicsRunnerOptions options = BicsRunnerOptions::FromEnvironment());
+
+// The error a failed query is reported as; `message` is already cleaned.
+[[nodiscard]] Error BicsQueryError(const std::string& query, const std::string& message);
 
 // The statements the runner sends, exposed for tests.
 [[nodiscard]] std::string BicsSecretSql(const std::map<std::string, std::string>& parameters);
