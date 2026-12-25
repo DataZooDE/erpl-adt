@@ -663,3 +663,26 @@ TEST_CASE("LoadHttpSecuritySettings: unknown keys and wrong types are refused",
     }
     std::filesystem::remove(path);
 }
+
+TEST_CASE("LoadHttpSecuritySettings: HTTP settings under another block are refused",
+          "[config][yaml][security]") {
+    const auto path =
+        std::filesystem::temp_directory_path() / "erpl_adt_http_security_misplaced.yaml";
+    for (const auto* block : {"mcp", "connection"}) {
+        for (const auto* key :
+             {"auth_token", "auth_token_env", "allowed_hosts", "cors_origin"}) {
+            std::ofstream(path) << block << ":\n  " << key << ": X\n";
+            INFO(block << "." << key);
+            const auto result = LoadHttpSecuritySettings(path.string());
+            REQUIRE(result.IsErr());
+            CHECK(result.Error().message.find("belongs under http:") != std::string::npos);
+        }
+    }
+    std::ofstream(path) << "mcp:\n  abapgit_rot: .\n";
+    const auto unknown = LoadHttpSecuritySettings(path.string());
+    REQUIRE(unknown.IsErr());
+    CHECK(unknown.Error().message.find("unknown key 'mcp.abapgit_rot'") != std::string::npos);
+    std::ofstream(path) << "mcp: yes\n";
+    CHECK(LoadHttpSecuritySettings(path.string()).IsErr());
+    std::filesystem::remove(path);
+}

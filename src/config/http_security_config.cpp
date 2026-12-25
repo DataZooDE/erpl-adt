@@ -50,6 +50,32 @@ bool IsList(const YAML::Node& node) {
     return true;
 }
 
+bool IsHttpKey(const std::string& key) {
+    return key == "auth_token" || key == "auth_token_env" || key == "allowed_hosts" ||
+           key == "cors_origin";
+}
+
+// An HTTP security setting indented under another block, or a misspelt key of
+// mcp:, would be passed over and leave the server without it.
+std::string CheckBlocks(const YAML::Node& root) {
+    for (const std::string block : {"mcp", "connection"}) {
+        const auto node = root[block];
+        if (!node || node.IsNull()) continue;
+        if (!node.IsMap()) {
+            if (block == "mcp") return "mcp: must be a mapping";
+            continue;  // the connection loader reports it
+        }
+        for (const auto& item : node) {
+            const auto key = item.first.as<std::string>("");
+            const bool http_key = IsHttpKey(key);
+            if (!http_key && (block != "mcp" || key == "abapgit_root")) continue;
+            return "unknown key '" + block + "." + key + "'" +
+                   (http_key ? " (it belongs under http:)" : " (known: abapgit_root)");
+        }
+    }
+    return {};
+}
+
 // Empty when `root` is usable, else what is wrong with it.
 std::string CheckKeys(const YAML::Node& root) {
     if (root.IsNull()) return {};
@@ -59,12 +85,10 @@ std::string CheckKeys(const YAML::Node& root) {
         if (std::find(std::begin(kTopLevelKeys), std::end(kTopLevelKeys), key) ==
             std::end(kTopLevelKeys)) {
             return "unknown key '" + key + "'" +
-                   (key == "auth_token" || key == "auth_token_env" || key == "allowed_hosts" ||
-                            key == "cors_origin"
-                        ? " (it belongs under http:)"
-                        : "");
+                   (IsHttpKey(key) ? " (it belongs under http:)" : "");
         }
     }
+    if (auto wrong = CheckBlocks(root); !wrong.empty()) return wrong;
     const auto http = root["http"];
     if (!http || http.IsNull()) return {};
     if (!http.IsMap()) return "http: must be a mapping";
