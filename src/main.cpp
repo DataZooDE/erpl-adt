@@ -129,7 +129,8 @@ void PrintMcpHelp(std::ostream& out) {
     out << "  --http               Serve JSON-RPC over HTTP at POST /mcp instead of stdio\n";
     out << "  --mcp-host <addr>    Address to bind with --http (default: 127.0.0.1)\n";
     out << "  --mcp-port <n>       Port to bind with --http (default: 8383)\n";
-    out << "  --catalog-db <path>  Also expose the catalog_* tools over an existing catalog.\n";
+    out << "  --catalog-db <path>  Also expose the catalog_* tools over a catalog file. Until\n";
+    out << "                       it exists (before the first sync) they report that.\n";
     out << "                       While 'catalog webui' or the desktop app holds it, the\n";
     out << "                       calls go through that server. With --tools catalog no\n";
     out << "                       SAP connection is set up.\n";
@@ -418,7 +419,8 @@ bool FindMcpCommand(int argc, const char* const* argv) {
 }
 
 // The catalog_* tools of `db`, on this process or through the one that serves
-// it. Opened once, for the process lifetime (NFR-1).
+// it. A server that holds the file opens it once, for the process lifetime
+// (NFR-1).
 //
 // Opened read-write, not read-only: catalog_annotate shares the connection, and
 // DuckDB lets one process write a file. A `catalog webui` that holds it is used
@@ -427,8 +429,41 @@ bool FindMcpCommand(int argc, const char* const* argv) {
 // `http`: whether this process is to serve over HTTP. It may only serve a
 // catalog it holds itself: a second server would take over the discovery file
 // and hand out the first one's token access under its own, maybe weaker, rules.
-int AttachCatalog(erpl_adt::ToolRegistry& registry, const std::string& db, bool http) {
+//
+// A file that is not there yet (a client configured before the first sync) does
+// not stop the server: each call looks for it and says how to create it.
+//
+// `published_db` is set to `db` when this process holds the file for as long as
+// it serves, and so has to say so in the discovery file.
+int AttachCatalog(erpl_adt::ToolRegistry& registry, const std::string& db, bool http,
+                  std::string& published_db) {
     using namespace erpl_adt;
+    const auto served_elsewhere = [db](const CatalogServerInfo& info) {
+        Error error{"mcp", db, std::nullopt,
+                    "The catalog is already served by process " + std::to_string(info.pid) +
+                        " on " + info.Url() + "; 'mcp --http' cannot serve it a second time.",
+                    std::nullopt, ErrorCategory::LockConflict};
+        error.hint = "Use that server, stop it first, or run mcp without --http.";
+        return error;
+    };
+    std::error_code ec;
+    if (!std::filesystem::exists(db, ec) && !ec) {
+        std::cerr << "Warning: --catalog-db: " << NoCatalogError(db).ToString() << "\n";
+        // Over HTTP too the file is held only for a call (McpHttpServer runs
+        // one at a time), so nothing is published.
+        RegisterOnDemandCatalogTools(
+            registry,
+            [db, http, served_elsewhere](bool read_only) {
+                auto access = OpenCatalogAccess(db, read_only);
+                if (http && access.IsOk() && access.Value().remote) {
+                    return Result<CatalogAccess, Error>::Err(
+                        served_elsewhere(access.Value().remote->info()));
+                }
+                return access;
+            },
+            "mcp");
+        return kExitSuccess;
+    }
     auto access = OpenCatalogAccess(db, /*read_only=*/false);
     if (access.IsErr()) {
         std::cerr << "Error: --catalog-db: " << access.Error().ToString() << "\n";
@@ -437,11 +472,7 @@ int AttachCatalog(erpl_adt::ToolRegistry& registry, const std::string& db, bool 
     if (access.Value().remote) {
         const auto& info = access.Value().remote->info();
         if (http) {
-            Error error{"mcp", db, std::nullopt,
-                        "The catalog is already served by process " + std::to_string(info.pid) +
-                            " on " + info.Url() + "; 'mcp --http' cannot serve it a second time.",
-                        std::nullopt, ErrorCategory::LockConflict};
-            error.hint = "Use that server, stop it first, or run mcp without --http.";
+            const auto error = served_elsewhere(info);
             std::cerr << "Error: " << error.ToString() << "\n";
             return error.ExitCode();
         }
@@ -451,6 +482,7 @@ int AttachCatalog(erpl_adt::ToolRegistry& registry, const std::string& db, bool 
     if (http) {
         // Served from here: held for as long as the server runs.
         RegisterCatalogStoreTools(registry, access.Value().store, nullptr, "mcp");
+        published_db = db;
     } else {
         // Closed again at once: a stdio server holds the file only for a call.
         std::move(access).Value().store.reset();
@@ -475,8 +507,9 @@ std::vector<std::string> SplitFamilies(const std::string& list) {
 }
 
 // Applies --tools and serves the registry until the client goes away.
+// `held_db`: the catalog file this process holds, empty for none.
 int ServeMcp(const std::map<std::string, std::string>& flags,
-             erpl_adt::ToolRegistry registry) {
+             erpl_adt::ToolRegistry registry, const std::string& held_db) {
     using namespace erpl_adt;
     const auto get = [&](const std::string& key, const std::string& def = "") {
         auto it = flags.find(key);
@@ -541,7 +574,7 @@ int ServeMcp(const std::map<std::string, std::string>& flags,
         // The discovery file says who holds the catalog. With the catalog
         // tools hidden by --tools, nothing keeps it open here.
         const std::string published_db =
-            registry.HasTool("catalog_search") ? get("catalog-db") : std::string();
+            registry.HasTool("catalog_search") ? held_db : std::string();
         McpHttpServer server(std::move(registry), /*serve_webui=*/false, *security);
         const auto served = ServeCatalog(
             server, mcp_host, mcp_port, published_db, security->auth_token,
@@ -607,9 +640,11 @@ int HandleMcpServer(int argc, const char* const* argv) {
         SplitFamilies(flags.at("tools")) == std::vector<std::string>{"catalog"} &&
         flags.count("host") == 0 && flags.count("profile") == 0) {
         ToolRegistry registry;
-        const int rc = AttachCatalog(registry, flags.at("catalog-db"), get("http") == "true");
+        std::string held_db;
+        const int rc =
+            AttachCatalog(registry, flags.at("catalog-db"), get("http") == "true", held_db);
         if (rc != kExitSuccess) return rc;
-        return ServeMcp(flags, std::move(registry));
+        return ServeMcp(flags, std::move(registry), held_db);
     }
 
     // A credential that can change while the server runs (a password variable
@@ -688,12 +723,14 @@ int HandleMcpServer(int argc, const char* const* argv) {
         RegisterAbapGitTools(registry, *session, std::move(abapgit));
     }
 
+    std::string held_db;
     if (!get("catalog-db").empty()) {
-        const int rc = AttachCatalog(registry, get("catalog-db"), get("http") == "true");
+        const int rc =
+            AttachCatalog(registry, get("catalog-db"), get("http") == "true", held_db);
         if (rc != kExitSuccess) return rc;
     }
 
-    return ServeMcp(flags, std::move(registry));
+    return ServeMcp(flags, std::move(registry), held_db);
 }
 
 } // anonymous namespace

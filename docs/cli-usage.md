@@ -626,6 +626,10 @@ A `system_sid` or `scope` with no objects is a tool error. `erpl-adt catalog exp
 can use it in between; while a server has it, the calls go through that server. An HTTP server holds the file for as
 long as it runs.
 
+`mcp --catalog-db` starts although the file does not exist yet. The catalog tools answer with an error that says how to
+create it, and work once it is there, without a restart. Such an HTTP server holds the file only while it answers a
+call, like a stdio one.
+
 Curation is attributed to `cli` from the command line, `web` from the web UI and `mcp` from any other MCP client,
 unless `curated_by` says otherwise. Clearing every curation field removes the attribution too.
 

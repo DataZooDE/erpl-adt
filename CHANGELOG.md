@@ -5,6 +5,8 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 ## Unreleased
 
+- **[fix]** `mcp --catalog-db` starts although the catalog file does not exist yet, so a client can be configured
+  before the first sync. The catalog tools report the missing file per call and work once it is there.
 - **[feature] !** An unknown flag is an error (exit 2) on every command; before, most commands warned and ran.
 - **[feature] !** `catalog sync` ends with status `failed` (non-zero exit) when nothing could be read, exits 2 for a
   package or InfoArea SAP does not have, and leaves no new file behind. MCP catalog tools answer an unknown entity with
