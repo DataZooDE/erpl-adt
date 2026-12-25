@@ -301,9 +301,9 @@ Result<CatalogStoreExport, Error> ExportCatalogStore(ICatalogStore& store,
             if (read.IsErr()) return R::Err(std::move(read).Error());
             auto rows = std::move(read).Value();
             for (std::size_t i = first; i < last; ++i) {
-                auto found = rows.find(feed.entities[bw[i]].id.Value());
-                if (found != rows.end()) {
-                    feed.entities[bw[i]].bw = CatalogBwDetail{std::move(found->second)};
+                auto hit = rows.find(feed.entities[bw[i]].id.Value());
+                if (hit != rows.end()) {
+                    feed.entities[bw[i]].bw = CatalogBwDetail{std::move(hit->second)};
                 }
             }
         }

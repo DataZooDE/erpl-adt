@@ -15,7 +15,7 @@
     "nlohmann-json",
     "ftxui",
     "catch2",
-    "duckdb",
+    {"name": "duckdb", "features": ["json"]},
     "reproc",
     {"name": "dbus", "default-features": false, "platform": "linux"}
   ],
