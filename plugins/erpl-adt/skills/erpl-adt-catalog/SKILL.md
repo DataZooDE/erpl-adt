@@ -4,8 +4,9 @@ description: >
   Building a searchable metadata catalog of an SAP system with erpl-adt catalog: catalog build --sid --package
   --infoarea (--format table|json|openmetadata|mermaid, --db to persist into DuckDB, --embed for vector search),
   incremental catalog sync with --resume, business annotations with catalog annotate (--file overlay.yaml or
-  --id with --definition/--owner/--lob/--confidentiality), full-text, vector or hybrid catalog search, and the
-  catalog webui (--host, --auth-token-env). Use when someone wants an inventory or data catalog of ABAP/DDIC/CDS
+  --id with --definition/--owner/--lob/--confidentiality), full-text, vector or hybrid catalog search,
+  catalog get, lineage, export and stats, the catalog webui (--host, --auth-token-env), and serving a catalog
+  to an MCP client (mcp --catalog-db, setup mcp --catalog-db). Use when someone wants an inventory or data catalog of ABAP/DDIC/CDS
   packages and BW infoareas, to search it, curate business definitions, or export it to OpenMetadata.
 user-invocable: false
 ---
@@ -60,6 +61,24 @@ erpl-adt catalog annotate catalog.duckdb --file overlay.yaml
 
 ```bash
 erpl-adt catalog webui catalog.duckdb --port 9000
+erpl-adt catalog stats catalog.duckdb
+erpl-adt catalog lineage catalog.duckdb ZSALES --format json          # nodes and edges of the data flow
+erpl-adt catalog export --db catalog.duckdb --format csv --out catalog.csv
 ```
+
+`catalog lineage` without `--format json` draws an SVG with the `anofox_visualization` DuckDB extension (BSL-1.1),
+downloaded on first use; `ERPL_ADT_NO_EXTENSION_INSTALL=1` forbids the download.
+
+While `catalog webui` runs, the other `catalog` commands on that file go through it; `catalog sync` needs the
+server stopped.
+
+## Serve it to an MCP client
+
+```bash
+erpl-adt mcp --catalog-db catalog.duckdb --tools catalog     # no SAP connection, only catalog_* tools
+erpl-adt setup mcp --client claude-code --executable /absolute/path/erpl-adt --catalog-db /absolute/path/catalog.duckdb
+```
+
+`setup mcp` previews the entry; `--write` (with `--output` for claude-code) installs it.
 
 See also: `erpl-adt-bw` (BW exports), `erpl-adt-setup`. For SAP *data* in DuckDB, the erpl plugin.
