@@ -1361,3 +1361,44 @@ TEST_CASE("CatalogSync: a run in which every scope failed is failed", "[adt][cat
     CHECK(result.Value().status == "failed");
     CHECK(store->RecentSyncRuns(1).Value()[0].status == "failed");
 }
+
+TEST_CASE("CatalogSync: curation of an object that vanished is kept and comes back",
+          "[adt][catalog][sync][curation]") {
+    std::shared_ptr<DuckDbCatalogStore> store(DuckDbCatalogStore::Open(":memory:").Value());
+    const auto listing = [](const std::string& name) {
+        return Result<HttpResponse, Error>::Ok(
+            {200, {}, "<asx:abap xmlns:asx=\"http://www.sap.com/abapxml\"><asx:values><DATA>"
+                      "<TREE_CONTENT><SEU_ADT_REPOSITORY_OBJ_NODE><OBJECT_TYPE>CLAS/OC</OBJECT_TYPE>"
+                      "<OBJECT_NAME>" + name + "</OBJECT_NAME><OBJECT_URI>/sap/bc/adt/oo/classes/x"
+                      "</OBJECT_URI><EXPANDABLE></EXPANDABLE><DESCRIPTION>A class</DESCRIPTION>"
+                      "</SEU_ADT_REPOSITORY_OBJ_NODE></TREE_CONTENT></DATA></asx:values></asx:abap>"});
+    };
+    CatalogBuildOptions options;
+    options.system_sid = "A4H";
+    options.packages = {"ZTEST"};
+    const auto sync = [&](const std::string& name) {
+        MockAdtSession mock;
+        mock.EnqueuePost(listing(name));
+        auto result = CatalogSync(mock, *store, options, "package:ZTEST");
+        REQUIRE(result.IsOk());
+        return result.Value();
+    };
+    const auto id = DeriveEntityId("A4H", CatalogDomain::Abap, "CLAS/OC", "ZCL_CURATED");
+
+    sync("ZCL_CURATED");
+    REQUIRE(store->ApplyOverlay(id, {"Mine", std::nullopt, std::nullopt, std::nullopt}, "steward")
+                .IsOk());
+
+    const auto away = sync("ZCL_OTHER");
+    CHECK(away.removed == 1);
+    CHECK(std::any_of(away.warnings.begin(), away.warnings.end(), [](const std::string& w) {
+        return w.find("ZCL_CURATED") != std::string::npos;
+    }));
+    CHECK_FALSE(store->GetEntity(id).Value().has_value());
+
+    sync("ZCL_CURATED");
+    auto back = store->GetEntity(id);
+    REQUIRE(back.Value().has_value());
+    CHECK(back.Value()->biz_definition == std::optional<std::string>("Mine"));
+    CHECK(back.Value()->biz_curated_by == std::optional<std::string>("steward"));
+}

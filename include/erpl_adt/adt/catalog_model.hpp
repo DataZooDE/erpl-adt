@@ -75,6 +75,10 @@ struct CatalogEntity {
 
     // Set when a BW definition was read: it replaces the stored rows.
     std::optional<CatalogBwDetail> bw{};
+
+    // Only in a scoped export: member (listed in the scope), connector (loads
+    // into it) or referenced (used by one of those).
+    std::optional<std::string> scope_reason{};
 };
 
 // ---------------------------------------------------------------------------
@@ -159,6 +163,10 @@ struct CatalogFeed {
     // The entities of each object type whose definition has parts this version
     // does not know (ids, as in entities).
     std::map<std::string, std::set<std::string>> unknown_parts_by_type{};
+    // Only in an export: edges with an end that is not in `entities`, and, for a
+    // scoped one, how many entities of the whole scope have each scope_reason.
+    std::optional<std::vector<CatalogEdge>> external_edges{};
+    std::map<std::string, std::size_t> scope_counts{};
 };
 
 // ---------------------------------------------------------------------------

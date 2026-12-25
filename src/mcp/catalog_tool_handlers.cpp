@@ -983,6 +983,19 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             j["edge_count"] = stats.edge_count;
             j["unresolved_edge_count"] = stats.unresolved_edge_count;
             j["curated_entity_count"] = stats.curated_entity_count;
+            auto orphans = store->ListOrphanedCuration();
+            if (orphans.IsErr()) return MakeErrorResult(orphans.Error());
+            j["orphaned_curation_count"] = orphans.Value().size();
+            if (!orphans.Value().empty()) {
+                constexpr std::size_t kMaxListed = 50;
+                j["orphaned_curation"] = nlohmann::json::array();
+                for (const auto& o : orphans.Value()) {
+                    if (j["orphaned_curation"].size() == kMaxListed) break;
+                    j["orphaned_curation"].push_back({{"system_sid", o.system_sid},
+                                                      {"object_type", o.object_type},
+                                                      {"technical_name", o.technical_name}});
+                }
+            }
             auto sids = store->ListSystemIds();
             if (sids.IsErr()) return MakeErrorResult(sids.Error());
             j["system_sids"] = sids.Value();
@@ -1066,29 +1079,45 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
     registry.Register(
         "catalog_annotate",
         "Curate business-glossary fields (definition/owner/LoB/confidentiality) onto one cached "
-        "entity — writes only the overlay, never SAP. An unknown id is reported as an error, "
-        "not silently ignored.",
+        "entity — writes only the overlay, never SAP. Give at least one field; \"\" clears it. "
+        "An unknown id, an unknown argument or an invalid value is reported as an error, not "
+        "silently ignored.",
         MakeSchema(
             EntityRefProps(
                 {{"definition", StringProp("Business definition")},
                  {"owner", StringProp("Business owner/contact")},
                  {"lob", StringProp("Line of Business")},
-                 {"confidentiality", StringProp("Public | Internal | Confidential")},
+                 {"confidentiality",
+                  StringProp("Public | Internal | Confidential (any case); \"\" clears")},
                  {"curated_by", StringProp("Attribution (default: " + default_curated_by + ")")}}),
             nlohmann::json::array()),
         [store, default_curated_by](const nlohmann::json& params) -> ToolResult {
+            OverlayEntry entry;
+            for (const auto& item : params.items()) {
+                const auto& key = item.key();
+                if (key == "id" || key == "technical_name" || key == "object_type") continue;
+                auto* target = key == "definition"        ? &entry.definition
+                               : key == "owner"           ? &entry.owner
+                               : key == "lob"             ? &entry.lob
+                               : key == "confidentiality" ? &entry.confidentiality
+                                                          : nullptr;
+                if (target == nullptr && key != "curated_by") {
+                    return MakeParamError("unknown argument '" + key +
+                                          "' (definition, owner, lob, confidentiality, "
+                                          "curated_by)");
+                }
+                if (!item.value().is_string()) {
+                    return MakeParamError("'" + key +
+                                          "' must be a string; \"\" clears a field");
+                }
+                if (target != nullptr) *target = item.value().get<std::string>();
+            }
+            if (auto why = CheckOverlayEntry(entry)) return MakeParamError(*why);
+
             ToolResult err;
             const auto entity = RequireEntity(*store, params, err);
             if (!entity) return err;
-
-            OverlayEntry entry;
             entry.entity_id = entity->id.Value();
-            if (params.contains("definition")) entry.definition = OptString(params, "definition");
-            if (params.contains("owner")) entry.owner = OptString(params, "owner");
-            if (params.contains("lob")) entry.lob = OptString(params, "lob");
-            if (params.contains("confidentiality")) {
-                entry.confidentiality = OptString(params, "confidentiality");
-            }
 
             auto curated_by = OptString(params, "curated_by", default_curated_by);
             auto result = ApplyOverlay(*store, {entry}, curated_by);
@@ -1118,7 +1147,9 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
           {"properties",
            {{"infoarea", StringProp("Only the objects of this BW InfoArea")},
             {"package", StringProp("Only the objects of this ABAP package")}}},
-          {"description", "Default: the whole catalog"}}},
+          {"description",
+           "Default: the whole catalog. A scope also brings what loads into it and what it "
+           "uses; see scope_reason"}}},
         {"include_curation",
          {{"type", "boolean"},
           {"description", "Curated definition, owner, LoB, confidentiality (default: true)"}}},
@@ -1225,6 +1256,9 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                                  {"entity_count", value.entity_count},
                                  {"total_entities", value.total_entities},
                                  {"truncated", false}};
+            if (!value.scope_counts.empty()) {
+                result.structured["scope_counts"] = value.scope_counts;
+            }
             const auto next = options.offset + value.entity_count;
             if (next < value.total_entities) {
                 result.structured["truncated"] = true;

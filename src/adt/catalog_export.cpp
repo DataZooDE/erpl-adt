@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 #include <sstream>
 
 namespace erpl_adt {
@@ -34,6 +35,7 @@ nlohmann::json EntityToJson(const CatalogEntity& e) {
     if (e.biz_curated_at.has_value()) ej["biz_curated_at"] = *e.biz_curated_at;
     ej["extracted_at"] = e.extracted_at;
     if (e.source_table.has_value()) ej["source_table"] = *e.source_table;
+    if (e.scope_reason.has_value()) ej["scope_reason"] = *e.scope_reason;
     if (!e.raw_json.empty()) ej["raw_source"] = e.raw_json;
     if (e.bw.has_value()) {
         auto bw = CatalogBwToJson(e.bw->rows);
@@ -113,8 +115,12 @@ std::string RenderCatalogFeedJson(const CatalogFeed& feed) {
     value("contract", feed.contract);
     array("edges", feed.edges, EdgeToJson);
     array("entities", feed.entities, EntityToJson);
+    if (feed.external_edges.has_value()) {
+        array("external_edges", *feed.external_edges, EdgeToJson);
+    }
     array("fields", feed.fields, FieldToJson);
     value("schema_version", feed.schema_version);
+    if (!feed.scope_counts.empty()) value("scope_counts", feed.scope_counts);
     value("system_sid", feed.system_sid);
     value("warnings", feed.warnings);
     out += '}';
@@ -132,7 +138,14 @@ std::string RenderCatalogFeedOpenMetadataJson(const CatalogFeed& feed,
     nlohmann::json root;
     root["serviceType"] = "ErplAdtCatalog";
     root["serviceName"] = service_name;
-    root["systemId"] = system_id;
+    std::set<std::string> systems;
+    for (const auto& e : feed.entities) {
+        if (!e.system_sid.empty()) systems.insert(e.system_sid);
+    }
+    // One FQN per object: with several systems each uses its own.
+    const bool several = systems.size() > 1;
+    root["systemId"] = several ? std::string() : system_id;
+    if (several) root["systemIds"] = systems;
     root["builtAt"] = feed.built_at;
 
     nlohmann::json tables = nlohmann::json::array();
@@ -141,7 +154,8 @@ std::string RenderCatalogFeedOpenMetadataJson(const CatalogFeed& feed,
 
         auto fqn = [&](const std::string& name) {
             std::string s = service_name;
-            if (!system_id.empty()) s += "." + system_id;
+            const auto& sid = several ? e.system_sid : system_id;
+            if (!sid.empty()) s += "." + sid;
             if (e.package_or_infoarea.has_value() && !e.package_or_infoarea->empty()) {
                 s += "." + *e.package_or_infoarea;
             }
@@ -154,6 +168,19 @@ std::string RenderCatalogFeedOpenMetadataJson(const CatalogFeed& feed,
         t["fullyQualifiedName"] = fqn(e.technical_name);
         t["tableType"] = e.domain == CatalogDomain::Cds ? "View" : "Regular";
         if (!e.display_name.empty()) t["description"] = e.display_name;
+        if (e.biz_definition.has_value()) {
+            t["description"] = *e.biz_definition;
+            if (!e.display_name.empty()) t["displayName"] = e.display_name;
+        }
+        if (e.biz_owner.has_value()) {
+            t["owners"] = nlohmann::json::array({{{"type", "user"}, {"name", *e.biz_owner}}});
+        }
+        nlohmann::json tags = nlohmann::json::array();
+        if (e.biz_confidentiality.has_value()) {
+            tags.push_back({{"tagFQN", "Confidentiality." + *e.biz_confidentiality}});
+        }
+        if (e.biz_lob.has_value()) tags.push_back({{"tagFQN", "LineOfBusiness." + *e.biz_lob}});
+        if (!tags.empty()) t["tags"] = std::move(tags);
 
         nlohmann::json cols = nlohmann::json::array();
         auto it = fields_by_entity.find(e.id.Value());

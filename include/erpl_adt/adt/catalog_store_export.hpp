@@ -4,6 +4,7 @@
 #include <erpl_adt/storage/i_catalog_store.hpp>
 
 #include <cstddef>
+#include <map>
 #include <optional>
 #include <string>
 
@@ -27,6 +28,8 @@ struct CatalogStoreExport {
     std::string mime_type;
     std::size_t entity_count = 0;    // in `text`
     std::size_t total_entities = 0;  // in the scope
+    // Of a scoped export, over the whole scope: scope_reason -> entities.
+    std::map<std::string, std::size_t> scope_counts{};
 };
 
 [[nodiscard]] Result<CatalogStoreExport, Error> ExportCatalogStore(
