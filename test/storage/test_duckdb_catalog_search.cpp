@@ -4,6 +4,11 @@
 #include <erpl_adt/adt/catalog_overlay.hpp>
 #include <erpl_adt/storage/duckdb_catalog_store.hpp>
 
+#ifndef DUCKDB_STATIC_BUILD
+#define DUCKDB_STATIC_BUILD  // as the library is linked; needed by MSVC
+#endif
+#include <duckdb.hpp>
+
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
@@ -75,6 +80,15 @@ std::vector<std::string> Names(DuckDbCatalogStore& store, const std::string& que
     return names;
 }
 
+// Full-text and stemmed matches need the fts extension, which is downloaded.
+bool FtsAvailable() {
+    // Opening a store registers the extensions linked into the binary.
+    REQUIRE(DuckDbCatalogStore::Open(":memory:").IsOk());
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    return !con.Query("INSTALL fts; LOAD fts;")->HasError();
+}
+
 bool Has(const std::vector<std::string>& names, const std::string& name) {
     return std::find(names.begin(), names.end(), name) != names.end();
 }
@@ -114,6 +128,7 @@ TEST_CASE("search: prefixes and parts of a technical name", "[storage][search]")
 
 TEST_CASE("search: field descriptions are found, below names and descriptions",
           "[storage][search]") {
+    if (!FtsAvailable()) SKIP("fts extension unavailable");
     auto store = SearchStore();
     auto names = Names(*store, "customer");
     CHECK(Has(names, "ZSDC01"));
@@ -139,6 +154,7 @@ TEST_CASE("search: generated ids are ranked by their description", "[storage][se
 
 TEST_CASE("search: curation is searchable at once and a cleared field is NULL",
           "[storage][search]") {
+    if (!FtsAvailable()) SKIP("fts extension unavailable");
     auto store = SearchStore();
     OverlayEntry entry;
     entry.entity_id = IdOf("ADSO", "ZERPL_SAL").Value();

@@ -46,6 +46,8 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
   `include_svg: true`, and only `catalog_stats` and `catalog_sync_status` repeat the whole cache metadata.
 - **[fix]** A cut lineage diagram keeps both sides and says how much is left out (`omitted`). Unknown
   `object_type`, `subtype`, `domain` and edge kinds are errors that list the valid values.
+- **[fix]** `mcp --catalog-db` starts although the catalog file does not exist yet, so a client can be configured
+  before the first sync. The catalog tools report the missing file per call and work once it is there.
 - **[feature] !** An unknown flag is an error (exit 2) on every command; before, most commands warned and ran.
 - **[fix] !** Usage errors (unknown command, missing argument, bad value, ambiguous name; JSON category `validation`)
   exit 2 like unknown flags; before they exited 99, or 1 for an unknown command. A bare group with `--json`

@@ -105,6 +105,28 @@ TEST_CASE("DuckDB engine: version", "[storage][duckdb-engine]") {
     CHECK(Scalar(con, "SELECT version()") == "v2.0.1");
 }
 
+// INSTALL asks the extension repository for this name; a build that reports
+// another one finds no extension (fts, vss, anofox_visualization).
+TEST_CASE("DuckDB engine: the platform is the one extensions are published for",
+          "[storage][duckdb-engine]") {
+#if defined(_WIN32)
+    const std::string os = "windows";
+#elif defined(__APPLE__)
+    const std::string os = "osx";
+#else
+    const std::string os = "linux";
+#endif
+#if defined(__aarch64__) || defined(_M_ARM64)
+    const std::string arch = "arm64";
+#else
+    const std::string arch = "amd64";
+#endif
+    OpenStoreOnce();
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    CHECK(Scalar(con, "PRAGMA platform") == os + "_" + arch);
+}
+
 TEST_CASE("DuckDB engine: the built-in extensions are linked",
           "[storage][duckdb-engine]") {
     OpenStoreOnce();
@@ -160,11 +182,14 @@ TEST_CASE("DuckDB engine: a catalog written by DuckDB 1.4.3 opens for writing",
         run.status = "ok";
         REQUIRE(store.Value()->RecordSyncRun(run).IsOk());
     }
-    auto store = DuckDbCatalogStore::Open(old.path.string(), /*read_only=*/true);
-    REQUIRE(store.IsOk());
-    CheckStoredCatalog(*store.Value());
-    CHECK(store.Value()->RecentSyncRuns(10).Value().size() == 2);
+    {
+        auto store = DuckDbCatalogStore::Open(old.path.string(), /*read_only=*/true);
+        REQUIRE(store.IsOk());
+        CheckStoredCatalog(*store.Value());
+        CHECK(store.Value()->RecentSyncRuns(10).Value().size() == 2);
+    }
 
+    // Windows opens a file once: the store above has to be closed.
     duckdb::DuckDB db(old.path.string().c_str());
     duckdb::Connection con(db);
     CHECK(Scalar(con, "SELECT count(*) FROM edges") == "47");
