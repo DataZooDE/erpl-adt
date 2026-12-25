@@ -342,6 +342,14 @@ std::string WithShift(std::string text, const std::string& shift) {
     return text + (negative ? " - " : " + ") + shift.substr(signed_value ? 1 : 0);
 }
 
+// The offset to a variable's value on one side of a token, "" if there is none.
+// A variable token has `shift` for the lower bound; a range has `fromShift`.
+std::string ShiftOf(const tinyxml2::XMLElement* token, const std::string& side) {
+    auto shift = xml_utils::Attr(token, (side + "Shift").c_str());
+    if (shift.empty() && side == "from") shift = xml_utils::Attr(token, "shift");
+    return shift == "0" ? "" : shift;
+}
+
 // One side (from/to) of a Qry:SelectionRange token: the key. A variable is named
 // by its technical name; some captures carry only its GUID in Qry:value.
 std::string TokenValue(const tinyxml2::XMLElement* token, const std::string& side,
@@ -350,7 +358,7 @@ std::string TokenValue(const tinyxml2::XMLElement* token, const std::string& sid
     auto text = ChildTextByLocalName(value_el, "value");
     const auto variable = id_index.find(ChildTextByLocalName(value_el, "variable"));
     if (variable != id_index.end()) text = variable->second;
-    return WithShift(std::move(text), xml_utils::Attr(token, (side + "Shift").c_str()));
+    return WithShift(std::move(text), ShiftOf(token, side));
 }
 
 // The text SAP shows for the key of one side of a token. Empty if it adds
@@ -371,14 +379,6 @@ std::string TokenText(const tinyxml2::XMLElement* token, const std::string& side
 std::string WithText(std::string key, const std::string& text) {
     if (!text.empty()) key += " \"" + text + "\"";
     return key;
-}
-
-// The offset to a variable's value on one side of a token, "" if there is none.
-// A variable token has `shift` for the lower bound; a range has `fromShift`.
-std::string ShiftOf(const tinyxml2::XMLElement* token, const std::string& side) {
-    auto shift = xml_utils::Attr(token, (side + "Shift").c_str());
-    if (shift.empty() && side == "from") shift = xml_utils::Attr(token, "shift");
-    return shift == "0" ? "" : shift;
 }
 
 // The two ends of an interval shifted differently, such as the last 12 months up
@@ -591,7 +591,8 @@ std::vector<BwQuerySelection> ReadSelections(
             selection.op = "Between";
             auto name = selection.low;
             const auto offset = WithShift("", selection.low_shift);
-            if (!offset.empty()) name.erase(name.rfind(offset));
+            const auto at = offset.empty() ? std::string::npos : name.rfind(offset);
+            if (at != std::string::npos) name.erase(at);
             selection.high = WithShift(std::move(name), ShiftOf(token, "to"));
             selection.high_shift = ShiftOf(token, "to");
         }

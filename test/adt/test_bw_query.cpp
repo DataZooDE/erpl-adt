@@ -747,6 +747,25 @@ TEST_CASE("BwReadQueryComponent: a restricted subcomponent is structured",
     CHECK_FALSE(sub->exception_aggregation.has_value());
 }
 
+TEST_CASE("BwReadQueryComponent: a shifted interval whose variable is in fromValue",
+          "[adt][bw][query]") {
+    // Hand-made: `shift` on the token, no fromShift.
+    const std::string xml =
+        "<Qry:queryResource xmlns:Qry=\"http://www.sap.com/bw/Query.ecore\" "
+        "xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">"
+        "<Qry:subComponents xsi:type=\"Qry:Variable\" id=\"V1\" technicalName=\"ZMONTH\"/>"
+        "<Qry:subComponents xsi:type=\"Qry:RestrictedMeasure\" technicalName=\"RK\">"
+        "<Qry:member xsi:type=\"Qry:MemberSelection\">"
+        "<Qry:groups infoObject=\"1KYFNM\"><Qry:tokens selectionType=\"keyFigure\" "
+        "operator=\"Equal\"><Qry:fromValue><Qry:value>KF</Qry:value></Qry:fromValue></Qry:tokens>"
+        "</Qry:groups><Qry:groups infoObject=\"0CALMONTH\">"
+        "<Qry:tokens operator=\"Equal\" shift=\"-11\" toShift=\"0\">"
+        "<Qry:fromValue><Qry:variable>V1</Qry:variable></Qry:fromValue></Qry:tokens>"
+        "</Qry:groups></Qry:member></Qry:subComponents></Qry:queryResource>";
+    CHECK(RenderedFormula(xml, "RK", "RESTRICTEDMEASURE") ==
+          "KF WHERE 0CALMONTH BETWEEN ZMONTH - 11 AND ZMONTH");
+}
+
 TEST_CASE("BwReadQueryComponent: local structure members keep their restrictions",
           "[adt][bw][query]") {
     const auto d = Component("QUERY", "live_query_0D_FC_NW_C01_Q0007.xml");
