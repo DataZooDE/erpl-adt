@@ -198,6 +198,77 @@ Shared lock transaction orchestration used by CLI handlers:
 - `DeleteObjectWithAutoLock(...)` -> lock, mutate, unlock with RAII
 - `WriteSourceWithAutoLock(...)` -> derive object URI, lock, write, unlock
 
+## Catalog and user interfaces
+
+The catalog is a local DuckDB file with the metadata of one or more scopes (packages, BW InfoAreas). SAP is read
+only when it is built or synced; every view of it reads the file.
+
+```mermaid
+flowchart LR
+  SAP[(SAP system)] -->|ADT / BW REST| SYNC[catalog build / sync]
+  SYNC --> DB[(catalog.duckdb)]
+  DB --> TOOLS[catalog_* tools]
+  TOOLS --> CLI[catalog CLI]
+  TOOLS --> STDIO[mcp stdio] --> APPS[MCP apps in the host]
+  TOOLS --> HTTP[catalog webui: POST /mcp + static files]
+  HTTP --> WEB[browser]
+  HTTP --> DESK[Tauri desktop app]
+  STDIO -. bridge when a server holds the file .-> HTTP
+```
+
+### Store
+
+`storage/duckdb_catalog_store` (behind `ICatalogStore`), schema version 4, DuckDB 2.0.1. Opening a file migrates it.
+
+| Table | Holds |
+|-------|-------|
+| `schema_version` | applied schema versions |
+| `entities` | one row per object, with the curation columns (`biz_*`) |
+| `fields` | fields of an entity |
+| `edges` | `from_id`, `to_id`, `kind`, `field_mapping`, `resolution`, `detail` |
+| `bw_*` | how BW objects behave, keyed by `entity_id` |
+| `entity_embeddings` | vectors for semantic search, if the `vss` extension is there |
+| `search_docs` | text index source for the `fts` extension |
+| `sync_runs`, `sync_checkpoint`, `sync_checkpoint_items` | history and resume state |
+
+An edge has a kind and a direction. Data flow kinds (such as `lineage`, `field_mapping`, `hcpr_input`) point from
+the source of the data to its consumer and are what lineage walks. Other kinds are structural (for example
+`uses_iobj`, `unit_of`, `compounding`, foreign keys): they appear in where-used and `catalog_edges`, not in lineage.
+
+### Sync
+
+`catalog sync` reads one package or InfoArea at a time and commits it as a whole, recording a checkpoint so that
+`--resume` can continue. It writes only objects whose stored content changed, keeps what could not be read
+(status `partial`), and removes objects only from a scope it listed completely. Curation is stored beside the SAP
+metadata and is not overwritten by a sync of the same object.
+
+### Server
+
+`catalog webui` and `mcp --http` are one HTTP server: `POST /mcp` (JSON-RPC, the same `catalog_*` tools) and, for
+`webui`, the embedded static files. It binds `127.0.0.1` by default, checks `Origin` and `Host`, and requires a
+bearer token when one is configured (see [access control](cli-usage.md#http-transport-and-access-control)). The web
+page carries a Content Security Policy that allows only its own origin. A server writes `<catalog>.server.json`
+(host, port, token; owner only). Other `erpl-adt` processes use it only if the process it names holds the file's
+lock, and forward their calls to it.
+
+### UI kit
+
+`packages/erpl-adt-ui` is one Lit component kit with a transport interface (HTTP, Tauri, MCP app). Its build output
+is committed and embedded in the binary:
+
+- `dist/web`: the page `catalog webui` serves
+- `dist/desktop`: loaded by `apps/erpl-adt-desktop`, a Tauri app that runs `erpl-adt catalog webui` as a child
+  process (or attaches to a running one)
+- `dist/mcp-apps`: four single-file HTML views, served as `ui://erpl-adt/{search,entity,lineage,sync}`
+
+### Lineage picture
+
+`catalog_lineage_diagram` builds a graph from the edges (at most 150 nodes and 300 edges), hands it to
+`anofox_plot_diagram` of the `anofox_visualization` extension in a separate in-memory DuckDB, and styles the SVG.
+The extension is BSL-1.1, loaded at runtime and never linked or shipped. The UI kit puts the SVG into the page
+only after filtering it against a list of allowed elements, attributes and styles. Without the extension the tool
+answers nodes and edges with `renderer: "none"`.
+
 ## Directory Structure
 
 ```
@@ -235,10 +306,15 @@ erpl-adt/
 |   +-- config/
 |   |   +-- app_config.hpp         # Configuration data types
 |   |   +-- config_loader.hpp      # CLI + YAML loading
+|   +-- storage/
+|   |   +-- i_catalog_store.hpp    # Catalog store interface
+|   |   +-- duckdb_catalog_store.hpp
 |   +-- workflow/
 |       +-- deploy_workflow.hpp    # Legacy deploy state machine
 |       +-- lock_workflow.hpp      # Lock transaction use-cases
 +-- src/                           # Implementation files (mirrors include/)
++-- packages/erpl-adt-ui/          # Lit UI kit: web, desktop, MCP apps
++-- apps/erpl-adt-desktop/         # Tauri desktop app
 +-- test/
 |   +-- core/                      # Unit tests for types, result
 |   +-- adt/                       # Unit tests for all ADT operations
@@ -285,6 +361,7 @@ CMake + Ninja with vcpkg for dependency management.
 | argparse | CLI argument parsing |
 | nlohmann-json | JSON for MCP protocol |
 | openssl | TLS |
+| duckdb | Catalog store |
 | Catch2 | Test framework |
 
 ## Error Handling
