@@ -26,7 +26,7 @@
   },
   {
    "component_type": "selection",
-   "formula": "0D_FC_NETSA WHERE 0CALMONTH = 0CURMEM_CALMONTH",
+   "formula": "0D_FC_NETSA WHERE 0CALMONTH = 0CURMEM_CALMONTH - 1",
    "name": "Previous"
   },
   {

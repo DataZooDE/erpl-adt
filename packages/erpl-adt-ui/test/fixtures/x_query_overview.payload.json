@@ -283,7 +283,7 @@
        "attributes": {
         "dimension": "00O2TM3G7VWQM0SGIFTL1LW0C",
         "flatPosition": "4",
-        "formula": "BETWEEN 0D_NW_ACTCMON-6 AND 0D_NW_ACTCMON-1",
+        "formula": "BETWEEN 0D_NW_ACTCMON - 6 AND 0D_NW_ACTCMON - 1",
         "infoObject": "0CALMONTH",
         "usageType": "asStartValue",
         "xsi:type": "Qry:StandardFilterSelection"
@@ -293,7 +293,7 @@
         "attributes": {
          "dimension": "00O2TM3G7VWQM0SGIFTL1LW0C",
          "flatPosition": "4",
-         "formula": "BETWEEN 0D_NW_ACTCMON-6 AND 0D_NW_ACTCMON-1",
+         "formula": "BETWEEN 0D_NW_ACTCMON - 6 AND 0D_NW_ACTCMON - 1",
          "infoObject": "0CALMONTH",
          "usageType": "asStartValue",
          "xsi:type": "Qry:StandardFilterSelection"
@@ -302,7 +302,7 @@
         "role": "filter",
         "type": "FILTER_FIELD"
        },
-       "formula": "BETWEEN 0D_NW_ACTCMON-6 AND 0D_NW_ACTCMON-1",
+       "formula": "BETWEEN 0D_NW_ACTCMON - 6 AND 0D_NW_ACTCMON - 1",
        "name": "0CALMONTH",
        "ordinal": 8,
        "role": "filter"
@@ -1419,7 +1419,7 @@
           "attributes": {
            "dimension": "00O2TM3G7VWQM0SGIFTL1LW0C",
            "flatPosition": "4",
-           "formula": "BETWEEN 0D_NW_ACTCMON-6 AND 0D_NW_ACTCMON-1",
+           "formula": "BETWEEN 0D_NW_ACTCMON - 6 AND 0D_NW_ACTCMON - 1",
            "infoObject": "0CALMONTH",
            "usageType": "asStartValue",
            "xsi:type": "Qry:StandardFilterSelection"

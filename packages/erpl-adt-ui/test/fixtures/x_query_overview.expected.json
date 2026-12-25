@@ -25,7 +25,7 @@
  "x_query_conditions": [],
  "x_query_filters": [
   {
-   "formula": "BETWEEN 0D_NW_ACTCMON-6 AND 0D_NW_ACTCMON-1",
+   "formula": "BETWEEN 0D_NW_ACTCMON - 6 AND 0D_NW_ACTCMON - 1",
    "kind": "Default",
    "name": "0CALMONTH"
   },

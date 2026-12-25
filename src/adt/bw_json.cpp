@@ -9,6 +9,7 @@
 #include "bw_iobj_options.hpp"
 
 #include <cctype>
+#include <cstdlib>
 #include <type_traits>
 
 namespace erpl_adt {
@@ -155,6 +156,8 @@ json BwRestrictionsToJson(const std::vector<BwQueryRestriction>& restrictions) {
             Put(selection, "variable", s.variable);
             Put(selection, "low_text", s.low_text);
             Put(selection, "high_text", s.high_text);
+            if (!s.low_shift.empty()) selection["low_shift"] = std::atoi(s.low_shift.c_str());
+            if (!s.high_shift.empty()) selection["high_shift"] = std::atoi(s.high_shift.c_str());
             selections.push_back(std::move(selection));
         }
         j.push_back({{"characteristic", r.characteristic},

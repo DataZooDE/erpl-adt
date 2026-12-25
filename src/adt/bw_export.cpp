@@ -468,6 +468,108 @@ void CollectObjectDetail(IAdtSession& session,
     }
 }
 
+// Edges found through where-used lists name their ends; no DTP graph lists a
+// node for those. Every end gets one, so that no edge points to nothing. An end
+// that is no object of the export is marked external.
+void AddEndpointNodes(BwInfoareaExport& exp) {
+    std::set<std::string> listed;
+    for (const auto& n : exp.dataflow_nodes) listed.insert(n.id);
+    std::map<std::string, std::string> object_types;  // name -> type
+    for (const auto& obj : exp.objects) {
+        const auto [it, added] = object_types.emplace(obj.name, obj.type);
+        if (!added && it->second == "RRCA") it->second = obj.type;
+    }
+    for (const auto& edge : exp.dataflow_edges) {
+        for (const bool from : {true, false}) {
+            const auto& end = from ? edge.from : edge.to;
+            if (end.empty() || !listed.insert(end).second) continue;
+            const auto object = object_types.find(end);
+            const auto type = edge.attributes.find(from ? "from_type" : "to_type");
+            BwLineageNode node;
+            node.id = end;
+            node.name = end;
+            node.type = type != edge.attributes.end()   ? type->second
+                        : object != object_types.end() ? object->second
+                                                       : "unknown";
+            node.role = object != object_types.end() ? "object" : "external";
+            exp.dataflow_nodes.push_back(std::move(node));
+        }
+    }
+}
+
+bool IsConnectorType(const std::string& type) { return type == "TRFN" || type == "DTPA"; }
+
+std::map<std::string, const BwLineageNode*> NodesById(const BwInfoareaExport& exp) {
+    std::map<std::string, const BwLineageNode*> nodes;
+    for (const auto& n : exp.dataflow_nodes) nodes.emplace(n.id, &n);
+    return nodes;
+}
+
+// The object name an edge end stands for.
+std::string EndName(const std::map<std::string, const BwLineageNode*>& nodes,
+                    const std::string& end) {
+    const auto it = nodes.find(end);
+    return it == nodes.end() || it->second->name.empty() ? end : it->second->name;
+}
+
+// The dataflow by object name, and which of the names are transformations or DTPs.
+struct NamedFlow {
+    std::map<std::string, std::set<std::string>> next;
+    std::map<std::string, std::set<std::string>> previous;
+    std::map<std::string, std::string> connectors;  // name -> type
+};
+
+NamedFlow ReadFlow(const BwInfoareaExport& exp) {
+    const auto nodes = NodesById(exp);
+    NamedFlow flow;
+    for (const auto& edge : exp.dataflow_edges) {
+        const auto from = EndName(nodes, edge.from);
+        const auto to = EndName(nodes, edge.to);
+        flow.next[from].insert(to);
+        flow.previous[to].insert(from);
+        for (const auto& end : {edge.from, edge.to}) {
+            const auto node = nodes.find(end);
+            if (node != nodes.end() && IsConnectorType(node->second->type)) {
+                flow.connectors.emplace(EndName(nodes, end), node->second->type);
+            }
+        }
+    }
+    return flow;
+}
+
+struct TableLineage {
+    std::string from;
+    std::string to;
+    std::string via;  // the transformation or DTP next to `to`, if any
+    std::string via_type;
+};
+
+// The dataflow between the ends that are no transformation or DTP.
+std::vector<TableLineage> ContractConnectors(const NamedFlow& flow) {
+    std::vector<TableLineage> out;
+    for (const auto& [from, targets] : flow.next) {
+        if (flow.connectors.count(from) != 0) continue;
+        std::set<std::string> seen;
+        std::vector<std::pair<std::string, std::string>> pending;  // (end, via)
+        for (const auto& to : targets) pending.emplace_back(to, "");
+        for (std::size_t i = 0; i < pending.size(); ++i) {
+            const auto [end, via] = pending[i];
+            if (flow.connectors.count(end) == 0) {
+                const auto type = flow.connectors.find(via);
+                out.push_back({from, end, via,
+                               type == flow.connectors.end() ? ""
+                               : type->second == "DTPA"      ? "DTP"
+                                                             : "TRFN"});
+                continue;
+            }
+            const auto following = flow.next.find(end);
+            if (!seen.insert(end).second || following == flow.next.end()) continue;
+            for (const auto& to : following->second) pending.emplace_back(to, end);
+        }
+    }
+    return out;
+}
+
 // ---------------------------------------------------------------------------
 // BuildDataflowGraph — merge all DTP lineage graphs into exp.dataflow_*
 // ---------------------------------------------------------------------------
@@ -497,6 +599,7 @@ void BuildDataflowGraph(BwInfoareaExport& exp) {
             }
         }
     }
+    AddEndpointNodes(exp);
 }
 
 // Transformations and DTPs move data. A where-used list names them without
@@ -1427,11 +1530,14 @@ std::string BwRenderExportOpenMetadataJson(
 
     nlohmann::json tables = nlohmann::json::array();
     for (const auto& obj : exp.objects) {
-        if (obj.type != "ADSO" && obj.type != "RSDS") continue;
+        static const std::set<std::string> kViews = {"HCPR", "COPR", "MPRO", "CUBE",
+                                                     "HYBR", "ISET", "ALVL"};
+        const bool stored = obj.type == "ADSO" || obj.type == "ODSO" || obj.type == "DSO";
+        if (!stored && obj.type != "RSDS" && kViews.count(obj.type) == 0) continue;
         nlohmann::json t;
         t["name"] = obj.name;
         t["fullyQualifiedName"] = fqn(obj.name);
-        t["tableType"] = obj.type == "ADSO" ? "Regular" : "External";
+        t["tableType"] = stored ? "Regular" : obj.type == "RSDS" ? "External" : "View";
         if (!obj.description.empty()) t["description"] = obj.description;
         nlohmann::json cols = nlohmann::json::array();
         for (const auto& f : obj.fields) {
@@ -1447,8 +1553,10 @@ std::string BwRenderExportOpenMetadataJson(
     }
     root["tables"] = std::move(tables);
 
-    // Lineage edges: DTP connections as FQN → FQN
+    // Lineage edges as FQN → FQN: the DTPs whose document names both ends, and
+    // the dataflow graph with transformations and DTPs contracted to "via".
     nlohmann::json lineage = nlohmann::json::array();
+    std::set<std::tuple<std::string, std::string, std::string>> listed;
     for (const auto& obj : exp.objects) {
         if (obj.type != "DTPA") continue;
         if (obj.dtp_source_name.empty() || obj.dtp_target_name.empty()) continue;
@@ -1457,8 +1565,38 @@ std::string BwRenderExportOpenMetadataJson(
         le["toEntity"] = fqn(obj.dtp_target_name);
         le["via"] = obj.name;
         le["viaType"] = "DTP";
+        listed.insert({obj.dtp_source_name, obj.dtp_target_name, obj.name});
         lineage.push_back(std::move(le));
     }
+    for (const auto& edge : ContractConnectors(ReadFlow(exp))) {
+        if (!listed.insert({edge.from, edge.to, edge.via}).second) continue;
+        nlohmann::json le;
+        le["fromEntity"] = fqn(edge.from);
+        le["toEntity"] = fqn(edge.to);
+        if (!edge.via.empty()) {
+            le["via"] = edge.via;
+            le["viaType"] = edge.via_type;
+        }
+        lineage.push_back(std::move(le));
+    }
+    // Ends of the lineage that are no table here: queries, other areas' objects.
+    std::set<std::string> known;
+    for (const auto& t : root["tables"]) known.insert(t.at("name").get<std::string>());
+    std::map<std::string, std::string> types;
+    for (const auto& n : exp.dataflow_nodes) types.emplace(n.name, n.type);
+    nlohmann::json external = nlohmann::json::array();
+    for (const auto& le : lineage) {
+        for (const char* key : {"fromEntity", "toEntity"}) {
+            const auto full = le.at(key).get<std::string>();
+            const auto name = full.substr(fqn("").size());
+            if (!known.insert(name).second) continue;
+            const auto type = types.find(name);
+            external.push_back({{"name", name},
+                                {"fullyQualifiedName", full},
+                                {"type", type == types.end() ? "unknown" : type->second}});
+        }
+    }
+    root["externalEntities"] = std::move(external);
     root["lineage"] = std::move(lineage);
 
     root["warnings"] = exp.warnings;
@@ -1499,18 +1637,26 @@ std::string BwRenderExportMermaid(const BwInfoareaExport& exp,
     // Collect dataflow-relevant objects by category.
     // CUBE/HCPR → InfoCubes, MPRO/VRRC → MultiProviders,
     // RSDS → Sources, ADSO/DSO → Staging, QUERY/ELEM(with edges) → Queries.
-    std::vector<const BwExportedObject*> sources, staging, cubes, mpros, queries;
+    std::vector<const BwExportedObject*> sources, staging, cubes, composites, mpros,
+        infosets, levels, hybrids, queries;
     for (const auto& obj : exp.objects) {
         if (is_infrastructure(obj)) continue;
         if (obj.type == "RSDS") {
             sources.push_back(&obj);
         } else if (obj.type == "ADSO" || obj.type == "DSO" || obj.type == "ODSO") {
             staging.push_back(&obj);
-        } else if (obj.type == "CUBE" || obj.type == "HCPR" || obj.type == "HYBR") {
+        } else if (obj.type == "CUBE") {
             cubes.push_back(&obj);
-        } else if (obj.type == "MPRO" || obj.type == "VRRC" || obj.type == "ISET" ||
-                   obj.type == "ALVL" || obj.type == "COPR") {
+        } else if (obj.type == "HCPR" || obj.type == "COPR") {
+            composites.push_back(&obj);
+        } else if (obj.type == "MPRO" || obj.type == "VRRC") {
             mpros.push_back(&obj);
+        } else if (obj.type == "ISET") {
+            infosets.push_back(&obj);
+        } else if (obj.type == "ALVL") {
+            levels.push_back(&obj);
+        } else if (obj.type == "HYBR") {
+            hybrids.push_back(&obj);
         } else if (obj.type == "QUERY" || obj.type == "ELEM") {
             queries.push_back(&obj);
         }
@@ -1566,7 +1712,11 @@ std::string BwRenderExportMermaid(const BwInfoareaExport& exp,
         out << "  end\n\n";
     }
     emit_subgraph("InfoCubes", cubes);
+    emit_subgraph("CompositeProviders", composites);
     emit_subgraph("MultiProviders", mpros);
+    emit_subgraph("InfoSets", infosets);
+    emit_subgraph("AggregationLevels", levels);
+    emit_subgraph("HybridProviders", hybrids);
     emit_subgraph("Queries", queries);
 
     // Optional InfoObjects subgraph: collect unique IOBJs referenced by visible queries.
@@ -1617,9 +1767,28 @@ std::string BwRenderExportMermaid(const BwInfoareaExport& exp,
     // Dataflow edges (provider → query).
     out << "\n";
     if (!exp.dataflow_edges.empty()) {
-        for (const auto& edge : exp.dataflow_edges) {
-            out << "  " << node_id(edge.from)
-                << " --> " << node_id(edge.to) << "\n";
+        auto flow = ReadFlow(exp);
+        // A transformation or DTP is named by its description, or by its ends:
+        // its technical name is a generated key.
+        std::map<std::string, std::string> descriptions;
+        for (const auto& obj : exp.objects) descriptions.emplace(obj.name, obj.description);
+        const auto joined = [](const std::set<std::string>& names) {
+            std::string text;
+            for (const auto& n : names) text += (text.empty() ? "" : ", ") + n;
+            return text.empty() ? std::string("?") : text;
+        };
+        for (const auto& [name, type] : flow.connectors) {
+            auto text = descriptions[name];
+            if (text.empty() || text == name) {
+                text = joined(flow.previous[name]) + " to " + joined(flow.next[name]);
+            }
+            out << "  " << node_id(name) << "(["
+                << label(type == "DTPA" ? "DTP" : "Transformation", text) << "])\n";
+        }
+        for (const auto& [from, targets] : flow.next) {
+            for (const auto& to : targets) {
+                out << "  " << node_id(from) << " --> " << node_id(to) << "\n";
+            }
         }
     } else {
         // Fallback: DTP objects with source/target resolved.

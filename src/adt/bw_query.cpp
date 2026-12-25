@@ -337,8 +337,9 @@ std::string RenderFormulaToken(const tinyxml2::XMLElement* token,
 // "0DAT" with fromShift="-2" means two days before the variable's value.
 std::string WithShift(std::string text, const std::string& shift) {
     if (shift.empty() || shift == "0") return text;
-    if (shift[0] != '-' && shift[0] != '+') text += "+";
-    return text + shift;
+    const bool negative = shift[0] == '-';
+    const bool signed_value = negative || shift[0] == '+';
+    return text + (negative ? " - " : " + ") + shift.substr(signed_value ? 1 : 0);
 }
 
 // One side (from/to) of a Qry:SelectionRange token: the key. A variable is named
@@ -372,6 +373,38 @@ std::string WithText(std::string key, const std::string& text) {
     return key;
 }
 
+// The offset to a variable's value on one side of a token, "" if there is none.
+// A variable token has `shift` for the lower bound; a range has `fromShift`.
+std::string ShiftOf(const tinyxml2::XMLElement* token, const std::string& side) {
+    auto shift = xml_utils::Attr(token, (side + "Shift").c_str());
+    if (shift.empty() && side == "from") shift = xml_utils::Attr(token, "shift");
+    return shift == "0" ? "" : shift;
+}
+
+// The two ends of an interval shifted differently, such as the last 12 months up
+// to the variable's month: `toShift` differs from the offset of the lower end.
+bool IsShiftedInterval(const tinyxml2::XMLElement* token) {
+    const auto* from = FirstChildByLocalName(token, "fromValue");
+    const bool variable = !xml_utils::Attr(token, "variable").empty() ||
+                          !ChildTextByLocalName(from, "variable").empty();
+    const auto op = xml_utils::Attr(token, "operator");
+    return variable && (op.empty() || op == "Equal") && token->Attribute("toShift") != nullptr &&
+           ShiftOf(token, "to") != ShiftOf(token, "from");
+}
+
+// An offset that is itself a variable.
+std::string ShiftVariableNote(const tinyxml2::XMLElement* token,
+                              const std::map<std::string, std::string>& id_index) {
+    std::string note;
+    for (const char* name : {"shiftVariable", "fromShiftVariable", "toShiftVariable"}) {
+        const auto id = xml_utils::Attr(token, name);
+        if (id.empty()) continue;
+        const auto it = id_index.find(id);
+        note += " shifted by " + (it != id_index.end() ? it->second : "variable:" + id);
+    }
+    return note;
+}
+
 struct RenderedSelection {
     std::string text;       // value, or comparison such as "> 10"
     bool is_value = false;  // plain value: needs "=" or "IN" in front
@@ -388,14 +421,27 @@ RenderedSelection RenderSelectionToken(
     if (!variable_id.empty()) {  // Qry:SelectionVariable
         const auto it = id_index.find(variable_id);
         from = it != id_index.end() ? it->second : "variable:" + variable_id;
+        from = WithShift(std::move(from), ShiftOf(token, "from"));
     } else {
         from = TokenValue(token, "from", id_index);
     }
     if (from.empty()) from = "''";
     if (variable_id.empty()) from = WithText(std::move(from), TokenText(token, "from"));
     if (xml_utils::Attr(token, "selectionType") == "nodes") from = "node " + from;
+    from += ShiftVariableNote(token, id_index);
 
     const auto op = xml_utils::Attr(token, "operator");
+    if (IsShiftedInterval(token)) {
+        // The same variable at the other offset.
+        const auto shift = ShiftOf(token, "from");
+        auto name = from;
+        if (!shift.empty()) {
+            const auto offset = WithShift("", shift);
+            const auto at = name.find(offset);
+            if (at != std::string::npos) name.erase(at, offset.size());
+        }
+        return {"BETWEEN " + from + " AND " + WithShift(name, ShiftOf(token, "to")), false};
+    }
     if (op.empty() || op == "Equal") return {from, true};
     if (op == "Between") {
         const auto to = TokenValue(token, "to", id_index);
@@ -527,6 +573,7 @@ std::vector<BwQuerySelection> ReadSelections(
         if (!variable_id.empty()) {
             const auto it = id_index.find(variable_id);
             selection.low = it != id_index.end() ? it->second : "variable:" + variable_id;
+            selection.low = WithShift(std::move(selection.low), ShiftOf(token, "from"));
             selection.variable = true;
         } else {
             selection.low = TokenValue(token, "from", id_index);
@@ -535,9 +582,18 @@ std::vector<BwQuerySelection> ReadSelections(
                 !ChildTextByLocalName(FirstChildByLocalName(token, "fromValue"), "variable")
                      .empty();
         }
+        selection.low_shift = ShiftOf(token, "from");
         if (selection.op == "Between") {
             selection.high = TokenValue(token, "to", id_index);
             selection.high_text = TokenText(token, "to");
+            selection.high_shift = ShiftOf(token, "to");
+        } else if (IsShiftedInterval(token)) {
+            selection.op = "Between";
+            auto name = selection.low;
+            const auto offset = WithShift("", selection.low_shift);
+            if (!offset.empty()) name.erase(name.rfind(offset));
+            selection.high = WithShift(std::move(name), ShiftOf(token, "to"));
+            selection.high_shift = ShiftOf(token, "to");
         }
         selections.push_back(std::move(selection));
     }

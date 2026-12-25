@@ -298,7 +298,7 @@ TEST_CASE("BwReadQueryComponent: restriction on another key figure, with a shift
           "[adt][bw][query]") {
     const auto xml = LoadFixture("bw/live_query_0TCT_MCA1_Q0111_XLCS_trimmed.xml");
     CHECK(RenderedFormula(xml, "0TCT_MCA1_RK323", "RESTRICTEDMEASURE") ==
-          "0TCT_MCA1_CK310 WHERE 0CALDAY BETWEEN 0DAT-2 AND 0DAT");
+          "0TCT_MCA1_CK310 WHERE 0CALDAY BETWEEN 0DAT - 2 AND 0DAT");
 }
 
 TEST_CASE("BwReadQueryComponent: a hierarchy node selection is named as one",
@@ -1002,4 +1002,39 @@ TEST_CASE("BwReadQueryComponent: exceptions with their key figures and alert lev
     CHECK(first.at("levels").at(1) ==
           nlohmann::json({{"level", "Bad1"}, {"severity", "bad"}, {"grade", 1}, {"rank", 7},
                           {"color", "red"}, {"operator", "GreaterThan"}, {"low", "30"}}));
+}
+
+TEST_CASE("BwReadQueryComponent: the offset to a variable is part of the selection",
+          "[adt][bw][query]") {
+    // Captured live: "Orders" and "Orders previous year" differ only by shift="-12".
+    const auto xml = LoadFixture("bw/live_query_ZSDC01_Q002.xml");
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, xml}));
+    auto result = BwReadQueryComponent(mock, "QUERY", "ZSDC01_Q002");
+    REQUIRE(result.IsOk());
+    const auto json = BwQueryComponentToJson(result.Value()).dump();
+    CHECK(json.find("0CALMONTH = ZPN_MONTH\"") != std::string::npos);
+    CHECK(json.find("0CALMONTH = ZPN_MONTH - 12\"") != std::string::npos);
+    CHECK(json.find("\"low\":\"ZPN_MONTH - 12\"") != std::string::npos);
+    CHECK(json.find("\"low_shift\":-12") != std::string::npos);
+    CHECK(json.find("default: BETWEEN 20.2601 AND 20.2611") != std::string::npos);
+}
+
+TEST_CASE("BwReadQueryComponent: an interval shifted at one end of a variable",
+          "[adt][bw][query]") {
+    // Hand-made: the trial system has no query with a toShift on a variable.
+    const std::string xml =
+        "<Qry:queryResource xmlns:Qry=\"http://www.sap.com/bw/Query.ecore\" "
+        "xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">"
+        "<Qry:subComponents xsi:type=\"Qry:Variable\" id=\"V1\" technicalName=\"ZMONTH\"/>"
+        "<Qry:subComponents xsi:type=\"Qry:RestrictedMeasure\" technicalName=\"RK\">"
+        "<Qry:member xsi:type=\"Qry:MemberSelection\">"
+        "<Qry:groups infoObject=\"1KYFNM\"><Qry:tokens selectionType=\"keyFigure\" "
+        "operator=\"Equal\"><Qry:fromValue><Qry:value>KF</Qry:value></Qry:fromValue></Qry:tokens>"
+        "</Qry:groups><Qry:groups infoObject=\"0CALMONTH\">"
+        "<Qry:tokens xsi:type=\"Qry:SelectionVariable\" variable=\"V1\" shift=\"-12\" "
+        "toShift=\"0\" operator=\"Equal\"/></Qry:groups></Qry:member></Qry:subComponents>"
+        "</Qry:queryResource>";
+    CHECK(RenderedFormula(xml, "RK", "RESTRICTEDMEASURE") ==
+          "KF WHERE 0CALMONTH BETWEEN ZMONTH - 12 AND ZMONTH");
 }
