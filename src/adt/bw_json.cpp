@@ -153,6 +153,8 @@ json BwRestrictionsToJson(const std::vector<BwQueryRestriction>& restrictions) {
             json selection = {{"operator", s.op}, {"low", s.low}, {"exclude", s.exclude}};
             Put(selection, "high", s.high);
             Put(selection, "variable", s.variable);
+            Put(selection, "low_text", s.low_text);
+            Put(selection, "high_text", s.high_text);
             selections.push_back(std::move(selection));
         }
         j.push_back({{"characteristic", r.characteristic},

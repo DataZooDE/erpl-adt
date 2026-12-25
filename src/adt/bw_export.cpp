@@ -677,8 +677,10 @@ void CollectInfoproviderXrefEdges(IAdtSession& session, BwInfoareaExport& exp) {
 
             // Add edge infoprovider → consumer
             const auto consumer = XrefName(entry);
-            // A MultiProvider is listed among its own users: no data flow.
-            if (consumer == prov.name && entry.type == prov.type) continue;
+            // A MultiProvider is listed among its own users, as itself and as an
+            // entry of another type with its name: no data flow. Edges are by
+            // name, so either would be a self-loop.
+            if (consumer == prov.name) continue;
             std::string edge_key = prov.name + "->" + consumer;
             if (seen_edges.insert(edge_key).second) {
                 BwLineageEdge edge;

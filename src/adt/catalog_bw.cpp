@@ -411,6 +411,14 @@ json FieldDefinition(const BwExportedField& field) {
 }
 
 // One field of a provider as a generic field and a bw_provider_fields row.
+// SAP ends the generated dimension names of a provider with a section sign.
+std::string DimensionName(const std::string& name) {
+    static const std::string kSign = "\xC2\xA7";
+    const bool signed_name = name.size() > kSign.size() &&
+                             name.compare(name.size() - kSign.size(), kSign.size(), kSign) == 0;
+    return signed_name ? name.substr(0, name.size() - kSign.size()) : name;
+}
+
 void MapProviderField(Mapper& m, const BwExportedField& bf, std::size_t ordinal,
                       const std::map<std::string, std::string>& info_object_by_field,
                       const std::string& media_type) {
@@ -480,7 +488,7 @@ void MapProviderField(Mapper& m, const BwExportedField& bf, std::size_t ordinal,
     Put(notes, "compounded_with", compounding);
     Put(notes, "nav_attribute_of", nav_of);
     Put(notes, "conversion_routine", conversion);
-    Put(notes, "dimension", e.dimension);
+    Put(notes, "dimension", DimensionName(e.dimension));
     if (e.time_dependent) notes["time_dependent"] = true;
     Put(notes, "precision", e.precision);
     Put(notes, "scale", e.scale);
@@ -504,7 +512,7 @@ void MapProviderField(Mapper& m, const BwExportedField& bf, std::size_t ordinal,
     Put(row, "precision", e.precision);
     Put(row, "scale", e.scale);
     if (e.decimals) row["decimals"] = *e.decimals;
-    Put(row, "dimension", e.dimension);
+    Put(row, "dimension", DimensionName(e.dimension));
     Put(row, "conversion_routine", e.conversion_routine);
     Put(row, "base_iobj", e.base_iobj);
     if (e.time_dependent) row["time_dependent"] = true;
@@ -778,18 +786,50 @@ void MapQuery(Mapper& m, const BwQueryComponentDetail& d) {
     m.Raw(d.media_type, d.raw_xml);
 }
 
+// A calculated or restricted key figure is defined by its own formula, which no
+// reference to another object carries.
+void MapOwnFormula(Mapper& m, const BwExportedObject& obj) {
+    if (!obj.detail.query || !obj.detail.query->definition) return;
+    const auto& own = *obj.detail.query->definition;
+    if (own.formula.empty()) return;
+    for (const auto& ref : obj.iobj_refs) {
+        if (ref.name == obj.name) return;  // field ids are by name
+    }
+    auto field = m.NewField(obj.name);
+    field.role = own.kind == "formula" ? "calculated_key_figure" : "restricted_key_figure";
+    field.description = Opt(own.description);
+    field.formula = own.formula;
+    if (own.exception_aggregation) {
+        field.annotations_json =
+            json{{"exception_aggregation",
+                  BwExceptionAggregationToJson(*own.exception_aggregation)}}
+                .dump();
+    }
+    m.AddField(std::move(field));
+}
+
 // A query has no field list: what it is built from stands in for one.
 void MapQueryFields(Mapper& m, const BwExportedObject& obj) {
+    MapOwnFormula(m, obj);
     for (const auto& ref : obj.iobj_refs) {
         auto field = m.NewField(ref.name);
         field.role = Opt(ref.role);
-        if (ref.formula && !ref.formula->empty()) field.formula = *ref.formula;
-        if (ref.exception_aggregation) {
-            field.annotations_json =
-                json{{"exception_aggregation",
-                      BwExceptionAggregationToJson(*ref.exception_aggregation)}}
-                    .dump();
+        json notes = json::object();
+        if (ref.formula && !ref.formula->empty()) {
+            // A variable's settings and a filter's values are not formulas.
+            if (ref.role == "variable") {
+                notes["variable"] = *ref.formula;
+            } else if (ref.role == "filter") {
+                notes["selection"] = *ref.formula;
+            } else {
+                field.formula = *ref.formula;
+            }
         }
+        if (ref.exception_aggregation) {
+            notes["exception_aggregation"] =
+                BwExceptionAggregationToJson(*ref.exception_aggregation);
+        }
+        if (!notes.empty()) field.annotations_json = notes.dump();
         m.AddField(std::move(field));
         if (ref.role == "row" || ref.role == "column" || ref.role == "free" ||
             ref.role == "filter" || ref.role == "key_figure") {

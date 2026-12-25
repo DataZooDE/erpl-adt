@@ -49,6 +49,7 @@ nlohmann::json FieldToJson(const CatalogField& f) {
     fj["id"] = f.id;
     fj["entity_id"] = f.entity_id.Value();
     fj["name"] = f.name;
+    if (f.ordinal.has_value()) fj["ordinal"] = *f.ordinal;
     if (f.role.has_value()) fj["role"] = *f.role;
     if (f.description.has_value()) fj["description"] = *f.description;
     if (f.data_type.has_value()) fj["data_type"] = *f.data_type;

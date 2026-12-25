@@ -100,6 +100,7 @@ struct CatalogField {
     std::optional<std::string> unit;
     std::optional<std::string> formula;      // calculated key figure expression
     bool is_key = false;                     // DDIC: part of the table's primary key
+    std::optional<int> ordinal{};            // BW provider column, set by catalog export
     std::optional<std::string> check_table;  // DDIC: foreign-key target table (also emitted as a "fk" edge)
     std::optional<std::string> fixed_values_json;   // DDIC: domain's allowed values, [{low,high,text}]
     std::optional<std::string> source_expression;   // CDS: raw pre-`as` field expression

@@ -5268,7 +5268,7 @@
         "role": "time_characteristic"
        },
        "description": "Calendar Day",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "0CALDAY",
        "is_key": false,
        "length": 8,
@@ -5322,7 +5322,7 @@
         "role": "time_characteristic"
        },
        "description": "Calendar Year/Month",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "0CALMONTH",
        "is_key": false,
        "length": 6,
@@ -5374,7 +5374,7 @@
         "role": "characteristic"
        },
        "description": "Document type",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZDOCTYPE",
        "is_key": false,
        "length": 4,
@@ -5426,7 +5426,7 @@
         "role": "characteristic"
        },
        "description": "Reason for rejection",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZREJREAS",
        "is_key": false,
        "length": 2,
@@ -5478,7 +5478,7 @@
         "role": "characteristic"
        },
        "description": "Sales organization",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZSALESORG",
        "is_key": false,
        "length": 4,
@@ -5530,7 +5530,7 @@
         "role": "characteristic"
        },
        "description": "Distribution channel",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZDISTRCH",
        "is_key": false,
        "length": 2,
@@ -5582,7 +5582,7 @@
         "role": "characteristic"
        },
        "description": "Division",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZDIVISION",
        "is_key": false,
        "length": 2,
@@ -5647,7 +5647,7 @@
         "role": "characteristic"
        },
        "description": "Customer",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZCUSTOMER",
        "is_key": false,
        "length": 10,
@@ -5740,7 +5740,7 @@
         "role": "characteristic"
        },
        "description": "Customer in sales area",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZCUSTSALE",
        "is_key": false,
        "length": 10,
@@ -5792,7 +5792,7 @@
         "role": "characteristic"
        },
        "description": "Customer group",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZCUSTGRP",
        "is_key": false,
        "length": 2,
@@ -5844,7 +5844,7 @@
         "role": "characteristic"
        },
        "description": "Sales region",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZREGION",
        "is_key": false,
        "length": 10,
@@ -5934,7 +5934,7 @@
         "role": "characteristic"
        },
        "description": "Material",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZMATERIAL",
        "is_key": false,
        "length": 40,
@@ -5986,7 +5986,7 @@
         "role": "characteristic"
        },
        "description": "Material group",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZMATLGRP",
        "is_key": false,
        "length": 9,
@@ -6038,7 +6038,7 @@
         "role": "characteristic"
        },
        "description": "Product hierarchy",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZPRODH",
        "is_key": false,
        "length": 18,
@@ -6101,7 +6101,7 @@
         "role": "characteristic"
        },
        "description": "Plant",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZPLANT",
        "is_key": false,
        "length": 4,
@@ -6155,7 +6155,7 @@
         "role": "unit"
        },
        "description": "Unit of Measure",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "0UNIT",
        "is_key": false,
        "length": 3,
@@ -6207,7 +6207,7 @@
         "role": "unit"
        },
        "description": "Currency Key",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "0CURRENCY",
        "is_key": false,
        "length": 5,
@@ -6265,7 +6265,7 @@
         "unit_element": "0UNIT"
        },
        "description": "Order quantity",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZORDQTY",
        "is_key": false,
        "length": 17,
@@ -6326,7 +6326,7 @@
         "unit_element": "0CURRENCY"
        },
        "description": "Order value",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZORDVAL",
        "is_key": false,
        "length": 17,
@@ -6387,7 +6387,7 @@
         "unit_element": "0CURRENCY"
        },
        "description": "Rejected order value",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZREJVAL",
        "is_key": false,
        "length": 17,
@@ -6448,7 +6448,7 @@
         "unit_element": "0CURRENCY"
        },
        "description": "Cost of ordered goods",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZORDCOST",
        "is_key": false,
        "length": 17,
@@ -6504,7 +6504,7 @@
         "semantics": "INT"
        },
        "description": "Number of items",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZCOUNTER",
        "is_key": false,
        "length": 10,
@@ -6562,7 +6562,7 @@
         "unit_element": "0UNIT"
        },
        "description": "Billed quantity",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZBILQTY",
        "is_key": false,
        "length": 17,
@@ -6623,7 +6623,7 @@
         "unit_element": "0CURRENCY"
        },
        "description": "Billed net value",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZBILVAL",
        "is_key": false,
        "length": 17,
@@ -6684,7 +6684,7 @@
         "unit_element": "0CURRENCY"
        },
        "description": "Cost of billed goods",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZBILCOST",
        "is_key": false,
        "length": 17,
@@ -6745,7 +6745,7 @@
         "unit_element": "0CURRENCY"
        },
        "description": "Margin",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZMARGIN",
        "is_key": false,
        "length": 17,
@@ -6806,7 +6806,7 @@
         "semantics": "AMO"
        },
        "description": "Billed net value USD",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "fixed_currency": "USD",
        "info_object": "ZBILUSD",
        "is_key": false,
@@ -7024,7 +7024,7 @@
     "fields": [
      {
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "0CALDAY",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml"
       },
@@ -7037,7 +7037,7 @@
      {
       "annotations": {
        "conversion_routine": "PERI6",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "0CALMONTH",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml"
       },
@@ -7049,7 +7049,7 @@
      },
      {
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "0CURRENCY",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml"
       },
@@ -7062,7 +7062,7 @@
      {
       "annotations": {
        "conversion_routine": "BUNIT",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "0UNIT",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml"
       },
@@ -7075,7 +7075,7 @@
      {
       "aggregation": "SUM",
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZBILCOST",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml",
        "precision": 17,
@@ -7092,7 +7092,7 @@
      {
       "aggregation": "SUM",
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZBILQTY",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml",
        "precision": 17,
@@ -7109,7 +7109,7 @@
      {
       "aggregation": "SUM",
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZBILUSD",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml",
        "precision": 17,
@@ -7126,7 +7126,7 @@
      {
       "aggregation": "SUM",
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZBILVAL",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml",
        "precision": 17,
@@ -7143,7 +7143,7 @@
      {
       "aggregation": "SUM",
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZCOUNTER",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml"
       },
@@ -7155,7 +7155,7 @@
      },
      {
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZCUSTGRP",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml"
       },
@@ -7168,7 +7168,7 @@
      {
       "annotations": {
        "conversion_routine": "ALPHA",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZCUSTOMER",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml"
       },
@@ -7195,7 +7195,7 @@
         "ZDIVISION"
        ],
        "conversion_routine": "ALPHA",
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZCUSTSALE",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml"
       },
@@ -7234,7 +7234,7 @@
      },
      {
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZDISTRCH",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml"
       },
@@ -7246,7 +7246,7 @@
      },
      {
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZDIVISION",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml"
       },
@@ -7258,7 +7258,7 @@
      },
      {
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZDOCTYPE",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml"
       },
@@ -7271,7 +7271,7 @@
      {
       "aggregation": "SUM",
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZMARGIN",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml",
        "precision": 17,
@@ -7287,7 +7287,7 @@
      },
      {
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZMATERIAL",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml"
       },
@@ -7335,7 +7335,7 @@
      },
      {
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZMATLGRP",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml"
       },
@@ -7348,7 +7348,7 @@
      {
       "aggregation": "SUM",
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZORDCOST",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml",
        "precision": 17,
@@ -7365,7 +7365,7 @@
      {
       "aggregation": "SUM",
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZORDQTY",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml",
        "precision": 17,
@@ -7382,7 +7382,7 @@
      {
       "aggregation": "SUM",
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZORDVAL",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml",
        "precision": 17,
@@ -7398,7 +7398,7 @@
      },
      {
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZPLANT",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml"
       },
@@ -7419,7 +7419,7 @@
      },
      {
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZPRODH",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml"
       },
@@ -7431,7 +7431,7 @@
      },
      {
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZREGION",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml"
       },
@@ -7443,7 +7443,7 @@
      },
      {
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZREJREAS",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml"
       },
@@ -7456,7 +7456,7 @@
      {
       "aggregation": "SUM",
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZREJVAL",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml",
        "precision": 17,
@@ -7472,7 +7472,7 @@
      },
      {
       "annotations": {
-       "dimension": "DEFAULT§",
+       "dimension": "DEFAULT",
        "info_object": "ZSALESORG",
        "media_type": "application/vnd.sap.bw.modeling.hcpr-v1_13_0+xml"
       },

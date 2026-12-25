@@ -338,6 +338,13 @@ Result<CatalogEntity, Error> ResolveCatalogEntity(ICatalogStore& store, const st
         if (entity.Value().has_value()) found.push_back(*std::move(entity).Value());
     }
     if (found.empty()) return fail(missing, ErrorCategory::NotFound);
+    // An RRCA entry carries the name of the provider it belongs to.
+    if (found.size() > 1 && object_type.empty()) {
+        const auto provider = std::stable_partition(
+            found.begin(), found.end(),
+            [](const CatalogEntity& entity) { return entity.object_type != "RRCA"; });
+        if (provider != found.begin()) found.erase(provider, found.end());
+    }
     if (found.size() > 1) {
         std::string listed;
         for (const auto& entity : found) {
@@ -897,7 +904,8 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
 
     registry.Register(
         "catalog_driver_tree",
-        "Calculated key-figure formula for a field, if captured (FR-4) — no ADT/SAP call.",
+        "Formulas and restrictions of an object's calculated and restricted key figures, its own "
+        "included (named like the object), if captured (FR-4) — no ADT/SAP call.",
         MakeSchema(EntityRefProps(), nlohmann::json::array()),
         [store](const nlohmann::json& params) -> ToolResult {
             ToolResult err;
@@ -912,6 +920,8 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             j["fields"] = nlohmann::json::array();
             for (const auto& f : fields_result.Value()) {
                 if (!f.formula.has_value() || f.formula->empty()) continue;
+                // Older catalog files hold these as formulas too.
+                if (f.role == "variable" || f.role == "filter") continue;
                 nlohmann::json fj;
                 fj["name"] = f.name;
                 fj["formula"] = *f.formula;
