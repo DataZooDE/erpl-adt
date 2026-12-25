@@ -1,13 +1,11 @@
+#include <erpl_adt/adt/call_deadline.hpp>
 #include <erpl_adt/adt/rfc_tunnel_session.hpp>
 
 #ifdef ERPL_ADT_WITH_RFC
 #include <sapnwrfc.h>
 #include <algorithm>
 #include <charconv>
-#include <condition_variable>
 #include <limits>
-#include <mutex>
-#include <thread>
 #include <vector>
 
 namespace erpl_adt {
@@ -113,49 +111,6 @@ private:
     RFC_FUNCTION_HANDLE handle_;
 };
 
-// Cancels the call in flight on a connection when it outlasts its limit: RFC has
-// no per-call timeout, but RfcCancel may be called from a second thread. A
-// cancelled connection is unusable and has to be closed.
-class CallDeadline final {
-public:
-    CallDeadline(RFC_CONNECTION_HANDLE connection, std::optional<std::chrono::seconds> limit) {
-        if (!limit) return;
-        thread_ = std::thread([this, connection, allowed = *limit] {
-            std::unique_lock<std::mutex> lock(mutex_);
-            std::chrono::milliseconds wait = allowed;
-            while (!wake_.wait_for(lock, wait, [this] { return finished_; })) {
-                RFC_ERROR_INFO error{};
-                if (RfcCancel(connection, &error) == RFC_OK) {
-                    cancelled_ = true;
-                    return;
-                }
-                wait = std::chrono::milliseconds(100);  // the request is still being sent
-            }
-        });
-    }
-    ~CallDeadline() { Finish(); }
-    CallDeadline(const CallDeadline&) = delete;
-    CallDeadline& operator=(const CallDeadline&) = delete;
-    // Ends the watch after the call returned; true when it was cancelled.
-    bool Finish() {
-        if (thread_.joinable()) {
-            {
-                std::lock_guard<std::mutex> lock(mutex_);
-                finished_ = true;
-            }
-            wake_.notify_one();
-            thread_.join();
-        }
-        return cancelled_;
-    }
-private:
-    std::mutex mutex_;
-    std::condition_variable wake_;
-    bool finished_ = false;
-    bool cancelled_ = false;
-    std::thread thread_;
-};
-
 class RfcTunnelClient final : public IRfcTunnelClient {
 public:
     explicit RfcTunnelClient(std::map<std::string, std::string> parameters)
@@ -236,7 +191,14 @@ public:
                           static_cast<unsigned>(body.size()), &error) != RFC_OK) {
             return Result<HttpResponse, Error>::Err(RfcError("BuildRfcBody", error));
         }
-        CallDeadline deadline(connection_, read_timeout_);
+        // RFC has no per-call timeout, but RfcCancel may be called from a second
+        // thread. A cancelled connection is unusable and has to be closed.
+        CallDeadline deadline(
+            [connection = connection_] {
+                RFC_ERROR_INFO cancel_error{};
+                return RfcCancel(connection, &cancel_error) == RFC_OK;
+            },
+            read_timeout_);
         const RFC_RC invoked = RfcInvoke(connection_, function.Get(), &error);
         const bool cancelled = deadline.Finish();
         if (invoked != RFC_OK) {
