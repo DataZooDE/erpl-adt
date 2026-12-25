@@ -443,6 +443,8 @@ void MaybeDeleteSessionFile(const CommandArgs& args) {
     }
 }
 
+} // anonymous namespace
+
 // ---------------------------------------------------------------------------
 // ResolveObjectInfo — resolve an object name to its search hit.
 //
@@ -457,8 +459,8 @@ void MaybeDeleteSessionFile(const CommandArgs& args) {
 // ---------------------------------------------------------------------------
 Result<SearchResult, Error> ResolveObjectInfo(
     IAdtSession& session, const std::string& name_or_uri,
-    const std::string& type = "",
-    const std::vector<std::string>& not_meant = {}) {
+    const std::string& type,
+    const std::vector<std::string>& not_meant) {
     using R = Result<SearchResult, Error>;
     if (name_or_uri.find("/sap/bc/adt/") == 0) {
         SearchResult sr;
@@ -564,6 +566,8 @@ Result<std::string, Error> ResolveObjectUri(IAdtSession& session,
     }
     return Result<std::string, Error>::Ok(std::move(info).Value().uri);
 }
+
+namespace {
 
 // Resolve a BW endpoint from discovery and expand its URI template.
 // `rel` picks which of a type's templates to use ("self", "latest-version");
@@ -930,7 +934,7 @@ int HandleSearchQuery(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing search pattern. Usage: erpl-adt search <pattern> [--type=CLAS] [--max=N]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -946,7 +950,7 @@ int HandleSearchQuery(const CommandArgs& args) {
             "--max");
         if (max_result.IsErr()) {
             fmt.PrintError(max_result.Error());
-            return 99;
+            return 2;
         }
         opts.max_results = max_result.Value();
     }
@@ -955,7 +959,7 @@ int HandleSearchQuery(const CommandArgs& args) {
         if (type_val == "true" || type_val.empty()) {
             fmt.PrintError(MakeValidationError(
                 "Missing value for --type. Usage: --type=CLAS (valid types: CLAS, PROG, INTF, TABL, FUGR, DTEL, DOMA, SHLP, MSAG, TTYP)"));
-            return 99;
+            return 2;
         }
         opts.object_type = type_val;
     }
@@ -1005,7 +1009,7 @@ int HandleObjectRead(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing object name or URI. Usage: erpl-adt object read <name-or-uri>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -1028,7 +1032,7 @@ int HandleObjectRead(const CommandArgs& args) {
     auto uri_result = ObjectUri::Create(resolved_uri);
     if (uri_result.IsErr()) {
         fmt.PrintError(MakeValidationError("Invalid URI: " + uri_result.Error()));
-        return 99;
+        return 2;
     }
 
     auto result = GetObjectStructure(*session, uri_result.Value());
@@ -1090,7 +1094,7 @@ int HandleObjectCreate(const CommandArgs& args) {
     FeatureTimer ft(feature::kObjectWrite);  // { object_type, op, duration_ms }
     ft.SetStr("op", "create");
 
-    auto obj_type = GetFlag(args, "type");
+    const auto obj_type = NormalizeCreateObjectType(GetFlag(args, "type"));
     ft.SetStr("object_type", ClassifyObjectType(obj_type));
     auto name = GetFlag(args, "name");
     auto package = GetFlag(args, "package");
@@ -1099,7 +1103,7 @@ int HandleObjectCreate(const CommandArgs& args) {
     if (obj_type.empty() || name.empty() || package.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing required flags. Usage: erpl-adt object create --type <type> --name <name> --package <pkg>"));
-        return 99;
+        return 2;
     }
 
     CreateObjectParams params;
@@ -1151,14 +1155,14 @@ int HandleObjectDelete(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing object URI. Usage: erpl-adt object delete <uri>"));
-        return 99;
+        return 2;
     }
     ft.SetStr("object_type", ClassifyObjectType(args.positional[0]));
 
     auto uri_result = ObjectUri::Create(args.positional[0]);
     if (uri_result.IsErr()) {
         fmt.PrintError(MakeValidationError("Invalid URI: " + uri_result.Error()));
-        return 99;
+        return 2;
     }
 
     std::optional<std::string> transport;
@@ -1173,7 +1177,7 @@ int HandleObjectDelete(const CommandArgs& args) {
         auto handle_result = LockHandle::Create(handle_str);
         if (handle_result.IsErr()) {
             fmt.PrintError(MakeValidationError("Invalid handle: " + handle_result.Error()));
-            return 99;
+            return 2;
         }
         explicit_handle = std::move(handle_result).Value();
     }
@@ -1295,18 +1299,18 @@ int HandleScreenCreate(const CommandArgs& args) {
             target_result.Error() +
             ". Usage: erpl-adt screen create --program <PROG> --screen <NNNN> "
             "--package <PKG> --fields NAME:Text:line:col:len[,...]"));
-        return 99;
+        return 2;
     }
 
     auto fields_result = ParseScreenFieldsFlag(GetFlag(args, "fields"));
     if (fields_result.IsErr()) {
         fmt.PrintError(MakeValidationError(fields_result.Error()));
-        return 99;
+        return 2;
     }
     if (fields_result.Value().empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing --fields. Usage: --fields NAME:Text:line:col:len[,...]"));
-        return 99;
+        return 2;
     }
 
     ScreenCreateWorkflowParams params;
@@ -1355,7 +1359,7 @@ int HandleScreenRead(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             target_result.Error() +
             ". Usage: erpl-adt screen read --program <PROG> --screen <NNNN> --package <PKG>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -1413,7 +1417,7 @@ int HandleScreenDelete(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             target_result.Error() +
             ". Usage: erpl-adt screen delete --program <PROG> --screen <NNNN> --package <PKG>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -1483,7 +1487,7 @@ int RunAbapGitCli(AbapGitCommand command, const CommandArgs& args) {
                 : "Missing <path>. Usage: erpl-adt abapgit " + ToString(command) +
                       " <path> --package <PKG>. " + kAbapGitUsagePath;
         fmt.PrintError(MakeValidationError(usage));
-        return 99;
+        return 2;
     }
     AbapGitRequest request;
     request.path = args.positional[0];
@@ -1553,7 +1557,7 @@ int HandleAbapGitCleanup(const CommandArgs& args) {
             parsed.ptr != value.data() + value.size() || minutes < 0) {
             fmt.PrintError(MakeValidationError("Invalid --older-than '" + value +
                                                "': expected minutes, e.g. 60"));
-            return 99;
+            return 2;
         }
     }
     auto created = CreateSession(args);
@@ -1610,13 +1614,13 @@ int HandleObjectLock(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing object URI. Usage: erpl-adt object lock <uri>"));
-        return 99;
+        return 2;
     }
 
     auto uri_result = ObjectUri::Create(args.positional[0]);
     if (uri_result.IsErr()) {
         fmt.PrintError(MakeValidationError("Invalid URI: " + uri_result.Error()));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -1663,23 +1667,23 @@ int HandleObjectUnlock(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing object URI. Usage: erpl-adt object unlock <uri>"));
-        return 99;
+        return 2;
     }
     auto handle_str = GetFlag(args, "handle");
     if (handle_str.empty()) {
         fmt.PrintError(MakeValidationError("Missing --handle flag"));
-        return 99;
+        return 2;
     }
 
     auto uri_result = ObjectUri::Create(args.positional[0]);
     if (uri_result.IsErr()) {
         fmt.PrintError(MakeValidationError("Invalid URI: " + uri_result.Error()));
-        return 99;
+        return 2;
     }
     auto handle_result = LockHandle::Create(handle_str);
     if (handle_result.IsErr()) {
         fmt.PrintError(MakeValidationError("Invalid handle: " + handle_result.Error()));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -1712,7 +1716,7 @@ int HandleSourceRead(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing source URI or object name. Usage: erpl-adt source read <name-or-uri>"));
-        return 99;
+        return 2;
     }
     ft.SetStr("object_type", ClassifyObjectType(args.positional[0]));
 
@@ -1725,7 +1729,7 @@ int HandleSourceRead(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Invalid --section value '" + section +
             "'. Valid values: main, localdefinitions, localimplementations, testclasses, all"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -1934,7 +1938,7 @@ int HandleSourceEdit(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing object name or URI. Usage: erpl-adt source edit <name-or-uri> [flags]"));
-        return 99;
+        return 2;
     }
 
     const auto section     = GetFlag(args, "section", "main");
@@ -1953,7 +1957,7 @@ int HandleSourceEdit(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Invalid --section value '" + section +
             "'. Valid values: main, localdefinitions, localimplementations, testclasses"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -1982,13 +1986,13 @@ int HandleSourceWrite(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing source URI or object name. Usage: erpl-adt source write <name-or-uri> --file <path>"));
-        return 99;
+        return 2;
     }
     ft.SetStr("object_type", ClassifyObjectType(args.positional[0]));
     auto file_path = GetFlag(args, "file");
     if (file_path.empty()) {
         fmt.PrintError(MakeValidationError("Missing --file flag"));
-        return 99;
+        return 2;
     }
 
     // --activate cannot work while the caller holds the lock: SAP refuses to
@@ -2002,7 +2006,7 @@ int HandleSourceWrite(const CommandArgs& args) {
             "(erpl-adt object unlock <uri> --handle <handle>), then activate "
             "(erpl-adt activate <uri>). Omit --handle to let erpl-adt "
             "lock, write, unlock and activate in one step."));
-        return 99;
+        return 2;
     }
 
     auto section = GetFlag(args, "section", "main");
@@ -2013,14 +2017,14 @@ int HandleSourceWrite(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Invalid --section value '" + section +
             "'. Valid values: main, localdefinitions, localimplementations, testclasses"));
-        return 99;
+        return 2;
     }
 
     // Read source from file.
     std::ifstream ifs(file_path);
     if (!ifs) {
         fmt.PrintError(MakeValidationError("Cannot open file: " + file_path));
-        return 99;
+        return 2;
     }
     std::string source((std::istreambuf_iterator<char>(ifs)),
                        std::istreambuf_iterator<char>());
@@ -2049,7 +2053,7 @@ int HandleSourceWrite(const CommandArgs& args) {
             "--activate: cannot tell which object " + source_uri +
             " belongs to. Nothing was written. Pass the URI of the object or of its source "
             "(.../source/main), or leave out --activate."));
-        return 99;
+        return 2;
     }
 
     auto handle_str = GetFlag(args, "handle");
@@ -2062,7 +2066,7 @@ int HandleSourceWrite(const CommandArgs& args) {
         auto handle_result = LockHandle::Create(handle_str);
         if (handle_result.IsErr()) {
             fmt.PrintError(MakeValidationError("Invalid handle: " + handle_result.Error()));
-            return 99;
+            return 2;
         }
         auto result = WriteSource(*session, source_uri, source,
                                   handle_result.Value(), transport);
@@ -2128,7 +2132,7 @@ int HandleSourceCheck(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing source URI or object name. Usage: erpl-adt source check <name-or-uri>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2258,7 +2262,7 @@ int HandleActivateRun(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing object name or URI. Usage: erpl-adt activate <name-or-uri>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2302,7 +2306,7 @@ int HandleTestRun(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing object name or URI. Usage: erpl-adt test [run] <name-or-uri>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2390,7 +2394,7 @@ int HandleObjectRun(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing class name. Usage: erpl-adt object run <class-name-or-uri>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2473,7 +2477,7 @@ int HandleDumpShow(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing dump id. Usage: erpl-adt dump show <id> (ids: erpl-adt dump list)"));
-        return 99;
+        return 2;
     }
     auto session_result = RequireSession(args, fmt);
     if (session_result.IsErr()) return session_result.Error().ExitCode();
@@ -2521,17 +2525,17 @@ int RunServicePublishCommand(const CommandArgs& args, ServicePublishAction actio
         fmt.PrintError(MakeValidationError(
             std::string("Missing service binding name. Usage: erpl-adt service ") + verb +
             " <binding> [--service-version 0001] [--odata v2|v4]"));
-        return 99;
+        return 2;
     }
     auto odata = ParseODataVersion(GetFlag(args, "odata", "v2"));
     if (odata.IsErr()) {
         fmt.PrintError(MakeValidationError("--odata: " + odata.Error().message));
-        return 99;
+        return 2;
     }
     const auto service_version = GetFlag(args, "service-version", "0001");
     if (service_version.empty()) {
         fmt.PrintError(MakeValidationError("--service-version must not be empty (e.g. 0001)"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2565,7 +2569,7 @@ int HandleCheckRun(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing object name or URI. Usage: erpl-adt check [run] <name-or-uri>"));
-        return 99;
+        return 2;
     }
 
     // Empty: RunAtcCheck runs the system check variant, as Eclipse does.
@@ -2689,7 +2693,7 @@ int HandleTransportShow(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing transport number. Usage: erpl-adt transport show <number>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2752,11 +2756,11 @@ int HandleTransportCreate(const CommandArgs& args) {
     auto pkg = GetFlag(args, "package");
     if (desc.empty()) {
         fmt.PrintError(MakeValidationError("Missing --desc flag"));
-        return 99;
+        return 2;
     }
     if (pkg.empty()) {
         fmt.PrintError(MakeValidationError("Missing --package flag"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2788,7 +2792,7 @@ int HandleTransportRelease(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing transport number. Usage: erpl-adt transport release <number>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2828,7 +2832,7 @@ int HandleDdicTable(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing table name. Usage: erpl-adt ddic table <name>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -2919,7 +2923,7 @@ int HandleDdicCds(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing CDS name. Usage: erpl-adt ddic cds <name>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -3035,7 +3039,7 @@ int HandleCatalogBuild(const CommandArgs& args) {
     OutputFormatter fmt(JsonMode(args), ColorMode(args));
 
     auto options = ParseCatalogBuildOptions(args, fmt);
-    if (!options) return 99;
+    if (!options) return 2;
 
     // Default format: "json" when the global --json flag is set (preserves
     // the pre-merge `--json catalog build` contract), "table" otherwise.
@@ -3044,12 +3048,12 @@ int HandleCatalogBuild(const CommandArgs& args) {
     if (format != "table" && format != "json" && format != "openmetadata" && format != "mermaid") {
         fmt.PrintError(MakeValidationError(
             "Invalid --format: " + format + " (expected table|json|openmetadata|mermaid)"));
-        return 99;
+        return 2;
     }
     auto db_path = GetFlag(args, "db");
     if (db_path.empty() && HasFlag(args, "embed")) {
         fmt.PrintError(MakeValidationError("--embed requires --db <path.duckdb> (nothing to embed into)"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -3087,7 +3091,7 @@ int HandleCatalogBuild(const CommandArgs& args) {
             auto provider = GeminiEmbeddingProvider::CreateFromEnv();
             if (provider.IsErr()) {
                 fmt.PrintError(MakeValidationError("--embed requires " + provider.Error()));
-                return 99;
+                return 2;
             }
             for (const auto& e : feed.entities) {
                 // Embedding source text: curated definition first (falls back
@@ -3179,21 +3183,21 @@ int HandleCatalogSearch(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt catalog search <path.duckdb> <query> [--mode fts|vss|hybrid] "
             "[--max <n>]"));
-        return 99;
+        return 2;
     }
     const auto& db_path = args.positional[0];
     const auto& query = args.positional[1];
     auto mode = GetFlag(args, "mode", "fts");
     if (mode != "fts" && mode != "vss" && mode != "hybrid") {
         fmt.PrintError(MakeValidationError("Invalid --mode: " + mode + " (expected fts|vss|hybrid)"));
-        return 99;
+        return 2;
     }
     int max_results = 20;
     if (HasFlag(args, "max")) {
         auto max_parsed = ParseIntInRange(GetFlag(args, "max"), 1, 1000, "--max");
         if (max_parsed.IsErr()) {
             fmt.PrintError(max_parsed.Error());
-            return 99;
+            return 2;
         }
         max_results = max_parsed.Value();
     }
@@ -3224,7 +3228,7 @@ int HandleCatalogSearch(const CommandArgs& args) {
             fmt.PrintError(MakeValidationError(
                 "--mode " + mode + " is not available while another process serves the "
                 "catalog; use fts, or stop that server."));
-            return 99;
+            return 2;
         }
         auto answer = access.remote->CallTool("catalog_search",
                                               {{"query", query}, {"max_results", max_results}});
@@ -3254,7 +3258,7 @@ int HandleCatalogSearch(const CommandArgs& args) {
             if (provider.IsErr()) {
                 fmt.PrintError(
                     MakeValidationError("--mode " + mode + " requires " + provider.Error()));
-                return 99;
+                return 2;
             }
             auto embedding = provider.Value()->EmbedText(query);
             if (embedding.IsErr()) {
@@ -3351,7 +3355,7 @@ int HandleCatalogGet(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt catalog get <path.duckdb> <id|technical name>"));
-        return 99;
+        return 2;
     }
     auto opened = OpenCatalogAccess(args.positional[0], /*read_only=*/true);
     if (opened.IsErr()) {
@@ -3434,7 +3438,7 @@ int HandleCatalogLineage(const CommandArgs& args) {
             "Usage: erpl-adt catalog lineage <path.duckdb> <id|technical name> "
             "[--format svg|json] [--direction down|up|both] [--depth 1..8] "
             "[--variant light|dark]"));
-        return 99;
+        return 2;
     }
     auto opened = OpenCatalogAccess(args.positional[0], /*read_only=*/true);
     if (opened.IsErr()) {
@@ -3500,7 +3504,7 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
             "Missing DuckDB file path. Usage: erpl-adt catalog annotate <path.duckdb> "
             "--file <overlay.yaml> | --id <id|technical name> --definition ... --owner ... "
             "--lob ... --confidentiality Public|Internal|Confidential"));
-        return 99;
+        return 2;
     }
     const auto& db_path = args.positional[0];
 
@@ -3509,14 +3513,14 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
         std::ifstream ifs(GetFlag(args, "file"));
         if (!ifs) {
             fmt.PrintError(MakeValidationError("Cannot open --file: " + GetFlag(args, "file")));
-            return 99;
+            return 2;
         }
         std::ostringstream buf;
         buf << ifs.rdbuf();
         auto parsed = ParseOverlayYaml(buf.str());
         if (parsed.IsErr()) {
             fmt.PrintError(MakeValidationError(parsed.Error()));
-            return 99;
+            return 2;
         }
         entries = std::move(parsed).Value();
     } else if (HasFlag(args, "id")) {
@@ -3535,7 +3539,7 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Provide either --file <overlay.yaml> or --id <id|technical name> "
             "[--definition ...]"));
-        return 99;
+        return 2;
     }
 
     auto opened = OpenCatalogAccess(db_path, /*read_only=*/false);
@@ -3552,12 +3556,12 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
             fmt.PrintError(MakeValidationError(
                 "--embed is not available while another process serves the catalog; stop that "
                 "server, or annotate without --embed."));
-            return 99;
+            return 2;
         }
         auto created = GeminiEmbeddingProvider::CreateFromEnv();
         if (created.IsErr()) {
             fmt.PrintError(MakeValidationError("--embed requires " + created.Error()));
-            return 99;
+            return 2;
         }
         provider = std::move(created).Value();
     }
@@ -3672,7 +3676,7 @@ int HandleCatalogStats(const CommandArgs& args) {
     const auto db = args.positional.empty() ? GetFlag(args, "db") : args.positional[0];
     if (db.empty()) {
         fmt.PrintError(MakeValidationError("Usage: erpl-adt catalog stats <path.duckdb>"));
-        return 99;
+        return 2;
     }
     auto opened = OpenCatalogAccess(db, /*read_only=*/true);
     if (opened.IsErr()) {
@@ -3745,7 +3749,7 @@ int HandleCatalogExport(const CommandArgs& args) {
             "Usage: erpl-adt catalog export --db <path.duckdb> [--format "
             "json|csv|openmetadata|mermaid] [--infoarea <a> | --package <p>] [--no-curation] "
             "[--out <file>]"));
-        return 99;
+        return 2;
     }
     CatalogStoreExportOptions options;
     options.format = GetFlag(args, "format", "json");
@@ -3755,7 +3759,7 @@ int HandleCatalogExport(const CommandArgs& args) {
         if (scope && scope->find(',') != std::string::npos) {
             fmt.PrintError(MakeValidationError(
                 "An export of the stored catalog takes one --infoarea or one --package."));
-            return 99;
+            return 2;
         }
     }
     options.include_curation = !HasFlag(args, "no-curation");
@@ -3807,7 +3811,7 @@ int HandleCatalogExport(const CommandArgs& args) {
     file.close();
     if (!file) {
         fmt.PrintError(MakeValidationError("Cannot write --out: " + out));
-        return 99;
+        return 2;
     }
     std::cerr << "Written to " << out << "\n";
     return 0;
@@ -3888,13 +3892,13 @@ int HandleCatalogSync(const CommandArgs& args) {
     OutputFormatter fmt(JsonMode(args), ColorMode(args));
 
     auto options = ParseCatalogBuildOptions(args, fmt);
-    if (!options) return 99;
+    if (!options) return 2;
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing DuckDB file path. Usage: erpl-adt catalog sync <path.duckdb> --sid <sid> "
             "--package <pkg>[,<pkg>...]"));
-        return 99;
+        return 2;
     }
     const auto db = args.positional[0];
 
@@ -4067,13 +4071,13 @@ int HandleCatalogWebui(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Missing DuckDB file path. Usage: erpl-adt catalog webui <path.duckdb> "
             "[--port <n>] [--host <addr>]"));
-        return 99;
+        return 2;
     }
 
     auto port_result = ParsePort(GetFlag(args, "port", "8383"));
     if (port_result.IsErr()) {
         fmt.PrintError(port_result.Error());
-        return 99;
+        return 2;
     }
     auto port = std::move(port_result).Value();
     auto host = GetFlag(args, "host", "127.0.0.1");
@@ -4112,7 +4116,7 @@ int HandleCatalogWebui(const CommandArgs& args) {
     security_flags.bind_host = host;
     auto security = ResolveHttpSecurityFromCli(security_flags, std::cerr);
     if (!security.has_value()) {
-        return 99;
+        return 2;
     }
 
     McpHttpServer server(std::move(registry), /*serve_webui=*/true, *security);
@@ -4149,7 +4153,7 @@ int HandlePackageList(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing package name. Usage: erpl-adt package list <name>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4199,7 +4203,7 @@ int HandlePackageTree(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing package name. Usage: erpl-adt package tree <name> [--type=CLAS]"));
-        return 99;
+        return 2;
     }
 
     PackageTreeOptions opts;
@@ -4215,7 +4219,7 @@ int HandlePackageTree(const CommandArgs& args) {
             "--max-depth");
         if (depth_result.IsErr()) {
             fmt.PrintError(depth_result.Error());
-            return 99;
+            return 2;
         }
         opts.max_depth = depth_result.Value();
     }
@@ -4275,13 +4279,13 @@ int HandlePackageExists(const CommandArgs& args) {
 
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError("Missing package name. Usage: erpl-adt package exists <name>"));
-        return 99;
+        return 2;
     }
 
     auto pkg_result = PackageName::Create(args.positional[0]);
     if (pkg_result.IsErr()) {
         fmt.PrintError(MakeValidationError("Invalid package name: " + pkg_result.Error()));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4431,7 +4435,7 @@ int HandleBwSearch(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Missing search pattern. Usage: erpl-adt bw search <pattern>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4446,7 +4450,7 @@ int HandleBwSearch(const CommandArgs& args) {
             std::numeric_limits<int>::max(), "--max");
         if (max_result.IsErr()) {
             fmt.PrintError(max_result.Error());
-            return 99;
+            return 2;
         }
         opts.max_results = max_result.Value();
     }
@@ -4613,7 +4617,7 @@ int HandleBwRead(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw read <type> <name> [--version=a|m|d]\n"
             "   or: erpl-adt bw read --uri <path>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4795,7 +4799,7 @@ int HandleBwLock(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw lock <type> <name>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4864,7 +4868,7 @@ int HandleBwUnlock(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw unlock <type> <name>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4893,13 +4897,13 @@ int HandleBwSave(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw save <type> <name> --lock-handle=... < file.xml"));
-        return 99;
+        return 2;
     }
 
     auto lock_handle = GetFlag(args, "lock-handle");
     if (lock_handle.empty()) {
         fmt.PrintError(MakeValidationError("Missing --lock-handle flag"));
-        return 99;
+        return 2;
     }
 
     // Content comes from --file or, as before, from stdin.
@@ -4908,7 +4912,7 @@ int HandleBwSave(const CommandArgs& args) {
         std::ifstream ifs(GetFlag(args, "file"));
         if (!ifs) {
             fmt.PrintError(MakeValidationError("Unable to read --file path"));
-            return 99;
+            return 2;
         }
         std::ostringstream buffer;
         buffer << ifs.rdbuf();
@@ -4921,7 +4925,7 @@ int HandleBwSave(const CommandArgs& args) {
     if (content.empty()) {
         fmt.PrintError(MakeValidationError(
             "No content: pass --file <path> or pipe the XML on stdin"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4958,13 +4962,13 @@ int HandleBwDelete(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw delete <type> <name> --lock-handle=..."));
-        return 99;
+        return 2;
     }
 
     auto lock_handle = GetFlag(args, "lock-handle");
     if (lock_handle.empty()) {
         fmt.PrintError(MakeValidationError("Missing --lock-handle flag"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -4998,7 +5002,7 @@ int HandleBwActivate(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw activate <type> <name> [<name2> ...]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -5114,7 +5118,7 @@ int HandleBwXref(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw xref <type> <name> [flags]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -5139,7 +5143,7 @@ int HandleBwXref(const CommandArgs& args) {
             std::numeric_limits<int>::max(), "--max");
         if (max_result.IsErr()) {
             fmt.PrintError(max_result.Error());
-            return 99;
+            return 2;
         }
         opts.max_results = max_result.Value();
     }
@@ -5207,7 +5211,7 @@ int HandleBwNodes(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw nodes <type> <name> [flags]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -5339,7 +5343,7 @@ int HandleBwFavorites(const CommandArgs& args) {
     if (sub_action != "list") {
         fmt.PrintError(MakeValidationError(
             "Unknown favorites action: " + sub_action + ". Use list or clear."));
-        return 99;
+        return 2;
     }
 
     auto result = BwListBackendFavorites(*session);
@@ -5385,7 +5389,7 @@ int HandleBwNodePath(const CommandArgs& args) {
     if (object_uri.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw nodepath --object-uri <bw object uri>"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -5471,7 +5475,7 @@ int HandleBwMessage(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw message <identifier> <textype> [--msgv1=...] [--msgv2=...] [--msgv3=...] [--msgv4=...]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -5514,7 +5518,7 @@ int HandleBwValidate(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw validate <type> <name> [--action=validate]"));
-        return 99;
+        return 2;
     }
 
     BwValidationOptions opts;
@@ -5566,7 +5570,7 @@ int HandleBwMove(const CommandArgs& args) {
     if (sub_action != "list") {
         fmt.PrintError(MakeValidationError(
             "Unknown move action: " + sub_action + ". Use list."));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -5608,7 +5612,7 @@ int HandleBwCreate(const CommandArgs& args) {
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw create <type> <name> [--package=...] [--copy-from-name=...] [--copy-from-type=...] [--file=...]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -5628,7 +5632,7 @@ int HandleBwCreate(const CommandArgs& args) {
         std::ifstream ifs(GetFlag(args, "file"));
         if (!ifs) {
             fmt.PrintError(MakeValidationError("Unable to read --file path"));
-            return 99;
+            return 2;
         }
         std::ostringstream buffer;
         buffer << ifs.rdbuf();
@@ -5671,7 +5675,7 @@ int HandleBwValueHelp(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw valuehelp <domain> [--query='k=v&k2=v2'] [--max=100] [--pattern=...]"));
-        return 99;
+        return 2;
     }
 
     BwValueHelpOptions opts;
@@ -5681,7 +5685,7 @@ int HandleBwValueHelp(const CommandArgs& args) {
         auto max_result = ParseIntInRange(GetFlag(args, "max"), 1, 100000, "--max");
         if (max_result.IsErr()) {
             fmt.PrintError(max_result.Error());
-            return 99;
+            return 2;
         }
         opts.max_rows = max_result.Value();
     }
@@ -5765,7 +5769,7 @@ int HandleBwDataVolumes(const CommandArgs& args) {
         auto max_result = ParseIntInRange(GetFlag(args, "max"), 1, 100000, "--max");
         if (max_result.IsErr()) {
             fmt.PrintError(max_result.Error());
-            return 99;
+            return 2;
         }
         max_rows = max_result.Value();
     }
@@ -5797,7 +5801,7 @@ int HandleBwReporting(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw reporting <compid> [--dbgmode] [--metadata-only] [--incl-metadata]"));
-        return 99;
+        return 2;
     }
     auto session_result = RequireSession(args, fmt);
     if (session_result.IsErr()) return session_result.Error().ExitCode();
@@ -5815,7 +5819,7 @@ int HandleBwReporting(const CommandArgs& args) {
         auto p = ParseIntInRange(GetFlag(args, "from-row"), 0, 1000000, "--from-row");
         if (p.IsErr()) {
             fmt.PrintError(p.Error());
-            return 99;
+            return 2;
         }
         opts.from_row = p.Value();
     }
@@ -5823,7 +5827,7 @@ int HandleBwReporting(const CommandArgs& args) {
         auto p = ParseIntInRange(GetFlag(args, "to-row"), 0, 1000000, "--to-row");
         if (p.IsErr()) {
             fmt.PrintError(p.Error());
-            return 99;
+            return 2;
         }
         opts.to_row = p.Value();
     }
@@ -5856,7 +5860,7 @@ int HandleBwQueryProperties(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw qprops <infoprovider> [--type=<tlogo>] "
             "[--version=<a|m>]"));
-        return 99;
+        return 2;
     }
     auto session_result = RequireSession(args, fmt);
     if (session_result.IsErr()) return session_result.Error().ExitCode();
@@ -5892,7 +5896,7 @@ int HandleBwReadTrfn(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw read-trfn <name> [--version=a|m|d]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -5946,7 +5950,7 @@ int HandleBwReadAdso(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw read-adso <name> [--version=a|m|d]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -6002,7 +6006,7 @@ int HandleBwReadIobj(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw read-iobj <name> [--version=a|m|d]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -6042,7 +6046,7 @@ int HandleBwReadHcpr(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw read-hcpr <name> [--version=a|m|d]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -6085,7 +6089,7 @@ int HandleBwReadDtp(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw read-dtp <name> [--version=a|m|d]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -6139,7 +6143,7 @@ int HandleBwReadRsds(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw read-rsds <name> --source-system=<logsys> "
             "[--version=a|m|d]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -6203,7 +6207,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
             "[--layout=compact|detailed] [--direction=TD|LR]\n"
             "       erpl-adt bw read-query <query|variable|rkf|ckf|filter|structure> <name> [--version=a|m|d] "
             "[--format=mermaid|table] [--layout=compact|detailed] [--direction=TD|LR]"));
-        return 99;
+        return 2;
     }
 
     std::string component_type = "query";
@@ -6217,7 +6221,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Too many arguments. Usage: erpl-adt bw read-query <name> [--version=a|m|d] [--format=mermaid|table] "
             "[--layout=compact|detailed] [--direction=TD|LR]"));
-        return 99;
+        return 2;
     }
 
     const auto version = GetFlag(args, "version", "a");
@@ -6241,53 +6245,53 @@ int HandleBwReadQuery(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Unsupported query component type: " + component_type +
             ". Allowed: query, variable, rkf, ckf, filter, structure"));
-        return 99;
+        return 2;
     }
     static const std::set<std::string> kAllowedVersions = {"a", "m", "d"};
     if (kAllowedVersions.count(ToLowerCopy(version)) == 0) {
         fmt.PrintError(MakeValidationError(
             "Invalid --version: " + version + ". Allowed: a, m, d"));
-        return 99;
+        return 2;
     }
     static const std::set<std::string> kAllowedFormats = {"mermaid", "table"};
     if (kAllowedFormats.count(ToLowerCopy(format)) == 0) {
         fmt.PrintError(MakeValidationError(
             "Invalid --format: " + format + ". Allowed: mermaid, table"));
-        return 99;
+        return 2;
     }
     static const std::set<std::string> kAllowedLayouts = {"compact", "detailed"};
     if (kAllowedLayouts.count(ToLowerCopy(layout)) == 0) {
         fmt.PrintError(MakeValidationError(
             "Invalid --layout: " + layout + ". Allowed: compact, detailed"));
-        return 99;
+        return 2;
     }
     static const std::set<std::string> kAllowedDirections = {"td", "lr"};
     if (kAllowedDirections.count(ToLowerCopy(direction)) == 0) {
         fmt.PrintError(MakeValidationError(
             "Invalid --direction: " + direction + ". Allowed: TD, LR"));
-        return 99;
+        return 2;
     }
     static const std::set<std::string> kAllowedJsonShapes = {"legacy", "catalog", "truth"};
     if (kAllowedJsonShapes.count(ToLowerCopy(json_shape)) == 0) {
         fmt.PrintError(MakeValidationError(
             "Invalid --json-shape: " + json_shape + ". Allowed: legacy, catalog, truth"));
-        return 99;
+        return 2;
     }
     static const std::set<std::string> kAllowedUpstreamModes = {"explicit", "auto"};
     if (kAllowedUpstreamModes.count(ToLowerCopy(upstream_mode)) == 0) {
         fmt.PrintError(MakeValidationError(
             "Invalid --upstream: " + upstream_mode + ". Allowed: explicit, auto"));
-        return 99;
+        return 2;
     }
     if (!upstream_dtp.empty() && component_type_lc != "query") {
         fmt.PrintError(MakeValidationError(
             "--upstream-dtp is only supported for query components."));
-        return 99;
+        return 2;
     }
     if (ToLowerCopy(upstream_mode) == "auto" && component_type_lc != "query") {
         fmt.PrintError(MakeValidationError(
             "--upstream=auto is only supported for query components."));
-        return 99;
+        return 2;
     }
     int upstream_max_xref_value = 100;
     try {
@@ -6296,13 +6300,13 @@ int HandleBwReadQuery(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Invalid --upstream-max-xref: " + upstream_max_xref +
             ". Must be a positive integer."));
-        return 99;
+        return 2;
     }
     if (upstream_max_xref_value <= 0) {
         fmt.PrintError(MakeValidationError(
             "Invalid --upstream-max-xref: " + upstream_max_xref +
             ". Must be a positive integer."));
-        return 99;
+        return 2;
     }
     int lineage_max_steps_value = 4;
     try {
@@ -6311,13 +6315,13 @@ int HandleBwReadQuery(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Invalid --lineage-max-steps: " + lineage_max_steps +
             ". Must be a positive integer."));
-        return 99;
+        return 2;
     }
     if (lineage_max_steps_value <= 0) {
         fmt.PrintError(MakeValidationError(
             "Invalid --lineage-max-steps: " + lineage_max_steps +
             ". Must be a positive integer."));
-        return 99;
+        return 2;
     }
     static const std::set<std::string> kAllowedRoles = {
         "rows", "columns", "free", "filter", "member", "subcomponent", "component"};
@@ -6325,7 +6329,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Invalid --focus-role: " + focus_role +
             ". Allowed: rows, columns, free, filter, member, subcomponent, component"));
-        return 99;
+        return 2;
     }
     size_t max_nodes_per_role_value = 0;
     if (!max_nodes_per_role.empty()) {
@@ -6335,12 +6339,12 @@ int HandleBwReadQuery(const CommandArgs& args) {
             fmt.PrintError(MakeValidationError(
                 "Invalid --max-nodes-per-role: " + max_nodes_per_role +
                 ". Must be a positive integer."));
-            return 99;
+            return 2;
         }
         if (max_nodes_per_role_value == 0) {
             fmt.PrintError(MakeValidationError(
                 "Invalid --max-nodes-per-role: 0. Must be a positive integer."));
-            return 99;
+            return 2;
         }
     }
 
@@ -6429,7 +6433,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
                 (!plan.selected_dtp.has_value() || plan.ambiguous || !plan.complete)) {
                 fmt.PrintError(MakeValidationError(
                     "Strict upstream resolution failed: ambiguous, incomplete, or missing DTP candidate"));
-                return 99;
+                return 2;
             }
         }
     }
@@ -6460,7 +6464,7 @@ int HandleBwReadQuery(const CommandArgs& args) {
                     fmt.PrintError(MakeValidationError(
                         "Strict upstream resolution failed: the lineage of DTP " +
                         resolved_upstream_dtp + " is incomplete: " + gaps.front()));
-                    return 99;
+                    return 2;
                 }
             }
             graph = BwMergeQueryAndLineageGraphs(graph, detail, lineage_result.Value());
@@ -6767,7 +6771,7 @@ int HandleBwReadDmod(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw read-dmod <name> [--version=a|m|d]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -6833,7 +6837,7 @@ int HandleBwLineage(const CommandArgs& args) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw lineage <dtp_name> [--trfn=<name>] "
             "[--version=a|m|d] [--max-xref=<n>] [--no-xref]"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -6852,7 +6856,7 @@ int HandleBwLineage(const CommandArgs& args) {
                                       "--max-xref");
         if (parsed.IsErr()) {
             fmt.PrintError(parsed.Error());
-            return 99;
+            return 2;
         }
         opts.max_xref = parsed.Value();
     }
@@ -6988,7 +6992,7 @@ static int RenderBwExport(const CommandArgs& args,
               std::make_pair(mmd_path, BwRenderExportMermaid(exp, mopts))}) {
             if (!WriteWholeFile(path, text)) {
                 fmt.PrintError(MakeValidationError("Cannot write to: " + path));
-                return 99;
+                return 2;
             }
         }
         if (fmt.IsJsonMode()) {
@@ -7067,12 +7071,12 @@ int HandleBwExport(const CommandArgs& args) {
             "Usage: erpl-adt bw export-area <infoarea> [--mermaid] [--shape catalog|openmetadata] "
             "[--max-depth N] [--types T1,T2,...] [--no-lineage] [--no-queries] [--no-search] "
             "[--version a|m] [--no-elem-edges] [--iobj-edges] [--out-dir <dir>] [--service-name <name>] [--system-id <id>]"));
-        return 99;
+        return 2;
     }
 
     if (auto error = CheckBwExportOutput(args)) {
         fmt.PrintError(*error);
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -7095,7 +7099,7 @@ int HandleBwExport(const CommandArgs& args) {
         auto parsed = ParseIntInRange(GetFlag(args, "max-depth"), 0, 100, "--max-depth");
         if (parsed.IsErr()) {
             fmt.PrintError(parsed.Error());
-            return 99;
+            return 2;
         }
         opts.max_depth = parsed.Value();
     }
@@ -7128,12 +7132,12 @@ int HandleBwExportQuery(const CommandArgs& args) {
             "Usage: erpl-adt bw export-query <query-name> [--mermaid] [--shape catalog|openmetadata] "
             "[--no-lineage] [--no-queries] [--version a|m] [--no-elem-edges] [--iobj-edges] "
             "[--out-dir <dir>] [--service-name <name>] [--system-id <id>]"));
-        return 99;
+        return 2;
     }
 
     if (auto error = CheckBwExportOutput(args)) {
         fmt.PrintError(*error);
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -7170,12 +7174,12 @@ int HandleBwExportCube(const CommandArgs& args) {
             "Usage: erpl-adt bw export-cube <cube-name> [--mermaid] [--shape catalog|openmetadata] "
             "[--no-lineage] [--version a|m] [--no-elem-edges] [--iobj-edges] "
             "[--out-dir <dir>] [--service-name <name>] [--system-id <id>]"));
-        return 99;
+        return 2;
     }
 
     if (auto error = CheckBwExportOutput(args)) {
         fmt.PrintError(*error);
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -7209,7 +7213,7 @@ int HandleBwTransport(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw transport <check|write|list|collect> [args]"));
-        return 99;
+        return 2;
     }
 
     auto sub_action = args.positional[0];
@@ -7324,7 +7328,7 @@ int HandleBwTransport(const CommandArgs& args) {
         if (args.positional.size() < 3) {
             fmt.PrintError(MakeValidationError(
                 "Usage: erpl-adt bw transport write <type> <name> --transport=..."));
-            return 99;
+            return 2;
         }
 
         BwTransportWriteOptions opts;
@@ -7338,7 +7342,7 @@ int HandleBwTransport(const CommandArgs& args) {
 
         if (opts.transport.empty()) {
             fmt.PrintError(MakeValidationError("Missing --transport flag"));
-            return 99;
+            return 2;
         }
 
         auto result = BwTransportWrite(*session, opts);
@@ -7375,7 +7379,7 @@ int HandleBwTransport(const CommandArgs& args) {
         if (args.positional.size() < 3) {
             fmt.PrintError(MakeValidationError(
                 "Usage: erpl-adt bw transport collect <type> <name> [--mode=000]"));
-            return 99;
+            return 2;
         }
 
         BwTransportCollectOptions opts;
@@ -7449,7 +7453,7 @@ int HandleBwTransport(const CommandArgs& args) {
 
     fmt.PrintError(MakeValidationError(
         "Unknown transport action: " + sub_action + ". Use check, write, list, or collect."));
-    return 99;
+    return 2;
 }
 
 // ---------------------------------------------------------------------------
@@ -7461,7 +7465,7 @@ int HandleBwLocks(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw locks <list|delete> [flags]"));
-        return 99;
+        return 2;
     }
 
     auto sub_action = args.positional[0];
@@ -7484,7 +7488,7 @@ int HandleBwLocks(const CommandArgs& args) {
                 std::numeric_limits<int>::max(), "--max");
             if (max_result.IsErr()) {
                 fmt.PrintError(max_result.Error());
-                return 99;
+                return 2;
             }
             opts.max_results = max_result.Value();
         }
@@ -7533,21 +7537,21 @@ int HandleBwLocks(const CommandArgs& args) {
         BwDeleteLockOptions opts;
         if (!HasFlag(args, "user")) {
             fmt.PrintError(MakeValidationError("--user is required for lock delete"));
-            return 99;
+            return 2;
         }
         opts.user = GetFlag(args, "user");
 
         if (!HasFlag(args, "table-name")) {
             fmt.PrintError(MakeValidationError(
                 "--table-name is required (from bw locks list output)"));
-            return 99;
+            return 2;
         }
         opts.table_name = GetFlag(args, "table-name");
 
         if (!HasFlag(args, "arg")) {
             fmt.PrintError(MakeValidationError(
                 "--arg is required (base64 arg from bw locks list output)"));
-            return 99;
+            return 2;
         }
         opts.arg = GetFlag(args, "arg");
         opts.lock_mode = HasFlag(args, "mode") ? GetFlag(args, "mode") : "E";
@@ -7566,7 +7570,7 @@ int HandleBwLocks(const CommandArgs& args) {
 
     fmt.PrintError(MakeValidationError(
         "Unknown locks action: " + sub_action + ". Use list or delete."));
-    return 99;
+    return 2;
 }
 
 // ---------------------------------------------------------------------------
@@ -7771,7 +7775,7 @@ int HandleBwJob(const CommandArgs& args) {
     if (args.positional.empty()) {
         fmt.PrintError(MakeValidationError(
             "Usage: erpl-adt bw job <list|result|status|progress|steps|step|messages|cancel|restart|cleanup> [args]"));
-        return 99;
+        return 2;
     }
 
     auto sub_action = args.positional[0];
@@ -7810,7 +7814,7 @@ int HandleBwJob(const CommandArgs& args) {
     if (sub_action == "result") {
         if (args.positional.size() < 2) {
             fmt.PrintError(MakeValidationError("Missing job GUID"));
-            return 99;
+            return 2;
         }
         auto session_result = RequireSession(args, fmt);
         if (session_result.IsErr()) return session_result.Error().ExitCode();
@@ -7844,7 +7848,7 @@ int HandleBwJob(const CommandArgs& args) {
     if (sub_action == "cancel") {
         if (args.positional.size() < 2) {
             fmt.PrintError(MakeValidationError("Missing job GUID"));
-            return 99;
+            return 2;
         }
         auto session_result = RequireSession(args, fmt);
         if (session_result.IsErr()) return session_result.Error().ExitCode();
@@ -7862,7 +7866,7 @@ int HandleBwJob(const CommandArgs& args) {
     if (sub_action == "restart") {
         if (args.positional.size() < 2) {
             fmt.PrintError(MakeValidationError("Missing job GUID"));
-            return 99;
+            return 2;
         }
         auto session_result = RequireSession(args, fmt);
         if (session_result.IsErr()) return session_result.Error().ExitCode();
@@ -7880,7 +7884,7 @@ int HandleBwJob(const CommandArgs& args) {
     if (sub_action == "cleanup") {
         if (args.positional.size() < 2) {
             fmt.PrintError(MakeValidationError("Missing job GUID"));
-            return 99;
+            return 2;
         }
         auto session_result = RequireSession(args, fmt);
         if (session_result.IsErr()) return session_result.Error().ExitCode();
@@ -7897,7 +7901,7 @@ int HandleBwJob(const CommandArgs& args) {
 
     if (args.positional.size() < 2) {
         fmt.PrintError(MakeValidationError("Missing job GUID"));
-        return 99;
+        return 2;
     }
 
     auto session_result = RequireSession(args, fmt);
@@ -7981,7 +7985,7 @@ int HandleBwJob(const CommandArgs& args) {
     if (sub_action == "step") {
         if (args.positional.size() < 3) {
             fmt.PrintError(MakeValidationError("Usage: erpl-adt bw job step <guid> <step>"));
-            return 99;
+            return 2;
         }
         auto result = BwGetJobStep(*session, guid, args.positional[2]);
         if (result.IsErr()) {
@@ -8027,7 +8031,7 @@ int HandleBwJob(const CommandArgs& args) {
     fmt.PrintError(MakeValidationError(
         "Unknown job action: " + sub_action +
         ". Use list, result, status, progress, steps, step, messages, cancel, restart, or cleanup."));
-    return 99;
+    return 2;
 }
 
 } // anonymous namespace
@@ -8584,7 +8588,7 @@ void PrintTopLevelHelp(const CommandRouter& router, std::ostream& out, bool colo
     // Exit codes — compact 3-column layout.
     out << "\n";
     a.Bold("EXIT CODES").Nl();
-    out << "  0  Success          1  Connection/auth     2  Not found\n";
+    out << "  0  Success          1  Connection/auth     2  Not found / usage\n";
     out << "  3  Clone error      4  Pull error          5  Activation error\n";
     out << "  6  Lock conflict    7  Test failure        8  ATC check error\n";
     out << "  9  Transport error  10 Timeout             99 Internal error\n";
@@ -9081,7 +9085,7 @@ void RegisterAllCommands(CommandRouter& router) {
                 "SAP's messages are shown per object. Exit codes (the most severe object "
                 "decides): 0 ok, 1 authorization / guard rail / connection, 2 not found, "
                 "5 activation, 6 lock or drift, 8 part the deploy cannot write, 9 transport, "
-                "10 timeout, 99 usage. " + how_it_works;
+                "10 timeout, 99 internal. " + how_it_works;
             help.examples = {
                 "erpl-adt abapgit deploy ./erpl-sap-demo --package ZERPL_DEMO --transport A4HK900042",
                 "erpl-adt abapgit deploy ./erpl-sap-demo/src/zerpl_d_so_status.doma.xml --package '$TMP'",
@@ -11260,7 +11264,7 @@ int HandleLogin(int argc, const char* const* argv) {
     const auto auth = ParseAuthenticationMode(get("auth", "basic"));
     if (auth.IsErr()) {
         std::cerr << "Error: " << auth.Error().message << "\n";
-        return 99;
+        return 2;
     }
     const bool basic = auth.Value() == AuthenticationMode::Basic;
     ConnectionConfig authentication;
@@ -11284,7 +11288,7 @@ int HandleLogin(int argc, const char* const* argv) {
         auto principal = KerberosServicePrincipal::Create(*value);
         if (principal.IsErr()) {
             std::cerr << "Error: " << principal.Error() << '\n';
-            return 99;
+            return 2;
         }
         authentication.kerberos_principal = std::move(principal).Value();
     }
@@ -11317,11 +11321,11 @@ int HandleLogin(int argc, const char* const* argv) {
     }
     if (host.empty() && !authentication.message_server) {
         std::cerr << "Error: --host is required for login\n";
-        return 99;
+        return 2;
     }
     if (basic && user.empty()) {
         std::cerr << "Error: --user is required for login\n";
-        return 99;
+        return 2;
     }
     if (basic && password.empty()) {
         auto env_var = get("password-env", "SAP_PASSWORD");
@@ -11332,19 +11336,19 @@ int HandleLogin(int argc, const char* const* argv) {
     }
     if (basic && password.empty()) {
         std::cerr << "Error: --password is required for login\n";
-        return 99;
+        return 2;
     }
 
     auto port_result = ParsePort(port_str);
     if (port_result.IsErr()) {
         std::cerr << "Error: " << port_result.Error().message << "\n";
-        return 99;
+        return 2;
     }
 
     auto client_result = SapClient::Create(client);
     if (client_result.IsErr()) {
         std::cerr << "Error: Invalid --client: " << client_result.Error() << "\n";
-        return 99;
+        return 2;
     }
 
     auto language = get("language");
@@ -11352,7 +11356,7 @@ int HandleLogin(int argc, const char* const* argv) {
         auto lang_result = SapLanguage::Create(language);
         if (lang_result.IsErr()) {
             std::cerr << "Error: Invalid --language: " << lang_result.Error() << "\n";
-            return 99;
+            return 2;
         }
         language = std::move(lang_result).Value().Value();
     }

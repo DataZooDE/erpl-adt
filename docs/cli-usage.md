@@ -703,7 +703,7 @@ The deploy workflow is an idempotent state machine: `discover → create package
 |------|---------|
 | 0 | Success |
 | 1 | Connection / Authentication / Authorization / CSRF error |
-| 2 | Package / NotFound error (also an unknown catalog entity or a `catalog sync` scope SAP does not have), or an unknown flag |
+| 2 | Package / NotFound error (also an unknown catalog entity or a `catalog sync` scope SAP does not have), or a usage error: unknown command or flag, missing argument, bad value, a name that exists in several types (JSON category `validation`) |
 | 3 | Clone error |
 | 4 | Pull error |
 | 5 | Activation error, activation failed or its answer was unreadable (`activate`, `source write --activate`, `source edit --activate`, `bw activate`), `abapgit export` of an object without an active version, or SAP answered a severity other than OK (`service publish`, `service unpublish`) |
@@ -712,12 +712,14 @@ The deploy workflow is an idempotent state machine: `discover → create package
 | 8 | ATC check error, or a priority-1 ATC finding (`check`) / an error from `source check`, or an object SAP did not check |
 | 9 | Transport error |
 | 10 | Timeout |
-| 99 | Internal error, or invalid input (a bad flag value, a malformed number, a name that exists in several types, a filter the system ignores) - the JSON error says which: category `internal` or `validation` |
+| 99 | Internal error (JSON category `internal`), or a run that ended in a short dump (`runtime_dump`) |
 
 5, 7 and 8 also report *outcomes*: the run worked, but what it found should stop a
 script. They are the same in text and `--json` mode, and with `--json` the result
 is still printed on stdout (`failed`/`error_messages`, `all_passed`/`total_failed`,
 `findings`/`error_count`). ATC priority 2 and 3 findings and syntax warnings exit 0.
+
+With `--json` errors are JSON on stderr, and the process exit code equals their `exit_code`.
 
 An exit code 0 can come with warnings: a result that may be incomplete says so on stderr, or in the JSON where it has a
 key for it (`warnings`, `truncated`, `unresolved_includes`, ...). JSON errors of an HTTP 404 carry `not_found`

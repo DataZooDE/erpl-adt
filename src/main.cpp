@@ -193,7 +193,7 @@ static std::string_view GetFirstPositionalArg(int argc, const char* const* argv)
         if (arg == "-v" || arg == "-vv") continue;
         if (arg.substr(0, 2) == "--") {
             auto eq = arg.find('=');
-            if (eq == std::string_view::npos && i + 1 < argc &&
+            if (eq == std::string_view::npos && !erpl_adt::CommandRouter::IsBooleanFlag(arg) && i + 1 < argc &&
                 std::string_view{argv[i + 1]}.substr(0, 2) != "--") {
                 ++i;
             }
@@ -885,9 +885,18 @@ int main(int argc, const char* argv[]) {
         static const std::set<std::string_view> kLegacySubcommands = {
             "deploy", "status", "pull", "activate", "discover"};
         if (!first.empty() && !kLegacySubcommands.count(first)) {
-            std::cerr << "Error: unknown command '" << first
-                      << "'. Run 'erpl-adt --help' to see all available command groups.\n";
-            return kExitInternal;
+            const std::string message = "Unknown command '" + std::string(first) +
+                "'. Run 'erpl-adt --help' to see all available command groups.";
+            bool json = false;
+            for (int i = 1; i < argc; ++i) json = json || std::string_view{argv[i]} == "--json";
+            if (json) {
+                std::cerr << nlohmann::json{{"error", {{"message", message},
+                                                       {"category", "validation"},
+                                                       {"exit_code", 2}}}}.dump() << "\n";
+            } else {
+                std::cerr << "Error: " << message << "\n";
+            }
+            return 2;
         }
     }
 

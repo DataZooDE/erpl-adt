@@ -215,7 +215,7 @@ def test_contract_error_json_shape_is_stable():
         cli = _make_runner(server.port)
         result = cli.run("object", "lock", "not-a-uri")
 
-    assert result.returncode == 99
+    assert result.returncode == 2
     payload = json.loads(result.stderr)
     assert "error" in payload
     error = payload["error"]
@@ -422,7 +422,7 @@ def test_contract_bw_read_query_auto_upstream_strict_ambiguous_fails():
             "bw", "read-query", "query", "ZQ_SALES", "--upstream=auto", "--lineage-strict"
         )
 
-    assert result.returncode == 99
+    assert result.returncode == 2
     assert "strict upstream resolution failed" in result.stderr.lower()
 
 
@@ -520,7 +520,7 @@ def test_contract_a_cut_hit_list_does_not_pick_an_object():
 
     with StubAdtServer({("GET", "*"): search}) as server:
         result = _make_runner(server.port).run("object", "read", "ZFOO")
-    assert result.returncode == 99, result.stderr
+    assert result.returncode == 2, result.stderr
     assert "Too many objects match" in result.stderr
 
 

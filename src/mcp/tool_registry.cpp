@@ -4,6 +4,44 @@
 
 namespace erpl_adt {
 
+std::string CheckArguments(const nlohmann::json& input_schema,
+                           const nlohmann::json& arguments) {
+    const auto properties = input_schema.value("properties", nlohmann::json::object());
+    std::string valid;
+    for (const auto& [name, unused] : properties.items()) {
+        valid += (valid.empty() ? "" : ", ") + name;
+    }
+    const auto wrong = [&valid](const std::string& what) {
+        return what + ". Valid arguments: " + (valid.empty() ? "none" : valid) + ".";
+    };
+    for (const auto& [name, value] : arguments.items()) {
+        const auto property = properties.find(name);
+        if (property == properties.end()) return wrong("Unknown argument '" + name + "'");
+        if (value.is_null()) continue;
+        const auto type = property->value("type", std::string());
+        const bool fits = type == "string"    ? value.is_string()
+                          : type == "integer" ? value.is_number_integer()
+                          : type == "number"  ? value.is_number()
+                          : type == "boolean" ? value.is_boolean()
+                          : type == "array"   ? value.is_array()
+                          : type == "object"  ? value.is_object()
+                                              : true;
+        if (!fits) return wrong("Argument '" + name + "' must be of type " + type);
+        if (property->contains("minimum") && value.is_number() &&
+            value.get<double>() < (*property)["minimum"].get<double>()) {
+            return wrong("Argument '" + name + "' must be at least " +
+                         (*property)["minimum"].dump());
+        }
+        if (property->contains("enum")) {
+            const auto& values = (*property)["enum"];
+            if (std::find(values.begin(), values.end(), value) == values.end()) {
+                return wrong("Argument '" + name + "' must be one of " + values.dump());
+            }
+        }
+    }
+    return {};
+}
+
 void ToolRegistry::Register(const std::string& name,
                             const std::string& description,
                             const nlohmann::json& input_schema,

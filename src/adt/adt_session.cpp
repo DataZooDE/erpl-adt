@@ -989,7 +989,7 @@ struct AdtSession::Impl {
         if (path.empty() || path.front() != '/' || path.substr(0, 2) == "//" ||
             path.find_first_of("\r\n") != std::string_view::npos) {
             return Outcome::Err(MakeSessionError(operation, std::string(path), std::nullopt,
-                "HTTP request path must be relative to the configured origin", ErrorCategory::Authentication));
+                "HTTP request path must be relative to the configured origin", ErrorCategory::Validation));
         }
         detail::TransportRequest request;
         request.method = method;

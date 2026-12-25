@@ -17,7 +17,8 @@ namespace {
 namespace fs = std::filesystem;
 
 Error ValidationError(const std::string& message) {
-    return Error{"Validation", "", std::nullopt, message, std::nullopt};
+    return Error{"Validation", "", std::nullopt, message, std::nullopt,
+                 ErrorCategory::Validation};
 }
 
 Error NotFound(const std::string& message) {

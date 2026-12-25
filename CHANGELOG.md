@@ -47,6 +47,14 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 - **[fix]** A cut lineage diagram keeps both sides and says how much is left out (`omitted`). Unknown
   `object_type`, `subtype`, `domain` and edge kinds are errors that list the valid values.
 - **[feature] !** An unknown flag is an error (exit 2) on every command; before, most commands warned and ran.
+- **[fix] !** Usage errors (unknown command, missing argument, bad value, ambiguous name; JSON category `validation`)
+  exit 2 like unknown flags; before they exited 99, or 1 for an unknown command. A bare group with `--json`
+  exits 2 (it exited 0), and an unknown command with `--json` answers in JSON and names the right word.
+- **[fix] !** The MCP `adt_*` tools take an object name or a URI, resolved as the CLI does (`adt_lock`, `adt_unlock`
+  and `adt_delete_object` still take a URI). `adt_read_source` and `adt_write_source` accept an object URI and work on
+  its main source. Unknown arguments, wrong types and out-of-range values are refused. `adt_list_transports` defaults
+  to the logon user (was `DEVELOPER`). `adt_run_class` and `adt_unpublish_service` are marked destructive.
+- **[fix]** `object create --type CLAS` (and other types with one subtype) is accepted.
 - **[feature] !** `catalog sync` ends with status `failed` (non-zero exit) when nothing could be read, exits 2 for a
   package or InfoArea SAP does not have, and leaves no new file behind. MCP catalog tools answer an unknown entity with
   a tool error instead of an empty result, take `technical_name` as well as `id`, and `catalog_get` answers a bounded

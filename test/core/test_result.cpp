@@ -720,12 +720,12 @@ TEST_CASE("FromHttpStatus: other T100 classes keep their HTTP classification",
     CHECK(e.category == ErrorCategory::Internal);
 }
 
-// #84: invalid input is its own category - still exit 99 (owner decision:
-// no breaking change), but "validation" in the JSON, so a script can tell a
-// wrong argument from an internal error.
-TEST_CASE("Error: validation keeps exit 99 and says validation", "[error]") {
+// #84: invalid input is its own category, "validation" in the JSON, so a script
+// can tell a wrong argument from an internal error. It exits 2 like an unknown
+// flag (was 99).
+TEST_CASE("Error: validation exits 2 and says validation", "[error]") {
     Error e{"Validation", "", std::nullopt, "bad --version", std::nullopt,
             ErrorCategory::Validation};
-    CHECK(e.ExitCode() == 99);
+    CHECK(e.ExitCode() == 2);
     CHECK(e.ToJson().find("\"category\":\"validation\"") != std::string::npos);
 }
