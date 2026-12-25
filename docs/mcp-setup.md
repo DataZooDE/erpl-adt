@@ -163,6 +163,9 @@ server (it says so on stderr), so an AI client works while the web UI is open, w
 nothing to configure. Without a server, the stdio process opens the file only while
 it answers a call. `catalog sync` needs the file for itself: stop the server first.
 
+`mcp --catalog-db` also starts when the file does not exist yet, so a client can be set up before the first sync.
+The catalog tools then answer with an error that says how to create it, and work once it is there.
+
 ### Tools
 
 | Tool | Answers |
@@ -170,15 +173,17 @@ it answers a call. `catalog sync` needs the file for itself: stop the server fir
 | `catalog_search` | Objects matching a text, ranked; filters for domain, type, curated |
 | `catalog_object_types`, `catalog_object_subtypes` | What the catalog holds, with counts |
 | `catalog_get` | One object with its fields and BW details (large ones are paged) |
-| `catalog_where_used`, `catalog_edges` | Direct relationships of an object |
-| `catalog_lineage` | The data flow over several hops, `up` or `down` |
-| `catalog_lineage_diagram` | The data flow around one object, with an SVG |
+| `catalog_where_used` | What uses an object, one hop (`relation: "used-by"`, each edge names the `user_*`) |
+| `catalog_edges` | The stored edges of an object, `out` or `in` |
+| `catalog_lineage` | The data flow over several hops, `up` or `down`; long chains are paged |
+| `catalog_lineage_diagram` | The data flow around one object; a large SVG is left out unless `include_svg: true` |
 | `catalog_driver_tree` | A calculated key figure's formula, where captured |
 | `catalog_stats`, `catalog_sync_status` | Size of the catalog and past sync runs |
 | `catalog_export` | The stored catalog as JSON, CSV, OpenMetadata or Mermaid, paged |
 | `catalog_annotate` | Writes definition, owner, line of business, confidentiality; the only writing tool |
 
-Tools that take an object accept `id` or `technical_name`. No tool here calls SAP.
+Tools that take an object accept `id` or `technical_name`. No tool here calls SAP. Answers are kept small enough
+for a model to read; arguments and limits are described in the [CLI usage notes](cli-usage.md#catalog----export-over-mcp-catalog_export).
 `--mode vss|hybrid` search needs embeddings and `GEMINI_API_KEY`, and the query
 text is then sent to the Gemini API.
 
@@ -209,18 +214,18 @@ erpl-adt and is not shipped with it. **On first use erpl-adt downloads it from t
 DuckDB community repository and loads this third-party native code into its
 process.**
 
-- `ERPL_ADT_NO_EXTENSION_INSTALL=1` only loads a copy that is already installed.
-- `ERPL_ADT_DUCKDB_EXTENSION_DIR` sets where DuckDB keeps extensions.
+- `ERPL_ADT_NO_EXTENSION_INSTALL=1` switches every extension download off; an installed copy is still loaded.
+- `ERPL_ADT_DUCKDB_EXTENSION_DIR` sets where DuckDB keeps extensions,
+  `ERPL_ADT_DUCKDB_EXTENSION_REPOSITORY` a mirror to install from.
 - Without the extension the tool still succeeds: `renderer` is `none`, `svg` is
   null, `reason` says why, and `nodes` and `edges` are there. The command
   `catalog lineage --format svg` fails with the reason; use `--format json`.
 - When calls go through a running server, the server's environment counts, not
   the client's.
 
-The switch above covers this extension only. The catalog also uses DuckDB's `fts`
-and `vss` extensions (text and vector search), which DuckDB downloads when a
-catalog is opened and they are missing. Offline without them, search still matches
-names but has no full-text ranking.
+The catalog also uses DuckDB's `fts` and `vss` extensions (text and vector
+search). Which command downloads what, and what is missing without it, is listed
+under [extension downloads](proxies.md#duckdb-extension-downloads).
 
 ## Verification scope
 
