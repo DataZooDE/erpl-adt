@@ -54,6 +54,7 @@ public:
         const std::string& query = "") override;
     [[nodiscard]] Result<std::vector<ObjectSubtypeCount>, Error> ListObjectSubtypeCounts(
         const std::string& query = "") override;
+    [[nodiscard]] Result<std::vector<OrphanedCuration>, Error> ListOrphanedCuration() override;
     [[nodiscard]] Result<void, Error> ApplyOverlay(
         const EntityId& id, const OverlayFields& fields, const std::string& curated_by) override;
     [[nodiscard]] Result<void, Error> RefreshSearchIndex() override;

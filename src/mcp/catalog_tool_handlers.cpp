@@ -977,6 +977,19 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             j["edge_count"] = stats.edge_count;
             j["unresolved_edge_count"] = stats.unresolved_edge_count;
             j["curated_entity_count"] = stats.curated_entity_count;
+            auto orphans = store->ListOrphanedCuration();
+            if (orphans.IsErr()) return MakeErrorResult(orphans.Error());
+            j["orphaned_curation_count"] = orphans.Value().size();
+            if (!orphans.Value().empty()) {
+                constexpr std::size_t kMaxListed = 50;
+                j["orphaned_curation"] = nlohmann::json::array();
+                for (const auto& o : orphans.Value()) {
+                    if (j["orphaned_curation"].size() == kMaxListed) break;
+                    j["orphaned_curation"].push_back({{"system_sid", o.system_sid},
+                                                      {"object_type", o.object_type},
+                                                      {"technical_name", o.technical_name}});
+                }
+            }
             auto sids = store->ListSystemIds();
             if (sids.IsErr()) return MakeErrorResult(sids.Error());
             j["system_sids"] = sids.Value();

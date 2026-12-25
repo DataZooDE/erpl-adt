@@ -148,6 +148,16 @@ public:
     [[nodiscard]] virtual Result<std::vector<ObjectSubtypeCount>, Error>
         ListObjectSubtypeCounts(const std::string& query = "") = 0;
 
+    // Curation of an object that a sync or a build no longer found. It is kept,
+    // and goes back onto the object when one with the same id (system, type,
+    // name) is written again.
+    struct OrphanedCuration {
+        std::string system_sid;
+        std::string object_type;
+        std::string technical_name;
+    };
+    [[nodiscard]] virtual Result<std::vector<OrphanedCuration>, Error> ListOrphanedCuration() = 0;
+
     // Business overlay fields for one entity (`catalog annotate`, P3).
     // std::nullopt fields are left unchanged; empty string clears a field.
     // Fails (rather than silently creating a stub) if `id` isn't an

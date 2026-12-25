@@ -33,6 +33,33 @@ constexpr const char* kEndEmptyCuration =
     "AND biz_definition IS NULL AND biz_owner IS NULL AND biz_lob IS NULL "
     "AND biz_confidentiality IS NULL";
 
+// Curation of objects that are not stored any more, by entity id.
+constexpr const char* kCurationColumns =
+    "biz_definition, biz_owner, biz_lob, biz_confidentiality, biz_curated_by, biz_curated_at";
+constexpr const char* kCurated =
+    "(biz_curated_by IS NOT NULL OR biz_curated_at IS NOT NULL OR biz_definition IS NOT NULL "
+    "OR biz_owner IS NOT NULL OR biz_lob IS NOT NULL OR biz_confidentiality IS NOT NULL)";
+
+// Puts aside the curation of the entities `where` selects; they are about to go.
+std::string KeepCurationSql(const std::string& where) {
+    return std::string("INSERT OR REPLACE INTO curation_orphans SELECT id, system_sid, domain, "
+                       "object_type, technical_name, ") +
+           kCurationColumns + " FROM entities WHERE " + kCurated + " AND " + where;
+}
+
+// Gives the stored entities back what was put aside for them.
+std::vector<std::string> RestoreCurationSql() {
+    return {"UPDATE entities AS e SET "
+            "biz_definition = coalesce(e.biz_definition, o.biz_definition), "
+            "biz_owner = coalesce(e.biz_owner, o.biz_owner), "
+            "biz_lob = coalesce(e.biz_lob, o.biz_lob), "
+            "biz_confidentiality = coalesce(e.biz_confidentiality, o.biz_confidentiality), "
+            "biz_curated_by = coalesce(e.biz_curated_by, o.biz_curated_by), "
+            "biz_curated_at = coalesce(e.biz_curated_at, o.biz_curated_at) "
+            "FROM curation_orphans AS o WHERE e.id = o.id",
+            "DELETE FROM curation_orphans WHERE id IN (SELECT id FROM entities)"};
+}
+
 // An object that "uses itself" says nothing and lists it as its own user.
 bool IsSelfReference(const CatalogEdge& edge) {
     return edge.kind == "xref" && edge.from_id.Value() == edge.to_id.Value();
@@ -91,6 +118,20 @@ CREATE TABLE IF NOT EXISTS entities (
     source_table        VARCHAR,
     abap_package        VARCHAR,
     content_hash        VARCHAR
+);
+
+CREATE TABLE IF NOT EXISTS curation_orphans (
+    id                  VARCHAR PRIMARY KEY,
+    system_sid          VARCHAR,
+    domain              VARCHAR,
+    object_type         VARCHAR,
+    technical_name      VARCHAR,
+    biz_definition      VARCHAR,
+    biz_owner           VARCHAR,
+    biz_lob             VARCHAR,
+    biz_confidentiality VARCHAR,
+    biz_curated_by      VARCHAR,
+    biz_curated_at      TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS fields (
@@ -560,6 +601,11 @@ void MustExecute(duckdb::PreparedStatement& stmt, Args&&... args) {
     if (result->HasError()) throw std::runtime_error(result->GetError());
 }
 
+void MustQuery(duckdb::Connection& con, const std::string& sql) {
+    auto result = con.Query(sql);
+    if (result->HasError()) throw std::runtime_error(result->GetError());
+}
+
 duckdb::Value MakeArrayValue(const std::vector<float>& embedding) {
     duckdb::vector<duckdb::Value> values;
     values.reserve(embedding.size());
@@ -976,6 +1022,9 @@ Result<void, Error> DuckDbCatalogStore::WriteFeed(const CatalogFeed& feed) {
         impl_->Begin();
         con.Query("DELETE FROM edges");
         con.Query("DELETE FROM fields");
+        // A rebuild replaces what was read from SAP, never what was curated:
+        // all of it goes aside and back onto the entities of the new feed.
+        MustQuery(con, KeepCurationSql("true"));
         con.Query("DELETE FROM entities");
         for (const auto& table : BwTables()) {
             con.Query("DELETE FROM " + std::string(table.name));
@@ -1026,6 +1075,7 @@ Result<void, Error> DuckDbCatalogStore::WriteFeed(const CatalogFeed& feed) {
             app.Close();
         }
 
+        for (const auto& sql : RestoreCurationSql()) MustQuery(con, sql);
         {
             duckdb::Appender app(con, "fields");
             // The field `id` (entity_id + "#" + field_name) is the PRIMARY KEY.
@@ -1691,8 +1741,8 @@ Result<DuckDbCatalogStore::CatalogStats, Error> DuckDbCatalogStore::Stats() {
         stats.edge_count = count("SELECT COUNT(*) FROM edges");
         stats.unresolved_edge_count =
             count("SELECT COUNT(*) FROM edges WHERE resolution != 'resolved'");
-        stats.curated_entity_count =
-            count("SELECT COUNT(*) FROM entities WHERE biz_definition IS NOT NULL");
+        stats.curated_entity_count = count(
+            (std::string("SELECT COUNT(*) FROM entities WHERE ") + kCurated).c_str());
         if (!failure.empty()) {
             return Result<CatalogStats, Error>::Err(MakeStoreError("Stats", failure));
         }
@@ -1780,6 +1830,36 @@ DuckDbCatalogStore::ListObjectSubtypeCounts(const std::string& query) {
     } catch (const std::exception& ex) {
         return Result<std::vector<ObjectSubtypeCount>, Error>::Err(
             MakeStoreError("ListObjectSubtypeCounts", ex.what()));
+    }
+}
+
+Result<std::vector<DuckDbCatalogStore::OrphanedCuration>, Error>
+DuckDbCatalogStore::ListOrphanedCuration() {
+    using R = Result<std::vector<OrphanedCuration>, Error>;
+    try {
+        std::vector<OrphanedCuration> orphans;
+        // A file from before this table, opened read-only, has none.
+        auto table = Rows(impl_->con->Query(
+            "SELECT 1 FROM duckdb_tables() WHERE table_name = 'curation_orphans' "
+            "AND database_name = current_database()"));
+        if (table->HasError()) {
+            return R::Err(MakeStoreError("ListOrphanedCuration", table->GetError()));
+        }
+        if (table->RowCount() == 0) return R::Ok(std::move(orphans));
+        auto result = Rows(impl_->con->Query(
+            "SELECT system_sid, object_type, technical_name FROM curation_orphans "
+            "ORDER BY system_sid, object_type, technical_name"));
+        if (result->HasError()) {
+            return R::Err(MakeStoreError("ListOrphanedCuration", result->GetError()));
+        }
+        for (idx_t row = 0; row < result->RowCount(); ++row) {
+            orphans.push_back({ValueToStringOrEmpty(result->GetValue(0, row)),
+                               ValueToStringOrEmpty(result->GetValue(1, row)),
+                               ValueToStringOrEmpty(result->GetValue(2, row))});
+        }
+        return R::Ok(std::move(orphans));
+    } catch (const std::exception& ex) {
+        return R::Err(MakeStoreError("ListOrphanedCuration", ex.what()));
     }
 }
 
@@ -2034,6 +2114,7 @@ Result<void, Error> DuckDbCatalogStore::UpsertEntitiesAndFields(
             }
             app.Close();
         }
+        for (const auto& sql : RestoreCurationSql()) MustQuery(con, sql);
         {
             duckdb::Appender app(con, "fields");
             // Skip duplicate field ids (PRIMARY KEY) — see WriteFeed.
@@ -2172,6 +2253,7 @@ Result<void, Error> DuckDbCatalogStore::DeleteEntities(const std::vector<EntityI
     auto& con = *impl_->con;
     try {
         impl_->Begin();
+        auto keep_curation_stmt = con.Prepare(KeepCurationSql("id = $1"));
         auto delete_entity_stmt = con.Prepare("DELETE FROM entities WHERE id = $1");
         auto delete_fields_stmt = con.Prepare("DELETE FROM fields WHERE entity_id = $1");
         // Also the edges read from the definition of the object.
@@ -2182,6 +2264,7 @@ Result<void, Error> DuckDbCatalogStore::DeleteEntities(const std::vector<EntityI
         for (const auto& id : ids) gone.push_back(id.Value());
         for (const auto& table : BwTables()) DeleteBwRows(con, table.name, gone);
         for (const auto& id : ids) {
+            MustExecute(*keep_curation_stmt, id.Value());
             MustExecute(*delete_entity_stmt, id.Value());
             MustExecute(*delete_fields_stmt, id.Value());
             MustExecute(*delete_edges_stmt, id.Value());

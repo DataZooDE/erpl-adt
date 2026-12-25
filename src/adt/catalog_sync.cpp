@@ -641,6 +641,7 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
     // An entity is removed only if this run listed its scope completely and did not
     // meet it. A resumed run did not see what its completed scopes contain.
     std::vector<EntityId> to_remove;
+    std::vector<std::string> curated_gone;
     const auto collect = [&](const std::set<std::string>& scopes, CatalogScopeKind kind) {
         if (resumed || scopes.empty()) return Result<void, Error>::Ok();  // empty: no filter
         auto ids = store.ListEntityIds({scopes.begin(), scopes.end()}, kind);
@@ -655,6 +656,10 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
             if (kind == CatalogScopeKind::Infoarea && entity.Value()->object_type == "ELEM" &&
                 !IsDeletedQuery(session, *entity.Value())) {
                 continue;
+            }
+            const auto& gone = *entity.Value();
+            if (gone.biz_curated_by.has_value() || gone.biz_curated_at.has_value()) {
+                curated_gone.push_back(gone.object_type + " " + gone.technical_name);
             }
             to_remove.push_back(std::move(id).Value());
         }
@@ -672,6 +677,17 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
         if (deleted.IsErr()) {
             return Result<CatalogSyncRunSummary, Error>::Err(std::move(deleted).Error());
         }
+    }
+    if (!curated_gone.empty()) {
+        constexpr std::size_t kNamed = 20;
+        std::string names;
+        for (std::size_t i = 0; i < std::min(kNamed, curated_gone.size()); ++i) {
+            names += (i == 0 ? "" : ", ") + curated_gone[i];
+        }
+        if (curated_gone.size() > kNamed) names += ", ...";
+        summary.warnings.push_back(
+            "curation of " + std::to_string(curated_gone.size()) +
+            " removed objects is kept and comes back with them: " + names);
     }
     int removed_total = static_cast<int>(to_remove.size());
     // InfoObjects were read because other objects referred to them; no scope

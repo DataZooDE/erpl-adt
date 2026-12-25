@@ -173,3 +173,41 @@ TEST_CASE("OpenMetadata export carries the curation and each entity's own system
     CHECK(plain.Value().text.find("Customer master") == std::string::npos);
     CHECK(plain.Value().text.find("Confidential") == std::string::npos);
 }
+
+TEST_CASE("Curation survives a rebuild of the catalog, and an object that was away",
+          "[storage][catalog][curation]") {
+    std::shared_ptr<DuckDbCatalogStore> store(DuckDbCatalogStore::Open(":memory:").Value());
+    const auto table = Object("TABL", "ZT", "ZP", "A4H", CatalogDomain::Ddic);
+    const auto other = Object("TABL", "ZU", "ZP", "A4H", CatalogDomain::Ddic);
+    CatalogFeed both;
+    both.entities = {table, other};
+    CatalogFeed without;
+    without.entities = {other};
+    const auto owner = [&]() -> std::string {
+        auto found = store->GetEntity(table.id);
+        REQUIRE(found.IsOk());
+        if (!found.Value().has_value()) return "(gone)";
+        return found.Value()->biz_owner.value_or("");
+    };
+
+    REQUIRE(store->WriteFeed(both).IsOk());
+    REQUIRE(store->ApplyOverlay(table.id, {std::nullopt, "j.doe", std::nullopt, std::nullopt},
+                                "steward")
+                .IsOk());
+    // Owner only: that is curated, too.
+    CHECK(store->Stats().Value().curated_entity_count == 1);
+
+    REQUIRE(store->WriteFeed(both).IsOk());
+    CHECK(owner() == "j.doe");
+
+    REQUIRE(store->WriteFeed(without).IsOk());
+    CHECK(owner() == "(gone)");
+    REQUIRE(store->WriteFeed(without).IsOk());
+    REQUIRE(store->WriteFeed(both).IsOk());
+    CHECK(owner() == "j.doe");
+    CHECK(store->GetEntity(table.id).Value()->biz_curated_by.value_or("") == "steward");
+
+    REQUIRE(store->DeleteEntities({table.id}).IsOk());
+    REQUIRE(store->UpsertEntitiesAndFields({table}, {}).IsOk());
+    CHECK(owner() == "j.doe");
+}

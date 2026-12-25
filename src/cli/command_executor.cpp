@@ -3699,6 +3699,14 @@ int HandleCatalogStats(const CommandArgs& args) {
               << "  curated entities: " << text("curated_entity_count") << "\n"
               << "  SAP system:       " << text("system_sid") << "\n"
               << "  last full sync:   " << text("cache_synced_at") << "\n";
+    if (j.value("orphaned_curation_count", 0) > 0) {
+        std::cout << "  kept curation of objects that are gone: "
+                  << text("orphaned_curation_count") << "\n";
+        for (const auto& o : j["orphaned_curation"]) {
+            std::cout << "    " << o.value("system_sid", "") << " " << o.value("object_type", "")
+                      << " " << o.value("technical_name", "") << "\n";
+        }
+    }
     for (const auto& type : j["object_types"]) {
         std::cout << "    " << type.value("domain", "") << " " << type.value("object_type", "")
                   << ": " << type.value("count", 0) << "\n";
