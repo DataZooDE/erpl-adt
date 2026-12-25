@@ -732,7 +732,7 @@ TEST_CASE("McpHttpServer: what a tool prepares does not hold up other calls",
     REQUIRE(server.Bind("127.0.0.1", port));
     std::thread serving([&] { (void)server.Serve(); });
 
-    const auto post = [port](const std::string& body) {
+    const auto post = [=](const std::string& body) {
         httplib::Client client("127.0.0.1", port);
         client.set_read_timeout(10);
         const auto response = client.Post("/mcp", body, "application/json");
@@ -768,7 +768,7 @@ TEST_CASE("McpHttpServer: curation is attributed to the web UI only for a browse
     REQUIRE(server.Bind("127.0.0.1", port));
     std::thread serving([&] { (void)server.Serve(); });
 
-    const auto post = [port](const httplib::Headers& headers, const std::string& arguments) {
+    const auto post = [=](const httplib::Headers& headers, const std::string& arguments) {
         httplib::Client client("127.0.0.1", port);
         const auto response = client.Post(
             "/mcp", headers,

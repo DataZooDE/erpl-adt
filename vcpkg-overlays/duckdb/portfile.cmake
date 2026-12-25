@@ -11,6 +11,14 @@ vcpkg_from_github(
         vcpkg-static.diff
 )
 
+# DuckDB 2.0.1 declares assert-only variables under D_ASSERT_IS_ENABLED, which
+# its assert.hpp defines only for DEBUG builds. A plain debug build without DEBUG
+# (vcpkg's MSVC debug variant) maps D_ASSERT to assert(), which then names the
+# undeclared variables (expression_rewriter.cpp, statistics_propagator.cpp).
+# Make D_ASSERT a no-op there, as it already is in release builds.
+vcpkg_replace_string("${SOURCE_PATH}/src/include/duckdb/common/assert.hpp"
+    "#define D_ASSERT assert\n" "#define D_ASSERT(...) ((void)0)\n")
+
 # Remove vendored dependencies which are optional or not properly namespaced
 file(REMOVE_RECURSE
     "${SOURCE_PATH}/third_party/catch"
