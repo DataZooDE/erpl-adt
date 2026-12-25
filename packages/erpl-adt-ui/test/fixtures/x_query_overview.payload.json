@@ -1594,6 +1594,7 @@
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
+    "cache_synced_status": "partial",
     "changed_at": "2017-07-13 09:43:13",
     "changed_by": "SAP",
     "curated": false,
@@ -1662,6 +1663,7 @@
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
+    "cache_synced_status": "partial",
     "edges": [
      {
       "from_display_name": "Sales overview",
@@ -1763,6 +1765,7 @@
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
+    "cache_synced_status": "partial",
     "edges": [
      {
       "from_display_name": "Sales: orders and billing",

@@ -61,6 +61,7 @@
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
+    "cache_synced_status": "partial",
     "curated": false,
     "display_name": "Load sales from ERP",
     "domain": "BW",
@@ -88,6 +89,7 @@
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
+    "cache_synced_status": "partial",
     "edges": [
      {
       "from_display_name": "Load sales from ERP",
@@ -125,6 +127,7 @@
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
+    "cache_synced_status": "partial",
     "edges": [
      {
       "from_display_name": "ERP Source",

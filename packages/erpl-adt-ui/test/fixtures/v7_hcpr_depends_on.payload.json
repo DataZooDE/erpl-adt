@@ -7015,6 +7015,7 @@
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
+    "cache_synced_status": "partial",
     "changed_at": "2026-12-23 09:41:45",
     "changed_by": "DEVELOPER",
     "curated": false,
@@ -7504,6 +7505,7 @@
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
+    "cache_synced_status": "partial",
     "edges": [
      {
       "from_display_name": "Sales: orders and billing",
@@ -8052,6 +8054,7 @@
     },
     "cache_synced_at": "2026-12-24 09:10:00",
     "cache_synced_scope": "infoarea:ZFIXTURES",
+    "cache_synced_status": "partial",
     "edges": [
      {
       "detail": {
