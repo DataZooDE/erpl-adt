@@ -3532,7 +3532,7 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
         if (HasFlag(args, "confidentiality")) entry.confidentiality = GetFlag(args, "confidentiality");
         if (auto why = CheckOverlayEntry(entry)) {
             fmt.PrintError(MakeValidationError(*why));
-            return 99;
+            return 2;
         }
         entries.push_back(std::move(entry));
     } else {

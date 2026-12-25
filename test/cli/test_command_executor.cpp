@@ -1404,6 +1404,10 @@ TEST_CASE("catalog annotate: a value that was not written fails the command",
     CHECK(json["write_errors"].size() == 1);
 
     CHECK(annotate("--json=true", "Size").exit_code == 0);
+    // A value the command line may not take is a usage error.
+    const char* bad[] = {"erpl-adt", "catalog", "annotate", path.c_str(), "--id",
+                         id.Value().c_str(), "--confidentiality", "secretish"};
+    CHECK(DispatchCaptureBoth(router, 8, bad).exit_code == 2);
     std::filesystem::remove(path);
 }
 
