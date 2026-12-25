@@ -7014,7 +7014,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "changed_at": "2026-12-23 09:41:45",
     "changed_by": "DEVELOPER",
     "curated": false,
@@ -7486,7 +7485,6 @@
     "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
     "object_type": "HCPR",
     "package_or_infoarea": "ZFIXTURES",
-    "schema_version": 4,
     "system_sid": "A4H",
     "technical_name": "ZSDC01"
    },
@@ -7504,7 +7502,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "edges": [
      {
       "from_display_name": "Sales: orders and billing",
@@ -8036,13 +8033,13 @@
      }
     ],
     "has_more": false,
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_edges"
   },
   {
    "arguments": {
+    "direction": "in",
     "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
     "max_results": 500
    },
@@ -8053,7 +8050,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "edges": [
      {
       "detail": {
@@ -8275,10 +8271,9 @@
      }
     ],
     "has_more": false,
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
-   "tool": "catalog_where_used"
+   "tool": "catalog_edges"
   },
   {
    "arguments": {
@@ -8292,7 +8287,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "chain": [
      {
       "depth": 1,
@@ -8302,6 +8296,7 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
       "kind": "elem-provider",
+      "label": "provides",
       "resolution": "resolved",
       "to_display_name": "Sales by customer",
       "to_id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
@@ -8316,6 +8311,7 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
       "kind": "xref",
+      "label": "provides",
       "resolution": "resolved",
       "to_display_name": "Sales overview",
       "to_id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
@@ -8324,7 +8320,6 @@
      }
     ],
     "direction": "down",
-    "schema_version": 4,
     "truncated": false
    },
    "tool": "catalog_lineage"
@@ -8340,9 +8335,7 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "fields": [],
-    "schema_version": 4
+    "fields": []
    },
    "tool": "catalog_driver_tree"
   }

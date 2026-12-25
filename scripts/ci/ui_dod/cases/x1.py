@@ -7,7 +7,8 @@ def _case(case_name: str, entity: str, *queries: str) -> Case:
     return Case(case_name,
                 calls=[("catalog_get", {"id": f"$id:{entity}"}),
                        ("catalog_edges", {"id": f"$id:{entity}", "max_results": 500}),
-                       ("catalog_where_used", {"id": f"$id:{entity}", "max_results": 500})],
+                       ("catalog_edges", {"id": f"$id:{entity}", "direction": "in",
+                                         "max_results": 500})],
                 queries=[(q, q, {"name": entity}) for q in queries],
                 ids={"id": entity})
 

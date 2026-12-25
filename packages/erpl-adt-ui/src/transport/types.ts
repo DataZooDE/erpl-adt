@@ -48,7 +48,7 @@ export interface CatalogTransport {
   /** Null for an id the catalog does not have. */
   getEntity(id: string): Promise<CatalogEntity | null>;
   /** The edges pointing at the entity. */
-  whereUsed(id: string, options?: PageOptions): Promise<CatalogEdgePage>;
+  edgesTo(id: string, options?: PageOptions): Promise<CatalogEdgePage>;
   /** The edges from the entity: what it depends on. */
   edgesFrom(id: string, options?: EdgeOptions): Promise<CatalogEdgePage>;
   /** The data flow downstream of the entity, or with direction `up` into it. */

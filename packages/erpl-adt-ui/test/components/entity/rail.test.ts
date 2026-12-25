@@ -26,7 +26,10 @@ function synthetic(answers: Partial<Record<string, Record<string, unknown>>> = {
     calls: [
       call('catalog_get', {}, entity),
       call('catalog_edges', { max_results: 500 }, { edges: [] }),
-      call('catalog_where_used', { max_results: 500 }, { edges: [] }),
+      {
+        ...call('catalog_edges', { direction: 'in', max_results: 500 }, { edges: [] }),
+        structuredContent: answers.incoming ?? { edges: [] },
+      },
       call('catalog_lineage', { max_depth: 3 }, { chain: [] }),
       call('catalog_driver_tree', {}, { fields: [] }),
     ],
@@ -122,7 +125,7 @@ describe('entity rail', () => {
     });
     const el = await rail(
       synthetic({
-        catalog_where_used: { edges: [flow(1, 'hcpr_input'), flow(2, 'lineage'), flow(3, 'attribute')] },
+        incoming: { edges: [flow(1, 'hcpr_input'), flow(2, 'lineage'), flow(3, 'attribute')] },
         catalog_edges: { edges: [edge(4, 'xref'), edge(5, 'elem-provider'), edge(6, 'trfn_lookup')] },
       }),
     );
@@ -169,7 +172,7 @@ describe('entity rail', () => {
   });
 
   it('points from an empty Downstream to Used by', async () => {
-    const el = await rail(synthetic({ catalog_where_used: { edges: [{ ...edge(1, 'uses_iobj'), from_id: 't1', to_id: ID, from_technical_name: 'ZUSER' }] } }));
+    const el = await rail(synthetic({ incoming: { edges: [{ ...edge(1, 'uses_iobj'), from_id: 't1', to_id: ID, from_technical_name: 'ZUSER' }] } }));
     expect(visibleText(section(el, 'downstream')!)).toContain('see Used by (1)');
   });
 

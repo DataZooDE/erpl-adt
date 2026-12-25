@@ -11,7 +11,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "chain": [
      {
       "depth": 1,
@@ -21,6 +20,7 @@
       "from_technical_name": "ZRSDS_ERP",
       "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a->a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
       "kind": "lineage",
+      "label": "DTP load",
       "resolution": "resolved",
       "to_display_name": "Load sales from ERP",
       "to_id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
@@ -35,6 +35,7 @@
       "from_technical_name": "ZRSDS_ERP",
       "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a->d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
       "kind": "lineage",
+      "label": "transform",
       "resolution": "resolved",
       "to_display_name": "Complex Transformation",
       "to_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
@@ -73,6 +74,7 @@
       "from_technical_name": "ZRSDS_ERP",
       "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a->fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
       "kind": "lineage",
+      "label": "load · 3 fields",
       "resolution": "resolved",
       "to_display_name": "ZSDR01",
       "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
@@ -87,6 +89,7 @@
       "from_technical_name": "ZDTP_ERP_SALES",
       "id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639->fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
       "kind": "lineage",
+      "label": "DTP load",
       "resolution": "resolved",
       "to_display_name": "ZSDR01",
       "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
@@ -101,6 +104,7 @@
       "from_technical_name": "ZTRFN_COMPLEX",
       "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8->fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
       "kind": "lineage",
+      "label": "transform",
       "resolution": "resolved",
       "to_display_name": "ZSDR01",
       "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
@@ -210,6 +214,7 @@
       "from_technical_name": "ZSDR01",
       "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046->76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284#hcpr_input#U1#U1.ADSO.1",
       "kind": "hcpr_input",
+      "label": "union · 22 fields",
       "resolution": "resolved",
       "to_display_name": "Sales: orders and billing",
       "to_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
@@ -224,6 +229,7 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
       "kind": "elem-provider",
+      "label": "provides",
       "resolution": "resolved",
       "to_display_name": "Sales by customer",
       "to_id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
@@ -238,6 +244,7 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
       "kind": "xref",
+      "label": "provides",
       "resolution": "resolved",
       "to_display_name": "Sales overview",
       "to_id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
@@ -246,7 +253,6 @@
      }
     ],
     "direction": "down",
-    "schema_version": 4,
     "truncated": false
    },
    "tool": "catalog_lineage"

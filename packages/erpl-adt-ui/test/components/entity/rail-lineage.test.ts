@@ -16,7 +16,7 @@ describe('erpl-entity-rail, lineage', () => {
     const transport = replay('x_graph_thumb_zsdr01');
     const rail = await mount('erpl-entity-rail', { entityId: id }, transport);
     expect(transport.requests.find((r) => r.tool === 'catalog_lineage_diagram')!.arguments).toEqual({
-      id, direction: 'both', max_depth: 2, variant: 'light',
+      id, direction: 'both', max_depth: 2, variant: 'light', include_svg: true,
     });
     expect(graph(rail).dataset.state).toBe('ready');
     expect(block(rail)!.hasAttribute('hidden')).toBe(false);

@@ -151,7 +151,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "changed_at": "2017-07-13 09:25:40",
     "changed_by": "DDIC",
     "curated": false,
@@ -162,7 +161,6 @@
     "id": "9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c",
     "object_subtype": "UNI",
     "object_type": "IOBJ",
-    "schema_version": 4,
     "system_sid": "A4H",
     "technical_name": "0CURRENCY"
    },
@@ -180,16 +178,15 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "edges": [],
     "has_more": false,
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_edges"
   },
   {
    "arguments": {
+    "direction": "in",
     "id": "9b65e94fddfa9c161c659a60627ded495187cf91925983c452a368f31399c65c",
     "max_results": 500
    },
@@ -200,7 +197,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "edges": [
      {
       "from_display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
@@ -236,10 +232,9 @@
      }
     ],
     "has_more": false,
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
-   "tool": "catalog_where_used"
+   "tool": "catalog_edges"
   },
   {
    "arguments": {
@@ -253,10 +248,9 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "chain": [],
     "direction": "down",
-    "schema_version": 4,
+    "note": "No data flow edge in this direction. InfoObject usage, foreign keys and other dependencies are not data flow: catalog_where_used lists what uses an object.",
     "truncated": false
    },
    "tool": "catalog_lineage"
@@ -272,9 +266,7 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "fields": [],
-    "schema_version": 4
+    "fields": []
    },
    "tool": "catalog_driver_tree"
   }

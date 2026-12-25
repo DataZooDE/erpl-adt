@@ -17,7 +17,7 @@ const words = (list: string) => new Set(list.split(' '));
 const ATTRIBUTES = words(
   'id class role x y x1 y1 x2 y2 dx dy cx cy r rx ry width height viewbox preserveaspectratio d points ' +
   'transform fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-dasharray stroke-dashoffset ' +
-  'stroke-linecap stroke-linejoin stroke-miterlimit opacity color visibility display pointer-events ' +
+  'stroke-linecap stroke-linejoin stroke-miterlimit paint-order opacity color visibility display pointer-events ' +
   'font-family font-size font-weight font-style letter-spacing text-anchor dominant-baseline alignment-baseline ' +
   'marker-start marker-mid marker-end markerwidth markerheight markerunits refx refy orient offset stop-color ' +
   'stop-opacity gradientunits gradienttransform patternunits patterncontentunits patterntransform ' +

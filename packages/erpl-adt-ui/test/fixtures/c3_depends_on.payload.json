@@ -12,7 +12,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "edges": [
      {
       "from_display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
@@ -51,8 +50,7 @@
      }
     ],
     "has_more": false,
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_edges"
   }

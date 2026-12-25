@@ -11,7 +11,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "has_more": false,
     "hits": [
      {
@@ -29,8 +28,7 @@
       "technical_name": "0D_FC_PRICE"
      }
     ],
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_search"
   },
@@ -406,7 +404,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "changed_at": "2026-12-02 08:34:24",
     "changed_by": "DEVELOPER",
     "curated": false,
@@ -458,7 +455,6 @@
     "id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137",
     "object_type": "ADSO",
     "package_or_infoarea": "ZFIXTURES",
-    "schema_version": 4,
     "system_sid": "A4H",
     "technical_name": "ZT133E1"
    },
@@ -606,7 +602,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "changed_at": "2017-07-13 09:37:15",
     "changed_by": "BWDEVELOPER",
     "curated": false,
@@ -638,7 +633,6 @@
     "object_subtype": "KYF",
     "object_type": "IOBJ",
     "package_or_infoarea": "ZFIXTURES",
-    "schema_version": 4,
     "system_sid": "A4H",
     "technical_name": "0D_FC_PRICE"
    },
@@ -653,8 +647,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "schema_version": 4,
     "types": [
      {
       "count": 3,
@@ -704,8 +696,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "schema_version": 4,
     "subtypes": [
      {
       "count": 1,
@@ -746,9 +736,7 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "fields": [],
-    "schema_version": 4
+    "fields": []
    },
    "tool": "catalog_driver_tree"
   }

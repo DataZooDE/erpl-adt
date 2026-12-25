@@ -120,9 +120,10 @@ export abstract class McpCatalogTransport implements CatalogTransport {
     }
   }
 
-  async whereUsed(id: string, options: PageOptions = {}) {
-    const args = { id, max_results: options.maxResults, cursor: options.cursor };
-    return parseEdgePage(await this.callTool('catalog_where_used', args));
+  // Not catalog_where_used: the views work out who uses whom themselves, from both ends.
+  async edgesTo(id: string, options: PageOptions = {}) {
+    const args = { id, direction: 'in', max_results: options.maxResults, cursor: options.cursor };
+    return parseEdgePage(await this.callTool('catalog_edges', args));
   }
 
   async edgesFrom(id: string, options: EdgeOptions = {}) {
@@ -138,7 +139,14 @@ export abstract class McpCatalogTransport implements CatalogTransport {
 
   async lineage(id: string, options: { maxDepth?: number; direction?: 'down' | 'up' } = {}) {
     const args = { id, max_depth: options.maxDepth, direction: options.direction };
-    return parseLineage(await this.callTool('catalog_lineage', args));
+    let answer = await this.callTool('catalog_lineage', args);
+    const lineage = parseLineage(answer);
+    // A long chain comes in pages.
+    while (answer.has_more === true) {
+      answer = await this.callTool('catalog_lineage', { ...args, cursor: answer.next_cursor });
+      lineage.chain.push(...parseLineage(answer).chain);
+    }
+    return lineage;
   }
 
   async lineageDiagram(
@@ -146,7 +154,8 @@ export abstract class McpCatalogTransport implements CatalogTransport {
     options: { direction?: LineageDirection; maxDepth?: number; variant?: 'light' | 'dark' } = {},
   ) {
     const { direction, maxDepth, variant } = options;
-    const args = { id, direction, max_depth: maxDepth, variant };
+    // All of the picture, however large: it is drawn, not read by a model.
+    const args = { id, direction, max_depth: maxDepth, variant, include_svg: true };
     return parseDiagram(await this.callTool('catalog_lineage_diagram', args));
   }
 

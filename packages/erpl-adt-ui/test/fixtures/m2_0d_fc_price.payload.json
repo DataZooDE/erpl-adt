@@ -142,7 +142,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "changed_at": "2017-07-13 09:37:15",
     "changed_by": "BWDEVELOPER",
     "curated": false,
@@ -174,7 +173,6 @@
     "object_subtype": "KYF",
     "object_type": "IOBJ",
     "package_or_infoarea": "ZFIXTURES",
-    "schema_version": 4,
     "system_sid": "A4H",
     "technical_name": "0D_FC_PRICE"
    },
@@ -192,7 +190,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "edges": [
      {
       "from_display_name": "Price per Unit of Measure (Analytic Engine - Demo)",
@@ -231,13 +228,13 @@
      }
     ],
     "has_more": false,
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_edges"
   },
   {
    "arguments": {
+    "direction": "in",
     "id": "4ba2fe697afaff9a3a3f249162bce747fc91560d3d83c9302439567d8be6f9a5",
     "max_results": 500
    },
@@ -248,13 +245,11 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "edges": [],
     "has_more": false,
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
-   "tool": "catalog_where_used"
+   "tool": "catalog_edges"
   },
   {
    "arguments": {
@@ -268,10 +263,9 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "chain": [],
     "direction": "down",
-    "schema_version": 4,
+    "note": "No data flow edge in this direction. InfoObject usage, foreign keys and other dependencies are not data flow: catalog_where_used lists what uses an object.",
     "truncated": false
    },
    "tool": "catalog_lineage"
@@ -287,9 +281,7 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "fields": [],
-    "schema_version": 4
+    "fields": []
    },
    "tool": "catalog_driver_tree"
   }

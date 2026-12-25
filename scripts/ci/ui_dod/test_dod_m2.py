@@ -25,11 +25,11 @@ def test_the_payloads_equal_sql(sql, mcp, name):
     got = mcp.tool("catalog_get", {"id": header["id"]})
     for key in ("display_name", "domain", "object_type", "technical_name", "extracted_at"):
         assert got[key] == header[key], key
-    for tool, query, end in (("catalog_where_used", "c3_used_by", "from"),
-                             ("catalog_edges", "c3_depends_on", "to")):
-        edges = mcp.tool(tool, {"id": header["id"], "max_results": 500})["edges"]
+    for direction, query, end in (("in", "c3_used_by", "from"), ("out", "c3_depends_on", "to")):
+        edges = mcp.tool("catalog_edges", {"id": header["id"], "direction": direction,
+                                           "max_results": 500})["edges"]
         assert sorted({(e["kind"], e[f"{end}_technical_name"]) for e in edges}) == sorted(
-            (r["kind"], r[f"{end}_technical_name"]) for r in sql(query, name=name)), tool
+            (r["kind"], r[f"{end}_technical_name"]) for r in sql(query, name=name)), direction
 
 
 @pytest.mark.parametrize("name", ["0D_FC_PRICE", "0D_FC_N_STK"])

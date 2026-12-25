@@ -122,11 +122,16 @@ const page = (tool: string, edges: unknown[]): RecordedCall => ({
   structuredContent: { edges, has_more: false, next_cursor: null },
 });
 
+const incoming = (edges: unknown[]): RecordedCall => ({
+  ...page('catalog_edges', edges),
+  arguments: { id: 'E1', direction: 'in', max_results: 500 },
+});
+
 describe('transformation', () => {
   it('links its source, which is an incoming data flow', async () => {
     const transport = new ReplayTransport({ calls: [
       page('catalog_edges', [edge('T', 'ZSDR01', 'lineage')]),
-      page('catalog_where_used', [edge('ZRSDS_ERP', 'T', 'lineage')]),
+      incoming([edge('ZRSDS_ERP', 'T', 'lineage')]),
     ] });
     const el = await show(bwOnly({ trfn_settings: { source_name: 'ZRSDS_ERP', target_name: 'ZSDR01' } }), transport);
     expect(links(el)).toEqual([['ZRSDS_ERP', '/entity/id-ZRSDS_ERP'], ['ZSDR01', '/entity/id-ZSDR01']]);

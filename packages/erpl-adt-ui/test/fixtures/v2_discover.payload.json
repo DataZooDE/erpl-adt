@@ -9,8 +9,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "schema_version": 4,
     "types": [
      {
       "count": 3,
@@ -60,8 +58,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "schema_version": 4,
     "subtypes": [
      {
       "count": 1,
@@ -105,7 +101,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "has_more": false,
     "hits": [
      {
@@ -144,8 +139,7 @@
       "technical_name": "ZT133E1"
      }
     ],
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_search"
   },
@@ -163,7 +157,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "has_more": false,
     "hits": [
      {
@@ -180,8 +173,7 @@
       "technical_name": "ZSDC01"
      }
     ],
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_search"
   },
@@ -199,7 +191,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "has_more": false,
     "hits": [
      {
@@ -755,8 +746,7 @@
       "technical_name": "ZSALESORG"
      }
     ],
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_search"
   },
@@ -774,7 +764,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "has_more": false,
     "hits": [
      {
@@ -790,8 +779,7 @@
       "technical_name": "ZTRFN_COMPLEX"
      }
     ],
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_search"
   },
@@ -810,7 +798,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "has_more": false,
     "hits": [
      {
@@ -828,8 +815,7 @@
       "technical_name": "0D_FC_CUST"
      }
     ],
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_search"
   },
@@ -848,7 +834,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "has_more": false,
     "hits": [
      {
@@ -880,8 +865,7 @@
       "technical_name": "0D_FC_PRICE"
      }
     ],
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_search"
   },
@@ -900,7 +884,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "has_more": false,
     "hits": [
      {
@@ -917,8 +900,7 @@
       "technical_name": "0CALMONTH"
      }
     ],
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_search"
   },
@@ -937,7 +919,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "has_more": false,
     "hits": [
      {
@@ -954,8 +935,7 @@
       "technical_name": "0CURRENCY"
      }
     ],
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_search"
   },
@@ -971,7 +951,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "has_more": false,
     "hits": [
      {
@@ -989,8 +968,7 @@
       "technical_name": "0D_FC_PRICE"
      }
     ],
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_search"
   },
@@ -1007,7 +985,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "has_more": false,
     "hits": [
      {
@@ -1025,8 +1002,7 @@
       "technical_name": "0D_FC_PRICE"
      }
     ],
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_search"
   },
@@ -1042,7 +1018,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "has_more": false,
     "hits": [
      {
@@ -1204,8 +1179,7 @@
       "technical_name": "ZQ_STOCK_BY_PERIOD"
      }
     ],
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_search"
   }

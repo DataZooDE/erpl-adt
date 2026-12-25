@@ -15,7 +15,7 @@ CASES = [
                                     "max_results": TYPE_PAGE}),
                 ("catalog_get", {"id": HIT}),
                 ("catalog_edges", {"id": HIT, "max_results": RAIL_PAGE}),
-                ("catalog_where_used", {"id": HIT, "max_results": RAIL_PAGE}),
+                ("catalog_edges", {"id": HIT, "direction": "in", "max_results": RAIL_PAGE}),
                 ("catalog_lineage", {"id": HIT, "max_depth": DEPTH}),
                 ("catalog_driver_tree", {"id": HIT})],
          queries=[("types", "v2_type_tree", {}),

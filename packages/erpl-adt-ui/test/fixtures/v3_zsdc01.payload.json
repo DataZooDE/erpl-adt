@@ -7014,7 +7014,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
     "changed_at": "2026-12-23 09:41:45",
     "changed_by": "DEVELOPER",
     "curated": false,
@@ -7486,7 +7485,6 @@
     "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
     "object_type": "HCPR",
     "package_or_infoarea": "ZFIXTURES",
-    "schema_version": 4,
     "system_sid": "A4H",
     "technical_name": "ZSDC01"
    },

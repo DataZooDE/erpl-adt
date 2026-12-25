@@ -29,7 +29,7 @@ export const flowRank = (edge: CatalogEdgeRef): number => (isDataFlow(edge) ? 0 
 
 /**
  * What an entity depends on, or what uses it, from its own edges (`outgoing`, catalog_edges) and
- * the edges to it (`incoming`, catalog_where_used). Each answer may hold both.
+ * the edges to it (`incoming`, catalog_edges direction `in`). Each answer may hold both.
  */
 export function neighbors(relation: Relation, outgoing: CatalogEdgeRef[], incoming: CatalogEdgeRef[]): Neighbor[] {
   const depends = relation === 'depends-on';

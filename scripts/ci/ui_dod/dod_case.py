@@ -12,8 +12,8 @@ DATA_FLOW = {"hcpr_input", "lineage", "field_mapping", "xref", "elem-provider"}
 
 
 def dependency_edges(relation: str, out: list, into: list) -> list:
-    """(edge, other end) of `depends-on` or `used-by`, from the raw catalog_edges (`out`) and
-    catalog_where_used (`into`) edges. `uses` is a dependency only from a function module."""
+    """(edge, other end) of `depends-on` or `used-by`, from the raw catalog_edges edges `out` and
+    `into` (direction "in"). `uses` is a dependency only from a function module."""
     def flow(edge):
         return edge["kind"] in DATA_FLOW or (
             edge["kind"] == "uses" and edge.get("from_object_type") != "FUGR/FF")
