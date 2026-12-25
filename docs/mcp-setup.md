@@ -182,7 +182,9 @@ The catalog tools then answer with an error that says how to create it, and work
 | `catalog_export` | The stored catalog as JSON, CSV, OpenMetadata or Mermaid, paged |
 | `catalog_annotate` | Writes definition, owner, line of business, confidentiality; the only writing tool |
 
-Tools that take an object accept `id` or `technical_name`. No tool here calls SAP. Answers are kept small enough
+Tools that take an object accept `id` or `technical_name`. In catalog-only mode (`--tools catalog`) no tool calls SAP.
+With the SAP tools registered as well, `catalog_export` also takes `sid`, which reads SAP now; `system_sid` only
+narrows the stored objects to one system. Answers are kept small enough
 for a model to read; arguments and limits are described in the [CLI usage notes](cli-usage.md#catalog----export-over-mcp-catalog_export).
 `--mode vss|hybrid` search needs embeddings and `GEMINI_API_KEY`, and the query
 text is then sent to the Gemini API.

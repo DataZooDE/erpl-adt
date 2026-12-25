@@ -246,7 +246,9 @@ moves to `curation_orphans` and returns with the same system, type and name.
 
 ### Export
 
-`catalog export` and `catalog_export` read the store only. A package or InfoArea scope adds the loads into its
+`catalog export` reads the store only, and so does `catalog_export` in catalog-only mode. Next to the SAP tools
+`catalog_export` also takes `sid`, which reads SAP now (as `catalog_build` does) instead of the stored objects;
+`system_sid` only narrows the stored objects to one system, and giving both is an error. A package or InfoArea scope adds the loads into its
 members and what they refer to (`scope_reason`: `member`, `connector`, `referenced`); edges leaving the export are
 listed in `external_edges`.
 
