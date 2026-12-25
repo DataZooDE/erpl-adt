@@ -22,6 +22,8 @@ struct BwQuerySelection {
     std::string high;  // Between only
     bool exclude = false;
     bool variable = false;
+    std::string low_text{};  // what SAP shows for the key `low`
+    std::string high_text{};
 };
 
 struct BwQueryRestriction {

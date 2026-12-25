@@ -158,7 +158,8 @@ TEST_CASE("BwReadQueryComponent: renders filter member values, not just the "
             const auto it = ref.attributes.find("formula");
             REQUIRE(it != ref.attributes.end());
             CHECK(it->second ==
-                  "IN (Berlin, London, Paris, New York, San Francisco)");
+                  "IN (1514 \"Berlin\", 1552 \"London\", 1592 \"Paris\", "
+                  "1612 \"New York\", 1614 \"San Francisco\")");
         }
     }
     CHECK(found);
@@ -168,9 +169,8 @@ TEST_CASE("BwReadQueryComponent: renders variable semantics (processing "
           "type, mandatory/optional, default)",
           "[adt][bw][query]") {
     // Real captured traffic: 0D_NW_ACTCMON is a SAPExit-processed, Optional,
-    // SingleValue variable with a default of "1" — previously discarded
-    // entirely (procType/inputType/represents/defaultHint are child
-    // elements, which CollectAttributes' own-attributes-only read misses).
+    // SingleValue variable. Its <defaultValues> select nothing; the "1" in
+    // <defaultHint> is SAP's type hint, not a value of the characteristic.
     MockAdtSession mock;
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
         {200, {}, LoadFixture("bw/live_query_0D_FC_NW_C01_Q0007.xml")}));
@@ -184,7 +184,9 @@ TEST_CASE("BwReadQueryComponent: renders variable semantics (processing "
             found = true;
             const auto it = ref.attributes.find("formula");
             REQUIRE(it != ref.attributes.end());
-            CHECK(it->second == "SAPExit, optional, SingleValue, default: 1");
+            CHECK(it->second == "SAPExit, optional, SingleValue");
+            CHECK(ref.attributes.count("default_values") == 0);
+            CHECK(ref.attributes.at("default_hint") == "1");
         }
     }
     CHECK(found);
@@ -280,8 +282,8 @@ TEST_CASE("BwReadQueryComponent: an excluded value is not rendered as selected",
           "[adt][bw][query]") {
     const auto xml = LoadFixture("bw/live_query_0TCT_MC11_Q0200_trimmed.xml");
     CHECK(RenderedFormula(xml, "0TCT_MC11_RK104", "RESTRICTEDMEASURE") ==
-          "0TCTREQERR WHERE 0TCTBWOTYPE = CUBE AND 0TCTLSTAGRQ NOT IN (#)");
-    CHECK(RenderedFormula(xml, "0TCTSYSID", "FILTER_FIELD") == "NOT IN (Not assigned)");
+          "0TCTREQERR WHERE 0TCTBWOTYPE = CUBE AND 0TCTLSTAGRQ NOT IN (# \"Not Assigned\")");
+    CHECK(RenderedFormula(xml, "0TCTSYSID", "FILTER_FIELD") == "NOT IN (# \"Not assigned\")");
 }
 
 TEST_CASE("BwReadQueryComponent: a selection by variable is not dropped",
@@ -755,10 +757,33 @@ TEST_CASE("BwReadQueryComponent: local structure members keep their restrictions
     CHECK(member.name == "0D_NW_NETV");
     CHECK(member.description == "Net Value stat curr");
     CHECK(member.key_figure == "0D_NW_NETV");
-    CHECK(member.formula == "0D_NW_NETV WHERE 0D_NW_VERS = 0");
+    CHECK(member.formula == "0D_NW_NETV WHERE 0D_NW_VERS = 0 \"Actual\"");
     REQUIRE(member.restrictions.size() == 1);
     CHECK(member.restrictions[0].characteristic == "0D_NW_VERS");
     CHECK(member.restrictions[0].selections[0].low == "0");
+    CHECK(member.restrictions[0].selections[0].low_text == "Actual");
+    CHECK(BwRestrictionsToJson(member.restrictions)[0]["selections"][0]["low_text"] == "Actual");
+}
+
+TEST_CASE("BwReadQueryComponent: a variable's default is what its default values select",
+          "[adt][bw][query]") {
+    const auto d = Component("QUERY", "live_query_0D_FC_AE_VAR_Q02.xml");
+    bool found = false;
+    for (const auto& ref : d.references) {
+        if (ref.type != "VARIABLE") continue;
+        const auto formula = ref.attributes.find("formula");
+        REQUIRE(formula != ref.attributes.end());
+        if (ref.name == "0D_FC_P21") {
+            found = true;
+            CHECK(ref.attributes.at("default_values") == "FC014 \"Pressure Cooker\"");
+            CHECK(formula->second.find("default: FC014 \"Pressure Cooker\"") !=
+                  std::string::npos);
+        } else {
+            INFO(ref.name << ": " << formula->second);
+            CHECK(formula->second.find("default:") == std::string::npos);
+        }
+    }
+    CHECK(found);
 }
 
 TEST_CASE("BwReadQueryComponent: reports the served media type", "[adt][bw][query][mediatype]") {
