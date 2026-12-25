@@ -209,6 +209,9 @@ erpl-adt setup mcp --client claude-desktop --executable "$(command -v erpl-adt)"
     --catalog-db "$PWD/catalog.duckdb" --write
 ```
 
+The first write downloads the DuckDB `fts` and `vss` extensions; see
+[what is downloaded from where](proxies.md#duckdb-extension-downloads), also for switching it off.
+
 See [Catalog](../README.md#catalog) for sync semantics, curation, export, connecting AI clients and
 [sharing the web UI](../README.md#share-the-web-ui-safely).
 

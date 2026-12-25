@@ -5,6 +5,17 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 ## Unreleased
 
+- **[fix]** The HTTP servers compress answers at a fast brotli level (a catalog export took 48 s instead of 4 s), the
+  catalog export reads in bulk, and the web UI's Export page lists its scopes from counts and downloads a large export
+  in pages. `catalog_stats` takes `scopes: true`.
+- **[fix] !** DuckDB extensions (`fts`, `vss`, `anofox_visualization`) are downloaded once with short timeouts, never
+  by a command that only reads; `ERPL_ADT_NO_EXTENSION_INSTALL=1` covers all of them.
+  `ERPL_ADT_DUCKDB_EXTENSION_REPOSITORY` names a mirror.
+- **[fix] !** `catalog sync` in which every scope failed (timeouts) is `failed`. SIGINT and SIGTERM record the run as
+  `interrupted` (exit 130/143). `cache_last_run` is the latest run, failed ones included; new
+  `cache_synced_status`.
+- **[fix] !** `mcp --http` and `catalog webui` refuse to start on unknown config keys, wrong types or an empty token.
+  They send `X-Frame-Options`, `nosniff` and `Referrer-Policy`; `/health` and `/metrics` are 404.
 - **[feature] !** An unknown flag is an error (exit 2) on every command; before, most commands warned and ran.
 - **[feature] !** `catalog sync` ends with status `failed` (non-zero exit) when nothing could be read, exits 2 for a
   package or InfoArea SAP does not have, and leaves no new file behind. MCP catalog tools answer an unknown entity with

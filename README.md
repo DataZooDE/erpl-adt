@@ -366,7 +366,8 @@ What a sync removes and keeps:
 - An entity is removed only if this run listed its package or infoarea completely and did not find it. That covers sub-packages. It never happens on a resumed run.
 - Whatever SAP failed to list, render or read keeps its stored data. The run ends with status `partial` (exit 0), and `incomplete_scopes` and `warnings` say what to repeat with `--resume`.
 - A package or infoarea SAP does not have makes the command exit 2. A run that read nothing (wrong password, no
-  connection, every scope missing) has status `failed`, exits non-zero, and does not leave a new catalog file behind.
+  connection, every scope missing or timing out) has status `failed`, exits non-zero, and does not leave a new catalog file behind.
+- Ctrl-C or SIGTERM stops after the request in progress, records the run as `interrupted` and exits 130 or 143; a second signal stops at once.
 - What you leave out (`--max-depth`, no `--resolve-ddic-types`) is kept too, but does not make the run partial. Without `--resolve-ddic-types`, the fields of includes and append structures, lengths and fixed values are not read; those an earlier sync stored stay.
 - `--resume` needs the same options as the interrupted run. With nothing left to resume it starts a new sync.
 
