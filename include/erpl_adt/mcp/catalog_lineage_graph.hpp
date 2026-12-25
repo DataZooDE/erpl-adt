@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -12,6 +13,25 @@ namespace erpl_adt {
 
 // True for the edge kinds catalog_lineage follows as data flow.
 [[nodiscard]] bool IsDataFlowKind(const std::string& kind);
+
+// Whether from -> to of this edge says where the data goes, so that `to` uses
+// `from`. Otherwise it says "from uses to": also for `uses` of a function
+// module (components/shared/edges.ts of the UI kit has the same rule).
+[[nodiscard]] bool IsDataFlowEdge(const std::string& kind, const std::string& from_object_type);
+
+// The short text of a data flow edge, read along the arrow. `join` is "union"
+// or "join" for a CompositeProvider input, `fields` the mapped target fields.
+[[nodiscard]] std::string LineageEdgeLabel(const std::string& kind, const std::string& from_type,
+                                           const std::string& to_type, const std::string& join,
+                                           std::size_t fields);
+
+// What the label of an edge needs from the edge itself, over several edges
+// between the same two objects.
+struct LineageEdgeFacts {
+    std::string join;
+    std::set<std::string> fields;
+    void Add(const CatalogEdge& edge);
+};
 
 // The limit of edges one walk returns.
 inline constexpr size_t kMaxLineageEdges = 1000;
@@ -48,12 +68,16 @@ struct LineageGraphEdge {
     std::string from_id;
     std::string to_id;
     std::string kind;
+    std::string label{};  // what the line says, at most 24 characters
 };
 
 struct LineageGraph {
     std::vector<LineageNode> nodes;  // by lane, depth, technical name
     std::vector<LineageGraphEdge> edges;
     bool truncated = false;  // the flow goes on behind what is here
+    // Objects found but left out to stay within the limits, per side.
+    size_t omitted_upstream = 0;
+    size_t omitted_downstream = 0;
 };
 
 struct LineageGraphLimits {
@@ -65,7 +89,8 @@ struct LineageGraphLimits {
 // The data flow around one entity: the edges of catalog_lineage (in both
 // directions for Both), except `uses` from a function module, which is a
 // dependency (components/shared/edges.ts of the UI kit). Over the limits the
-// farthest nodes are left out. Empty when the start is not in the catalog.
+// farthest nodes are left out, in turn from upstream and downstream, so that
+// each side gets half of the room unless it needs less. Empty when the start is not in the catalog.
 [[nodiscard]] Result<std::optional<LineageGraph>, Error> BuildLineageGraph(
     ICatalogStore& store, const EntityId& start, LineageDirection direction, int max_depth,
     const LineageGraphLimits& limits = {});

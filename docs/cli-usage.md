@@ -526,13 +526,23 @@ a type (NetWeaver BW: TRFN, DTP, RSDS) answers exit 2 with `route_missing`.
 ### catalog -- edges (MCP tools `catalog_edges`, `catalog_where_used`, `catalog_lineage`)
 
 `catalog_edges {id, direction, kinds, max_results, cursor}` (served by `erpl-adt mcp --catalog-db` and
-`catalog webui`) lists the direct edges of one entity, of every kind. `direction` is `out` (default: what the entity
-depends on or refers to) or `in` (what points at it), `kinds` keeps only these edge kinds, `max_results` defaults
+`catalog webui`) lists the direct edges of one entity, of every kind. `direction` is the direction of the stored
+edge: `out` (default: edges from the entity) or `in` (edges to it). `kinds` keeps only these edge kinds (an unknown kind is an error), `max_results` defaults
 to 50, and `next_cursor` continues while `has_more` is true. It is read-only and calls no SAP system.
 
 Every edge these three tools return names both ends: `from_technical_name`, `from_object_type`,
 `from_display_name`, `to_technical_name`, `to_object_type` and `to_display_name`. The three fields of an end that
 is not in the catalog are `null`; `from_id` and `to_id` are always there.
+
+`catalog_where_used {id, max_results, cursor}` lists what uses the entity, that is what is affected if it changes,
+one hop. Data flow edges (`lineage`, `field_mapping`, `xref`, `elem-provider`, `hcpr_input`, and `uses` other than
+from a function module) run from the source to its user, so these are the edges from the entity; all other edges
+("from uses to") are the ones to it. Each edge names the user in `user_id`, `user_technical_name` and
+`user_object_type`; the answer carries `relation: "used-by"`.
+
+Only `catalog_stats` and `catalog_sync_status` carry the whole cache metadata (`schema_version`,
+`cache_synced_at`, `cache_synced_scope`, `cache_last_run`). Every other catalog answer has `cache_synced_at`, and
+`cache_last_run` only when that run was not `ok`.
 
 Entities (`catalog_get`, `catalog_search` hits) carry `system_sid`, and `catalog_stats` reports `system_sid` with
 `system_sids`: `system_sid` is `null` when the catalog is empty or holds several systems, which `system_sids` lists.
@@ -575,6 +585,7 @@ entity: edges of kind `lineage`, `field_mapping`, `uses`, `xref`, `elem-provider
 feeding a CompositeProvider). Structural relationships are not data flow and are not followed: foreign keys, CDS
 associations, and the BW kinds `uses_iobj`, `attribute`, `compounding`, `unit_of`, `reference`, `exception_ref`,
 `noncumulative_flow`, `stock_coverage` and `trfn_lookup`. `catalog_where_used` still lists all of them.
+A long chain comes in pages: while `has_more` is true pass `cursor` = `next_cursor` (`total_edges` counts the chain).
 
 ### catalog -- lineage diagram (`catalog lineage`, MCP tool `catalog_lineage_diagram`)
 
@@ -584,8 +595,13 @@ erpl-adt catalog lineage catalog.duckdb --id ZSDC01 --direction up --depth 8 --f
 ```
 
 The same data flow as `catalog_lineage`, upstream (negative `depth`) and downstream, with every node's BW layer as
-its `lane`. `uses` from a function module is a dependency and is left out. At most 150 nodes and 300 edges
-(`truncated`). The SVG is drawn by `anofox_plot_diagram` of the
+its `lane`. Every edge has a short `label`, drawn on its line: `DTP load`, `transform`, `load`, `union`, `join` or
+`input` (CompositeProvider), `provides` (query provider), `used by`, with the number of mapped fields where known.
+`uses` from a function module is a dependency and is left out. At most 150 nodes and 300 edges
+(`truncated`); upstream and downstream each get half of the room unless one needs less, and `omitted` counts what
+was left out on each side. Over MCP an answer is kept below about 80000 characters: a large SVG is left out (`svg`
+null, `reason` says so) and, if the nodes alone are too many, fewer are returned. `include_svg: true` returns
+everything, `include_svg: false` never draws, `max_nodes` sets the number of nodes. The SVG is drawn by `anofox_plot_diagram` of the
 [anofox_visualization](https://duckdb.org/community_extensions/extensions/anofox_visualization) DuckDB extension
 (BSL-1.1; not part of erpl-adt). **By default erpl-adt downloads and loads it on first use**: if it is not on
 disk yet, the first diagram (CLI, web UI or MCP call) installs this third-party native code from the DuckDB
@@ -608,7 +624,7 @@ Arguments, all optional:
 | `system_sid` | Only the stored objects of this SAP system (`catalog_stats` lists them in `system_sids`). Not `sid`, which reads SAP now; giving both is an error |
 | `include_curation` | default `true` |
 | `offset`, `limit` | Objects to skip and to return, in id order. `limit` 0 or absent: no limit of its own |
-| `max_chars` | Longest `text`, default 200000. A page holds whole objects, at least one (so a single large object can exceed it). `0`: no limit |
+| `max_chars` | Longest `text`. Default: about 35000 (38000 once escaped), so that the answer stays below about 80000. A page holds whole objects, at least one (so a single large object can exceed it). `0`: no limit |
 
 `max_chars: 0` is honoured over HTTP only, which is how the web UI downloads the whole file in one call; so does
 `catalog export` through a running server. Over stdio, `0` and values above 1000000 fall back to the default.

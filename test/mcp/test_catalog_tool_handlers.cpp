@@ -192,7 +192,6 @@ TEST_CASE("catalog_search: finds a curated entity by full-text match", "[mcp][ca
     CHECK(j["hits"][0]["technical_name"] == "ZCL_PROCUREMENT");
     CHECK(j["hits"][0]["extracted_at"] == "2026-07-19 10:00:00");
     CHECK(j["hits"][0]["changed_at"] == "2026-07-18 09:00:00");
-    CHECK(j.contains("schema_version"));
     CHECK(j.contains("cache_synced_at"));
 }
 
@@ -275,8 +274,7 @@ TEST_CASE("catalog_search: object_type filter narrows results", "[mcp][catalog][
     CHECK(j["hits"][0]["technical_name"] == "ZCL_PROCUREMENT");
 
     auto none = CallTool(registry, "catalog_search", {{"query", ""}, {"object_type", "FUGR/FF"}});
-    auto none_j = ParseContent(none);
-    CHECK(none_j["hits"].empty());
+    CHECK(none.is_error);  // none in this catalog: the error lists what is
 }
 
 TEST_CASE("catalog_object_types: returns distinct (domain, object_type) counts",
@@ -418,12 +416,17 @@ TEST_CASE("catalog_get: unknown id is a param error", "[mcp][catalog][handlers]"
 }
 
 TEST_CASE("catalog_where_used: finds the entity referencing the target", "[mcp][catalog][handlers]") {
-    auto store = MakeSeededStore();
+    std::shared_ptr<DuckDbCatalogStore> store(DuckDbCatalogStore::Open(":memory:").Value());
+    auto tabl_id = DeriveEntityId("A4H", CatalogDomain::Ddic, "TABL", "SFLIGHT");
+    auto clas_id = DeriveEntityId("A4H", CatalogDomain::Abap, "CLAS", "ZCL_PROCUREMENT");
+    CatalogEdge edge(clas_id, tabl_id);
+    edge.id = "fk";
+    edge.kind = "fk";
+    edge.extracted_at = "2026-07-19T10:00:00Z";
+    REQUIRE(store->UpsertEdges({edge}).IsOk());
     ToolRegistry registry;
     RegisterCatalogStoreTools(registry, store);
 
-    auto tabl_id = DeriveEntityId("A4H", CatalogDomain::Ddic, "TABL", "SFLIGHT");
-    auto clas_id = DeriveEntityId("A4H", CatalogDomain::Abap, "CLAS", "ZCL_PROCUREMENT");
     auto result = CallTool(registry, "catalog_where_used", {{"id", tabl_id.Value()}});
     auto j = ParseContent(result);
     REQUIRE(j["edges"].size() == 1);
@@ -642,14 +645,21 @@ TEST_CASE("catalog_lineage: a very wide flow is cut with a sign", "[mcp][catalog
     auto store = MakeGraphStore(edges);
     RegisterCatalogStoreTools(registry, store);
 
-    auto j = ParseContent(CallTool(registry, "catalog_lineage", {{"id", Id("A").Value()}}));
-    CHECK(j["chain"].size() == 1000);
-    CHECK(j["truncated"] == true);
-    CHECK(j["truncated_by"] == "max_edges");
+    size_t edges_seen = 0;
+    nlohmann::json arguments = {{"id", Id("A").Value()}};
+    for (;;) {
+        const auto j = ParseContent(CallTool(registry, "catalog_lineage", arguments));
+        edges_seen += j["chain"].size();
+        CHECK(j["truncated"] == true);
+        CHECK(j["truncated_by"] == "max_edges");
+        if (!j.value("has_more", false)) break;
+        arguments["cursor"] = j["next_cursor"];
+    }
+    CHECK(edges_seen == 1000);
 }
 
 TEST_CASE("catalog_where_used: pages through all users", "[mcp][catalog][handlers]") {
-    auto store = MakeGraphStore({{"A", "Z", "uses"}, {"B", "Z", "uses"}, {"C", "Z", "fk"}});
+    auto store = MakeGraphStore({{"A", "Z", "association"}, {"B", "Z", "uses_iobj"}, {"C", "Z", "fk"}});
     ToolRegistry registry;
     RegisterCatalogStoreTools(registry, store);
 
@@ -791,7 +801,6 @@ TEST_CASE("catalog_edges: outgoing by default, incoming on request",
     CHECK(EdgeIds(j["edges"]) == std::vector<std::string>{"e1", "e2", "e3"});
     CHECK(j["has_more"] == false);
     CHECK(j["next_cursor"].is_null());
-    CHECK(j.contains("schema_version"));
     CHECK(j.contains("cache_synced_at"));
     CHECK(Call(store, "catalog_edges", {{"id", Id("KF").Value()}, {"direction", "out"}}) == j);
 
@@ -1006,7 +1015,7 @@ TEST_CASE("catalog_where_used: a where-used edge and the CompositeProvider input
 
     for (const auto& [tool, arguments] :
          {std::pair<const char*, nlohmann::json>{"catalog_where_used",
-                                                 {{"id", target.Value()}}},
+                                                 {{"id", source.Value()}}},
           {"catalog_edges", {{"id", target.Value()}, {"direction", "in"}}},
           {"catalog_edges", {{"id", source.Value()}}}}) {
         const auto j = ParseContent(CallTool(registry, tool, arguments));
@@ -1105,4 +1114,153 @@ TEST_CASE("catalog_get answers a large entity in parts", "[mcp][catalog][get]") 
     CHECK(ParseContent(whole)["fields"].size() == 2000);
     CHECK(CallTool(registry, "catalog_get", {{"id", id.Value()}, {"sections", {"nope"}}})
               .is_error);
+}
+
+// ===========================================================================
+// where-used answers with the consumers, whichever way the edge runs
+// ===========================================================================
+
+TEST_CASE("catalog_where_used: data flow users are what the entity feeds",
+          "[mcp][catalog][whereused]") {
+    auto store = MakeGraphStore({{"SAL", "HCPR", "hcpr_input"},
+                                 {"SAL", "HCPR", "xref"},
+                                 {"HCPR", "QUERY", "xref"},
+                                 {"TRFN", "SAL", "lineage"},
+                                 {"HCPR", "IOBJ", "uses_iobj"},
+                                 {"OTHER", "HCPR", "uses_iobj"}});
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+    const auto users = [&](const std::string& name) {
+        const auto j = ParseContent(
+            CallTool(registry, "catalog_where_used", {{"id", Id(name).Value()}}));
+        CHECK(j["relation"] == "used-by");
+        std::set<std::string> ids;
+        for (const auto& edge : j["edges"]) ids.insert(edge["user_id"].get<std::string>());
+        return ids;
+    };
+    // The query and the dependent object; not the input SAL.
+    CHECK(users("HCPR") == std::set<std::string>{Id("QUERY").Value(), Id("OTHER").Value()});
+    // The CompositeProvider; not the transformation that loads it.
+    CHECK(users("SAL") == std::set<std::string>{Id("HCPR").Value()});
+    CHECK(users("IOBJ") == std::set<std::string>{Id("HCPR").Value()});
+    CHECK(users("QUERY").empty());
+}
+
+TEST_CASE("catalog_lineage: an empty chain says why", "[mcp][catalog][whereused]") {
+    auto store = MakeGraphStore({{"A", "IOBJ", "uses_iobj"}});
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+    const auto j = ParseContent(
+        CallTool(registry, "catalog_lineage", {{"id", Id("IOBJ").Value()}}));
+    CHECK(j["chain"].empty());
+    CHECK(j["note"].get<std::string>().find("catalog_where_used") != std::string::npos);
+}
+
+TEST_CASE("catalog tools: a filter value the catalog does not have is an error",
+          "[mcp][catalog][filters]") {
+    auto store = MakeSeededStore();
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+    for (const char* key : {"object_type", "subtype", "domain"}) {
+        const auto result = CallTool(registry, "catalog_search", {{key, "NOPE"}});
+        INFO(key);
+        REQUIRE(result.is_error);
+        CHECK(result.content[0]["text"].get<std::string>().find("NOPE") != std::string::npos);
+    }
+    const auto types = CallTool(registry, "catalog_search", {{"object_type", "elem"}});
+    CHECK(types.content[0]["text"].get<std::string>().find("TABL") != std::string::npos);
+
+    const auto kinds = CallTool(registry, "catalog_edges",
+                                {{"technical_name", "SFLIGHT"}, {"kinds", {"usage"}}});
+    REQUIRE(kinds.is_error);
+    CHECK(kinds.content[0]["text"].get<std::string>().find("uses_iobj") != std::string::npos);
+}
+
+TEST_CASE("catalog tools: cache metadata is short outside stats and sync status",
+          "[mcp][catalog][size]") {
+    auto store = MakeSeededStore();
+    REQUIRE(store->RecordSyncRun(Run("ZOK", "2026-07-20", "ok")).IsOk());
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+    const auto j = ParseContent(CallTool(registry, "catalog_search", {{"query", ""}}));
+    CHECK(j["cache_synced_at"] == "2026-07-20 11:00:00");
+    CHECK_FALSE(j.contains("cache_last_run"));
+    CHECK_FALSE(j.contains("cache_synced_scope"));
+    CHECK_FALSE(j.contains("schema_version"));
+    const auto stats = ParseContent(CallTool(registry, "catalog_stats", nlohmann::json::object()));
+    CHECK(stats.contains("schema_version"));
+    CHECK(stats.contains("cache_last_run"));
+}
+
+TEST_CASE("catalog_lineage: a long chain comes in pages that fit", "[mcp][catalog][size]") {
+    std::vector<std::array<std::string, 3>> edges;
+    for (int i = 0; i < 600; ++i) edges.push_back({"A", "B" + std::to_string(i), "lineage"});
+    ToolRegistry registry;
+    auto store = MakeGraphStore(edges);
+    RegisterCatalogStoreTools(registry, store);
+
+    std::set<std::string> seen;
+    nlohmann::json arguments = {{"id", Id("A").Value()}};
+    for (int page = 0; page < 100; ++page) {
+        const auto result = CallTool(registry, "catalog_lineage", arguments);
+        REQUIRE_FALSE(result.is_error);
+        CHECK(result.content.dump().size() + result.structured.dump().size() <= 80000);
+        const auto& j = result.structured;
+        for (const auto& id : EdgeIds(j["chain"])) seen.insert(id);
+        if (!j.value("has_more", false)) break;
+        arguments["cursor"] = j["next_cursor"];
+    }
+    CHECK(seen.size() == 600);
+}
+
+TEST_CASE("catalog_export: the default answer fits a model, paged", "[mcp][catalog][size]") {
+    std::vector<std::array<std::string, 3>> edges;
+    for (int i = 0; i < 300; ++i) edges.push_back({"A", "B" + std::to_string(i), "lineage"});
+    auto store = MakeGraphStore(edges);
+    CatalogFeed feed;
+    feed.system_sid = "A4H";
+    feed.built_at = "2026-07-19T10:00:00Z";
+    for (int i = 0; i < 300; ++i) {
+        CatalogEntity entity(Id("E" + std::to_string(i)));
+        entity.system_sid = "A4H";
+        entity.domain = CatalogDomain::Bw;
+        entity.object_type = "ADSO";
+        entity.technical_name = "E" + std::to_string(i);
+        entity.display_name = std::string(400, 'x');
+        entity.extracted_at = feed.built_at;
+        feed.entities.push_back(std::move(entity));
+    }
+    REQUIRE(store->WriteFeed(feed).IsOk());
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+
+    const auto result = CallTool(registry, "catalog_export", nlohmann::json::object());
+    REQUIRE_FALSE(result.is_error);
+    CHECK(result.content.dump().size() + result.structured.dump().size() <= 80000);
+    CHECK(result.structured["truncated"] == true);
+    CHECK(result.structured.contains("next_offset"));
+    const auto whole = CallTool(registry, "catalog_export", {{"max_chars", 0}});
+    CHECK(whole.structured["truncated"] == false);
+
+    // One object larger than a whole answer is named, and paging goes on.
+    CatalogEntity huge(Id("0HUGE"));
+    huge.system_sid = "A4H";
+    huge.domain = CatalogDomain::Bw;
+    huge.object_type = "ADSO";
+    huge.technical_name = "HUGE";
+    huge.raw_json = R"({"xml":")" + std::string(60000, 'x') + R"("})";
+    huge.extracted_at = feed.built_at;
+    CatalogFeed one;
+    one.system_sid = "A4H";
+    one.built_at = feed.built_at;
+    one.entities.push_back(std::move(huge));
+    std::shared_ptr<DuckDbCatalogStore> big(DuckDbCatalogStore::Open(":memory:").Value());
+    REQUIRE(big->WriteFeed(one).IsOk());
+    ToolRegistry other;
+    RegisterCatalogStoreTools(other, big);
+    const auto skipped = CallTool(other, "catalog_export", nlohmann::json::object());
+    CHECK(skipped.content.dump().size() + skipped.structured.dump().size() <= 80000);
+    CHECK(skipped.structured["entity_count"] == 0);
+    CHECK(skipped.structured["skipped"].get<std::string>().find("catalog_get") !=
+          std::string::npos);
 }
