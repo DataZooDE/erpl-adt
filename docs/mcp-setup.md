@@ -6,6 +6,9 @@ contact SAP and does not change your profile. Without `--write` it only shows
 the entry. `setup verify-mcp` then starts the server the same way and reads
 SAP through it.
 
+To give a client only a catalog file, without SAP, see
+[the catalog over MCP](#the-catalog-over-mcp).
+
 These commands require `v2026.12.03` or later; agy, Codex, `--named-profile` and
 `--clean-env` require `v2026.12.05`. See the
 [installation instructions](getting-started.md#install-and-choose-authentication).
@@ -129,6 +132,95 @@ another object). It stops at the first failed stage and exits nonzero.
 
 Claude Desktop shows the server's stderr in its MCP log (Settings, Developer).
 Do not put passwords in the entry or paste secrets into an issue.
+
+## The catalog over MCP
+
+An AI client can query a catalog file without any SAP connection or profile. The
+catalog is built first with `erpl-adt catalog sync` ([README](../README.md#catalog)).
+This needs a release after `v2026.12.05`.
+
+```sh
+erpl-adt mcp --catalog-db /absolute/path/catalog.duckdb --tools catalog
+erpl-adt setup mcp --client claude-desktop --executable /absolute/path/erpl-adt \
+  --catalog-db /absolute/path/catalog.duckdb --write
+```
+
+The first command is what the client runs (stdio); the second writes that entry.
+`setup mcp` takes the same `--client` values as above. `--tools catalog` leaves
+out every SAP tool, so the client has nothing that writes to SAP. Without
+`--tools catalog`, `--catalog-db` adds the catalog tools to the SAP tools and a
+SAP connection is configured as usual. `--http` serves the same over HTTP
+(`--mcp-port`, default 8383; `--auth-token-env`), see
+[HTTP access control](cli-usage.md#http-transport-and-access-control).
+
+### One server per catalog
+
+A DuckDB file is held by one process at a time. A process that serves a catalog
+(`catalog webui`, the desktop app, `mcp --http`) writes `<catalog>.duckdb.server.json`
+next to it, readable by you only, with its port and token, and removes it on exit.
+A stdio `mcp --catalog-db` started while that file is there sends its calls to that
+server (it says so on stderr), so an AI client works while the web UI is open, with
+nothing to configure. Without a server, the stdio process opens the file only while
+it answers a call. `catalog sync` needs the file for itself: stop the server first.
+
+### Tools
+
+| Tool | Answers |
+| --- | --- |
+| `catalog_search` | Objects matching a text, ranked; filters for domain, type, curated |
+| `catalog_object_types`, `catalog_object_subtypes` | What the catalog holds, with counts |
+| `catalog_get` | One object with its fields and BW details (large ones are paged) |
+| `catalog_where_used`, `catalog_edges` | Direct relationships of an object |
+| `catalog_lineage` | The data flow over several hops, `up` or `down` |
+| `catalog_lineage_diagram` | The data flow around one object, with an SVG |
+| `catalog_driver_tree` | A calculated key figure's formula, where captured |
+| `catalog_stats`, `catalog_sync_status` | Size of the catalog and past sync runs |
+| `catalog_export` | The stored catalog as JSON, CSV, OpenMetadata or Mermaid, paged |
+| `catalog_annotate` | Writes definition, owner, line of business, confidentiality; the only writing tool |
+
+Tools that take an object accept `id` or `technical_name`. No tool here calls SAP.
+`--mode vss|hybrid` search needs embeddings and `GEMINI_API_KEY`, and the query
+text is then sent to the Gemini API.
+
+### MCP apps
+
+The server offers four views as MCP app resources (`ui://` URIs, MIME type
+`text/html;profile=mcp-app`, extension `io.modelcontextprotocol/ui`):
+
+| Resource | Shown for |
+| --- | --- |
+| `ui://erpl-adt/search` | search and type tools |
+| `ui://erpl-adt/entity` | `catalog_get` |
+| `ui://erpl-adt/lineage` | where-used, edges, lineage, diagram, driver tree |
+| `ui://erpl-adt/sync` | `catalog_stats`, `catalog_sync_status` |
+
+A host that supports MCP apps renders the view in the chat; each view is one
+self-contained HTML page that loads nothing from the network. Which hosts support
+MCP apps changes; check your host's documentation. A text-only client ignores the
+views and gets the same data: every result is returned as JSON text and as
+`structuredContent`.
+
+### The lineage picture and its extension
+
+`catalog_lineage_diagram`, `catalog lineage` and the web UI's graph are drawn by
+the [anofox_visualization](https://duckdb.org/community_extensions/extensions/anofox_visualization)
+DuckDB community extension. It is licensed under BSL 1.1, is not part of
+erpl-adt and is not shipped with it. **On first use erpl-adt downloads it from the
+DuckDB community repository and loads this third-party native code into its
+process.**
+
+- `ERPL_ADT_NO_EXTENSION_INSTALL=1` only loads a copy that is already installed.
+- `ERPL_ADT_DUCKDB_EXTENSION_DIR` sets where DuckDB keeps extensions.
+- Without the extension the tool still succeeds: `renderer` is `none`, `svg` is
+  null, `reason` says why, and `nodes` and `edges` are there. The command
+  `catalog lineage --format svg` fails with the reason; use `--format json`.
+- When calls go through a running server, the server's environment counts, not
+  the client's.
+
+The switch above covers this extension only. The catalog also uses DuckDB's `fts`
+and `vss` extensions (text and vector search), which DuckDB downloads when a
+catalog is opened and they are missing. Offline without them, search still matches
+names but has no full-text ranking.
 
 ## Verification scope
 
