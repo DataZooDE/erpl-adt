@@ -1,4 +1,5 @@
 #include <erpl_adt/storage/duckdb_catalog_store.hpp>
+#include <erpl_adt/storage/duckdb_extensions.hpp>
 
 #include <erpl_adt/adt/catalog_hash.hpp>
 #include <erpl_adt/adt/catalog_ids.hpp>
@@ -803,7 +804,7 @@ bool IsBrowseAll(const std::string& trimmed) { return trimmed.empty() || trimmed
 // Running the rebuild in autocommit mode contains any fts failure to the search
 // index alone: FTS search degrades to "no results", but the catalog data that
 // was already committed stays durable.
-void RebuildFtsIndex(duckdb::Connection& con) {
+void RebuildFtsIndex(duckdb::Connection& con, const ExtensionOptions& extensions) {
     // head: what an object is called and described as. body: its fields.
     con.Query(
         std::string("CREATE OR REPLACE TABLE search_docs AS "
@@ -814,8 +815,7 @@ void RebuildFtsIndex(duckdb::Connection& con) {
         "FROM entities e LEFT JOIN (SELECT entity_id, "
         "string_agg(concat_ws(' ', name, description), ' ' ORDER BY name, id) AS body "
         "FROM fields GROUP BY entity_id) f ON f.entity_id = e.id");
-    auto install = con.Query("INSTALL fts; LOAD fts;");
-    if (!install->HasError()) {
+    if (!LoadExtension(con, {"fts"}, extensions)) {
         // Digits stay: the default tokenizer drops them from technical names.
         con.Query(
             R"sql(PRAGMA create_fts_index('search_docs', 'entity_id', 'head', 'body', )sql"
@@ -824,12 +824,12 @@ void RebuildFtsIndex(duckdb::Connection& con) {
 }
 
 // A file of an older build has an index without the field texts.
-void UpgradeTextIndex(duckdb::Connection& con) {
-    if (con.Query("INSTALL fts; LOAD fts;")->HasError()) return;
+void UpgradeTextIndex(duckdb::Connection& con, const ExtensionOptions& extensions) {
+    if (LoadExtension(con, {"fts"}, extensions)) return;
     if (FindTextIndex(con) == TextIndex::HeadAndBody) return;
     auto entities = Rows(con.Query("SELECT count(*) FROM entities"));
     if (entities->HasError() || entities->GetValue<int64_t>(0, 0) == 0) return;
-    RebuildFtsIndex(con);
+    RebuildFtsIndex(con, extensions);
 }
 
 } // anonymous namespace
@@ -841,6 +841,7 @@ struct DuckDbCatalogStore::Impl {
     // waits for its commit.
     bool in_batch = false;
     bool index_stale = false;
+    ExtensionOptions extensions;
     // Table -> columns of the file. Fixed once it is open.
     std::map<std::string, std::unordered_set<std::string>> columns;
 
@@ -867,7 +868,7 @@ struct DuckDbCatalogStore::Impl {
             return;
         }
         try {
-            RebuildFtsIndex(*con);
+            RebuildFtsIndex(*con, extensions);
         } catch (const std::exception& ex) {
             LogWarn("catalog", std::string("the search index was not rebuilt: ") + ex.what());
         }
@@ -948,35 +949,22 @@ Result<std::unique_ptr<DuckDbCatalogStore>, Error> DuckDbCatalogStore::Open(
             }
         }
 
-        // Optional override of DuckDB's extension directory. Useful for
-        // air-gapped/offline installs where the default `~/.duckdb` location
-        // isn't writable, and as a deterministic test seam (pointing at an
-        // un-creatable directory makes INSTALL/LOAD fail predictably without
-        // network). Applied before any INSTALL/LOAD below.
-        if (const char* ext_dir = std::getenv("ERPL_ADT_DUCKDB_EXTENSION_DIR")) {
-            if (ext_dir[0] != '\0') {
-                std::ostringstream set_dir;
-                set_dir << "SET extension_directory='" << ext_dir << "'";
-                store->impl_->con->Query(set_dir.str());
-            }
-        }
+        // Where extensions come from, and that none is fetched behind our back.
+        store->impl_->extensions = ExtensionOptions::FromEnvironment();
+        ConfigureExtensions(*store->impl_->db, *store->impl_->con, store->impl_->extensions);
 
         if (read_only) {
-            // Extension loading is per-process, not per-database-file — a
-            // read-only search session started fresh (e.g. `catalog search`)
-            // still needs fts/vss LOADed itself to see match_bm25/
-            // array_cosine_distance, even though the index was built by an
-            // earlier write session. Best-effort: no network on first run
-            // just means SearchFts/SearchVss degrade to empty results below.
-            // Read-write opens don't need this here — WriteFeed and friends
-            // each (re-)install fts with their own error-guarding, and vss is
-            // (re-)installed just below — running an extra, unguarded
-            // install attempt this early (before the schema DDL even runs)
-            // gains nothing for the write path and risks whatever a failed/
-            // slow extension fetch does to a brand-new connection's state
-            // before any tables exist.
-            store->impl_->con->Query("INSTALL fts; LOAD fts;");
-            store->impl_->con->Query("INSTALL vss; LOAD vss;");
+            // Extension loading is per-process, not per file: a reader needs
+            // fts/vss loaded to use the index a writer built. A reader only
+            // loads what is installed; without it search matches names.
+            for (const char* name : {"fts", "vss"}) {
+                ExtensionRequest request{name};
+                request.may_install = false;
+                if (auto failed = LoadExtension(*store->impl_->con, request,
+                                                store->impl_->extensions)) {
+                    LogInfo("catalog", *failed);
+                }
+            }
         } else {
             auto result = store->impl_->con->Query(kSchemaDdl);
             if (result->HasError()) {
@@ -1007,14 +995,13 @@ Result<std::unique_ptr<DuckDbCatalogStore>, Error> DuckDbCatalogStore::Open(
                 store->impl_->con->Query(insert.str());
             }
 
-            UpgradeTextIndex(*store->impl_->con);
+            UpgradeTextIndex(*store->impl_->con, store->impl_->extensions);
 
             // VSS is best-effort: on a first run without network access, the
             // extension can't be installed, and entity_embeddings simply
             // doesn't exist — WriteEmbedding/SearchVss degrade accordingly
             // rather than failing the whole Open() call.
-            auto vss_install = store->impl_->con->Query("INSTALL vss; LOAD vss;");
-            if (!vss_install->HasError()) {
+            if (!LoadExtension(*store->impl_->con, {"vss"}, store->impl_->extensions)) {
                 store->impl_->con->Query("SET hnsw_enable_experimental_persistence = true;");
                 std::ostringstream create_embeddings;
                 // No PRIMARY KEY here deliberately — a PK forces an ART
