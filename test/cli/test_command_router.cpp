@@ -147,7 +147,7 @@ TEST_CASE("CommandRouter: unknown command returns 1", "[cli][router]") {
     const char* argv[] = {"erpl-adt", "unknown", "cmd"};
     int exit_code = router.Dispatch(3, argv);
 
-    CHECK(exit_code == 1);
+    CHECK(exit_code == 2);
 }
 
 TEST_CASE("CommandRouter: handler return code propagated", "[cli][router]") {
@@ -382,7 +382,7 @@ TEST_CASE("CommandRouter: unknown group with --help returns 1", "[cli][router][h
 
     const char* argv[] = {"erpl-adt", "nonexistent", "--help"};
     int exit_code = router.Dispatch(3, argv);
-    CHECK(exit_code == 1);
+    CHECK(exit_code == 2);
 }
 
 // ===========================================================================
@@ -532,7 +532,7 @@ TEST_CASE("CommandRouter: --json unknown command outputs JSON error", "[cli][rou
 
     const char* argv[] = {"erpl-adt", "--json", "bogus", "cmd"};
     int exit_code = router.Dispatch(4, argv);
-    CHECK(exit_code == 1);
+    CHECK(exit_code == 2);
 }
 
 TEST_CASE("CommandRouter: --json missing group outputs JSON error", "[cli][router][json]") {
@@ -541,7 +541,7 @@ TEST_CASE("CommandRouter: --json missing group outputs JSON error", "[cli][route
 
     const char* argv[] = {"erpl-adt", "--json"};
     int exit_code = router.Dispatch(2, argv);
-    CHECK(exit_code == 1);
+    CHECK(exit_code == 2);
 }
 
 TEST_CASE("CommandRouter: --no-xref-edges is treated as boolean flag (5lu)", "[cli][router]") {
@@ -572,7 +572,7 @@ TEST_CASE("CommandRouter: --json unknown action in known group outputs JSON erro
 
     const char* argv[] = {"erpl-adt", "--json", "search", "nonexistent"};
     int exit_code = router.Dispatch(4, argv);
-    CHECK(exit_code == 1);
+    CHECK(exit_code == 2);
 }
 
 // ===========================================================================

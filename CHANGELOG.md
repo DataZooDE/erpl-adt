@@ -6,6 +6,9 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 ## Unreleased
 
 - **[feature] !** An unknown flag is an error (exit 2) on every command; before, most commands warned and ran.
+- **[fix] !** Usage errors (unknown command, missing argument, bad value, ambiguous name; JSON category `validation`)
+  exit 2 like unknown flags; before they exited 99, or 1 for an unknown command. A bare group with `--json`
+  exits 2 (it exited 0), and an unknown command with `--json` answers in JSON and names the right word.
 - **[fix] !** The MCP `adt_*` tools take an object name or a URI, resolved as the CLI does (`adt_lock`, `adt_unlock`
   and `adt_delete_object` still take a URI). `adt_read_source` and `adt_write_source` accept an object URI and work on
   its main source. Unknown arguments, wrong types and out-of-range values are refused. `adt_list_transports` defaults

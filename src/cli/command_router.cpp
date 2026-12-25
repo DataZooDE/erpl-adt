@@ -10,7 +10,8 @@ namespace erpl_adt {
 
 namespace {
 
-constexpr int kUnknownFlagExitCode = 2;
+// A misused command line: unknown command or flag, missing argument.
+constexpr int kUsageExitCode = 2;
 
 // Check if --json appears anywhere in argv (for pre-parse error formatting).
 bool HasJsonFlag(int argc, const char* const* argv) {
@@ -21,10 +22,10 @@ bool HasJsonFlag(int argc, const char* const* argv) {
 }
 
 // Emit a JSON-formatted error object to stderr.
-void PrintJsonError(const std::string& message, std::ostream& out, int exit_code = 99) {
+void PrintJsonError(const std::string& message, std::ostream& out, int exit_code = kUsageExitCode) {
     // Built with the JSON library (the message holds user input, e.g. a flag
     // name) and in the shape of every other error: a usage error is
-    // category "validation", exit code 99 (#84).
+    // category "validation", exit code 2.
     out << nlohmann::json{{"error", {{"message", message},
                                      {"category", "validation"},
                                      {"exit_code", exit_code}}}}
@@ -157,9 +158,9 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
                 if (HasGroup(group)) {
                     if (json_mode) {
                         PrintJsonError("Missing action for group '" + group + "'", std::cerr);
-                    } else {
-                        PrintGroupHelp(group, std::cout);
+                        return kUsageExitCode;
                     }
+                    PrintGroupHelp(group, std::cout);
                     return 0;
                 }
             }
@@ -171,15 +172,18 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
             std::cerr << "Error: " << err << "\n";
             PrintHelp(std::cerr);
         }
-        return 1;
+        return kUsageExitCode;
     }
 
     auto args = std::move(parse_result).Value();
     json_mode = json_mode || args.flags.count("json") > 0;
 
     if (args.bare_group && bare_default_groups_.count(args.group) == 0 && HasGroup(args.group)) {
-        if (json_mode) PrintJsonError("Missing action for group '" + args.group + "'", std::cerr);
-        else PrintGroupHelp(args.group, std::cout);
+        if (json_mode) {
+            PrintJsonError("Missing action for group '" + args.group + "'", std::cerr);
+            return kUsageExitCode;
+        }
+        PrintGroupHelp(args.group, std::cout);
         return 0;
     }
     if (args.action.empty()) {
@@ -197,7 +201,7 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
                     std::cerr << "Error: unknown command group '" << args.group << "'\n";
                     PrintHelp(std::cerr);
                 }
-                return 1;
+                return kUsageExitCode;
             }
             return 0;
         }
@@ -213,7 +217,7 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
                           << " <action> [args]\n";
                 PrintHelp(std::cerr);
             }
-            return 1;
+            return kUsageExitCode;
         }
     }
 
@@ -232,7 +236,7 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
                 std::cerr << "Error: unknown command group '" << args.group << "'\n";
                 PrintHelp(std::cerr);
             }
-            return 1;
+            return kUsageExitCode;
         }
         return 0;
     }
@@ -252,7 +256,7 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
                           << " " << args.action << "'\n";
                 PrintHelp(std::cerr);
             }
-            return 1;
+            return kUsageExitCode;
         }
         return 0;
     }
@@ -284,7 +288,7 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
                 PrintHelp(std::cerr);
             }
         }
-        return 1;
+        return kUsageExitCode;
     }
 
     std::vector<std::string> known = GlobalFlagNames();
@@ -313,11 +317,11 @@ int CommandRouter::Dispatch(int argc, const char* const* argv) const {
                                     ". Nothing was done; see 'erpl-adt " + args.group + " " +
                                     args.action + " --help'.";
         if (json_mode) {
-            PrintJsonError(message, std::cerr, kUnknownFlagExitCode);
+            PrintJsonError(message, std::cerr, kUsageExitCode);
         } else {
             std::cerr << "Error: " << message << "\n";
         }
-        return kUnknownFlagExitCode;
+        return kUsageExitCode;
     }
 
     return it->second.handler(args);

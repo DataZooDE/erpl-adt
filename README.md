@@ -267,17 +267,17 @@ GLOBAL FLAGS
 BW, CATALOG, MCP, LOGIN — see the sections below and `erpl-adt <command> --help`
 
 EXIT CODES
-  0  Success           1  Connection/auth     2  Not found
+  0  Success           1  Connection/auth     2  Not found / usage error
   3  Clone error       4  Pull error          5  Activation failed
   6  Lock conflict     7  Unit test failed    8  ATC / syntax error
-  9  Transport error   10 Timeout             99 Internal error / invalid input
+  9  Transport error   10 Timeout             99 Internal error
 
   5, 7 and 8 are outcomes, the same in text and --json mode: activate (failed > 0),
   test (a method failed) and check (a priority-1 finding) or source check (an error
   message) exit non-zero, and the JSON on stdout still says what failed.
 
-  Exit 99 is an internal error or invalid input; with --json the error's category
-  ("internal" or "validation") says which.
+  A usage error (unknown command or flag, missing argument, bad value) exits 2 with
+  category "validation". With --json the exit code equals the error's exit_code.
 ```
 
 ## MCP server
