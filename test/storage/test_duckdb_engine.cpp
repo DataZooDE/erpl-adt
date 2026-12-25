@@ -160,11 +160,14 @@ TEST_CASE("DuckDB engine: a catalog written by DuckDB 1.4.3 opens for writing",
         run.status = "ok";
         REQUIRE(store.Value()->RecordSyncRun(run).IsOk());
     }
-    auto store = DuckDbCatalogStore::Open(old.path.string(), /*read_only=*/true);
-    REQUIRE(store.IsOk());
-    CheckStoredCatalog(*store.Value());
-    CHECK(store.Value()->RecentSyncRuns(10).Value().size() == 2);
+    {
+        auto store = DuckDbCatalogStore::Open(old.path.string(), /*read_only=*/true);
+        REQUIRE(store.IsOk());
+        CheckStoredCatalog(*store.Value());
+        CHECK(store.Value()->RecentSyncRuns(10).Value().size() == 2);
+    }
 
+    // Windows opens a file once: the store above has to be closed.
     duckdb::DuckDB db(old.path.string().c_str());
     duckdb::Connection con(db);
     CHECK(Scalar(con, "SELECT count(*) FROM edges") == "47");
