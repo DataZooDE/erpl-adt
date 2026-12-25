@@ -349,7 +349,8 @@ def test_export(erpl_binary, sql, ui, tmp_path):
     for fmt, title in FORMATS:
         lines = ui.lines("/admin/feed", {"wait": scopes[0]["scope"]}, {"click": title},
                          shot="export-ZFIXTURES" if fmt == "openmetadata" else None)
-        assert f"{scopes[0]['n']} objects" in " ".join(lines)
+        # The export brings more than the InfoArea holds: the page says both.
+        assert f"objects, {scopes[0]['n']} listed in it" in " ".join(lines)
         [command] = [line for line in lines if line.startswith("erpl-adt catalog build")]
         assert command == (f"erpl-adt catalog build --sid {system} --infoarea ZFIXTURES "
                            f"--format {fmt}")
