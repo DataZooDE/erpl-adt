@@ -556,7 +556,7 @@ void CollectDataFlowEnds(IAdtSession& session, const BwExportOptions& options,
             xref.object_version = "A";
             xref.association = incoming ? "005" : "004";
 
-            const std::string endpoint = "/sap/bw/modeling/repo/is/xref?objectType=" + type +
+            const std::string endpoint = "/sap/bw/modeling/repo/is/xref?objectType=" + UrlEncode(type) +
                                          "&objectName=" + UrlEncode(name) +
                                          "&association=" + *xref.association;
             auto res = BwGetXrefsDetailed(session, xref);

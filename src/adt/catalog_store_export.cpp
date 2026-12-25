@@ -178,9 +178,9 @@ Result<CatalogStoreExport, Error> ExportCatalogStore(ICatalogStore& store,
         }
         for (std::size_t first = 0; first < bw.size(); first += kBatch) {
             const auto last = std::min(bw.size(), first + kBatch);
-            std::vector<EntityId> ids;
-            for (std::size_t i = first; i < last; ++i) ids.push_back(feed.entities[bw[i]].id);
-            auto read = store.GetBwRowsOf(ids);
+            std::vector<EntityId> batch_ids;
+            for (std::size_t i = first; i < last; ++i) batch_ids.push_back(feed.entities[bw[i]].id);
+            auto read = store.GetBwRowsOf(batch_ids);
             if (read.IsErr()) return R::Err(std::move(read).Error());
             auto rows = std::move(read).Value();
             for (std::size_t i = first; i < last; ++i) {

@@ -133,6 +133,9 @@ jobs:
         if: runner.os != 'Windows'
         run: python3 scripts/ci/webui_smoke.py --binary build/erpl-adt
 
+      - name: Set up uv (UI acceptance, release tooling, E2E)
+        uses: astral-sh/setup-uv@v6
+
       - name: Catalog UI SQL acceptance (payloads equal SQL)
         if: runner.os == 'Linux'
         env:
@@ -144,9 +147,6 @@ jobs:
           tar xzf "$RUNNER_TEMP/duckdb_cli.tar.gz" -C "$RUNNER_TEMP/duckdb-cli" duckdb
           chmod +x "$RUNNER_TEMP/duckdb-cli/duckdb"
           PATH="$RUNNER_TEMP/duckdb-cli:$PATH" uv run --no-project --with-requirements scripts/ci/ui_dod/requirements.txt pytest -q scripts/ci/ui_dod
-
-      - name: Set up uv for session lifecycle E2E
-        uses: astral-sh/setup-uv@v6
 
       - name: Release tooling regression tests
         run: uv run --project test/integration_py python -m unittest discover -s test/ci -v
