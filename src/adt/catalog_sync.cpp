@@ -119,6 +119,10 @@ Result<void, Error> KeepStoredDetails(ICatalogStore& store, const std::set<std::
         if (complete) continue;
         const bool bw = entity.domain == CatalogDomain::Bw;
         if (bw) {
+            // Named only by its technical name: the description was not read.
+            if (entity.display_name == entity.technical_name) {
+                entity.display_name = old.display_name;
+            }
             if (!entity.object_subtype) entity.object_subtype = old.object_subtype;
             if (!entity.created_by) entity.created_by = old.created_by;
             if (!entity.changed_by) entity.changed_by = old.changed_by;

@@ -703,6 +703,27 @@ TEST_CASE("CatalogBuild BW: a query found through xref keeps its definition",
     CHECK(query->changed_by.has_value());
 }
 
+TEST_CASE("CatalogSync BW: a run without InfoObject details keeps their descriptions",
+          "[adt][catalog][sync][bw][noiobj]") {
+    BwStub sap;
+    AdsoArea(sap);
+    sap.Route("infoproviderstructure/area/0iobj", Nodes({{"IOBJ", "0D_FC_PRICE"}}));
+    auto opened = DuckDbCatalogStore::Open(":memory:");
+    REQUIRE(opened.IsOk());
+    auto& store = *opened.Value();
+    REQUIRE(CatalogSync(sap, store, Options({"0IOBJ"}), "").IsOk());
+    const auto price = Id("IOBJ", "0D_FC_PRICE");
+    const auto described = store.GetEntity(price).Value()->display_name;
+    REQUIRE(described != "0D_FC_PRICE");
+
+    auto options = Options({"0IOBJ"});
+    options.iobj_details = false;
+    const auto second = CatalogSync(sap, store, options, "");
+    REQUIRE(second.IsOk());
+    CHECK(store.GetEntity(price).Value()->display_name == described);
+    CHECK(second.Value().changed == 0);
+}
+
 TEST_CASE("CatalogSync BW: a run without InfoObject details deletes nothing they defined",
           "[adt][catalog][sync][bw][noiobj]") {
     BwStub sap;
