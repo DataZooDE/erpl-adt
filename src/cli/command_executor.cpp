@@ -3840,8 +3840,8 @@ char g_interrupt_remove[2][1024];  // files of a catalog with nothing in it yet
 // The signal that asked the sync to stop; 0: none.
 std::atomic<int> g_interrupt_signal{0};
 
-// The first signal asks the sync to stop, which records the run; a second one,
-// or a request that does not end within 30 seconds, stops the process.
+// The first signal asks the sync to stop, which records the run after the
+// request in progress; a second one stops the process.
 extern "C" void OnSyncInterrupt(int signal_number) {
     if (g_interrupt_signal.exchange(signal_number) == 0) {
         static const char notice[] =
@@ -3851,7 +3851,6 @@ extern "C" void OnSyncInterrupt(int signal_number) {
 #else
         const auto written_notice = ::write(2, notice, sizeof(notice) - 1);
         static_cast<void>(written_notice);
-        ::alarm(30);
 #endif
         std::signal(signal_number, OnSyncInterrupt);  // one-shot on some systems
         return;
@@ -3973,9 +3972,6 @@ int HandleCatalogSync(const CommandArgs& args) {
     };
 
     auto result = CatalogSync(*session, *store, *options, scope_label, pipeline);
-#ifndef _WIN32
-    ::alarm(0);
-#endif
     std::signal(SIGINT, SIG_DFL);
     std::signal(SIGTERM, SIG_DFL);
     const bool nothing_stored = [&] {
