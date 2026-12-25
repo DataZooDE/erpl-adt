@@ -62,6 +62,19 @@ Result<fs::path, std::string> ExistingFile(const std::string& value, const std::
     if (error) return Path::Err("Cannot resolve the " + label + " path.");
     return Path::Ok(stable);
 }
+// The catalog may not exist yet (a client can be set up before the first
+// sync): a path to nothing is made absolute and left alone.
+Result<fs::path, std::string> CatalogFile(const std::string& value) {
+    using Path = Result<fs::path, std::string>;
+    std::error_code error;
+    if (value.empty() || fs::exists(fs::u8path(value), error)) {
+        return ExistingFile(value, "catalog-db");
+    }
+    const auto path = fs::absolute(fs::u8path(value), error);
+    if (error) return Path::Err("Cannot resolve the catalog-db path.");
+    if (const auto invalid = ValidateUtf8Text(path.u8string(), false)) return Path::Err(*invalid);
+    return Path::Ok(path);
+}
 Result<Json, std::string> ReadConfig(const fs::path& path) {
     using Config = Result<Json, std::string>;
     std::ifstream file(path, std::ios::binary);
@@ -207,7 +220,7 @@ Result<ServerRoute, std::string> CatalogRoute(const CommandArgs& args) {
         return Route::Err("--catalog-db writes a catalog-only entry, which needs no SAP profile; "
                           "leave --profile and --named-profile out.");
     }
-    const auto file = ExistingFile(Flag(args, "catalog-db"), "catalog-db");
+    const auto file = CatalogFile(Flag(args, "catalog-db"));
     if (file.IsErr()) return Route::Err(file.Error());
     ServerRoute route;
     route.arguments = {"mcp", "--catalog-db", file.Value().u8string(), "--tools", "catalog"};

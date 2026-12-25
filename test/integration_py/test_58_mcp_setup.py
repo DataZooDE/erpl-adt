@@ -627,3 +627,21 @@ def test_mcp_still_exits_on_a_configuration_error_with_a_credential(setup_contex
     assert process.returncode != 0
     assert 'cannot be reused' in process.stderr
     assert not process.stdout.strip()
+
+
+def test_setup_accepts_a_catalog_that_is_not_synced_yet(setup_context):
+    _, executable, _, unrelated = setup_context
+    result = invoke(setup_context, '--client', 'claude-code', '--executable', executable,
+                    '--catalog-db', 'later.duckdb')
+    assert result.returncode == 0, result.stdout + result.stderr
+    args = json.loads(result.stdout)['mcpServers']['erpl-adt']['args']
+    assert args == ['mcp', '--catalog-db', str(unrelated / 'later.duckdb'), '--tools', 'catalog']
+    assert not (unrelated / 'later.duckdb').exists()
+
+
+def test_setup_rejects_a_directory_as_catalog(setup_context):
+    _, executable, _, unrelated = setup_context
+    result = invoke(setup_context, '--client', 'claude-code', '--executable', executable,
+                    '--catalog-db', unrelated)
+    assert result.returncode != 0
+    assert 'catalog-db' in result.stdout + result.stderr
