@@ -323,13 +323,13 @@ class TestBwLineage:
     def test_read_query_invalid_layout_fails(self, cli):
         """read-query with unsupported layout fails with validation error."""
         result = cli.run_no_json("bw", "read-query", "0D_FC_NW_C01_Q0007", "--layout=wide")
-        assert result.returncode == 99
+        assert result.returncode == 2
         assert "invalid --layout" in result.stderr.lower()
 
     def test_read_query_invalid_direction_fails(self, cli):
         """read-query with unsupported direction fails with validation error."""
         result = cli.run_no_json("bw", "read-query", "0D_FC_NW_C01_Q0007", "--direction=BT")
-        assert result.returncode == 99
+        assert result.returncode == 2
         assert "invalid --direction" in result.stderr.lower()
 
     def test_read_query_json_reduction_metadata(self, cli):
@@ -418,7 +418,7 @@ class TestBwLineage:
         result = cli.run_no_json(
             "bw", "read-query", "0D_FC_NW_C01_Q0007", "--focus-role=everything"
         )
-        assert result.returncode == 99
+        assert result.returncode == 2
         assert "invalid --focus-role" in result.stderr.lower()
 
     def test_read_query_invalid_max_nodes_per_role_fails(self, cli):
@@ -426,7 +426,7 @@ class TestBwLineage:
         result = cli.run_no_json(
             "bw", "read-query", "0D_FC_NW_C01_Q0007", "--max-nodes-per-role=0"
         )
-        assert result.returncode == 99
+        assert result.returncode == 2
         assert "invalid --max-nodes-per-role" in result.stderr.lower()
 
     def test_read_query_invalid_json_shape_fails(self, cli):
@@ -434,7 +434,7 @@ class TestBwLineage:
         result = cli.run_no_json(
             "bw", "read-query", "0D_FC_NW_C01_Q0007", "--json-shape=flat"
         )
-        assert result.returncode == 99
+        assert result.returncode == 2
         assert "invalid --json-shape" in result.stderr.lower()
 
     def test_read_query_invalid_lineage_max_steps_fails(self, cli):
@@ -442,7 +442,7 @@ class TestBwLineage:
         result = cli.run_no_json(
             "bw", "read-query", "0D_FC_NW_C01_Q0007", "--lineage-max-steps=0"
         )
-        assert result.returncode == 99
+        assert result.returncode == 2
         assert "invalid --lineage-max-steps" in result.stderr.lower()
 
     def test_read_query_upstream_dtp_for_non_query_fails(self, cli):
@@ -450,7 +450,7 @@ class TestBwLineage:
         result = cli.run_no_json(
             "bw", "read-query", "variable", "0D_NW_ACTCMON", "--upstream-dtp=DTP_ZSALES"
         )
-        assert result.returncode == 99
+        assert result.returncode == 2
         assert "only supported for query components" in result.stderr.lower()
 
     def test_read_query_mermaid_renderable_with_mmdc(self, cli):

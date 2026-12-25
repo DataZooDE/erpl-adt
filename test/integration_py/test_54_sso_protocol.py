@@ -183,7 +183,7 @@ def test_login_rejects_incompatible_transport_options(tmp_path, mode, extra):
         "--user", "FIXTURE", "--password", "fixture", "--snc-library", "unused",
         "--snc-partner", "p:CN=unused", *extra], cwd=tmp_path, env=env,
         text=True, capture_output=True, timeout=10)
-    assert result.returncode == 99, result.stdout + result.stderr
+    assert result.returncode == 2, result.stdout + result.stderr
     assert not (tmp_path / ".adt.creds").exists()
 
 

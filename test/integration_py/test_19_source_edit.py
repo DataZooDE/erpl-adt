@@ -141,18 +141,18 @@ class TestSourceEdit:
             f"Expected 'No changes written' in output:\n{combined[:500]}"
         )
 
-    def test_edit_missing_arg_returns_99(self, cli):
-        """source edit with no positional arg exits 99."""
+    def test_edit_missing_arg_exits_2(self, cli):
+        """source edit with no positional arg exits 2."""
         result = _run_with_editor(cli, "true")
-        assert result.returncode == 99, (
-            f"Expected exit 99 for missing arg, got {result.returncode}."
+        assert result.returncode == 2, (
+            f"Expected exit 2 for missing arg, got {result.returncode}."
         )
 
-    def test_edit_invalid_section_returns_99(self, test_class, cli):
-        """source edit with invalid --section exits 99."""
+    def test_edit_invalid_section_exits_2(self, test_class, cli):
+        """source edit with invalid --section exits 2."""
         source_uri = test_class["uri"] + "/source/main"
         result = _run_with_editor(cli, "true", source_uri, "--section", "bogus")
-        assert result.returncode == 99
+        assert result.returncode == 2
 
     def test_edit_nonexistent_object_fails(self, cli):
         """source edit of non-existent URI exits non-zero."""

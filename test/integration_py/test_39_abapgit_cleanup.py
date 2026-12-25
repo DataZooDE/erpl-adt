@@ -49,7 +49,7 @@ class TestHelperCleanup:
 
             # A typo in the age is refused before anything is touched.
             typo = cli.run("abapgit", "cleanup", "--older-than", "10x")
-            assert typo.returncode == 99, typo.stdout + typo.stderr
+            assert typo.returncode == 2, typo.stdout + typo.stderr
             assert "10x" in typo.stdout + typo.stderr
             assert mine in _helpers(cli)
 

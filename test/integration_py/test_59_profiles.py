@@ -516,7 +516,7 @@ def test_native_enrollment_refuses_mistyped_connection_flags(profiles_context, t
     result = invoke('profile', 'enroll', source, '--name', 'DEV', '--clinet', '100',
                     '--password-env', 'PROFILE_TEST_PASSWORD', '--json',
                     extra_env={'DBUS_SESSION_BUS_ADDRESS': 'invalid:'})
-    assert result.returncode == 99, result.stdout + result.stderr
+    assert result.returncode == 2, result.stdout + result.stderr
     assert 'Unknown flag --clinet' in result.stdout + result.stderr
     assert not (home / 'profiles.json').exists()
 

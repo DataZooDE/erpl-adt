@@ -411,5 +411,5 @@ class TestSyncRemovesOnlyWhatIsGone:
         with cli_without_routes(failing=[listing_of(PACKAGE)]) as runner:
             assert runner.run_ok(*sync)["status"] == "partial"
         code, out, err = outcome(cli.run(*sync, "--resume", "--max-depth", "1"))
-        assert code == 99, out
+        assert code == 2, out
         assert "--max-depth" in json.loads(err)["error"]["message"]

@@ -133,7 +133,7 @@ class TestSourceSections:
     def test_activate_without_a_known_object_writes_nothing(self, cli, tmp_path):
         result = put(cli, tmp_path, "/sap/bc/adt/programs/programs/zt133_a_none", "x",
                      "--section", "testclasses", "--optimistic", "--activate")
-        assert result.returncode == 99
+        assert result.returncode == 2
         assert "Nothing was written" in result.stderr
 
 
@@ -148,7 +148,7 @@ class TestNames:
             ("source", "read", "MATNR"): ["/ddic/dataelements/matnr", "/ddic/domains/matnr"],
         }.items():
             result = run(cli, *args)
-            assert result.returncode == 99, (args, result.stdout[:200])
+            assert result.returncode == 2, (args, result.stdout[:200])
             error = json.loads(result.stderr)["error"]
             assert all(uri in error["message"] for uri in uris), error
             assert len(error["candidates"]) >= len(uris), error
