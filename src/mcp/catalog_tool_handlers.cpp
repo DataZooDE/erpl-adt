@@ -338,6 +338,13 @@ Result<CatalogEntity, Error> ResolveCatalogEntity(ICatalogStore& store, const st
         if (entity.Value().has_value()) found.push_back(*std::move(entity).Value());
     }
     if (found.empty()) return fail(missing, ErrorCategory::NotFound);
+    // An RRCA entry carries the name of the provider it belongs to.
+    if (found.size() > 1 && object_type.empty()) {
+        const auto provider = std::stable_partition(
+            found.begin(), found.end(),
+            [](const CatalogEntity& entity) { return entity.object_type != "RRCA"; });
+        if (provider != found.begin()) found.erase(provider, found.end());
+    }
     if (found.size() > 1) {
         std::string listed;
         for (const auto& entity : found) {

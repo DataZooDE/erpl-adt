@@ -1106,3 +1106,24 @@ TEST_CASE("catalog_get answers a large entity in parts", "[mcp][catalog][get]") 
     CHECK(CallTool(registry, "catalog_get", {{"id", id.Value()}, {"sections", {"nope"}}})
               .is_error);
 }
+
+TEST_CASE("a name shared with an RRCA entry means the provider", "[mcp][catalog][handlers]") {
+    std::shared_ptr<DuckDbCatalogStore> store(DuckDbCatalogStore::Open(":memory:").Value());
+    CatalogFeed feed;
+    feed.system_sid = "A4H";
+    feed.built_at = "2026-07-19T10:00:00Z";
+    for (const std::string type : {"MPRO", "RRCA"}) {
+        CatalogEntity entity(DeriveEntityId("A4H", CatalogDomain::Bw, type, "ZMP"));
+        entity.system_sid = "A4H";
+        entity.domain = CatalogDomain::Bw;
+        entity.object_type = type;
+        entity.technical_name = "ZMP";
+        entity.extracted_at = feed.built_at;
+        feed.entities.push_back(entity);
+    }
+    REQUIRE(store->WriteFeed(feed).IsOk());
+    const auto found = ResolveCatalogEntity(*store, "", "ZMP");
+    REQUIRE(found.IsOk());
+    CHECK(found.Value().object_type == "MPRO");
+    CHECK(ResolveCatalogEntity(*store, "", "ZMP", "RRCA").Value().object_type == "RRCA");
+}
