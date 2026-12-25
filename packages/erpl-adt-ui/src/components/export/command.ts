@@ -35,23 +35,25 @@ const add = (list: string[], item: string) => (list.includes(item) ? list : [...
 export function scopesOf(hits: JsonObject[], bySystem: boolean): Scope[] {
   const scopes = new Map<string, Scope>();
   const all: Scope = { key: 'all', name: 'Whole catalog', kind: 'all', sid: '', sids: [], domains: [], count: 0 };
-  const count = (scope: Scope, domain: string, sid: string) => {
+  // A hit stands for one object; a row of catalog_stats' scopes says for how many.
+  const count = (scope: Scope, domain: string, sid: string, objects: number) => {
     scope.domains = add(scope.domains, domain);
     if (sid) scope.sids = add(scope.sids, sid);
     scope.sid = scope.sids.length === 1 ? scope.sids[0]! : '';
-    scope.count += 1;
+    scope.count += objects;
   };
   for (const hit of hits) {
     const domain = string(hit.domain) ?? '';
     const sid = string(hit.system_sid) ?? '';
-    count(all, domain, sid);
+    const objects = typeof hit.count === 'number' ? hit.count : 1;
+    count(all, domain, sid, objects);
     const name = string(hit.package_or_infoarea);
     if (!name) continue;
     const kind = domain === 'BW' ? 'infoarea' : 'package';
     const key = `${kind} ${bySystem ? sid : ''} ${name}`;
     let scope = scopes.get(key);
     if (!scope) scopes.set(key, (scope = { key, name, kind, sid: '', sids: [], domains: [], count: 0 }));
-    count(scope, domain, sid);
+    count(scope, domain, sid, objects);
   }
   const named = [...scopes.values()].sort(
     (a, b) => order(a.domains[0]!, b.domains[0]!) || order(a.name, b.name) || order(a.sid, b.sid),

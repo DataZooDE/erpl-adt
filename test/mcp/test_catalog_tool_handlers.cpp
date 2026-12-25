@@ -1106,3 +1106,22 @@ TEST_CASE("catalog_get answers a large entity in parts", "[mcp][catalog][get]") 
     CHECK(CallTool(registry, "catalog_get", {{"id", id.Value()}, {"sections", {"nope"}}})
               .is_error);
 }
+
+// The export page reads what there is to export from the counts, not by
+// paging through every object (U5).
+TEST_CASE("catalog_stats: scopes counts the objects per package or InfoArea",
+          "[mcp][catalog][handlers]") {
+    auto store = MakeSeededStore();
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+
+    CHECK_FALSE(ParseContent(CallTool(registry, "catalog_stats", nlohmann::json::object()))
+                    .contains("scopes"));
+    const auto j = ParseContent(CallTool(registry, "catalog_stats", {{"scopes", true}}));
+    REQUIRE(j["scopes"].size() == 2);
+    CHECK(j["scopes"][0] == nlohmann::json{{"domain", "ABAP"},
+                                           {"system_sid", "A4H"},
+                                           {"package_or_infoarea", ""},
+                                           {"count", 1}});
+    CHECK(j["scopes"][1]["domain"] == "DDIC");
+}

@@ -4,6 +4,7 @@ import { consume } from '@lit/context';
 import { css, html, LitElement, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 
+import { rows, type JsonObject } from '../../models/values';
 import { base, capsLabel } from '../../theme/shared';
 import type { CatalogTransport } from '../../transport/types';
 import '../shared/page-header';
@@ -11,6 +12,7 @@ import '../shared/pill';
 import '../shared/section-label';
 import { transportContext } from '../shared/transport-context';
 import { buildCommand, FORMATS, hitsPage, scopesOf, type Format, type Scope } from './command';
+import { exportPages } from './pages';
 
 const PAGE = 500;
 const KINDS: Record<Scope['kind'], string> = {
@@ -38,6 +40,8 @@ export class ErplFeedExport extends LitElement {
 
   @state() private curation = true;
   @state() private saving = false;
+  /** How far a large download is. */
+  @state() private progress = '';
   /** What the last download did, or why it did not. */
   @state() private outcome?: { ok: boolean; text: string };
   @state() private scopes?: Scope[];
@@ -119,22 +123,31 @@ export class ErplFeedExport extends LitElement {
     if (changed.has('transport')) void this.load();
   }
 
-  // No tool lists the scopes, so they are read off all entities of the catalog.
+  // catalog_stats counts the scopes; a server without that is read object by object.
+  private async hits(transport: CatalogTransport): Promise<JsonObject[]> {
+    const takes = await transport.toolArguments?.('catalog_stats').catch((): string[] => []);
+    if (takes?.includes('scopes')) {
+      return rows((await transport.callTool('catalog_stats', { scopes: true })).scopes);
+    }
+    const hits: JsonObject[] = [];
+    let cursor: number | undefined;
+    do {
+      const page = hitsPage(
+        await transport.callTool('catalog_search', { query: '', max_results: PAGE, cursor }),
+      );
+      hits.push(...page.hits);
+      cursor = page.next ?? undefined;
+    } while (cursor !== undefined && transport === this.transport);
+    return hits;
+  }
+
   private async load(): Promise<void> {
     const transport = this.transport;
     this.scopes = undefined;
     this.error = '';
     if (!transport) return;
     try {
-      const hits = [];
-      let cursor: number | undefined;
-      do {
-        const page = hitsPage(
-          await transport.callTool('catalog_search', { query: '', max_results: PAGE, cursor }),
-        );
-        hits.push(...page.hits);
-        cursor = page.next ?? undefined;
-      } while (cursor !== undefined && transport === this.transport);
+      const hits = await this.hits(transport);
       if (transport !== this.transport) return;
       // Before the rows are made: it decides whether two systems share one.
       const takes = await transport.toolArguments?.('catalog_export').catch((): string[] => []);
@@ -165,24 +178,30 @@ export class ErplFeedExport extends LitElement {
     this.saving = true;
     this.outcome = undefined;
     try {
-      const result = await transport.callTool('catalog_export', {
-        ...(scope.kind !== 'all' && { scope: { [scope.kind]: scope.name } }),
-        ...(this.bySystem && scope.kind !== 'all' && scope.sid && { system_sid: scope.sid }),
-        format: this.format,
-        include_curation: this.curation,
-        // All of it: by default the server cuts the text to what a model can read.
-        max_chars: 0,
-      });
-      const count = typeof result.entity_count === 'number' ? result.entity_count : undefined;
-      if (result.truncated === true) {
-        throw new Error(`the server sent only ${count} of ${result.total_entities} objects; narrow the scope`);
-      }
+      const format = this.format;
+      const takes = await transport.toolArguments?.('catalog_export').catch((): string[] => []);
+      // A diagram cannot be put together from parts.
+      const paged = format !== 'mermaid' && !!takes?.includes('limit') && takes.includes('offset');
+      const result = await exportPages(
+        (args) => transport.callTool('catalog_export', args),
+        {
+          ...(scope.kind !== 'all' && { scope: { [scope.kind]: scope.name } }),
+          ...(this.bySystem && scope.kind !== 'all' && scope.sid && { system_sid: scope.sid }),
+          format,
+          include_curation: this.curation,
+          // All of it: by default the server cuts the text to what a model can read.
+          max_chars: 0,
+        },
+        paged,
+        (done, total) => (this.progress = ` ${done} of ${total}`),
+      );
+      const count = result.count;
       const stem = scope.kind === 'all' ? 'catalog' : `catalog-${scope.name}`;
-      const name = String(result.filename ?? `${stem}.${this.format}`);
-      const text = String(result.text ?? '');
+      const name = result.filename ?? `${stem}.${format}`;
+      const text = result.text;
       let saved: string | null = name;
       if (transport.saveFile) saved = await transport.saveFile(name, text);
-      else download(name, text, String(result.mime_type ?? 'text/plain'));
+      else download(name, text, result.mimeType ?? 'text/plain');
       const holds = count === undefined ? '' : ` with ${count} ${count === 1 ? 'object' : 'objects'}`;
       this.outcome = saved === null
         ? { ok: true, text: 'Not saved' }
@@ -197,6 +216,7 @@ export class ErplFeedExport extends LitElement {
       };
     } finally {
       this.saving = false;
+      this.progress = '';
     }
   }
 
@@ -281,7 +301,7 @@ export class ErplFeedExport extends LitElement {
       </label>
       <div class="go">
         <button type="button" class="download primary" ?disabled=${noTables || this.saving}
-          @click=${() => void this.download(scope)}>${this.saving ? 'Exporting…' : 'Download'}</button>
+          @click=${() => void this.download(scope)}>${this.saving ? `Exporting…${this.progress}` : 'Download'}</button>
         ${this.outcome
           ? html`<span role=${this.outcome.ok ? 'status' : 'alert'} class=${this.outcome.ok ? 'muted' : 'warn'}>
               ${this.outcome.text}</span>`

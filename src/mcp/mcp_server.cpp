@@ -265,7 +265,8 @@ nlohmann::json McpServer::HandleToolsCall(
                         TelemetryProp::Num("duration_ms", static_cast<long long>(tel_ms))});
 
     nlohmann::json response_result;
-    response_result["content"] = result.content;
+    // Moved, not copied: an export is many megabytes.
+    response_result["content"] = std::move(result.content);
     // Both, deliberately: the spec asks a tool returning structured content to
     // also serialize it into a text block, so clients that predate
     // structuredContent keep working unchanged.
@@ -273,14 +274,14 @@ nlohmann::json McpServer::HandleToolsCall(
         // MCP revisions supported by this server require an object here.
         // Keep the original JSON in the text block for existing consumers.
         response_result["structuredContent"] = result.structured.is_object()
-            ? result.structured
-            : nlohmann::json{{"result", result.structured}};
+            ? std::move(result.structured)
+            : nlohmann::json{{"result", std::move(result.structured)}};
     }
     if (result.is_error) {
         response_result["isError"] = true;
     }
 
-    return MakeResult(id, response_result);
+    return MakeResult(id, std::move(response_result));
 }
 
 nlohmann::json McpServer::HandleResourcesRead(

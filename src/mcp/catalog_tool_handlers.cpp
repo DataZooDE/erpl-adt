@@ -964,9 +964,15 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
         "catalog_stats",
         "Cheap health check: row counts, curated-entity count, unresolved-edge count and the SAP "
         "system the cache was read from (system_sid; null when the cache is empty or holds "
-        "several, which system_sids lists) — no ADT/SAP call.",
-        MakeSchema(nlohmann::json::object(), nlohmann::json::array()),
-        [store](const nlohmann::json&) -> ToolResult {
+        "several, which system_sids lists) — no ADT/SAP call. With scopes: true, also how "
+        "many objects each package or InfoArea holds.",
+        MakeSchema({{"scopes",
+                     {{"type", "boolean"},
+                      {"description",
+                       "Also list the object counts per domain, system and package or "
+                       "InfoArea (default: false)"}}}},
+                   nlohmann::json::array()),
+        [store](const nlohmann::json& params) -> ToolResult {
             auto stats_result = store->Stats();
             if (stats_result.IsErr()) return MakeErrorResult(stats_result.Error());
             const auto& stats = stats_result.Value();
@@ -982,6 +988,18 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             j["system_sids"] = sids.Value();
             j["system_sid"] = sids.Value().size() == 1 ? nlohmann::json(*sids.Value().begin())
                                                        : nlohmann::json(nullptr);
+            const auto wanted = params.find("scopes");
+            if (wanted != params.end() && wanted->is_boolean() && wanted->get<bool>()) {
+                auto scopes = store->ListScopeCounts();
+                if (scopes.IsErr()) return MakeErrorResult(scopes.Error());
+                j["scopes"] = nlohmann::json::array();
+                for (const auto& s : scopes.Value()) {
+                    j["scopes"].push_back({{"domain", s.domain},
+                                           {"system_sid", s.system_sid},
+                                           {"package_or_infoarea", s.package_or_infoarea},
+                                           {"count", s.count}});
+                }
+            }
             AttachCacheMeta(*store, j);
             return MakeOkResult(j);
         });
@@ -1200,10 +1218,9 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                            ? MakeErrorResult(exported.Error())
                            : MakeParamError(exported.Error().message);
             }
-            const auto& value = exported.Value();
+            auto value = std::move(exported).Value();
             ToolResult result;
-            result.structured = {{"text", value.text},
-                                 {"filename", value.filename},
+            result.structured = {{"filename", value.filename},
                                  {"mime_type", value.mime_type},
                                  {"entity_count", value.entity_count},
                                  {"total_entities", value.total_entities},
@@ -1218,6 +1235,7 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                     "export --db <path.duckdb> --out <file>.";
             }
             result.content = nlohmann::json::array({{{"type", "text"}, {"text", value.text}}});
+            result.structured["text"] = std::move(value.text);
             if (next < value.total_entities) {
                 result.content.push_back(
                     {{"type", "text"}, {"text", result.structured["hint"]}});
