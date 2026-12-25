@@ -326,6 +326,10 @@ Every catalog command needs an explicit scope (`--package`/`--infoarea`) — the
 erpl-adt search 'Z*' --type DEVC --json   # all custom-namespace packages
 ```
 
+![The catalog web UI: a BW object with its definition, mappings, lineage and dependencies](docs/demos/catalog-object.png)
+
+The [catalog guide](docs/catalog-ui.md) walks through the web UI and the desktop app.
+
 **Build** — `erpl-adt catalog build` always builds the feed; add `--db` to persist it, `--format` to render it differently, both, or neither:
 
 ```bash
@@ -396,7 +400,9 @@ erpl-adt catalog annotate catalog.duckdb --file overlay.yaml   # bulk, keyed by 
 
 ```bash
 # CLI — fast, cache-only, no SAP round-trip
-erpl-adt catalog search catalog.duckdb "procurement value" --mode hybrid
+erpl-adt catalog search catalog.duckdb "procurement value"      # --mode hybrid needs --embed at build time and GEMINI_API_KEY
+erpl-adt catalog get catalog.duckdb ZSDC01                       # one object with fields and BW details
+erpl-adt catalog lineage catalog.duckdb ZSDC01 > lineage.svg     # data flow picture, see the guide
 
 # Web UI — search, browse, lineage, curate, sync status, feed export
 erpl-adt catalog webui catalog.duckdb --port 8383   # then open http://127.0.0.1:8383/

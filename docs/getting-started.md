@@ -209,7 +209,7 @@ erpl-adt setup mcp --client claude-desktop --executable "$(command -v erpl-adt)"
     --catalog-db "$PWD/catalog.duckdb" --write
 ```
 
-See [Catalog](../README.md#catalog) for sync semantics, curation, export, connecting AI clients and
+The [catalog guide](catalog-ui.md) explains the web UI and desktop app. See [Catalog](../README.md#catalog) for sync semantics, curation, export, connecting AI clients and
 [sharing the web UI](../README.md#share-the-web-ui-safely).
 
 ## If a later operation fails

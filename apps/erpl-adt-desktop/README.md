@@ -3,6 +3,7 @@
 A window and tray icon for one `erpl-adt` catalog (`*.duckdb`). The app runs
 `erpl-adt catalog webui` on `127.0.0.1` for the open file and shows it. It does
 not talk to SAP itself.
+The views are described in the [catalog guide](../../docs/catalog-ui.md).
 
 ## Build and run
 
@@ -55,7 +56,7 @@ screen for it: add this to `settings.json` and restart the app.
 
 - `url` must be `https`, or `http` on `127.0.0.1`, `localhost` or `[::1]`, so that the token never
   crosses a network unencrypted. Redirects are not followed.
-- `token` is the value of the server's `--auth-token`; leave it out for a server without one. It is
+- `token` is the token the server was started with (`--auth-token` or `--auth-token-env`); leave it out for a server without one. It is
   stored in plain text. The app writes `settings.json` readable by you only; if you create the
   file by hand, set that yourself (`chmod 600`).
 - While `attach` is set, the app starts no server of its own. "Open catalog…" removes it again.
