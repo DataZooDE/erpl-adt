@@ -85,11 +85,11 @@ erpl-adt object create --type SRVB/SVB --name ZORDER_BIND --package ZTEST --desc
 # Delete an object (auto-locks, then deletes)
 erpl-adt object delete /sap/bc/adt/oo/classes/ZCL_OLD --transport NPLK900001
 
-# Lock an object
+# Lock an object; prints the lock handle
 erpl-adt object lock /sap/bc/adt/oo/classes/ZCL_EXAMPLE --session-file s.json
 
-# Unlock an object
-erpl-adt object unlock /sap/bc/adt/oo/classes/ZCL_EXAMPLE --handle LOCK_HANDLE
+# Unlock it in the same session; LOCK_HANDLE is the handle the lock command printed
+erpl-adt object unlock /sap/bc/adt/oo/classes/ZCL_EXAMPLE --handle LOCK_HANDLE --session-file s.json
 
 # Run an ABAP console class (IF_OO_ADT_CLASSRUN)
 erpl-adt object run ZCL_MY_RUNNER

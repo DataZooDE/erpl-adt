@@ -9333,7 +9333,8 @@ void RegisterAllCommands(CommandRouter& router) {
             {"session-file", "<path>", "Session file for stateful workflow", false},
         };
         help.examples = {
-            "erpl-adt object unlock /sap/bc/adt/oo/classes/ZCL_TEST --handle=LOCK_HANDLE",
+            "erpl-adt object unlock /sap/bc/adt/oo/classes/ZCL_TEST --handle=LOCK_HANDLE "
+            "--session-file s.json  (LOCK_HANDLE: printed by object lock)",
         };
         router.Register("object", "unlock", "Unlock an object",
                          HandleObjectUnlock, std::move(help));
