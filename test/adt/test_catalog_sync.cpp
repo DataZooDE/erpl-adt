@@ -1402,3 +1402,13 @@ TEST_CASE("CatalogSync: curation of an object that vanished is kept and comes ba
     CHECK(back.Value()->biz_definition == std::optional<std::string>("Mine"));
     CHECK(back.Value()->biz_curated_by == std::optional<std::string>("steward"));
 }
+
+TEST_CASE("catalog sync session passes a request time limit on", "[catalog][sync]") {
+    erpl_adt::testing::MockAdtSession mock;
+    const auto session = erpl_adt::MakeInterruptibleSession(mock, [] { return false; });
+    session->SetReadTimeout(std::chrono::seconds(120));
+    session->SetReadTimeout(std::nullopt);
+    REQUIRE(mock.ReadTimeouts().size() == 2);
+    CHECK(mock.ReadTimeouts()[0] == std::chrono::seconds(120));
+    CHECK_FALSE(mock.ReadTimeouts()[1].has_value());
+}

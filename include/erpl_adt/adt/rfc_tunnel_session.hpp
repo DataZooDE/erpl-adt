@@ -18,6 +18,9 @@ public:
         const HttpHeaders& headers) = 0;
     [[nodiscard]] virtual std::string AuthenticatedUser() const = 0;
     virtual void Close() = 0;
+    // How long the following calls may take before they are cancelled; nullopt
+    // leaves the connection's own limit.
+    virtual void SetReadTimeout(std::optional<std::chrono::seconds> /*timeout*/) {}
 };
 
 // Parameter names use the NW RFC ABI spelling. Connection validation and
@@ -44,6 +47,7 @@ public:
     [[nodiscard]] Result<HttpResponse, Error> Delete(std::string_view path,
         const HttpHeaders& headers = {}) override;
     void SetStateful(bool enabled) override;
+    void SetReadTimeout(std::optional<std::chrono::seconds> timeout) override;
     [[nodiscard]] bool IsStateful() const override;
     bool RecoverForNextOperation() override;
     [[nodiscard]] Result<void, Error> SaveSession(const std::string& path) const override;

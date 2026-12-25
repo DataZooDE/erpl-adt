@@ -441,6 +441,9 @@ public:
     }
     BwDiscoveryCache* DiscoveryCache() override { return &discovery_; }
     void SetStateful(bool enabled) override { inner_.SetStateful(enabled); }
+    void SetReadTimeout(std::optional<std::chrono::seconds> timeout) override {
+        inner_.SetReadTimeout(timeout);
+    }
     bool IsStateful() const override { return inner_.IsStateful(); }
     Result<std::string, Error> FetchCsrfToken() override {
         if (Stop()) return Stopped<std::string>();
@@ -472,6 +475,11 @@ private:
 };
 
 }  // anonymous namespace
+
+std::unique_ptr<IAdtSession> MakeInterruptibleSession(IAdtSession& inner,
+                                                      std::function<bool()> stop) {
+    return std::make_unique<InterruptibleSession>(inner, std::move(stop));
+}
 
 Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& real_session, ICatalogStore& store,
                                                    const CatalogBuildOptions& options,

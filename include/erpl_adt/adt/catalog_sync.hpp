@@ -2,12 +2,19 @@
 
 #include <erpl_adt/adt/catalog_build.hpp>
 #include <erpl_adt/adt/catalog_model.hpp>
+#include <erpl_adt/adt/i_adt_session.hpp>
 #include <erpl_adt/storage/i_catalog_store.hpp>
 
 #include <functional>
+#include <memory>
 #include <string>
 
 namespace erpl_adt {
+
+// The session CatalogSync reads through: `inner`, but every request after
+// `stop` turns true is refused. `inner` must outlive it.
+[[nodiscard]] std::unique_ptr<IAdtSession> MakeInterruptibleSession(IAdtSession& inner,
+                                                                    std::function<bool()> stop);
 
 // ---------------------------------------------------------------------------
 // Progress + checkpoint/resume support for CatalogSync. Reported once per
