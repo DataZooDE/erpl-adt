@@ -146,8 +146,9 @@
         "componentVersion": "126",
         "contentRelease": "7.4/00",
         "contentTimestamp": "20130909135205",
+        "default_hint": "1",
         "dynamic": "false",
-        "formula": "ReplacementPath, optional, SingleValue, default: 1",
+        "formula": "ReplacementPath, optional, SingleValue",
         "id": "0008I83HW93C9Q68H3LPVZIVO",
         "infoObject": "0CALMONTH",
         "readyForInput": "false",
@@ -163,8 +164,9 @@
          "componentVersion": "126",
          "contentRelease": "7.4/00",
          "contentTimestamp": "20130909135205",
+         "default_hint": "1",
          "dynamic": "false",
-         "formula": "ReplacementPath, optional, SingleValue, default: 1",
+         "formula": "ReplacementPath, optional, SingleValue",
          "id": "0008I83HW93C9Q68H3LPVZIVO",
          "infoObject": "0CALMONTH",
          "readyForInput": "false",
@@ -177,7 +179,7 @@
         "role": "subcomponent",
         "type": "VARIABLE"
        },
-       "formula": "ReplacementPath, optional, SingleValue, default: 1",
+       "formula": "ReplacementPath, optional, SingleValue",
        "name": "0CURMEM_CALMONTH",
        "ordinal": 3,
        "role": "subcomponent"
@@ -1060,8 +1062,9 @@
            "componentVersion": "126",
            "contentRelease": "7.4/00",
            "contentTimestamp": "20130909135205",
+           "default_hint": "1",
            "dynamic": "false",
-           "formula": "ReplacementPath, optional, SingleValue, default: 1",
+           "formula": "ReplacementPath, optional, SingleValue",
            "id": "0008I83HW93C9Q68H3LPVZIVO",
            "infoObject": "0CALMONTH",
            "readyForInput": "false",
@@ -1284,12 +1287,16 @@
       "role": "row"
      },
      {
-      "formula": "2007",
+      "annotations": {
+       "selection": "2007"
+      },
       "name": "0CALYEAR",
       "role": "filter"
      },
      {
-      "formula": "ReplacementPath, optional, SingleValue, default: 1",
+      "annotations": {
+       "variable": "ReplacementPath, optional, SingleValue"
+      },
       "name": "0CURMEM_CALMONTH",
       "role": "variable"
      },

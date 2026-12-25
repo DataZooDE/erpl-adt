@@ -134,7 +134,7 @@ describe('export on the desktop', () => {
 
 describe('the copied command', () => {
   it('quotes what a shell would take as a redirection', () => {
-    const scope = { key: '', name: 'ZPKG>/tmp/x', kind: 'package', sid: '', sids: [], domains: [], count: 1 } as const;
+    const scope = { key: '', name: 'ZPKG>/tmp/x', kind: 'package', sid: '', sids: [], domains: [], count: 1, members: 1 } as const;
     expect(buildCommand({ ...scope, sids: [], domains: [] }, '<SID>', 'json'))
       .toBe("erpl-adt catalog build --sid '<SID>' --package 'ZPKG>/tmp/x' --format json");
   });
