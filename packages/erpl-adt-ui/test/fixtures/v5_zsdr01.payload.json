@@ -14,8 +14,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "curated": false,
     "display_name": "ZSDR01",
     "domain": "BW",
@@ -23,7 +21,6 @@
     "fields": [],
     "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
     "object_type": "ADSO",
-    "schema_version": 4,
     "system_sid": "A4H",
     "technical_name": "ZSDR01"
    },
@@ -41,8 +38,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "edges": [
      {
       "detail": {
@@ -157,13 +152,13 @@
      }
     ],
     "has_more": false,
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_edges"
   },
   {
    "arguments": {
+    "direction": "in",
     "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
     "max_results": 500
    },
@@ -174,8 +169,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "edges": [
      {
       "from_display_name": "Load sales from ERP",
@@ -251,10 +244,9 @@
      }
     ],
     "has_more": false,
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
-   "tool": "catalog_where_used"
+   "tool": "catalog_edges"
   },
   {
    "arguments": {
@@ -268,8 +260,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "chain": [
      {
       "depth": 1,
@@ -374,6 +364,7 @@
       "from_technical_name": "ZSDR01",
       "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046->76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284#hcpr_input#U1#U1.ADSO.1",
       "kind": "hcpr_input",
+      "label": "union · 22 fields",
       "resolution": "resolved",
       "to_display_name": "Sales: orders and billing",
       "to_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
@@ -388,6 +379,7 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
       "kind": "elem-provider",
+      "label": "provides",
       "resolution": "resolved",
       "to_display_name": "Sales by customer",
       "to_id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
@@ -402,6 +394,7 @@
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
       "kind": "xref",
+      "label": "provides",
       "resolution": "resolved",
       "to_display_name": "Sales overview",
       "to_id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
@@ -410,7 +403,6 @@
      }
     ],
     "direction": "down",
-    "schema_version": 4,
     "truncated": false
    },
    "tool": "catalog_lineage"
@@ -426,10 +418,7 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
-    "fields": [],
-    "schema_version": 4
+    "fields": []
    },
    "tool": "catalog_driver_tree"
   }

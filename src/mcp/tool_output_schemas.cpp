@@ -251,11 +251,16 @@ json CatalogEdgeSchema(json extra = json::object()) {
 
 json CatalogLineageSchema() {
     const json edge =
-        CatalogEdgeSchema({{"depth", Int("Hops from the start entity, 1 is a direct edge")}});
+        CatalogEdgeSchema({{"depth", Int("Hops from the start entity, 1 is a direct edge")},
+                           {"label", Str("What the edge is, e.g. DTP load, union")}});
     return Obj({{"direction", Str("down or up, as walked")},
                 {"chain", ArrayOf(edge, "Lineage edges of all branches, nearest first")},
                 {"truncated", Bool("True when the flow goes on behind the last edges shown")},
-                {"truncated_by", Str("max_depth or max_edges, when truncated")}},
+                {"truncated_by", Str("max_depth or max_edges, when truncated")},
+                {"has_more", Bool("True when the chain goes on in another page")},
+                {"next_cursor", Int("cursor of the next page")},
+                {"total_edges", Int("Edges of the whole chain, when paged")},
+                {"note", Str("Why the chain is empty")}},
                {"direction", "chain", "truncated"});
 }
 
@@ -270,7 +275,8 @@ json CatalogLineageDiagramSchema() {
                           {"id", "technical_name", "depth", "lane"});
     const json edge = Obj({{"from_id", Str("Source entity id")},
                            {"to_id", Str("Target entity id")},
-                           {"kind", Str("Relationship kind")}},
+                           {"kind", Str("Relationship kind")},
+                           {"label", Str("What the line says, e.g. DTP load, union")}},
                           {"from_id", "to_id", "kind"});
     return Obj({{"svg", {{"type", json::array({"string", "null"})},
                          {"description", "The diagram, null when renderer is none"}}},
@@ -278,7 +284,11 @@ json CatalogLineageDiagramSchema() {
                 {"reason", Str("Why there is no picture, when renderer is none")},
                 {"nodes", ArrayOf(node, "Entities of the diagram, by lane and depth")},
                 {"edges", ArrayOf(edge, "Data flow edges between them")},
-                {"truncated", Bool("True when the flow goes on behind what is shown")}},
+                {"truncated", Bool("True when the flow goes on behind what is shown")},
+                {"omitted",
+                 Obj({{"upstream", Int("Objects left out upstream")},
+                      {"downstream", Int("Objects left out downstream")}},
+                     {"upstream", "downstream"})}},
                {"svg", "renderer", "nodes", "edges", "truncated"});
 }
 

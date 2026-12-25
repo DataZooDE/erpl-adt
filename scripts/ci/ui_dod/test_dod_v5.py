@@ -26,8 +26,9 @@ def edges_tool(mcp):
 
 
 def _edges(mcp, relation, entity_id):
-    out, into = (mcp.tool(tool, {"id": entity_id, "max_results": 500})["edges"]
-                 for tool in ("catalog_edges", "catalog_where_used"))
+    out, into = (mcp.tool("catalog_edges", {"id": entity_id, "direction": direction,
+                                            "max_results": 500})["edges"]
+                 for direction in ("out", "in"))
     return sorted({(e[f"{end}_technical_name"], e["kind"])
                    for e, end in dependency_edges(relation, out, into)})
 
@@ -41,6 +42,10 @@ def test_edge_payloads(sql, mcp, name):
     entity = sql.id_of(name)
     assert _edges(mcp, "depends-on", entity) == sorted(_rows(sql("v5_depends_on", name=name)))
     assert _edges(mcp, "used-by", entity) == sorted(_rows(sql("v5_used_by", name=name)))
+    # catalog_where_used answers what the rail shows under "Used by".
+    used = mcp.tool("catalog_where_used", {"id": entity, "max_results": 500})["edges"]
+    assert {e["user_technical_name"] for e in used} == {
+        r["technical_name"] for r in sql("v5_used_by", name=name)}
 
 
 def test_a_composite_provider_depends_on_its_inputs(sql):

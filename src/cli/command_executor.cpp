@@ -3449,7 +3449,8 @@ int HandleCatalogLineage(const CommandArgs& args) {
                                               {{"id", wanted},
                                                {"direction", direction_text},
                                                {"max_depth", depth},
-                                               {"variant", variant_text}});
+                                               {"variant", variant_text},
+                                               {"include_svg", true}});
         if (answer.IsErr()) {
             fmt.PrintError(answer.Error());
             return answer.Error().ExitCode();

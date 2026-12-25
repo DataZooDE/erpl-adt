@@ -36,7 +36,8 @@ def test_query_payload(sql, mcp, name):
 
 @pytest.mark.parametrize("name", QUERIES)
 def test_provider_is_an_edge_end(sql, mcp, name):
-    edges = mcp.tool("catalog_where_used", {"id": sql.id_of(name), "max_results": 500})["edges"]
+    edges = mcp.tool("catalog_edges", {"id": sql.id_of(name), "direction": "in",
+                                       "max_results": 500})["edges"]
     provider = sql("x_query_provider", name=name)[0]["provider"]
     feeds = {e["from_technical_name"]: e["from_id"] for e in edges
              if e["kind"] in ("xref", "elem-provider")}

@@ -34,6 +34,13 @@ const STEP = 1.25;
 const FRAME_MIN = 240;
 const FRAME_MARGIN = 16;
 
+/** What a cut picture says: how much of it is missing on which side, when the server counted. */
+function cutNote({ upstream, downstream }: { upstream: number; downstream: number }): string {
+  if (!upstream && !downstream) return 'Not everything is shown: the lineage goes on beyond this graph.';
+  const sides = [upstream && `${upstream} upstream`, downstream && `${downstream} downstream`];
+  return `Not everything is shown: ${sides.filter(Boolean).join(' and ')} objects are left out.`;
+}
+
 /** The colour scheme on screen: the one the host set (tokens.css), else the system's. */
 function variant(): 'light' | 'dark' {
   const set = document.documentElement.dataset.theme;
@@ -314,7 +321,7 @@ export class ErplLineageGraph extends LitElement {
         : nothing}
       ${diagram.edges.length ? nothing : html`<p class="meta note">No data flow is recorded for this entity.</p>`}
       ${diagram.truncated
-        ? html`<p class="meta note">Not everything is shown: the lineage goes on beyond this graph.</p>`
+        ? html`<p class="meta note">${cutNote(diagram.omitted)}</p>`
         : nothing}`;
   }
 }

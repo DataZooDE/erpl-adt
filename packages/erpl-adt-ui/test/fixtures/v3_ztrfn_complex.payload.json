@@ -911,8 +911,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "curated": false,
     "display_name": "Complex Transformation",
     "domain": "BW",
@@ -921,7 +919,6 @@
     "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
     "object_type": "TRFN",
     "package_or_infoarea": "ZFIXTURES",
-    "schema_version": 4,
     "system_sid": "A4H",
     "technical_name": "ZTRFN_COMPLEX"
    },

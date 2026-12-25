@@ -146,9 +146,8 @@
         "componentVersion": "126",
         "contentRelease": "7.4/00",
         "contentTimestamp": "20130909135205",
-        "default_hint": "1",
         "dynamic": "false",
-        "formula": "ReplacementPath, optional, SingleValue",
+        "formula": "ReplacementPath, optional, SingleValue, default: 1",
         "id": "0008I83HW93C9Q68H3LPVZIVO",
         "infoObject": "0CALMONTH",
         "readyForInput": "false",
@@ -164,9 +163,8 @@
          "componentVersion": "126",
          "contentRelease": "7.4/00",
          "contentTimestamp": "20130909135205",
-         "default_hint": "1",
          "dynamic": "false",
-         "formula": "ReplacementPath, optional, SingleValue",
+         "formula": "ReplacementPath, optional, SingleValue, default: 1",
          "id": "0008I83HW93C9Q68H3LPVZIVO",
          "infoObject": "0CALMONTH",
          "readyForInput": "false",
@@ -179,7 +177,7 @@
         "role": "subcomponent",
         "type": "VARIABLE"
        },
-       "formula": "ReplacementPath, optional, SingleValue",
+       "formula": "ReplacementPath, optional, SingleValue, default: 1",
        "name": "0CURMEM_CALMONTH",
        "ordinal": 3,
        "role": "subcomponent"
@@ -1062,9 +1060,8 @@
            "componentVersion": "126",
            "contentRelease": "7.4/00",
            "contentTimestamp": "20130909135205",
-           "default_hint": "1",
            "dynamic": "false",
-           "formula": "ReplacementPath, optional, SingleValue",
+           "formula": "ReplacementPath, optional, SingleValue, default: 1",
            "id": "0008I83HW93C9Q68H3LPVZIVO",
            "infoObject": "0CALMONTH",
            "readyForInput": "false",
@@ -1275,8 +1272,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "changed_at": "2017-07-13 09:38:50",
     "changed_by": "SAP",
     "curated": false,
@@ -1289,16 +1284,12 @@
       "role": "row"
      },
      {
-      "annotations": {
-       "selection": "2007"
-      },
+      "formula": "2007",
       "name": "0CALYEAR",
       "role": "filter"
      },
      {
-      "annotations": {
-       "variable": "ReplacementPath, optional, SingleValue"
-      },
+      "formula": "ReplacementPath, optional, SingleValue, default: 1",
       "name": "0CURMEM_CALMONTH",
       "role": "variable"
      },
@@ -1314,7 +1305,6 @@
     "id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2",
     "object_type": "ELEM",
     "package_or_infoarea": "ZFIXTURES",
-    "schema_version": 4,
     "system_sid": "A4H",
     "technical_name": "ZQ_STOCK_BY_PERIOD"
    },
@@ -1332,8 +1322,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "edges": [
      {
       "from_display_name": "Stock by period",
@@ -1385,13 +1373,13 @@
      }
     ],
     "has_more": false,
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_edges"
   },
   {
    "arguments": {
+    "direction": "in",
     "id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2",
     "max_results": 500
    },
@@ -1402,8 +1390,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "edges": [
      {
       "from_display_name": "erpl-adt field reader test",
@@ -1423,10 +1409,9 @@
      }
     ],
     "has_more": false,
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
-   "tool": "catalog_where_used"
+   "tool": "catalog_edges"
   }
  ],
  "case": "x_query_stock"

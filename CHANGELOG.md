@@ -36,6 +36,16 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 - **[fix]** `catalog sync --no-iobj-details` keeps stored InfoObject descriptions; a MultiProvider gets no edge to
   itself; a name shared with an `RRCA` entry means the provider; `catalog export` JSON lists provider fields in column
   order with `ordinal`.
+- **[feature]** Lineage edges carry a short `label` (`DTP load`, `transform`, `union · 12 fields`, `provides`,
+  ...), drawn in the diagram and returned by `catalog_lineage` and `catalog_lineage_diagram`.
+- **[fix] !** MCP `catalog_where_used` lists what uses an object. For data flow (`hcpr_input`, `xref`, `lineage`, ...)
+  it listed the object's sources before: a provider now shows its queries and CompositeProviders, not its inputs.
+  `catalog_edges` with `direction: "in"` still gives the edges to an object.
+- **[fix] !** MCP catalog answers stay small by default: `catalog_export` returns about 35000 characters a page (was
+  200000), `catalog_lineage` pages long chains (`cursor`), `catalog_lineage_diagram` leaves out a large SVG unless
+  `include_svg: true`, and only `catalog_stats` and `catalog_sync_status` repeat the whole cache metadata.
+- **[fix]** A cut lineage diagram keeps both sides and says how much is left out (`omitted`). Unknown
+  `object_type`, `subtype`, `domain` and edge kinds are errors that list the valid values.
 - **[feature] !** An unknown flag is an error (exit 2) on every command; before, most commands warned and ran.
 - **[feature] !** `catalog sync` ends with status `failed` (non-zero exit) when nothing could be read, exits 2 for a
   package or InfoArea SAP does not have, and leaves no new file behind. MCP catalog tools answer an unknown entity with

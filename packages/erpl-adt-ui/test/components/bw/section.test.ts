@@ -126,7 +126,7 @@ describe('erpl-bw-section', () => {
   });
 });
 
-// The edge payloads as catalog_edges / catalog_where_used answer them, names included.
+// The edge payloads as catalog_edges answers them, names included.
 const edge = (from: string, to: string, kind: string, resolution = 'resolved') => ({
   id: `${from}->${to}#${kind}`, from_id: `id-${from}`, to_id: `id-${to}`, kind, resolution,
   from_technical_name: from, to_technical_name: resolution === 'resolved' ? to : null,
@@ -136,6 +136,11 @@ const page = (tool: string, edges: unknown[], id = 'E1', cursor?: number, next: 
   arguments: { id, max_results: 500, ...(cursor ? { cursor } : {}) },
   structuredContent: { edges, has_more: next !== null, next_cursor: next },
 });
+
+const incoming = (edges: unknown[]): RecordedCall => {
+  const call = page('catalog_edges', edges);
+  return { ...call, arguments: { ...call.arguments, direction: 'in' } };
+};
 
 describe('InfoObject references', () => {
   it('link to the entity when the catalog has it, across pages', async () => {
@@ -151,7 +156,7 @@ describe('InfoObject references', () => {
   it('link the inputs of a CompositeProvider and announce the navigation', async () => {
     const transport = new ReplayTransport({ calls: [
       page('catalog_edges', [edge('ZSDC01', '0CALDAY', 'uses_iobj')]),
-      page('catalog_where_used', [edge('ZSDR01', 'ZSDC01', 'hcpr_input')]),
+      incoming([edge('ZSDR01', 'ZSDC01', 'hcpr_input')]),
     ] });
     const el = await show({ ...legacy('hcpr'), id: 'E1' }, transport);
     expect(links(el)).toContainEqual(['ZSDR01', '/entity/id-ZSDR01']);

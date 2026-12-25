@@ -139,8 +139,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "changed_at": "2017-07-13 09:39:21",
     "changed_by": "BWDEVELOPER",
     "curated": false,
@@ -169,7 +167,6 @@
     "object_subtype": "KYF",
     "object_type": "IOBJ",
     "package_or_infoarea": "ZFIXTURES",
-    "schema_version": 4,
     "system_sid": "A4H",
     "technical_name": "0D_FC_N_STK"
    },
@@ -187,8 +184,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "edges": [
      {
       "detail": {
@@ -230,13 +225,13 @@
      }
     ],
     "has_more": false,
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_edges"
   },
   {
    "arguments": {
+    "direction": "in",
     "id": "c9cd651f3f769e3df609049ad081ef94a487141f21e35db42210f87d88cb743a",
     "max_results": 500
    },
@@ -247,14 +242,11 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "edges": [],
     "has_more": false,
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
-   "tool": "catalog_where_used"
+   "tool": "catalog_edges"
   },
   {
    "arguments": {
@@ -268,11 +260,9 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "chain": [],
     "direction": "down",
-    "schema_version": 4,
+    "note": "No data flow edge in this direction. InfoObject usage, foreign keys and other dependencies are not data flow: catalog_where_used lists what uses an object.",
     "truncated": false
    },
    "tool": "catalog_lineage"
@@ -288,10 +278,7 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
-    "fields": [],
-    "schema_version": 4
+    "fields": []
    },
    "tool": "catalog_driver_tree"
   }

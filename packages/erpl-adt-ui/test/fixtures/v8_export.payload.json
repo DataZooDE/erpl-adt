@@ -12,8 +12,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "has_more": false,
     "hits": [
      {
@@ -692,8 +690,7 @@
       "technical_name": "ZTRFN_COMPLEX"
      }
     ],
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_search"
   }

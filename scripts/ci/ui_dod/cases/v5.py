@@ -13,7 +13,7 @@ def _case(entity: str) -> Case:
     return Case(f"v5_{entity.lower()}",
                 calls=[("catalog_get", {"id": ident}),
                        ("catalog_edges", {"id": ident, "max_results": PAGE}),
-                       ("catalog_where_used", {"id": ident, "max_results": PAGE}),
+                       ("catalog_edges", {"id": ident, "direction": "in", "max_results": PAGE}),
                        ("catalog_lineage", {"id": ident, "max_depth": DEPTH}),
                        ("catalog_driver_tree", {"id": ident})],
                 queries=[("provenance", "v5_provenance", name),

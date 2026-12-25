@@ -860,8 +860,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "changed_at": "2017-07-13 09:38:44",
     "changed_by": "SAP",
     "curated": false,
@@ -889,7 +887,6 @@
     "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
     "object_type": "ELEM",
     "package_or_infoarea": "ZFIXTURES",
-    "schema_version": 4,
     "system_sid": "A4H",
     "technical_name": "ZQ_SALES_BY_CUSTOMER"
    },
@@ -907,8 +904,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "edges": [
      {
       "from_display_name": "Sales by customer",
@@ -960,13 +955,13 @@
      }
     ],
     "has_more": false,
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_edges"
   },
   {
    "arguments": {
+    "direction": "in",
     "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
     "max_results": 500
    },
@@ -977,8 +972,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "edges": [
      {
       "from_display_name": "Sales: orders and billing",
@@ -998,10 +991,9 @@
      }
     ],
     "has_more": false,
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
-   "tool": "catalog_where_used"
+   "tool": "catalog_edges"
   }
  ],
  "case": "x_query_customer"

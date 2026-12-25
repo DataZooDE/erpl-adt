@@ -89,8 +89,9 @@ def test_one_entity_is_asked_for_once_and_stays_compact(sql, base):
     for name in ("0D_FC_PRICE", "ZSDC01"):
         url = host(base, "entity", "catalog_get", {"id": sql.id_of(name)})
         lines = show(url, f"entity-{name}", actions=[{"wait": "DOWNSTREAM"}])["texts"]
-        for tool in ("catalog_get", "catalog_edges", "catalog_where_used"):
-            assert lines.count(f"tool {tool}") == 1, (tool, lines)
+        # catalog_edges once for each direction.
+        for tool, times in (("catalog_get", 1), ("catalog_edges", 2), ("catalog_where_used", 0)):
+            assert lines.count(f"tool {tool}") == times, (tool, lines)
     assert "Show lineage" in lines
     assert "Show 33 more" in lines, "43 mappings, 10 shown"
     whole = browser.text(url, actions=[{"click": "Show 33 more"}])

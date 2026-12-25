@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <erpl_adt/adt/catalog_ids.hpp>
+#include <erpl_adt/mcp/catalog_lineage_graph.hpp>
 #include <erpl_adt/mcp/catalog_tool_handlers.hpp>
 #include <erpl_adt/mcp/tool_metadata.hpp>
 #include <erpl_adt/storage/duckdb_catalog_store.hpp>
@@ -159,7 +160,7 @@ TEST_CASE("catalog_lineage_diagram: both directions, with depth and lane",
     CHECK(j["renderer"] == "anofox");
     CHECK(j["svg"] == "<svg>light</svg>");
     CHECK_FALSE(j.contains("reason"));
-    CHECK(j.contains("schema_version"));
+    CHECK_FALSE(j.contains("schema_version"));
 }
 
 TEST_CASE("catalog_lineage_diagram: down, up, max_depth and variant",
@@ -211,7 +212,7 @@ TEST_CASE("catalog_lineage_diagram: 150 nodes, the farthest are cut", "[mcp][cat
         edges.push_back({"ROOT", near, "lineage"});
         edges.push_back({near, far, "elem-provider"});
     }
-    const auto j = Call(MakeStore(objects, edges), {{"id", Id("ROOT").Value()}});
+    const auto j = Call(MakeStore(objects, edges), {{"id", Id("ROOT").Value()}, {"include_svg", true}});
     CHECK(j["truncated"] == true);
     REQUIRE(j["nodes"].size() == 150);
     int near = 0;
@@ -230,10 +231,110 @@ TEST_CASE("catalog_lineage_diagram: at most 300 edges", "[mcp][catalog][diagram]
             edges.push_back({"ROOT", name, kind});
         }
     }
-    const auto j = Call(MakeStore(objects, edges), {{"id", Id("ROOT").Value()}});
+    const auto j = Call(MakeStore(objects, edges), {{"id", Id("ROOT").Value()}, {"include_svg", true}});
     CHECK(j["truncated"] == true);
     CHECK(j["edges"].size() == 300);
     CHECK(j["nodes"].size() == 101);
+}
+
+TEST_CASE("catalog_lineage_diagram: a cut is shared between both sides and counted",
+          "[mcp][catalog][diagram]") {
+    const auto hub = [](int feeders, int consumers) {
+        std::vector<Object> objects = {{"ROOT", "ADSO"}};
+        std::vector<std::array<std::string, 3>> edges;
+        for (int i = 0; i < feeders; ++i) {
+            objects.push_back({"UP" + std::to_string(1000 + i), "ADSO"});
+            edges.push_back({objects.back().name, "ROOT", "lineage"});
+        }
+        for (int i = 0; i < consumers; ++i) {
+            objects.push_back({"DOWN" + std::to_string(1000 + i), "ELEM"});
+            edges.push_back({"ROOT", objects.back().name, "xref"});
+        }
+        return Call(MakeStore(objects, edges),
+                    {{"id", Id("ROOT").Value()}, {"include_svg", true}});
+    };
+    const auto sides = [](const Json& j) {
+        std::pair<int, int> count{0, 0};
+        for (const auto& node : j["nodes"]) {
+            if (node["depth"] < 0) ++count.first;
+            if (node["depth"] > 0) ++count.second;
+        }
+        return count;
+    };
+    auto j = hub(150, 300);
+    CHECK(j["truncated"] == true);
+    CHECK(sides(j) == std::pair{75, 74});
+    CHECK(j["omitted"] == Json{{"upstream", 75}, {"downstream", 226}});
+    // What one side does not need goes to the other.
+    j = hub(5, 300);
+    CHECK(sides(j) == std::pair{5, 144});
+    CHECK(j["omitted"] == Json{{"upstream", 0}, {"downstream", 156}});
+}
+
+TEST_CASE("catalog_lineage_diagram: the default answer fits a model", "[mcp][catalog][diagram]") {
+    class BigRenderer : public IDiagramRenderer {
+    public:
+        Result<std::string, std::string> RenderSvg(const LineageGraph& graph,
+                                                   DiagramVariant) override {
+            return Result<std::string, std::string>::Ok(std::string(graph.nodes.size() * 4000, 's'));
+        }
+    };
+    std::vector<Object> objects = {{"ROOT", "ADSO"}};
+    std::vector<std::array<std::string, 3>> edges;
+    for (int i = 0; i < 149; ++i) {
+        objects.push_back({"N" + std::to_string(1000 + i), "ADSO"});
+        edges.push_back({"ROOT", objects.back().name, "lineage"});
+    }
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, MakeStore(objects, edges),
+                              std::make_shared<BigRenderer>());
+    const auto id = Id("ROOT").Value();
+    const auto size = [](const ToolResult& r) {
+        return r.content.dump().size() + r.structured.dump().size();
+    };
+
+    auto result = registry.Execute("catalog_lineage_diagram", {{"id", id}});
+    REQUIRE_FALSE(result.is_error);
+    CHECK(size(result) <= 80000);
+    CHECK(result.structured["svg"].is_null());
+    CHECK(result.structured["reason"].get<std::string>().find("include_svg") != std::string::npos);
+    CHECK(result.structured["truncated"] == true);
+    CHECK(result.structured["omitted"]["downstream"].get<int>() > 0);
+
+    result = registry.Execute("catalog_lineage_diagram", {{"id", id}, {"include_svg", true}});
+    CHECK(result.structured["svg"].get<std::string>().size() == 150 * 4000);
+    CHECK(result.structured["nodes"].size() == 150);
+
+    result = registry.Execute("catalog_lineage_diagram", {{"id", id}, {"max_nodes", 10}});
+    CHECK(result.structured["nodes"].size() == 10);
+    CHECK(result.structured["svg"].get<std::string>().size() == 10 * 4000);
+}
+
+TEST_CASE("catalog_lineage_diagram: every edge says what it is", "[mcp][catalog][diagram]") {
+    const auto j = Call(MakeFlowStore(), {{"id", Id("DSO").Value()}});
+    std::map<std::string, std::string> names;
+    for (const auto& node : j.at("nodes")) names[node.at("id")] = node.at("technical_name");
+    std::map<std::string, std::string> labels;
+    for (const auto& edge : j.at("edges")) {
+        labels[names.at(edge.at("from_id")) + ">" + names.at(edge.at("to_id"))] =
+            edge.at("label");
+    }
+    CHECK(labels == std::map<std::string, std::string>{{"SRC>TRF", "transform"},
+                                                       {"TRF>DSO", "transform"},
+                                                       {"DSO>CP", "input"},
+                                                       {"CP>Q1", "provides"},
+                                                       {"CP>Q2", "provides"}});
+}
+
+TEST_CASE("lineage edge labels: kind, ends and field count", "[mcp][catalog][diagram]") {
+    CHECK(LineageEdgeLabel("lineage", "RSDS", "DTPA", "", 0) == "DTP load");
+    CHECK(LineageEdgeLabel("lineage", "TRFN", "ADSO", "", 12) == "transform \xc2\xb7 12 fields");
+    CHECK(LineageEdgeLabel("lineage", "ADSO", "ADSO", "", 0) == "load");
+    CHECK(LineageEdgeLabel("hcpr_input", "ADSO", "HCPR", "union", 1) == "union \xc2\xb7 1 field");
+    CHECK(LineageEdgeLabel("hcpr_input", "ADSO", "HCPR", "join", 0) == "join");
+    CHECK(LineageEdgeLabel("xref", "HCPR", "ELEM", "", 0) == "provides");
+    CHECK(LineageEdgeLabel("xref", "CUBE", "MPRO", "", 0) == "used by");
+    CHECK(LineageEdgeLabel("trfn_lookup", "ADSO", "TRFN", "", 0) == "lookup");
 }
 
 TEST_CASE("catalog_lineage_diagram: parameters are checked", "[mcp][catalog][diagram]") {

@@ -1,5 +1,7 @@
 #include <erpl_adt/mcp/catalog_lineage_graph.hpp>
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cstdlib>
@@ -25,6 +27,55 @@ bool IsDataFlowKind(const std::string& kind) {
     static const std::set<std::string> kDataFlow = {"lineage", "field_mapping", "uses",
                                                     "xref", "elem-provider", "hcpr_input"};
     return kDataFlow.count(kind) != 0;
+}
+
+bool IsDataFlowEdge(const std::string& kind, const std::string& from_object_type) {
+    return IsDataFlowKind(kind) && !(kind == "uses" && from_object_type == "FUGR/FF");
+}
+
+std::string LineageEdgeLabel(const std::string& kind, const std::string& from_type,
+                             const std::string& to_type, const std::string& join,
+                             std::size_t fields) {
+    const auto either = [&](const char* type) { return from_type == type || to_type == type; };
+    std::string label;
+    if (kind == "hcpr_input") {
+        label = join.empty() ? "input" : join;
+    } else if (kind == "trfn_lookup") {
+        label = "lookup";
+    } else if (kind == "lineage" || kind == "field_mapping") {
+        label = either("DTPA")   ? "DTP load"
+                : either("TRFN") ? "transform"
+                : kind == "lineage" ? "load"
+                                    : "maps";
+    } else if (kind == "elem-provider" || to_type == "ELEM") {
+        label = "provides";
+    } else {
+        label = "used by";
+    }
+    if (fields > 0) {
+        // The middle dot is two bytes and one character.
+        const auto count =
+            " \xc2\xb7 " + std::to_string(fields) + (fields == 1 ? " field" : " fields");
+        if (label.size() + count.size() - 1 <= 24) label += count;
+    }
+    return label;
+}
+
+void LineageEdgeFacts::Add(const CatalogEdge& edge) {
+    if (edge.detail_json) {
+        const auto detail = nlohmann::json::parse(*edge.detail_json, nullptr, false);
+        if (detail.is_object() && detail.contains("node_type") && detail["node_type"].is_string()) {
+            const auto type = detail["node_type"].get<std::string>();
+            if (type == "union" || type == "join") join = type;
+        }
+    }
+    const auto mapping = nlohmann::json::parse(edge.field_mapping_json, nullptr, false);
+    if (!mapping.is_array()) return;
+    for (const auto& entry : mapping) {
+        if (entry.is_object() && entry.contains("to_field") && entry["to_field"].is_string()) {
+            fields.insert(entry["to_field"].get<std::string>());
+        }
+    }
 }
 
 std::string LineageNodePill(const LineageNode& node) {
@@ -113,12 +164,14 @@ Result<std::optional<LineageGraph>, Error> BuildLineageGraph(ICatalogStore& stor
     const auto follow = [&](const CatalogEdge& edge) {
         if (edge.kind != "uses") return true;
         const auto& from = entity_of(edge.from_id);
-        return !from || from->object_type != "FUGR/FF";
+        return IsDataFlowEdge(edge.kind, from ? from->object_type : std::string());
     };
 
     LineageGraph graph;
     std::map<std::string, int> depths = {{start.Value(), 0}};
     std::set<std::tuple<std::string, std::string, std::string>> edges;
+    // One text per pair of objects; an edge that says more than "uses" names it.
+    std::map<std::pair<std::string, std::string>, std::pair<std::string, LineageEdgeFacts>> facts;
     for (const bool up : {false, true}) {
         if (direction == (up ? LineageDirection::Down : LineageDirection::Up)) continue;
         auto walk = WalkDataFlow(store, start, up, max_depth, follow);
@@ -127,6 +180,11 @@ Result<std::optional<LineageGraph>, Error> BuildLineageGraph(ICatalogStore& stor
         for (const auto& step : walk.Value().steps) {
             const auto& edge = step.edge;
             edges.emplace(edge.from_id.Value(), edge.to_id.Value(), edge.kind);
+            auto& pair = facts[{edge.from_id.Value(), edge.to_id.Value()}];
+            if (pair.first.empty() || pair.first == "xref" || pair.first == "uses") {
+                pair.first = edge.kind;
+            }
+            pair.second.Add(edge);
             const auto& other = up ? edge.from_id : edge.to_id;
             const int depth = up ? -step.depth : step.depth;
             const auto [at, added] = depths.emplace(other.Value(), depth);
@@ -160,13 +218,33 @@ Result<std::optional<LineageGraph>, Error> BuildLineageGraph(ICatalogStore& stor
         const int db = std::abs(b.depth);
         return std::tie(da, a.technical_name, a.id) < std::tie(db, b.technical_name, b.id);
     });
+    // The start, then one of each side in turn: every prefix is a fair share.
+    std::vector<LineageNode> sides[2];
+    for (size_t i = 1; i < graph.nodes.size(); ++i) {
+        sides[graph.nodes[i].depth < 0 ? 0 : 1].push_back(std::move(graph.nodes[i]));
+    }
+    graph.nodes.resize(1);  // depth 0, so the start
+    for (size_t i = 0; i < std::max(sides[0].size(), sides[1].size()); ++i) {
+        for (auto& side : sides) {
+            if (i < side.size()) graph.nodes.push_back(std::move(side[i]));
+        }
+    }
     size_t keep = std::min(graph.nodes.size(), std::max<size_t>(1, limits.max_nodes));
     const auto kept_edges = [&](size_t count) {
         std::set<std::string> ids;
         for (size_t i = 0; i < count; ++i) ids.insert(graph.nodes[i].id);
         std::vector<LineageGraphEdge> kept;
         for (const auto& [from, to, kind] : edges) {
-            if (ids.count(from) != 0 && ids.count(to) != 0) kept.push_back({from, to, kind});
+            if (ids.count(from) == 0 || ids.count(to) == 0) continue;
+            const auto type_of = [&](const std::string& id) {
+                const auto found = entities.find(id);
+                return found != entities.end() && found->second ? found->second->object_type
+                                                                : std::string();
+            };
+            const auto& pair = facts.at({from, to});
+            kept.push_back({from, to, kind,
+                            LineageEdgeLabel(pair.first, type_of(from), type_of(to),
+                                             pair.second.join, pair.second.fields.size())});
         }
         return kept;
     };
@@ -176,7 +254,11 @@ Result<std::optional<LineageGraph>, Error> BuildLineageGraph(ICatalogStore& stor
     }
     if (keep < graph.nodes.size() || graph.edges.size() > limits.max_edges) {
         graph.truncated = true;
-        graph.nodes.resize(keep);
+        for (size_t i = keep; i < graph.nodes.size(); ++i) {
+            ++(graph.nodes[i].depth < 0 ? graph.omitted_upstream : graph.omitted_downstream);
+        }
+        graph.nodes.erase(graph.nodes.begin() + static_cast<std::ptrdiff_t>(keep),
+                          graph.nodes.end());
         if (graph.edges.size() > limits.max_edges) graph.edges.resize(limits.max_edges);
     }
 

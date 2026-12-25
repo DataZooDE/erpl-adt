@@ -372,8 +372,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "changed_at": "2026-12-02 08:34:24",
     "changed_by": "DEVELOPER",
     "curated": false,
@@ -425,7 +423,6 @@
     "id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137",
     "object_type": "ADSO",
     "package_or_infoarea": "ZFIXTURES",
-    "schema_version": 4,
     "system_sid": "A4H",
     "technical_name": "ZT133E1"
    },

@@ -201,7 +201,7 @@ private:
             "CREATE OR REPLACE TABLE nodes(id VARCHAR, title VARCHAR, status VARCHAR, "
             "lane VARCHAR, seq INTEGER);"
             "CREATE OR REPLACE TABLE edges(source VARCHAR, target VARCHAR, style VARCHAR, "
-            "seq INTEGER)");
+            "seq INTEGER, label VARCHAR)");
         if (create->HasError()) return create->GetError();
 
         duckdb::Appender nodes(*con_, "nodes");
@@ -218,16 +218,18 @@ private:
         // One line per pair of nodes, as anofox draws it: solid data flow,
         // dotted when the pair is only linked by `uses`.
         std::map<std::pair<std::string, std::string>, bool> only_uses;
+        std::map<std::pair<std::string, std::string>, std::string> labels;
         for (const auto& edge : graph.edges) {
             auto at = only_uses.emplace(std::make_pair(edge.from_id, edge.to_id), true).first;
             at->second = at->second && edge.kind == "uses";
+            labels.emplace(std::make_pair(edge.from_id, edge.to_id), edge.label);
         }
         duckdb::Appender edges(*con_, "edges");
         seq = 0;
         for (const auto& [ends, dotted] : only_uses) {
             edges.AppendRow(duckdb::Value(ends.first), duckdb::Value(ends.second),
                             duckdb::Value(dotted ? "dotted" : "solid"),
-                            duckdb::Value::INTEGER(seq++));
+                            duckdb::Value::INTEGER(seq++), duckdb::Value(labels.at(ends)));
         }
         edges.Close();
         return std::nullopt;
@@ -237,7 +239,8 @@ private:
         const char* theme = variant == DiagramVariant::Dark ? kAnofoxThemeDark : kAnofoxThemeLight;
         auto result = con_->Query(
             "SELECT anofox_plot_diagram(n, edges := (SELECT list({'source': source, 'target': "
-            "target, 'style': style} ORDER BY seq) FROM edges), direction := 'LR', theme := " +
+            "target, 'style': style, 'label': label} ORDER BY seq) FROM edges), "
+            "direction := 'LR', theme := " +
             Quoted(theme) + ", width := " + std::to_string(width) +
             ", height := " + std::to_string(height) + ") FROM nodes n");
         if (result->HasError()) return RenderResult::Err(result->GetError());

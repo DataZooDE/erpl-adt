@@ -1,6 +1,7 @@
 // The tool names, arguments and error mapping every transport shares, seen through HttpTransport.
 import { describe, expect, it } from 'vitest';
 
+import { McpCatalogTransport } from '../../src/transport/catalog';
 import { CatalogError } from '../../src/transport/errors';
 import { HttpTransport } from '../../src/transport/http';
 import { ok, toolError } from './fake-server';
@@ -31,7 +32,7 @@ describe('CatalogTransport calls', () => {
       objectSubtype: 'REP',
       curatedOnly: true,
     });
-    await transport.whereUsed('a', { maxResults: 20, cursor: 20 });
+    await transport.edgesTo('a', { maxResults: 20, cursor: 20 });
     await transport.edgesFrom('a', { kinds: ['unit_of'] });
     await transport.edgesFrom('a', { kinds: [] });
     await transport.lineage('a', { maxDepth: 3 });
@@ -55,7 +56,7 @@ describe('CatalogTransport calls', () => {
           curated_only: true,
         },
       ],
-      ['catalog_where_used', { id: 'a', max_results: 20, cursor: 20 }],
+      ['catalog_edges', { id: 'a', direction: 'in', max_results: 20, cursor: 20 }],
       ['catalog_edges', { id: 'a', kinds: ['unit_of'] }],
       ['catalog_edges', { id: 'a' }],
       ['catalog_lineage', { id: 'a', max_depth: 3 }],
@@ -74,7 +75,7 @@ describe('CatalogTransport calls', () => {
         ? ok({ chain: [{ kind: 'hcpr_input', depth: 1 }], truncated: true, truncated_by: 'max_depth' })
         : ok({ edges: [{ kind: 'uses' }], has_more: true, next_cursor: 50 }),
     );
-    expect(await transport.whereUsed('a')).toMatchObject({
+    expect(await transport.edgesTo('a')).toMatchObject({
       edges: [{ kind: 'uses' }],
       hasMore: true,
       nextCursor: 50,
@@ -106,5 +107,25 @@ describe('CatalogTransport calls', () => {
     const { transport } = server(() => ({ content: [] }));
     await expect(transport.stats()).rejects.toMatchObject({ kind: 'protocol' });
     await expect(transport.stats()).rejects.toBeInstanceOf(CatalogError);
+  });
+});
+
+describe('long answers', () => {
+  it('reads every page of a lineage chain and asks for the whole picture', async () => {
+    const calls: Record<string, unknown>[] = [];
+    class Paged extends McpCatalogTransport {
+      protected async toolsCall(name: string, args: Record<string, unknown>) {
+        calls.push(args);
+        const edges = [{ kind: 'lineage', from_id: String(args.cursor ?? 0) }];
+        const structuredContent = name !== 'catalog_lineage' ? { nodes: [], edges: [] }
+          : args.cursor === undefined ? { chain: edges, truncated: false, has_more: true, next_cursor: 1 }
+          : { chain: edges, truncated: false };
+        return { structuredContent };
+      }
+    }
+    const transport = new Paged();
+    expect((await transport.lineage('a')).chain.map((e) => e.fromId)).toEqual(['0', '1']);
+    await transport.lineageDiagram('a');
+    expect(calls.at(-1)).toMatchObject({ id: 'a', include_svg: true });
   });
 });

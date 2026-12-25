@@ -101,7 +101,7 @@ describe('lineage app', () => {
       nodes.map((n: { id: string }) => n.id).sort(),
     );
     const asked = host.sent.filter((m) => m.params?.name === 'catalog_lineage_diagram').at(-1)!.params!.arguments;
-    expect(asked).toEqual({ id, direction, max_depth: 5, variant: 'light' });
+    expect(asked).toEqual({ id, direction, max_depth: 5, variant: 'light', include_svg: true });
   });
 
   it('draws the graph for catalog_lineage when the server can', async () => {

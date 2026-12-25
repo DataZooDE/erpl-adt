@@ -184,7 +184,7 @@ export class ErplRelationships extends LitElement {
     do {
       const [out, into] = await Promise.all([
         read((cursor) => transport.edgesFrom(id, cursor === undefined ? {} : { cursor }), next?.out),
-        read((cursor) => transport.whereUsed(id, cursor === undefined ? {} : { cursor }), next?.in),
+        read((cursor) => transport.edgesTo(id, cursor === undefined ? {} : { cursor }), next?.in),
       ]);
       next = { out: out.nextCursor, in: into.nextCursor };
       found = neighbors(lens, out.edges, into.edges);

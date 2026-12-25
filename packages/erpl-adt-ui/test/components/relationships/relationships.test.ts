@@ -30,15 +30,15 @@ const edge = (n: number, extra: Record<string, unknown> = {}) => ({
 });
 
 const usedBy = (edges: unknown[], next: number | null = null, cursor?: number): RecordedCall => ({
-  tool: 'catalog_where_used',
-  arguments: cursor === undefined ? { id: 'e1' } : { id: 'e1', cursor },
+  tool: 'catalog_edges',
+  arguments: { id: 'e1', direction: 'in', ...(cursor === undefined ? {} : { cursor }) },
   structuredContent: { edges, has_more: next !== null, next_cursor: next },
 });
 
 /** The entity's own edges (catalog_edges). */
 const outgoing = (edges: unknown[], next: number | null = null, cursor?: number): RecordedCall => ({
   ...usedBy(edges, next, cursor),
-  tool: 'catalog_edges',
+  arguments: cursor === undefined ? { id: 'e1' } : { id: 'e1', cursor },
 });
 
 // A lens reads both directions: unless a test says otherwise, the entity has no edges of its own.

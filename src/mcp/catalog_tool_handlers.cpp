@@ -73,6 +73,18 @@ nlohmann::json MakeSchema(nlohmann::json properties, nlohmann::json required) {
 // cache_synced_at so a caller can tell how fresh an answer is without a
 // separate round-trip. Only a run that read its whole scope makes the cache
 // fresh: cache_last_run tells about a later one that failed or is partial.
+// The most one answer weighs by default, text and structuredContent together:
+// well below the 25k tokens an MCP client takes.
+constexpr std::size_t kMaxResultChars = 80000;
+// One of those two copies of a list or document.
+constexpr std::size_t kMaxCopyChars = 38000;
+
+std::size_t JsonSize(const nlohmann::json& j) {
+    return j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace).size();
+}
+
+// The cache metadata of catalog_stats and catalog_sync_status. Every other
+// answer says only how old the cache is, and what is wrong with it.
 void AttachCacheMeta(ICatalogStore& store, nlohmann::json& j) {
     auto warnings = nlohmann::json::array();
     auto version = store.SchemaVersion();
@@ -104,6 +116,16 @@ void AttachCacheMeta(ICatalogStore& store, nlohmann::json& j) {
         }
     }
     if (!warnings.empty()) j["cache_warnings"] = std::move(warnings);
+}
+
+void AttachFreshness(ICatalogStore& store, nlohmann::json& j) {
+    nlohmann::json meta = nlohmann::json::object();
+    AttachCacheMeta(store, meta);
+    j["cache_synced_at"] = meta["cache_synced_at"];
+    if (meta.contains("cache_last_run") && meta["cache_last_run"]["status"] != "ok") {
+        j["cache_last_run"] = meta["cache_last_run"];
+    }
+    if (meta.contains("cache_warnings")) j["cache_warnings"] = meta["cache_warnings"];
 }
 
 // NFR-5: every catalog_* call logs (tool, latency_ms, result_count) at -v so
@@ -195,6 +217,14 @@ class NamedEdges {
 public:
     explicit NamedEdges(ICatalogStore& store) : store_(store) {}
 
+    // Empty for an entity that is not in the catalog.
+    Result<std::string, Error> ObjectType(const EntityId& id) {
+        auto entity = store_.GetEntity(id);
+        if (entity.IsErr()) return Result<std::string, Error>::Err(std::move(entity).Error());
+        return Result<std::string, Error>::Ok(
+            entity.Value() ? entity.Value()->object_type : std::string());
+    }
+
     Result<nlohmann::json, Error> ToJson(const CatalogEdge& e) {
         nlohmann::json ej = EdgeToJson(e);
         for (const auto& [side, id] : {std::pair{std::string("from"), &e.from_id},
@@ -249,9 +279,16 @@ nlohmann::json LineageDiagramJson(const LineageGraph& graph,
     j["edges"] = nlohmann::json::array();
     for (const auto& edge : graph.edges) {
         j["edges"].push_back(
-            {{"from_id", edge.from_id}, {"to_id", edge.to_id}, {"kind", edge.kind}});
+            {{"from_id", edge.from_id},
+             {"to_id", edge.to_id},
+             {"kind", edge.kind},
+             {"label", edge.label}});
     }
     j["truncated"] = graph.truncated;
+    if (graph.omitted_upstream + graph.omitted_downstream > 0) {
+        j["omitted"] = {{"upstream", graph.omitted_upstream},
+                        {"downstream", graph.omitted_downstream}};
+    }
     return j;
 }
 
@@ -263,6 +300,34 @@ nlohmann::json EntityRefProps(nlohmann::json properties = nlohmann::json::object
     properties["object_type"] = StringProp(
         "Only with technical_name: the object type, when several objects have the name");
     return properties;
+}
+
+// Why a filtered search found nothing, when a filter names what the catalog
+// does not have; else empty.
+std::string UnknownFilter(ICatalogStore& store, const ICatalogStore::SearchOptions& options) {
+    const auto check = [](const char* what, const std::optional<std::string>& wanted,
+                          const std::set<std::string>& present) -> std::string {
+        if (!wanted || wanted->empty() || present.count(*wanted) != 0) return "";
+        std::string listed;
+        for (const auto& value : present) listed += (listed.empty() ? "" : ", ") + value;
+        return std::string("No ") + what + " '" + *wanted + "' in this catalog. Present: " +
+               listed;
+    };
+    std::set<std::string> domains;
+    std::set<std::string> types;
+    std::set<std::string> subtypes;
+    auto counted = store.ListObjectTypeCounts("");
+    auto sub = store.ListObjectSubtypeCounts("");
+    if (counted.IsErr() || sub.IsErr() || counted.Value().empty()) return "";
+    for (const auto& type : counted.Value()) {
+        domains.insert(type.domain);
+        types.insert(type.object_type);
+    }
+    for (const auto& type : sub.Value()) subtypes.insert(type.object_subtype);
+    auto message = check("domain", options.domain, domains);
+    if (message.empty()) message = check("object_type", options.object_type, types);
+    if (message.empty()) message = check("subtype", options.object_subtype, subtypes);
+    return message;
 }
 
 // The entity a call is about, or the tool error that says why there is none.
@@ -300,7 +365,7 @@ std::optional<EntityId> RequireNode(ICatalogStore& store, const nlohmann::json& 
     return std::nullopt;
 }
 
-constexpr std::size_t kGetTextBudget = 48000;  // characters, well under 20k tokens
+constexpr std::size_t kGetTextBudget = kMaxCopyChars;
 constexpr int kGetPageSize = 100;
 
 } // anonymous namespace
@@ -605,6 +670,10 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             auto result = store->SearchFtsPage(query, options);
             if (result.IsErr()) return MakeErrorResult(result.Error());
             LogToolLatency("catalog_search", t0, result.Value().hits.size());
+            if (result.Value().hits.empty() && options.offset == 0) {
+                const auto unknown = UnknownFilter(*store, options);
+                if (!unknown.empty()) return MakeParamError(unknown);
+            }
 
             nlohmann::json j;
             j["hits"] = nlohmann::json::array();
@@ -618,7 +687,7 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                                     ? nlohmann::json(options.offset +
                                                       static_cast<int>(result.Value().hits.size()))
                                     : nlohmann::json(nullptr);
-            AttachCacheMeta(*store, j);
+            AttachFreshness(*store, j);
             return MakeOkResult(j);
         });
 
@@ -664,14 +733,19 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                                              OptInt(params, "cursor", 0));
             if (shaped.IsErr()) return MakeParamError(shaped.Error());
             nlohmann::json j = std::move(shaped).Value();
-            AttachCacheMeta(*store, j);
+            AttachFreshness(*store, j);
             return MakeOkResult(j);
         });
 
     registry.Register(
         "catalog_where_used",
-        "Catalog-wide where-used: every cached entity with an edge pointing at the given ID "
-        "(FR-7) — no ADT/SAP call. When has_more is true there are more users: pass next_cursor.",
+        "Catalog-wide where-used: the objects that use or consume the given one, that is what "
+        "is affected if it changes — no ADT/SAP call. For data flow (lineage, hcpr_input, "
+        "xref, elem-provider) these are the targets it feeds, for dependencies (InfoObject "
+        "usage, foreign keys, ...) the objects referring to it; user_id/user_technical_name "
+        "name the user of each edge. Inputs of the object are not listed (catalog_lineage "
+        "direction up). One hop only. When has_more is true there are more users: pass "
+        "next_cursor.",
         MakeSchema(
             EntityRefProps(
                 {{"max_results", IntProp("Maximum results per page (default: 50)")},
@@ -686,47 +760,66 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             const int max_results = std::max(1, OptInt(params, "max_results", 50));
             const int offset = std::max(0, OptInt(params, "cursor", 0));
 
-            // All of them: a page is cut after rows are merged.
-            auto edges_result =
-                store->GetEdgesTo(id, std::numeric_limits<int>::max());
-            if (edges_result.IsErr()) return MakeErrorResult(edges_result.Error());
-            // Catalogs written by older versions hold objects that use themselves.
-            auto used_by = std::move(edges_result).Value();
-            used_by.erase(std::remove_if(used_by.begin(), used_by.end(),
-                                         [](const CatalogEdge& edge) {
-                                             return edge.kind == "xref" &&
-                                                    edge.from_id.Value() == edge.to_id.Value();
-                                         }),
-                          used_by.end());
+            NamedEdges named(*store);
+            const auto own_type = named.ObjectType(id);
+            if (own_type.IsErr()) return MakeErrorResult(own_type.Error());
+            // All of them: a page is cut after rows are merged. A user is the
+            // target of a data flow edge, the source of every other one.
+            constexpr int kAll = std::numeric_limits<int>::max();
+            std::vector<CatalogEdge> used_by;
+            for (const bool outgoing : {true, false}) {
+                auto edges = outgoing ? store->GetEdgesFrom(id, kAll) : store->GetEdgesTo(id, kAll);
+                if (edges.IsErr()) return MakeErrorResult(edges.Error());
+                for (auto& edge : edges.Value()) {
+                    // Catalogs written by older versions hold objects that use themselves.
+                    if (edge.from_id.Value() == edge.to_id.Value()) continue;
+                    auto from_type = own_type.Value();
+                    if (!outgoing && edge.kind == "uses") {
+                        auto found = named.ObjectType(edge.from_id);
+                        if (found.IsErr()) return MakeErrorResult(found.Error());
+                        from_type = std::move(found).Value();
+                    }
+                    if (IsDataFlowEdge(edge.kind, from_type) == outgoing) {
+                        used_by.push_back(std::move(edge));
+                    }
+                }
+            }
+            std::sort(used_by.begin(), used_by.end(),
+                      [](const CatalogEdge& a, const CatalogEdge& b) { return a.id < b.id; });
             const auto rows = MergeEdges(used_by);
             const auto first = std::min(rows.size(), static_cast<size_t>(offset));
             const auto last = std::min(rows.size(), first + static_cast<size_t>(max_results));
             const bool has_more = last < rows.size();
 
             nlohmann::json j;
+            j["relation"] = "used-by";
             j["edges"] = nlohmann::json::array();
-            NamedEdges named(*store);
             for (size_t i = first; i < last; ++i) {
                 auto ej = named.ToJson(rows[i].edge);
                 if (ej.IsErr()) return MakeErrorResult(ej.Error());
                 auto row = std::move(ej).Value();
                 row["kinds"] = rows[i].kinds;
+                const std::string user = rows[i].edge.from_id.Value() == id.Value() ? "to" : "from";
+                row["user_id"] = row[user + "_id"];
+                row["user_technical_name"] = row[user + "_technical_name"];
+                row["user_object_type"] = row[user + "_object_type"];
                 j["edges"].push_back(std::move(row));
             }
             j["has_more"] = has_more;
             j["next_cursor"] =
                 has_more ? nlohmann::json(offset + max_results) : nlohmann::json(nullptr);
-            AttachCacheMeta(*store, j);
+            AttachFreshness(*store, j);
             return MakeOkResult(j);
         });
 
     registry.Register(
         "catalog_edges",
         "The direct edges of one cached entity, all kinds (uses_iobj, unit_of, exception_ref, "
-        "fk, ...), with the names of both ends — no ADT/SAP call. direction \"out\" (default) "
-        "gives what this entity depends on or refers to, \"in\" what points at it. One hop "
-        "only; use catalog_lineage for the data flow over several hops. When has_more is true "
-        "pass next_cursor.",
+        "fk, ...), with the names of both ends — no ADT/SAP call. direction is the direction of "
+        "the stored edge, not who uses whom: \"out\" (default) gives the edges from the entity, "
+        "\"in\" the edges to it (for data flow: its inputs). To ask what uses an object, call "
+        "catalog_where_used. One hop only; use catalog_lineage for the data flow over several "
+        "hops. When has_more is true pass next_cursor.",
         MakeSchema(
             EntityRefProps({{"direction",
               {{"type", "string"},
@@ -759,6 +852,32 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                     return MakeParamError("kinds must be an array of strings");
                 }
                 for (const auto& kind : wanted) kinds.insert(kind.get<std::string>());
+            }
+            if (!kinds.empty()) {
+                static const std::set<std::string> kKnown = {
+                    "uses", "uses_iobj", "fk", "association", "lineage", "field_mapping", "xref",
+                    "hcpr_input", "elem-provider", "compounding", "attribute", "unit_of",
+                    "exception_ref", "noncumulative_flow", "reference", "stock_coverage",
+                    "trfn_lookup", "contains", "where_used"};
+                for (const auto& kind : kinds) {
+                    if (kKnown.count(kind) != 0) continue;
+                    std::string listed;
+                    for (const auto& known : kKnown) {
+                        listed += (listed.empty() ? "" : ", ") + known;
+                    }
+                    // A kind this version does not know may still be stored.
+                    bool stored = false;
+                    for (const bool out : {true, false}) {
+                        auto own = out ? store->GetEdgesFrom(id, std::numeric_limits<int>::max())
+                                       : store->GetEdgesTo(id, std::numeric_limits<int>::max());
+                        if (own.IsErr()) return MakeErrorResult(own.Error());
+                        for (const auto& edge : own.Value()) stored = stored || edge.kind == kind;
+                    }
+                    if (!stored) {
+                        return MakeParamError("Unknown edge kind '" + kind +
+                                              "'. Valid kinds: " + listed);
+                    }
+                }
             }
             const auto max_results =
                 static_cast<size_t>(std::max(1, OptInt(params, "max_results", 50)));
@@ -796,7 +915,7 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             j["has_more"] = has_more;
             j["next_cursor"] =
                 has_more ? nlohmann::json(offset + max_results) : nlohmann::json(nullptr);
-            AttachCacheMeta(*store, j);
+            AttachFreshness(*store, j);
             return MakeOkResult(j);
         });
 
@@ -808,13 +927,15 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
         "the CompositeProviders built on an InfoProvider (hcpr_input). Foreign keys, CDS "
         "associations and InfoObject usage are no data flow and are not followed. When truncated "
         "is true the flow goes on behind max_depth or the limit of 1000 edges (see truncated_by): "
-        "call again with a higher max_depth, or with the id where it stopped.",
+        "call again with a higher max_depth, or with the id where it stopped. A long chain comes "
+        "in pages: when has_more is true pass cursor = next_cursor.",
         MakeSchema(
             EntityRefProps({{"direction",
               {{"type", "string"},
                {"enum", {"down", "up"}},
                {"description", "down (default): what the entity feeds into; up: what feeds it"}}},
-             {"max_depth", IntProp("Max hops to follow (default: 5)")}}),
+             {"max_depth", IntProp("Max hops to follow (default: 5)")},
+             {"cursor", IntProp("The next_cursor of the answer before (default: 0)")}}),
             nlohmann::json::array()),
         [store](const nlohmann::json& params) -> ToolResult {
             ToolResult err;
@@ -835,11 +956,24 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             if (walk.IsErr()) return MakeErrorResult(walk.Error());
             nlohmann::json chain = nlohmann::json::array();
             NamedEdges named(*store);
-            for (const auto& step : walk.Value().steps) {
-                auto converted = named.ToJson(step.edge);
+            const auto& steps = walk.Value().steps;
+            const auto first = static_cast<std::size_t>(std::max(0, OptInt(params, "cursor", 0)));
+            std::size_t next = std::min(first, steps.size());
+            for (std::size_t size = 0; next < steps.size(); ++next) {
+                auto converted = named.ToJson(steps[next].edge);
                 if (converted.IsErr()) return MakeErrorResult(converted.Error());
                 auto ej = std::move(converted).Value();
-                ej["depth"] = step.depth;
+                ej["depth"] = steps[next].depth;
+                LineageEdgeFacts facts;
+                facts.Add(steps[next].edge);
+                const auto type = [&ej](const char* key) {
+                    return ej[key].is_string() ? ej[key].get<std::string>() : std::string();
+                };
+                ej["label"] = LineageEdgeLabel(steps[next].edge.kind, type("from_object_type"),
+                                               type("to_object_type"), facts.join,
+                                               facts.fields.size());
+                size += JsonSize(ej) + 1;
+                if (size > kMaxCopyChars && !chain.empty()) break;
                 chain.push_back(std::move(ej));
             }
             const auto& truncated_by = walk.Value().truncated_by;
@@ -849,7 +983,18 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             j["chain"] = std::move(chain);
             j["truncated"] = !truncated_by.empty();
             if (!truncated_by.empty()) j["truncated_by"] = truncated_by;
-            AttachCacheMeta(*store, j);
+            if (next < steps.size()) {
+                j["has_more"] = true;
+                j["next_cursor"] = next;
+                j["total_edges"] = steps.size();
+            }
+            if (steps.empty()) {
+                j["note"] =
+                    "No data flow edge in this direction. InfoObject usage, foreign keys and "
+                    "other dependencies are not data flow: catalog_where_used lists what uses "
+                    "an object.";
+            }
+            AttachFreshness(*store, j);
             return MakeOkResult(j);
         });
 
@@ -860,7 +1005,9 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
         "cache — no ADT/SAP call. Follows the same edges as catalog_lineage. Every node box of "
         "the SVG carries data-node with the entity id. Without the extension renderer is "
         "\"none\", svg is null and reason says why; nodes and edges are still there. truncated "
-        "is true when the flow goes on behind max_depth or 150 nodes / 300 edges.",
+        "is true when the flow goes on behind max_depth or 150 nodes / 300 edges; omitted says "
+        "how many objects upstream and downstream were left out. A large SVG is left out, and "
+        "then fewer nodes are answered if needed, unless include_svg is true.",
         MakeSchema(
             EntityRefProps({{"direction",
               {{"type", "string"},
@@ -870,7 +1017,13 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
              {"variant",
               {{"type", "string"},
                {"enum", {"light", "dark"}},
-               {"description", "Colours of the SVG (default: light)"}}}}),
+               {"description", "Colours of the SVG (default: light)"}}},
+             {"include_svg",
+              {{"type", "boolean"},
+               {"description",
+                "true: always the SVG and all nodes, however large; false: never the SVG. "
+                "Default: the SVG when the answer stays small"}}},
+             {"max_nodes", IntProp("At most this many nodes (default and max: 150)")}}),
             nlohmann::json::array()),
         [store, renderer](const nlohmann::json& params) -> ToolResult {
             ToolResult err;
@@ -884,22 +1037,58 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             const auto variant = ParseDiagramVariant(OptString(params, "variant", "light"));
             if (!variant) return MakeParamError("variant must be \"light\" or \"dark\"");
 
+            if (params.contains("include_svg") && !params["include_svg"].is_boolean()) {
+                return MakeParamError("include_svg must be true or false");
+            }
+            const bool named_nodes = params.contains("max_nodes");
+            const bool asked_svg = params.value("include_svg", false);
+            const bool no_svg = params.contains("include_svg") && !asked_svg;
+            LineageGraphLimits limits;
+            if (named_nodes) {
+                limits.max_nodes = static_cast<std::size_t>(
+                    std::clamp(OptInt(params, "max_nodes", 150), 1, 150));
+            }
+
             auto t0 = std::chrono::steady_clock::now();
-            auto diagram =
-                CatalogLineageDiagramJson(*store, *renderer, id, *direction,
-                                          OptInt(params, "max_depth", 3), *variant);
-            if (diagram.IsErr()) return MakeErrorResult(diagram.Error());
-            if (!diagram.Value().has_value()) {
+            const int depth = std::clamp(OptInt(params, "max_depth", 3), 1, kMaxDiagramDepth);
+            auto graph = BuildLineageGraph(*store, id, *direction, depth, limits);
+            if (graph.IsErr()) return MakeErrorResult(graph.Error());
+            if (!graph.Value().has_value()) {
                 return MakeParamError("No entity with id: " + id.Value());
             }
-            nlohmann::json j = std::move(*std::move(diagram).Value());
-            LogToolLatency("catalog_lineage_diagram", t0, j["nodes"].size());
-            AttachCacheMeta(*store, j);
-            ToolResult result = MakeOkResult(j);
+            const std::string left_out =
+                "SVG left out to keep the answer readable; include_svg = true returns it.";
+            const Result<std::string, std::string> picture =
+                no_svg ? Result<std::string, std::string>::Err(left_out)
+                       : renderer->RenderSvg(*graph.Value(), *variant);
+            nlohmann::json j = LineageDiagramJson(*graph.Value(), picture);
+            AttachFreshness(*store, j);
             // The picture is for a view, not for a model to read: once is enough.
-            nlohmann::json text = j;
-            if (text["svg"].is_string()) text["svg"] = "(in structuredContent)";
-            result.content[0]["text"] = text.dump();
+            const auto text_of = [](nlohmann::json text) {
+                if (text["svg"].is_string()) text["svg"] = "(in structuredContent)";
+                return text;
+            };
+            const auto too_big = [&] {
+                return JsonSize(j) + JsonSize(text_of(j)) > kMaxResultChars - 2000;
+            };
+            if (!asked_svg && too_big() && j["svg"].is_string()) {
+                j["svg"] = nullptr;
+                j["renderer"] = "none";
+                j["reason"] = left_out;
+            }
+            // Still too much: fewer nodes, the same share of each side.
+            while (!asked_svg && !named_nodes && too_big() && j["nodes"].size() > 10) {
+                limits.max_nodes = j["nodes"].size() * 3 / 4;
+                auto smaller = BuildLineageGraph(*store, id, *direction, depth, limits);
+                if (smaller.IsErr()) return MakeErrorResult(smaller.Error());
+                const auto reason = j.value("reason", left_out);
+                j = LineageDiagramJson(*smaller.Value(),
+                                       Result<std::string, std::string>::Err(reason));
+                AttachFreshness(*store, j);
+            }
+            LogToolLatency("catalog_lineage_diagram", t0, j["nodes"].size());
+            ToolResult result = MakeOkResult(j);
+            result.content[0]["text"] = text_of(j).dump();
             return result;
         });
 
@@ -928,7 +1117,7 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                 fj["formula"] = *f.formula;
                 j["fields"].push_back(std::move(fj));
             }
-            AttachCacheMeta(*store, j);
+            AttachFreshness(*store, j);
             return MakeOkResult(j);
         });
 
@@ -1074,7 +1263,7 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                 j["types"].push_back(
                     {{"domain", t.domain}, {"object_type", t.object_type}, {"count", t.count}});
             }
-            AttachCacheMeta(*store, j);
+            AttachFreshness(*store, j);
             return MakeOkResult(j);
         });
 
@@ -1104,7 +1293,7 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                                          {"object_subtype", t.object_subtype},
                                          {"count", t.count}});
             }
-            AttachCacheMeta(*store, j);
+            AttachFreshness(*store, j);
             return MakeOkResult(j);
         });
 
@@ -1162,7 +1351,7 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
 
             nlohmann::json j;
             j["applied"] = result.applied_count;
-            AttachCacheMeta(*store, j);
+            AttachFreshness(*store, j);
             return MakeOkResult(j);
         });
     // One catalog_export for both sources: with `sid` it is the ADT tool of
@@ -1190,8 +1379,9 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
         {"offset", IntProp("Objects to skip: the next_offset of the answer before")},
         {"limit", IntProp("At most this many objects")},
         {"max_chars",
-         IntProp("Longest text to return (default 200000); whole objects only, so fewer "
-                 "objects come back. 0: no limit (HTTP only)")}};
+         IntProp("Longest text to return (default: about 35000, so that the answer stays "
+                 "readable); whole objects only, so fewer objects come back. 0: no limit "
+                 "(HTTP only)")}};
     std::string export_description =
         "Export the stored catalog, curation included, as text — no ADT/SAP call. A whole "
         "catalog can be very large: give a scope. Returns the text, a suggested filename, its "
@@ -1256,24 +1446,43 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                 if (!sid.empty()) options.system_sid = sid;
             }
             options.offset = static_cast<std::size_t>(number("offset", 0));
-            const auto max_chars = static_cast<std::size_t>(number("max_chars", 200000));
+            // By default what counts is the text as it is sent, escaped.
+            const bool by_default = !params.contains("max_chars");
+            const auto max_chars = static_cast<std::size_t>(
+                number("max_chars", static_cast<long long>(kMaxCopyChars)));
+            const auto size_of = [by_default](const std::string& text) {
+                return by_default ? JsonSize(nlohmann::json(text)) : text.size();
+            };
             if (const auto limit = number("limit", 0); limit > 0) {
                 options.limit = static_cast<std::size_t>(limit);
             }
-            // No object takes less than this, so more cannot fit.
+            // No object takes less than this, so more cannot fit. Start small and
+            // grow: every try renders all its objects.
+            std::size_t most = 0;
             if (max_chars > 0) {
-                const auto most = std::max<std::size_t>(1, max_chars / 50);
-                options.limit = std::min(options.limit.value_or(most), most);
+                most = std::max<std::size_t>(1, max_chars / 50);
+                most = std::min(options.limit.value_or(most), most);
+                options.limit = std::min<std::size_t>(16, most);
             }
             auto exported = ExportCatalogStore(*store, options);
+            while (exported.IsOk() && max_chars > 0 && *options.limit < most &&
+                   exported.Value().entity_count == *options.limit &&
+                   size_of(exported.Value().text) <= max_chars &&
+                   options.offset + exported.Value().entity_count <
+                       exported.Value().total_entities) {
+                options.limit = std::min(*options.limit * 2, most);
+                exported = ExportCatalogStore(*store, options);
+            }
             // A page holds whole objects, at least one.
             while (exported.IsOk() && max_chars > 0 &&
-                   exported.Value().text.size() > max_chars && exported.Value().entity_count > 1) {
+                   size_of(exported.Value().text) > max_chars &&
+                   exported.Value().entity_count > 1) {
                 const auto count = exported.Value().entity_count;
                 const auto fits = static_cast<std::size_t>(
                     static_cast<double>(count) * static_cast<double>(max_chars) /
-                    static_cast<double>(exported.Value().text.size()));
-                options.limit = std::max<std::size_t>(1, std::min(fits, count - 1));
+                    static_cast<double>(size_of(exported.Value().text)));
+                // Objects differ a lot in size: never drop more than half at once.
+                options.limit = std::max<std::size_t>(1, std::min(std::max(fits, count / 2), count - 1));
                 exported = ExportCatalogStore(*store, options);
             }
             if (exported.IsErr()) {
@@ -1282,6 +1491,24 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                            : MakeParamError(exported.Error().message);
             }
             auto value = std::move(exported).Value();
+            // One object that alone is more than a model can take: name it
+            // instead, so that paging goes on.
+            std::string too_big;
+            if (by_default && value.entity_count == 1 && size_of(value.text) > max_chars) {
+                auto name_options = options;
+                name_options.format = "csv";
+                name_options.include_curation = false;
+                name_options.limit = 1;
+                auto row = ExportCatalogStore(*store, name_options);
+                if (row.IsErr()) return MakeErrorResult(row.Error());
+                too_big = "The object at offset " + std::to_string(options.offset) + " has " +
+                          std::to_string(value.text.size()) +
+                          " characters and is left out: read it in parts with catalog_get, or "
+                          "pass max_chars.";
+                value.text = row.Value().text;
+                value.filename = row.Value().filename;
+                value.mime_type = row.Value().mime_type;
+            }
             ToolResult result;
             result.structured = {{"filename", value.filename},
                                  {"mime_type", value.mime_type},
@@ -1292,6 +1519,10 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                 result.structured["scope_counts"] = value.scope_counts;
             }
             const auto next = options.offset + value.entity_count;
+            if (!too_big.empty()) {
+                result.structured["skipped"] = too_big;
+                result.structured["entity_count"] = 0;
+            }
             if (next < value.total_entities) {
                 result.structured["truncated"] = true;
                 result.structured["next_offset"] = next;
@@ -1301,6 +1532,9 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                     "export --db <path.duckdb> --out <file>.";
             }
             result.content = nlohmann::json::array({{{"type", "text"}, {"text", value.text}}});
+            if (!too_big.empty()) {
+                result.content.push_back({{"type", "text"}, {"text", too_big}});
+            }
             result.structured["text"] = std::move(value.text);
             if (next < value.total_entities) {
                 result.content.push_back(

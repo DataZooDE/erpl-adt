@@ -24,9 +24,11 @@ def test_depends_on_of_a_key_figure(sql, mcp):
 def test_used_by_of_a_time_characteristic(sql, mcp):
     want = sql("c3_used_by", name="0CALDAY")
     entity = sql.id_of("0CALDAY")
+    # An InfoObject is used by what points at it, so the two tools answer alike.
     where_used = mcp.tool("catalog_where_used", {"id": entity})["edges"]
     assert want and _rows(where_used, "from") == _want(want, "from")
-    assert mcp.tool("catalog_edges", {"id": entity, "direction": "in"})["edges"] == where_used
+    assert mcp.tool("catalog_edges", {"id": entity, "direction": "in"})["edges"] == [
+        {k: v for k, v in e.items() if not k.startswith("user_")} for e in where_used]
 
 
 def test_paging_and_kinds(sql, mcp):

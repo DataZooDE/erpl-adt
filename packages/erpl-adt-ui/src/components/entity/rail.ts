@@ -119,7 +119,7 @@ export class ErplEntityRail extends LitElement {
     // Both sections read both directions: which end depends is a matter of the edge kind.
     const edges = Promise.all([
       allEdges((cursor) => transport.edgesFrom(id, { maxResults: PAGE, cursor })),
-      allEdges((cursor) => transport.whereUsed(id, { maxResults: PAGE, cursor })),
+      allEdges((cursor) => transport.edgesTo(id, { maxResults: PAGE, cursor })),
     ]);
     const typed = async (rows: Related[]) => {
       const found = await missingSubtypes(transport, rows);

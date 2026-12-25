@@ -10,13 +10,14 @@ import { connectView, hostToolName, isFramed, watchToolCall } from './view-frame
 
 /**
  * The lens of the tool called. Without the tool's name from the host, the result tells: only
- * catalog_where_used and catalog_edges answer alike, and their edges show which end was asked for.
+ * catalog_where_used and catalog_edges answer alike: the first says so (`relation`), and the
+ * edges of the second show which end was asked for.
  */
 function lensOf(tool: string, args: JsonObject, data: JsonObject): RelationLens {
   if (tool === 'catalog_lineage_diagram' || 'renderer' in data) return args.direction === 'down' ? 'downstream' : 'lineage';
   if (tool === 'catalog_lineage' || 'chain' in data) return args.direction === 'up' ? 'lineage' : 'downstream';
   if (tool === 'catalog_driver_tree' || 'fields' in data) return 'drivers';
-  if (tool === 'catalog_where_used') return 'used-by';
+  if (tool === 'catalog_where_used' || data.relation === 'used-by') return 'used-by';
   if (args.direction === 'in') return 'used-by';
   if (args.direction === 'out' || tool === 'catalog_edges') return 'depends-on';
   const edge: unknown = Array.isArray(data.edges) ? data.edges[0] : undefined;

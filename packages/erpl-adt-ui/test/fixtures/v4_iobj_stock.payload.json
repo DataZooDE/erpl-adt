@@ -139,8 +139,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "changed_at": "2017-07-13 09:39:21",
     "changed_by": "BWDEVELOPER",
     "curated": false,
@@ -169,7 +167,6 @@
     "object_subtype": "KYF",
     "object_type": "IOBJ",
     "package_or_infoarea": "ZFIXTURES",
-    "schema_version": 4,
     "system_sid": "A4H",
     "technical_name": "0D_FC_N_STK"
    },

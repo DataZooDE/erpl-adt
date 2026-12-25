@@ -60,8 +60,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "curated": false,
     "display_name": "Load sales from ERP",
     "domain": "BW",
@@ -70,7 +68,6 @@
     "id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
     "object_type": "DTPA",
     "package_or_infoarea": "ZFIXTURES",
-    "schema_version": 4,
     "system_sid": "A4H",
     "technical_name": "ZDTP_ERP_SALES"
    },
@@ -88,8 +85,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "edges": [
      {
       "from_display_name": "Load sales from ERP",
@@ -109,13 +104,13 @@
      }
     ],
     "has_more": false,
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
    "tool": "catalog_edges"
   },
   {
    "arguments": {
+    "direction": "in",
     "id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
     "max_results": 500
    },
@@ -126,8 +121,6 @@
      "status": "partial"
     },
     "cache_synced_at": "2026-12-24 09:10:00",
-    "cache_synced_scope": "infoarea:ZFIXTURES",
-    "cache_synced_status": "partial",
     "edges": [
      {
       "from_display_name": "ERP Source",
@@ -147,10 +140,9 @@
      }
     ],
     "has_more": false,
-    "next_cursor": null,
-    "schema_version": 4
+    "next_cursor": null
    },
-   "tool": "catalog_where_used"
+   "tool": "catalog_edges"
   }
  ],
  "case": "x_dtp"

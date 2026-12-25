@@ -1,5 +1,5 @@
 // The result of catalog_lineage_diagram: a picture of the data flow around one entity.
-import { boolean, integer, rows, string, type JsonObject } from './values';
+import { boolean, integer, object, rows, string, type JsonObject } from './values';
 
 export type LineageDirection = 'down' | 'up' | 'both';
 
@@ -23,6 +23,8 @@ export interface LineageDiagram {
   nodes: DiagramNode[];
   edges: { fromId: string; toId: string; kind: string }[];
   truncated: boolean;
+  /** Objects left out of the picture, per side. */
+  omitted: { upstream: number; downstream: number };
 }
 
 export function parseDiagram(j: JsonObject): LineageDiagram {
@@ -44,5 +46,9 @@ export function parseDiagram(j: JsonObject): LineageDiagram {
       kind: string(e.kind) ?? '',
     })),
     truncated: boolean(j.truncated) ?? false,
+    omitted: {
+      upstream: integer(object(j.omitted)?.upstream) ?? 0,
+      downstream: integer(object(j.omitted)?.downstream) ?? 0,
+    },
   };
 }

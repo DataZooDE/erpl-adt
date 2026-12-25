@@ -30,7 +30,7 @@ export async function loadReferences(transport: CatalogTransport, entity: Catalo
     }
   };
   const incoming = async () => {
-    const edges = await allEdges((cursor) => transport.whereUsed(id, { maxResults: PAGE, cursor }));
+    const edges = await allEdges((cursor) => transport.edgesTo(id, { maxResults: PAGE, cursor }));
     for (const edge of edges) {
       if (!edge.fromTechnicalName) continue;
       if (edge.kind === 'hcpr_input') found.inputs.set(edge.fromTechnicalName, edge.fromId);
