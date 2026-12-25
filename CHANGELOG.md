@@ -5,6 +5,8 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 ## Unreleased
 
+- **[docs]** New catalog guide for the web UI and desktop app (`docs/catalog-ui.md`); the MCP setup guide covers the
+  catalog, its tools, the MCP apps and the extensions; the architecture document covers the catalog and the UI.
 - **[fix]** The HTTP servers compress answers at a fast brotli level (a catalog export took 48 s instead of 4 s), the
   catalog export reads in bulk, and the web UI's Export page lists its scopes from counts and downloads a large export
   in pages. `catalog_stats` takes `scopes: true`.
