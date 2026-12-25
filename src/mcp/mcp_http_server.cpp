@@ -2,6 +2,9 @@
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
+#ifdef CPPHTTPLIB_BROTLI_SUPPORT
+#include <brotli/encode.h>
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -68,6 +71,64 @@ std::string_view MimeTypeForPath(const std::string& path) {
     return "application/octet-stream";
 }
 #endif
+
+// cpp-httplib compresses a body it is given with brotli at quality 11, which
+// takes ten times as long as everything else together. So the body is
+// compressed here at a fast quality and handed over as a sized content
+// provider, which cpp-httplib sends as it is.
+constexpr int kBrotliQuality = 4;
+constexpr std::size_t kSmallestCompressed = 1024;
+
+#ifdef CPPHTTPLIB_BROTLI_SUPPORT
+bool CompressBrotli(const std::string& in, std::string& out) {
+    std::size_t size = BrotliEncoderMaxCompressedSize(in.size());
+    if (size == 0) return false;
+    out.resize(size);
+    if (!BrotliEncoderCompress(kBrotliQuality, BROTLI_DEFAULT_WINDOW, BROTLI_DEFAULT_MODE,
+                               in.size(), reinterpret_cast<const uint8_t*>(in.data()), &size,
+                               reinterpret_cast<uint8_t*>(&out[0]))) {
+        return false;
+    }
+    out.resize(size);
+    return true;
+}
+#endif
+
+// What cpp-httplib would compress: text, JSON, JavaScript, XML, SVG.
+[[maybe_unused]] bool IsCompressible(std::string_view type) {
+    type = type.substr(0, type.find(';'));
+    return type.rfind("text/", 0) == 0 || type == "application/json" ||
+           type == "application/javascript" || type == "application/xml" ||
+           type == "image/svg+xml";
+}
+
+void SendBody(const httplib::Request& req, httplib::Response& res, std::string body,
+              const std::string& content_type) {
+#ifdef CPPHTTPLIB_BROTLI_SUPPORT
+    if (body.size() >= kSmallestCompressed && IsCompressible(content_type) &&
+        req.get_header_value("Accept-Encoding").find("br") != std::string::npos) {
+        std::string packed;
+        if (CompressBrotli(body, packed)) {
+            body.swap(packed);
+            res.set_header("Content-Encoding", "br");
+            res.set_header("Vary", "Accept-Encoding");
+        }
+    }
+#else
+    static_cast<void>(req);
+#endif
+    if (body.empty()) {
+        res.set_content(std::move(body), content_type);
+        return;
+    }
+    const auto size = body.size();
+    const auto shared = std::make_shared<const std::string>(std::move(body));
+    res.set_content_provider(
+        size, content_type,
+        [shared](std::size_t offset, std::size_t length, httplib::DataSink& sink) {
+            return sink.write(shared->data() + offset, length);
+        });
+}
 
 // The name part of a Host header, for quoting back in the remedy — the flag
 // takes a host, and "buildbox.corp:8383" would work but reads like a typo.
@@ -204,6 +265,12 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
         // browser attack, and a browser announces itself: Origin on every
         // POST, Sec-Fetch-* on everything modern. curl and native MCP clients
         // may go on using whatever hostname they like.
+        // No page may frame this one, and no browser may guess a type.
+        res.set_header("X-Frame-Options", "DENY");
+        res.set_header("Content-Security-Policy", "frame-ancestors 'none'");
+        res.set_header("X-Content-Type-Options", "nosniff");
+        res.set_header("Referrer-Policy", "no-referrer");
+
         const auto host = req.get_header_value("Host");
         const auto origin = req.get_header_value("Origin");
         if (!IsAllowed(ClassifyHost(host, impl_->security))) {
@@ -287,7 +354,7 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
         // client is an agent, also on the web UI's server.
         if (!req.has_header("Origin")) AttributeToAgent(message);
 
-        std::lock_guard<std::mutex> lock(impl_->mcp_mutex);
+        std::unique_lock<std::mutex> lock(impl_->mcp_mutex);
 
         std::optional<nlohmann::json> response;
         try {
@@ -303,6 +370,8 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
             res.set_content(err.dump(), "application/json");
             return;
         }
+        // Compressing a large answer holds up no other call.
+        lock.unlock();
 
         if (!response.has_value()) {
             // Notification (e.g. notifications/initialized) — no body per
@@ -319,7 +388,7 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
             response->at("error").value("code", 0) == -32601) {
             res.status = 404;
         }
-        res.set_content(response->dump(), "application/json");
+        SendBody(req, res, response->dump(), "application/json");
     });
 
     // /mcp answers POST only. Registered here, before the web UI's catch-all
@@ -341,6 +410,15 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
         res.set_content(R"({"status":"ok"})", "application/json");
     });
 
+    // Where monitoring looks by habit: not the web page with a 200.
+    const auto not_found = [](const httplib::Request&, httplib::Response& res) {
+        res.status = 404;
+        res.set_content(R"({"error":"not found; the health check is /healthz"})",
+                        "application/json");
+    };
+    impl_->http.Get("/health", not_found);
+    impl_->http.Get("/metrics", not_found);
+
     if (serve_webui) {
 #ifdef ERPL_ADT_HAVE_WEBUI
         impl_->http.Get(".*", [](const httplib::Request& req, httplib::Response& res) {
@@ -358,7 +436,8 @@ McpHttpServer::McpHttpServer(ToolRegistry registry, bool serve_webui,
                 path = "index.html";
             }
             auto file = fs.open(path);
-            res.set_content(std::string(file.begin(), file.end()), std::string(MimeTypeForPath(path)));
+            SendBody(req, res, std::string(file.begin(), file.end()),
+                     std::string(MimeTypeForPath(path)));
         });
 #else
         impl_->http.Get(".*", [](const httplib::Request&, httplib::Response& res) {

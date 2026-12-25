@@ -4,6 +4,9 @@
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
+#ifdef CPPHTTPLIB_BROTLI_SUPPORT
+#include <brotli/encode.h>
+#endif
 
 #include <chrono>
 #include <future>
@@ -787,4 +790,71 @@ TEST_CASE("McpHttpServer: curation is attributed to the web UI only for a browse
     CHECK(named == 200);
     CHECK(browser == 200);
     CHECK(seen == std::vector<std::string>{"mcp", "ann", "(default)"});
+}
+
+#ifdef CPPHTTPLIB_BROTLI_SUPPORT
+// cpp-httplib compresses with brotli at its maximum quality (11): a catalog
+// export took 48 s instead of 4 s, and browsers always ask for br (U1).
+TEST_CASE("McpHttpServer: responses are brotli-compressed at a fast level", "[mcp][http]") {
+    McpHttpServer server(MakeEchoRegistry());
+    auto port = static_cast<uint16_t>(TestPort() + 40);
+    std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+    std::string text;
+    for (int i = 0; i < 20000; ++i) text += "object " + std::to_string(i * 7919) + ";";
+    nlohmann::json call = {{"jsonrpc", "2.0"},
+                           {"id", 1},
+                           {"method", "tools/call"},
+                           {"params", {{"name", "echo"}, {"arguments", {{"text", text}}}}}};
+
+    httplib::Client client("127.0.0.1", port);
+    client.set_decompress(false);
+    auto plain = client.Post("/mcp", {{"Accept-Encoding", "identity"}}, call.dump(),
+                             "application/json");
+    auto packed = client.Post("/mcp", {{"Accept-Encoding", "gzip, deflate, br"}}, call.dump(),
+                              "application/json");
+    REQUIRE(plain != nullptr);
+    REQUIRE(packed != nullptr);
+    CHECK_FALSE(plain->has_header("Content-Encoding"));
+    CHECK(packed->get_header_value("Content-Encoding") == "br");
+    CHECK(packed->get_header_value("Content-Length") == std::to_string(packed->body.size()));
+
+    std::string expected(BrotliEncoderMaxCompressedSize(plain->body.size()), '\0');
+    std::size_t size = expected.size();
+    REQUIRE(BrotliEncoderCompress(4, BROTLI_DEFAULT_WINDOW, BROTLI_DEFAULT_MODE,
+                                  plain->body.size(),
+                                  reinterpret_cast<const uint8_t*>(plain->body.data()), &size,
+                                  reinterpret_cast<uint8_t*>(&expected[0])));
+    expected.resize(size);
+    CHECK(packed->body == expected);
+
+    server.Stop();
+    server_thread.join();
+}
+#endif
+
+TEST_CASE("McpHttpServer: answers cannot be framed or sniffed, and probe paths are no web page",
+          "[mcp][http][security]") {
+    McpHttpServer server(MakeEchoRegistry(), /*serve_webui=*/true);
+    auto port = static_cast<uint16_t>(TestPort() + 42);
+    std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+    httplib::Client client("127.0.0.1", port);
+    for (const char* path : {"/", "/healthz"}) {
+        auto response = client.Get(path);
+        REQUIRE(response != nullptr);
+        CHECK(response->get_header_value("X-Frame-Options") == "DENY");
+        CHECK(response->get_header_value("Content-Security-Policy") == "frame-ancestors 'none'");
+        CHECK(response->get_header_value("X-Content-Type-Options") == "nosniff");
+    }
+    for (const char* path : {"/health", "/metrics"}) {
+        auto response = client.Get(path);
+        REQUIRE(response != nullptr);
+        CHECK(response->status == 404);
+    }
+
+    server.Stop();
+    server_thread.join();
 }
