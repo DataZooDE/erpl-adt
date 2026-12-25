@@ -62,7 +62,7 @@ The `Error` struct carries structured context:
 | `sap_error` | optional\<string\> | SAP-specific error text |
 | `category` | ErrorCategory | Categorized error type for exit codes |
 
-`ErrorCategory` enum: Connection, Authentication, CsrfToken, NotFound, PackageError, CloneError, PullError, ActivationError, LockConflict, TestFailure, CheckError, TransportError, Timeout, Internal.
+`ErrorCategory` enum: Connection, Authentication, CsrfToken, NotFound, PackageError, CloneError, PullError, ActivationError, LockConflict, TestFailure, CheckError, TransportError, Timeout, Validation, Internal (and others; see `core/result.hpp`).
 
 ### Session Layer
 
@@ -383,7 +383,7 @@ Every operation returns `Result<T, Error>`. Exceptions are reserved for programm
 | Category | Exit Code |
 |----------|-----------|
 | Connection, Authentication, CsrfToken | 1 |
-| NotFound, PackageError | 2 |
+| NotFound, PackageError, Validation | 2 |
 | CloneError | 3 |
 | PullError | 4 |
 | ActivationError | 5 |
