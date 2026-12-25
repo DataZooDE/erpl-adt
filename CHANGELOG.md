@@ -5,6 +5,13 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 ## Unreleased
 
+- **[fix]** Ctrl-C or SIGTERM in `catalog sync` no longer kills the process when the request in progress takes more
+  than 30 s: the run is recorded as `interrupted` and the exit code is 130/143.
+- **[fix] !** A config file with HTTP security settings under `mcp:` or `connection:`, or an unknown key under `mcp:`,
+  is refused instead of starting the server without them.
+- **[fix]** An object too large for a `catalog_export` page leaves an empty page of the format asked for, not a CSV
+  one. MCP tools refuse integers that do not fit instead of cutting them. `setup mcp --catalog-db` accepts a catalog
+  that does not exist yet. An extension download ends after 5 minutes or 512 MiB.
 - **[docs]** New catalog guide for the web UI and desktop app (`docs/catalog-ui.md`); the MCP setup guide covers the
   catalog, its tools, the MCP apps and the extensions; the architecture document covers the catalog and the UI.
 - **[fix]** The HTTP servers compress answers at a fast brotli level (a catalog export took 48 s instead of 4 s), the
