@@ -642,7 +642,7 @@ InfoObjects no InfoArea, so each object says why it is there in `scope_reason` (
 The `openmetadata` profile carries the curation unless it is left out: the definition as `description` (the SAP text
 moves to `displayName`), the owner as `owners`, confidentiality and LoB as `tags` (`Confidentiality.<level>`,
 `LineOfBusiness.<lob>`). With objects of several systems each `fullyQualifiedName` carries its object's own system,
-`systemId` is empty and `systemIds` lists them.
+`systemId` is empty and `systems` counts the objects of each (over the whole export, the same on every page).
 
 ### catalog -- curation (`catalog annotate`, MCP tool `catalog_annotate`)
 

@@ -211,3 +211,25 @@ TEST_CASE("Curation survives a rebuild of the catalog, and an object that was aw
     REQUIRE(store->UpsertEntitiesAndFields({table}, {}).IsOk());
     CHECK(owner() == "j.doe");
 }
+
+TEST_CASE("Pages of an OpenMetadata export agree on the systems", "[adt][catalog][export][openmetadata]") {
+    std::shared_ptr<DuckDbCatalogStore> store(DuckDbCatalogStore::Open(":memory:").Value());
+    CatalogFeed feed;
+    feed.entities = {Object("TABL", "ZA", "$Z", "A4H", CatalogDomain::Ddic),
+                     Object("TABL", "ZA", "$Z", "PRD", CatalogDomain::Ddic)};
+    REQUIRE(store->WriteFeed(feed).IsOk());
+
+    CatalogStoreExportOptions options;
+    options.format = "openmetadata";
+    options.limit = 1;
+    for (std::size_t offset = 0; offset < 2; ++offset) {
+        options.offset = offset;
+        auto page = ExportCatalogStore(*store, options);
+        REQUIRE(page.IsOk());
+        const auto json = nlohmann::json::parse(page.Value().text);
+        CHECK(json.at("systemId") == "");
+        // An object, not a list: the web page appends the lists of its pages.
+        CHECK(json.value("systems", nlohmann::json()) ==
+              nlohmann::json({{"A4H", 1}, {"PRD", 1}}));
+    }
+}

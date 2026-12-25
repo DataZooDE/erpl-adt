@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <map>
-#include <set>
 #include <sstream>
 
 namespace erpl_adt {
@@ -138,14 +137,17 @@ std::string RenderCatalogFeedOpenMetadataJson(const CatalogFeed& feed,
     nlohmann::json root;
     root["serviceType"] = "ErplAdtCatalog";
     root["serviceName"] = service_name;
-    std::set<std::string> systems;
-    for (const auto& e : feed.entities) {
-        if (!e.system_sid.empty()) systems.insert(e.system_sid);
+    auto systems = feed.systems;
+    if (systems.empty()) {
+        for (const auto& e : feed.entities) {
+            if (!e.system_sid.empty()) ++systems[e.system_sid];
+        }
     }
     // One FQN per object: with several systems each uses its own.
     const bool several = systems.size() > 1;
     root["systemId"] = several ? std::string() : system_id;
-    if (several) root["systemIds"] = systems;
+    // An object, not a list: the web page appends the lists of its pages.
+    if (several) root["systems"] = systems;
     root["builtAt"] = feed.built_at;
 
     nlohmann::json tables = nlohmann::json::array();

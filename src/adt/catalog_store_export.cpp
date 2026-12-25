@@ -219,6 +219,18 @@ Result<CatalogStoreExport, Error> ExportCatalogStore(ICatalogStore& store,
 
     CatalogFeed feed;
     feed.built_at = Now();
+    // Every page of an OpenMetadata export names its objects the same way.
+    if (format == "openmetadata") {
+        auto systems = store.ListSystemIds();
+        if (systems.IsErr()) return R::Err(std::move(systems).Error());
+        for (const auto& sid : systems.Value()) {
+            auto of_system = store.ListEntityIdsOfSystem(sid);
+            if (of_system.IsErr()) return R::Err(std::move(of_system).Error());
+            std::size_t count = 0;
+            for (const auto& id : of_system.Value()) count += exported_ids.count(id);
+            if (count > 0) feed.systems[sid] = count;
+        }
+    }
     feed.scope_counts = scope_counts;
     feed.external_edges.emplace();
     std::size_t bw_objects = 0;

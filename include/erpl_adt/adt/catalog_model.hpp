@@ -167,6 +167,9 @@ struct CatalogFeed {
     // scoped one, how many entities of the whole scope have each scope_reason.
     std::optional<std::vector<CatalogEdge>> external_edges{};
     std::map<std::string, std::size_t> scope_counts{};
+    // SAP system -> entities, of a whole export of which `entities` may be one
+    // page. Empty: what `entities` holds is all there is.
+    std::map<std::string, std::size_t> systems{};
 };
 
 // ---------------------------------------------------------------------------
