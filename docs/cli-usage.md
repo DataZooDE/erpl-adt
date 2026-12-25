@@ -635,15 +635,15 @@ Arguments, all optional:
 | `system_sid` | Only the stored objects of this SAP system (`catalog_stats` lists them in `system_sids`). Not `sid`, which reads SAP now; giving both is an error |
 | `include_curation` | default `true` |
 | `offset`, `limit` | Objects to skip and to return, in id order. `limit` 0 or absent: no limit of its own |
-| `max_chars` | Longest `text`. Default: about 35000 (38000 once escaped), so that the answer stays below about 80000. A page holds whole objects, at least one (so a single large object can exceed it). `0`: no limit |
+| `max_chars` | Longest `text`. Default: about 35000 (38000 once escaped), so that the answer stays below about 80000. A page holds whole objects. With the default, an object that alone is longer is left out and named in `skipped`; with an explicit value at least one object is returned. `0`: no limit |
 
-`max_chars: 0` is honoured over HTTP only, which is how the web UI downloads the whole file in one call; so does
-`catalog export` through a running server. Over stdio, `0` and values above 1000000 fall back to the default.
+`max_chars: 0` is honoured over HTTP only. That is what `catalog export` through a running server uses, and the web
+UI, which also pages with `limit` and `offset` (1000 objects a call; Mermaid in one call) and joins the pages. Over stdio, `0` and values above 1000000 fall back to the default.
 
 `structuredContent`: `text`, `filename`, `mime_type`, `entity_count` (objects in `text`), `total_entities` (objects
 matching `scope` and `system_sid`), `truncated`, and only when `truncated` is true `next_offset` (pass it as
-`offset`) and `hint`. Each page is a complete file of its format; pages are not to be concatenated. A full download
-therefore passes `max_chars: 0` rather than joining pages.
+`offset`) and `hint`; a scoped export adds `scope_counts`. Each page is a complete file of its format: pages cannot
+be concatenated as text, only their lists merged.
 
 A `system_sid` or `scope` with no objects is a tool error. `erpl-adt catalog export` writes the whole file.
 
@@ -733,7 +733,7 @@ An exit code 0 can come with warnings: a result that may be incomplete says so o
 key for it (`warnings`, `truncated`, `unresolved_includes`, ...). JSON errors of an HTTP 404 carry `not_found`
 (`object_missing`, `route_missing` or `unknown`), and a name that means several objects lists them in `candidates`. `catalog sync` exits 0 with
 status `partial` when a scope could not be read completely, 2 when a scope does not exist in SAP, and 1 with
-status `failed` when nothing could be read.
+status `failed` when nothing could be read. Interrupted by SIGINT or SIGTERM it exits 130 or 143.
 
 HTTP 403 is classified by what the response carries, not by the status alone: a
 403 with a SAP application error is not a token problem -- "currently
