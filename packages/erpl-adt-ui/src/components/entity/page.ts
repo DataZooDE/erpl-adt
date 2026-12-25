@@ -9,6 +9,7 @@ import { routePath, type Route } from '../../shell/router';
 import { base } from '../../theme/shared';
 import type { CatalogTransport } from '../../transport/types';
 import '../bw';
+import '../preview/data-preview';
 import '../shared/divided-table';
 import type { DividedRow } from '../shared/divided-table';
 import '../shared/kv-table';
@@ -207,6 +208,9 @@ export class ErplEntityPage extends LitElement {
         ? html`<erpl-bw-section .entity=${entity} .transport=${this.transport}></erpl-bw-section>`
         : nothing}
       ${this.renderFields(entity)}
+      ${this.readOnly
+        ? nothing
+        : html`<erpl-data-preview .entity=${entity} .transport=${this.transport}></erpl-data-preview>`}
     </div>`;
   }
 }
