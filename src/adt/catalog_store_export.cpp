@@ -72,6 +72,37 @@ std::string RenderCsv(const CatalogFeed& feed, bool include_curation) {
     return out.str();
 }
 
+// The store returns fields by name. Those of a BW provider go back into the
+// order SAP lists its columns in, with their position.
+void OrderColumns(CatalogFeed& feed) {
+    std::map<std::string, std::map<std::string, int>> ordinals;  // entity -> field
+    for (const auto& entity : feed.entities) {
+        if (!entity.bw.has_value()) continue;
+        for (const auto& row : entity.bw->rows) {
+            if (row.table != "bw_provider_fields") continue;
+            ordinals[entity.id.Value()].emplace(row.values.value("name", ""),
+                                                row.values.value("ordinal", 0));
+        }
+    }
+    for (auto& field : feed.fields) {
+        const auto of_entity = ordinals.find(field.entity_id.Value());
+        if (of_entity == ordinals.end()) continue;
+        const auto found = of_entity->second.find(field.name);
+        if (found != of_entity->second.end()) field.ordinal = found->second;
+    }
+    // Fields are in entity order already; only those of one entity move.
+    for (auto first = feed.fields.begin(); first != feed.fields.end();) {
+        const auto last = std::find_if(first, feed.fields.end(), [&](const CatalogField& f) {
+            return f.entity_id.Value() != first->entity_id.Value();
+        });
+        std::stable_sort(first, last, [](const CatalogField& a, const CatalogField& b) {
+            constexpr int kNone = std::numeric_limits<int>::max();
+            return a.ordinal.value_or(kNone) < b.ordinal.value_or(kNone);
+        });
+        first = last;
+    }
+}
+
 std::string FileSafe(std::string text) {
     for (char& c : text) {
         if (!std::isalnum(static_cast<unsigned char>(c)) && c != '-' && c != '_') c = '_';
@@ -190,6 +221,7 @@ Result<CatalogStoreExport, Error> ExportCatalogStore(ICatalogStore& store,
                 }
             }
         }
+        OrderColumns(feed);
     }
 
     CatalogStoreExport result;

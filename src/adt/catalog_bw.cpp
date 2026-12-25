@@ -411,6 +411,14 @@ json FieldDefinition(const BwExportedField& field) {
 }
 
 // One field of a provider as a generic field and a bw_provider_fields row.
+// SAP ends the generated dimension names of a provider with a section sign.
+std::string DimensionName(const std::string& name) {
+    static const std::string kSign = "\xC2\xA7";
+    const bool signed_name = name.size() > kSign.size() &&
+                             name.compare(name.size() - kSign.size(), kSign.size(), kSign) == 0;
+    return signed_name ? name.substr(0, name.size() - kSign.size()) : name;
+}
+
 void MapProviderField(Mapper& m, const BwExportedField& bf, std::size_t ordinal,
                       const std::map<std::string, std::string>& info_object_by_field,
                       const std::string& media_type) {
@@ -480,7 +488,7 @@ void MapProviderField(Mapper& m, const BwExportedField& bf, std::size_t ordinal,
     Put(notes, "compounded_with", compounding);
     Put(notes, "nav_attribute_of", nav_of);
     Put(notes, "conversion_routine", conversion);
-    Put(notes, "dimension", e.dimension);
+    Put(notes, "dimension", DimensionName(e.dimension));
     if (e.time_dependent) notes["time_dependent"] = true;
     Put(notes, "precision", e.precision);
     Put(notes, "scale", e.scale);
@@ -504,7 +512,7 @@ void MapProviderField(Mapper& m, const BwExportedField& bf, std::size_t ordinal,
     Put(row, "precision", e.precision);
     Put(row, "scale", e.scale);
     if (e.decimals) row["decimals"] = *e.decimals;
-    Put(row, "dimension", e.dimension);
+    Put(row, "dimension", DimensionName(e.dimension));
     Put(row, "conversion_routine", e.conversion_routine);
     Put(row, "base_iobj", e.base_iobj);
     if (e.time_dependent) row["time_dependent"] = true;
