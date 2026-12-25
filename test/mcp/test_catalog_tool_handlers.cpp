@@ -1334,4 +1334,93 @@ TEST_CASE("catalog_export: the default answer fits a model, paged", "[mcp][catal
     CHECK(skipped.structured["entity_count"] == 0);
     CHECK(skipped.structured["skipped"].get<std::string>().find("catalog_get") !=
           std::string::npos);
+
+    // The page stays a document of the format that was asked for. A table whose
+    // name alone is too long is too much for every format.
+    CatalogEntity wide(Id("0WIDE"));
+    wide.system_sid = "A4H";
+    wide.domain = CatalogDomain::Ddic;
+    wide.object_type = "TABL";
+    wide.technical_name = std::string(60000, 'y');
+    wide.extracted_at = feed.built_at;
+    CatalogFeed table;
+    table.system_sid = "A4H";
+    table.built_at = feed.built_at;
+    table.entities.push_back(std::move(wide));
+    std::shared_ptr<DuckDbCatalogStore> wide_store(DuckDbCatalogStore::Open(":memory:").Value());
+    REQUIRE(wide_store->WriteFeed(table).IsOk());
+    ToolRegistry wide_registry;
+    RegisterCatalogStoreTools(wide_registry, wide_store);
+    const std::vector<std::array<std::string, 3>> formats = {
+        {"json", ".json", "application/json"},
+        {"csv", ".csv", "text/csv"},
+        {"openmetadata", "-openmetadata.json", "application/json"},
+        {"mermaid", ".mmd", "text/vnd.mermaid"}};
+    for (const auto& [format, suffix, mime] : formats) {
+        INFO(format);
+        const auto page = CallTool(wide_registry, "catalog_export", {{"format", format}});
+        REQUIRE_FALSE(page.is_error);
+        const auto& j = page.structured;
+        CHECK(j["entity_count"] == 0);
+        CHECK(j["total_entities"] == 1);
+        CHECK(j["truncated"] == false);
+        CHECK(j["mime_type"] == mime);
+        const auto filename = j["filename"].get<std::string>();
+        REQUIRE(filename.size() > suffix.size());
+        CHECK(filename.substr(filename.size() - suffix.size()) == suffix);
+        REQUIRE(j.contains("skipped"));
+        CHECK(j["skipped"].get<std::string>().find(Id("0WIDE").Value()) != std::string::npos);
+        const auto text = j["text"].get<std::string>();
+        CHECK(text.find("yyyyyyyyyy") == std::string::npos);
+        if (format == "json" || format == "openmetadata") {
+            CHECK(nlohmann::json::accept(text));
+        } else if (format == "csv") {
+            CHECK(text.rfind("id,domain,", 0) == 0);
+        } else {
+            CHECK(text.rfind("graph LR", 0) == 0);
+        }
+    }
+}
+
+TEST_CASE("catalog tools refuse an integer that does not fit", "[mcp][catalog]") {
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, MakeSeededStore());
+    for (const auto& value : {nlohmann::json(2147483648LL), nlohmann::json(4294967297LL),
+                              nlohmann::json(18446744073709551615ULL)}) {
+        INFO(value.dump());
+        const auto result =
+            CallTool(registry, "catalog_search", {{"query", "SFLIGHT"}, {"max_results", value}});
+        REQUIRE(result.is_error);
+        CHECK(result.content[0]["text"].get<std::string>().find("max_results") !=
+              std::string::npos);
+    }
+}
+
+TEST_CASE("catalog_stats lists at most 50 orphaned curations", "[mcp][catalog]") {
+    std::shared_ptr<DuckDbCatalogStore> store(DuckDbCatalogStore::Open(":memory:").Value());
+    std::vector<EntityId> ids;
+    for (int i = 0; i < 51; ++i) {
+        const auto name = "ZGONE" + std::to_string(i);
+        CatalogEntity entity(DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", name));
+        entity.system_sid = "A4H";
+        entity.domain = CatalogDomain::Bw;
+        entity.object_type = "ADSO";
+        entity.technical_name = name;
+        entity.extracted_at = "2026-07-19T10:00:00Z";
+        REQUIRE(store->UpsertEntitiesAndFields({entity}, {}).IsOk());
+        ICatalogStore::OverlayFields fields;
+        fields.owner = "ann";
+        REQUIRE(store->ApplyOverlay(entity.id, fields, "cli").IsOk());
+        ids.push_back(entity.id);
+    }
+    REQUIRE(store->DeleteEntities(ids).IsOk());
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+    const auto result = CallTool(registry, "catalog_stats", nlohmann::json::object());
+    REQUIRE_FALSE(result.is_error);
+    const auto j = nlohmann::json::parse(result.content[0]["text"].get<std::string>());
+    CHECK(j["orphaned_curation_count"] == 51);
+    REQUIRE(j["orphaned_curation"].size() == 50);
+    CHECK(j["orphaned_curation"][0]["system_sid"] == "A4H");
+    CHECK(j["orphaned_curation"][0]["object_type"] == "ADSO");
 }

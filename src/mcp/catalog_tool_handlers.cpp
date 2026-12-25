@@ -1491,23 +1491,21 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                            : MakeParamError(exported.Error().message);
             }
             auto value = std::move(exported).Value();
-            // One object that alone is more than a model can take: name it
-            // instead, so that paging goes on.
+            // One object that alone is more than a model can take: name it and
+            // answer with an empty document, so that paging goes on.
             std::string too_big;
+            const auto next = options.offset + value.entity_count;
             if (by_default && value.entity_count == 1 && size_of(value.text) > max_chars) {
-                auto name_options = options;
-                name_options.format = "csv";
-                name_options.include_curation = false;
-                name_options.limit = 1;
-                auto row = ExportCatalogStore(*store, name_options);
-                if (row.IsErr()) return MakeErrorResult(row.Error());
-                too_big = "The object at offset " + std::to_string(options.offset) + " has " +
+                auto empty_options = options;
+                empty_options.offset = value.total_entities;
+                auto empty = ExportCatalogStore(*store, empty_options);
+                if (empty.IsErr()) return MakeErrorResult(empty.Error());
+                too_big = "The object " + value.first_id + " at offset " +
+                          std::to_string(options.offset) + " has " +
                           std::to_string(value.text.size()) +
                           " characters and is left out: read it in parts with catalog_get, or "
                           "pass max_chars.";
-                value.text = row.Value().text;
-                value.filename = row.Value().filename;
-                value.mime_type = row.Value().mime_type;
+                value = std::move(empty).Value();
             }
             ToolResult result;
             result.structured = {{"filename", value.filename},
@@ -1518,11 +1516,7 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
             if (!value.scope_counts.empty()) {
                 result.structured["scope_counts"] = value.scope_counts;
             }
-            const auto next = options.offset + value.entity_count;
-            if (!too_big.empty()) {
-                result.structured["skipped"] = too_big;
-                result.structured["entity_count"] = 0;
-            }
+            if (!too_big.empty()) result.structured["skipped"] = too_big;
             if (next < value.total_entities) {
                 result.structured["truncated"] = true;
                 result.structured["next_offset"] = next;

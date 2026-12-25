@@ -28,6 +28,7 @@ struct CatalogStoreExport {
     std::string mime_type;
     std::size_t entity_count = 0;    // in `text`
     std::size_t total_entities = 0;  // in the scope
+    std::string first_id{};          // of this page; empty when it has none
     // Of a scoped export, over the whole scope: scope_reason -> entities.
     std::map<std::string, std::size_t> scope_counts{};
 };

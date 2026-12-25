@@ -635,7 +635,7 @@ Arguments, all optional:
 | `system_sid` | Only the stored objects of this SAP system (`catalog_stats` lists them in `system_sids`). Not `sid`, which reads SAP now; giving both is an error |
 | `include_curation` | default `true` |
 | `offset`, `limit` | Objects to skip and to return, in id order. `limit` 0 or absent: no limit of its own |
-| `max_chars` | Longest `text`. Default: about 35000 (38000 once escaped), so that the answer stays below about 80000. A page holds whole objects. With the default, an object that alone is longer is left out and named in `skipped`; with an explicit value at least one object is returned. `0`: no limit |
+| `max_chars` | Longest `text`. Default: about 35000 (38000 once escaped), so that the answer stays below about 80000. A page holds whole objects. With the default, an object that alone is longer is left out: the page is an empty document of the format asked for, `skipped` names the object's id and how to read it, and paging goes on; with an explicit value at least one object is returned. `0`: no limit |
 
 `max_chars: 0` is honoured over HTTP only. That is what `catalog export` through a running server uses, and the web
 UI, which also pages with `limit` and `offset` (1000 objects a call; Mermaid in one call) and joins the pages. Over stdio, `0` and values above 1000000 fall back to the default.

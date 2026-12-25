@@ -311,6 +311,7 @@ Result<CatalogStoreExport, Error> ExportCatalogStore(ICatalogStore& store,
 
     CatalogStoreExport result;
     result.entity_count = feed.entities.size();
+    if (!sorted.empty()) result.first_id = sorted.front();
     result.total_entities = total;
     result.scope_counts = scope_counts;
     std::string stem = "catalog";
