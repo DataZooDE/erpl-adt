@@ -37,6 +37,7 @@ public:
     [[nodiscard]] Result<HttpResponse, Error> Delete(std::string_view path,
                                                      const HttpHeaders& headers) override;
     void SetStateful(bool enabled) override;
+    void SetReadTimeout(std::optional<std::chrono::seconds> timeout) override;
     [[nodiscard]] bool IsStateful() const override;
     [[nodiscard]] Result<std::string, Error> FetchCsrfToken() override;
     [[nodiscard]] Result<void, Error> SaveSession(const std::string& path) const override;
@@ -53,6 +54,7 @@ private:
     std::string user_;
     std::unique_ptr<IAdtSession> inner_;
     bool stateful_ = false;
+    std::optional<std::chrono::seconds> read_timeout_;
 };
 
 // The factory reports a missing credential with MissingCredentialError and any

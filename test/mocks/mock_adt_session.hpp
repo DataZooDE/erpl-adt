@@ -216,6 +216,13 @@ public:
         return Dequeue(delete_responses_, "Delete", path);
     }
 
+    void SetReadTimeout(std::optional<std::chrono::seconds> timeout) override {
+        read_timeouts_.push_back(timeout);
+    }
+    [[nodiscard]] const std::vector<std::optional<std::chrono::seconds>>& ReadTimeouts() const {
+        return read_timeouts_;
+    }
+
     void SetStateful(bool enabled) override {
         stateful_ = enabled;
     }
@@ -283,6 +290,7 @@ private:
     std::vector<DeleteCall> delete_calls_;
     std::vector<PollCall> poll_calls_;
     size_t csrf_call_count_ = 0;
+    std::vector<std::optional<std::chrono::seconds>> read_timeouts_;
     bool stateful_ = false;
 };
 

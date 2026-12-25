@@ -13,6 +13,11 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
   and `adt_delete_object` still take a URI). `adt_read_source` and `adt_write_source` accept an object URI and work on
   its main source. Unknown arguments, wrong types and out-of-range values are refused. `adt_list_transports` defaults
   to the logon user (was `DEVELOPER`). `adt_run_class` and `adt_unpublish_service` are marked destructive.
+- **[fix] !** `object lock` needs `--session-file` (exit 2 without): the lock ended with the command.
+- **[fix] !** Activation `activated` counts the activated objects (it counted SAP's messages: 0 on success, 1 on
+  failure). `adt_run_class` and `object run` of a class without `IF_OO_ADT_CLASSRUN` are errors (`validation`), as is
+  creating an object that exists. `adt_run_tests` with no test method answers `all_passed: false` and `tests_run: 0`.
+  `adt_run_atc` waits 120 s for SAP (`timeout_seconds` changes it).
 - **[fix]** `object create --type CLAS` (and other types with one subtype) is accepted.
 - **[feature] !** `catalog sync` ends with status `failed` (non-zero exit) when nothing could be read, exits 2 for a
   package or InfoArea SAP does not have, and leaves no new file behind. MCP catalog tools answer an unknown entity with

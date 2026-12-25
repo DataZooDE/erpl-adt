@@ -56,7 +56,9 @@ json RunTestsSchema() {
     return Obj({{"total_methods", Int("Number of test methods executed")},
                 {"total_failed", Int("Number of methods that failed")},
                 {"total_skipped", Int("Number of methods skipped")},
-                {"all_passed", Bool("True when nothing failed")},
+                {"tests_run", Int("Test methods that were run")},
+                {"all_passed", Bool("True when at least one test ran and nothing failed")},
+                {"note", Str("Set when no test ran")},
                 {"passed", Bool("The verdict: true when no test method, test class (class_setup, "
                                 "class_teardown) or object failed (the CLI exits 7 otherwise)")},
                 {"alerts", ArrayOf(alert, "Alerts of the run or an object, e.g. test code that "
@@ -117,7 +119,7 @@ json ActivateSchema() {
              {"line", Int("1-based line in that include")},
              {"column", Int("Column in that line")}},
             {"type", "text"});
-    return Obj({{"activated", Int("Messages that are not errors")},
+    return Obj({{"activated", Int("Objects activated; 0 when there was nothing to activate or it failed")},
                 {"failed", Int("Errors plus objects left inactive")},
                 {"error_messages", ArrayOf(Str("Message text"), "The message texts, in order")},
                 {"messages", ArrayOf(message, "The same messages with type and place")},

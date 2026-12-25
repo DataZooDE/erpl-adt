@@ -543,6 +543,8 @@ public:
                 client->stop();
             }
         });
+        // Set on every request: a limit for one must not stay for the next.
+        client->set_read_timeout(request.read_timeout.value_or(options.read_timeout));
         binding_error_.reset();
         binding_required_ = request.require_tls_channel_binding || request.expected_tls_server_end_point.has_value();
         expected_binding_ = request.expected_tls_server_end_point;
@@ -612,16 +614,18 @@ public:
         if (!response) {
             if (binding_error_) return Outcome::Err(*binding_error_);
             // httplib uses Read for both EOF/reset and read-timeout expiry.
+            const auto read_timeout = request.read_timeout.value_or(options.read_timeout);
             // An early failure cannot be an expired configured read timeout.
             const auto elapsed = std::chrono::steady_clock::now() - started;
             if ((!proxy_active_ || origin_request_started_) && response.error() == httplib::Error::Read &&
-                elapsed + std::chrono::milliseconds(50) < options.read_timeout) {
+                elapsed + std::chrono::milliseconds(50) < read_timeout) {
                 auto error = MakeSessionError(request.method, request.path, std::nullopt,
                     "Connection ended before a complete response arrived", ErrorCategory::Connection);
                 error.transport_failure_phase = TransportFailurePhase::Exchange;
                 return Outcome::Err(std::move(error));
             }
-            return Outcome::Err(MakeTransportError(request.method, request.path, response.error()));
+            return Outcome::Err(MakeTransportError(request.method, request.path, response.error(),
+                                                   read_timeout));
         }
         detail::TransportResponse converted;
         converted.status = response->status;
@@ -639,7 +643,8 @@ public:
 private:
     Error MakeTransportError(const std::string& operation,
                              const std::string& path,
-                             httplib::Error http_error) const {
+                             httplib::Error http_error,
+                             std::chrono::seconds read_timeout) const {
         if (options.client_certificate_path) {
             if (const auto time_error = ClientCertificateTimeError(*client)) {
                 return MakeSessionError(operation, path, std::nullopt, *time_error, ErrorCategory::Authentication);
@@ -683,7 +688,7 @@ private:
             auto error = MakeSessionError(
                 operation, path, std::nullopt,
                 "request timed out after " +
-                    std::to_string(options.read_timeout.count()) +
+                    std::to_string(read_timeout.count()) +
                     "s (connecting to " + base_url_ + ")",
                 category);
             if (!error.hint.has_value()) {
@@ -800,6 +805,7 @@ struct AdtSession::Impl {
     std::optional<std::string> csrf_token;       // ADT paths (/sap/bc/adt/)
     std::optional<std::string> bw_csrf_token_;   // BW paths (/sap/bw/modeling/)
     AdtSessionOptions options;
+    std::optional<std::chrono::seconds> read_timeout_;
     bool stateful_ = false;
     std::string sap_context_id_;
     std::map<std::string, std::string> cookies_;
@@ -996,6 +1002,7 @@ struct AdtSession::Impl {
         request.path = std::string(path);
         request.headers.assign(headers.begin(), headers.end());
         request.body = std::string(body);
+        request.read_timeout = read_timeout_;
         if (!content_type.empty() && headers.find("Content-Type") == headers.end()) {
             request.headers.emplace_back("Content-Type", content_type);
         }
@@ -1553,6 +1560,10 @@ Result<HttpResponse, Error> AdtSession::Put(std::string_view path,
 // ---------------------------------------------------------------------------
 // SetStateful / IsStateful
 // ---------------------------------------------------------------------------
+void AdtSession::SetReadTimeout(std::optional<std::chrono::seconds> timeout) {
+    impl_->read_timeout_ = timeout;
+}
+
 void AdtSession::SetStateful(bool enabled) {
     // A handler unwinding an operation rejected during credential refresh
     // must not discard a previously established lock. Exit and identity
