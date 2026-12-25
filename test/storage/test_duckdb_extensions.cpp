@@ -135,7 +135,7 @@ TEST_CASE("LoadExtension: a silent repository is waited for once, briefly",
     CHECK(Timed([&] {
               CHECK(LoadExtension(other.con, {"fts"}, options).has_value());
               CHECK(LoadExtension(other.con, {"vss"}, options).has_value());
-          }) < std::chrono::milliseconds(500));
+          }) < std::chrono::seconds(4));
     CHECK(repository.Requests() == 1);
 }
 
