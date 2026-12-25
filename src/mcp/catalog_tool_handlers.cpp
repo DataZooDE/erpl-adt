@@ -82,7 +82,7 @@ void AttachCacheMeta(ICatalogStore& store, nlohmann::json& j) {
     // every scope was read; a referenced InfoObject that could not be read
     // makes a run "partial" but not stale.
     j["cache_synced_at"] = nullptr;
-    // A failed run read nothing: it says nothing about what is cached.
+    // cache_last_run is the latest run however it ended: what a monitor looks at.
     auto last = store.RecentSyncRuns(50);
     if (last.IsErr()) {
         warnings.push_back("cache_last_run: " + last.Error().ToString());
@@ -93,13 +93,13 @@ void AttachCacheMeta(ICatalogStore& store, nlohmann::json& j) {
             if (!complete) continue;
             j["cache_synced_at"] = run.finished_at;
             j["cache_synced_scope"] = run.scope;
+            j["cache_synced_status"] = run.status;
             break;
         }
-        for (const auto& run : last.Value()) {
-            if (run.status == "failed") continue;
+        if (!last.Value().empty()) {
+            const auto& run = last.Value().front();
             j["cache_last_run"] = {
                 {"finished_at", run.finished_at}, {"scope", run.scope}, {"status", run.status}};
-            break;
         }
     }
     if (!warnings.empty()) j["cache_warnings"] = std::move(warnings);

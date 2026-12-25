@@ -400,10 +400,84 @@ bool IsDeletedQuery(IAdtSession& session, const CatalogEntity& entity) {
 
 } // anonymous namespace
 
-Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogStore& store,
+namespace {
+
+Error InterruptedError() {
+    return Error{"CatalogSync", "", std::nullopt, "The sync was interrupted.", std::nullopt};
+}
+
+// Once the run is to stop, no further request is sent: what is being read ends
+// soon instead of after every object of it.
+class InterruptibleSession final : public IAdtSession {
+public:
+    InterruptibleSession(IAdtSession& inner, std::function<bool()> stop)
+        : inner_(inner), stop_(std::move(stop)) {}
+
+    std::string LogonUserName() const override { return inner_.LogonUserName(); }
+    Result<HttpResponse, Error> Get(std::string_view path, const HttpHeaders& headers) override {
+        if (Stop()) return Stopped<HttpResponse>();
+        return inner_.Get(path, headers);
+    }
+    Result<HttpResponse, Error> Post(std::string_view path, std::string_view body,
+                                     std::string_view content_type,
+                                     const HttpHeaders& headers) override {
+        if (Stop()) return Stopped<HttpResponse>();
+        return inner_.Post(path, body, content_type, headers);
+    }
+    Result<HttpResponse, Error> Put(std::string_view path, std::string_view body,
+                                    std::string_view content_type,
+                                    const HttpHeaders& headers) override {
+        if (Stop()) return Stopped<HttpResponse>();
+        return inner_.Put(path, body, content_type, headers);
+    }
+    Result<HttpResponse, Error> Delete(std::string_view path,
+                                       const HttpHeaders& headers) override {
+        if (Stop()) return Stopped<HttpResponse>();
+        return inner_.Delete(path, headers);
+    }
+    BwDiscoveryCache* DiscoveryCache() override { return &discovery_; }
+    void SetStateful(bool enabled) override { inner_.SetStateful(enabled); }
+    bool IsStateful() const override { return inner_.IsStateful(); }
+    Result<std::string, Error> FetchCsrfToken() override {
+        if (Stop()) return Stopped<std::string>();
+        return inner_.FetchCsrfToken();
+    }
+    Result<void, Error> SaveSession(const std::string& path) const override {
+        return inner_.SaveSession(path);
+    }
+    Result<void, Error> LoadSession(const std::string& path) override {
+        return inner_.LoadSession(path);
+    }
+    bool RecoverForNextOperation() override { return inner_.RecoverForNextOperation(); }
+    Result<PollResult, Error> PollUntilComplete(std::string_view location_url,
+                                                std::chrono::seconds timeout) override {
+        if (Stop()) return Stopped<PollResult>();
+        return inner_.PollUntilComplete(location_url, timeout);
+    }
+
+private:
+    bool Stop() const { return stop_ && stop_(); }
+    template <class T>
+    static Result<T, Error> Stopped() {
+        return Result<T, Error>::Err(InterruptedError());
+    }
+
+    IAdtSession& inner_;
+    std::function<bool()> stop_;
+    BwDiscoveryCache discovery_;
+};
+
+}  // anonymous namespace
+
+Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& real_session, ICatalogStore& store,
                                                    const CatalogBuildOptions& options,
                                                    const std::string& scope_label,
                                                    const CatalogSyncPipelineOptions& pipeline_opts) {
+    const auto stop_requested = [&pipeline_opts] {
+        return pipeline_opts.interrupted && pipeline_opts.interrupted();
+    };
+    InterruptibleSession session(real_session, pipeline_opts.interrupted);
+
     CatalogSyncRunSummary summary;
     summary.id = NewRunId();
     summary.started_at = UtcTimestampNow();
@@ -505,12 +579,24 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
         if (already_done) {
             return true;
         }
+        if (stop_requested()) {
+            interrupted = true;
+            interrupt_error = InterruptedError();
+            return false;
+        }
 
         CatalogFeed item_feed;
         item_feed.system_sid = options.system_sid;
         item_feed.built_at = UtcTimestampNow();
 
         auto build_result = build_one(item_feed);
+        // What was read while stopping is incomplete: none of it is written,
+        // and its complaints are not the run's.
+        if (stop_requested()) {
+            interrupted = true;
+            interrupt_error = InterruptedError();
+            return false;
+        }
         summary.warnings.insert(summary.warnings.end(), item_feed.warnings.begin(),
                                 item_feed.warnings.end());
         if (build_result.IsErr()) {
@@ -619,7 +705,8 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
     if (interrupted) {
         // Nothing written and nothing to resume: the run failed (wrong password,
         // no connection). The cache is what it was before.
-        summary.status = items_done == 0 && !resumed ? "failed" : "interrupted";
+        summary.status =
+            items_done == 0 && !resumed && !stop_requested() ? "failed" : "interrupted";
         if (summary.status == "failed") {
             summary.warnings.push_back(interrupt_error.ToString());
         }
@@ -707,11 +794,13 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& session, ICatalogS
                                    " referenced InfoObjects could not be read; they are in the "
                                    "catalog without their definition");
     }
-    // Every scope that was asked for is missing: there was nothing to read. A
-    // scope that exists and could not be read stays "partial", to be resumed.
-    const bool nothing_read = !resumed && present_ids.empty() &&
-                              summary.incomplete_scopes.empty() &&
-                              !summary.missing_scopes.empty();
+    // Every scope that was asked for is missing or could not be read, and not
+    // one object was met: the run failed (e.g. every request timed out). With
+    // one scope read, what could not be read is "partial", to be resumed.
+    const bool nothing_read =
+        !resumed && present_ids.empty() && removed_total == 0 &&
+        summary.incomplete_scopes.size() + summary.missing_scopes.size() >=
+            static_cast<std::size_t>(total);
     summary.status = nothing_read                   ? "failed"
                      : unread || !unread_items.empty() ? "partial"
                                                    : "ok";
