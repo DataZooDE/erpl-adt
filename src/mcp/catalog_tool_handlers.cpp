@@ -1100,7 +1100,9 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
           {"properties",
            {{"infoarea", StringProp("Only the objects of this BW InfoArea")},
             {"package", StringProp("Only the objects of this ABAP package")}}},
-          {"description", "Default: the whole catalog"}}},
+          {"description",
+           "Default: the whole catalog. A scope also brings what loads into it and what it "
+           "uses; see scope_reason"}}},
         {"include_curation",
          {{"type", "boolean"},
           {"description", "Curated definition, owner, LoB, confidentiality (default: true)"}}},
@@ -1208,6 +1210,9 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                                  {"entity_count", value.entity_count},
                                  {"total_entities", value.total_entities},
                                  {"truncated", false}};
+            if (!value.scope_counts.empty()) {
+                result.structured["scope_counts"] = value.scope_counts;
+            }
             const auto next = options.offset + value.entity_count;
             if (next < value.total_entities) {
                 result.structured["truncated"] = true;

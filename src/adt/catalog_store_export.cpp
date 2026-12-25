@@ -7,6 +7,7 @@
 #include <ctime>
 #include <limits>
 #include <map>
+#include <set>
 #include <sstream>
 
 namespace erpl_adt {
@@ -46,6 +47,70 @@ std::string Cell(std::string value) {
     return quoted + "\"";
 }
 
+// What an InfoArea export needs beyond the objects of the area, so that nothing
+// in it points at something that is not there. SAP gives transformations, DTPs
+// and InfoObjects no InfoArea. Only BW edges are followed.
+Result<std::map<std::string, std::string>, Error> ScopeClosure(
+    ICatalogStore& store, const std::vector<std::string>& members) {
+    using R = Result<std::map<std::string, std::string>, Error>;
+    constexpr int kAll = std::numeric_limits<int>::max() - 1;
+    std::map<std::string, std::string> reasons;
+    for (const auto& id : members) reasons.emplace(id, "member");
+
+    // Upstream: what loads into the scope or is composed into it. `loads` says
+    // whether the loading of this object is part of the scope too.
+    std::vector<std::pair<std::string, bool>> upstream;
+    for (const auto& id : members) upstream.emplace_back(id, true);
+    for (std::size_t next = 0; next < upstream.size(); ++next) {
+        const auto [text, loads] = upstream[next];
+        auto id = EntityId::Create(text);
+        if (id.IsErr()) continue;
+        auto edges = store.GetEdgesTo(id.Value(), kAll);
+        if (edges.IsErr()) return R::Err(std::move(edges).Error());
+        for (const auto& edge : edges.Value()) {
+            const bool load = edge.kind == "lineage";
+            const bool composed = edge.kind == "xref" || edge.kind == "hcpr_input";
+            if (!composed && !(load && loads)) continue;
+            const auto from = edge.from_id.Value();
+            if (reasons.count(from) != 0) continue;
+            auto source = store.GetEntity(edge.from_id);
+            if (source.IsErr()) return R::Err(std::move(source).Error());
+            if (!source.Value().has_value() || source.Value()->domain != CatalogDomain::Bw) {
+                continue;
+            }
+            const auto& type = source.Value()->object_type;
+            const bool connector = type == "TRFN" || type == "DTPA" || type == "TRCS";
+            reasons.emplace(from, load ? "connector" : "referenced");
+            upstream.emplace_back(from, load && connector);
+        }
+    }
+
+    // What these objects refer to: InfoObjects, and what those refer to.
+    std::vector<std::string> referring;
+    for (const auto& item : reasons) referring.push_back(item.first);
+    for (std::size_t next = 0; next < referring.size(); ++next) {
+        auto id = EntityId::Create(referring[next]);
+        if (id.IsErr()) continue;
+        auto edges = store.GetEdgesFrom(id.Value(), kAll);
+        if (edges.IsErr()) return R::Err(std::move(edges).Error());
+        for (const auto& edge : edges.Value()) {
+            if (edge.kind == "lineage" || edge.kind == "xref" || edge.kind == "hcpr_input") {
+                continue;
+            }
+            const auto to = edge.to_id.Value();
+            if (reasons.count(to) != 0) continue;
+            auto target = store.GetEntity(edge.to_id);
+            if (target.IsErr()) return R::Err(std::move(target).Error());
+            if (!target.Value().has_value() || target.Value()->domain != CatalogDomain::Bw) {
+                continue;
+            }
+            reasons.emplace(to, "referenced");
+            referring.push_back(to);
+        }
+    }
+    return R::Ok(std::move(reasons));
+}
+
 std::string RenderCsv(const CatalogFeed& feed, bool include_curation) {
     std::map<std::string, std::size_t> field_counts;
     for (const auto& field : feed.fields) ++field_counts[field.entity_id.Value()];
@@ -53,6 +118,8 @@ std::string RenderCsv(const CatalogFeed& feed, bool include_curation) {
     out << "id,domain,object_type,object_subtype,technical_name,display_name,"
            "package_or_infoarea,system_sid,field_count";
     if (include_curation) out << ",definition,owner,lob,confidentiality,curated_by,curated_at";
+    const bool scoped = !feed.scope_counts.empty();
+    if (scoped) out << ",scope_reason";
     out << "\r\n";
     for (const auto& e : feed.entities) {
         out << Cell(e.id.Value()) << ',' << Cell(ToString(e.domain)) << ','
@@ -67,6 +134,7 @@ std::string RenderCsv(const CatalogFeed& feed, bool include_curation) {
                 out << ',' << Cell(value->value_or(""));
             }
         }
+        if (scoped) out << ',' << Cell(e.scope_reason.value_or(""));
         out << "\r\n";
     }
     return out.str();
@@ -130,6 +198,20 @@ Result<CatalogStoreExport, Error> ExportCatalogStore(ICatalogStore& store,
                                 std::nullopt, ErrorCategory::NotFound});
         }
     }
+    std::map<std::string, std::string> reasons;
+    std::map<std::string, std::size_t> scope_counts;
+    if (!scope.empty()) {
+        auto closure = ScopeClosure(store, sorted);
+        if (closure.IsErr()) return R::Err(std::move(closure).Error());
+        reasons = std::move(closure).Value();
+        sorted.clear();
+        for (const auto& item : reasons) sorted.push_back(item.first);
+        for (const char* reason : {"member", "connector", "referenced"}) scope_counts[reason] = 0;
+        for (const auto& item : reasons) ++scope_counts[item.second];
+    }
+    // Every id of the export, not only of this page: an edge to another page is
+    // not an external one.
+    const std::set<std::string> exported_ids(sorted.begin(), sorted.end());
     const auto total = sorted.size();
     sorted.erase(sorted.begin(),
                  sorted.begin() + static_cast<std::ptrdiff_t>(std::min(options.offset, total)));
@@ -137,6 +219,8 @@ Result<CatalogStoreExport, Error> ExportCatalogStore(ICatalogStore& store,
 
     CatalogFeed feed;
     feed.built_at = Now();
+    feed.scope_counts = scope_counts;
+    feed.external_edges.emplace();
     std::size_t bw_objects = 0;
     std::size_t tables = 0;
     for (const auto& text : sorted) {
@@ -164,8 +248,27 @@ Result<CatalogStoreExport, Error> ExportCatalogStore(ICatalogStore& store,
         if (format == "json" || format == "mermaid") {
             auto edges = store.GetEdgesFrom(id.Value(), std::numeric_limits<int>::max() - 1);
             if (edges.IsErr()) return R::Err(std::move(edges).Error());
-            for (auto& edge : std::move(edges).Value()) feed.edges.push_back(std::move(edge));
+            for (auto& edge : std::move(edges).Value()) {
+                if (exported_ids.count(edge.to_id.Value()) != 0) {
+                    feed.edges.push_back(std::move(edge));
+                } else if (reasons.empty() || reasons[text] == "member") {
+                    // What else uses a source or an InfoObject says nothing
+                    // about the scope.
+                    feed.external_edges->push_back(std::move(edge));
+                }
+            }
+            if (!scope.empty() && reasons[text] == "member") {
+                auto incoming =
+                    store.GetEdgesTo(id.Value(), std::numeric_limits<int>::max() - 1);
+                if (incoming.IsErr()) return R::Err(std::move(incoming).Error());
+                for (auto& edge : std::move(incoming).Value()) {
+                    if (exported_ids.count(edge.from_id.Value()) == 0) {
+                        feed.external_edges->push_back(std::move(edge));
+                    }
+                }
+            }
         }
+        if (!reasons.empty()) entity.scope_reason = reasons[text];
         feed.entities.push_back(std::move(entity));
     }
 
@@ -195,6 +298,7 @@ Result<CatalogStoreExport, Error> ExportCatalogStore(ICatalogStore& store,
     CatalogStoreExport result;
     result.entity_count = feed.entities.size();
     result.total_entities = total;
+    result.scope_counts = scope_counts;
     std::string stem = "catalog";
     if (options.system_sid) stem += "-" + FileSafe(*options.system_sid);
     if (!scope.empty()) stem += "-" + FileSafe(scope.front());
