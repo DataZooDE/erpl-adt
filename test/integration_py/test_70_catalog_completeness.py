@@ -409,7 +409,8 @@ class TestSyncRemovesOnlyWhatIsGone:
 
         # An open scope is only continued with the same options.
         with cli_without_routes(failing=[listing_of(PACKAGE)]) as runner:
-            assert runner.run_ok(*sync)["status"] == "partial"
+            # Nothing at all was read, so the run failed; its scope stays open.
+            assert runner.run_exit(*sync, exit_code=1)["status"] == "failed"
         code, out, err = outcome(cli.run(*sync, "--resume", "--max-depth", "1"))
         assert code == 2, out
         assert "--max-depth" in json.loads(err)["error"]["message"]
