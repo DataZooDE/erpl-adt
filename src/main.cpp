@@ -527,6 +527,8 @@ int ServeMcp(const std::map<std::string, std::string>& flags,
         security_flags.allowed_hosts = get("allowed-hosts");
         security_flags.auth_token = get("auth-token");
         security_flags.auth_token_env = get("auth-token-env");
+        security_flags.has_auth_token = flags.count("auth-token") != 0;
+        security_flags.has_auth_token_env = flags.count("auth-token-env") != 0;
         security_flags.config_path = get("config");
         security_flags.bind_host = mcp_host;
         auto security = ResolveHttpSecurityFromCli(security_flags, std::cerr);

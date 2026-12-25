@@ -1,7 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <erpl_adt/mcp/http_security.hpp>
+#include <erpl_adt/mcp/http_security_sources.hpp>
 
+#include <cstdlib>
 #include <sstream>
 #include <string>
 
@@ -288,4 +290,34 @@ TEST_CASE("ResolveHttpSecurity: --allowed-hosts '*' warns", "[mcp][security]") {
     auto options = ResolveHttpSecurity("", "*", "", "", "0.0.0.0", err);
     REQUIRE(options.has_value());
     CHECK(err.str().find("--allowed-hosts") != std::string::npos);
+}
+
+TEST_CASE("ResolveHttpSecurityFromCli: an empty token refuses to start", "[mcp][security]") {
+    const auto refused = [](HttpSecurityFlagValues flags) {
+        flags.bind_host = "127.0.0.1";
+        std::ostringstream err;
+        const auto resolved = ResolveHttpSecurityFromCli(flags, err);
+        if (!resolved) CHECK(err.str().find("is empty") != std::string::npos);
+        return !resolved.has_value();
+    };
+    HttpSecurityFlagValues none;
+    CHECK_FALSE(refused(none));
+
+    HttpSecurityFlagValues empty;
+    empty.has_auth_token = true;
+    CHECK(refused(empty));
+    empty.auth_token = "true";  // the flag without a value
+    CHECK(refused(empty));
+    empty.auth_token = "s3cret";
+    CHECK_FALSE(refused(empty));
+
+    HttpSecurityFlagValues variable;
+    variable.has_auth_token_env = true;
+    CHECK(refused(variable));
+
+#ifndef _WIN32  // there, an empty variable is no variable
+    setenv("ERPL_ADT_AUTH_TOKEN", "", 1);
+    CHECK(refused(HttpSecurityFlagValues{}));
+    unsetenv("ERPL_ADT_AUTH_TOKEN");
+#endif
 }

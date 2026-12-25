@@ -4089,6 +4089,8 @@ int HandleCatalogWebui(const CommandArgs& args) {
     security_flags.allowed_hosts = GetFlag(args, "allowed-hosts");
     security_flags.auth_token = GetFlag(args, "auth-token");
     security_flags.auth_token_env = GetFlag(args, "auth-token-env");
+    security_flags.has_auth_token = HasFlag(args, "auth-token");
+    security_flags.has_auth_token_env = HasFlag(args, "auth-token-env");
     security_flags.config_path = GetFlag(args, "config");
     security_flags.bind_host = host;
     auto security = ResolveHttpSecurityFromCli(security_flags, std::cerr);
