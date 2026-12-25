@@ -5,6 +5,16 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 ## Unreleased
 
+- **[fix] !** BW query variables show `default:` only for what their default values select; SAP's type hint
+  (`default_hint`, e.g. "0000") is no longer printed as a default.
+- **[fix] !** Filter and restriction texts name values by key, followed by the text: `IN (1514 "Berlin", ...)`.
+  Structured restrictions carry `low_text`/`high_text`.
+- **[fix] !** Catalog fields carry `formula` only for calculated and restricted key figures; variable settings and
+  filter values are in `annotations.variable` / `annotations.selection`. `catalog_driver_tree` includes the object's
+  own formula (run `catalog sync` again for catalogs written before).
+- **[fix]** `catalog sync --no-iobj-details` keeps stored InfoObject descriptions; a MultiProvider gets no edge to
+  itself; a name shared with an `RRCA` entry means the provider; `catalog export` JSON lists provider fields in column
+  order with `ordinal`.
 - **[feature] !** An unknown flag is an error (exit 2) on every command; before, most commands warned and ran.
 - **[feature] !** `catalog sync` ends with status `failed` (non-zero exit) when nothing could be read, exits 2 for a
   package or InfoArea SAP does not have, and leaves no new file behind. MCP catalog tools answer an unknown entity with

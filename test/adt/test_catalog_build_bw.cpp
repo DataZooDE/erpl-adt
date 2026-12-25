@@ -4,6 +4,7 @@
 #include <erpl_adt/adt/catalog_bw.hpp>
 #include <erpl_adt/adt/catalog_ids.hpp>
 #include <erpl_adt/adt/catalog_export.hpp>
+#include <erpl_adt/adt/catalog_store_export.hpp>
 #include <erpl_adt/adt/catalog_sync.hpp>
 #include <erpl_adt/mcp/catalog_tool_handlers.hpp>
 #include <erpl_adt/mcp/mcp_tool_handlers.hpp>
@@ -332,6 +333,81 @@ TEST_CASE("CatalogBuild BW: without InfoObject details nothing is read",
     const auto* customer = Entity(feed, "IOBJ", "0D_FC_CUST");
     REQUIRE(customer != nullptr);
     CHECK(customer->detail == CatalogDetail::Reference);
+}
+
+TEST_CASE("catalog_driver_tree: the object's own formula, and only formulas",
+          "[adt][catalog][bw][driver]") {
+    BwStub sap;
+    sap.Route("infoproviderstructure/area/0area",
+              Nodes({{"ELEM", "0TCTHP24_CK_100"}, {"ELEM", "0D_FC_NW_C01_Q0007"}}));
+    sap.Route("/modeling/query/0tcthp24_ck_100/", Fixture("bw_object_query_ckf.xml"));
+    sap.Route("/modeling/query/0d_fc_nw_c01_q0007/",
+              Fixture("live_query_0D_FC_NW_C01_Q0007.xml"));
+    const auto feed = Build(sap, Options());
+
+    // Variables and filter values are no formulas; they stay as annotations.
+    const auto variable = Field(feed, "ELEM", "0D_FC_NW_C01_Q0007", "0D_NW_ACTCMON");
+    CHECK_FALSE(variable.formula.has_value());
+    CHECK(Annotations(variable).at("variable") == "SAPExit, optional, SingleValue");
+    const auto filter = Field(feed, "ELEM", "0D_FC_NW_C01_Q0007", "0D_NW_SORG");
+    CHECK_FALSE(filter.formula.has_value());
+    CHECK(Annotations(filter).at("selection").get<std::string>().rfind("IN (1514", 0) == 0);
+
+    std::shared_ptr<DuckDbCatalogStore> store(DuckDbCatalogStore::Open(":memory:").Value());
+    REQUIRE(store->WriteFeed(feed).IsOk());
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+    const auto drivers = [&](const std::string& name) {
+        const auto result =
+            registry.Execute("catalog_driver_tree", {{"id", Id("ELEM", name).Value()}});
+        REQUIRE_FALSE(result.is_error);
+        std::map<std::string, std::string> out;
+        const auto j = nlohmann::json::parse(result.content[0].at("text").get<std::string>());
+        for (const auto& f : j.at("fields")) {
+            out[f.at("name").get<std::string>()] = f.at("formula").get<std::string>();
+        }
+        return out;
+    };
+    const auto ckf = drivers("0TCTHP24_CK_100");
+    REQUIRE(ckf.count("0TCTHP24_CK_100") == 1);
+    CHECK(ckf.at("0TCTHP24_CK_100").find("0TCTHP24_CK_109") != std::string::npos);
+    CHECK(ckf.count("0TCTHP24_CK_109") == 1);
+    CHECK(drivers("0D_FC_NW_C01_Q0007").empty());
+}
+
+TEST_CASE("catalog export keeps the SAP column order of a provider",
+          "[adt][catalog][bw][export]") {
+    BwStub sap;
+    AdsoArea(sap);
+    std::shared_ptr<DuckDbCatalogStore> store(DuckDbCatalogStore::Open(":memory:").Value());
+    REQUIRE(store->WriteFeed(Build(sap, Options())).IsOk());
+    CatalogStoreExportOptions options;
+    for (const std::string format : {"json", "csv"}) {
+        options.format = format;
+        const auto exported = ExportCatalogStore(*store, options);
+        REQUIRE(exported.IsOk());
+        if (format != "json") continue;
+        std::vector<std::pair<std::string, int>> order;
+        const auto j = nlohmann::json::parse(exported.Value().text);
+        for (const auto& f : j.at("fields")) {
+            if (f.at("entity_id") != Id("ADSO", "ZADSO").Value()) continue;
+            order.emplace_back(f.at("name"), f.value("ordinal", -1));
+        }
+        CHECK(order == std::vector<std::pair<std::string, int>>{
+                           {"CUSTOMER", 0}, {"0CURRENCY", 1}, {"PRICE", 2}, {"STOCK", 3}});
+    }
+}
+
+TEST_CASE("CatalogBuild BW: a provider listed among its own users gets no self-loop",
+          "[adt][catalog][bw]") {
+    BwStub sap;
+    sap.Route("infoproviderstructure/area/0area", Nodes({{"MPRO", "ZMP"}}));
+    sap.Route("is/xref?objecttype=mpro", Nodes({{"RRCA", "ZMP"}}));
+    const auto feed = Build(sap, Options());
+    for (const auto& edge : feed.edges) {
+        CHECK(edge.from_id.Value() != edge.to_id.Value());
+        if (edge.kind == "xref") FAIL("xref edge from ZMP to itself");
+    }
 }
 
 TEST_CASE("CatalogBuild BW: raw XML only on request", "[adt][catalog][bw]") {
