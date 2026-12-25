@@ -148,7 +148,16 @@ def test_doctor_startup_configuration_uses_report(tmp_path, contents):
     assert SECRET not in result.stdout + result.stderr
 
 
-@pytest.mark.parametrize("flags", [["--hots", "localhost"], ["check", "unexpected"]])
+def test_doctor_rejects_an_unknown_flag_like_every_command(tmp_path):
+    result = run_doctor(tmp_path, ["--password", SECRET, "--port", "1", "--hots", "localhost"])
+    assert result.returncode == 2
+    error = json.loads(result.stderr)["error"]
+    assert error["category"] == "validation" and error["exit_code"] == 2
+    assert "--hots" in error["message"]
+    assert result.stdout == "" and SECRET not in result.stderr
+
+
+@pytest.mark.parametrize("flags", [["check", "unexpected"]])
 def test_doctor_rejects_unrecognized_arguments(tmp_path, flags):
     result = run_doctor(tmp_path, ["--password", SECRET, "--port", "1", *flags])
     report = json.loads(result.stdout)
