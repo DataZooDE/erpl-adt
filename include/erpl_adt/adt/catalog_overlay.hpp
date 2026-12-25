@@ -31,12 +31,21 @@ struct OverlayEntry {
 //     lob: "..."
 //     confidentiality: Public|Internal|Confidential
 //
-// Pure/I-O-free — no store or SAP access. `confidentiality`, if present,
-// must be one of the three allowed values; an invalid value is a parse
-// error (fail fast on curation input, not silently accepted).
+// Pure/I-O-free — no store or SAP access. What would be dropped in silence is a
+// parse error: an unknown key, an entry without a field, a value that is not a
+// text (also a bare `owner:` or null; "" clears a field) and a confidentiality
+// that is none of the three.
 // ---------------------------------------------------------------------------
 [[nodiscard]] Result<std::vector<OverlayEntry>, std::string> ParseOverlayYaml(
     const std::string& yaml_text);
+
+// The stored form of a confidentiality level: Public, Internal or Confidential,
+// read in any case; "" (clear) stays. nullopt for anything else.
+[[nodiscard]] std::optional<std::string> NormalizeConfidentiality(const std::string& value);
+
+// Why an entry cannot be applied (no field, or an unknown confidentiality), and
+// the confidentiality in its stored form. nullopt: it can.
+[[nodiscard]] std::optional<std::string> CheckOverlayEntry(OverlayEntry& entry);
 
 // ---------------------------------------------------------------------------
 // ApplyOverlayResult — outcome of applying a parsed overlay to a store.

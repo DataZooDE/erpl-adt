@@ -3525,6 +3525,10 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
         if (HasFlag(args, "owner")) entry.owner = GetFlag(args, "owner");
         if (HasFlag(args, "lob")) entry.lob = GetFlag(args, "lob");
         if (HasFlag(args, "confidentiality")) entry.confidentiality = GetFlag(args, "confidentiality");
+        if (auto why = CheckOverlayEntry(entry)) {
+            fmt.PrintError(MakeValidationError(*why));
+            return 99;
+        }
         entries.push_back(std::move(entry));
     } else {
         fmt.PrintError(MakeValidationError(
@@ -3560,7 +3564,11 @@ int HandleCatalogAnnotate(const CommandArgs& args) {
     const auto curated_by = GetFlag(args, "curated-by", "cli");
     ApplyOverlayResult result;
     if (access.remote) {
-        for (const auto& entry : entries) {
+        for (auto& entry : entries) {
+            if (auto why = CheckOverlayEntry(entry)) {
+                result.write_errors.push_back(entry.entity_id + ": " + *why);
+                continue;
+            }
             nlohmann::json arguments = {{"id", entry.entity_id}, {"curated_by", curated_by}};
             if (entry.definition) arguments["definition"] = *entry.definition;
             if (entry.owner) arguments["owner"] = *entry.owner;

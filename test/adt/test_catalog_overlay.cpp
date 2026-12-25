@@ -124,3 +124,42 @@ TEST_CASE("ApplyOverlay: one bad entry does not block the rest of the batch",
     CHECK(result.applied_count == 1);
     CHECK(result.orphan_ids.size() == 1);
 }
+
+TEST_CASE("ParseOverlayYaml: what would be dropped in silence is an error",
+          "[adt][catalog][overlay]") {
+    CHECK(ParseOverlayYaml("0abc:\n  defintion: typo\n").IsErr());
+    CHECK(ParseOverlayYaml("0abc:\n  owner: me\n  tags: [a]\n").IsErr());
+    CHECK(ParseOverlayYaml("0abc: {}\n").IsErr());
+    CHECK(ParseOverlayYaml("0abc:\n  owner:\n").IsErr());
+    CHECK(ParseOverlayYaml("0abc:\n  owner: [a, b]\n").IsErr());
+}
+
+TEST_CASE("ParseOverlayYaml: confidentiality in any case, and \"\" to clear",
+          "[adt][catalog][overlay]") {
+    auto result = ParseOverlayYaml("0abc:\n  confidentiality: confidential\n  owner: \"\"\n");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value()[0].confidentiality == std::optional<std::string>("Confidential"));
+    CHECK(result.Value()[0].owner == std::optional<std::string>(""));
+}
+
+TEST_CASE("ApplyOverlay: the same rules for entries that did not come from YAML",
+          "[adt][catalog][overlay]") {
+    auto store = MakeSeededStore();
+    const auto id = DeriveEntityId("A4H", CatalogDomain::Bw, "IOBJ", "0PUR_VALUE");
+    const std::string key = id.Value();
+
+    auto bad = ApplyOverlay(*store, {{key, std::nullopt, std::nullopt, std::nullopt, "Secret"}},
+                            "me");
+    CHECK(bad.applied_count == 0);
+    CHECK(bad.write_errors.size() == 1);
+    auto empty = ApplyOverlay(
+        *store, {{key, std::nullopt, std::nullopt, std::nullopt, std::nullopt}}, "me");
+    CHECK(empty.applied_count == 0);
+    CHECK(empty.write_errors.size() == 1);
+
+    auto lower = ApplyOverlay(*store, {{key, std::nullopt, std::nullopt, std::nullopt, "INTERNAL"}},
+                              "me");
+    CHECK(lower.applied_count == 1);
+    CHECK(store->GetEntity(id).Value()->biz_confidentiality ==
+          std::optional<std::string>("Internal"));
+}

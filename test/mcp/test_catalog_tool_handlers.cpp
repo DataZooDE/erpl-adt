@@ -180,6 +180,30 @@ TEST_CASE("catalog_annotate: an unknown id is a tool error, not a silent no-op",
     CHECK(result.is_error);
 }
 
+TEST_CASE("catalog_annotate: nothing is dropped in silence", "[mcp][catalog][handlers][curation]") {
+    auto store = MakeSeededStore();
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+    const auto id = DeriveEntityId("A4H", CatalogDomain::Ddic, "TABL", "SFLIGHT");
+    const auto annotate = [&](nlohmann::json args) {
+        args["id"] = id.Value();
+        return CallTool(registry, "catalog_annotate", args);
+    };
+
+    CHECK(annotate({{"defintion", "typo"}}).is_error);
+    CHECK(annotate({{"definition", "x"}, {"tags", "y"}}).is_error);
+    CHECK(annotate(nlohmann::json::object()).is_error);
+    CHECK(annotate({{"owner", nullptr}}).is_error);
+    CHECK(annotate({{"owner", 7}}).is_error);
+    CHECK(annotate({{"confidentiality", "Secret!!"}}).is_error);
+    CHECK_FALSE(store->GetEntity(id).Value()->biz_curated_by.has_value());
+
+    CHECK_FALSE(annotate({{"confidentiality", "public"}, {"owner", "me"}}).is_error);
+    CHECK(store->GetEntity(id).Value()->biz_confidentiality == std::optional<std::string>("Public"));
+    CHECK_FALSE(annotate({{"owner", ""}}).is_error);
+    CHECK_FALSE(store->GetEntity(id).Value()->biz_owner.has_value());
+}
+
 TEST_CASE("catalog_search: finds a curated entity by full-text match", "[mcp][catalog][handlers]") {
     if (!FtsAvailable()) SKIP("fts extension unavailable — full-text search returns no hits");
     auto store = MakeSeededStore();
