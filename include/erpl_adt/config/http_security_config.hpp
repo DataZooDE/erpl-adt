@@ -37,8 +37,9 @@ struct HttpSecurityFileSettings {
 
 // Read the `http:` block from `path`. A config with no such block is not an
 // error — every deploy config written so far is in that shape — and yields a
-// settings object with nothing set. Err only when the file cannot be read or
-// is not valid YAML.
+// settings object with nothing set. Err when the file cannot be read, is not
+// valid YAML, or holds a key or a value this program does not know: a server
+// must not start without what a misspelt line meant to set.
 [[nodiscard]] Result<HttpSecurityFileSettings, Error> LoadHttpSecuritySettings(
     const std::string& path);
 

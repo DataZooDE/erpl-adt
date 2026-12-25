@@ -3,6 +3,7 @@
 #include <erpl_adt/config/http_security_config.hpp>
 #include <erpl_adt/core/connection_env.hpp>
 
+#include <cstdlib>
 #include <ostream>
 
 namespace erpl_adt {
@@ -37,10 +38,33 @@ std::string Join(const std::vector<std::string>& values,
     return joined;
 }
 
+// What was meant to require a token but holds none, or empty.
+std::string EmptyTokenSetting(const HttpSecurityFlagValues& flags) {
+    // "true" is what a flag given without a value reads as.
+    const auto no_value = [](const std::string& value) {
+        return value.empty() || value == "true";
+    };
+    if (flags.has_auth_token && no_value(flags.auth_token)) return "--auth-token";
+    if (flags.has_auth_token_env && no_value(flags.auth_token_env)) return "--auth-token-env";
+    if (flags.has_auth_token) return {};
+    for (const char* setting : {"AUTH_TOKEN", "AUTH_TOKEN_ENV"}) {
+        if (ConnectionEnvValue(setting)) continue;
+        for (const auto& name : ConnectionEnvNames(setting)) {
+            if (std::getenv(name.c_str()) != nullptr) return name;
+        }
+    }
+    return {};
+}
+
 }  // namespace
 
 std::optional<HttpSecurityOptions> ResolveHttpSecurityFromCli(
     const HttpSecurityFlagValues& flags, std::ostream& err) {
+    if (const auto empty = EmptyTokenSetting(flags); !empty.empty()) {
+        err << "Error: " << empty
+            << " is empty, so no token could be required. Give it a value or remove it.\n";
+        return std::nullopt;
+    }
     HttpSecurityFileSettings from_file;
     if (!flags.config_path.empty()) {
         auto loaded = LoadHttpSecuritySettings(flags.config_path);

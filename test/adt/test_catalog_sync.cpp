@@ -424,7 +424,12 @@ TEST_CASE("CatalogSync: an infoarea that could not be read keeps its entities",
     options.infoareas = {"0AREA"};
 
     MockAdtSession mock;  // everything that is not enqueued fails
-    SECTION("the infoarea itself") { mock.EnqueueGet(Http(500, "")); }
+    // Nothing at all read: the run failed (O3). With the listing read, partial.
+    std::string status = "partial";
+    SECTION("the infoarea itself") {
+        mock.EnqueueGet(Http(500, ""));
+        status = "failed";
+    }
     SECTION("the objects in it") {
         mock.EnqueueGet(Http(200, R"(<atom:feed xmlns:atom="http://www.w3.org/2005/Atom"
             xmlns:bwModel="http://www.sap.com/bw/modeling"><atom:entry>
@@ -436,7 +441,7 @@ TEST_CASE("CatalogSync: an infoarea that could not be read keeps its entities",
 
     auto result = CatalogSync(mock, *store, options, "infoarea:0AREA");
     REQUIRE(result.IsOk());
-    CHECK(result.Value().status == "partial");
+    CHECK(result.Value().status == status);
     CHECK(result.Value().incomplete_scopes == std::vector<std::string>{"infoarea:0AREA"});
     CHECK_FALSE(result.Value().warnings.empty());
     CHECK(IsStored(*store, query));
@@ -1315,4 +1320,44 @@ TEST_CASE("CatalogSync: an object listed in two scopes does not change by being 
     CHECK(second.added == 0);
     CHECK(second.changed == 0);
     CHECK(second.unchanged == 1);
+}
+
+// A signal asks the run to stop: what was committed stays, the item in progress
+// is not written, and the run is on record (O5).
+TEST_CASE("CatalogSync: a stopped run is recorded as interrupted", "[adt][catalog][sync]") {
+    auto store = StoreWith(CatalogFeed{});
+    MockAdtSession mock;
+    mock.EnqueuePost(Http(200, Tree({{"PROG/P", "ZONE", "/p/zone"}})));
+    int checks = 0;
+    CatalogSyncPipelineOptions pipeline;
+    bool stop = false;
+    pipeline.interrupted = [&] {
+        static_cast<void>(++checks);
+        return stop;
+    };
+    SECTION("before anything was committed") { stop = true; }
+    SECTION("after the first item") {
+        pipeline.on_progress = [&](const CatalogSyncProgress&) { stop = true; };
+    }
+
+    auto result = CatalogSync(mock, *store, Scope({"ZA", "ZB"}), "package:ZA,package:ZB",
+                              pipeline);
+    CHECK(result.IsErr());
+    CHECK(mock.PostCallCount() <= 1);  // nothing is read after the stop
+    const auto runs = store->RecentSyncRuns(1).Value();
+    REQUIRE(runs.size() == 1);
+    CHECK(runs[0].status == "interrupted");
+}
+
+// Every read timed out: a cron job must not report success (O3).
+TEST_CASE("CatalogSync: a run in which every scope failed is failed", "[adt][catalog][sync]") {
+    auto store = StoreWith(CatalogFeed{});
+    MockAdtSession mock;  // everything that is not enqueued fails
+    mock.EnqueuePost(Http(500, ""));
+    mock.EnqueuePost(Http(500, ""));
+
+    auto result = CatalogSync(mock, *store, Scope({"ZA", "ZB"}), "package:ZA,package:ZB");
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().status == "failed");
+    CHECK(store->RecentSyncRuns(1).Value()[0].status == "failed");
 }

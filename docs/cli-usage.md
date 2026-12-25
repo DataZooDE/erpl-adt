@@ -418,6 +418,10 @@ http:
   auth_token_env: ERPL_ADT_MCP_TOKEN     # the variable's name, never the token
 ```
 
+A server does not start with a config file that holds an unknown key (at the top level or under `http:`), a value of
+the wrong type, or `http.auth_token`; nor with an empty `--auth-token` or `--auth-token-env`, or an empty
+`ERPL_ADT_AUTH_TOKEN` / `SAP_AUTH_TOKEN` variable.
+
 The check applies to **browser requests only** — those carrying an `Origin` or a
 `Sec-Fetch-*` header. That is not a loophole: rebinding is a browser attack by
 construction, `/mcp` accepts POST only, and a browser always sends `Origin` on a POST,
@@ -432,7 +436,9 @@ browser at `http://buildbox.corp:8383` and a rebound one are identical on the wi
 is why this is an allowlist and not a heuristic.
 
 Authentication is off unless a token is configured. Binding beyond loopback without one
-warns on stderr; `/healthz` never requires the token so liveness probes keep working.
+warns on stderr; `/healthz` never requires the token so liveness probes keep working. `/health` and `/metrics` are
+404. Every answer says that it must not be framed (`X-Frame-Options: DENY`) or type-sniffed. Answers are compressed
+with brotli (quality 4) for clients that accept it.
 
 ### abapgit -- Classic GUI objects from abapGit files
 
@@ -591,7 +597,8 @@ its `lane`. `uses` from a function module is a dependency and is left out. At mo
 disk yet, the first diagram (CLI, web UI or MCP call) installs this third-party native code from the DuckDB
 community repository into the erpl-adt process. Set `ERPL_ADT_NO_EXTENSION_INSTALL=1` to only load an installed
 one (nothing is downloaded); `ERPL_ADT_DUCKDB_EXTENSION_DIR` says where. A server (`catalog webui`, `mcp --http`)
-installs without holding up other requests and remembers a failed attempt for 10 minutes. Without the extension
+installs without holding up other requests and remembers a failed attempt for 10 minutes (see
+[extension downloads](proxies.md#duckdb-extension-downloads)). Without the extension
 `renderer` is `none`, `reason` says why, and nodes and edges are still answered. In the SVG every node box has
 `data-node="<entity id>"`, every edge `data-from` / `data-to`.
 

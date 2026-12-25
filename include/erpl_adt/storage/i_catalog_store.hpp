@@ -4,6 +4,7 @@
 #include <erpl_adt/core/result.hpp>
 
 #include <functional>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -165,6 +166,59 @@ public:
     // Makes what ApplyOverlay wrote searchable. It rebuilds the whole text
     // index, so call it once after a batch.
     [[nodiscard]] virtual Result<void, Error> RefreshSearchIndex() = 0;
+
+    // --- Reading many at once ------------------------------------------
+    // What an export of a whole catalog reads: one call for a batch of
+    // entities instead of three queries each. The answers are those of
+    // GetEntity, GetFields and GetEdgesFrom; an unknown id is left out.
+    // The defaults ask one by one.
+    [[nodiscard]] virtual Result<std::vector<CatalogEntity>, Error> GetEntities(
+        const std::vector<EntityId>& ids) {
+        using R = Result<std::vector<CatalogEntity>, Error>;
+        std::vector<CatalogEntity> entities;
+        for (const auto& id : ids) {
+            auto found = GetEntity(id);
+            if (found.IsErr()) return R::Err(std::move(found).Error());
+            auto entity = std::move(found).Value();
+            if (entity.has_value()) entities.push_back(std::move(*entity));
+        }
+        return R::Ok(std::move(entities));
+    }
+    [[nodiscard]] virtual Result<std::map<std::string, std::vector<CatalogField>>, Error>
+        GetFieldsOf(const std::vector<EntityId>& ids) {
+        using R = Result<std::map<std::string, std::vector<CatalogField>>, Error>;
+        std::map<std::string, std::vector<CatalogField>> fields;
+        for (const auto& id : ids) {
+            auto found = GetFields(id);
+            if (found.IsErr()) return R::Err(std::move(found).Error());
+            if (!found.Value().empty()) fields[id.Value()] = std::move(found).Value();
+        }
+        return R::Ok(std::move(fields));
+    }
+    [[nodiscard]] virtual Result<std::map<std::string, std::vector<CatalogEdge>>, Error>
+        GetEdgesFromOf(const std::vector<EntityId>& ids) {
+        using R = Result<std::map<std::string, std::vector<CatalogEdge>>, Error>;
+        std::map<std::string, std::vector<CatalogEdge>> edges;
+        for (const auto& id : ids) {
+            auto found = GetEdgesFrom(id, std::numeric_limits<int>::max() - 1);
+            if (found.IsErr()) return R::Err(std::move(found).Error());
+            if (!found.Value().empty()) edges[id.Value()] = std::move(found).Value();
+        }
+        return R::Ok(std::move(edges));
+    }
+
+    // How many objects each (domain, system, package or InfoArea) holds; an
+    // empty name: objects without one. What can be exported is read off this
+    // without reading the objects.
+    struct ScopeCount {
+        std::string domain;
+        std::string system_sid;
+        std::string package_or_infoarea;
+        int64_t count = 0;
+    };
+    [[nodiscard]] virtual Result<std::vector<ScopeCount>, Error> ListScopeCounts() {
+        return Result<std::vector<ScopeCount>, Error>::Ok({});
+    }
 
     // --- Incremental sync (P4) -----------------------------------------
     // Currently-stored entity IDs, for diffing against a freshly built

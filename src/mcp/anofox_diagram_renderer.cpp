@@ -1,4 +1,5 @@
 #include <erpl_adt/mcp/diagram_renderer.hpp>
+#include <erpl_adt/storage/duckdb_extensions.hpp>
 
 #include "anofox_theme.inc"
 
@@ -174,37 +175,25 @@ private:
         return failure_;
     }
 
-    std::optional<std::string> Statement(const std::string& verb, const std::string& sql) {
-        if (options_.on_extension_statement) options_.on_extension_statement(verb);
-        auto result = con_->Query(sql);
-        if (result->HasError()) return result->GetError();
-        return std::nullopt;
-    }
-
     // Every statement runs in autocommit, so a failed INSTALL leaves nothing
     // behind.
     std::optional<std::string> TryLoad() {
         duckdb_register_static_extensions();
         db_ = std::make_unique<duckdb::DuckDB>(nullptr);
         con_ = std::make_unique<duckdb::Connection>(*db_);
-        if (options_.extension_directory) {
-            auto set = con_->Query("SET extension_directory=" +
-                                   Quoted(*options_.extension_directory));
-            if (set->HasError()) return set->GetError();
-        }
+        auto extensions = ExtensionOptions::FromEnvironment();
+        extensions.allow_install = options_.allow_install;
+        extensions.directory = options_.extension_directory;
+        extensions.retry_after = options_.retry_after;
+        ConfigureExtensions(*db_, *con_, extensions);
         // A copy on disk needs no repository, reachable or not.
-        const std::string load_sql = "LOAD anofox_visualization";
-        auto failed = Statement("LOAD", load_sql);
-        if (!failed) return std::nullopt;
-        std::string reason = "the anofox_visualization extension is not available: ";
-        if (!options_.allow_install) return reason + *failed + " (installing it is switched off)";
-        installing_ = true;
-        if (auto install = Statement("INSTALL",
-                                     "INSTALL anofox_visualization FROM community")) {
-            return reason + *install;
-        }
-        if (auto again = Statement("LOAD", load_sql)) return reason + *again;
-        return std::nullopt;
+        ExtensionRequest request{"anofox_visualization"};
+        request.community = true;
+        request.on_statement = [this](const std::string& verb) {
+            if (verb == "INSTALL") installing_ = true;
+            if (options_.on_extension_statement) options_.on_extension_statement(verb);
+        };
+        return LoadExtension(*con_, request, extensions);
     }
 
     std::optional<std::string> Fill(const LineageGraph& graph) {
@@ -276,13 +265,10 @@ private:
 } // anonymous namespace
 
 AnofoxRendererOptions AnofoxRendererOptions::FromEnvironment() {
+    const auto extensions = ExtensionOptions::FromEnvironment();
     AnofoxRendererOptions options;
-    const char* no_install = std::getenv("ERPL_ADT_NO_EXTENSION_INSTALL");
-    options.allow_install = no_install == nullptr || std::string(no_install) != "1";
-    const char* directory = std::getenv("ERPL_ADT_DUCKDB_EXTENSION_DIR");
-    if (directory != nullptr && directory[0] != '\0') {
-        options.extension_directory = directory;
-    }
+    options.allow_install = extensions.allow_install;
+    options.extension_directory = extensions.directory;
     return options;
 }
 

@@ -686,13 +686,20 @@ TEST_CASE("catalog tools: only a complete sync makes the cache look synced",
     CHECK(j["cache_last_run"]["status"] == "partial");
     CHECK(j["cache_last_run"]["scope"] == "package:ZNEW");
 
+    // A failed run is the latest one too (O4): a monitor must see it.
+    REQUIRE(store->RecordSyncRun(Run("ZBROKEN", "2026-07-22", "failed")).IsOk());
+    j = ParseContent(CallTool(registry, "catalog_stats", nlohmann::json::object()));
+    CHECK(j["cache_last_run"]["status"] == "failed");
+    CHECK(j["cache_synced_at"] == "2026-07-20 11:00:00");
+    CHECK(j["cache_synced_status"] == "ok");
+
     j = ParseContent(CallTool(registry, "catalog_sync_status", nlohmann::json::object()));
-    REQUIRE(j["runs"].size() == 2);
-    CHECK(j["runs"][0]["incomplete_scopes"] == nlohmann::json{"package:ZNEW"});
-    CHECK(j["runs"][0]["warning_count"] == 60);
-    CHECK(j["runs"][0]["unchanged"] == 250);
-    CHECK(j["runs"][1]["unchanged"] == 0);
-    CHECK(j["runs"][0]["warnings"].size() == 20);
+    REQUIRE(j["runs"].size() == 3);
+    CHECK(j["runs"][1]["incomplete_scopes"] == nlohmann::json{"package:ZNEW"});
+    CHECK(j["runs"][1]["warning_count"] == 60);
+    CHECK(j["runs"][1]["unchanged"] == 250);
+    CHECK(j["runs"][2]["unchanged"] == 0);
+    CHECK(j["runs"][1]["warnings"].size() == 20);
 }
 
 // UC10: two ADSOs are the part providers of a CompositeProvider; what an ADSO
@@ -1105,4 +1112,23 @@ TEST_CASE("catalog_get answers a large entity in parts", "[mcp][catalog][get]") 
     CHECK(ParseContent(whole)["fields"].size() == 2000);
     CHECK(CallTool(registry, "catalog_get", {{"id", id.Value()}, {"sections", {"nope"}}})
               .is_error);
+}
+
+// The export page reads what there is to export from the counts, not by
+// paging through every object (U5).
+TEST_CASE("catalog_stats: scopes counts the objects per package or InfoArea",
+          "[mcp][catalog][handlers]") {
+    auto store = MakeSeededStore();
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+
+    CHECK_FALSE(ParseContent(CallTool(registry, "catalog_stats", nlohmann::json::object()))
+                    .contains("scopes"));
+    const auto j = ParseContent(CallTool(registry, "catalog_stats", {{"scopes", true}}));
+    REQUIRE(j["scopes"].size() == 2);
+    CHECK(j["scopes"][0] == nlohmann::json{{"domain", "ABAP"},
+                                           {"system_sid", "A4H"},
+                                           {"package_or_infoarea", ""},
+                                           {"count", 1}});
+    CHECK(j["scopes"][1]["domain"] == "DDIC");
 }

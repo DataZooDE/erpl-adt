@@ -88,24 +88,37 @@ nlohmann::json EdgeToJson(const CatalogEdge& e) {
 } // anonymous namespace
 
 std::string RenderCatalogFeedJson(const CatalogFeed& feed) {
-    nlohmann::json root;
-    root["schema_version"] = feed.schema_version;
-    root["contract"] = feed.contract;
-    root["system_sid"] = feed.system_sid;
-    root["built_at"] = feed.built_at;
-
-    root["entities"] = nlohmann::json::array();
-    for (const auto& e : feed.entities) root["entities"].push_back(EntityToJson(e));
-
-    root["fields"] = nlohmann::json::array();
-    for (const auto& f : feed.fields) root["fields"].push_back(FieldToJson(f));
-
-    root["edges"] = nlohmann::json::array();
-    for (const auto& e : feed.edges) root["edges"].push_back(EdgeToJson(e));
-
-    root["warnings"] = feed.warnings;
-
-    return root.dump();
+    // Written item by item, keys in alphabetical order as nlohmann writes an
+    // object: a document tree of a whole catalog takes many times its text.
+    std::string out;
+    const auto value = [&out](const char* key, const nlohmann::json& j) {
+        out += out.empty() ? "{\"" : ",\"";
+        out += key;
+        out += "\":";
+        out += j.dump();
+    };
+    const auto array = [&out](const char* key, const auto& items, const auto& to_json) {
+        out += out.empty() ? "{\"" : ",\"";
+        out += key;
+        out += "\":[";
+        bool first = true;
+        for (const auto& item : items) {
+            if (!first) out += ',';
+            first = false;
+            out += to_json(item).dump();
+        }
+        out += ']';
+    };
+    value("built_at", feed.built_at);
+    value("contract", feed.contract);
+    array("edges", feed.edges, EdgeToJson);
+    array("entities", feed.entities, EntityToJson);
+    array("fields", feed.fields, FieldToJson);
+    value("schema_version", feed.schema_version);
+    value("system_sid", feed.system_sid);
+    value("warnings", feed.warnings);
+    out += '}';
+    return out;
 }
 
 std::string RenderCatalogFeedOpenMetadataJson(const CatalogFeed& feed,

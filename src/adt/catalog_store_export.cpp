@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <cctype>
 #include <ctime>
-#include <limits>
 #include <map>
 #include <sstream>
 
@@ -139,13 +138,28 @@ Result<CatalogStoreExport, Error> ExportCatalogStore(ICatalogStore& store,
     feed.built_at = Now();
     std::size_t bw_objects = 0;
     std::size_t tables = 0;
+    // In batches: one query per table and batch, not three per object.
+    std::vector<EntityId> wanted;
+    wanted.reserve(sorted.size());
     for (const auto& text : sorted) {
         auto id = EntityId::Create(text);
-        if (id.IsErr()) continue;
-        auto found = store.GetEntity(id.Value());
-        if (found.IsErr()) return R::Err(std::move(found).Error());
-        if (!found.Value().has_value()) continue;
-        auto entity = *std::move(found).Value();
+        if (id.IsOk()) wanted.push_back(std::move(id).Value());
+    }
+    auto found = store.GetEntities(wanted);
+    if (found.IsErr()) return R::Err(std::move(found).Error());
+    feed.entities = std::move(found).Value();
+
+    auto fields = store.GetFieldsOf(wanted);
+    if (fields.IsErr()) return R::Err(std::move(fields).Error());
+    auto fields_of = std::move(fields).Value();
+    std::map<std::string, std::vector<CatalogEdge>> edges_of;
+    if (format == "json" || format == "mermaid") {
+        auto edges = store.GetEdgesFromOf(wanted);
+        if (edges.IsErr()) return R::Err(std::move(edges).Error());
+        edges_of = std::move(edges).Value();
+    }
+
+    for (auto& entity : feed.entities) {
         if (!options.include_curation) {
             entity.biz_definition.reset();
             entity.biz_owner.reset();
@@ -158,15 +172,14 @@ Result<CatalogStoreExport, Error> ExportCatalogStore(ICatalogStore& store,
         if (entity.domain == CatalogDomain::Bw) ++bw_objects;
         if (entity.domain == CatalogDomain::Ddic || entity.domain == CatalogDomain::Cds) ++tables;
 
-        auto fields = store.GetFields(id.Value());
-        if (fields.IsErr()) return R::Err(std::move(fields).Error());
-        for (auto& field : std::move(fields).Value()) feed.fields.push_back(std::move(field));
-        if (format == "json" || format == "mermaid") {
-            auto edges = store.GetEdgesFrom(id.Value(), std::numeric_limits<int>::max() - 1);
-            if (edges.IsErr()) return R::Err(std::move(edges).Error());
-            for (auto& edge : std::move(edges).Value()) feed.edges.push_back(std::move(edge));
+        if (const auto it = fields_of.find(entity.id.Value()); it != fields_of.end()) {
+            for (auto& field : it->second) feed.fields.push_back(std::move(field));
+            fields_of.erase(it);
         }
-        feed.entities.push_back(std::move(entity));
+        if (const auto it = edges_of.find(entity.id.Value()); it != edges_of.end()) {
+            for (auto& edge : it->second) feed.edges.push_back(std::move(edge));
+            edges_of.erase(it);
+        }
     }
 
     if (format == "json") {

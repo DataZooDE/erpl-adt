@@ -3370,7 +3370,7 @@ int HandleCatalogGet(const CommandArgs& args) {
         }
         entity = std::move(answer).Value();
         for (const char* key : {"schema_version", "cache_synced_at", "cache_synced_scope",
-                                "cache_last_run", "cache_warnings"}) {
+                                "cache_synced_status", "cache_last_run", "cache_warnings"}) {
             entity.erase(key);
         }
     } else {
@@ -3697,8 +3697,19 @@ int HandleCatalogStats(const CommandArgs& args) {
               << "  edges:            " << text("edge_count") << " ("
               << text("unresolved_edge_count") << " unresolved)\n"
               << "  curated entities: " << text("curated_entity_count") << "\n"
-              << "  SAP system:       " << text("system_sid") << "\n"
-              << "  last full sync:   " << text("cache_synced_at") << "\n";
+              << "  SAP system:       " << text("system_sid") << "\n";
+    // "full" only for a run that read everything it was asked to.
+    const auto synced_status = text("cache_synced_status");
+    if (synced_status == "partial") {
+        std::cout << "  last sync:        " << text("cache_synced_at")
+                  << " (partial: some referenced InfoObjects were not read)\n";
+    } else {
+        std::cout << "  last full sync:   " << text("cache_synced_at") << "\n";
+    }
+    if (const auto last = j.find("cache_last_run"); last != j.end() && last->is_object()) {
+        std::cout << "  last run:         " << last->value("status", "") << " "
+                  << last->value("finished_at", "") << " (" << last->value("scope", "") << ")\n";
+    }
     for (const auto& type : j["object_types"]) {
         std::cout << "    " << type.value("domain", "") << " " << type.value("object_type", "")
                   << ": " << type.value("count", 0) << "\n";
@@ -3796,21 +3807,39 @@ char g_interrupt_text[1024];
 std::atomic<std::size_t> g_interrupt_length{0};
 char g_interrupt_remove[2][1024];  // files of a catalog with nothing in it yet
 
-extern "C" void OnSyncInterrupt(int) {
+// The signal that asked the sync to stop; 0: none.
+std::atomic<int> g_interrupt_signal{0};
+
+// The first signal asks the sync to stop, which records the run; a second one,
+// or a request that does not end within 30 seconds, stops the process.
+extern "C" void OnSyncInterrupt(int signal_number) {
+    if (g_interrupt_signal.exchange(signal_number) == 0) {
+        static const char notice[] =
+            "\nStopping after the request in progress; signal again to stop at once.\n";
+#ifdef _WIN32
+        _write(2, notice, static_cast<unsigned>(sizeof(notice) - 1));
+#else
+        const auto written_notice = ::write(2, notice, sizeof(notice) - 1);
+        static_cast<void>(written_notice);
+        ::alarm(30);
+#endif
+        std::signal(signal_number, OnSyncInterrupt);  // one-shot on some systems
+        return;
+    }
     const auto length = g_interrupt_length.load();
 #ifdef _WIN32
     _write(2, g_interrupt_text, static_cast<unsigned>(length));
     for (const auto& path : g_interrupt_remove) {
         if (path[0] != '\0') _unlink(path);
     }
-    _exit(130);
+    _exit(128 + signal_number);
 #else
     const auto written = ::write(2, g_interrupt_text, length);
     static_cast<void>(written);
     for (const auto& path : g_interrupt_remove) {
         if (path[0] != '\0') ::unlink(path);
     }
-    ::_exit(130);
+    ::_exit(128 + signal_number);
 #endif
 }
 
@@ -3882,9 +3911,12 @@ int HandleCatalogSync(const CommandArgs& args) {
         std::copy_n(db.c_str(), db.size() + 1, g_interrupt_remove[0]);
         std::copy_n(wal.c_str(), wal.size() + 1, g_interrupt_remove[1]);
     }
+    g_interrupt_signal = 0;
     std::signal(SIGINT, OnSyncInterrupt);
+    std::signal(SIGTERM, OnSyncInterrupt);
 
     CatalogSyncPipelineOptions pipeline;
+    pipeline.interrupted = [] { return g_interrupt_signal.load() != 0; };
     pipeline.resume = HasFlag(args, "resume");
     pipeline.on_notice = [](const std::string& text) { std::cerr << text << "\n"; };
     auto sync_start = std::chrono::steady_clock::now();
@@ -3911,7 +3943,11 @@ int HandleCatalogSync(const CommandArgs& args) {
     };
 
     auto result = CatalogSync(*session, *store, *options, scope_label, pipeline);
+#ifndef _WIN32
+    ::alarm(0);
+#endif
     std::signal(SIGINT, SIG_DFL);
+    std::signal(SIGTERM, SIG_DFL);
     const bool nothing_stored = [&] {
         const auto count = store->EntityCount();
         return count.IsOk() && count.Value() == 0;
@@ -3923,6 +3959,11 @@ int HandleCatalogSync(const CommandArgs& args) {
         RemoveCatalogFiles(db);
         return true;
     };
+    if (result.IsErr() && g_interrupt_signal.load() != 0) {
+        discard_new(true);
+        std::cerr << InterruptText(committed, total);
+        return 128 + g_interrupt_signal.load();
+    }
     if (result.IsErr()) {
         auto error = result.Error();
         discard_new(true);
@@ -4048,6 +4089,8 @@ int HandleCatalogWebui(const CommandArgs& args) {
     security_flags.allowed_hosts = GetFlag(args, "allowed-hosts");
     security_flags.auth_token = GetFlag(args, "auth-token");
     security_flags.auth_token_env = GetFlag(args, "auth-token-env");
+    security_flags.has_auth_token = HasFlag(args, "auth-token");
+    security_flags.has_auth_token_env = HasFlag(args, "auth-token-env");
     security_flags.config_path = GetFlag(args, "config");
     security_flags.bind_host = host;
     auto security = ResolveHttpSecurityFromCli(security_flags, std::cerr);
@@ -9872,8 +9915,12 @@ void RegisterAllCommands(CommandRouter& router) {
             "changed objects differ in what is stored of them (fields, relationships, BW "
             "details), unchanged ones were read and are the same; curation made with catalog "
             "annotate does not count. "
-            "Records one sync_runs row per invocation (status ok/partial/interrupted), surfaced "
-            "via the catalog_sync_status MCP tool.";
+            "A run in which every scope is missing or could not be read, and no object was met, "
+            "is failed and exits non-zero. Ctrl-C (SIGINT) or SIGTERM stops after the request "
+            "in progress, keeps the completed items, records the run as interrupted and exits "
+            "130 or 143; a second signal stops at once. "
+            "Records one sync_runs row per invocation (status ok/partial/failed/interrupted), "
+            "surfaced via the catalog_sync_status MCP tool.";
         help.flags = {
             {"sid", "<sid>", "System ID to stamp on entities (e.g. A4H) — required", true},
             {"package", "<pkg>[,<pkg>...]", "ABAP/DDIC/CDS package(s), comma-separated", false},

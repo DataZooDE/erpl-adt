@@ -42,6 +42,10 @@ struct CatalogSyncPipelineOptions {
     // skipped items are NOT reported, only fresh work is).
     CatalogSyncProgressCallback on_progress;
 
+    // Asked between requests: true stops the run. What is committed stays, the
+    // item in progress is not written, and the run is recorded "interrupted".
+    std::function<bool()> interrupted;
+
     // Receives remarks for the user that are no warning, e.g. that there was
     // nothing to resume.
     std::function<void(const std::string&)> on_notice;

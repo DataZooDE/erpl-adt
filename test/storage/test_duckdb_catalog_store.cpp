@@ -9,6 +9,7 @@
 #endif
 #include <duckdb.hpp>
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -1356,4 +1357,50 @@ TEST_CASE("DuckDbCatalogStore: an object's cross reference to itself is not stor
     CHECK(store->GetEdgesTo(id, 10).Value().size() == 1);
     REQUIRE(store->UpsertEdges({xref(other, other)}).IsOk());
     CHECK(store->GetEdgesTo(other, 10).Value().empty());
+}
+
+// An export of a whole catalog read three queries per object, each a scan of
+// its table (U2): the bulk reads answer the same as the single ones.
+TEST_CASE("DuckDbCatalogStore: bulk reads answer as the single ones", "[storage][catalog]") {
+    auto store = DuckDbCatalogStore::Open(":memory:").Value();
+    REQUIRE(store->WriteFeed(MakeSampleFeed()).IsOk());
+
+    std::vector<EntityId> ids;
+    for (const auto& text : store->ListEntityIds().Value()) {
+        ids.push_back(EntityId::Create(text).Value());
+    }
+    std::reverse(ids.begin(), ids.end());
+    REQUIRE(ids.size() >= 2);
+    ids.push_back(DeriveEntityId("A4H", CatalogDomain::Ddic, "TABL", "NOT_THERE"));
+
+    const auto entities = store->GetEntities(ids);
+    REQUIRE(entities.IsOk());
+    REQUIRE(entities.Value().size() == ids.size() - 1);
+    const auto fields = store->GetFieldsOf(ids);
+    const auto edges = store->GetEdgesFromOf(ids);
+    REQUIRE(fields.IsOk());
+    REQUIRE(edges.IsOk());
+    std::size_t field_total = 0;
+    std::size_t edge_total = 0;
+    for (std::size_t i = 0; i + 1 < ids.size(); ++i) {
+        const auto& id = ids[i];
+        CHECK(entities.Value()[i].id.Value() == id.Value());
+        CHECK(entities.Value()[i].technical_name ==
+              store->GetEntity(id).Value()->technical_name);
+        const auto one_fields = store->GetFields(id).Value();
+        const auto one_edges = store->GetEdgesFrom(id, 1000).Value();
+        field_total += one_fields.size();
+        edge_total += one_edges.size();
+        if (one_fields.empty()) {
+            CHECK(fields.Value().count(id.Value()) == 0);
+        } else {
+            CHECK(fields.Value().at(id.Value()).size() == one_fields.size());
+            CHECK(fields.Value().at(id.Value())[0].name == one_fields[0].name);
+        }
+        if (!one_edges.empty()) {
+            CHECK(edges.Value().at(id.Value())[0].id == one_edges[0].id);
+        }
+    }
+    CHECK(field_total > 0);
+    CHECK(edge_total > 0);
 }

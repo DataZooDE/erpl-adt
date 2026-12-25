@@ -2,7 +2,9 @@
 
 #include <yaml-cpp/yaml.h>
 
+#include <algorithm>
 #include <fstream>
+#include <iterator>
 
 namespace erpl_adt {
 
@@ -33,6 +35,58 @@ std::optional<std::string> ReadListOrString(const YAML::Node& node) {
     return value.empty() ? std::nullopt : std::optional<std::string>(value);
 }
 
+// The top level of a config file. A block whose name is misspelt ("htpp:")
+// would otherwise be passed over, and the server would start with what it was
+// meant to set silently missing.
+constexpr const char* kTopLevelKeys[] = {"connection", "repos", "log_file", "json_output",
+                                         "verbose",    "quiet", "timeout",  "tracing",
+                                         "http",       "mcp"};
+
+bool IsList(const YAML::Node& node) {
+    if (!node.IsSequence()) return node.IsScalar();
+    for (const auto& entry : node) {
+        if (!entry.IsScalar()) return false;
+    }
+    return true;
+}
+
+// Empty when `root` is usable, else what is wrong with it.
+std::string CheckKeys(const YAML::Node& root) {
+    if (root.IsNull()) return {};
+    if (!root.IsMap()) return "the file must be a mapping of settings";
+    for (const auto& item : root) {
+        const auto key = item.first.as<std::string>("");
+        if (std::find(std::begin(kTopLevelKeys), std::end(kTopLevelKeys), key) ==
+            std::end(kTopLevelKeys)) {
+            return "unknown key '" + key + "'" +
+                   (key == "auth_token" || key == "auth_token_env" || key == "allowed_hosts" ||
+                            key == "cors_origin"
+                        ? " (it belongs under http:)"
+                        : "");
+        }
+    }
+    const auto http = root["http"];
+    if (!http || http.IsNull()) return {};
+    if (!http.IsMap()) return "http: must be a mapping";
+    for (const auto& item : http) {
+        const auto key = item.first.as<std::string>("");
+        if (key == "allowed_hosts" || key == "cors_origin") {
+            if (!IsList(item.second)) return "http." + key + " must be a list or a string";
+        } else if (key == "auth_token_env") {
+            if (!item.second.IsScalar() || item.second.as<std::string>("").empty()) {
+                return "http.auth_token_env must be the name of an environment variable";
+            }
+        } else if (key == "auth_token") {
+            return "http.auth_token is not supported: a token does not belong in a file. Put "
+                   "it in an environment variable and name that with http.auth_token_env";
+        } else {
+            return "unknown key 'http." + key +
+                   "' (known: allowed_hosts, cors_origin, auth_token_env)";
+        }
+    }
+    return {};
+}
+
 }  // namespace
 
 Result<HttpSecurityFileSettings, Error> LoadHttpSecuritySettings(
@@ -52,8 +106,13 @@ Result<HttpSecurityFileSettings, Error> LoadHttpSecuritySettings(
             MakeConfigError("Failed to parse YAML: " + std::string(e.what())));
     }
 
+    if (const auto wrong = CheckKeys(root); !wrong.empty()) {
+        return Result<HttpSecurityFileSettings, Error>::Err(
+            MakeConfigError(path + ": " + wrong));
+    }
+
     HttpSecurityFileSettings settings;
-    const auto http = root["http"];
+    const auto http = root.IsMap() ? root["http"] : YAML::Node(YAML::NodeType::Undefined);
     if (!http) {
         // Not an error: every config written before this block existed.
         return Result<HttpSecurityFileSettings, Error>::Ok(std::move(settings));
