@@ -33,6 +33,7 @@ const std::vector<ToolMetadata>& ToolMetadataTable() {
         {"adt_show_dump",          "Show a runtime error",          Reads()},
         {"adt_read_table",         "Read table definition",         Reads()},
         {"adt_read_cds",           "Read CDS view",                 Reads()},
+        {"adt_data_preview",       "Preview table data",            Reads()},
         {"adt_list_package",       "List package contents",         Reads()},
         {"adt_package_tree",       "Walk package tree",             Reads()},
         {"adt_package_exists",     "Check package exists",          Reads()},

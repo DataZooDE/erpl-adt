@@ -1,0 +1,223 @@
+#include <erpl_adt/adt/data_preview.hpp>
+#include <erpl_adt/adt/preview_target.hpp>
+#include <erpl_adt/mcp/data_preview_tool.hpp>
+
+#include "../../test/mocks/mock_adt_session.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+#include <nlohmann/json.hpp>
+
+using namespace erpl_adt;
+using erpl_adt::testing::MockAdtSession;
+
+namespace {
+
+std::string TableXml(const std::string& first = "000") {
+    return R"(<?xml version="1.0" encoding="utf-8"?>
+<dataPreview:tableData xmlns:dataPreview="http://www.sap.com/adt/dataPreview">
+ <dataPreview:totalRows>2</dataPreview:totalRows>
+ <dataPreview:columns>
+  <dataPreview:metadata dataPreview:name="MANDT" dataPreview:type="C" dataPreview:description="Client" dataPreview:keyAttribute="true"/>
+  <dataPreview:dataSet><dataPreview:data>)" + first + R"(</dataPreview:data><dataPreview:data>001</dataPreview:data></dataPreview:dataSet>
+ </dataPreview:columns>
+ <dataPreview:columns>
+  <dataPreview:metadata dataPreview:name="MTEXT" dataPreview:type="C"/>
+  <dataPreview:dataSet><dataPreview:data>SAP SE</dataPreview:data><dataPreview:data/></dataPreview:dataSet>
+ </dataPreview:columns>
+</dataPreview:tableData>)";
+}
+
+Result<HttpResponse, Error> Http(int status, const std::string& body = "") {
+    return Result<HttpResponse, Error>::Ok({status, {}, body});
+}
+
+}  // namespace
+
+TEST_CASE("data preview: the statement is built from checked names and quoted values",
+          "[adt][preview]") {
+    PreviewQuery query;
+    query.table = "/bic/azsales2";
+    query.columns = {"matnr", "/BIC/ZQTY", "0CALDAY"};
+    query.where = {{"matnr", "A'B"}, {"langu", "E"}};
+    auto sql = BuildPreviewStatement(query);
+    REQUIRE(sql.IsOk());
+    CHECK(sql.Value() ==
+          "SELECT MATNR,\n  /BIC/ZQTY,\n  0CALDAY\n  FROM /BIC/AZSALES2\n"
+          "  WHERE MATNR = 'A''B'\n  AND LANGU = 'E'");
+
+    for (const std::string bad : {"T000 WHERE 1", "T000;", "A*", "", "T000 UNION SELECT"}) {
+        PreviewQuery q;
+        q.table = bad;
+        CHECK(BuildPreviewStatement(q).IsErr());
+        q.table = "T000";
+        q.columns = {bad};
+        CHECK(BuildPreviewStatement(q).IsErr());
+        q.columns.clear();
+        q.where = {{bad, "1"}};
+        CHECK(BuildPreviewStatement(q).IsErr());
+    }
+    PreviewQuery q;
+    q.table = "T000";
+    q.where = {{"MANDT", "1\n OR 1 = 1"}};
+    CHECK(BuildPreviewStatement(q).IsErr());
+    q.where.clear();
+    for (int rows : {0, -1, kMaxPreviewRows + 1}) {
+        q.rows = rows;
+        CHECK(BuildPreviewStatement(q).IsErr());
+    }
+}
+
+TEST_CASE("data preview: columns of the answer become rows", "[adt][preview]") {
+    MockAdtSession mock;
+    mock.EnqueuePost(Http(200, TableXml()));
+    PreviewQuery query;
+    query.table = "t000";
+    auto read = ReadDataPreview(mock, query);
+    REQUIRE(read.IsOk());
+    const auto& data = read.Value();
+    REQUIRE(data.columns.size() == 2);
+    CHECK(data.columns[0].name == "MANDT");
+    CHECK(data.columns[0].key);
+    REQUIRE(data.rows.size() == 2);
+    CHECK(data.rows[0] == std::vector<std::string>{"000", "SAP SE"});
+    CHECK(data.rows[1] == std::vector<std::string>{"001", ""});
+    CHECK(data.total_rows == 2);
+    REQUIRE(mock.PostCallCount() == 1);
+    CHECK(mock.PostCalls()[0].path == "/sap/bc/adt/datapreview/freestyle?rowNumber=100");
+    CHECK(mock.PostCalls()[0].content_type == "text/plain");
+}
+
+TEST_CASE("data preview: a release without freestyle is asked on the ddic route",
+          "[adt][preview]") {
+    MockAdtSession mock;
+    mock.EnqueuePost(Http(404));
+    mock.EnqueuePost(Http(200, TableXml()));
+    PreviewQuery query;
+    query.table = "/BI0/PCUSTOMER";
+    query.rows = 5;
+    REQUIRE(ReadDataPreview(mock, query).IsOk());
+    CHECK(mock.PostCalls()[1].path ==
+          "/sap/bc/adt/datapreview/ddic?rowNumber=5&ddicEntityName=%2FBI0%2FPCUSTOMER");
+}
+
+TEST_CASE("data preview: refusals and unreadable answers are errors", "[adt][preview]") {
+    MockAdtSession mock;
+    PreviewQuery query;
+    query.table = "T000";
+    mock.EnqueuePost(Http(403, "<exc:exception xmlns:exc=\"x\"><message>No authorization"
+                               "</message></exc:exception>"));
+    auto denied = ReadDataPreview(mock, query);
+    REQUIRE(denied.IsErr());
+    CHECK(denied.Error().category == ErrorCategory::Authorization);
+
+    mock.EnqueuePost(Http(200, "<html/>"));
+    CHECK(ReadDataPreview(mock, query).IsErr());
+}
+
+TEST_CASE("preview tables: BW objects are mapped to their generated tables", "[adt][preview]") {
+    const auto first = [](PreviewKind kind, const std::string& name, const std::string& part = "") {
+        auto tables = PreviewTables(kind, name, part);
+        REQUIRE(tables.IsOk());
+        return tables.Value().front().table;
+    };
+    CHECK(first(PreviewKind::Adso, "zsales") == "/BIC/AZSALES2");
+    CHECK(first(PreviewKind::Adso, "ZSALES", "inbound") == "/BIC/AZSALES1");
+    CHECK(first(PreviewKind::Adso, "ZSALES", "changelog") == "/BIC/AZSALES3");
+    CHECK(first(PreviewKind::Adso, "0D_NW_SO") == "/BI0/AD_NW_SO2");
+    CHECK(first(PreviewKind::Adso, "/ACME/SALES") == "/ACME/ASALES2");
+    CHECK(first(PreviewKind::InfoObject, "0CUSTOMER") == "/BI0/PCUSTOMER");
+    CHECK(first(PreviewKind::InfoObject, "0CUSTOMER", "texts") == "/BI0/TCUSTOMER");
+    CHECK(first(PreviewKind::InfoObject, "ZMAT", "time-dependent") == "/BIC/QZMAT");
+    CHECK(first(PreviewKind::InfoObject, "/ACME/MAT") == "/ACME/PMAT");
+    CHECK(PreviewTables(PreviewKind::Adso, "ZSALES", "texts").IsErr());
+    CHECK(PreviewTables(PreviewKind::Table, "T000", "texts").IsErr());
+}
+
+TEST_CASE("preview object: InfoObject attributes are the active version", "[adt][preview]") {
+    MockAdtSession mock;
+    mock.EnqueuePost(Http(200, TableXml()));
+    PreviewRequest request;
+    request.object = "ZMAT";
+    request.type = "IOBJ";
+    REQUIRE(PreviewObject(mock, request).IsOk());
+    CHECK(mock.PostCalls()[0].body == "SELECT *\n  FROM /BIC/PZMAT\n  WHERE OBJVERS = 'A'");
+}
+
+TEST_CASE("preview object: an ADSO without an active table shows inbound, and says so",
+          "[adt][preview]") {
+    MockAdtSession mock;
+    mock.EnqueuePost(Http(400, "no such table"));
+    mock.EnqueuePost(Http(200, TableXml()));
+    PreviewRequest request;
+    request.object = "ZSALES";
+    request.type = "ADSO";
+    auto preview = PreviewObject(mock, request);
+    REQUIRE(preview.IsOk());
+    CHECK(preview.Value().data.table == "/BIC/AZSALES1");
+    CHECK_FALSE(preview.Value().notes.empty());
+}
+
+TEST_CASE("preview object: a refusal is not retried on other tables", "[adt][preview]") {
+    MockAdtSession mock;
+    mock.EnqueuePost(Http(403, "<exc:exception xmlns:exc=\"x\"><message>No authorization"
+                               "</message></exc:exception>"));
+    PreviewRequest request;
+    request.object = "ZSALES";
+    CHECK(PreviewObject(mock, request).IsErr());
+    CHECK(mock.PostCallCount() == 1);
+}
+
+TEST_CASE("preview object: a name alone falls back to the ADSO of that name", "[adt][preview]") {
+    MockAdtSession mock;
+    mock.EnqueuePost(Http(400, "unknown table"));
+    mock.EnqueuePost(Http(200, TableXml()));
+    PreviewRequest request;
+    request.object = "ZSALES";
+    auto preview = PreviewObject(mock, request);
+    REQUIRE(preview.IsOk());
+    CHECK(preview.Value().data.table == "/BIC/AZSALES2");
+}
+
+TEST_CASE("preview object: a DataSource without a PSA says why", "[adt][preview]") {
+    MockAdtSession mock;
+    mock.EnqueuePost(Http(400, "RSTSODS is unknown"));
+    PreviewRequest request;
+    request.object = "ZDS";
+    request.type = "RSDS";
+    request.part = "ERPCLNT100";
+    auto preview = PreviewObject(mock, request);
+    REQUIRE(preview.IsErr());
+    CHECK(preview.Error().message.find("PSA") != std::string::npos);
+    CHECK(mock.PostCalls()[0].body.find("'ZDS" + std::string(27, ' ') + "ERPCLNT100'") !=
+          std::string::npos);
+}
+
+TEST_CASE("adt_data_preview: compact text, or data, and no SQL", "[mcp][preview]") {
+    MockAdtSession mock;
+    ToolRegistry registry;
+    RegisterDataPreviewTool(registry, mock, "sap:44300, client 001");
+
+    mock.EnqueuePost(Http(200, TableXml(std::string(200, 'x'))));
+    auto text = registry.Execute("adt_data_preview", {{"object", "T000"}, {"rows", 2}});
+    REQUIRE_FALSE(text.is_error);
+    const auto shown = text.content[0]["text"].get<std::string>();
+    CHECK(shown.find("MANDT | MTEXT") != std::string::npos);
+    CHECK(shown.find("the limit") != std::string::npos);
+    CHECK(shown.find(std::string(61, 'x')) == std::string::npos);
+    CHECK(text.structured.is_null());
+
+    mock.EnqueuePost(Http(200, TableXml()));
+    auto data = registry.Execute("adt_data_preview", {{"object", "T000"}, {"format", "json"}});
+    REQUIRE_FALSE(data.is_error);
+    CHECK(data.structured["row_count"] == 2);
+    CHECK(data.structured["system"] == "sap:44300, client 001");
+
+    const auto posts = mock.PostCallCount();
+    for (const nlohmann::json& bad :
+         {nlohmann::json{{"object", "T000"}, {"rows", 5000}},
+          nlohmann::json{{"object", "T000"}, {"where", "1=1"}},
+          nlohmann::json{{"object", "T000 WHERE x"}}, nlohmann::json::object()}) {
+        CHECK(registry.Execute("adt_data_preview", bad).is_error);
+    }
+    CHECK(mock.PostCallCount() == posts);
+}

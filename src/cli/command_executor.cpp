@@ -61,6 +61,8 @@
 #include <erpl_adt/mcp/mcp_http_server.hpp>
 #include <erpl_adt/mcp/tool_registry.hpp>
 #include <erpl_adt/adt/ddic.hpp>
+#include <erpl_adt/adt/preview_target.hpp>
+#include <erpl_adt/mcp/data_preview_tool.hpp>
 #include <erpl_adt/core/gemini_embedding_provider.hpp>
 #include <erpl_adt/storage/duckdb_catalog_store.hpp>
 #include <erpl_adt/adt/discovery.hpp>
@@ -180,7 +182,7 @@ inline std::string SectionUriSegment(const std::string& section) {
 const std::set<std::string> kNewStyleGroups = {
     "doctor", "landscape", "setup", "profile", "activate", "bw", "search", "object", "source", "test", "check",
     "transport", "ddic", "package", "discover", "catalog", "screen", "abapgit", "dump",
-    "service"};
+    "service", "data"};
 
 constexpr const char* kCredsFile = ".adt.creds";
 
@@ -2923,6 +2925,80 @@ int HandleDdicTable(const CommandArgs& args) {
 }
 
 // ---------------------------------------------------------------------------
+// data preview
+// ---------------------------------------------------------------------------
+int HandleDataPreview(const CommandArgs& args) {
+    OutputFormatter fmt(JsonMode(args), ColorMode(args));
+    const auto fail = [&](const Error& error) {
+        fmt.PrintError(error);
+        return error.ExitCode();
+    };
+
+    if (args.positional.size() != 1) {
+        return fail(MakeValidationError(
+            "Usage: erpl-adt data preview <object-or-table> [--type <t>] [--rows <n>] "
+            "[--columns a,b] [--where FIELD=VALUE ...]"));
+    }
+    PreviewRequest request;
+    request.object = args.positional[0];
+    request.type = GetFlag(args, "type");
+    request.part = GetFlag(args, "part");
+    if (HasFlag(args, "rows")) {
+        auto rows = ParseIntInRange(GetFlag(args, "rows"), 1, kMaxPreviewRows, "--rows");
+        if (rows.IsErr()) return fail(rows.Error());
+        request.rows = rows.Value();
+    }
+    std::string name;
+    for (char c : GetFlag(args, "columns") + ",") {
+        if (c != ',') {
+            if (c != ' ') name += c;
+        } else if (!name.empty()) {
+            request.columns.push_back(name);
+            name.clear();
+        }
+    }
+    if (HasFlag(args, "where")) {
+        std::istringstream filters(GetFlag(args, "where"));
+        std::string line;
+        while (std::getline(filters, line)) {
+            auto filter = ParsePreviewFilter(line);
+            if (filter.IsErr()) return fail(filter.Error());
+            request.where.push_back(std::move(filter).Value());
+        }
+    }
+
+    // A preview is looked at while it loads: give up after a minute unless
+    // --timeout says otherwise.
+    auto configuration = ResolveSessionConfiguration(args.flags, kCredsFile,
+                                                     std::chrono::seconds(60));
+    if (configuration.IsErr()) return fail(configuration.Error());
+    auto session = CreateSession(args, configuration.Value());
+    if (session.IsErr()) return fail(session.Error());
+
+    auto result = PreviewObject(*session.Value(), request);
+    if (result.IsErr()) return fail(result.Error());
+    auto saved = MaybeSaveSession(*session.Value(), args);
+    if (saved.IsErr()) return fail(saved.Error());
+    const auto& preview = result.Value();
+    if (fmt.IsJsonMode()) {
+        fmt.PrintJson(ObjectPreviewToJson(preview, request.rows)
+                          .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
+        return 0;
+    }
+    std::vector<std::string> headers;
+    for (const auto& column : preview.data.columns) headers.push_back(column.name);
+    fmt.PrintTable(headers, preview.data.rows);
+    std::cerr << preview.data.rows.size() << " rows from " << preview.data.table << " ("
+              << preview.what << ")"
+              << (preview.data.rows.size() >= static_cast<std::size_t>(request.rows)
+                      ? "; the limit, there may be more"
+                      : "")
+              << "\n";
+    fmt.PrintWarnings(preview.notes);
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
 // ddic cds
 // ---------------------------------------------------------------------------
 int HandleDdicCds(const CommandArgs& args) {
@@ -4107,8 +4183,49 @@ int HandleCatalogWebui(const CommandArgs& args) {
         return error.ExitCode();
     }
 
-    ToolRegistry registry;
+    // --live: also offer the data preview, read with this process's SAP logon.
+    // Off unless asked for: the web UI works from the file alone.
+    std::unique_ptr<IAdtSession> session;
+    std::string system;
+    if (HasFlag(args, "live")) {
+        const bool loopback = host == "127.0.0.1" || host == "::1" || host == "localhost";
+        if (!loopback && GetFlag(args, "auth-token").empty() &&
+            GetFlag(args, "auth-token-env").empty()) {
+            fmt.PrintError(MakeValidationError(
+                "--live serves SAP data with your logon: on " + host +
+                " it needs --auth-token or --auth-token-env"));
+            return 99;
+        }
+        // Here --host, --port and --config are the web server's, so SAP is
+        // named by --sap-host and --sap-port (or a profile, or SAP_HOST ...).
+        auto flags = args.flags;
+        flags.erase("host");
+        flags.erase("port");
+        flags.erase("config");
+        if (HasFlag(args, "sap-host")) flags["host"] = GetFlag(args, "sap-host");
+        if (HasFlag(args, "sap-port")) flags["port"] = GetFlag(args, "sap-port");
+        auto configuration = ResolveSessionConfiguration(flags, kCredsFile,
+                                                         std::chrono::seconds(60));
+        if (configuration.IsErr()) {
+            fmt.PrintError(configuration.Error());
+            return configuration.Error().ExitCode();
+        }
+        const auto& connection = configuration.Value().connection;
+        system = connection.host + ", client " +
+                 (connection.client ? connection.client->Value() : "");
+        auto created = CreateSession(args, configuration.Value());
+        if (created.IsErr()) {
+            fmt.PrintError(created.Error());
+            return created.Error().ExitCode();
+        }
+        session = std::move(created).Value();
+    }
+
+    ToolRegistry registry([&session] {
+        if (session) session->RecoverForNextOperation();
+    });
     RegisterCatalogStoreTools(registry, access.store, nullptr, "web");
+    if (session) RegisterDataPreviewTool(registry, *session, system);
 
     HttpSecurityFlagValues security_flags;
     security_flags.cors_origin = GetFlag(args, "cors-origin");
@@ -8384,7 +8501,7 @@ void PrintTopLevelHelp(const CommandRouter& router, std::ostream& out, bool colo
     // Group ordering.
     const std::vector<std::string> group_order = {
         "search", "object", "source", "activate", "test", "check", "dump",
-        "transport", "ddic", "package", "discover", "doctor", "landscape", "setup", "profile", "service", "bw", "catalog", "screen",
+        "transport", "ddic", "data", "package", "discover", "doctor", "landscape", "setup", "profile", "service", "bw", "catalog", "screen",
         "abapgit"};
 
     // Group display names and short descriptions (overrides for cleaner display).
@@ -8402,6 +8519,7 @@ void PrintTopLevelHelp(const CommandRouter& router, std::ostream& out, bool colo
         {"dump",      {"DUMP", "Runtime errors (short dumps, ST22)"}},
         {"transport", {"TRANSPORT", ""}},
         {"ddic",      {"DATA DICTIONARY", "Tables and CDS views"}},
+        {"data",      {"DATA", "Preview the rows of tables and BW objects"}},
         {"package",   {"PACKAGE", ""}},
         {"discover",  {"DISCOVER", ""}},
         {"service",   {"SERVICE", "Publish and unpublish OData service bindings (SRVB)"}},
@@ -8944,6 +9062,7 @@ void RegisterAllCommands(CommandRouter& router) {
         "$ erpl-adt --json ddic cds I_BUSINESSPARTNER",
     });
 
+    router.SetGroupDescription("data", "Preview the rows of tables and BW objects");
     router.SetGroupDescription("package", "List contents and check package existence");
     router.SetGroupExamples("package", {
         "$ erpl-adt package list ZTEST",
@@ -9686,6 +9805,39 @@ void RegisterAllCommands(CommandRouter& router) {
     }
 
     // -----------------------------------------------------------------------
+    // data preview
+    // -----------------------------------------------------------------------
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt data preview <object-or-table> [flags]";
+        help.args_description =
+            "<object-or-table>    Table, CDS view, ADSO, InfoObject or DataSource";
+        help.long_description =
+            "Shows the first rows of a table or view through the data preview of the ADT "
+            "API (POST /sap/bc/adt/datapreview/freestyle, as Eclipse does). Read only. "
+            "BW objects are mapped to their generated tables: an ADSO to its active data "
+            "(/BIC/A<name>2), an InfoObject to its master data (/BIC/P<name>, active "
+            "version) or texts, a DataSource to its PSA table where the system has one. "
+            "A name alone is read as a table or view; if there is none, as an ADSO or "
+            "InfoObject. Filters are equality only; no SQL is taken.";
+        help.flags = {
+            {"type", "<t>", "table, view, adso, infoobject or datasource", false},
+            {"part", "<p>", "adso: active|inbound|changelog; infoobject: attributes|time-dependent|texts; datasource: source system", false},
+            {"rows", "<n>", "Rows to read, 1-1000 (default: 100)", false},
+            {"columns", "<a,b>", "Only these columns", false},
+            {"where", "<FIELD=VALUE>", "Equality filter; repeat for more (AND)", false},
+        };
+        help.examples = {
+            "erpl-adt data preview T000",
+            "erpl-adt data preview ZSALES --type adso --rows 20",
+            "erpl-adt data preview 0CUSTOMER --type infoobject --part texts --where LANGU=E",
+            "erpl-adt --json data preview MARA --columns MATNR,MTART --where MTART=FERT",
+        };
+        router.Register("data", "preview", "Show the first rows of a table or BW object",
+                        HandleDataPreview, std::move(help));
+    }
+
+    // -----------------------------------------------------------------------
     // ddic table
     // -----------------------------------------------------------------------
     {
@@ -9972,7 +10124,7 @@ void RegisterAllCommands(CommandRouter& router) {
     // -----------------------------------------------------------------------
     {
         CommandHelp help;
-        help.usage = "erpl-adt catalog webui <path.duckdb> [--port <n>] [--host <addr>]";
+        help.usage = "erpl-adt catalog webui <path.duckdb> [--port <n>] [--host <addr>] [--live]";
         help.args_description = "<path.duckdb>    Path to a DuckDB file written by `catalog build --db`";
         help.long_description =
             "Starts a single blocking server exposing the catalog web UI "
@@ -9996,6 +10148,9 @@ void RegisterAllCommands(CommandRouter& router) {
             {"port", "<n>", "Port to listen on (default: 8383)", false},
             {"host", "<addr>", "Host/address to bind (default: 127.0.0.1)", false},
             {"catalog-db", "<path.duckdb>", "DuckDB file, instead of the positional argument", false},
+            {"live", "", "Offer data preview, read live from SAP (--profile, .adt.creds, SAP_HOST, or --sap-host and --user ...)", false},
+            {"sap-host", "<host>", "SAP host for --live (--host is the web server's)", false},
+            {"sap-port", "<port>", "SAP port for --live (--port is the web server's)", false},
             {"cors-origin", "<list>", "Comma-separated extra origins allowed to call the API", false},
             {"allowed-hosts", "<list>", "Host headers this server answers to beyond loopback and IP literals; a browser using any other is refused", false},
             {"config", "<path>", "YAML file whose http: block supplies these settings", false},
@@ -10005,6 +10160,7 @@ void RegisterAllCommands(CommandRouter& router) {
         help.examples = {
             "erpl-adt catalog webui catalog.duckdb",
             "erpl-adt catalog webui catalog.duckdb --port 9000",
+            "erpl-adt catalog webui catalog.duckdb --live --profile dev",
             // Binding beyond loopback serves the curation API (catalog_annotate
             // writes) to the whole network, so the example pairs the two.
             "erpl-adt catalog webui catalog.duckdb --host 0.0.0.0 --auth-token-env ERPL_ADT_WEBUI_TOKEN",

@@ -1,0 +1,66 @@
+#pragma once
+
+#include <erpl_adt/adt/i_adt_session.hpp>
+#include <erpl_adt/core/result.hpp>
+
+#include <nlohmann/json_fwd.hpp>
+
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace erpl_adt {
+
+// ---------------------------------------------------------------------------
+// Data preview: read the first rows of a table or view, over the endpoints
+// Eclipse's "Data Preview" uses (POST /sap/bc/adt/datapreview/freestyle, and
+// /datapreview/ddic where a release has no freestyle route). Read only.
+//
+// There is deliberately no way to pass SQL in: the statement is built here from
+// validated identifiers and quoted values.
+// ---------------------------------------------------------------------------
+inline constexpr int kDefaultPreviewRows = 100;
+inline constexpr int kMaxPreviewRows = 1000;
+
+// FIELD = VALUE; several filters are joined with AND.
+struct PreviewFilter {
+    std::string field;
+    std::string value;
+};
+
+struct PreviewQuery {
+    std::string table;
+    std::vector<std::string> columns;  // empty: all
+    std::vector<PreviewFilter> where;
+    int rows = kDefaultPreviewRows;    // 1 .. kMaxPreviewRows
+};
+
+struct PreviewColumn {
+    std::string name;
+    std::string type;  // ABAP type letter as SAP sends it
+    std::string description;
+    bool key = false;
+};
+
+struct DataPreview {
+    std::string table;
+    std::vector<PreviewColumn> columns;
+    std::vector<std::vector<std::string>> rows;  // one per row, a cell per column
+    std::optional<long long> total_rows;         // as SAP reports it
+    std::string statement;                       // what was sent
+};
+
+// Split "FIELD=VALUE" at the first '='.
+[[nodiscard]] Result<PreviewFilter, Error> ParsePreviewFilter(const std::string& text);
+
+// The ABAP SQL for `query`; names are upper-cased. A name that is no ABAP name,
+// a value with control characters and a row count out of range are errors.
+[[nodiscard]] Result<std::string, Error> BuildPreviewStatement(const PreviewQuery& query);
+
+[[nodiscard]] Result<DataPreview, Error> ParseDataPreview(const std::string& xml);
+
+[[nodiscard]] Result<DataPreview, Error> ReadDataPreview(IAdtSession& session,
+                                                         const PreviewQuery& query);
+
+}  // namespace erpl_adt

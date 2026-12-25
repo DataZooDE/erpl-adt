@@ -1,11 +1,14 @@
 """A stand-in BW system for CI: answers GETs from test/testdata/bw, 404 otherwise.
 
-Only what `catalog sync --infoarea` reads. No SAP system is involved.
+Only what `catalog sync --infoarea` reads, and the data preview of a few tables. No SAP system is
+involved.
 """
 
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 FIXTURES = Path(__file__).resolve().parents[2] / "test" / "testdata" / "bw"
 INFOAREA = "ZFIXTURES"
@@ -150,6 +153,45 @@ def _routes():
     return routes
 
 
+# The data preview (/sap/bc/adt/datapreview/freestyle): table -> (columns, rows). A column is
+# (name, type, description, is key). ZSECRET is refused, everything else is unknown.
+PREVIEW = {
+    "T000": ((("MANDT", "C", "Client", True), ("MTEXT", "C", "Name", False)),
+             (("000", "SAP SE"), ("001", "Fixture client"))),
+    "/BIC/AZT133E12": ((("ZCUSTOMER", "C", "Customer", True), ("AMOUNT", "P", "Amount", False)),
+                       tuple((f"C{i:04d}", f"{i * 10}.50") for i in range(1, 151))),
+    "/BI0/PD_FC_CUST": ((("D_FC_CUST", "C", "Customer", True), ("OBJVERS", "C", "Version", True)),
+                        (("4711", "A"),)),
+}
+
+
+def _preview_xml(columns, rows) -> bytes:
+    parts = ['<?xml version="1.0" encoding="utf-8"?>',
+             '<dataPreview:tableData xmlns:dataPreview="http://www.sap.com/adt/dataPreview">']
+    for index, (name, kind, description, key) in enumerate(columns):
+        cells = "".join(f"<dataPreview:data>{escape(row[index])}</dataPreview:data>" for row in rows)
+        parts.append(
+            "<dataPreview:columns>"
+            f'<dataPreview:metadata dataPreview:name="{name}" dataPreview:type="{kind}" '
+            f'dataPreview:description="{description}" dataPreview:keyAttribute="{str(key).lower()}"/>'
+            f"<dataPreview:dataSet>{cells}</dataPreview:dataSet></dataPreview:columns>")
+    parts.append("</dataPreview:tableData>")
+    return "".join(parts).encode()
+
+
+def _preview(path: str, statement: str) -> tuple[int, bytes]:
+    table = re.search(r"FROM\s+(\S+)", statement)
+    name = table.group(1) if table else ""
+    message = {"ZSECRET": (403, "No authorization to read ZSECRET")}.get(name)
+    if name not in PREVIEW:
+        status, text = message or (400, f"{name} is unknown")
+        return status, (f'<exc:exception xmlns:exc="http://www.sap.com/abapxml/types/communicationframework">'
+                        f"<message>{escape(text)}</message></exc:exception>").encode()
+    columns, rows = PREVIEW[name]
+    limit = int(re.search(r"rownumber=(\d+)", path, re.I).group(1))
+    return 200, _preview_xml(columns, rows[:limit])
+
+
 def serve(overrides: dict[str, bytes | None] | None = None) -> ThreadingHTTPServer:
     """Start on a free loopback port in the background; call shutdown() when done.
 
@@ -159,10 +201,30 @@ def serve(overrides: dict[str, bytes | None] | None = None) -> ThreadingHTTPServ
     routes = list((overrides or {}).items()) + _routes()
 
     class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length") or 0)
+            statement = self.rfile.read(length).decode()
+            if "/datapreview/freestyle" in self.path.lower():
+                self._answer(*_preview(self.path, statement))
+            else:
+                self._answer(404, b"")
+
+        def _answer(self, status, body):
+            self.send_response(status)
+            self.send_header("Content-Type", "application/xml")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
         def do_GET(self):
             path = self.path.lower()
             body = next((b for part, b in routes if part in path), None)
+            csrf = self.headers.get("x-csrf-token", "").lower() == "fetch"
+            if csrf:
+                body = b""
             self.send_response(200 if body is not None else 404)
+            if csrf:
+                self.send_header("x-csrf-token", "fake-token")
             self.send_header("Content-Type", "application/xml")
             self.send_header("Content-Length", str(len(body or b"")))
             self.end_headers()

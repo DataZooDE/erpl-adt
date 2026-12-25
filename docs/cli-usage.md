@@ -330,6 +330,16 @@ serves tables there as well; `resolved_via` says which one answered (`table_reso
 - `GetTableDefinition(session, name, resolve_types)` -- `GET /sap/bc/adt/ddic/tables/{name}`, on 404 `GET /sap/bc/adt/ddic/structures/{name}/source/main`; then, per include, `.../structures/{include}/source/main` and `.../structures/{name}/enhancement/elements`, and per unique field type `GET /sap/bc/adt/ddic/dataelements/{type}`
 - `GetCdsSource(session, name)` -- `GET /sap/bc/adt/ddic/ddl/sources/{name}/source/main`
 
+### data -- Data preview
+
+```bash
+erpl-adt data preview <object-or-table> [--type table|adso|infoobject|datasource] [--part <p>]
+                      [--rows 100] [--columns a,b] [--where FIELD=VALUE ...]
+```
+
+The first rows of a table, view or BW object, read only. See [data-preview.md](data-preview.md), which
+also covers the MCP tool `adt_data_preview` and `catalog webui --live`.
+
 ### discover -- Service discovery
 
 ```bash
