@@ -57,6 +57,23 @@ describe('export of a large catalog', () => {
     expect(server.requests.map((r) => r.tool)).toEqual(['catalog_stats']);
   });
 
+  it('shows what an export of a scope holds, not only what is listed in it', async () => {
+    const totals: RecordedCall = {
+      ...stats,
+      structuredContent: {
+        ...(stats.structuredContent as object),
+        scope_totals: [
+          { kind: 'infoarea', system_sid: 'A4H', package_or_infoarea: 'ZAREA', members: 13000, total: 13500 },
+        ],
+      },
+    };
+    const el = await mount('erpl-feed-export', {}, new Server({ calls: [totals] }));
+    expect(deepQueryAll(el, '.scope').map(visibleText)).toEqual([
+      'ZAREA InfoArea BW 13500 objects, 13000 listed in it',
+      'Whole catalog all objects, also those without package or InfoArea BW, DDIC 13762 objects',
+    ]);
+  });
+
   it('puts the pages of a JSON export together', async () => {
     const feed = (names: string[], warnings: string[]) =>
       JSON.stringify({ built_at: 't', edges: [], entities: names.map((n) => ({ n })), system_sid: 'A4H', warnings });

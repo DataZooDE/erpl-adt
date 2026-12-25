@@ -44,6 +44,10 @@ public:
     [[nodiscard]] Result<std::map<std::string, std::vector<CatalogEdge>>, Error> GetEdgesFromOf(
         const std::vector<EntityId>& ids) override;
     [[nodiscard]] Result<std::vector<ScopeCount>, Error> ListScopeCounts() override;
+    [[nodiscard]] Result<std::vector<ScopeObject>, Error> ListScopeObjects(
+        const std::string& name, CatalogScopeKind kind) override;
+    [[nodiscard]] Result<std::vector<CatalogEdge>, Error> GetEdgesToOf(
+        const std::vector<EntityId>& ids) override;
     [[nodiscard]] Result<std::vector<EntityId>, Error> FindEntitiesByName(
         const std::string& technical_name, const std::string& object_type = "") override;
     [[nodiscard]] Result<std::vector<CatalogField>, Error> GetFields(

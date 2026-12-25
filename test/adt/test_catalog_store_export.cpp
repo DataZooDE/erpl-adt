@@ -2,6 +2,7 @@
 
 #include <erpl_adt/adt/catalog_ids.hpp>
 #include <erpl_adt/adt/catalog_store_export.hpp>
+#include <erpl_adt/mcp/catalog_tool_handlers.hpp>
 #include <erpl_adt/storage/duckdb_catalog_store.hpp>
 
 #include <nlohmann/json.hpp>
@@ -232,4 +233,48 @@ TEST_CASE("Pages of an OpenMetadata export agree on the systems", "[adt][catalog
         CHECK(json.value("systems", nlohmann::json()) ==
               nlohmann::json({{"A4H", 1}, {"PRD", 1}}));
     }
+}
+
+TEST_CASE("catalog_stats counts a scope as its export does", "[adt][catalog][export][scope]") {
+    auto store = AreaStore();
+    ToolRegistry registry;
+    RegisterCatalogStoreTools(registry, store);
+    const auto result = registry.Execute("catalog_stats", {{"scopes", true}});
+    REQUIRE_FALSE(result.is_error);
+    const auto json = nlohmann::json::parse(result.content[0].at("text").get<std::string>());
+
+    std::map<std::string, nlohmann::json> totals;
+    for (const auto& t : json.value("scope_totals", nlohmann::json::array())) {
+        totals[t.at("package_or_infoarea")] = t;
+    }
+    for (const std::string area : {"ZA", "ZB"}) {
+        CatalogStoreExportOptions options;
+        options.infoarea = area;
+        const auto exported = ExportCatalogStore(*store, options);
+        REQUIRE(exported.IsOk());
+        REQUIRE(totals.count(area) == 1);
+        CHECK(totals[area].at("kind") == "infoarea");
+        CHECK(totals[area].at("system_sid") == "A4H");
+        CHECK(totals[area].at("total") == exported.Value().total_entities);
+    }
+    CHECK(totals["ZA"].at("members") == 4);
+    CHECK(totals["ZA"].at("total") == 8);
+}
+
+TEST_CASE("A scope closure ends where providers are built on each other",
+          "[adt][catalog][export][scope]") {
+    std::shared_ptr<DuckDbCatalogStore> store(DuckDbCatalogStore::Open(":memory:").Value());
+    const auto a = Object("HCPR", "ZA1", "ZA");
+    const auto b = Object("HCPR", "ZB1", "ZB");
+    const auto c = Object("HCPR", "ZC1", "ZC");
+    CatalogFeed feed;
+    feed.entities = {a, b, c};
+    feed.edges = {Link(b, a, "hcpr_input"), Link(c, b, "hcpr_input"), Link(a, c, "hcpr_input")};
+    REQUIRE(store->WriteFeed(feed).IsOk());
+    CatalogStoreExportOptions options;
+    options.infoarea = "ZA";
+    const auto exported = ExportCatalogStore(*store, options);
+    REQUIRE(exported.IsOk());
+    CHECK(exported.Value().scope_counts.at("member") == 1);
+    CHECK(exported.Value().scope_counts.at("referenced") == 2);
 }

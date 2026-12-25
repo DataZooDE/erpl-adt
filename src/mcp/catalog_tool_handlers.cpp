@@ -16,6 +16,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <tuple>
 
 namespace erpl_adt {
 
@@ -975,7 +976,8 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
         "Cheap health check: row counts, curated-entity count, unresolved-edge count and the SAP "
         "system the cache was read from (system_sid; null when the cache is empty or holds "
         "several, which system_sids lists) — no ADT/SAP call. With scopes: true, also how "
-        "many objects each package or InfoArea holds.",
+        "many objects each package or InfoArea holds (scopes), and how many an export of it has "
+        "(scope_totals: members and total).",
         MakeSchema({{"scopes",
                      {{"type", "boolean"},
                       {"description",
@@ -1021,6 +1023,26 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                                            {"system_sid", s.system_sid},
                                            {"package_or_infoarea", s.package_or_infoarea},
                                            {"count", s.count}});
+                }
+                // What an export of each package or InfoArea holds: more than
+                // its members, see scope_reason in catalog_export.
+                auto objects = store->ListScopeObjects("", CatalogScopeKind::Any);
+                if (objects.IsErr()) return MakeErrorResult(objects.Error());
+                std::map<std::tuple<std::string, std::string, std::string>,
+                         std::pair<int64_t, int64_t>>
+                    totals;  // (kind, system, name) -> members, total
+                for (const auto& o : objects.Value()) {
+                    auto& total = totals[{o.kind, o.system_sid, o.name}];
+                    if (o.reason == "member") ++total.first;
+                    ++total.second;
+                }
+                j["scope_totals"] = nlohmann::json::array();
+                for (const auto& [key, total] : totals) {
+                    j["scope_totals"].push_back({{"kind", std::get<0>(key)},
+                                                 {"system_sid", std::get<1>(key)},
+                                                 {"package_or_infoarea", std::get<2>(key)},
+                                                 {"members", total.first},
+                                                 {"total", total.second}});
                 }
             }
             AttachCacheMeta(*store, j);

@@ -22,7 +22,10 @@ export interface Scope {
   /** Every system its objects are from. */
   sids: string[];
   domains: string[];
+  /** What an export of it holds. */
   count: number;
+  /** How many of those are listed in it; the rest is what these need. */
+  members: number;
 }
 
 const add = (list: string[], item: string) => (list.includes(item) ? list : [...list, item].sort(order));
@@ -30,17 +33,19 @@ const add = (list: string[], item: string) => (list.includes(item) ? list : [...
 /**
  * The scopes of catalog_search hits, in the order of their first domain, then name, and the whole
  * catalog after them. `bySystem`: the server can export one system's part of a name; without that
- * the same name of two systems is one scope.
+ * the same name of two systems is one scope. `totals`: catalog_stats' scope_totals, what an export of
+ * a scope holds beyond the objects listed in it.
  */
-export function scopesOf(hits: JsonObject[], bySystem: boolean): Scope[] {
+export function scopesOf(hits: JsonObject[], bySystem: boolean, totals: JsonObject[] = []): Scope[] {
   const scopes = new Map<string, Scope>();
-  const all: Scope = { key: 'all', name: 'Whole catalog', kind: 'all', sid: '', sids: [], domains: [], count: 0 };
+  const all: Scope = { key: 'all', name: 'Whole catalog', kind: 'all', sid: '', sids: [], domains: [], count: 0, members: 0 };
   // A hit stands for one object; a row of catalog_stats' scopes says for how many.
   const count = (scope: Scope, domain: string, sid: string, objects: number) => {
     scope.domains = add(scope.domains, domain);
     if (sid) scope.sids = add(scope.sids, sid);
     scope.sid = scope.sids.length === 1 ? scope.sids[0]! : '';
     scope.count += objects;
+    scope.members += objects;
   };
   for (const hit of hits) {
     const domain = string(hit.domain) ?? '';
@@ -52,8 +57,15 @@ export function scopesOf(hits: JsonObject[], bySystem: boolean): Scope[] {
     const kind = domain === 'BW' ? 'infoarea' : 'package';
     const key = `${kind} ${bySystem ? sid : ''} ${name}`;
     let scope = scopes.get(key);
-    if (!scope) scopes.set(key, (scope = { key, name, kind, sid: '', sids: [], domains: [], count: 0 }));
+    if (!scope) scopes.set(key, (scope = { key, name, kind, sid: '', sids: [], domains: [], count: 0, members: 0 }));
     count(scope, domain, sid, objects);
+  }
+  for (const total of totals) {
+    const sid = bySystem ? (string(total.system_sid) ?? '') : '';
+    const scope = scopes.get(`${string(total.kind)} ${sid} ${string(total.package_or_infoarea)}`);
+    if (scope && typeof total.total === 'number' && typeof total.members === 'number') {
+      scope.count += total.total - total.members;
+    }
   }
   const named = [...scopes.values()].sort(
     (a, b) => order(a.domains[0]!, b.domains[0]!) || order(a.name, b.name) || order(a.sid, b.sid),

@@ -230,6 +230,27 @@ public:
         return Result<std::vector<ScopeCount>, Error>::Ok({});
     }
 
+    // An object of what a scoped export holds. A scope is a BW InfoArea or an
+    // ABAP package of one system.
+    struct ScopeObject {
+        std::string kind;  // "infoarea" | "package"
+        std::string system_sid;
+        std::string name;
+        std::string id;
+        std::string reason;  // member | connector | referenced
+    };
+    // The objects of the scope `name`, or of every scope when it is empty, in one
+    // query. SAP gives transformations, DTPs and InfoObjects no InfoArea, so
+    // besides its members a scope has, over BW edges: the providers its
+    // providers are composed of, the transformations and DTPs that load them
+    // with their sources, and the InfoObjects all of these refer to.
+    [[nodiscard]] virtual Result<std::vector<ScopeObject>, Error> ListScopeObjects(
+        const std::string& name, CatalogScopeKind kind) = 0;
+
+    // The edges that point at one of `ids`, ordered by target and edge id.
+    [[nodiscard]] virtual Result<std::vector<CatalogEdge>, Error> GetEdgesToOf(
+        const std::vector<EntityId>& ids) = 0;
+
     // --- Incremental sync (P4) -----------------------------------------
     // Currently-stored entity IDs, for diffing against a freshly built
     // feed (added = in feed, not here; removed = here, not in feed).

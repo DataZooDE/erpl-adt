@@ -124,10 +124,11 @@ export class ErplFeedExport extends LitElement {
   }
 
   // catalog_stats counts the scopes; a server without that is read object by object.
-  private async hits(transport: CatalogTransport): Promise<JsonObject[]> {
+  private async hits(transport: CatalogTransport): Promise<{ hits: JsonObject[]; totals?: JsonObject[] }> {
     const takes = await transport.toolArguments?.('catalog_stats').catch((): string[] => []);
     if (takes?.includes('scopes')) {
-      return rows((await transport.callTool('catalog_stats', { scopes: true })).scopes);
+      const stats = await transport.callTool('catalog_stats', { scopes: true });
+      return { hits: rows(stats.scopes), totals: rows(stats.scope_totals) };
     }
     const hits: JsonObject[] = [];
     let cursor: number | undefined;
@@ -138,7 +139,7 @@ export class ErplFeedExport extends LitElement {
       hits.push(...page.hits);
       cursor = page.next ?? undefined;
     } while (cursor !== undefined && transport === this.transport);
-    return hits;
+    return { hits };
   }
 
   private async load(): Promise<void> {
@@ -147,12 +148,12 @@ export class ErplFeedExport extends LitElement {
     this.error = '';
     if (!transport) return;
     try {
-      const hits = await this.hits(transport);
+      const { hits, totals } = await this.hits(transport);
       if (transport !== this.transport) return;
       // Before the rows are made: it decides whether two systems share one.
       const takes = await transport.toolArguments?.('catalog_export').catch((): string[] => []);
       this.bySystem = !!takes?.includes('system_sid');
-      const scopes = scopesOf(hits, this.bySystem);
+      const scopes = scopesOf(hits, this.bySystem, totals);
       await this.preselect(transport, scopes);
       this.scopes = scopes;
     } catch (error) {
@@ -251,7 +252,9 @@ export class ErplFeedExport extends LitElement {
             <span class="name ${s.kind === 'all' ? '' : 'mono'}">${s.name}</span>
             <span class="meta">${KINDS[s.kind]}</span>
             <span class="meta">${s.domains.join(', ')}</span>
-            <span class="meta">${s.count} ${s.count === 1 ? 'object' : 'objects'}</span>
+            <span class="meta">${s.count} ${s.count === 1 ? 'object' : 'objects'}${s.count > s.members
+              ? `, ${s.members} listed in it`
+              : ''}</span>
             ${systems
               ? html`<span class="meta mono">${s.sid || (s.sids.length > 1 ? 'all systems' : '')}</span>`
               : nothing}

@@ -1384,6 +1384,93 @@ Result<std::map<std::string, std::vector<CatalogEdge>>, Error> DuckDbCatalogStor
     return R::Ok(std::move(edges));
 }
 
+Result<std::vector<DuckDbCatalogStore::ScopeObject>, Error> DuckDbCatalogStore::ListScopeObjects(
+    const std::string& name, CatalogScopeKind kind) {
+    using R = Result<std::vector<ScopeObject>, Error>;
+    try {
+        duckdb::vector<duckdb::Value> params;
+        std::string members = "package_or_infoarea IS NOT NULL";
+        if (!name.empty()) {
+            params.push_back(duckdb::Value(name));
+            members = "package_or_infoarea = $1";
+        }
+        if (kind == CatalogScopeKind::Infoarea) members += " AND domain = 'BW'";
+        if (kind == CatalogScopeKind::Package) members += " AND domain <> 'BW'";
+        // `up` follows the data flow backwards: `loads` says whether how this
+        // object is loaded belongs to the scope too, `via_load` that it was
+        // reached as part of a load. `reach` adds what all of these refer to.
+        // UNION ends both on circles.
+        const std::string sql = R"sql(
+WITH RECURSIVE
+members AS (
+    SELECT CASE WHEN domain = 'BW' THEN 'infoarea' ELSE 'package' END AS kind, system_sid,
+           package_or_infoarea AS name, id
+    FROM entities WHERE )sql" + members + R"sql(),
+up(kind, system_sid, name, id, loads, via_load) AS (
+    SELECT kind, system_sid, name, id, true, false FROM members
+    UNION
+    SELECT u.kind, u.system_sid, u.name, s.id,
+           e.kind = 'lineage' AND s.object_type IN ('TRFN', 'DTPA', 'TRCS'), e.kind = 'lineage'
+    FROM up u
+    JOIN edges e ON e.to_id = u.id
+    JOIN entities s ON s.id = e.from_id
+    WHERE s.domain = 'BW'
+      AND (e.kind IN ('xref', 'hcpr_input') OR (e.kind = 'lineage' AND u.loads))),
+reach(kind, system_sid, name, id) AS (
+    SELECT kind, system_sid, name, id FROM up
+    UNION
+    SELECT r.kind, r.system_sid, r.name, t.id
+    FROM reach r
+    JOIN edges e ON e.from_id = r.id
+    JOIN entities t ON t.id = e.to_id
+    WHERE t.domain = 'BW' AND e.kind NOT IN ('lineage', 'xref', 'hcpr_input')),
+loaded AS (SELECT DISTINCT kind, system_sid, name, id FROM up WHERE via_load)
+SELECT r.kind, r.system_sid, r.name, r.id,
+       CASE WHEN m.id IS NOT NULL THEN 'member'
+            WHEN l.id IS NOT NULL THEN 'connector'
+            ELSE 'referenced' END
+FROM reach r
+LEFT JOIN members m ON m.kind = r.kind AND m.system_sid = r.system_sid AND m.name = r.name
+                   AND m.id = r.id
+LEFT JOIN loaded l ON l.kind = r.kind AND l.system_sid = r.system_sid AND l.name = r.name
+                  AND l.id = r.id
+ORDER BY ALL
+)sql";
+        auto stmt = impl_->con->Prepare(sql);
+        if (stmt->HasError()) return R::Err(MakeStoreError("ListScopeObjects", stmt->GetError()));
+        auto result = ExecuteMaterializedParams(*stmt, std::move(params));
+        if (result->HasError()) {
+            return R::Err(MakeStoreError("ListScopeObjects", result->GetError()));
+        }
+        std::vector<ScopeObject> objects;
+        objects.reserve(result->RowCount());
+        for (idx_t row = 0; row < result->RowCount(); ++row) {
+            objects.push_back({ValueToStringOrEmpty(result->GetValue(0, row)),
+                               ValueToStringOrEmpty(result->GetValue(1, row)),
+                               ValueToStringOrEmpty(result->GetValue(2, row)),
+                               ValueToStringOrEmpty(result->GetValue(3, row)),
+                               ValueToStringOrEmpty(result->GetValue(4, row))});
+        }
+        return R::Ok(std::move(objects));
+    } catch (const std::exception& ex) {
+        return R::Err(MakeStoreError("ListScopeObjects", ex.what()));
+    }
+}
+
+Result<std::vector<CatalogEdge>, Error> DuckDbCatalogStore::GetEdgesToOf(
+    const std::vector<EntityId>& ids) {
+    using R = Result<std::vector<CatalogEdge>, Error>;
+    std::vector<CatalogEdge> edges;
+    auto read = ForIdBatches(*impl_->con, "GetEdgesToOf",
+                             std::string("SELECT ") + kEdgeColumns +
+                                 " FROM edges WHERE to_id IN (?) ORDER BY to_id, id",
+                             ids, [&](auto& result, idx_t row) {
+                                 edges.push_back(EdgeAt(result, row));
+                             });
+    if (read.IsErr()) return R::Err(std::move(read).Error());
+    return R::Ok(std::move(edges));
+}
+
 Result<std::vector<DuckDbCatalogStore::ScopeCount>, Error> DuckDbCatalogStore::ListScopeCounts() {
     using R = Result<std::vector<ScopeCount>, Error>;
     try {

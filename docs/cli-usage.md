@@ -635,7 +635,9 @@ InfoObjects no InfoArea, so each object says why it is there in `scope_reason` (
   source is loaded itself is not followed.
 - `referenced`: InfoObjects (and what they refer to) and providers of another area that a member is built on.
 
-`total_entities` counts all three, and `scope_counts` (JSON and `structuredContent`) says how many of each. In JSON,
+`total_entities` counts all three, and `scope_counts` (JSON and `structuredContent`) says how many of each.
+`catalog_stats {scopes: true}` answers the same per package or InfoArea and system as `scope_totals`
+(`kind`, `system_sid`, `package_or_infoarea`, `members`, `total`), next to `scopes` (members per domain). In JSON,
 `edges` only join exported objects; edges from a member to something outside, or from outside into a member, are in
 `external_edges`. A package export of DDIC or CDS objects does not pull in other packages: see `external_edges`.
 
