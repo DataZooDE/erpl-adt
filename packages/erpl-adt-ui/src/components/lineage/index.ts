@@ -11,6 +11,7 @@ import { routePath, type Route } from '../../shell/router';
 import { base } from '../../theme/shared';
 import type { CatalogTransport } from '../../transport/types';
 import { emitNavigate, followLink } from '../shared/navigate';
+import { isOpaqueName } from '../shared/types';
 import { PanelsController } from '../shared/panels';
 import '../shared/splitter';
 import { sanitizeSvg } from '../shared/svg';
@@ -75,6 +76,7 @@ export class ErplLineageGraph extends LitElement {
   private natural = 0;
   private naturalHeight = 0;
   private resize?: ResizeObserver;
+  private observed?: HTMLElement;
   /** The picture, width and height the current node was last brought into view for. */
   private centred = '';
   private shown?: Picture;
@@ -183,6 +185,12 @@ export class ErplLineageGraph extends LitElement {
       const view = (this.getRootNode() as ShadowRoot).host;
       if (view) this.resize.observe(view);
     }
+    // The arrow's panel takes room beside the canvas: the drawing fits again then.
+    if (this.resize && this.observed !== canvas) {
+      if (this.observed) this.resize.unobserve(this.observed);
+      this.resize.observe(canvas);
+      this.observed = canvas;
+    }
     this.fitFrame(canvas);
     const room = canvas.clientWidth;
     const scale = this.scale(canvas);
@@ -232,9 +240,12 @@ export class ErplLineageGraph extends LitElement {
     return Math.min(MAX_FIT, Math.max(MIN_FIT, Math.min(room / this.natural, tallest)));
   }
 
-  /** Scrolls the canvas, not the page, to put a current node that is out of sight in its middle. */
+  /**
+   * Scrolls the canvas, not the page, to put the arrow whose fields are open, else the current
+   * node, in its middle when it is out of sight.
+   */
   private centre(canvas: HTMLElement): void {
-    const node = canvas.querySelector('rect.current');
+    const node = canvas.querySelector('polyline.dp-edge.selected') ?? canvas.querySelector('rect.current');
     if (!node) return;
     const at = node.getBoundingClientRect();
     const box = canvas.getBoundingClientRect();
@@ -309,7 +320,9 @@ export class ErplLineageGraph extends LitElement {
    * label take a click too, and the line itself takes the keyboard.
    */
   private prepareArrows(svg: SVGSVGElement, diagram: LineageDiagram): void {
-    const names = new Map(diagram.nodes.map((node) => [node.id, node.technicalName]));
+    // A generated name says nothing when read aloud: its description does.
+    const names = new Map(diagram.nodes.map((node) => [node.id,
+      isOpaqueName(node.technicalName) && node.displayName ? node.displayName : node.technicalName]));
     const drawn = new Set(diagram.edges.map((e) => `${e.fromId}>${e.toId}`));
     const label = new Map<string, string>();
     for (const text of svg.querySelectorAll('text.dp-edge-label')) {
@@ -351,7 +364,9 @@ export class ErplLineageGraph extends LitElement {
     this.markArrow();
     if (!arrow || !focusPanel) return;
     await this.updateComplete;
-    this.renderRoot.querySelector<HTMLElement>('erpl-edge-panel')?.focus();
+    const panel = this.renderRoot.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>('erpl-edge-panel');
+    await panel?.updateComplete;
+    panel?.focus();
   }
 
   private closeArrow(): void {

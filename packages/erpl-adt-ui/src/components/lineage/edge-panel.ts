@@ -101,7 +101,17 @@ export class ErplEdgePanel extends LitElement {
 
   /** Puts the keyboard on the panel's heading, for a reader who opened it from the graph. */
   override focus(): void {
+    // The heading is drawn anew once the arrow has loaded: keep the keyboard on it until then.
+    this.wantsFocus = true;
     this.renderRoot.querySelector<HTMLElement>('h3')?.focus();
+  }
+
+  private wantsFocus = false;
+
+  protected override updated(): void {
+    if (!this.wantsFocus) return;
+    this.renderRoot.querySelector<HTMLElement>('h3')?.focus();
+    if (this.detail || this.failure) this.wantsFocus = false;
   }
 
   private close(): void {
