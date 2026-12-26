@@ -1,0 +1,21 @@
+{
+ "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+ "steps": [
+  {
+   "step_from": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL",
+   "step_to": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL"
+  },
+  {
+   "step_from": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR",
+   "step_to": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL"
+  },
+  {
+   "step_from": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATERIAL",
+   "step_to": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL"
+  },
+  {
+   "step_from": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATNR",
+   "step_to": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR"
+  }
+ ]
+}

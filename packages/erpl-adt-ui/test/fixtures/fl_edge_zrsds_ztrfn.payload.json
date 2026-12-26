@@ -1,0 +1,84 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "from_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+    "to_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "fields": [
+     {
+      "changes": false,
+      "from_fields": [
+       "MATNR"
+      ],
+      "kind": "copied",
+      "to_field": "MATNR"
+     },
+     {
+      "changes": false,
+      "from_fields": [
+       "WERKS"
+      ],
+      "kind": "copied",
+      "to_field": "WERKS"
+     },
+     {
+      "changes": false,
+      "from_fields": [
+       "AMOUNT"
+      ],
+      "kind": "copied",
+      "to_field": "AMOUNT"
+     },
+     {
+      "changes": false,
+      "from_fields": [
+       "WAERS"
+      ],
+      "kind": "copied",
+      "to_field": "WAERS"
+     },
+     {
+      "changes": false,
+      "from_fields": [
+       "MATERIAL"
+      ],
+      "kind": "copied",
+      "to_field": "MATERIAL"
+     }
+    ],
+    "from": {
+     "display_name": "ERP Source",
+     "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+     "object_type": "RSDS",
+     "technical_name": "ZRSDS_ERP"
+    },
+    "kinds": [
+     "lineage"
+    ],
+    "label": "transform · 5 fields",
+    "to": {
+     "display_name": "Complex Transformation",
+     "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+     "object_type": "TRFN",
+     "technical_name": "ZTRFN_COMPLEX"
+    },
+    "transformation": {
+     "display_name": "Complex Transformation",
+     "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+     "object_type": "TRFN",
+     "technical_name": "ZTRFN_COMPLEX"
+    }
+   },
+   "tool": "catalog_lineage_edge"
+  }
+ ],
+ "case": "fl_edge_zrsds_ztrfn"
+}
