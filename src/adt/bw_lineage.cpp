@@ -1,4 +1,5 @@
 #include <erpl_adt/adt/bw_lineage.hpp>
+#include <erpl_adt/adt/bw_flow_tables.hpp>
 
 #include "adt_utils.hpp"
 #include "atom_parser.hpp"
@@ -480,6 +481,11 @@ Result<BwTransformationDetail, Error> BwReadTransformation(
     auto xml = FetchObjectXml(session, "TRFN", name, version,
                               "BwReadTransformation", content_type, &media_type);
     if (xml.IsErr()) {
+        // NetWeaver based BW has no TRFN resource: the definition is in its tables.
+        if (xml.Error().http_status == 404) {
+            auto from_tables = BwReadTransformationFromTables(session, name, version);
+            if (from_tables.IsOk()) return from_tables;
+        }
         return Result<BwTransformationDetail, Error>::Err(std::move(xml).Error());
     }
     auto detail = ParseBwTransformation(xml.Value(), name, version);
@@ -758,6 +764,11 @@ Result<BwDtpDetail, Error> BwReadDtpDetail(
     auto xml = FetchObjectXml(session, "DTPA", name, version,
                               "BwReadDtpDetail", content_type, &media_type);
     if (xml.IsErr()) {
+        // NetWeaver based BW has no DTPA resource: the definition is in its tables.
+        if (xml.Error().http_status == 404) {
+            auto from_tables = BwReadDtpFromTables(session, name, version);
+            if (from_tables.IsOk()) return from_tables;
+        }
         return Result<BwDtpDetail, Error>::Err(std::move(xml).Error());
     }
     auto detail = ParseBwDtp(xml.Value(), name, version);
