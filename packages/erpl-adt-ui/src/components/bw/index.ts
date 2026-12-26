@@ -17,6 +17,7 @@ import { transportContext } from '../shared/transport-context';
 import { dtpBlocks, rsdsBlocks } from './flow';
 import { joinText, mappingValue, objectText, present, routineText, ruleDetail, yesNo } from './format';
 import { queryBlocks } from './query';
+import './run-query';
 import { loadReferences, noReferences, type BwReferences } from './references';
 
 /** Large views have thousands of mappings; a table that long stalls the page. */
@@ -352,6 +353,13 @@ export class ErplBwSection extends LitElement {
     return html`
       ${this.missing(bw)}
       ${this.unread(bw)}
+      ${bw.query && this.entity?.objectType === 'ELEM'
+        ? html`<erpl-bw-run-query
+            query=${this.entity.technicalName}
+            .variables=${bw.query.variables}
+            .transport=${this.transport}
+          ></erpl-bw-run-query>`
+        : nothing}
       ${bw.query ? queryBlocks(bw.query, blocks) : nothing}
       ${bw.dtp ? dtpBlocks(bw.dtp, blocks) : nothing}
       ${bw.rsds ? rsdsBlocks(bw.rsds, blocks) : nothing}

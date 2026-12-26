@@ -1,3 +1,4 @@
+#include <erpl_adt/catalog/bics_runner.hpp>
 #include <erpl_adt/config/connection_destination.hpp>
 #include <erpl_adt/cli/mcp_arguments.hpp>
 #include <erpl_adt/cli/native_credential_startup.hpp>
@@ -134,6 +135,8 @@ void PrintMcpHelp(std::ostream& out) {
     out << "                       While 'catalog webui' or the desktop app holds it, the\n";
     out << "                       calls go through that server. With --tools catalog no\n";
     out << "                       SAP connection is set up.\n";
+    out << "  --rfc-host <host>, --rfc-sysnr <nn>\n"
+        << "                       Where bw_run_query connects by RFC (default: --host, 00).\n";
     out << "  --tools <families>   Expose only these tool families (adt, bw, catalog,\n";
     out << "                       abapgit; comma-separated). Default: all registered families\n";
     out << "  --abapgit-root <dir> Folder the abapgit_* tools may read and write; paths\n";
@@ -625,7 +628,8 @@ int HandleMcpServer(int argc, const char* const* argv) {
     {
         std::set<std::string> known = {"http", "mcp-host", "mcp-port", "catalog-db", "tools",
                                        "abapgit-root", "cors-origin", "allowed-hosts",
-                                       "auth-token", "auth-token-env"};
+                                       "auth-token", "auth-token-env",
+                                       "rfc-host", "rfc-sysnr"};
         for (const auto& name : CommandRouter::GlobalFlagNames()) known.insert(name);
         for (const auto& [flag, value] : flags) {
             if (known.count(flag) == 0) {
@@ -695,6 +699,7 @@ int HandleMcpServer(int argc, const char* const* argv) {
     // Create tool registry and register all ADT tools.
     ToolRegistry registry([&session] { session->RecoverForNextOperation(); });
     RegisterAdtTools(registry, *session);
+    RegisterBwRunQueryTool(registry, MakeBicsQueryRunner(RfcParametersFromFlags(flags)));
 
     // abapgit_* tools, confined to one folder: --abapgit-root > YAML
     // mcp.abapgit_root > the working directory.

@@ -31,6 +31,10 @@ export interface BwQueryVariable {
   processing: string | null;
   /** The default values of the definition, or empty. */
   defaults: string[];
+  /** Whether a value can be given at execution. */
+  readyForInput: boolean;
+  /** The default as it is typed to run the query: `value`, `low..high`, several with `;`. */
+  input: string;
 }
 
 export interface BwQueryKeyFigure {
@@ -106,6 +110,24 @@ function selectionText(token: JsonObject): string {
 function defaultValues(variable: JsonObject): string[] {
   const selections = rows(object(variable.default_values)?.selections);
   return selections.flatMap((s) => rows(s.tokens).map(selectionText));
+}
+
+function inputValue(variable: JsonObject): string {
+  const selections = rows(object(variable.default_values)?.selections);
+  const literal = (side: unknown) => {
+    const value = object(side);
+    // A value that is another variable cannot be typed.
+    return text(value?.type) === 'Value' ? text(value?.value) : null;
+  };
+  return selections.flatMap((s) => rows(s.tokens)).flatMap((token) => {
+    if (boolean(token.exclude)) return [];
+    const operator = text(token.operator) ?? 'Equal';
+    const from = literal(token.from_value);
+    if (!from) return [];
+    if (operator === 'Equal') return [from];
+    const to = literal(token.to_value);
+    return operator === 'Between' && to ? [`${from}..${to}`] : [];
+  }).join(';');
 }
 
 /** What a condition or exception compares, e.g. "Revenue < 10 (alert 3)". */
@@ -226,6 +248,8 @@ export function parseBwQuery(bw: JsonObject): BwQuery | null {
       inputType: text(v.input_type),
       processing: text(v.proc_type),
       defaults: defaultValues(v),
+      readyForInput: boolean(v.ready_for_input) ?? false,
+      input: inputValue(v),
     };
   });
 

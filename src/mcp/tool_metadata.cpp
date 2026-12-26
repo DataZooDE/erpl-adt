@@ -134,6 +134,7 @@ const std::vector<ToolMetadata>& ToolMetadataTable() {
         // -- Catalog --------------------------------------------------------
         // catalog_build and catalog_export read SAP and write local files;
         // they touch no SAP state.
+        {"bw_run_query",           "Run BW query",                  Reads()},
         {"catalog_build",          "Build catalog cache",           Writes()},
         {"catalog_export",         "Export catalog feed",           Writes(true)},
         {"catalog_search",         "Search catalog",                Reads()},
