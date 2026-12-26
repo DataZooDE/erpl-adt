@@ -22,9 +22,6 @@ jobs:
           - os: macos-15
             name: macos-arm64
             triplet: arm64-osx
-          - os: macos-15-intel
-            name: macos-x86_64
-            triplet: x64-osx
           - os: windows-2022
             name: windows-x64
             triplet: x64-windows-static

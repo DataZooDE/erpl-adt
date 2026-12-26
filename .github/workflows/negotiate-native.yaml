@@ -65,9 +65,6 @@ jobs:
           - os: macos-15
             arch: arm64
             triplet: arm64-osx
-          - os: macos-15-intel
-            arch: x86_64
-            triplet: x64-osx
     steps:
       - uses: actions/checkout@v6
       - name: Verify native architecture

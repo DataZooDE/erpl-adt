@@ -72,11 +72,6 @@ jobs:
             triplet: arm64-osx
             binary: erpl-adt
             archive: erpl-adt-macos-arm64.tar.gz
-          - os: macos-15-intel
-            name: macos-x86_64
-            triplet: x64-osx
-            binary: erpl-adt
-            archive: erpl-adt-macos-x86_64.tar.gz
           - os: windows-2022
             name: windows-x64
             triplet: x64-windows-static
@@ -358,7 +353,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          platforms=("linux-x86_64:erpl-adt" "macos-arm64:erpl-adt" "macos-x86_64:erpl-adt" "windows-x64:erpl-adt.exe")
+          platforms=("linux-x86_64:erpl-adt" "macos-arm64:erpl-adt" "windows-x64:erpl-adt.exe")
           for entry in "${platforms[@]}"; do
             platform="${entry%%:*}"
             binary_name="${entry##*:}"
@@ -386,7 +381,7 @@ jobs:
             mv "${wheels[0]}" dist/
           done
           wheels=(dist/*.whl)
-          test "${#wheels[@]}" -eq 4
+          test "${#wheels[@]}" -eq 3
 
       - name: Upload wheels
         uses: ./.github/actions/upload-artifact-retry

@@ -157,7 +157,7 @@ In a tree without `packages/erpl-adt-ui/dist/web/index.html` at CMake configure 
 
 `McpHttpServer`'s `serve_webui` constructor parameter (default `false`) gates a catch-all `Get(".*")` route registered after `/mcp` and `/healthz`. It resolves the embedded `cmrc::embedded_filesystem` and falls back to `index.html` for any unmatched path — required because the app routes client-side (e.g. `/entity/<id>`), so a hard refresh or deep link must resolve client-side rather than 404.
 
-`release.yaml` and `build.yaml` embed the committed web build on all 4 platforms (linux-x86_64, macos-arm64, macos-x86_64, windows-x64). `scripts/ci/webui_smoke.py` then starts `catalog webui` against a scratch DuckDB file and asserts the real app is served (`/` returns the kit's page, `/erpl-adt-ui.js` loads, the SPA deep-link fallback works), catching a silent embed failure before it ships — on every platform, not just one.
+`release.yaml` and `build.yaml` embed the committed web build on all 3 platforms (linux-x86_64, macos-arm64, windows-x64). `scripts/ci/webui_smoke.py` then starts `catalog webui` against a scratch DuckDB file and asserts the real app is served (`/` returns the kit's page, `/erpl-adt-ui.js` loads, the SPA deep-link fallback works), catching a silent embed failure before it ships — on every platform, not just one.
 
 ## CLI Verbosity
 
@@ -392,7 +392,7 @@ Versioning: `v{YYYY}.{MM}.{DD}` date-based tags. Bugfix same-day releases append
 1. Ensure all CI builds pass on `main` (`gh run list`)
 2. Tag: `git tag v{YYYY}.{MM}.{DD} && git push origin v{YYYY}.{MM}.{DD}`
 3. The `.github/workflows/release.yaml` triggers on `v*` tag push:
-   - Builds on 4 platforms (linux-x86_64, macos-arm64, macos-x86_64, windows-x64)
+   - Builds on 3 platforms (linux-x86_64, macos-arm64, windows-x64)
    - Runs all unit tests on each platform
    - Validates `--version` output matches tag (linux only)
    - Packages archives (`.tar.gz` for Unix, `.zip` for Windows) with SHA256 checksums

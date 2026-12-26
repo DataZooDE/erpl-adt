@@ -28,7 +28,7 @@ erpl-adt profile effective --help
 erpl-adt setup verify-mcp --help
 ```
 
-All three commands must succeed. Linux supports x86-64, macOS ARM64/x86-64, and Windows
+All three commands must succeed. Linux supports x86-64, macOS ARM64 (Apple Silicon; no Intel build), and Windows
 x64. For managed/offline computers, obtain an approved build through your
 organization's software process. Signing is tracked in
 [issue #119](https://github.com/DataZooDE/erpl-adt/issues/119).
