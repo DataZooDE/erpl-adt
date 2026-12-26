@@ -3,11 +3,14 @@
 All notable changes to `erpl-adt` are documented here. Versions follow `vYYYY.MM.DD` (the date of the
 release); same-day re-cuts append `.N`. Earlier releases are described in their GitHub release notes.
 
-## Unreleased
+## v2026.12.26
 
+- **[docs]** The catalog guide covers the arrow panel, the Field lineage tab and `catalog webui --live`; the MCP
+  guide names the tools that read SAP data (`adt_data_preview`, `bw_run_query`); the README lists data preview, running
+  a query and field lineage.
 - **[feature]** Web UI: an arrow of the lineage picture opens the fields it carries in a side panel (target field,
   source fields, rule, formula, constant, routine code); a DTP's arrow shows its source, target, extraction mode
-  and settings. A new tab "Field lineage" on the object page traces one field both ways, drawn by anofox with one
+  and settings. A new tab "Field lineage" on the relationship page traces one field both ways, drawn by anofox with one
   box per object and field, the rule on each arrow and a thick line where the value changes. MCP tools
   `catalog_lineage_edge` and `catalog_field_lineage_diagram`. The catalog tree names the query element groups
   (Queries, Calculated key figures, Restricted key figures, ...), and a transformation with a generated name is
