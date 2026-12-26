@@ -90,3 +90,13 @@ def test_webui_offers_the_preview_only_when_live(erpl_binary, fixture_db, sap, t
         finally:
             process.terminate()
             process.wait(timeout=30)
+
+
+def test_webui_live_off_loopback_without_a_token_is_a_usage_error(erpl_binary, fixture_db, tmp_path):
+    db = tmp_path / "catalog.duckdb"
+    db.write_bytes(fixture_db.read_bytes())
+    result = subprocess.run([str(erpl_binary), "catalog", "webui", str(db), "--live", "--host", "0.0.0.0",
+                             "--port", str(mcp_client.free_port())],
+                            capture_output=True, text=True, timeout=60, cwd=tmp_path, env=_env())
+    assert result.returncode == 2, result.stderr
+    assert "--auth-token" in result.stderr

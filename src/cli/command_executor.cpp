@@ -4194,7 +4194,7 @@ int HandleCatalogWebui(const CommandArgs& args) {
             fmt.PrintError(MakeValidationError(
                 "--live serves SAP data with your logon: on " + host +
                 " it needs --auth-token or --auth-token-env"));
-            return 99;
+            return 2;
         }
         // Here --host, --port and --config are the web server's, so SAP is
         // named by --sap-host and --sap-port (or a profile, or SAP_HOST ...).
