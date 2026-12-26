@@ -307,10 +307,10 @@ Result<std::optional<json>, Error> CatalogLineageEdgeJson(ICatalogStore& store,
                              (rule.empty() ? "=" + Text(entry, "from_field") : rule);
             const auto [at, added] = rows.emplace(key, fields.size());
             if (!added) {
-                auto& from = fields[at->second]["from_fields"];
+                auto& sources = fields[at->second]["from_fields"];
                 const auto more = Text(entry, "from_field");
-                if (!more.empty() && std::find(from.begin(), from.end(), more) == from.end()) {
-                    from.push_back(more);
+                if (!more.empty() && std::find(sources.begin(), sources.end(), more) == sources.end()) {
+                    sources.push_back(more);
                 }
                 continue;
             }
