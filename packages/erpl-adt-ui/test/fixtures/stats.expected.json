@@ -2,7 +2,7 @@
  "stats": [
   {
    "curated_entity_count": 0,
-   "edge_count": 66,
+   "edge_count": 65,
    "entity_count": 59,
    "field_count": 70,
    "unresolved_edge_count": 0

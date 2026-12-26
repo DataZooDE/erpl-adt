@@ -873,8 +873,8 @@ TEST_CASE("CatalogSync: two DTPs on one transformation", "[adt][catalog][sync][s
     RouteDtps(sap);
     auto store = EmptyStore();
     CHECK(Sync(sap, *store, Areas({"0AREA"})).status == "ok");
-    // Source to both DTPs, to the transformation, and the field mapping to the target.
-    const Names from_source = {"ZDTP_DELTA", "ZDTP_FULL", "ZTGT", "ZTRFN"};
+    // Source to both DTPs and to the transformation, which maps the fields to the target.
+    const Names from_source = {"ZDTP_DELTA", "ZDTP_FULL", "ZTRFN"};
     CHECK(EdgesFrom(*store, CatalogDomain::Bw, "ADSO", "ZSRC") == from_source);
     CHECK(Sync(sap, *store, Areas({"0AREA"})).status == "ok");
     CHECK(EdgesFrom(*store, CatalogDomain::Bw, "ADSO", "ZSRC") == from_source);
@@ -892,7 +892,7 @@ TEST_CASE("CatalogSync: two DTPs on one transformation", "[adt][catalog][sync][s
                                  {"DTPA", "ZDTP_FULL"}});
         CHECK(Sync(sap, *store, Areas({"0AREA"})).removed == 1);
         CHECK(EdgesFrom(*store, CatalogDomain::Bw, "ADSO", "ZSRC") ==
-              Names{"ZDTP_FULL", "ZTGT", "ZTRFN"});
+              Names{"ZDTP_FULL", "ZTRFN"});
     }
     SECTION("the infoarea of another object is synced") {
         RouteArea(sap, "0OTHER", {{"ADSO", "ZSRC"}});

@@ -134,7 +134,7 @@ bool FtsAvailable() {
 
 } // anonymous namespace
 
-TEST_CASE("RegisterCatalogStoreTools: registers all 13 catalog tools",
+TEST_CASE("RegisterCatalogStoreTools: registers all 14 catalog tools",
           "[mcp][catalog][handlers]") {
     auto store = MakeSeededStore();
     ToolRegistry registry;
@@ -143,10 +143,11 @@ TEST_CASE("RegisterCatalogStoreTools: registers all 13 catalog tools",
     for (const auto* name : {"catalog_search", "catalog_get", "catalog_where_used",
                               "catalog_lineage", "catalog_driver_tree", "catalog_sync_status",
                               "catalog_stats", "catalog_object_types", "catalog_object_subtypes",
-                              "catalog_annotate", "catalog_edges", "catalog_lineage_diagram"}) {
+                              "catalog_annotate", "catalog_edges", "catalog_lineage_diagram",
+                              "catalog_field_lineage"}) {
         CHECK(registry.HasTool(name));
     }
-    CHECK(registry.Tools().size() == 13);
+    CHECK(registry.Tools().size() == 14);
 }
 
 TEST_CASE("catalog_annotate: curates business fields onto a known entity",
@@ -1092,7 +1093,8 @@ TEST_CASE("Catalog tools: an unknown entity is an error everywhere, a name stand
 
     for (const std::string tool : {"catalog_get", "catalog_where_used", "catalog_edges",
                                    "catalog_lineage", "catalog_lineage_diagram",
-                                   "catalog_driver_tree", "catalog_annotate"}) {
+                                   "catalog_driver_tree", "catalog_annotate",
+                                   "catalog_field_lineage"}) {
         INFO(tool);
         for (const char* key : {"id", "technical_name"}) {
             const auto result = CallTool(registry, tool, {{key, "ZNOPE"}, {"owner", "x"}});

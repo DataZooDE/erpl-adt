@@ -187,51 +187,65 @@
       "to_technical_name": "ZSDR01"
      },
      {
-      "from_display_name": "Complex Transformation",
-      "from_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
-      "from_object_type": "TRFN",
-      "from_technical_name": "ZTRFN_COMPLEX",
-      "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8->fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
-      "kind": "lineage",
-      "kinds": [
-       "lineage"
-      ],
-      "resolution": "resolved",
-      "to_display_name": "ZSDR01",
-      "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
-      "to_object_type": "ADSO",
-      "to_technical_name": "ZSDR01"
-     },
-     {
       "field_mapping": [
        {
         "from_field": "MATNR",
+        "kind": "direct",
+        "rule": "1",
         "rule_type": "StepDirect",
         "to_field": "MATERIAL"
        },
        {
         "from_field": "WERKS",
+        "kind": "conversion",
+        "rule": "2",
         "rule_type": "StepConversion",
         "to_field": "PLANT"
        },
        {
         "formula": "SOURCE_FIELDS-AMOUNT * 1.19",
         "from_field": "AMOUNT",
+        "kind": "formula",
+        "rule": "3",
         "rule_type": "StepFormula",
         "to_field": "AMOUNT_LOC"
        },
        {
         "formula": "SOURCE_FIELDS-AMOUNT * 1.19",
         "from_field": "WAERS",
+        "kind": "formula",
+        "rule": "3",
         "rule_type": "StepFormula",
         "to_field": "AMOUNT_LOC"
+       },
+       {
+        "constant": "X",
+        "kind": "constant",
+        "rule": "4",
+        "rule_type": "StepConstant",
+        "to_field": "FIXED_FLAG"
+       },
+       {
+        "from_field": "MATERIAL",
+        "kind": "routine",
+        "rule": "5",
+        "rule_type": "StepRoutine",
+        "to_field": "MATERIAL"
+       },
+       {
+        "from_field": "MATERIAL",
+        "kind": "read",
+        "lookup_object": "0MATERIAL",
+        "rule": "6",
+        "rule_type": "StepRead",
+        "to_field": "MATERIAL"
        }
       ],
-      "from_display_name": "ERP Source",
-      "from_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
-      "from_object_type": "RSDS",
-      "from_technical_name": "ZRSDS_ERP",
-      "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a->fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "from_display_name": "Complex Transformation",
+      "from_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+      "from_object_type": "TRFN",
+      "from_technical_name": "ZTRFN_COMPLEX",
+      "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8->fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
       "kind": "lineage",
       "kinds": [
        "lineage"
@@ -373,13 +387,30 @@
      },
      {
       "depth": 2,
+      "field_mapping": [
+       {
+        "from_field": "0D_FC_CUST",
+        "role": "row",
+        "to_field": "0D_FC_CUST"
+       },
+       {
+        "from_field": "0D_FC_DREG",
+        "role": "row",
+        "to_field": "0D_FC_DREG"
+       },
+       {
+        "from_field": "0D_FC_NETSA",
+        "role": "key_figure",
+        "to_field": "0D_FC_NETSA"
+       }
+      ],
       "from_display_name": "Sales: orders and billing",
       "from_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
       "from_object_type": "HCPR",
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
-      "kind": "elem-provider",
-      "label": "provides",
+      "kind": "lineage",
+      "label": "provides · 3 fields",
       "resolution": "resolved",
       "to_display_name": "Sales by customer",
       "to_id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
@@ -388,13 +419,50 @@
      },
      {
       "depth": 2,
+      "field_mapping": [
+       {
+        "from_field": "0D_NW_ACTCMON",
+        "role": "variable",
+        "to_field": "0D_NW_ACTCMON"
+       },
+       {
+        "from_field": "0D_FC_CUST__0D_FC_DREG",
+        "role": "row",
+        "to_field": "0D_FC_CUST__0D_FC_DREG"
+       },
+       {
+        "from_field": "0D_FC_CUST__0D_FC_DAREA",
+        "role": "free",
+        "to_field": "0D_FC_CUST__0D_FC_DAREA"
+       },
+       {
+        "from_field": "0CALMONTH",
+        "role": "column",
+        "to_field": "0CALMONTH"
+       },
+       {
+        "from_field": "0D_FC_CUST",
+        "role": "free",
+        "to_field": "0D_FC_CUST"
+       },
+       {
+        "from_field": "0D_FC_DREG",
+        "role": "filter",
+        "to_field": "0D_FC_DREG"
+       },
+       {
+        "from_field": "0D_NW_NETV",
+        "role": "key_figure",
+        "to_field": "0D_NW_NETV"
+       }
+      ],
       "from_display_name": "Sales: orders and billing",
       "from_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
       "from_object_type": "HCPR",
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
-      "kind": "xref",
-      "label": "provides",
+      "kind": "lineage",
+      "label": "provides · 7 fields",
       "resolution": "resolved",
       "to_display_name": "Sales overview",
       "to_id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",

@@ -40,7 +40,7 @@ def test_provider_is_an_edge_end(sql, mcp, name):
                                        "max_results": 500})["edges"]
     provider = sql("x_query_provider", name=name)[0]["provider"]
     feeds = {e["from_technical_name"]: e["from_id"] for e in edges
-             if e["kind"] in ("xref", "elem-provider")}
+             if e["kind"] in ("xref", "elem-provider", "lineage")}
     assert feeds == {provider: sql.id_of(provider)}
 
 

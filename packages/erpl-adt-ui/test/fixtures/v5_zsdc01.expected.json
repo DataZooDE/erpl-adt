@@ -225,13 +225,13 @@
   {
    "display_name": "Sales by customer",
    "flow": true,
-   "kind": "elem-provider",
+   "kind": "lineage",
    "technical_name": "ZQ_SALES_BY_CUSTOMER"
   },
   {
    "display_name": "Sales overview",
    "flow": true,
-   "kind": "xref",
+   "kind": "lineage",
    "technical_name": "ZQ_SALES_OVERVIEW"
   }
  ]

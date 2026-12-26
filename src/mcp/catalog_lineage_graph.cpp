@@ -42,6 +42,8 @@ std::string LineageEdgeLabel(const std::string& kind, const std::string& from_ty
         label = join.empty() ? "input" : join;
     } else if (kind == "trfn_lookup") {
         label = "lookup";
+    } else if (kind == "lineage" && to_type == "ELEM") {
+        label = "provides";  // a query reads its InfoProvider
     } else if (kind == "lineage" || kind == "field_mapping") {
         label = either("DTPA")   ? "DTP load"
                 : either("TRFN") ? "transform"

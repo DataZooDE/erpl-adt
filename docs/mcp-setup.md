@@ -176,6 +176,7 @@ The catalog tools then answer with an error that says how to create it, and work
 | `catalog_where_used` | What uses an object, one hop (`relation: "used-by"`, each edge names the `user_*`) |
 | `catalog_edges` | The stored edges of an object, `out` or `in` |
 | `catalog_lineage` | The data flow over several hops, `up` or `down`; long chains are paged |
+| `catalog_field_lineage` | Where one field comes from, hop by hop, with the transformation rule of each hop |
 | `catalog_lineage_diagram` | The data flow around one object; a large SVG is left out unless `include_svg: true` |
 | `catalog_driver_tree` | A calculated key figure's formula, where captured |
 | `catalog_stats`, `catalog_sync_status` | Size of the catalog and past sync runs |

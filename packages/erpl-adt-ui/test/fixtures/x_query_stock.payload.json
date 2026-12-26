@@ -1402,14 +1402,36 @@
     "cache_synced_at": "2026-12-24 09:10:00",
     "edges": [
      {
+      "field_mapping": [
+       {
+        "from_field": "0CURMEM_CALMONTH",
+        "role": "variable",
+        "to_field": "0CURMEM_CALMONTH"
+       },
+       {
+        "from_field": "0CALMONTH",
+        "role": "row",
+        "to_field": "0CALMONTH"
+       },
+       {
+        "from_field": "0CALYEAR",
+        "role": "filter",
+        "to_field": "0CALYEAR"
+       },
+       {
+        "from_field": "0D_FC_NETSA",
+        "role": "key_figure",
+        "to_field": "0D_FC_NETSA"
+       }
+      ],
       "from_display_name": "erpl-adt field reader test",
       "from_id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137",
       "from_object_type": "ADSO",
       "from_technical_name": "ZT133E1",
       "id": "7722aa88e8ca8c24dd79a0eaa95b223e7b6b430de914ebaf38cedb5651d9c137->1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2",
-      "kind": "xref",
+      "kind": "lineage",
       "kinds": [
-       "xref"
+       "lineage"
       ],
       "resolution": "resolved",
       "to_display_name": "Stock by period",

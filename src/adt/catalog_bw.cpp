@@ -157,11 +157,12 @@ public:
 
     // Data flows from `from` to `to`. The id carries no kind, so that the same
     // edge of a DTP's lineage graph (catalog_lineage.cpp) is the same edge.
-    void DataFlow(const EntityId& from, const EntityId& to) {
+    void DataFlow(const EntityId& from, const EntityId& to, const std::string& field_mapping = "") {
         CatalogEdge edge(from, to);
         edge.id = from.Value() + "->" + to.Value();
         if (!edges_.insert(edge.id).second) return;
         edge.kind = "lineage";
+        edge.field_mapping_json = field_mapping;
         edge.extracted_at = context_.extracted_at;
         edge.owner_id = DefinitionOwnerId(entity_.id);
         feed_.edges.push_back(std::move(edge));
@@ -809,8 +810,30 @@ void MapOwnFormula(Mapper& m, const BwExportedObject& obj) {
 }
 
 // A query has no field list: what it is built from stands in for one.
+// A query reads its fields from its InfoProvider under their InfoObject names.
+void MapQuerySource(Mapper& m, const BwExportedObject& obj) {
+    if (!obj.detail.query || obj.detail.query->info_provider.empty()) return;
+    const auto& q = *obj.detail.query;
+    json mapping = json::array();
+    std::set<std::string> seen;
+    for (const auto& ref : obj.iobj_refs) {
+        static const std::set<std::string> kRead = {"row", "column", "free", "filter",
+                                                    "variable", "key_figure"};
+        if (kRead.count(ref.role) == 0 || ref.name.rfind('1', 0) == 0) continue;
+        if (!seen.insert(ref.name).second) continue;
+        mapping.push_back({{"from_field", ref.name}, {"to_field", ref.name}, {"role", ref.role}});
+    }
+    const auto known = m.context().name_to_type.find(q.info_provider);
+    const auto type = known != m.context().name_to_type.end() ? known->second
+                      : !q.info_provider_type.empty()           ? Upper(q.info_provider_type)
+                                                                : "unknown";
+    m.DataFlow(m.Target(type, q.info_provider), m.entity().id,
+               mapping.empty() ? std::string() : mapping.dump());
+}
+
 void MapQueryFields(Mapper& m, const BwExportedObject& obj) {
     MapOwnFormula(m, obj);
+    MapQuerySource(m, obj);
     for (const auto& ref : obj.iobj_refs) {
         auto field = m.NewField(ref.name);
         field.role = Opt(ref.role);
@@ -895,11 +918,42 @@ void MapTrfn(Mapper& m, const BwTransformationDetail& d) {
     Put(settings, "target_type", d.target_type);
     Put(settings, "media_type", d.media_type);
     m.Add("bw_trfn_settings", std::move(settings));
+    // Field by field: a source field enters the transformation under its own
+    // name, and each rule takes it to the target fields.
+    json into = json::array();
+    json out = json::array();
+    std::set<std::string> entered;
+    for (const auto& rule : d.rules) {
+        const auto sources = !rule.source_fields.empty() || rule.source_field.empty()
+                                 ? rule.source_fields
+                                 : std::vector<std::string>{rule.source_field};
+        const auto targets = !rule.target_fields.empty() || rule.target_field.empty()
+                                 ? rule.target_fields
+                                 : std::vector<std::string>{rule.target_field};
+        for (const auto& s : sources) {
+            if (entered.insert(s).second) into.push_back({{"from_field", s}, {"to_field", s}});
+        }
+        const auto entry = [&](const std::string& from, const std::string& to) {
+            json e = {{"to_field", to}};
+            Put(e, "from_field", from);
+            Put(e, "rule", rule.id);
+            Put(e, "rule_type", rule.rule_type);
+            Put(e, "kind", rule.step.kind);
+            Put(e, "formula", rule.step.formula.empty() ? rule.formula : rule.step.formula);
+            Put(e, "constant", rule.step.constant.empty() ? rule.constant : rule.step.constant);
+            Put(e, "lookup_object", rule.step.lookup_object);
+            return e;
+        };
+        for (const auto& t : targets) {
+            if (sources.empty()) out.push_back(entry("", t));
+            for (const auto& s : sources) out.push_back(entry(s, t));
+        }
+    }
     if (const auto source = TrfnEnd(m, d.source_type, d.source_name)) {
-        m.DataFlow(*source, m.entity().id);
+        m.DataFlow(*source, m.entity().id, into.empty() ? std::string() : into.dump());
     }
     if (const auto target = TrfnEnd(m, d.target_type, d.target_name)) {
-        m.DataFlow(m.entity().id, *target);
+        m.DataFlow(m.entity().id, *target, out.empty() ? std::string() : out.dump());
     }
     MapTrfnStructure(m, "source", d.source_fields, full.at("source_fields"));
     MapTrfnStructure(m, "target", d.target_fields, full.at("target_fields"));

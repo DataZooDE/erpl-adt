@@ -286,9 +286,11 @@ TEST_CASE("BW unknown parts: none in the committed documents", "[adt][bw][unknow
         } else {
             // Service answers, and documents only the generic object reader
             // takes. Anything else is a definition this sweep must know.
+            // tableData: the data preview of a BW table, exception: a 404 of a route.
             const std::set<std::string> other = {
-                "LOCK_HANDLE", "adso",     "dataFlow", "feed",   "infoprovider", "messages",
-                "objects",     "progress", "service",  "status", "steps",        "transport"};
+                "LOCK_HANDLE", "adso",     "dataFlow", "exception", "feed",      "infoprovider",
+                "messages",    "objects",  "progress", "service",   "status",    "steps",
+                "tableData",   "transport"};
             CHECK(other.count(root) == 1);
             continue;
         }

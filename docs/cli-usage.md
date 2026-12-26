@@ -634,6 +634,21 @@ installs without holding up other requests and remembers a failed attempt for 10
 `renderer` is `none`, `reason` says why, and nodes and edges are still answered. In the SVG every node box has
 `data-node="<entity id>"`, every edge `data-from` / `data-to`.
 
+### catalog -- one field upstream (`catalog lineage --field`, MCP tool `catalog_field_lineage`)
+
+```bash
+erpl-adt catalog lineage catalog.duckdb ZERPL_Q_SALES --field 0D_NW_NETV          # text, one line per hop
+erpl-adt --json catalog lineage catalog.duckdb ZERPL_Q_SALES --field 0D_NW_SOLD
+```
+
+Follows one field against the data flow over the edges that carry a field mapping: a query reads its fields from
+its InfoProvider under their InfoObject names, a CompositeProvider maps the fields of its part providers
+(`hcpr_input`), a transformation takes each source field in under its own name and gives it to the target fields
+by its rules. Each hop names the entity, the field there and, under `via`, the edge and its mapping entry (`rule`,
+`rule_type`, `formula`, `constant`, `lookup_object`). The walk ends where no mapping goes on, for example at a
+DataSource or at a rule with a constant; `complete` is false when `--depth` (default 10) stopped it. A field no
+mapping leads into gives one hop and a `note`.
+
 ### catalog -- export over MCP (`catalog_export`)
 
 The contract of `catalog_export` for the stored catalog (MCP clients and the web UI).

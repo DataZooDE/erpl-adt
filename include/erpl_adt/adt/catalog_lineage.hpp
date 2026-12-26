@@ -42,10 +42,20 @@ struct BwLineageConversion {
 // field_mapping edges backward from (start_entity, field_name), depth
 // bounded. Returns the hop chain from the target field back to its
 // earliest resolvable source, in traversal order (target first).
+//
+// Followed are the data flow edges with a field mapping: `lineage` (a
+// transformation, a query reading its InfoProvider) and `hcpr_input` (a part
+// provider of a CompositeProvider). Of two ways the longer one wins (through a
+// transformation rather than past it), of two as long the first in the feed.
 // ---------------------------------------------------------------------------
 struct LineageHop {
     EntityId entity_id;
     std::string field_name;
+    // How the field got here from the next hop (empty on the last one): the
+    // edge and its mapping entry, as stored (rule_type, formula, constant, ...).
+    std::string edge_id;
+    std::string edge_kind;
+    std::string mapping_json;
 };
 
 [[nodiscard]] std::vector<LineageHop> CatalogColumnLineage(
