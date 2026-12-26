@@ -381,7 +381,7 @@ jobs:
             mv "${wheels[0]}" dist/
           done
           wheels=(dist/*.whl)
-          test "${#wheels[@]}" -eq 4
+          test "${#wheels[@]}" -eq 3
 
       - name: Upload wheels
         uses: ./.github/actions/upload-artifact-retry
