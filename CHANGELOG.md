@@ -5,6 +5,9 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 ## Unreleased
 
+- **[fix]** Web UI: the line between an object page and its details panel runs the full height while the page
+  scrolls, with its fold button at the bottom; a query's page no longer repeats its fields in a generic table below
+  rows, columns and key figures.
 - **[feature]** Data preview of tables, CDS views, ADSOs, InfoObjects and DataSources: `data preview`, the MCP
   tool `adt_data_preview`, and on the object pages of the catalog web UI with `catalog webui --live`
   (see `docs/data-preview.md`).
