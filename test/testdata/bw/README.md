@@ -13,3 +13,8 @@ trial, and only SAP-delivered content or objects made for the test.
 The `live_*ZERPL*` files (`live_nodes_`, `live_xref_`, `live_rsds_`, `live_adso_`, `live_hcpr_`, `live_query_`) are the
 demo flow of `scripts/a4h/create_lineage_flow.py`, captured from the A4H trial: InfoArea `ZERPL_LINEAGE`, invented
 names. `live_xref_*_receive.xml` and `*_send.xml` are the where-used lists with `association=005` and `004`.
+
+`live_dp_<TABLE>_ZERPL.xml` are data preview answers (`POST /sap/bc/adt/datapreview/freestyle`) for the BW tables of the
+demo flow's transformation and DTP (`RSTRAN*`, `RSBKDTP*`), and `live_trfn_ZERPL_404.xml` / `live_dtpa_ZERPL_404.xml`
+what A4H answers for the BW Modeling TRFN and DTPA routes, which it does not have. `RSTRAN*` hold an `M` and an `A`
+version of the transformation.

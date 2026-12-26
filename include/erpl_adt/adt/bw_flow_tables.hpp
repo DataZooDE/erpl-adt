@@ -63,6 +63,10 @@ struct BwDtpTables {
 [[nodiscard]] Result<BwDtpDetail, Error> BuildBwDtpFromTables(
     const BwDtpTables& tables, const std::string& name, const std::string& version = "a");
 
+// A formula of the formula builder from its tokens (RSFOBUEV001 rows: LINE, FSYM),
+// as one line: "IF (LOEKZ <> '', 0, MENGE)".
+[[nodiscard]] std::string BwFormulaFromTokens(BwTableRows tokens);
+
 // Read the tables over the data preview and build the details.
 [[nodiscard]] Result<BwTransformationDetail, Error> BwReadTransformationFromTables(
     IAdtSession& session, const std::string& name, const std::string& version = "a");

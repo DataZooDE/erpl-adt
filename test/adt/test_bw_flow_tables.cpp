@@ -60,10 +60,6 @@ Result<HttpResponse, Error> Http(int status, const std::string& body) {
     return Result<HttpResponse, Error>::Ok({status, {}, body});
 }
 
-// SAP's answer for a BW Modeling route it does not have, as A4H sends it.
-const char* kNoRoute =
-    R"(<?xml version="1.0" encoding="utf-8"?><exc:exception xmlns:exc="http://www.sap.com/abapxml/types/communicationframework"><namespace id="com.sap.adt"/><type id="ExceptionResourceNotFound"/><message lang="EN">Resource  /sap/bw/modeling/trfn/0kc49aevdjsqdzreql9b8vexegog does not exist.</message></exc:exception>)";
-
 }  // namespace
 
 TEST_CASE("BW tables: the ZERPL transformation as A4H stores it", "[adt][bw][trfn][tables]") {
@@ -221,14 +217,13 @@ TEST_CASE("BW tables: the ZERPL DTP as A4H stores it", "[adt][bw][dtp][tables]")
 TEST_CASE("BwReadTransformation: a missing BW route falls back to the tables",
           "[adt][bw][trfn][tables]") {
     MockAdtSession mock;
-    mock.EnqueueGet(Http(404, kNoRoute));
+    mock.EnqueueGet(Http(404, Fixture("live_trfn_ZERPL_404.xml")));
     for (const char* table : {"RSTRAN", "RSTRANT", "RSTRANRULE", "RSTRANRULET", "RSTRANFIELD",
                               "RSTRANRULESTEP", "RSTRANSTEPCNST", "RSTRANSTEPROUT"}) {
         mock.EnqueuePost(Http(200, Fixture(std::string("live_dp_") + table + "_ZERPL.xml")));
     }
-    // RSTRANSTEPMASTER and RSTRANGROUPT: no rows
-    mock.EnqueuePost(Http(200, Fixture("live_dp_RSTRANT_ZERPL.xml")));
-    mock.EnqueuePost(Http(200, Fixture("live_dp_RSTRANT_ZERPL.xml")));
+    mock.EnqueuePost(Http(200, Fixture("live_dp_RSTRANSTEPMASTER_ZERPL.xml")));
+    mock.EnqueuePost(Http(200, Fixture("live_dp_RSTRANGROUPT_ZERPL.xml")));
 
     auto result = BwReadTransformation(mock, "0kc49aevdjsqdzreql9b8vexegog4zsg");
     REQUIRE(result.IsOk());
@@ -237,29 +232,43 @@ TEST_CASE("BwReadTransformation: a missing BW route falls back to the tables",
     REQUIRE(mock.PostCallCount() == 10);
     CHECK(mock.PostCalls()[0].path.find("/sap/bc/adt/datapreview/freestyle") == 0);
     CHECK(mock.PostCalls()[0].body.find("FROM RSTRAN") != std::string::npos);
-    CHECK(mock.PostCalls()[0].body.find("TRANID = '0KC49AEVDJSQDZREQL9B8VEXEGOG4ZSG'") !=
+    CHECK(mock.PostCalls()[0].body.find("TRANID =\n'0KC49AEVDJSQDZREQL9B8VEXEGOG4ZSG'") !=
           std::string::npos);
 }
 
 TEST_CASE("BwReadTransformation: without the tables the 404 stays", "[adt][bw][trfn][tables]") {
     MockAdtSession mock;
-    mock.EnqueueGet(Http(404, kNoRoute));
+    mock.EnqueueGet(Http(404, Fixture("live_trfn_ZERPL_404.xml")));
     mock.EnqueuePost(Http(403, "no authorization"));
     auto result = BwReadTransformation(mock, "ZT");
     REQUIRE(result.IsErr());
     CHECK(result.Error().http_status == 404);
+    CHECK(result.Error().not_found == NotFoundKind::RouteMissing);
 }
 
 TEST_CASE("BwReadDtpDetail: a missing BW route falls back to the tables",
           "[adt][bw][dtp][tables]") {
     MockAdtSession mock;
-    mock.EnqueueGet(Http(404, kNoRoute));
+    mock.EnqueueGet(Http(404, Fixture("live_dtpa_ZERPL_404.xml")));
     mock.EnqueuePost(Http(200, Fixture("live_dp_RSBKDTP_ZERPL.xml")));
     mock.EnqueuePost(Http(200, Fixture("live_dp_RSBKDTPT_ZERPL.xml")));
     auto result = BwReadDtpDetail(mock, "dtp_04tfnxdaavgwbnwrluqwmb4a1");
     REQUIRE(result.IsOk());
     CHECK(result.Value().target_name == "ZERPL_SAL");
     CHECK(result.Value().source_system == "ZERPL_FILE");
-    CHECK(mock.PostCalls()[0].body.find("DTP = 'DTP_04TFNXDAAVGWBNWRLUQWMB4A1'") !=
+    CHECK(mock.PostCalls()[0].body.find("DTP =\n'DTP_04TFNXDAAVGWBNWRLUQWMB4A1'") !=
           std::string::npos);
+}
+
+TEST_CASE("BW tables: a formula is put together from its tokens", "[adt][bw][trfn][tables]") {
+    // The tokens of a formula as RSFOBUEV001 holds them on A4H, out of order.
+    const auto token = [](const char* line, const char* symbol) {
+        return std::map<std::string, std::string>{{"LINE", line}, {"FSYM", symbol}};
+    };
+    BwTableRows tokens = {token("00002", "("),     token("00001", "IF"),   token("00003", "LOEKZ"),
+                          token("00004", "<>"),    token("00005", "''"),   token("00006", ","),
+                          token("00007", "0"),     token("00008", ","),    token("00009", "MENGE"),
+                          token("00010", ")")};
+    CHECK(BwFormulaFromTokens(tokens) == "IF (LOEKZ <> '', 0, MENGE)");
+    CHECK(BwFormulaFromTokens({}).empty());
 }
