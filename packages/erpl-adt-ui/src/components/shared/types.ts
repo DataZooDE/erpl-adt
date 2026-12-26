@@ -35,6 +35,36 @@ export function typeCode(objectType: string, subtype: string | null | undefined)
   return objectType;
 }
 
+/** What the tree of the catalog calls a type's group, where the bare code says little. */
+const GROUP_NAMES: Record<string, string> = { ELEM: 'Query elements' };
+
+/** The BW element kinds of a query element by name, as far as the catalog knows the subtype. */
+const SUBTYPE_NAMES: Record<string, Record<string, string>> = {
+  ELEM: {
+    REP: 'Queries',
+    CKF: 'Calculated key figures',
+    RKF: 'Restricted key figures',
+    STR: 'Structures',
+    VAR: 'Variables',
+    FILT: 'Filters',
+    SOB: 'Selection objects',
+  },
+};
+
+/** The name of a type's group in the tree; the code where it has no other. */
+export const groupName = (objectType: string): string => GROUP_NAMES[objectType] ?? objectType;
+
+/** Named subtypes in the order of SUBTYPE_NAMES (queries first), then the others by code. */
+export function subtypeOrder(objectType: string, a: string, b: string): number {
+  const names = Object.keys(SUBTYPE_NAMES[objectType] ?? {});
+  const at = (code: string) => (names.includes(code) ? names.indexOf(code) : names.length);
+  return at(a) - at(b) || a.localeCompare(b);
+}
+
+/** The name of a subtype's group in the tree; null where only its code is known. */
+export const subtypeName = (objectType: string, subtype: string): string | null =>
+  SUBTYPE_NAMES[objectType]?.[subtype] ?? null;
+
 export const typeMeaning = (code: string): string => GLOSSARY.find((t) => t.code === code)?.meaning ?? '';
 
 /** Generated ids (`DTP_00O2T…`, transformation ids): long, without words, with digits. */
