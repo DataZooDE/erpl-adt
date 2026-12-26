@@ -4130,9 +4130,10 @@ int HandleBwRunQuery(const CommandArgs& args) {
     OutputFormatter fmt(JsonMode(args), ColorMode(args));
 
     if (args.positional.empty()) {
-        fmt.PrintError(MakeValidationError(
-            "Missing query name. Usage: erpl-adt bw run-query <QUERY> [--var NAME=VALUE ...]"));
-        return 99;
+        const auto error = MakeValidationError(
+            "Missing query name. Usage: erpl-adt bw run-query <QUERY> [--var NAME=VALUE ...]");
+        fmt.PrintError(error);
+        return error.ExitCode();
     }
     RunQueryRequest request;
     request.query = args.positional[0];
@@ -4143,7 +4144,7 @@ int HandleBwRunQuery(const CommandArgs& args) {
     auto variables = ParseBicsVariables(specs);
     if (variables.IsErr()) {
         fmt.PrintError(variables.Error());
-        return 99;
+        return variables.Error().ExitCode();
     }
     request.variables = std::move(variables).Value();
 
@@ -4151,7 +4152,7 @@ int HandleBwRunQuery(const CommandArgs& args) {
         auto rows = ParseIntInRange(GetFlag(args, "rows"), 1, kMaxRunQueryRows, "--rows");
         if (rows.IsErr()) {
             fmt.PrintError(rows.Error());
-            return 99;
+            return rows.Error().ExitCode();
         }
         request.max_rows = rows.Value();
     }
@@ -4159,7 +4160,7 @@ int HandleBwRunQuery(const CommandArgs& args) {
         auto seconds = ParseIntInRange(GetFlag(args, "timeout"), 1, 3600, "--timeout");
         if (seconds.IsErr()) {
             fmt.PrintError(seconds.Error());
-            return 99;
+            return seconds.Error().ExitCode();
         }
         request.timeout = std::chrono::seconds(seconds.Value());
     }

@@ -89,12 +89,12 @@ TEST_CASE("bw run-query checks its arguments before it connects",
     RegisterAllCommands(router);
     const char* missing[] = {"erpl-adt", "bw", "run-query"};
     const auto no_query = DispatchCapture(router, 3, missing);
-    CHECK(no_query.exit_code == 99);
+    CHECK(no_query.exit_code == 2);
     CHECK(no_query.stderr_text.find("Missing query name") != std::string::npos);
 
     const char* bad[] = {"erpl-adt", "bw", "run-query", "ZQ", "--var", "A=1", "--var", "B"};
     const auto bad_variable = DispatchCapture(router, 8, bad);
-    CHECK(bad_variable.exit_code == 99);
+    CHECK(bad_variable.exit_code == 2);
     CHECK(bad_variable.stderr_text.find("not 'B'") != std::string::npos);
 }
 
