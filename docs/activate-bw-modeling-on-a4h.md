@@ -146,7 +146,42 @@ InfoArea, source system, ADSO, DataSource, transformation, DTP and CompositeProv
 Those have no release contract: the class is verified on this trial only. The query is saved through
 `/sap/bw/modeling/query`, which checks and activates it.
 
-**What the catalog reads.** There is no TRFN or DTPA document to read on this release. The catalog takes the direction
+**What the catalog reads.** There is no TRFN or DTPA document to read on this release, and nothing to activate for
+one: `/sap/bw/modeling` is served by `CL_ADT_WB_RES_APP` with one resource class per object type
+(`CL_RSO_RES_*_APP`), and SAP_BW 816 has none for TRFN or DTPA (`CL_RSO_DTPA_REST_RES` is a repository tree node,
+`CL_RSO_RES_TRFN_URI_BUILDER` only builds links). The discovery document lists no `trfn` or `dtpa` collection, and every
+form of the URI answers 404 `ExceptionResourceNotFound`, message `SADT_RESOURCE` 002. BW/4HANA has these resources.
+So when the route answers 404, erpl-adt reads the transformation and the DTP from BW's own tables over the ADT data
+preview (`POST /sap/bc/adt/datapreview/freestyle`, read only): `RSTRAN`, `RSTRANT`, `RSTRANRULE`, `RSTRANRULET`,
+`RSTRANFIELD`, `RSTRANRULESTEP`, `RSTRANSTEPCNST`, `RSTRANSTEPROUT`, `RSTRANSTEPMASTER`, `RSTRANGROUPT`, routine code
+from `RSAABAP`, formulas from `RSFOBUEV001`, and `RSBKDTP`, `RSBKDTPT`. That gives every rule with its type, fields,
+constant, formula, routine source and master data read, and the DTP's source, target, extraction mode and settings.
+It does not give the DTP's filter, which BW keeps in the compressed cluster `RSBKCMD`, nor the fields of the source
+and target structures that no rule uses. `scripts/ci/zerpl_completeness.sql` lists per hop what a synced catalog has:
+
+```bash
+duckdb -readonly flow.duckdb -f scripts/ci/zerpl_completeness.sql
+```
+
+The catalog takes the direction
 of the data flow from the where-used service: `association=005` (receives data from) and `association=004` (sends data
 to). The plain where-used list of an ADSO also names the transformation that writes into it, so it says nothing about
 direction.
+
+## Demo rows for the query
+
+`ZERPL_Q_SALES` answers with nothing until `ZERPL_SAL` has data. Loading a flat file through the DataSource needs an
+InfoPackage and a file on the application server, so a second console class writes 30 made-up rows straight into
+the ADSO with BW's ADSO write API (`RSDSO_WRITE_API`) and activates them:
+
+```bash
+ERPL_ADT_BINARY=build/erpl-adt scripts/a4h/load_sales_data.py load      # idempotent: keeps the rows when they are there
+ERPL_ADT_BINARY=build/erpl-adt scripts/a4h/load_sales_data.py status
+ERPL_ADT_BINARY=build/erpl-adt scripts/a4h/load_sales_data.py cleanup   # deletes the ADSO's rows
+erpl-adt bw run-query ZERPL_Q_SALES
+```
+
+The rows use existing customers (`0D_NW_CUST`) and products (`0D_NW_PROD`) of the NetWeaver demo content, days in
+December 2026, EUR and USD, and amounts of 100 to 3000; no master data or SID is created. `load` deletes and writes
+again when the ADSO holds anything else; `cleanup` writes the rows again with record mode `D`. The class
+(`scripts/a4h/zcl_erpl_sales_data.clas.abap`) lies in `$TMP` only while it runs.
