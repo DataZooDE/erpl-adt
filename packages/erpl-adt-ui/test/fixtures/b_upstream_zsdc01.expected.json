@@ -15,11 +15,11 @@
   },
   {
    "depth": 2,
-   "technical_name": "ZRSDS_ERP"
+   "technical_name": "ZTRFN_COMPLEX"
   },
   {
-   "depth": 2,
-   "technical_name": "ZTRFN_COMPLEX"
+   "depth": 3,
+   "technical_name": "ZRSDS_ERP"
   }
  ]
 }

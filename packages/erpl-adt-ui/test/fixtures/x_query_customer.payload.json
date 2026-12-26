@@ -974,14 +974,31 @@
     "cache_synced_at": "2026-12-24 09:10:00",
     "edges": [
      {
+      "field_mapping": [
+       {
+        "from_field": "0D_FC_CUST",
+        "role": "row",
+        "to_field": "0D_FC_CUST"
+       },
+       {
+        "from_field": "0D_FC_DREG",
+        "role": "row",
+        "to_field": "0D_FC_DREG"
+       },
+       {
+        "from_field": "0D_FC_NETSA",
+        "role": "key_figure",
+        "to_field": "0D_FC_NETSA"
+       }
+      ],
       "from_display_name": "Sales: orders and billing",
       "from_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
       "from_object_type": "HCPR",
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
-      "kind": "elem-provider",
+      "kind": "lineage",
       "kinds": [
-       "elem-provider"
+       "lineage"
       ],
       "resolution": "resolved",
       "to_display_name": "Sales by customer",

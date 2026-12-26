@@ -70,7 +70,8 @@ def test_the_lines_say_what_they_are(sql, mcp, variant):
     got = _diagram(mcp, sql, "ZSDC01", "both", variant=variant)
     labels = {e["label"] for e in got["edges"]}
     assert all(label and len(label) <= 24 for label in labels), labels
-    assert "provides" in labels and any(l.startswith("union") for l in labels), labels
+    assert any(l.startswith("provides") for l in labels), labels
+    assert any(l.startswith("union") for l in labels), labels
     assert any(l.startswith("transform") for l in labels), labels
     if got["renderer"] != "anofox":
         pytest.skip(got["reason"])

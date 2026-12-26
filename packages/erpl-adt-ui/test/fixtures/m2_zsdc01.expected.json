@@ -1,10 +1,16 @@
 {
  "depends_on": [
   {
-   "kind": "elem-provider",
+   "kind": "lineage",
    "to_display_name": "Sales by customer",
    "to_object_type": "ELEM",
    "to_technical_name": "ZQ_SALES_BY_CUSTOMER"
+  },
+  {
+   "kind": "lineage",
+   "to_display_name": "Sales overview",
+   "to_object_type": "ELEM",
+   "to_technical_name": "ZQ_SALES_OVERVIEW"
   },
   {
    "kind": "uses_iobj",
@@ -191,12 +197,6 @@
    "to_display_name": "ZSALESORG",
    "to_object_type": "IOBJ",
    "to_technical_name": "ZSALESORG"
-  },
-  {
-   "kind": "xref",
-   "to_display_name": "Sales overview",
-   "to_object_type": "ELEM",
-   "to_technical_name": "ZQ_SALES_OVERVIEW"
   }
  ],
  "hcpr_mapping_counts": [
@@ -428,13 +428,13 @@
   {
    "display_name": "Sales by customer",
    "flow": true,
-   "kind": "elem-provider",
+   "kind": "lineage",
    "technical_name": "ZQ_SALES_BY_CUSTOMER"
   },
   {
    "display_name": "Sales overview",
    "flow": true,
-   "kind": "xref",
+   "kind": "lineage",
    "technical_name": "ZQ_SALES_OVERVIEW"
   }
  ],

@@ -7568,14 +7568,31 @@
       "to_technical_name": "ZORDQTY"
      },
      {
+      "field_mapping": [
+       {
+        "from_field": "0D_FC_CUST",
+        "role": "row",
+        "to_field": "0D_FC_CUST"
+       },
+       {
+        "from_field": "0D_FC_DREG",
+        "role": "row",
+        "to_field": "0D_FC_DREG"
+       },
+       {
+        "from_field": "0D_FC_NETSA",
+        "role": "key_figure",
+        "to_field": "0D_FC_NETSA"
+       }
+      ],
       "from_display_name": "Sales: orders and billing",
       "from_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
       "from_object_type": "HCPR",
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
-      "kind": "elem-provider",
+      "kind": "lineage",
       "kinds": [
-       "elem-provider"
+       "lineage"
       ],
       "resolution": "resolved",
       "to_display_name": "Sales by customer",
@@ -7584,14 +7601,51 @@
       "to_technical_name": "ZQ_SALES_BY_CUSTOMER"
      },
      {
+      "field_mapping": [
+       {
+        "from_field": "0D_NW_ACTCMON",
+        "role": "variable",
+        "to_field": "0D_NW_ACTCMON"
+       },
+       {
+        "from_field": "0D_FC_CUST__0D_FC_DREG",
+        "role": "row",
+        "to_field": "0D_FC_CUST__0D_FC_DREG"
+       },
+       {
+        "from_field": "0D_FC_CUST__0D_FC_DAREA",
+        "role": "free",
+        "to_field": "0D_FC_CUST__0D_FC_DAREA"
+       },
+       {
+        "from_field": "0CALMONTH",
+        "role": "column",
+        "to_field": "0CALMONTH"
+       },
+       {
+        "from_field": "0D_FC_CUST",
+        "role": "free",
+        "to_field": "0D_FC_CUST"
+       },
+       {
+        "from_field": "0D_FC_DREG",
+        "role": "filter",
+        "to_field": "0D_FC_DREG"
+       },
+       {
+        "from_field": "0D_NW_NETV",
+        "role": "key_figure",
+        "to_field": "0D_NW_NETV"
+       }
+      ],
       "from_display_name": "Sales: orders and billing",
       "from_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
       "from_object_type": "HCPR",
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
-      "kind": "xref",
+      "kind": "lineage",
       "kinds": [
-       "xref"
+       "lineage"
       ],
       "resolution": "resolved",
       "to_display_name": "Sales overview",
@@ -8290,13 +8344,30 @@
     "chain": [
      {
       "depth": 1,
+      "field_mapping": [
+       {
+        "from_field": "0D_FC_CUST",
+        "role": "row",
+        "to_field": "0D_FC_CUST"
+       },
+       {
+        "from_field": "0D_FC_DREG",
+        "role": "row",
+        "to_field": "0D_FC_DREG"
+       },
+       {
+        "from_field": "0D_FC_NETSA",
+        "role": "key_figure",
+        "to_field": "0D_FC_NETSA"
+       }
+      ],
       "from_display_name": "Sales: orders and billing",
       "from_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
       "from_object_type": "HCPR",
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
-      "kind": "elem-provider",
-      "label": "provides",
+      "kind": "lineage",
+      "label": "provides · 3 fields",
       "resolution": "resolved",
       "to_display_name": "Sales by customer",
       "to_id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
@@ -8305,13 +8376,50 @@
      },
      {
       "depth": 1,
+      "field_mapping": [
+       {
+        "from_field": "0D_NW_ACTCMON",
+        "role": "variable",
+        "to_field": "0D_NW_ACTCMON"
+       },
+       {
+        "from_field": "0D_FC_CUST__0D_FC_DREG",
+        "role": "row",
+        "to_field": "0D_FC_CUST__0D_FC_DREG"
+       },
+       {
+        "from_field": "0D_FC_CUST__0D_FC_DAREA",
+        "role": "free",
+        "to_field": "0D_FC_CUST__0D_FC_DAREA"
+       },
+       {
+        "from_field": "0CALMONTH",
+        "role": "column",
+        "to_field": "0CALMONTH"
+       },
+       {
+        "from_field": "0D_FC_CUST",
+        "role": "free",
+        "to_field": "0D_FC_CUST"
+       },
+       {
+        "from_field": "0D_FC_DREG",
+        "role": "filter",
+        "to_field": "0D_FC_DREG"
+       },
+       {
+        "from_field": "0D_NW_NETV",
+        "role": "key_figure",
+        "to_field": "0D_NW_NETV"
+       }
+      ],
       "from_display_name": "Sales: orders and billing",
       "from_id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284",
       "from_object_type": "HCPR",
       "from_technical_name": "ZSDC01",
       "id": "76a12464fd7936c2b51990f57cc7b4088f3f890955914bd48789335273783284->1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
-      "kind": "xref",
-      "label": "provides",
+      "kind": "lineage",
+      "label": "provides · 7 fields",
       "resolution": "resolved",
       "to_display_name": "Sales overview",
       "to_id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",

@@ -7,12 +7,6 @@
    "technical_name": "ZDTP_ERP_SALES"
   },
   {
-   "display_name": "ERP Source",
-   "flow": true,
-   "kind": "lineage",
-   "technical_name": "ZRSDS_ERP"
-  },
-  {
    "display_name": "Complex Transformation",
    "flow": true,
    "kind": "lineage",
