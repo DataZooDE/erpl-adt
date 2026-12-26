@@ -59,8 +59,12 @@ erpl-adt --json bw run-query ZQ_SALES --var ZVAR_YEAR=2026 --var ZVAR_DATE=20260
 internal format (dates `YYYYMMDD`, keys with their leading zeros). Rows and columns are the query's own.
 At most 1000 rows are returned, and each query is one RFC logon.
 
-The table is the one BW answers with: total rows (`Result`, `Overall Result`) are rows of it, hierarchies add
-`..._HIER_LEVEL` columns, and a structure without a technical name has its internal ID as the column name. `--timeout` (seconds, default 120) bounds the wait for SAP.
+The table is the one BW answers with: total rows (`Result`, `Overall Result`) are rows of it, and
+hierarchies add `..._HIER_LEVEL` columns. BW names the column of a structure without a technical name (for
+example the key figures in the rows) by an internal ID; `erpl-adt` heads it with the structure's description
+instead ("Key Figures") and keeps the ID as `id` of the column in the JSON. Where there is no description, or
+another column already has that name, the ID stays the name. `--timeout` (seconds, default 120) bounds the
+wait for SAP.
 
 A mandatory variable without a value is an error of the call (category `validation`, exit code 2, a tool error
 over MCP) that names the variables: `no value for the mandatory variable(s) ZVAR_YEAR (Fiscal year)`. A

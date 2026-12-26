@@ -157,6 +157,34 @@ TEST_CASE("bw_run_query names the unfilled mandatory variables", "[bics][mcp]") 
     CHECK(text.find("sap_bics_begin") == std::string::npos);
 }
 
+TEST_CASE("a structure without a technical name is headed by its description", "[bics]") {
+    const std::string keys = "77XQU2PNZ6PN6OYPMQAKRILDV";
+    const std::string other = "AY4OIZQHNXH7MO7QI1LGAC2W7";
+    CHECK(MayBeStructureId(keys));
+    CHECK(MayBeStructureId(keys + "_HIER_LEVEL"));
+    CHECK_FALSE(MayBeStructureId("0D_NW_SOLD"));
+    CHECK_FALSE(MayBeStructureId("FY 2004"));
+
+    std::vector<RunQueryColumn> columns{
+        {keys, "VARCHAR"}, {keys + "_HIER_LEVEL", "INTEGER"}, {other, "VARCHAR"}, {"FY 2004", "DOUBLE"}};
+    NameStructureColumns(columns, {{keys, "Key Figures"}});
+    CHECK(columns[0].name == "Key Figures");
+    CHECK(columns[0].id == keys);
+    CHECK(columns[1].name == "Key Figures_HIER_LEVEL");
+    CHECK(columns[1].id == keys + "_HIER_LEVEL");
+    CHECK(columns[2].name == other);  // nothing is known about it
+    CHECK(columns[2].id.empty());
+
+    const auto json = RunQueryResultJson({"ZQ", columns, {}, false});
+    CHECK(json.at("columns").at(0).at("id") == keys);
+    CHECK_FALSE(json.at("columns").at(3).contains("id"));
+
+    // A description another column already has would hide which is which.
+    std::vector<RunQueryColumn> taken{{"Key Figures", "VARCHAR"}, {keys, "VARCHAR"}};
+    NameStructureColumns(taken, {{keys, "Key Figures"}});
+    CHECK(taken[1].name == keys);
+}
+
 TEST_CASE("the result JSON is cut to the size asked for", "[bics]") {
     RunQueryResult result{"ZQ", {{"C", "VARCHAR"}}, {}, false};
     for (int i = 0; i < 100; ++i) result.rows.push_back({std::string(100, 'x')});

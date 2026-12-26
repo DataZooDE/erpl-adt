@@ -72,6 +72,19 @@ describe('run query panel', () => {
     expect(visibleText(el)).toContain('Showing the first 2 rows.');
   });
 
+  it('keeps the internal ID of a column headed by its description', async () => {
+    const el = await show(new FakeServer(true, {
+      structuredContent: {
+        columns: [{ name: 'Key Figures', type: 'VARCHAR', id: '77XQU2PNZ6PN6OYPMQAKRILDV' }],
+        rows: [['Net Sales']],
+      },
+    }));
+    await run(el);
+    const header = deepQueryAll<HTMLTableCellElement>(el, 'th')[0]!;
+    expect(visibleText(header)).toBe('Key Figures');
+    expect(header.title).toBe('77XQU2PNZ6PN6OYPMQAKRILDV');
+  });
+
   it('shows the error of the server and an empty result', async () => {
     const failing = await show(new FakeServer(true, {
       isError: true, content: [{ type: 'text', text: '{"error":{"message":"no authorization"}}' }],

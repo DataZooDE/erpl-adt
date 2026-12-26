@@ -14,14 +14,14 @@ const MAX_ROWS = 1000;
 const NUMERIC = /^(U?(TINY|SMALL|BIG|HUGE)?INT(EGER)?|FLOAT|DOUBLE|DECIMAL.*)$/;
 
 interface Table {
-  columns: { name: string; numeric: boolean }[];
+  columns: { name: string; id: string; numeric: boolean }[];
   rows: unknown[][];
   truncated: boolean;
 }
 
 function parseTable(data: JsonObject): Table {
   return {
-    columns: rows(data.columns).map((c) => ({ name: text(c.name) ?? '', numeric: NUMERIC.test(text(c.type) ?? '') })),
+    columns: rows(data.columns).map((c) => ({ name: text(c.name) ?? '', id: text(c.id) ?? '', numeric: NUMERIC.test(text(c.type) ?? '') })),
     rows: Array.isArray(data.rows) ? (data.rows.filter(Array.isArray) as unknown[][]) : [],
     truncated: boolean(data.truncated) ?? false,
   };
@@ -147,7 +147,7 @@ export class ErplBwRunQuery extends LitElement {
       </p>
       <div class="scroll">
         <table>
-          <thead><tr>${result.columns.map((c) => html`<th class=${c.numeric ? 'numeric' : ''}>${c.name}</th>`)}</tr></thead>
+          <thead><tr>${result.columns.map((c) => html`<th class=${c.numeric ? 'numeric' : ''} title=${c.id || nothing}>${c.name}</th>`)}</tr></thead>
           <tbody>${result.rows.map((row) => html`<tr>${result.columns.map(
             (c, i) => html`<td class=${c.numeric ? 'numeric' : ''}>${row[i] ?? ''}</td>`)}</tr>`)}</tbody>
         </table>

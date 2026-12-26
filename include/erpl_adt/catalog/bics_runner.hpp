@@ -58,6 +58,7 @@ struct RunQueryRequest {
 struct RunQueryColumn {
     std::string name;
     std::string type;  // DuckDB type name
+    std::string id = {};  // BW's internal ID, when `name` is its description instead
 };
 
 struct RunQueryResult {
@@ -121,6 +122,14 @@ using RfcParameterProvider =
 // A DuckDB/RFC error without the echoed SQL and without the password.
 [[nodiscard]] std::string CleanBicsError(const std::string& message,
                                          const std::string& password);
+
+// Whether a column may be named by BW's internal ID: a structure without a
+// technical name, alone or with its "_HIER_LEVEL" column.
+[[nodiscard]] bool MayBeStructureId(const std::string& column);
+// Renames such columns to the structure's description (`texts` is by ID),
+// keeping the ID in `id`. A description another column has is not used.
+void NameStructureColumns(std::vector<RunQueryColumn>& columns,
+                          const std::map<std::string, std::string>& texts);
 
 // {query, columns:[{name,type}], rows:[[..]], row_count, truncated}. With
 // max_chars > 0, rows are dropped from the end until the text fits.
