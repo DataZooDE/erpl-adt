@@ -1,5 +1,7 @@
 #include <erpl_adt/mcp/catalog_lineage_graph.hpp>
 
+#include <erpl_adt/mcp/catalog_lineage_edge.hpp>
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -206,7 +208,9 @@ Result<std::optional<LineageGraph>, Error> BuildLineageGraph(ICatalogStore& stor
                 node.technical_name = entity->technical_name;
                 node.object_type = entity->object_type;
                 node.subtype = entity->object_subtype.value_or("");
-                node.display_name = entity->display_name;
+                // A transformation with a generated name is called by its ends.
+                const auto ends = TransformationEnds(store, *entity);
+                node.display_name = ends.empty() ? entity->display_name : ends;
             }
         }
         node.lane = LineageLane(node.object_type);

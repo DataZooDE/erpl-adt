@@ -352,6 +352,21 @@ TEST_CASE("catalog_lineage_edge: the tool", "[mcp][catalog][lineage][edge]") {
               .is_error);
 }
 
+TEST_CASE("catalog_lineage_diagram: a transformation with a generated name is called by its ends",
+          "[mcp][catalog][lineage][edge]") {
+    auto store = MakeStore();
+    const auto diagram = Execute(store, "catalog_lineage_diagram", {{"id", kDso.Value()}});
+    REQUIRE_FALSE(diagram.is_error);
+    bool seen = false;
+    for (const auto& node : diagram.structured["nodes"]) {
+        if (node["id"] != kTrf.Value()) continue;
+        seen = true;
+        CHECK(node["technical_name"] == "0KC49AEVDJSQDZREQL9B8VEXEGOG4ZSG");
+        CHECK(node["display_name"] == "SRC \xe2\x86\x92 DSO");
+    }
+    CHECK(seen);
+}
+
 TEST_CASE("catalog_field_lineage_diagram: the way up from a query field, drawn by field",
           "[mcp][catalog][lineage][fieldtrace]") {
     auto store = MakeStore();
