@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <map>
 #include <mutex>
@@ -201,7 +202,7 @@ private:
             "CREATE OR REPLACE TABLE nodes(id VARCHAR, title VARCHAR, status VARCHAR, "
             "lane VARCHAR, seq INTEGER);"
             "CREATE OR REPLACE TABLE edges(source VARCHAR, target VARCHAR, style VARCHAR, "
-            "seq INTEGER, label VARCHAR)");
+            "seq INTEGER, label VARCHAR, width DOUBLE)");
         if (create->HasError()) return create->GetError();
 
         duckdb::Appender nodes(*con_, "nodes");
@@ -217,19 +218,24 @@ private:
 
         // One line per pair of nodes, as anofox draws it: solid data flow,
         // dotted when the pair is only linked by `uses`.
+        // An edge that names its style and width keeps them.
         std::map<std::pair<std::string, std::string>, bool> only_uses;
-        std::map<std::pair<std::string, std::string>, std::string> labels;
+        std::map<std::pair<std::string, std::string>, const LineageGraphEdge*> first;
         for (const auto& edge : graph.edges) {
-            auto at = only_uses.emplace(std::make_pair(edge.from_id, edge.to_id), true).first;
+            const auto ends = std::make_pair(edge.from_id, edge.to_id);
+            auto at = only_uses.emplace(ends, true).first;
             at->second = at->second && edge.kind == "uses";
-            labels.emplace(std::make_pair(edge.from_id, edge.to_id), edge.label);
+            first.emplace(ends, &edge);
         }
         duckdb::Appender edges(*con_, "edges");
         seq = 0;
         for (const auto& [ends, dotted] : only_uses) {
+            const auto& edge = *first.at(ends);
+            const auto style = !edge.style.empty() ? edge.style : dotted ? "dotted" : "solid";
             edges.AppendRow(duckdb::Value(ends.first), duckdb::Value(ends.second),
-                            duckdb::Value(dotted ? "dotted" : "solid"),
-                            duckdb::Value::INTEGER(seq++), duckdb::Value(labels.at(ends)));
+                            duckdb::Value(style), duckdb::Value::INTEGER(seq++),
+                            duckdb::Value(edge.label),
+                            edge.width > 0 ? duckdb::Value::DOUBLE(edge.width) : duckdb::Value());
         }
         edges.Close();
         return std::nullopt;
@@ -239,7 +245,7 @@ private:
         const char* theme = variant == DiagramVariant::Dark ? kAnofoxThemeDark : kAnofoxThemeLight;
         auto result = con_->Query(
             "SELECT anofox_plot_diagram(n, edges := (SELECT list({'source': source, 'target': "
-            "target, 'style': style, 'label': label} ORDER BY seq) FROM edges), "
+            "target, 'style': style, 'label': label, 'width': width} ORDER BY seq) FROM edges), "
             "direction := 'LR', theme := " +
             Quoted(theme) + ", width := " + std::to_string(width) +
             ", height := " + std::to_string(height) + ") FROM nodes n");
@@ -300,10 +306,12 @@ std::string StyleLineageSvg(const std::string& svg, const LineageGraph& graph,
         if (node.depth == 0) current = XmlEscaped(node.id);
     }
     std::map<std::pair<std::string, std::string>, bool> only_uses;
+    std::map<std::pair<std::string, std::string>, double> widths;
     for (const auto& edge : graph.edges) {
         const auto pair = std::make_pair(XmlEscaped(edge.from_id), XmlEscaped(edge.to_id));
         auto at = only_uses.emplace(pair, true).first;
         at->second = at->second && edge.kind == "uses";
+        if (edge.width > 0) widths.emplace(pair, edge.width);
     }
 
     std::string out;
@@ -327,6 +335,15 @@ std::string StyleLineageSvg(const std::string& svg, const LineageGraph& graph,
                 const auto& color = pair->second ? colors.muted : colors.accent;
                 SetAttribute(tag, "stroke", color);
                 if (Attribute(tag, "fill") != "none") SetAttribute(tag, "fill", color);
+            }
+            // The extension's releases before EDGES `width` draw every line alike.
+            const auto width = widths.find(pair != only_uses.end() ? pair->first
+                                                                   : std::make_pair(std::string(),
+                                                                                    std::string()));
+            if (width != widths.end() && tag.rfind("<polyline", 0) == 0) {
+                char text[16];
+                std::snprintf(text, sizeof text, "%.2f", width->second);
+                SetAttribute(tag, "stroke-width", text);
             }
         } else if (HasClass(tag, "dp-node")) {
             if (!current.empty() && Attribute(tag, "data-node") == current) {

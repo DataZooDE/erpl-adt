@@ -33,7 +33,8 @@ struct DiagramColors {
 // What anofox_plot_diagram has no argument for, applied to its SVG: data flow
 // in the accent colour and `uses`-only links muted, the entity asked about
 // (depth 0) framed and marked data-current="true", the display name in the
-// muted colour under the technical name.
+// muted colour under the technical name, and the width of an edge that names
+// one (the extension's releases before EDGES `width` ignore it).
 [[nodiscard]] std::string StyleLineageSvg(const std::string& svg, const LineageGraph& graph,
                                           const DiagramColors& colors);
 

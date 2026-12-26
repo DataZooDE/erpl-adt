@@ -144,6 +144,8 @@ const std::vector<ToolMetadata>& ToolMetadataTable() {
         {"catalog_lineage",        "Read catalog lineage",          Reads()},
         {"catalog_lineage_diagram", "Draw catalog lineage",         Reads()},
         {"catalog_field_lineage",  "Trace a field upstream",        Reads()},
+        {"catalog_field_lineage_diagram", "Draw a field's lineage",   Reads()},
+        {"catalog_lineage_edge",   "Read a lineage arrow's fields", Reads()},
         {"catalog_driver_tree",    "Read catalog driver tree",      Reads()},
         {"catalog_sync_status",    "Read catalog sync status",      Reads()},
         {"catalog_stats",          "Read catalog statistics",       Reads()},

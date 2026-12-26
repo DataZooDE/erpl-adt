@@ -69,6 +69,8 @@ struct LineageGraphEdge {
     std::string to_id;
     std::string kind;
     std::string label{};  // what the line says, at most 24 characters
+    double width = 0;     // the line's width in px; 0: the renderer's own
+    std::string style{};  // solid, dotted, ...; empty: dotted for `uses` only, else solid
 };
 
 struct LineageGraph {
