@@ -1,4 +1,5 @@
 #include <erpl_adt/adt/call_deadline.hpp>
+#include <erpl_adt/adt/rfc_system_check.hpp>
 #include <erpl_adt/adt/rfc_tunnel_session.hpp>
 
 #ifdef ERPL_ADT_WITH_RFC
@@ -153,6 +154,16 @@ public:
         if (user.IsErr()) { Close(); return Result<void, Error>::Err(std::move(user).Error()); }
         user_ = std::move(user).Value();
         if (user_.empty()) { Close(); return Result<void, Error>::Err(Invalid("RFC server did not report the authenticated user")); }
+        if (const auto expected = parameters_.find("sysid"); expected != parameters_.end()) {
+            unsigned sid_length = 0;
+            while (sid_length < 8 && attributes.sysId[sid_length]) ++sid_length;
+            auto reported = Decode(attributes.sysId, sid_length);
+            if (reported.IsErr()) { Close(); return Result<void, Error>::Err(std::move(reported).Error()); }
+            if (auto refused = CheckRfcSystemId(expected->second, reported.Value())) {
+                Close();
+                return Result<void, Error>::Err(Invalid(*refused));
+            }
+        }
         return Result<void, Error>::Ok();
     }
     Result<HttpResponse, Error> Execute(std::string_view method, std::string_view path,

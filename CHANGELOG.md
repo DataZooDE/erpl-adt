@@ -3,6 +3,16 @@
 All notable changes to `erpl-adt` are documented here. Versions follow `vYYYY.MM.DD` (the date of the
 release); same-day re-cuts append `.N`. Earlier releases are described in their GitHub release notes.
 
+## v2026.12.25.1
+
+The `v2026.12.25` tag was never published (its macOS x86_64 build failed); this re-cut contains everything
+listed under it.
+
+- **[fix]** The RFC/SNC transport is built from the current erpl-proto main line instead of a feature-branch
+  revision. The macOS x86_64 release build works again.
+- **[fix]** A connection selected through a message server is refused when the SAP system it reaches does not
+  report the configured system ID (`--message-server-sid`). The check now runs in erpl-adt itself.
+
 ## v2026.12.25
 
 - **[fix]** DuckDB's `json` extension is built in: the lineage diagram no longer needs to download it, so it
