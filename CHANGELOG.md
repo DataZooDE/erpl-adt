@@ -5,6 +5,12 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 ## Unreleased
 
+- **[feature]** Field lineage: `catalog lineage <db> <id> --field <name>` and the MCP tool `catalog_field_lineage`
+  follow one field of a query back through CompositeProvider, DataStore object and transformation rule to the
+  DataSource. A query's edge from its InfoProvider is now a `lineage` edge with the fields it reads.
+- **[feature]** BW transformations and DTPs on systems without their BW Modeling resources (BW on NetWeaver, where
+  `/sap/bw/modeling` answers 404): rules, fields, routines and DTP settings are read from the BW tables over the
+  data preview. DTP filters cannot be read this way.
 - **[fix]** Web UI: the line between an object page and its details panel runs the full height while the page
   scrolls, with its fold button at the bottom; a query's page no longer repeats its fields in a generic table below
   rows, columns and key figures.
