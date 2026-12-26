@@ -234,9 +234,7 @@ TEST_CASE("Field trace: with the transformation in a DTP graph, fields go throug
     const auto adso = Id("ADSO", "ZADSO");
     CatalogFeed feed;
     feed.edges = conversion.edges;
-    const auto* direct = EdgeBetween(feed, rsds, adso);  // the flow as drawn stays
-    REQUIRE(direct != nullptr);
-    CHECK_FALSE(direct->field_mapping_json.empty());
+    CHECK(EdgeBetween(feed, rsds, adso) == nullptr);  // no short cut past the transformation
     const auto* in = EdgeBetween(feed, rsds, trfn);
     REQUIRE(in != nullptr);
     CHECK(in->field_mapping_json.find(R"("to_field":"MATNR")") != std::string::npos);

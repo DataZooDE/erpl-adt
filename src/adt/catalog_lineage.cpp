@@ -174,9 +174,10 @@ BwLineageConversion ConvertBwLineageGraph(const std::string& system_sid,
 
         auto key = std::make_pair(from_it->second.Value(), to_it->second.Value());
 
-        // With the transformation known, a field also goes through it: in under
-        // its source name, out by the rule. The same edges as the transformation's
-        // own, so that a field trace can name the rule.
+        // With the transformation known, a field goes through it: in under its
+        // source name, out by the rule. The same edges as the transformation's
+        // own, so that a field trace names the rule and the diagram draws no
+        // second line source -> target.
         if (kFieldEdgeTypes.count(edge.type) && !transformation_id.empty() &&
             key.first != transformation_id && key.second != transformation_id) {
             auto from_field_it = node_owner_field.find(edge.from);
@@ -203,7 +204,7 @@ BwLineageConversion ConvertBwLineageGraph(const std::string& system_sid,
                 if (it != edge.attributes.end()) out.*member = it->second;
             }
             field_mappings[{transformation_id, key.second}].push_back(std::move(out));
-            // The direct edge stays as well: the flow source -> target, as drawn.
+            continue;  // no short cut source -> target past the transformation
         }
 
         if (kObjectEdgeTypes.count(edge.type) || kUsesEdgeTypes.count(edge.type)) {

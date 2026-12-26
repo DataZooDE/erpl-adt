@@ -332,6 +332,7 @@ TEST_CASE("lineage edge labels: kind, ends and field count", "[mcp][catalog][dia
     CHECK(LineageEdgeLabel("lineage", "ADSO", "ADSO", "", 0) == "load");
     CHECK(LineageEdgeLabel("hcpr_input", "ADSO", "HCPR", "union", 1) == "union \xc2\xb7 1 field");
     CHECK(LineageEdgeLabel("hcpr_input", "ADSO", "HCPR", "join", 0) == "join");
+    CHECK(LineageEdgeLabel("lineage", "HCPR", "ELEM", "", 5) == "provides \xc2\xb7 5 fields");
     CHECK(LineageEdgeLabel("xref", "HCPR", "ELEM", "", 0) == "provides");
     CHECK(LineageEdgeLabel("xref", "CUBE", "MPRO", "", 0) == "used by");
     CHECK(LineageEdgeLabel("trfn_lookup", "ADSO", "TRFN", "", 0) == "lookup");
