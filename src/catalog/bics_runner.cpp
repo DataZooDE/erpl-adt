@@ -108,6 +108,37 @@ void SetEnvironmentDefault(const char* name, const std::string& value) {
 #endif
 }
 
+// erpl lists ("NAME (text), ...") every mandatory variable that was not given,
+// one with a default too. BW says which it waits for in BRAIN 629 messages, so
+// those are named; without one, all of erpl's.
+std::string MissingVariables(const std::string& messages, const std::string& listed) {
+    static const std::regex kNext(R"(, (?=[A-Z0-9_/$]+ \())");
+    std::string requests;
+    for (auto at = messages.find("BRAIN 629]"); at != std::string::npos;
+         at = messages.find("BRAIN 629]", at + 1)) {
+        requests += messages.substr(at + 10, messages.find(';', at) - at - 10) + " ";
+    }
+    std::string all;
+    std::string asked;
+    for (std::sregex_token_iterator it(listed.begin(), listed.end(), kNext, -1), end; it != end;
+         ++it) {
+        std::string item = it->str();
+        const auto open = item.find(" (");
+        const auto name = item.substr(0, open);
+        const auto text = open == std::string::npos
+                              ? std::string()
+                              : item.substr(open + 2, item.size() - open - 3);
+        // A variable without a description is given its name twice.
+        if (text == name) item = name;
+        all += (all.empty() ? "" : ", ") + item;
+        if (requests.find(name + " ") != std::string::npos ||
+            (!text.empty() && requests.find(text) != std::string::npos)) {
+            asked += (asked.empty() ? "" : ", ") + item;
+        }
+    }
+    return asked.empty() ? all : asked;
+}
+
 nlohmann::json ToJson(const duckdb::Value& value) {
     using duckdb::LogicalTypeId;
     if (value.IsNull()) return nullptr;
@@ -499,14 +530,11 @@ Error BicsQueryError(const std::string& query, const std::string& message) {
                         "BW queries use RFC, not HTTP: check --rfc-sysnr (SAP_RFC_SYSNR, default "
                         "00) and --rfc-host; the gateway port is 33<sysnr>.");
     }
-    // erpl names the variables BW waits for, whichever way BW refused.
     static const std::string kUnfilled = "Unfilled mandatory BEx variables: ";
     if (const auto at = message.find(kUnfilled); at != std::string::npos) {
         const auto from = at + kUnfilled.size();
-        auto names = message.substr(from, message.find(". Supply them", from) - from);
-        // A variable without a description is given its name twice.
-        static const std::regex kRepeated(R"(([A-Z0-9_/$]+) \(\1\))");
-        names = std::regex_replace(names, kRepeated, "$1");
+        const auto names = MissingVariables(
+            message.substr(0, at), message.substr(from, message.find(". Supply them", from) - from));
         return RunError(query, "no value for the mandatory variable(s) " + names,
                         ErrorCategory::Validation,
                         "Give each one with --var NAME=VALUE (\"variables\" over MCP, its field "

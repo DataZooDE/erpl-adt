@@ -133,8 +133,8 @@ TEST_CASE("an unfilled mandatory variable is the caller's error and is named", "
     const auto error = BicsQueryError("ZQ", kRejectedUnfilled);
     CHECK(error.category == ErrorCategory::Validation);
     CHECK(error.ExitCode() == 2);
-    CHECK(error.message ==
-          "no value for the mandatory variable(s) 0D_FC_P02, 0D_FC_P21 (Product Group)");
+    // 0D_FC_P21 has a default and BW asks only for the other one.
+    CHECK(error.message == "no value for the mandatory variable(s) 0D_FC_P02");
     CHECK(error.hint.value_or("").find("--var NAME=VALUE") != std::string::npos);
 
     // BW can also refuse to open the query, which DuckDB reports as another error.
@@ -144,6 +144,16 @@ TEST_CASE("an unfilled mandatory variable is the caller's error and is named", "
               "year). Supply them with sap_bics_begin(..., variables => []).");
     CHECK(refused.category == ErrorCategory::Validation);
     CHECK(refused.message == "no value for the mandatory variable(s) ZYEAR (Fiscal year)");
+
+    // Without BW's own request (BRAIN 629) every one erpl names is listed; BW
+    // may also ask by the description.
+    const std::string listed =
+        "Unfilled mandatory BEx variables: ZA (ZA), ZB (Year, fiscal). Supply them with x.";
+    CHECK(BicsQueryError("ZQ", "Invalid Input Error: " + listed).message ==
+          "no value for the mandatory variable(s) ZA, ZB (Year, fiscal)");
+    CHECK(BicsQueryError("ZQ", "Invalid Input Error: [E BRAIN 629] Geben Sie einen Wert für Year, "
+                               "fiscal an; " + listed)
+              .message == "no value for the mandatory variable(s) ZB (Year, fiscal)");
 }
 
 TEST_CASE("bw_run_query names the unfilled mandatory variables", "[bics][mcp]") {
@@ -153,7 +163,7 @@ TEST_CASE("bw_run_query names the unfilled mandatory variables", "[bics][mcp]") 
     CHECK(answer.is_error);
     const auto text = answer.content.at(0).at("text").get<std::string>();
     CHECK(text.find("\"category\":\"validation\"") != std::string::npos);
-    CHECK(text.find("mandatory variable(s) 0D_FC_P02, 0D_FC_P21") != std::string::npos);
+    CHECK(text.find("mandatory variable(s) 0D_FC_P02") != std::string::npos);
     CHECK(text.find("sap_bics_begin") == std::string::npos);
 }
 

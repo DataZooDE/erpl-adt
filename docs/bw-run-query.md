@@ -67,8 +67,8 @@ another column already has that name, the ID stays the name. `--timeout` (second
 wait for SAP.
 
 A mandatory variable without a value is an error of the call (category `validation`, exit code 2, a tool error
-over MCP) that names the variables: `no value for the mandatory variable(s) ZVAR_YEAR (Fiscal year)`. A
-mandatory variable with a default value uses it when none is given.
+over MCP) that names the variables BW asks for: `no value for the mandatory variable(s) ZVAR_YEAR (Fiscal
+year)`. A mandatory variable with a default value uses it when none is given.
 
 ## MCP
 
