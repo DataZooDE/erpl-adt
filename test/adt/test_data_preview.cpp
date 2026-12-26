@@ -37,7 +37,8 @@ Result<HttpResponse, Error> Http(int status, const std::string& body = "") {
 // Captured from an ABAP platform 2023 trial (A4H).
 std::string Captured(const std::string& name) {
     std::string file = __FILE__;
-    file = file.substr(0, file.find("/adt/")) + "/testdata/datapreview/" + name;
+    const auto test_dir = file.substr(0, file.find_last_of("/\\"));  // .../test/adt (either separator)
+    file = test_dir.substr(0, test_dir.find_last_of("/\\")) + "/testdata/datapreview/" + name;
     std::ifstream in(file, std::ios::binary);
     REQUIRE(in.good());
     std::ostringstream text;
