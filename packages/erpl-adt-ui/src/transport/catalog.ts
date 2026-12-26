@@ -5,7 +5,9 @@ import {
   parseDriverTree,
   parseEdgePage,
   parseEntity,
+  parseFieldDiagram,
   parseLineage,
+  parseLineageEdge,
   parseObjectSubtypes,
   parseObjectTypes,
   parseSearchPage,
@@ -157,6 +159,20 @@ export abstract class McpCatalogTransport implements CatalogTransport {
     // All of the picture, however large: it is drawn, not read by a model.
     const args = { id, direction, max_depth: maxDepth, variant, include_svg: true };
     return parseDiagram(await this.callTool('catalog_lineage_diagram', args));
+  }
+
+  async lineageEdge(fromId: string, toId: string) {
+    return parseLineageEdge(await this.callTool('catalog_lineage_edge', { from_id: fromId, to_id: toId }));
+  }
+
+  async fieldLineageDiagram(
+    id: string,
+    field: string,
+    options: { direction?: LineageDirection; maxDepth?: number; variant?: 'light' | 'dark' } = {},
+  ) {
+    const { direction, maxDepth, variant } = options;
+    const args = { id, field, direction, max_depth: maxDepth, variant };
+    return parseFieldDiagram(await this.callTool('catalog_field_lineage_diagram', args));
   }
 
   async driverTree(id: string) {
