@@ -1,5 +1,6 @@
 // The data flow around an entity as the server draws it. Where there is no picture, whatever is
-// slotted into `fallback` (a table) stands in, under one line that says why.
+// slotted into `fallback` (a table) stands in, under one line that says why. A click on an arrow
+// opens what it carries, field by field, in a panel beside the picture.
 import { consume } from '@lit/context';
 import { css, html, LitElement, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -10,10 +11,13 @@ import { routePath, type Route } from '../../shell/router';
 import { base } from '../../theme/shared';
 import type { CatalogTransport } from '../../transport/types';
 import { emitNavigate, followLink } from '../shared/navigate';
+import { isOpaqueName } from '../shared/types';
 import { PanelsController } from '../shared/panels';
 import '../shared/splitter';
 import { sanitizeSvg } from '../shared/svg';
 import { transportContext } from '../shared/transport-context';
+import type { EdgeRef } from './edge-panel';
+import './edge-panel';
 
 interface Picture {
   diagram: LineageDiagram;
@@ -42,7 +46,7 @@ function cutNote({ upstream, downstream }: { upstream: number; downstream: numbe
 }
 
 /** The colour scheme on screen: the one the host set (tokens.css), else the system's. */
-function variant(): 'light' | 'dark' {
+export function variant(): 'light' | 'dark' {
   const set = document.documentElement.dataset.theme;
   if (set === 'light' || set === 'dark') return set;
   return window.matchMedia?.(DARK).matches ? 'dark' : 'light';
@@ -65,11 +69,14 @@ export class ErplLineageGraph extends LitElement {
   @state() private unavailable = '';
   /** Null: fitted to the width. */
   @state() private zoom: number | null = null;
+  /** The arrow whose fields the panel shows. */
+  @state() private arrow?: EdgeRef;
 
   /** The drawing's own size. */
   private natural = 0;
   private naturalHeight = 0;
   private resize?: ResizeObserver;
+  private observed?: HTMLElement;
   /** The picture, width and height the current node was last brought into view for. */
   private centred = '';
   private shown?: Picture;
@@ -100,6 +107,25 @@ export class ErplLineageGraph extends LitElement {
       rect[data-node].current { fill: var(--primary-soft); stroke: var(--primary); stroke-width: 2.5px; }
       rect[data-node]:focus-visible { outline: none; stroke: var(--primary); stroke-width: 4px; }
       :host([thumbnail]) rect[data-node] { pointer-events: none; }
+      /* An arrow is clicked anywhere near its line, on its head or on its label. */
+      polyline.edge-hit { stroke: transparent; fill: none; pointer-events: stroke; cursor: pointer; }
+      polyline.dp-edge[data-arrow], polygon[data-arrow], text[data-arrow] { cursor: pointer; }
+      polyline.edge-hit:hover + polyline.dp-edge, polyline.dp-edge[data-arrow]:hover,
+      polyline.dp-edge.selected { stroke: var(--primary); stroke-width: 3.5px; }
+      polyline.dp-edge[data-arrow]:focus { outline: none; }
+      polyline.dp-edge[data-arrow]:focus-visible { stroke: var(--primary); stroke-width: 5px; }
+      text[data-arrow]:hover, text[data-arrow].selected { fill: var(--primary); text-decoration: underline; }
+      polygon[data-arrow].selected { fill: var(--primary); stroke: var(--primary); }
+      .body.with-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 36%);
+        gap: var(--space-sm); align-items: start; }
+      .body > erpl-edge-panel { max-height: var(--erpl-graph-max-height, 75vh); overflow: auto;
+        padding: var(--space-sm); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+        background: var(--canvas-bg); }
+      :host { display: block; container-type: inline-size; }
+      @container (max-width: 760px) {
+        .body.with-panel { grid-template-columns: minmax(0, 1fr); }
+        .body > erpl-edge-panel { max-height: none; }
+      }
       a { display: block; }
       .note { margin-top: var(--space-xs); }
     `,
@@ -128,6 +154,7 @@ export class ErplLineageGraph extends LitElement {
       this.picture = undefined;
       this.unavailable = '';
       this.zoom = null;
+      this.arrow = undefined;
       void this.load();
     }
   }
@@ -157,6 +184,12 @@ export class ErplLineageGraph extends LitElement {
       // In a frame, what loads above the graph moves it down: its view grows then.
       const view = (this.getRootNode() as ShadowRoot).host;
       if (view) this.resize.observe(view);
+    }
+    // The arrow's panel takes room beside the canvas: the drawing fits again then.
+    if (this.resize && this.observed !== canvas) {
+      if (this.observed) this.resize.unobserve(this.observed);
+      this.resize.observe(canvas);
+      this.observed = canvas;
     }
     this.fitFrame(canvas);
     const room = canvas.clientWidth;
@@ -207,9 +240,12 @@ export class ErplLineageGraph extends LitElement {
     return Math.min(MAX_FIT, Math.max(MIN_FIT, Math.min(room / this.natural, tallest)));
   }
 
-  /** Scrolls the canvas, not the page, to put a current node that is out of sight in its middle. */
+  /**
+   * Scrolls the canvas, not the page, to put the arrow whose fields are open, else the current
+   * node, in its middle when it is out of sight.
+   */
   private centre(canvas: HTMLElement): void {
-    const node = canvas.querySelector('rect.current');
+    const node = canvas.querySelector('polyline.dp-edge.selected') ?? canvas.querySelector('rect.current');
     if (!node) return;
     const at = node.getBoundingClientRect();
     const box = canvas.getBoundingClientRect();
@@ -275,10 +311,81 @@ export class ErplLineageGraph extends LitElement {
       const name = node.displayName === node.technicalName ? '' : node.displayName;
       rect.setAttribute('aria-label', [node.technicalName, node.subtype || node.objectType, name].filter(Boolean).join(', '));
     }
+    if (!this.thumbnail) this.prepareArrows(svg, diagram);
     return svg;
   }
 
+  /**
+   * Makes each arrow a button: a wide, invisible line under it takes the pointer, its head and its
+   * label take a click too, and the line itself takes the keyboard.
+   */
+  private prepareArrows(svg: SVGSVGElement, diagram: LineageDiagram): void {
+    // A generated name says nothing when read aloud: its description does.
+    const names = new Map(diagram.nodes.map((node) => [node.id,
+      isOpaqueName(node.technicalName) && node.displayName ? node.displayName : node.technicalName]));
+    const drawn = new Set(diagram.edges.map((e) => `${e.fromId}>${e.toId}`));
+    const label = new Map<string, string>();
+    for (const text of svg.querySelectorAll('text.dp-edge-label')) {
+      label.set(`${text.getAttribute('data-from')}>${text.getAttribute('data-to')}`, text.textContent ?? '');
+    }
+    for (const part of svg.querySelectorAll('[data-from][data-to]')) {
+      const key = `${part.getAttribute('data-from')}>${part.getAttribute('data-to')}`;
+      if (!drawn.has(key)) continue;
+      part.setAttribute('data-arrow', key);
+      if (part.localName === 'text') part.removeAttribute('pointer-events');
+      if (part.localName !== 'polyline' || !part.classList.contains('dp-edge')) continue;
+      const hit = part.cloneNode(false) as SVGPolylineElement;
+      hit.removeAttribute('class');
+      hit.classList.add('edge-hit');
+      hit.removeAttribute('tabindex');
+      hit.setAttribute('stroke-width', '14');
+      hit.setAttribute('aria-hidden', 'true');
+      part.before(hit);
+      const [from, to] = [part.getAttribute('data-from')!, part.getAttribute('data-to')!];
+      const said = label.get(key) || 'link';
+      part.setAttribute('tabindex', '0');
+      part.setAttribute('role', 'button');
+      part.setAttribute('aria-label', `${said}: ${names.get(from) ?? from} to ${names.get(to) ?? to}. Show its fields`);
+    }
+    this.markArrow(svg);
+  }
+
+  /** Marks the arrow the panel shows. */
+  private markArrow(svg = this.picture?.svg): void {
+    if (!svg) return;
+    const key = this.arrow ? `${this.arrow.fromId}>${this.arrow.toId}` : '';
+    for (const part of svg.querySelectorAll('[data-arrow]')) {
+      part.classList.toggle('selected', part.getAttribute('data-arrow') === key);
+    }
+  }
+
+  private async showArrow(arrow: EdgeRef | undefined, focusPanel: boolean): Promise<void> {
+    this.arrow = arrow;
+    this.markArrow();
+    if (!arrow || !focusPanel) return;
+    await this.updateComplete;
+    const panel = this.renderRoot.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>('erpl-edge-panel');
+    await panel?.updateComplete;
+    panel?.focus();
+  }
+
+  private closeArrow(): void {
+    const key = this.arrow && `${this.arrow.fromId}>${this.arrow.toId}`;
+    void this.showArrow(undefined, false);
+    if (!key) return;
+    const line = [...(this.picture?.svg.querySelectorAll<SVGElement>('polyline.dp-edge[data-arrow]') ?? [])]
+      .find((p) => p.getAttribute('data-arrow') === key);
+    line?.focus();
+  }
+
   private open(event: Event): void {
+    const part = (event.target as Element).closest('[data-arrow]');
+    if (part && !this.thumbnail) {
+      const [fromId, toId] = [part.getAttribute('data-from')!, part.getAttribute('data-to')!];
+      event.preventDefault();
+      void this.showArrow({ fromId, toId }, event instanceof KeyboardEvent);
+      return;
+    }
     const node = (event.target as Element).closest('rect[data-node]');
     const id = node?.getAttribute('data-node');
     if (this.thumbnail || !id || !this.picture?.diagram.nodes.some((n) => n.id === id)) return;
@@ -291,6 +398,7 @@ export class ErplLineageGraph extends LitElement {
     else if (event.key === '+' || event.key === '=') this.zoomBy(STEP);
     else if (event.key === '-') this.zoomBy(1 / STEP);
     else if (event.key === '0') this.fit();
+    else if (event.key === 'Escape' && this.arrow) this.closeArrow();
   }
 
   override render() {
@@ -313,8 +421,17 @@ export class ErplLineageGraph extends LitElement {
         <button type="button" aria-label="Zoom in" title="Zoom in (+)" @click=${() => this.zoomBy(STEP)}>+</button>
         <button type="button" aria-label="Fit to view" title="Fit to view (0)" @click=${() => this.fit()}>Fit</button>
       </div>
-      <div class="canvas" tabindex="0" aria-label="Lineage graph; plus, minus and 0 zoom"
-        @click=${this.open} @keydown=${this.onKey}>${svg}</div>
+      <div class="body ${this.arrow ? 'with-panel' : ''}">
+        <div class="canvas" tabindex="0" aria-label="Lineage graph; plus, minus and 0 zoom; select an arrow for its fields"
+          @click=${this.open} @keydown=${this.onKey}>${svg}</div>
+        ${this.arrow
+          ? html`<erpl-edge-panel role="region" aria-label="Fields of the arrow" from-id=${this.arrow.fromId}
+              to-id=${this.arrow.toId} .transport=${this.transport}
+              @keydown=${(event: KeyboardEvent) => event.key === 'Escape' && this.closeArrow()}
+              @erpl-edge-close=${() => this.closeArrow()}
+              @erpl-edge-open=${(event: CustomEvent<EdgeRef>) => void this.showArrow(event.detail, true)}></erpl-edge-panel>`
+          : nothing}
+      </div>
       ${this.resizable
         ? html`<erpl-splitter pane="above" label="Resize lineage graph height" .panel=${this.height}
             .now=${this.tall} .limit=${this.height.max}></erpl-splitter>`

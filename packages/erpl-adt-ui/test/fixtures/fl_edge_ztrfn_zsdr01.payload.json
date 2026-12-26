@@ -1,0 +1,131 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "from_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+    "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "fields": [
+     {
+      "changes": false,
+      "from_fields": [
+       "MATNR"
+      ],
+      "kind": "direct",
+      "rule": "1",
+      "rule_type": "StepDirect",
+      "to_field": "MATERIAL"
+     },
+     {
+      "changes": true,
+      "from_fields": [
+       "WERKS"
+      ],
+      "kind": "conversion",
+      "rule": "2",
+      "rule_type": "StepConversion",
+      "to_field": "PLANT"
+     },
+     {
+      "changes": true,
+      "formula": "SOURCE_FIELDS-AMOUNT * 1.19",
+      "from_fields": [
+       "AMOUNT",
+       "WAERS"
+      ],
+      "kind": "formula",
+      "rule": "3",
+      "rule_type": "StepFormula",
+      "to_field": "AMOUNT_LOC"
+     },
+     {
+      "changes": true,
+      "constant": "X",
+      "from_fields": [],
+      "kind": "constant",
+      "rule": "4",
+      "rule_type": "StepConstant",
+      "to_field": "FIXED_FLAG"
+     },
+     {
+      "changes": true,
+      "from_fields": [
+       "MATERIAL"
+      ],
+      "kind": "routine",
+      "routine": {
+       "class": "ZCL_TRFN_ROUTINE",
+       "kind": "field",
+       "method": "MAP_FIELD"
+      },
+      "rule": "5",
+      "rule_type": "StepRoutine",
+      "to_field": "MATERIAL"
+     },
+     {
+      "changes": true,
+      "from_fields": [
+       "MATERIAL"
+      ],
+      "kind": "read",
+      "lookup": {
+       "object": "0MATERIAL",
+       "type": "IOBJ"
+      },
+      "rule": "6",
+      "rule_type": "StepRead",
+      "to_field": "MATERIAL"
+     }
+    ],
+    "from": {
+     "display_name": "Complex Transformation",
+     "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+     "object_type": "TRFN",
+     "technical_name": "ZTRFN_COMPLEX"
+    },
+    "kinds": [
+     "lineage"
+    ],
+    "label": "transform · 4 fields",
+    "routines": [
+     {
+      "class": "ZCL_TRFN_ROUTINE",
+      "kind": "start",
+      "method": "START_FORM"
+     },
+     {
+      "class": "ZCL_TRFN_ROUTINE",
+      "kind": "end",
+      "method": "END_FORM"
+     },
+     {
+      "class": "ZCL_TRFN_ROUTINE",
+      "kind": "expert",
+      "method": "EXPERT_FORM"
+     }
+    ],
+    "to": {
+     "display_name": "ZSDR01",
+     "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+     "object_type": "ADSO",
+     "technical_name": "ZSDR01"
+    },
+    "transformation": {
+     "display_name": "Complex Transformation",
+     "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+     "object_type": "TRFN",
+     "technical_name": "ZTRFN_COMPLEX"
+    }
+   },
+   "tool": "catalog_lineage_edge"
+  }
+ ],
+ "case": "fl_edge_ztrfn_zsdr01"
+}

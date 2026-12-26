@@ -10,7 +10,9 @@ import type {
   CatalogStats,
   CatalogSyncRun,
   DriverTreeField,
+  FieldLineageDiagram,
   JsonObject,
+  LineageEdgeDetail,
   LineageDiagram,
   LineageDirection,
 } from '../models';
@@ -58,6 +60,14 @@ export interface CatalogTransport {
     id: string,
     options?: { direction?: LineageDirection; maxDepth?: number; variant?: 'light' | 'dark' },
   ): Promise<LineageDiagram>;
+  /** What the arrow from one entity to another in the lineage diagram stands for, field by field. */
+  lineageEdge(fromId: string, toId: string): Promise<LineageEdgeDetail>;
+  /** One field's way, upstream and downstream, as a picture and as hops. */
+  fieldLineageDiagram(
+    id: string,
+    field: string,
+    options?: { direction?: LineageDirection; maxDepth?: number; variant?: 'light' | 'dark' },
+  ): Promise<FieldLineageDiagram>;
   driverTree(id: string): Promise<DriverTreeField[]>;
   /** Newest first. */
   syncStatus(options?: { maxResults?: number }): Promise<CatalogSyncRun[]>;

@@ -10,6 +10,7 @@ import { LENSES, routePath, VIEWS, type RelationLens, type RelationView } from '
 import { base } from '../../theme/shared';
 import type { CatalogTransport } from '../../transport/types';
 import '../lineage';
+import '../lineage/field-lineage';
 import '../shared/divided-table';
 import { neighbors, type Neighbor, type Relation } from '../shared/edges';
 import { emitNavigate, followLink } from '../shared/navigate';
@@ -38,6 +39,7 @@ const TABS: Record<RelationLens, { label: string; empty: string }> = {
   upstream: { label: 'Upstream', empty: 'Nothing upstream of this entity' },
   downstream: { label: 'Downstream', empty: 'Nothing downstream of this entity' },
   lineage: { label: 'Lineage', empty: 'No data flow is recorded for this entity' },
+  fields: { label: 'Field lineage', empty: '' },
   drivers: { label: 'Drivers', empty: 'No calculated fields' },
 };
 
@@ -54,7 +56,8 @@ type Data =
   | { lens: Relation; neighbors: Neighbor[]; next: Cursors }
   | { lens: 'upstream' | 'downstream'; lineage: CatalogLineage }
   | { lens: 'lineage'; up: CatalogLineage | null; down: CatalogLineage | null }
-  | { lens: 'drivers'; fields: DriverTreeField[] };
+  | { lens: 'drivers'; fields: DriverTreeField[] }
+  | { lens: 'fields' };
 
 const VIEW_LABELS: Record<RelationView, string> = { graph: 'Graph', table: 'Table' };
 
@@ -67,6 +70,8 @@ export class ErplRelationships extends LitElement {
   @property() view: RelationView | '' = '';
   /** Which way the lineage lens looks. */
   @property() direction: LineageDirection = 'both';
+  /** Of the field lineage lens: the field traced. */
+  @property() field = '';
   /** Hops of the data flow lenses, the table's and the graph's alike. */
   @property({ type: Number }) depth = 5;
   @consume({ context: transportContext, subscribe: true })
@@ -162,6 +167,8 @@ export class ErplRelationships extends LitElement {
       }
       case 'drivers':
         return { lens, fields: await transport.driverTree(id) };
+      case 'fields':
+        return { lens };
     }
   }
 
@@ -223,6 +230,7 @@ export class ErplRelationships extends LitElement {
       case 'lineage':
         return listedLineage(data.up?.chain ?? [], data.down?.chain ?? []);
       case 'drivers':
+      case 'fields':
         return null;
     }
   }
@@ -297,6 +305,7 @@ export class ErplRelationships extends LitElement {
 
   private table(data: Data): Table {
     if (data.lens === 'drivers') return driverTable(data.fields);
+    if (data.lens === 'fields') return { header: [], columns: [], rows: [] };
     const open = (id: string) => emitNavigate(this, { name: 'entity', id });
     return relatedTable(this.listed(data)!, this.subtypes, this.needle, open);
   }
@@ -358,6 +367,9 @@ export class ErplRelationships extends LitElement {
 
   /** The table stands in when there is no picture. */
   private renderPanel() {
+    if (this.current === 'fields') {
+      return html`<erpl-field-lineage entity-id=${this.entityId} field=${this.field} .transport=${this.transport}></erpl-field-lineage>`;
+    }
     if (!this.isFlow || this.shownAs === 'table') return this.renderLens();
     return html`<erpl-lineage-graph resizable entity-id=${this.entityId} depth=${this.depth}
       direction=${this.current === 'downstream' ? 'down' : this.current === 'upstream' ? 'up' : this.direction} .transport=${this.transport}>

@@ -437,6 +437,20 @@ TEST_CASE("lineage diagram: colours, the current entity and the second line",
           "</g></svg>");
 }
 
+TEST_CASE("lineage diagram: an edge that names its width keeps it", "[mcp][catalog][diagram]") {
+    LineageGraph graph;
+    graph.nodes = {{"a", "A", "RSDS", "A", "Source", -1}, {"b", "B", "ADSO", "B", "Storage", 0}};
+    graph.edges = {{"a", "b", "lineage", "f", 4.0}};
+    const std::string svg =
+        "<svg><polyline stroke=\"#111111\" stroke-width=\"1.60\" fill=\"none\" data-from=\"a\" "
+        "data-to=\"b\" class=\"gg-mark dp-edge\"/>"
+        "<polygon fill=\"#111111\" stroke=\"#111111\" stroke-width=\"1.00\" data-from=\"a\" "
+        "data-to=\"b\" class=\"gg-mark dp-edge\"/></svg>";
+    const auto out = StyleLineageSvg(svg, graph, {"#AA0000", "#BBBBBB"});
+    CHECK(out.find("stroke-width=\"4.00\" fill=\"none\"") != std::string::npos);
+    CHECK(out.find("stroke-width=\"1.00\" data-from") != std::string::npos);  // the arrowhead
+}
+
 TEST_CASE("lineage diagram renderer: loads first, installs only then, and remembers a failure",
           "[mcp][catalog][diagram]") {
     // A regular file where the extension directory should be: nothing can be

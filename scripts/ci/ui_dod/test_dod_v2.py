@@ -15,6 +15,11 @@ KIT = export_fixtures.REPO / "packages" / "erpl-adt-ui"
 UC1 = "0D_FC_PRICE"
 
 
+def typed(lines, code, count):
+    """A type row of the tree: its code, or its name and code ("Query elements ELEM"), then its count."""
+    return any((a == code or a.endswith(" " + code)) and b == count for a, b in zip(lines, lines[1:]))
+
+
 def test_object_types_and_subtypes_equal_sql(sql, mcp):
     types = mcp.tool("catalog_object_types", {})["types"]
     assert sorted((t["domain"], t["object_type"], t["count"]) for t in types) == [
@@ -89,7 +94,7 @@ def test_browsing_from_bw_to_the_composite_provider(sql, web):
     """UC3: DOMAINS -> BW -> HCPR -> ZSDC01."""
     lines = browser.text(web, EXPLORER, actions=[{"click": "HCPR"}, {"wait": "ZSDC01"}])
     for t in sql("v2_type_tree"):
-        assert follows(lines, t["object_type"], str(t["n"])), lines
+        assert typed(lines, t["object_type"], str(t["n"])), lines
     row = sql("v2_rows_by_type", domain="BW", type="HCPR")[0]
     assert follows(lines, row["technical_name"], row["display_name"]), lines
 

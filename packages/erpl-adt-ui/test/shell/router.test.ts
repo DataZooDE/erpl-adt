@@ -8,6 +8,7 @@ const routes: [string, Route][] = [
   ['/entity/BW%3A%2FBIC%2FX', { name: 'entity', id: 'BW:/BIC/X' }],
   ['/entity/abc/relate', { name: 'relate', id: 'abc' }],
   ['/entity/abc/relate?lens=drivers', { name: 'relate', id: 'abc', lens: 'drivers' }],
+  ['/entity/abc/relate?lens=fields&field=0D_NW_NETV', { name: 'relate', id: 'abc', lens: 'fields', field: '0D_NW_NETV' }],
   ['/curate/abc', { name: 'curate', id: 'abc' }],
   ['/admin/sync', { name: 'sync' }],
   ['/admin/feed', { name: 'feed' }],

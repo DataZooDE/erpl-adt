@@ -1,0 +1,53 @@
+{
+ "from_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+ "rows": [
+  {
+   "from_fields": [
+    "AMOUNT",
+    "WAERS"
+   ],
+   "kind": "lineage",
+   "rule": "3",
+   "to_field": "AMOUNT_LOC"
+  },
+  {
+   "from_fields": null,
+   "kind": "lineage",
+   "rule": "4",
+   "to_field": "FIXED_FLAG"
+  },
+  {
+   "from_fields": [
+    "MATNR"
+   ],
+   "kind": "lineage",
+   "rule": "1",
+   "to_field": "MATERIAL"
+  },
+  {
+   "from_fields": [
+    "MATERIAL"
+   ],
+   "kind": "lineage",
+   "rule": "5",
+   "to_field": "MATERIAL"
+  },
+  {
+   "from_fields": [
+    "MATERIAL"
+   ],
+   "kind": "lineage",
+   "rule": "6",
+   "to_field": "MATERIAL"
+  },
+  {
+   "from_fields": [
+    "WERKS"
+   ],
+   "kind": "lineage",
+   "rule": "2",
+   "to_field": "PLANT"
+  }
+ ],
+ "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046"
+}

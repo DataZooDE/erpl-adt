@@ -1,0 +1,46 @@
+{
+ "from_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+ "rows": [
+  {
+   "from_fields": [
+    "AMOUNT"
+   ],
+   "kind": "lineage",
+   "rule": "=AMOUNT",
+   "to_field": "AMOUNT"
+  },
+  {
+   "from_fields": [
+    "MATERIAL"
+   ],
+   "kind": "lineage",
+   "rule": "=MATERIAL",
+   "to_field": "MATERIAL"
+  },
+  {
+   "from_fields": [
+    "MATNR"
+   ],
+   "kind": "lineage",
+   "rule": "=MATNR",
+   "to_field": "MATNR"
+  },
+  {
+   "from_fields": [
+    "WAERS"
+   ],
+   "kind": "lineage",
+   "rule": "=WAERS",
+   "to_field": "WAERS"
+  },
+  {
+   "from_fields": [
+    "WERKS"
+   ],
+   "kind": "lineage",
+   "rule": "=WERKS",
+   "to_field": "WERKS"
+  }
+ ],
+ "to_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8"
+}

@@ -1,0 +1,202 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+    "sections": [
+     "all"
+    ]
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "curated": false,
+    "display_name": "ZSDR01",
+    "domain": "BW",
+    "extracted_at": "2026-12-24 09:00:00",
+    "fields": [],
+    "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+    "object_type": "ADSO",
+    "system_sid": "A4H",
+    "technical_name": "ZSDR01"
+   },
+   "tool": "catalog_get"
+  },
+  {
+   "arguments": {
+    "field": "MATERIAL",
+    "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+    "variant": "light"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "complete": true,
+    "edges": [
+     {
+      "changes": false,
+      "edge_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8->fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "from_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR",
+      "kind": "lineage",
+      "label": "= direct",
+      "rule": "direct",
+      "rule_type": "StepDirect",
+      "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL"
+     },
+     {
+      "changes": true,
+      "edge_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8->fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "from_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL",
+      "kind": "lineage",
+      "label": "routine",
+      "rule": "routine",
+      "rule_type": "StepRoutine",
+      "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL"
+     },
+     {
+      "changes": true,
+      "edge_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8->fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "from_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL",
+      "kind": "lineage",
+      "label": "lookup",
+      "rule": "read",
+      "rule_type": "StepRead",
+      "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL"
+     },
+     {
+      "changes": false,
+      "edge_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a->d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+      "from_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATNR",
+      "kind": "lineage",
+      "label": "= copied",
+      "rule": "copied",
+      "to_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR"
+     },
+     {
+      "changes": false,
+      "edge_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a->d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+      "from_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATERIAL",
+      "kind": "lineage",
+      "label": "= copied",
+      "rule": "copied",
+      "to_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL"
+     }
+    ],
+    "field": "MATERIAL",
+    "hops": [
+     {
+      "field": "MATERIAL",
+      "hop": 0,
+      "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "object_type": "ADSO",
+      "technical_name": "ZSDR01",
+      "via": {
+       "edge_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8->fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+       "kind": "lineage",
+       "mapping": {
+        "from_field": "MATNR",
+        "kind": "direct",
+        "rule": "1",
+        "rule_type": "StepDirect",
+        "to_field": "MATERIAL"
+       }
+      }
+     },
+     {
+      "field": "MATNR",
+      "hop": 1,
+      "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+      "object_type": "TRFN",
+      "technical_name": "ZTRFN_COMPLEX",
+      "via": {
+       "edge_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a->d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+       "kind": "lineage",
+       "mapping": {
+        "from_field": "MATNR",
+        "to_field": "MATNR"
+       }
+      }
+     },
+     {
+      "field": "MATNR",
+      "hop": 2,
+      "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+      "object_type": "RSDS",
+      "technical_name": "ZRSDS_ERP"
+     }
+    ],
+    "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+    "nodes": [
+     {
+      "depth": -1,
+      "display_name": "Complex Transformation",
+      "entity_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+      "field": "MATERIAL",
+      "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL",
+      "lane": "Transformation",
+      "object_label": "ZTRFN_COMPLEX",
+      "object_type": "TRFN",
+      "technical_name": "ZTRFN_COMPLEX"
+     },
+     {
+      "depth": -1,
+      "display_name": "Complex Transformation",
+      "entity_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+      "field": "MATNR",
+      "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR",
+      "lane": "Transformation",
+      "object_label": "ZTRFN_COMPLEX",
+      "object_type": "TRFN",
+      "technical_name": "ZTRFN_COMPLEX"
+     },
+     {
+      "depth": -2,
+      "display_name": "ERP Source",
+      "entity_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+      "field": "MATERIAL",
+      "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATERIAL",
+      "lane": "Source",
+      "object_label": "ZRSDS_ERP",
+      "object_type": "RSDS",
+      "technical_name": "ZRSDS_ERP"
+     },
+     {
+      "depth": -2,
+      "display_name": "ERP Source",
+      "entity_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+      "field": "MATNR",
+      "id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATNR",
+      "lane": "Source",
+      "object_label": "ZRSDS_ERP",
+      "object_type": "RSDS",
+      "technical_name": "ZRSDS_ERP"
+     },
+     {
+      "depth": 0,
+      "display_name": "ZSDR01",
+      "entity_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+      "field": "MATERIAL",
+      "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL",
+      "lane": "Storage",
+      "object_label": "ZSDR01",
+      "object_type": "ADSO",
+      "technical_name": "ZSDR01"
+     }
+    ],
+    "renderer": "anofox",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"742\" height=\"532\" viewBox=\"0 0 742 532\" data-summary=\"5 steps in 3 stages, from MATERIAL ZRSDS_ERP and MATNR ZRSDS_ERP to MATERIAL ZSDR01; 4 connections\" data-fit=\"742\" data-diagram=\"LR\"><desc>Diagram: 5 steps in 3 stages, from MATERIAL ZRSDS_ERP and MATNR ZRSDS_ERP to MATERIAL ZSDR01; 4 connections. Steps: 1. MATERIAL ZRSDS_ERP (RSDS) → MATERIAL ZTRFN_COMPLEX (= copied). 2. MATNR ZRSDS_ERP (RSDS) → MATNR ZTRFN_COMPLEX (= copied). 3. MATERIAL ZTRFN_COMPLEX (TRFN) → MATERIAL ZSDR01 (routine + lookup). 4. MATNR ZTRFN_COMPLEX (TRFN) → MATERIAL ZSDR01 (= direct). 5. MATERIAL ZSDR01 (ADSO).</desc><g class=\"dp-diagram\" transform=\"translate(8.0,8.0) scale(1)\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\"><svg x=\"0.00\" y=\"0.00\" width=\"726\" height=\"516\" viewBox=\"0 0 726 516\" data-plot=\"0.00 0.00 726.00 516.00\" data-domain=\"0 726 0 516\" data-xdomain=\"0 726\" data-ydomain=\"0 516\"><rect x=\"10.00\" y=\"10.00\" width=\"705.50\" height=\"190.00\" rx=\"6.00\" ry=\"6.00\" fill=\"#EDF2F7\" fill-opacity=\"0.350\" stroke=\"none\" stroke-width=\"0.00\" data-lane=\"Source\" aria-hidden=\"true\" class=\"gg-mark gg-bar dp-lane\" data-geom=\"rect\"/><rect x=\"10.00\" y=\"406.00\" width=\"705.50\" height=\"100.00\" rx=\"6.00\" ry=\"6.00\" fill=\"#EDF2F7\" fill-opacity=\"0.350\" stroke=\"none\" stroke-width=\"0.00\" data-lane=\"Storage\" aria-hidden=\"true\" class=\"gg-mark gg-bar dp-lane\" data-geom=\"rect\"/><rect x=\"10.00\" y=\"208.00\" width=\"705.50\" height=\"190.00\" rx=\"6.00\" ry=\"6.00\" fill=\"#EDF2F7\" fill-opacity=\"0.180\" stroke=\"none\" stroke-width=\"0.00\" data-lane=\"Transformation\" aria-hidden=\"true\" class=\"gg-mark gg-bar dp-lane\" data-geom=\"rect\"/><text x=\"18.00\" y=\"19.04\" font-size=\"11.00\" text-anchor=\"start\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" font-weight=\"bold\" fill=\"#4A6073\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-lane-label\" data-geom=\"text\">Source</text><text x=\"18.00\" y=\"217.04\" font-size=\"11.00\" text-anchor=\"start\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" font-weight=\"bold\" fill=\"#4A6073\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-lane-label\" data-geom=\"text\">Transformation</text><text x=\"18.00\" y=\"415.04\" font-size=\"11.00\" text-anchor=\"start\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" font-weight=\"bold\" fill=\"#4A6073\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-lane-label\" data-geom=\"text\">Storage</text><polyline points=\"420.50,265.00 561.55,454.72\" fill=\"none\" stroke=\"#0B5D56\" stroke-width=\"4.00\" stroke-linecap=\"round\" data-edge=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL&gt;fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL\" data-from=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL\" data-to=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL\" data-xtext=\"MATERIAL ZTRFN_COMPLEX → MATERIAL ZSDR01\" class=\"gg-mark gg-line dp-edge\" data-geom=\"path\"><title>MATERIAL ZTRFN_COMPLEX → MATERIAL ZSDR01: routine + lookup</title></polyline><polygon points=\"561.55,454.72 560.48,446.79 554.26,451.41\" fill=\"#0B5D56\" stroke=\"#0B5D56\" stroke-width=\"1.60\" data-edge=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL&gt;fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL\" data-from=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL\" data-to=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL\" data-xtext=\"MATERIAL ZTRFN_COMPLEX → MATERIAL ZSDR01\" data-part=\"arrow\" aria-hidden=\"true\" class=\"gg-mark gg-arrow dp-edge\" data-geom=\"path\"/><polyline points=\"432.00,355.00 561.30,468.94\" fill=\"none\" stroke=\"#0B5D56\" stroke-width=\"1.50\" stroke-linecap=\"round\" data-edge=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR&gt;fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL\" data-from=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR\" data-to=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL\" data-xtext=\"MATNR ZTRFN_COMPLEX → MATERIAL ZSDR01\" class=\"gg-mark gg-line dp-edge\" data-geom=\"path\"><title>MATNR ZTRFN_COMPLEX → MATERIAL ZSDR01: = direct</title></polyline><polygon points=\"561.30,468.94 558.61,461.41 553.49,467.23\" fill=\"#0B5D56\" stroke=\"#0B5D56\" stroke-width=\"1.60\" data-edge=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR&gt;fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL\" data-from=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR\" data-to=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL\" data-xtext=\"MATNR ZTRFN_COMPLEX → MATERIAL ZSDR01\" data-part=\"arrow\" aria-hidden=\"true\" class=\"gg-mark gg-arrow dp-edge\" data-geom=\"path\"/><polyline points=\"174.50,67.00 278.75,263.59\" fill=\"none\" stroke=\"#0B5D56\" stroke-width=\"1.50\" stroke-linecap=\"round\" data-edge=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATERIAL&gt;d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL\" data-from=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATERIAL\" data-to=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL\" data-xtext=\"MATERIAL ZRSDS_ERP → MATERIAL ZTRFN_COMPLEX\" class=\"gg-mark gg-line dp-edge\" data-geom=\"path\"><title>MATERIAL ZRSDS_ERP → MATERIAL ZTRFN_COMPLEX: = copied</title></polyline><polygon points=\"278.75,263.59 278.90,255.59 272.05,259.22\" fill=\"#0B5D56\" stroke=\"#0B5D56\" stroke-width=\"1.60\" data-edge=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATERIAL&gt;d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL\" data-from=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATERIAL\" data-to=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL\" data-xtext=\"MATERIAL ZRSDS_ERP → MATERIAL ZTRFN_COMPLEX\" data-part=\"arrow\" aria-hidden=\"true\" class=\"gg-mark gg-arrow dp-edge\" data-geom=\"path\"/><polyline points=\"186.50,157.00 266.89,353.52\" fill=\"none\" stroke=\"#0B5D56\" stroke-width=\"1.50\" stroke-linecap=\"round\" data-edge=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATNR&gt;d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR\" data-from=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATNR\" data-to=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR\" data-xtext=\"MATNR ZRSDS_ERP → MATNR ZTRFN_COMPLEX\" class=\"gg-mark gg-line dp-edge\" data-geom=\"path\"><title>MATNR ZRSDS_ERP → MATNR ZTRFN_COMPLEX: = copied</title></polyline><polygon points=\"266.89,353.52 267.83,345.57 260.66,348.51\" fill=\"#0B5D56\" stroke=\"#0B5D56\" stroke-width=\"1.60\" data-edge=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATNR&gt;d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR\" data-from=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATNR\" data-to=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR\" data-xtext=\"MATNR ZRSDS_ERP → MATNR ZTRFN_COMPLEX\" data-part=\"arrow\" aria-hidden=\"true\" class=\"gg-mark gg-arrow dp-edge\" data-geom=\"path\"/><rect x=\"439.22\" y=\"344.44\" width=\"104.56\" height=\"16.20\" rx=\"3.00\" ry=\"3.00\" fill=\"#FFFFFF\" stroke=\"none\" stroke-width=\"0.00\" data-part=\"decorative\" aria-hidden=\"true\" pointer-events=\"none\" class=\"gg-mark gg-decorative dp-edge-label-box\" data-geom=\"rect\"/><rect x=\"469.61\" y=\"396.44\" width=\"55.28\" height=\"16.20\" rx=\"3.00\" ry=\"3.00\" fill=\"#FFFFFF\" stroke=\"none\" stroke-width=\"0.00\" data-part=\"decorative\" aria-hidden=\"true\" pointer-events=\"none\" class=\"gg-mark gg-decorative dp-edge-label-box\" data-geom=\"rect\"/><rect x=\"199.36\" y=\"149.94\" width=\"55.28\" height=\"16.20\" rx=\"3.00\" ry=\"3.00\" fill=\"#FFFFFF\" stroke=\"none\" stroke-width=\"0.00\" data-part=\"decorative\" aria-hidden=\"true\" pointer-events=\"none\" class=\"gg-mark gg-decorative dp-edge-label-box\" data-geom=\"rect\"/><rect x=\"199.36\" y=\"239.94\" width=\"55.28\" height=\"16.20\" rx=\"3.00\" ry=\"3.00\" fill=\"#FFFFFF\" stroke=\"none\" stroke-width=\"0.00\" data-part=\"decorative\" aria-hidden=\"true\" pointer-events=\"none\" class=\"gg-mark gg-decorative dp-edge-label-box\" data-geom=\"rect\"/><text x=\"491.50\" y=\"352.54\" font-size=\"11.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" stroke=\"#FFFFFF\" stroke-width=\"4.00\" stroke-linejoin=\"round\" paint-order=\"stroke\" fill=\"#4A6073\" data-from=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL\" data-to=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-edge-label\" data-geom=\"text\">routine + lookup</text><text x=\"497.25\" y=\"404.54\" font-size=\"11.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" stroke=\"#FFFFFF\" stroke-width=\"4.00\" stroke-linejoin=\"round\" paint-order=\"stroke\" fill=\"#4A6073\" data-from=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR\" data-to=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-edge-label\" data-geom=\"text\">= direct</text><text x=\"227.00\" y=\"158.04\" font-size=\"11.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" stroke=\"#FFFFFF\" stroke-width=\"4.00\" stroke-linejoin=\"round\" paint-order=\"stroke\" fill=\"#4A6073\" data-from=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATERIAL\" data-to=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-edge-label\" data-geom=\"text\">= copied</text><text x=\"227.00\" y=\"248.04\" font-size=\"11.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" stroke=\"#FFFFFF\" stroke-width=\"4.00\" stroke-linejoin=\"round\" paint-order=\"stroke\" fill=\"#4A6073\" data-from=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATNR\" data-to=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-edge-label\" data-geom=\"text\">= copied</text><rect x=\"33.50\" y=\"32.00\" width=\"141.00\" height=\"70.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#FFFFFF\" stroke=\"#DDDFE2\" stroke-width=\"1.20\" data-node=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATERIAL\" data-x=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATERIAL\" data-series=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATERIAL\" data-xtext=\"MATERIAL ZRSDS_ERP\" data-layer=\"0\" data-order=\"0\" data-badge=\"RSDS\" class=\"gg-mark gg-bar dp-node\" data-geom=\"rect\"><title>MATERIAL ZRSDS_ERP (RSDS)</title></rect><rect x=\"21.80\" y=\"122.00\" width=\"164.40\" height=\"70.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#FFFFFF\" stroke=\"#DDDFE2\" stroke-width=\"1.20\" data-node=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATNR\" data-x=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATNR\" data-series=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATNR\" data-xtext=\"MATNR ZRSDS_ERP\" data-layer=\"0\" data-order=\"1\" data-badge=\"RSDS\" class=\"gg-mark gg-bar dp-node\" data-geom=\"rect\"><title>MATNR ZRSDS_ERP (RSDS)</title></rect><rect x=\"279.50\" y=\"230.00\" width=\"141.00\" height=\"70.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#FFFFFF\" stroke=\"#DDDFE2\" stroke-width=\"1.20\" data-node=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL\" data-x=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL\" data-series=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL\" data-xtext=\"MATERIAL ZTRFN_COMPLEX\" data-layer=\"1\" data-order=\"2\" data-badge=\"TRFN\" class=\"gg-mark gg-bar dp-node\" data-geom=\"rect\"><title>MATERIAL ZTRFN_COMPLEX (TRFN)</title></rect><rect x=\"267.80\" y=\"320.00\" width=\"164.40\" height=\"70.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#FFFFFF\" stroke=\"#DDDFE2\" stroke-width=\"1.20\" data-node=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR\" data-x=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR\" data-series=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR\" data-xtext=\"MATNR ZTRFN_COMPLEX\" data-layer=\"1\" data-order=\"3\" data-badge=\"TRFN\" class=\"gg-mark gg-bar dp-node\" data-geom=\"rect\"><title>MATNR ZTRFN_COMPLEX (TRFN)</title></rect><rect x=\"562.50\" y=\"428.00\" width=\"141.00\" height=\"70.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#FFFFFF\" stroke=\"#0B5D56\" stroke-width=\"2.50\" data-node=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL\" data-x=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL\" data-series=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL\" data-xtext=\"MATERIAL ZSDR01\" data-layer=\"2\" data-order=\"4\" data-badge=\"ADSO\" class=\"gg-mark gg-bar dp-node\" data-geom=\"rect\" data-current=\"true\"><title>MATERIAL ZSDR01 (ADSO)</title></rect><g data-of=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATERIAL\"><text x=\"104.00\" y=\"48.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" font-weight=\"bold\" fill=\"#091D2E\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">MATERIAL</text><text x=\"104.00\" y=\"64.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" font-weight=\"normal\" fill=\"#64748B\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">ZRSDS_ERP</text><rect x=\"81.68\" y=\"76.00\" width=\"44.64\" height=\"16.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#FFFFFF\" fill-opacity=\"0.000\" stroke=\"#4A6073\" stroke-width=\"1.00\" data-part=\"decorative\" aria-hidden=\"true\" pointer-events=\"none\" class=\"gg-mark gg-decorative\" data-geom=\"rect\"/><circle cx=\"90.68\" cy=\"84.00\" r=\"3.00\" fill=\"#4A6073\" data-part=\"decorative\" aria-hidden=\"true\" pointer-events=\"none\" class=\"gg-mark gg-decorative\" data-geom=\"point\"/><text x=\"96.68\" y=\"84.00\" font-size=\"11.00\" text-anchor=\"start\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" fill=\"#091D2E\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-badge\" data-geom=\"text\">RSDS</text></g><g data-of=\"de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a#MATNR\"><text x=\"104.00\" y=\"138.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" font-weight=\"bold\" fill=\"#091D2E\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">MATNR</text><text x=\"104.00\" y=\"154.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" font-weight=\"normal\" fill=\"#64748B\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">ZRSDS_ERP</text><rect x=\"81.68\" y=\"166.00\" width=\"44.64\" height=\"16.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#FFFFFF\" fill-opacity=\"0.000\" stroke=\"#4A6073\" stroke-width=\"1.00\" data-part=\"decorative\" aria-hidden=\"true\" pointer-events=\"none\" class=\"gg-mark gg-decorative\" data-geom=\"rect\"/><circle cx=\"90.68\" cy=\"174.00\" r=\"3.00\" fill=\"#4A6073\" data-part=\"decorative\" aria-hidden=\"true\" pointer-events=\"none\" class=\"gg-mark gg-decorative\" data-geom=\"point\"/><text x=\"96.68\" y=\"174.00\" font-size=\"11.00\" text-anchor=\"start\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" fill=\"#091D2E\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-badge\" data-geom=\"text\">RSDS</text></g><g data-of=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATERIAL\"><text x=\"350.00\" y=\"246.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" font-weight=\"bold\" fill=\"#091D2E\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">MATERIAL</text><text x=\"350.00\" y=\"262.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" font-weight=\"normal\" fill=\"#64748B\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">ZTRFN_COMPLEX</text><rect x=\"327.68\" y=\"274.00\" width=\"44.64\" height=\"16.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#FFFFFF\" fill-opacity=\"0.000\" stroke=\"#4A6073\" stroke-width=\"1.00\" data-part=\"decorative\" aria-hidden=\"true\" pointer-events=\"none\" class=\"gg-mark gg-decorative\" data-geom=\"rect\"/><circle cx=\"336.68\" cy=\"282.00\" r=\"3.00\" fill=\"#4A6073\" data-part=\"decorative\" aria-hidden=\"true\" pointer-events=\"none\" class=\"gg-mark gg-decorative\" data-geom=\"point\"/><text x=\"342.68\" y=\"282.00\" font-size=\"11.00\" text-anchor=\"start\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" fill=\"#091D2E\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-badge\" data-geom=\"text\">TRFN</text></g><g data-of=\"d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8#MATNR\"><text x=\"350.00\" y=\"336.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" font-weight=\"bold\" fill=\"#091D2E\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">MATNR</text><text x=\"350.00\" y=\"352.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" font-weight=\"normal\" fill=\"#64748B\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">ZTRFN_COMPLEX</text><rect x=\"327.68\" y=\"364.00\" width=\"44.64\" height=\"16.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#FFFFFF\" fill-opacity=\"0.000\" stroke=\"#4A6073\" stroke-width=\"1.00\" data-part=\"decorative\" aria-hidden=\"true\" pointer-events=\"none\" class=\"gg-mark gg-decorative\" data-geom=\"rect\"/><circle cx=\"336.68\" cy=\"372.00\" r=\"3.00\" fill=\"#4A6073\" data-part=\"decorative\" aria-hidden=\"true\" pointer-events=\"none\" class=\"gg-mark gg-decorative\" data-geom=\"point\"/><text x=\"342.68\" y=\"372.00\" font-size=\"11.00\" text-anchor=\"start\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" fill=\"#091D2E\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-badge\" data-geom=\"text\">TRFN</text></g><g data-of=\"fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046#MATERIAL\"><text x=\"633.00\" y=\"444.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" font-weight=\"bold\" fill=\"#091D2E\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">MATERIAL</text><text x=\"633.00\" y=\"460.32\" font-size=\"13.00\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" font-weight=\"normal\" fill=\"#64748B\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-label\" data-geom=\"text\">ZSDR01</text><rect x=\"610.68\" y=\"472.00\" width=\"44.64\" height=\"16.00\" rx=\"8.00\" ry=\"8.00\" fill=\"#FFFFFF\" fill-opacity=\"0.000\" stroke=\"#4A6073\" stroke-width=\"1.00\" data-part=\"decorative\" aria-hidden=\"true\" pointer-events=\"none\" class=\"gg-mark gg-decorative\" data-geom=\"rect\"/><circle cx=\"619.68\" cy=\"480.00\" r=\"3.00\" fill=\"#4A6073\" data-part=\"decorative\" aria-hidden=\"true\" pointer-events=\"none\" class=\"gg-mark gg-decorative\" data-geom=\"point\"/><text x=\"625.68\" y=\"480.00\" font-size=\"11.00\" text-anchor=\"start\" dominant-baseline=\"middle\" font-family=\"-apple-system, BlinkMacSystemFont, &#39;SF Pro Text&#39;, &#39;Segoe UI&#39;, Roboto, &#39;Helvetica Neue&#39;, sans-serif\" fill=\"#091D2E\" pointer-events=\"none\" aria-hidden=\"true\" class=\"gg-mark gg-text dp-node-badge\" data-geom=\"text\">ADSO</text></g></svg></g></svg>",
+    "truncated": false
+   },
+   "tool": "catalog_field_lineage_diagram"
+  }
+ ],
+ "case": "fl_field_zsdr01_material"
+}

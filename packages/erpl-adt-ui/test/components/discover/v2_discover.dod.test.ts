@@ -20,7 +20,9 @@ describe('v2 discover against SQL', () => {
     expect(labels(view)).toEqual(
       domains.flatMap((domain) => {
         const own = types.filter((t) => t.domain === domain);
-        return [`${domain} ${own.reduce((sum, t) => sum + t.n, 0)}`, ...own.map((t) => `${t.object_type} ${t.n}`)];
+        // A query element group is named, with its code beside the name.
+        const label = (type: string) => (type === 'ELEM' ? 'Query elements ELEM' : type);
+        return [`${domain} ${own.reduce((sum, t) => sum + t.n, 0)}`, ...own.map((t) => `${label(t.object_type)} ${t.n}`)];
       }),
     );
   });

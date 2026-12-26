@@ -1,0 +1,67 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "from_id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+    "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046"
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "dtp": {
+     "display_name": "Load sales from ERP",
+     "extraction_mode": "",
+     "filter_note": "No filter is recorded for this DTP: it loads every record of its source.",
+     "filters": [],
+     "id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+     "settings": {},
+     "source": {
+      "name": "ZRSDS_ERP",
+      "type": "RSDS"
+     },
+     "source_system": "ERPCLNT100",
+     "target": {
+      "name": "ZSDR01",
+      "type": "ADSO"
+     },
+     "technical_name": "ZDTP_ERP_SALES",
+     "type": "STANDARD"
+    },
+    "fields": [],
+    "from": {
+     "display_name": "Load sales from ERP",
+     "id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+     "object_type": "DTPA",
+     "technical_name": "ZDTP_ERP_SALES"
+    },
+    "kinds": [
+     "lineage"
+    ],
+    "label": "DTP load",
+    "note": "A DTP moves records from its source to its target; it maps no fields. The fields are mapped by the transformation between the same two objects.",
+    "to": {
+     "display_name": "ZSDR01",
+     "id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
+     "object_type": "ADSO",
+     "technical_name": "ZSDR01"
+    },
+    "transformations": [
+     {
+      "display_name": "Complex Transformation",
+      "from_id": "de64100a8f1569d6b96a95b36b98cbf48f7c8df26b312f00c6c29ff6d74fc17a",
+      "id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8",
+      "object_type": "TRFN",
+      "technical_name": "ZTRFN_COMPLEX",
+      "to_id": "fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046"
+     }
+    ]
+   },
+   "tool": "catalog_lineage_edge"
+  }
+ ],
+ "case": "fl_edge_zdtp_zsdr01"
+}

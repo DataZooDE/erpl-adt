@@ -281,6 +281,11 @@ one bounded download is tried ([extension downloads](proxies.md#duckdb-extension
 only after filtering it against a list of allowed elements, attributes and styles. Without the extension the tool
 answers nodes and edges with `renderer: "none"`.
 
+The kit adds the interaction on the SVG's own marks: every `data-from` / `data-to` arrow gets a wide invisible
+hit line, a tab stop and a name, and opens `catalog_lineage_edge` in a side panel. `catalog_field_lineage_diagram`
+draws a field's way with the same renderer, a node per object and field. The released extension ignores an edge's
+`width`, so the styling step sets the stroke width of a line whose value changes itself.
+
 ## Directory Structure
 
 ```

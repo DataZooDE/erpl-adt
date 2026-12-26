@@ -649,6 +649,19 @@ by its rules. Each hop names the entity, the field there and, under `via`, the e
 DataSource or at a rule with a constant; `complete` is false when `--depth` (default 10) stopped it. A field no
 mapping leads into gives one hop and a `note`.
 
+The web UI draws the same walk on an object's "Field lineage" tab with the MCP tool
+`catalog_field_lineage_diagram` (`id` or `technical_name`, `field`, `direction` `up` / `down` / `both`, default
+`both`, `max_depth`, default 10, `variant`). It walks breadth first, so a field fed by several rules shows each
+source; a node is `<entity id>#<field>`, an edge names its `rule` (`direct`, `copied`, `renamed`, `formula`,
+`constant`, `lookup`, `routine`, `time`, ...) and whether it `changes` the value, drawn as a thick line. Constants
+written into a field are listed under `constants`; `hops` is the one way `catalog_field_lineage` answers. Without
+the anofox extension `renderer` is `none` and the nodes, edges and hops are still there.
+
+`catalog_lineage_edge` (`from_id`, `to_id`) answers what one arrow of the lineage picture stands for: its `fields`
+(a row per target field and rule, with its source fields, rule type, formula, constant, lookup and routine code),
+the transformation and its start, end and expert routines, or for a DTP its source, target, extraction mode and
+settings and the transformation that maps its fields. An arrow without a field mapping has a `note` that says so.
+
 ### catalog -- export over MCP (`catalog_export`)
 
 The contract of `catalog_export` for the stored catalog (MCP clients and the web UI).

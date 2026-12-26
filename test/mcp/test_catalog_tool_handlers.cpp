@@ -144,10 +144,11 @@ TEST_CASE("RegisterCatalogStoreTools: registers all 14 catalog tools",
                               "catalog_lineage", "catalog_driver_tree", "catalog_sync_status",
                               "catalog_stats", "catalog_object_types", "catalog_object_subtypes",
                               "catalog_annotate", "catalog_edges", "catalog_lineage_diagram",
-                              "catalog_field_lineage"}) {
+                              "catalog_field_lineage", "catalog_field_lineage_diagram",
+                              "catalog_lineage_edge"}) {
         CHECK(registry.HasTool(name));
     }
-    CHECK(registry.Tools().size() == 14);
+    CHECK(registry.Tools().size() == 16);
 }
 
 TEST_CASE("catalog_annotate: curates business fields onto a known entity",

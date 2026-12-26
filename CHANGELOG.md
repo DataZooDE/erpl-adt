@@ -5,6 +5,13 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 
 ## Unreleased
 
+- **[feature]** Web UI: an arrow of the lineage picture opens the fields it carries in a side panel (target field,
+  source fields, rule, formula, constant, routine code); a DTP's arrow shows its source, target, extraction mode
+  and settings. A new tab "Field lineage" on the object page traces one field both ways, drawn by anofox with one
+  box per object and field, the rule on each arrow and a thick line where the value changes. MCP tools
+  `catalog_lineage_edge` and `catalog_field_lineage_diagram`. The catalog tree names the query element groups
+  (Queries, Calculated key figures, Restricted key figures, ...), and a transformation with a generated name is
+  called by its source and target.
 - **[feature]** Field lineage: `catalog lineage <db> <id> --field <name>` and the MCP tool `catalog_field_lineage`
   follow one field of a query back through CompositeProvider, DataStore object and transformation rule to the
   DataSource. A query's edge from its InfoProvider is now a `lineage` edge with the fields it reads.

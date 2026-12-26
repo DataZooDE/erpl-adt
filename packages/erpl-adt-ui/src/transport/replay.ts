@@ -24,6 +24,7 @@ const DEFAULTS: Record<string, JsonObject> = {
   catalog_edges: { direction: 'out', max_results: 50, cursor: 0 },
   catalog_lineage: { max_depth: 5, direction: 'down', cursor: 0 },
   catalog_lineage_diagram: { direction: 'both', max_depth: 3, include_svg: true },
+  catalog_field_lineage_diagram: { direction: 'both', max_depth: 10 },
   catalog_sync_status: { max_results: 10 },
   catalog_object_types: { query: '' },
   catalog_object_subtypes: { query: '' },

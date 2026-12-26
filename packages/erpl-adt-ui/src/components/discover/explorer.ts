@@ -14,7 +14,7 @@ import type { CatalogTransport, SearchOptions } from '../../transport/types';
 import { emitNavigate, followLink } from '../shared/navigate';
 import { transportContext } from '../shared/transport-context';
 import { scopeLabel } from '../shared/scope';
-import { entityLabel, SUBTYPED, typeCode } from '../shared/types';
+import { entityLabel, groupName, SUBTYPED, subtypeName, subtypeOrder, typeCode } from '../shared/types';
 
 const TYPE_PAGE = 100;
 const SEARCH_PAGE = 50;
@@ -403,14 +403,16 @@ export class ErplCatalogExplorer extends LitElement {
     return html`<button class="item more level-${level}" data-item @click=${load}>Show more</button>`;
   }
 
-  private renderNode(key: string, label: string, count: number, level: number, open: boolean, load?: () => unknown) {
+  /** `code`: the type code beside a name that stands for it. */
+  private renderNode(key: string, label: string, count: number, level: number, open: boolean, load?: () => unknown,
+    code = '') {
     return html`<button
       class="item node level-${level}"
       data-item
       aria-expanded=${String(open)}
       @click=${() => this.toggle(key, load)}
     >
-      <span class="name">${label}</span><span class="meta">${count}</span>
+      <span class="name">${label}${code && code !== label ? html` <span class="meta code">${code}</span>` : nothing}</span><span class="meta">${count}</span>
     </button>`;
   }
 
@@ -426,19 +428,19 @@ export class ErplCatalogExplorer extends LitElement {
     const key = `${domain}/${objectType}`;
     const open = this.toggled.has(key);
     const options = { domain, objectType };
-    const subtypes = this.subtypes.filter((s) => s.domain === domain && s.objectType === objectType);
+    const subtypes = this.subtypes.filter((s) => s.domain === domain && s.objectType === objectType)
+      .sort((a, b) => subtypeOrder(objectType, a.objectSubtype, b.objectSubtype));
     // Entities without a subtype sit directly under their type.
     const plain = count > subtypes.reduce((sum, s) => sum + s.count, 0);
     const load = plain ? () => this.loadRows(key, options) : undefined;
-    return html`${this.renderNode(key, objectType, count, 1, open, load)}
+    return html`${this.renderNode(key, groupName(objectType), count, 1, open, load, objectType)}
     ${open
       ? html`${subtypes.map((s) => {
           const subKey = `${key}/${s.objectSubtype}`;
           const subOptions = { ...options, objectSubtype: s.objectSubtype };
           const subOpen = this.toggled.has(subKey);
-          return html`${this.renderNode(subKey, s.objectSubtype, s.count, 2, subOpen, () =>
-            this.loadRows(subKey, subOptions),
-          )}
+          return html`${this.renderNode(subKey, subtypeName(objectType, s.objectSubtype) ?? s.objectSubtype, s.count, 2, subOpen,
+            () => this.loadRows(subKey, subOptions), s.objectSubtype)}
           ${subOpen ? this.renderListing(subKey, subOptions, 3) : nothing}`;
         })}
         ${plain ? this.renderListing(key, options, 2, (e) => !e.objectSubtype) : nothing}`

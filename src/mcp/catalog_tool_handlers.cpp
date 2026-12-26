@@ -3,6 +3,7 @@
 #include <erpl_adt/adt/catalog_bw.hpp>
 #include <erpl_adt/adt/catalog_store_export.hpp>
 #include <erpl_adt/mcp/catalog_field_lineage.hpp>
+#include <erpl_adt/mcp/catalog_lineage_edge.hpp>
 #include <erpl_adt/mcp/tool_metadata.hpp>
 
 #include <erpl_adt/adt/catalog_overlay.hpp>
@@ -1024,6 +1025,89 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
         });
 
     registry.Register(
+        "catalog_lineage_edge",
+        "What one arrow of catalog_lineage_diagram stands for, from the cache — no ADT/SAP "
+        "call: the data flow edges from from_id to to_id, each target field with its source "
+        "fields and the rule behind it (kind: direct, formula, constant, routine, read, time, "
+        "...; formula, constant, lookup, routine code where synced), the transformation's "
+        "start/end routines, and for a DTP at either end its source, target, extraction mode, "
+        "settings and filter and the transformations that map its fields. fields is empty "
+        "and note says why when the edges carry no field mapping.",
+        MakeSchema({{"from_id", StringProp("Entity id where the arrow starts")},
+                    {"to_id", StringProp("Entity id the arrow points at")}},
+                   nlohmann::json::array({"from_id", "to_id"})),
+        [store](const nlohmann::json& params) -> ToolResult {
+            const auto from = OptString(params, "from_id");
+            const auto to = OptString(params, "to_id");
+            if (from.empty() || to.empty()) {
+                return MakeParamError("Missing required parameters: from_id and to_id");
+            }
+            auto from_id = EntityId::Create(from);
+            auto to_id = EntityId::Create(to);
+            if (from_id.IsErr() || to_id.IsErr()) return MakeParamError("Invalid entity id");
+            auto arrow = CatalogLineageEdgeJson(*store, from_id.Value(), to_id.Value());
+            if (arrow.IsErr()) return MakeErrorResult(arrow.Error());
+            if (!arrow.Value()) {
+                return MakeParamError("No entity with id: " + from + " or " + to);
+            }
+            auto j = *arrow.Value();
+            AttachFreshness(*store, j);
+            return MakeOkResult(j);
+        });
+
+    registry.Register(
+        "catalog_field_lineage_diagram",
+        "One field's way as a picture, from the cache — no ADT/SAP call: a node per object and "
+        "field (id \"<entity id>#<field>\", data-node in the SVG), in the BW lanes of "
+        "catalog_lineage_diagram, an edge per step labelled with its rule (= direct, "
+        "\xc6\x92 formula, 1 constant, routine, lookup, ...; changes: true where the value is "
+        "changed). Up follows catalog_field_lineage (the same hops), down every field the "
+        "mappings take it to. Without the anofox_visualization extension renderer is \"none\" "
+        "and svg null; nodes, edges and hops are still there.",
+        MakeSchema(
+            EntityRefProps(
+                {{"field", StringProp("Field (BW: InfoObject or field name)")},
+                 {"direction",
+                  {{"type", "string"},
+                   {"enum", {"down", "up", "both"}},
+                   {"description", "both (default), up: where it comes from, down: what it feeds"}}},
+                 {"max_depth", IntProp("Max hops to follow each way (default: 10)")},
+                 {"variant",
+                  {{"type", "string"},
+                   {"enum", {"light", "dark"}},
+                   {"description", "Colours of the SVG (default: light)"}}}}),
+            nlohmann::json::array({"field"})),
+        [store, renderer](const nlohmann::json& params) -> ToolResult {
+            ToolResult err;
+            const auto entity = RequireEntity(*store, params, err);
+            if (!entity) return err;
+            const auto field = OptString(params, "field");
+            if (field.empty()) return MakeParamError("Missing required parameter: field");
+            const auto direction = ParseLineageDirection(OptString(params, "direction", "both"));
+            if (!direction) {
+                return MakeParamError("direction must be \"down\", \"up\" or \"both\"");
+            }
+            const auto variant = ParseDiagramVariant(OptString(params, "variant", "light"));
+            if (!variant) return MakeParamError("variant must be \"light\" or \"dark\"");
+            auto t0 = std::chrono::steady_clock::now();
+            auto diagram = CatalogFieldLineageDiagramJson(
+                *store, *renderer, entity->id, field, *direction,
+                OptInt(params, "max_depth", kDefaultFieldLineageDepth), *variant);
+            if (diagram.IsErr()) return MakeErrorResult(diagram.Error());
+            if (!diagram.Value()) return MakeParamError("No entity with id: " + entity->id.Value());
+            auto j = *diagram.Value();
+            AttachFreshness(*store, j);
+            LogToolLatency("catalog_field_lineage_diagram", t0, j["nodes"].size());
+            ToolResult result = MakeOkResult(j);
+            if (j["svg"].is_string()) {
+                auto text = j;
+                text["svg"] = "(in structuredContent)";
+                result.content[0]["text"] = text.dump();
+            }
+            return result;
+        });
+
+    registry.Register(
         "catalog_lineage_diagram",
         "The data flow around one entity as a picture: nodes (with their BW layer as lane), "
         "edges and an SVG drawn by the optional anofox_visualization DuckDB extension, from the "
@@ -1563,6 +1647,7 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
         });
 
     registry.SetPrepare("catalog_lineage_diagram", [renderer] { renderer->Prepare(); });
+    registry.SetPrepare("catalog_field_lineage_diagram", [renderer] { renderer->Prepare(); });
 
     // Same reviewed table as the ADT tools — see mcp/tool_metadata.hpp.
     ApplyToolMetadata(registry);
