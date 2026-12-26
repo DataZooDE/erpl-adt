@@ -1,7 +1,7 @@
 // Path routes of the kit, over the history API. They need the server to answer any path with the
 // app (webui's SPA fallback); in Tauri the app starts on its index file, which counts as `/`.
 
-export const LENSES = ['used-by', 'depends-on', 'upstream', 'downstream', 'lineage', 'drivers'] as const;
+export const LENSES = ['used-by', 'depends-on', 'upstream', 'downstream', 'lineage', 'fields', 'drivers'] as const;
 export type RelationLens = (typeof LENSES)[number];
 /** How a lens of the data flow is shown; the graph unless the table is asked for. */
 export const VIEWS = ['graph', 'table'] as const;
@@ -10,7 +10,8 @@ export type RelationView = (typeof VIEWS)[number];
 export type Route =
   | { name: 'discover'; domain?: string }
   | { name: 'entity'; id: string }
-  | { name: 'relate'; id: string; lens?: RelationLens; view?: RelationView }
+  /** `field`: of the field lineage lens, the field traced. */
+  | { name: 'relate'; id: string; lens?: RelationLens; view?: RelationView; field?: string }
   | { name: 'curate'; id: string }
   | { name: 'sync' }
   /** `entity`: preselect the scope that holds it. */
@@ -43,7 +44,8 @@ export function parseRoute(path: string): Route {
   if (head === 'entity' && id && parts.length === 3 && tail === 'relate') {
     const lens = LENSES.find((l) => l === params.get('lens'));
     const view = VIEWS.find((v) => v === params.get('view'));
-    return { name: 'relate', id, ...(lens && { lens }), ...(view && { view }) };
+    const field = params.get('field');
+    return { name: 'relate', id, ...(lens && { lens }), ...(view && { view }), ...(field && { field }) };
   }
   return DISCOVER;
 }
@@ -59,6 +61,7 @@ export function routePath(route: Route): string {
       const query = new URLSearchParams({
         ...(route.lens && { lens: route.lens }),
         ...(route.view && { view: route.view }),
+        ...(route.field && { field: route.field }),
       }).toString();
       return `/entity/${encodeURIComponent(route.id)}/relate${query && `?${query}`}`;
     }

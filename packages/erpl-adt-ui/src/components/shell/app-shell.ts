@@ -199,7 +199,7 @@ export class ErplAppShell extends LitElement {
         ></erpl-discover>`;
       case 'relate':
         return html`<erpl-relationships entity-id=${route.id} lens=${route.lens ?? 'used-by'}
-          view=${route.view ?? ''}></erpl-relationships>`;
+          view=${route.view ?? ''} field=${route.field ?? ''}></erpl-relationships>`;
       case 'curate':
         return html`<erpl-curate entity-id=${route.id}></erpl-curate>`;
       case 'sync':
