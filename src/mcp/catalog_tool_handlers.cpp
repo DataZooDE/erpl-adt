@@ -2,6 +2,7 @@
 
 #include <erpl_adt/adt/catalog_bw.hpp>
 #include <erpl_adt/adt/catalog_store_export.hpp>
+#include <erpl_adt/mcp/catalog_field_lineage.hpp>
 #include <erpl_adt/mcp/tool_metadata.hpp>
 
 #include <erpl_adt/adt/catalog_overlay.hpp>
@@ -994,6 +995,30 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                     "other dependencies are not data flow: catalog_where_used lists what uses "
                     "an object.";
             }
+            AttachFreshness(*store, j);
+            return MakeOkResult(j);
+        });
+
+    registry.Register(
+        "catalog_field_lineage",
+        "Where one field of an entity comes from, hop by hop, from the cache — no ADT/SAP call. "
+        "For a BW query's characteristic or key figure: the InfoProvider field it reads, the "
+        "part provider of a CompositeProvider, the DataStore object, the transformation rule "
+        "(rule_type, formula, constant) and the DataSource field. Follows the edges that carry "
+        "a field mapping; ends where no mapping goes on (complete: false when max_depth cut it).",
+        MakeSchema(EntityRefProps({{"field", StringProp("Field (BW: InfoObject or field name)")},
+                                   {"max_depth", IntProp("Max hops to follow (default: 10)")}}),
+                   nlohmann::json::array({"field"})),
+        [store](const nlohmann::json& params) -> ToolResult {
+            ToolResult err;
+            const auto node = RequireNode(*store, params, err);
+            if (!node) return err;
+            const auto field = OptString(params, "field");
+            if (field.empty()) return MakeParamError("Missing required parameter: field");
+            auto trace = CatalogFieldLineageJson(
+                *store, *node, field, OptInt(params, "max_depth", kDefaultFieldLineageDepth));
+            if (trace.IsErr()) return MakeErrorResult(trace.Error());
+            auto j = std::move(trace).Value();
             AttachFreshness(*store, j);
             return MakeOkResult(j);
         });

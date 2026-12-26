@@ -2,10 +2,14 @@
 
 #include <erpl_adt/adt/catalog_ids.hpp>
 
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
 #include <cstddef>
 #include <ctime>
 #include <map>
 #include <optional>
+#include <set>
 #include <sstream>
 
 namespace erpl_adt {
@@ -103,37 +107,6 @@ std::string RenderFieldMappingJson(const std::vector<FieldMappingEntry>& mapping
     return oss.str();
 }
 
-// Very small JSON-array reader for the [{"from_field":x,"to_field":y}, ...]
-// shape this module itself writes — not a general JSON parser.
-std::vector<std::pair<std::string, std::string>> ParseFieldMappingJson(
-    const std::string& json) {
-    std::vector<std::pair<std::string, std::string>> pairs;
-    auto extract = [&](size_t obj_start, size_t obj_end, const std::string& key) -> std::string {
-        auto key_pos = json.find("\"" + key + "\"", obj_start);
-        if (key_pos == std::string::npos || key_pos >= obj_end) return "";
-        auto colon = json.find(':', key_pos);
-        auto quote1 = json.find('"', colon);
-        auto quote2 = json.find('"', quote1 + 1);
-        if (quote1 == std::string::npos || quote2 == std::string::npos) return "";
-        return json.substr(quote1 + 1, quote2 - quote1 - 1);
-    };
-
-    size_t pos = 0;
-    while (true) {
-        auto obj_start = json.find('{', pos);
-        if (obj_start == std::string::npos) break;
-        auto obj_end = json.find('}', obj_start);
-        if (obj_end == std::string::npos) break;
-        auto from_field = extract(obj_start, obj_end, "from_field");
-        auto to_field = extract(obj_start, obj_end, "to_field");
-        if (!from_field.empty() || !to_field.empty()) {
-            pairs.emplace_back(from_field, to_field);
-        }
-        pos = obj_end + 1;
-    }
-    return pairs;
-}
-
 } // anonymous namespace
 
 BwLineageConversion ConvertBwLineageGraph(const std::string& system_sid,
@@ -200,6 +173,38 @@ BwLineageConversion ConvertBwLineageGraph(const std::string& system_sid,
         if (from_it == node_owner.end() || to_it == node_owner.end()) continue;
 
         auto key = std::make_pair(from_it->second.Value(), to_it->second.Value());
+
+        // With the transformation known, a field also goes through it: in under
+        // its source name, out by the rule. The same edges as the transformation's
+        // own, so that a field trace can name the rule.
+        if (kFieldEdgeTypes.count(edge.type) && !transformation_id.empty() &&
+            key.first != transformation_id && key.second != transformation_id) {
+            auto from_field_it = node_owner_field.find(edge.from);
+            auto to_field_it = node_owner_field.find(edge.to);
+            if (from_field_it == node_owner_field.end() || to_field_it == node_owner_field.end()) {
+                continue;
+            }
+            FieldMappingEntry in;
+            in.from_field = from_field_it->second;
+            in.to_field = from_field_it->second;
+            auto& entering = field_mappings[{key.first, transformation_id}];
+            const bool known = std::any_of(entering.begin(), entering.end(), [&](const auto& e) {
+                return e.from_field == in.from_field;
+            });
+            if (!known) entering.push_back(std::move(in));
+            FieldMappingEntry out;
+            out.from_field = from_field_it->second;
+            out.to_field = to_field_it->second;
+            for (const auto& [attr, member] :
+                 {std::pair{"rule_type", &FieldMappingEntry::rule_type},
+                  std::pair{"formula", &FieldMappingEntry::formula},
+                  std::pair{"constant", &FieldMappingEntry::constant}}) {
+                const auto it = edge.attributes.find(attr);
+                if (it != edge.attributes.end()) out.*member = it->second;
+            }
+            field_mappings[{transformation_id, key.second}].push_back(std::move(out));
+            // The direct edge stays as well: the flow source -> target, as drawn.
+        }
 
         if (kObjectEdgeTypes.count(edge.type) || kUsesEdgeTypes.count(edge.type)) {
             direct_edge_kind[key] = kUsesEdgeTypes.count(edge.type) ? "uses" : "lineage";
@@ -268,41 +273,68 @@ std::vector<CatalogEdge> CatalogWhereUsed(const CatalogFeed& feed, const EntityI
     return result;
 }
 
+namespace {
+
+struct FieldStep {
+    const CatalogEdge* edge;
+    std::string from_field;
+    std::string entry;
+};
+
+// The steps into (entity, field), in feed order.
+std::vector<FieldStep> StepsInto(const CatalogFeed& feed, const std::string& entity,
+                                 const std::string& field) {
+    static const std::set<std::string> kFollowed = {"lineage", "hcpr_input"};
+    std::vector<FieldStep> steps;
+    for (const auto& edge : feed.edges) {
+        if (kFollowed.count(edge.kind) == 0 || edge.to_id.Value() != entity) continue;
+        if (edge.field_mapping_json.empty()) continue;
+        const auto mapping = nlohmann::json::parse(edge.field_mapping_json, nullptr, false);
+        if (!mapping.is_array()) continue;
+        for (const auto& entry : mapping) {
+            if (!entry.is_object()) continue;
+            const auto to = entry.value("to_field", std::string());
+            const auto from = entry.value("from_field", std::string());
+            if (to != field || from.empty()) continue;
+            steps.push_back({&edge, from, entry.dump()});
+            break;
+        }
+    }
+    return steps;
+}
+
+// The longest way upstream from (entity, field) within `depth` hops; of two as
+// long the first in the feed. A way through a transformation is longer than
+// the short cut past it, so the rule is named where it is known.
+std::vector<LineageHop> Longest(const CatalogFeed& feed, const EntityId& entity,
+                                const std::string& field, int depth,
+                                std::set<std::string>& on_path, int& budget) {
+    std::vector<LineageHop> best = {{entity, field, "", "", ""}};
+    if (depth <= 0 || budget <= 0) return best;
+    for (const auto& step : StepsInto(feed, entity.Value(), field)) {
+        if (--budget < 0) break;
+        const auto key = step.edge->from_id.Value() + "#" + step.from_field;
+        if (!on_path.insert(key).second) continue;  // a cycle
+        auto rest = Longest(feed, step.edge->from_id, step.from_field, depth - 1, on_path, budget);
+        on_path.erase(key);
+        if (rest.size() + 1 <= best.size()) continue;
+        std::vector<LineageHop> way = {
+            {entity, field, step.edge->id, step.edge->kind, step.entry}};
+        way.insert(way.end(), rest.begin(), rest.end());
+        best = std::move(way);
+    }
+    return best;
+}
+
+}  // namespace
+
 std::vector<LineageHop> CatalogColumnLineage(const CatalogFeed& feed,
                                               const EntityId& start_entity,
                                               const std::string& field_name,
                                               int max_depth) {
-    std::vector<LineageHop> chain;
-    chain.push_back({start_entity, field_name});
-
-    EntityId current_entity = start_entity;
-    std::string current_field = field_name;
-    std::set<std::string> visited = {start_entity.Value() + "#" + field_name};
-
-    for (int depth = 0; depth < max_depth; ++depth) {
-        bool advanced = false;
-        for (const auto& edge : feed.edges) {
-            if (edge.kind != "lineage") continue;
-            if (edge.to_id.Value() != current_entity.Value()) continue;
-            if (edge.field_mapping_json.empty()) continue;
-
-            for (const auto& [from_field, to_field] : ParseFieldMappingJson(edge.field_mapping_json)) {
-                if (to_field != current_field) continue;
-                auto visit_key = edge.from_id.Value() + "#" + from_field;
-                if (!visited.insert(visit_key).second) continue;  // avoid cycles
-
-                chain.push_back({edge.from_id, from_field});
-                current_entity = edge.from_id;
-                current_field = from_field;
-                advanced = true;
-                break;
-            }
-            if (advanced) break;
-        }
-        if (!advanced) break;
-    }
-
-    return chain;
+    std::set<std::string> on_path = {start_entity.Value() + "#" + field_name};
+    int budget = 20000;  // steps looked at, against a feed with many crossing ways
+    return Longest(feed, start_entity, field_name, max_depth, on_path, budget);
 }
 
 } // namespace erpl_adt

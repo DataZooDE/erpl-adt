@@ -54,6 +54,7 @@
 #include <erpl_adt/adt/catalog_export.hpp>
 #include <erpl_adt/adt/catalog_overlay.hpp>
 #include <erpl_adt/adt/catalog_store_export.hpp>
+#include <erpl_adt/mcp/catalog_field_lineage.hpp>
 #include <erpl_adt/mcp/catalog_server.hpp>
 #include <erpl_adt/adt/catalog_sync.hpp>
 #include <erpl_adt/mcp/catalog_tool_handlers.hpp>
@@ -3501,7 +3502,86 @@ int HandleCatalogGet(const CommandArgs& args) {
     if (entity.contains("bw")) PrintBwSummary(entity.at("bw"));
     return 0;
 }
+// catalog lineage --field: one field upstream, hop by hop.
+int HandleCatalogFieldLineage(const CommandArgs& args) {
+    OutputFormatter fmt(JsonMode(args), ColorMode(args));
+    const auto field = GetFlag(args, "field");
+    const auto wanted = HasFlag(args, "id")          ? GetFlag(args, "id")
+                        : args.positional.size() > 1 ? args.positional[1]
+                                                     : std::string();
+    int depth = kDefaultFieldLineageDepth;
+    const auto depth_text = GetFlag(args, "depth", std::to_string(kDefaultFieldLineageDepth));
+    const auto parsed =
+        std::from_chars(depth_text.data(), depth_text.data() + depth_text.size(), depth);
+    const bool depth_ok = parsed.ec == std::errc{} &&
+                          parsed.ptr == depth_text.data() + depth_text.size() && depth >= 1 &&
+                          depth <= 50;
+    if (args.positional.empty() || wanted.empty() || field.empty() || !depth_ok) {
+        fmt.PrintError(MakeValidationError(
+            "Usage: erpl-adt catalog lineage <path.duckdb> <id|technical name> --field <name> "
+            "[--depth 1..50] [--json]"));
+        return 2;
+    }
+    auto opened = OpenCatalogAccess(args.positional[0], /*read_only=*/true);
+    if (opened.IsErr()) {
+        fmt.PrintError(opened.Error());
+        return opened.Error().ExitCode();
+    }
+    const auto access = std::move(opened).Value();
+    nlohmann::json json;
+    if (access.remote) {
+        auto answer = access.remote->CallTool(
+            "catalog_field_lineage", {{"id", wanted}, {"field", field}, {"max_depth", depth}});
+        if (answer.IsErr()) {
+            fmt.PrintError(answer.Error());
+            return answer.Error().ExitCode();
+        }
+        json = std::move(answer).Value();
+    } else {
+        auto entity = ResolveCatalogEntity(*access.store, wanted);
+        if (entity.IsErr()) {
+            fmt.PrintError(entity.Error());
+            return entity.Error().ExitCode();
+        }
+        auto trace = CatalogFieldLineageJson(*access.store, entity.Value().id, field, depth);
+        if (trace.IsErr()) {
+            fmt.PrintError(trace.Error());
+            return trace.Error().ExitCode();
+        }
+        json = std::move(trace).Value();
+    }
+    if (fmt.IsJsonMode() || GetFlag(args, "format", "") == "json") {
+        std::cout << json.dump() << "\n";
+        return 0;
+    }
+    // One line per hop, the target first; under it how the field came in.
+    for (const auto& hop : json.at("hops")) {
+        const auto type = hop.value("object_type", nlohmann::json()).is_string()
+                              ? hop["object_type"].get<std::string>()
+                              : std::string("?");
+        std::cout << hop.value("hop", 0) << "  " << type << " "
+                  << hop.value("technical_name", std::string()) << "  "
+                  << hop.value("field", std::string()) << "\n";
+        if (!hop.contains("via")) continue;
+        const auto& mapping = hop["via"]["mapping"];
+        std::string how = hop["via"].value("kind", std::string());
+        if (mapping.is_object()) {
+            for (const char* key : {"rule", "rule_type", "formula", "constant", "lookup_object",
+                                    "role"}) {
+                if (mapping.contains(key) && mapping[key].is_string()) {
+                    how += std::string(" ") + key + "=" + mapping[key].get<std::string>();
+                }
+            }
+        }
+        std::cout << "   <- " << how << "\n";
+    }
+    if (json.contains("note")) std::cerr << "note: " << json["note"].get<std::string>() << "\n";
+    if (!json.value("complete", true)) std::cerr << "note: the depth stopped the walk\n";
+    return 0;
+}
+
 int HandleCatalogLineage(const CommandArgs& args) {
+    if (HasFlag(args, "field")) return HandleCatalogFieldLineage(args);
     OutputFormatter fmt(JsonMode(args), ColorMode(args));
     const auto format = GetFlag(args, "format", fmt.IsJsonMode() ? "json" : "svg");
     const auto direction_text = GetFlag(args, "direction", "both");
@@ -10070,7 +10150,7 @@ void RegisterAllCommands(CommandRouter& router) {
         CommandHelp help;
         help.usage = "erpl-adt catalog lineage <path.duckdb> <id|technical name> "
                      "[--format svg|json] [--direction down|up|both] [--depth <n>] "
-                     "[--variant light|dark]";
+                     "[--variant light|dark] [--field <name>]";
         help.args_description = "<path.duckdb>    Path to a DuckDB file written by `catalog build --db`";
         help.long_description =
             "Draws the data flow around one entity (DataSource, transformation, provider, "
@@ -10078,16 +10158,20 @@ void RegisterAllCommands(CommandRouter& router) {
             "optional anofox_visualization DuckDB extension (BSL-1.1, not part of erpl-adt), "
             "by default downloaded from the DuckDB community repository and loaded on first "
             "use; set ERPL_ADT_NO_EXTENSION_INSTALL=1 to only load an installed one. --format json "
-            "gives the nodes and edges too, with or without the extension.";
+            "gives the nodes and edges too, with or without the extension. With --field it draws "
+            "nothing: it follows that one field upstream, hop by hop, over the field mappings "
+            "(query, CompositeProvider, DataStore object, transformation rule, DataSource).";
         help.flags = {
             {"id", "<id|name>", "Entity id or technical name, instead of the argument", false},
             {"format", "<svg|json>", "Output (default: svg, json with --json)", false},
             {"direction", "<down|up|both>", "Which side of the flow (default: both)", false},
             {"depth", "<n>", "Hops to follow, 1..8 (default: 3)", false},
             {"variant", "<light|dark>", "Colours of the picture (default: light)", false},
+            {"field", "<name>", "Trace this field upstream instead (depth default 10)", false},
         };
         help.examples = {
             "erpl-adt catalog lineage catalog.duckdb --id ZSDC01 > lineage.svg",
+            "erpl-adt catalog lineage catalog.duckdb ZERPL_Q_SALES --field 0D_NW_NETV",
             "erpl-adt catalog lineage catalog.duckdb --id ZSDC01 --direction up --format json",
         };
         router.Register("catalog", "lineage", "Draw the data flow around one entity",
