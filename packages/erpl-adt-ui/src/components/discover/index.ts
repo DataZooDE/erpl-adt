@@ -85,7 +85,11 @@ export class ErplDiscover extends LitElement {
         min-width: 0;
         min-height: 0;
         overflow: auto;
+        /* Its own height is the room it is given, so the rail's line can be as tall as what shows. */
+        container-type: size;
       }
+      /* The line stays the height of the visible area while page and rail scroll, its button with it. */
+      .detail > erpl-splitter { position: sticky; top: 0; align-self: start; height: 100cqh; }
       .detail.alone { grid-template-columns: minmax(0, 1fr); }
       main, aside { min-width: 0; min-height: 0; }
       erpl-entity-page { height: auto; overflow: visible; }

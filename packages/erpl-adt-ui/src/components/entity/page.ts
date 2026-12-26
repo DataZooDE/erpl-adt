@@ -154,6 +154,8 @@ export class ErplEntityPage extends LitElement {
 
   private renderFields(entity: CatalogEntity) {
     if (!entity.fields.length) return nothing;
+    // A query's rows, columns and key figures are shown with their texts by the BW section.
+    if (entity.bw?.query?.characteristics.length) return nothing;
     // A column no field has a value for says nothing: a query states neither types nor descriptions.
     const role = entity.fields.some((f) => f.role);
     const type = entity.fields.some((f) => f.dataType);

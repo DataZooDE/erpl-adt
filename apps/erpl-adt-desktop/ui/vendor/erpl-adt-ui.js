@@ -561,7 +561,7 @@ var bi=Object.defineProperty;var yi=Object.getOwnPropertyDescriptor;var p=(t,n,e
     </header>`}renderContext(e){let r=fn(e);return a`<section>
       <erpl-section-label text="Business context"></erpl-section-label>
       ${r.length?a`<erpl-kv-table .entries=${r}></erpl-kv-table>`:a`<p class="muted">Not curated yet${this.readOnly?c:a` · ${this.link({name:"curate",id:e.id},"Add business context")}`}</p>`}
-    </section>`}renderFields(e){if(!e.fields.length)return c;let r=e.fields.some(d=>d.role),i=e.fields.some(d=>d.dataType),s=e.fields.some(d=>d.description),o=(...d)=>d.filter(([m])=>m).map(([,m])=>m),l=e.fields.map(d=>{let m=bn(d);return{id:d.name,cells:o([!0,a`<span class="mono">${d.name}</span>${d.isKey?a` <span class="meta">key</span>`:c}`],[r,d.role?.replace(/_/g," ")??""],[i,a`<span class="mono">${vn(d)}</span>`],[s,d.description??""]),detail:m.length?a`<erpl-kv-table .entries=${m}></erpl-kv-table>`:void 0}});return a`<section>
+    </section>`}renderFields(e){if(!e.fields.length)return c;if(e.bw?.query?.characteristics.length)return c;let r=e.fields.some(d=>d.role),i=e.fields.some(d=>d.dataType),s=e.fields.some(d=>d.description),o=(...d)=>d.filter(([m])=>m).map(([,m])=>m),l=e.fields.map(d=>{let m=bn(d);return{id:d.name,cells:o([!0,a`<span class="mono">${d.name}</span>${d.isKey?a` <span class="meta">key</span>`:c}`],[r,d.role?.replace(/_/g," ")??""],[i,a`<span class="mono">${vn(d)}</span>`],[s,d.description??""]),detail:m.length?a`<erpl-kv-table .entries=${m}></erpl-kv-table>`:void 0}});return a`<section>
       <erpl-section-label text="Fields"></erpl-section-label>
       ${Ot(e.id,a`<erpl-divided-table
           .header=${o([!0,"Name"],[r,"Role"],[i,"Type"],[s,"Description"])}
@@ -843,7 +843,11 @@ var bi=Object.defineProperty;var yi=Object.getOwnPropertyDescriptor;var p=(t,n,e
         min-width: 0;
         min-height: 0;
         overflow: auto;
+        /* Its own height is the room it is given, so the rail's line can be as tall as what shows. */
+        container-type: size;
       }
+      /* The line stays the height of the visible area while page and rail scroll, its button with it. */
+      .detail > erpl-splitter { position: sticky; top: 0; align-self: start; height: 100cqh; }
       .detail.alone { grid-template-columns: minmax(0, 1fr); }
       main, aside { min-width: 0; min-height: 0; }
       erpl-entity-page { height: auto; overflow: visible; }

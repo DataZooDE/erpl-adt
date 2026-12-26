@@ -237,4 +237,10 @@ describe('erpl-entity-page', () => {
     expect(get).toHaveBeenCalledTimes(2);
     expect(visibleText(page)).toContain('Sales: orders and billing');
   });
+
+  it('leaves out the field list on a query page: the rows, columns and key figures say it better', async () => {
+    const page = await open('x_query_customer');
+    expect(one(page, 'erpl-bw-section')).toBeDefined();
+    expect(sectionLabels(page)).not.toContain('FIELDS');
+  });
 });

@@ -529,7 +529,7 @@ dialog[data-erpl-token] button { margin-top: var(--space-xs); cursor: pointer; }
     </header>`}renderContext(e){let r=_r(e);return a`<section>
       <erpl-section-label text="Business context"></erpl-section-label>
       ${r.length?a`<erpl-kv-table .entries=${r}></erpl-kv-table>`:a`<p class="muted">Not curated yet${this.readOnly?u:a` · ${this.link({name:"curate",id:e.id},"Add business context")}`}</p>`}
-    </section>`}renderFields(e){if(!e.fields.length)return u;let r=e.fields.some(c=>c.role),i=e.fields.some(c=>c.dataType),s=e.fields.some(c=>c.description),o=(...c)=>c.filter(([m])=>m).map(([,m])=>m),l=e.fields.map(c=>{let m=Cr(c);return{id:c.name,cells:o([!0,a`<span class="mono">${c.name}</span>${c.isKey?a` <span class="meta">key</span>`:u}`],[r,c.role?.replace(/_/g," ")??""],[i,a`<span class="mono">${Tr(c)}</span>`],[s,c.description??""]),detail:m.length?a`<erpl-kv-table .entries=${m}></erpl-kv-table>`:void 0}});return a`<section>
+    </section>`}renderFields(e){if(!e.fields.length)return u;if(e.bw?.query?.characteristics.length)return u;let r=e.fields.some(c=>c.role),i=e.fields.some(c=>c.dataType),s=e.fields.some(c=>c.description),o=(...c)=>c.filter(([m])=>m).map(([,m])=>m),l=e.fields.map(c=>{let m=Cr(c);return{id:c.name,cells:o([!0,a`<span class="mono">${c.name}</span>${c.isKey?a` <span class="meta">key</span>`:u}`],[r,c.role?.replace(/_/g," ")??""],[i,a`<span class="mono">${Tr(c)}</span>`],[s,c.description??""]),detail:m.length?a`<erpl-kv-table .entries=${m}></erpl-kv-table>`:void 0}});return a`<section>
       <erpl-section-label text="Fields"></erpl-section-label>
       ${Ae(e.id,a`<erpl-divided-table
           .header=${o([!0,"Name"],[r,"Role"],[i,"Type"],[s,"Description"])}
