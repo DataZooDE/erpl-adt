@@ -53,11 +53,11 @@ uv tool install erpl-adt
 
 Alternatively, download the binary for your platform from the [latest release](https://github.com/datazooDE/erpl-adt/releases/latest), or [build from source](#building-from-source).
 
-| Platform | Architecture |
-|----------|-------------|
-| Linux    | x86_64      |
-| macOS    | arm64, x86_64 |
-| Windows  | x64         |
+| Platform | Architecture          |
+|----------|-----------------------|
+| Linux    | x86_64                |
+| macOS    | arm64 (Apple Silicon) |
+| Windows  | x64                   |
 
 ## First successful connection
 

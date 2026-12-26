@@ -75,7 +75,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True)
     parser.add_argument("--triplet", required=True,
-                        choices=["x64-linux", "arm64-osx", "x64-osx", "x64-windows-static"])
+                        choices=["x64-linux", "arm64-osx", "x64-windows-static"])
     parser.add_argument("--proto-source", type=Path, required=True)
     args = parser.parse_args()
     validate_version(args.version)
@@ -92,8 +92,7 @@ def main():
                  f"-DCMAKE_TOOLCHAIN_FILE={toolchain}", "-DERPL_ADT_WITH_RFC=ON",
                  f"-DFETCHCONTENT_SOURCE_DIR_ERPL_PROTO={proto}"]
     if args.triplet.endswith("-osx"):
-        configure.append("-DCMAKE_OSX_ARCHITECTURES=" +
-                         ("arm64" if args.triplet == "arm64-osx" else "x86_64"))
+        configure.append("-DCMAKE_OSX_ARCHITECTURES=arm64")
     run_private_stage("RFC release configure", configure, cwd=root, env=env)
     run_private_stage("RFC release build",
                       ["cmake", "--build", "build", "--parallel", "3"], cwd=root, env=env)
