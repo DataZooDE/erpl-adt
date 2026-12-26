@@ -44,6 +44,11 @@ NODES = ("rect[data-node]", "data-node")
 QUERIES = ["ZQ_SALES_OVERVIEW", "ZQ_SALES_BY_CUSTOMER", "ZQ_STOCK_BY_PERIOD"]
 
 
+def typed(lines, code, count):
+    """A type row of the tree: its code, or its name and code ("Query elements ELEM"), then its count."""
+    return any((a == code or a.endswith(" " + code)) and b == count for a, b in zip(lines, lines[1:]))
+
+
 def local(utc: str, pattern: str = "%Y-%m-%d %H:%M %Z") -> str:
     """A time of the server (UTC, no zone) as the screen writes it."""
     at = datetime.fromisoformat(utc[:19]).replace(tzinfo=timezone.utc)
@@ -172,7 +177,7 @@ def test_browse_to_the_composite_provider(sql, ui):
     row = sql("v2_rows_by_type", domain="BW", type="HCPR")[0]
     lines = ui.lines("/", {"click": "HCPR"}, {"wait": row["technical_name"]}, selector=EXPLORER)
     for t in sql("v2_type_tree"):
-        assert follows(lines, t["object_type"], str(t["n"])), lines
+        assert typed(lines, t["object_type"], str(t["n"])), lines
     assert follows(lines, row["technical_name"], row["display_name"]), lines
     opened = ui.lines(None, {"click": row["technical_name"]}, selector=SELECTED,
                       shot="discover-bw-hcpr")
