@@ -15,6 +15,8 @@ export interface HttpTransportOptions {
 }
 
 export const EXPORT_TIMEOUT_MS = 300_000;
+// The server gives SAP a minute for a data preview.
+const PREVIEW_TIMEOUT_MS = 90_000;
 
 export class HttpTransport extends McpCatalogTransport {
   private readonly url: string;
@@ -57,7 +59,8 @@ export class HttpTransport extends McpCatalogTransport {
 
   protected toolsCall(name: string, args: JsonObject): Promise<unknown> {
     // A whole catalog takes the server far longer than one read.
-    const timeout = name === 'catalog_export' ? Math.max(this.timeoutMs, EXPORT_TIMEOUT_MS) : this.timeoutMs;
+    const atLeast = name === 'catalog_export' ? EXPORT_TIMEOUT_MS : name === 'adt_data_preview' ? PREVIEW_TIMEOUT_MS : 0;
+    const timeout = Math.max(this.timeoutMs, atLeast);
     return this.send('tools/call', { name, arguments: args }, timeout);
   }
 

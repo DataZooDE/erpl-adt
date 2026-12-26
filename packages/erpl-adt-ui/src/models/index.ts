@@ -5,3 +5,4 @@ export * from './catalog';
 export * from './diagram';
 export * from './entity';
 export type { JsonObject } from './values';
+export * from './preview';

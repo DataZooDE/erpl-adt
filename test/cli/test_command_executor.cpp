@@ -112,11 +112,11 @@ TEST_CASE("RegisterAllCommands registers all expected groups",
     RegisterAllCommands(router);
     auto groups = router.Groups();
 
-    CHECK(groups.size() == 20);
+    CHECK(groups.size() == 21);
 
     // Verify all groups present (sorted).
     std::set<std::string> expected = {
-        "abapgit", "activate", "bw", "catalog", "check", "ddic", "discover", "doctor", "dump", "landscape", "object",
+        "abapgit", "activate", "bw", "catalog", "check", "data", "ddic", "discover", "doctor", "dump", "landscape", "object",
         "package", "profile", "screen", "search", "service", "setup", "source", "test", "transport"
     };
     std::set<std::string> actual(groups.begin(), groups.end());

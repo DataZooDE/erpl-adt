@@ -3,6 +3,12 @@
 All notable changes to `erpl-adt` are documented here. Versions follow `vYYYY.MM.DD` (the date of the
 release); same-day re-cuts append `.N`. Earlier releases are described in their GitHub release notes.
 
+## Unreleased
+
+- **[feature]** Data preview of tables, CDS views, ADSOs, InfoObjects and DataSources: `data preview`, the MCP
+  tool `adt_data_preview`, and on the object pages of the catalog web UI with `catalog webui --live`
+  (see `docs/data-preview.md`).
+
 ## v2026.12.25.1
 
 The `v2026.12.25` tag was never published (its macOS x86_64 build failed); this re-cut contains everything
