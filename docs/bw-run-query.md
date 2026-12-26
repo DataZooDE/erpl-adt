@@ -62,6 +62,10 @@ At most 1000 rows are returned, and each query is one RFC logon.
 The table is the one BW answers with: total rows (`Result`, `Overall Result`) are rows of it, hierarchies add
 `..._HIER_LEVEL` columns, and a structure without a technical name has its internal ID as the column name. `--timeout` (seconds, default 120) bounds the wait for SAP.
 
+A mandatory variable without a value is an error of the call (category `validation`, exit code 2, a tool error
+over MCP) that names the variables: `no value for the mandatory variable(s) ZVAR_YEAR (Fiscal year)`. A
+mandatory variable with a default value uses it when none is given.
+
 ## MCP
 
 `bw_run_query` (read-only) is offered by `erpl-adt mcp` with a SAP connection. Arguments: `query`,

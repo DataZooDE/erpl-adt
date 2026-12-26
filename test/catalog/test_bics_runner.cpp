@@ -119,6 +119,44 @@ TEST_CASE("a wrongly asked query is the caller's error", "[bics]") {
     CHECK(BicsQueryError("ZQ", "IO Error: something else").category == ErrorCategory::Internal);
 }
 
+// As erpl reports it on a4h for 0D_FC_AE_VAR_Q02 run without variables.
+const char* const kRejectedUnfilled =
+    "Invalid Input Error: BW rejected the query state 'erpl_adt_1' (message type 'A'): [A "
+    "RSBOLAP 000] Program error in class SAPMSSY1 method : UNCAUGHT_EXCEPTION; [E BRAIN 629] "
+    "Specify a value for variable 0D_FC_P02; [A BRAIN 633] Variables contain invalid values. "
+    "Unfilled mandatory BEx variables: 0D_FC_P02 (0D_FC_P02), 0D_FC_P21 (Product Group). "
+    "Supply them with sap_bics_begin(..., variables => [{'NAME':'...','SIGN':'I','OP':'EQ',"
+    "'LOW':'...','HIGH':''}]). The state keeps its previous version: undo the change, fill the "
+    "variables, or open the query again with sap_bics_begin.";
+
+TEST_CASE("an unfilled mandatory variable is the caller's error and is named", "[bics]") {
+    const auto error = BicsQueryError("ZQ", kRejectedUnfilled);
+    CHECK(error.category == ErrorCategory::Validation);
+    CHECK(error.ExitCode() == 2);
+    CHECK(error.message ==
+          "no value for the mandatory variable(s) 0D_FC_P02, 0D_FC_P21 (Product Group)");
+    CHECK(error.hint.value_or("").find("--var NAME=VALUE") != std::string::npos);
+
+    // BW can also refuse to open the query, which DuckDB reports as another error.
+    const auto refused = BicsQueryError(
+        "ZQ", "Invalid Error: Failed to open data provider on the BW server for info provider "
+              "'ZCUBE' (query 'ZQ'), giving up! Unfilled mandatory BEx variables: ZYEAR (Fiscal "
+              "year). Supply them with sap_bics_begin(..., variables => []).");
+    CHECK(refused.category == ErrorCategory::Validation);
+    CHECK(refused.message == "no value for the mandatory variable(s) ZYEAR (Fiscal year)");
+}
+
+TEST_CASE("bw_run_query names the unfilled mandatory variables", "[bics][mcp]") {
+    auto runner = std::make_shared<FakeRunner>();
+    runner->error = BicsQueryError("ZQ", kRejectedUnfilled);
+    const auto answer = Call(runner, {{"query", "ZQ"}});
+    CHECK(answer.is_error);
+    const auto text = answer.content.at(0).at("text").get<std::string>();
+    CHECK(text.find("\"category\":\"validation\"") != std::string::npos);
+    CHECK(text.find("mandatory variable(s) 0D_FC_P02, 0D_FC_P21") != std::string::npos);
+    CHECK(text.find("sap_bics_begin") == std::string::npos);
+}
+
 TEST_CASE("the result JSON is cut to the size asked for", "[bics]") {
     RunQueryResult result{"ZQ", {{"C", "VARCHAR"}}, {}, false};
     for (int i = 0; i < 100; ++i) result.rows.push_back({std::string(100, 'x')});
