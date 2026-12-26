@@ -1,8 +1,9 @@
 # Catalog web UI and desktop app
 
 The web UI and the desktop app show a catalog file (`*.duckdb`): what each object is, where its data comes from,
-what uses it, and the business context your team added. They read the file only and never connect to SAP. The one
-thing they write is curation (definition, owner, line of business, confidentiality).
+what uses it, and the business context your team added. They read the file only and do not connect to SAP, unless
+the server is started with `--live` (see [Live: data preview and running a query](#live-data-preview-and-running-a-query)).
+The one thing they write is curation (definition, owner, line of business, confidentiality).
 
 This guide describes the UI of the releases after `v2026.12.05`.
 
@@ -70,7 +71,9 @@ object count.
 ### Start page and search
 
 Discover shows the object tree (domain, type, object) next to a glossary of the type codes (ADSO, HCPR, TRFN,
-DTPA, …) and the synced scope.
+DTPA, …) and the synced scope. The parts of a query are grouped by kind: Queries, Calculated key figures,
+Restricted key figures, and so on. A transformation with a generated name and no description is called by its
+source and target (`SOURCE → TARGET`).
 
 Typing in **Search catalog…** replaces the tree with ranked hits: technical names first, then names, descriptions,
 curation and field texts. The chips above the hits filter by type. Curated objects are marked.
@@ -91,8 +94,8 @@ curation and field texts. The chips above the hits filter by type. Curated objec
 
 ### Relationships and lineage
 
-The relationship page has the tabs **Used by**, **Depends on**, **Upstream**, **Downstream**, **Lineage** and
-**Drivers** (calculated key-figure formulas). The data flow tabs can be shown as a **Graph** or a **Table**.
+The relationship page has the tabs **Used by**, **Depends on**, **Upstream**, **Downstream**, **Lineage**,
+**Drivers** (calculated key-figure formulas) and **Field lineage**. The data flow tabs can be shown as a **Graph** or a **Table**.
 
 ![Lineage graph from DataSource to queries](demos/catalog-lineage.png)
 
@@ -106,6 +109,25 @@ The picture is drawn by the optional
 which the server downloads when the first graph is asked for, with one short attempt. See
 [the runtime extension](mcp-setup.md#the-lineage-picture-and-its-extension) for its licence and how to switch the
 download off. Without it use the Table view.
+
+#### What an arrow carries
+
+Select an arrow of the graph (a transformation, DTP load, union or `provides` connection) to open a side panel. For
+a field mapping it lists one row per target field: the target field, its source fields, the rule (direct, formula,
+constant, lookup, routine, time conversion, …) with its formula or constant, and the routine code, folded. For a
+DTP it shows source, target, extraction mode and settings. An arrow without a field mapping says so. Select a row
+to follow its target field in **Field lineage**. `Esc` or **×** closes the panel.
+
+On BW on NetWeaver, where the BW Modeling resources are missing, the rules and DTP settings come from the BW tables
+(see [the A4H notes](activate-bw-modeling-on-a4h.md)). DTP filters cannot be read there.
+
+#### Field lineage
+
+Pick a field of the object to see its way hop by hop, upstream to the DataSource and downstream to where it is
+used. The picture has one box per object and field and the rule on each arrow; a thick line marks a hop that changes
+the value, a thin one a hop that passes it on. The table below lists every hop, and each hop links to its object
+and field. Without the extension the table is shown alone. The address keeps the field
+(`?lens=fields&field=<name>`), so a trace can be shared as a link.
 
 ### Curate
 
@@ -129,6 +151,22 @@ itself. A large export is fetched in pages of 1000 objects. OpenMetadata holds D
 `catalog build` command reads the same scope from SAP again, the page shows it for copying. The command-line
 equivalent is `erpl-adt catalog export`.
 
+### Live: data preview and running a query
+
+Started with `--live`, the server also holds a SAP connection with your logon:
+
+```sh
+erpl-adt catalog webui catalog.duckdb --live --profile dev
+```
+
+- An object page of a table, CDS view, ADSO, InfoObject or DataSource offers **Load preview** with its first rows
+  (see [data preview](data-preview.md)).
+- A BW query's page has a **Run query** panel with the query's input variables (see [running a query](bw-run-query.md)).
+
+`--host` and `--port` are the web server's; name SAP with `--sap-host` and `--sap-port`. Everyone who can reach the
+port reads SAP data as you, so an address other than `127.0.0.1` needs `--auth-token` or `--auth-token-env`. Without
+`--live` the page has neither.
+
 ### Sync status
 
 Counts of entities, fields, edges, unresolved edges and curated objects, and the past `catalog sync` runs with
@@ -143,7 +181,8 @@ it. The tree and the right column can also be collapsed. The sizes are remembere
 |-------|------|
 | Search box and tree | `↓`/`↑` move between the box and the rows; `Enter` in the box opens the best hit; `→`/`←` open and close a tree node |
 | Relationship tabs and Graph/Table | `←`/`→` switch |
-| Lineage graph | `+`, `-` zoom, `0` fit; `Enter` or `Space` on a focused node opens it |
+| Lineage graph | `+`, `-` zoom, `0` fit; `Enter` or `Space` on a focused node opens it, on a focused arrow opens its panel |
+| Arrow panel | `Esc` closes it |
 | Dividing line (focused) | arrow keys, `Home`, `End` resize; `Enter` resets |
 | `…` menu | `Esc` closes |
 

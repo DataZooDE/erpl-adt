@@ -133,6 +133,17 @@ another object). It stops at the first failed stage and exits nonzero.
 Claude Desktop shows the server's stderr in its MCP log (Settings, Developer).
 Do not put passwords in the entry or paste secrets into an issue.
 
+## Tools that read SAP data
+
+Besides metadata, two SAP tools return rows. Both read only, with the client's SAP logon:
+
+- `adt_data_preview`: the first rows of a table, CDS view, ADSO, InfoObject or DataSource, with column list and
+  equality filters ([data preview](data-preview.md)).
+- `bw_run_query`: the result of a BW query with its variables, over RFC. It needs the optional `erpl` DuckDB
+  extension, downloaded on its first call ([running a query](bw-run-query.md)).
+
+Neither is registered with `--tools catalog`.
+
 ## The catalog over MCP
 
 An AI client can query a catalog file without any SAP connection or profile. The
@@ -185,6 +196,7 @@ The catalog tools then answer with an error that says how to create it, and work
 | `catalog_export` | The stored catalog as JSON, CSV, OpenMetadata or Mermaid, paged |
 | `catalog_annotate` | Writes definition, owner, line of business, confidentiality; the only writing tool |
 
+`catalog_lineage_edge` and `catalog_field_lineage_diagram` need `v2026.12.26` or later.
 Tools that take an object accept `id` or `technical_name`. In catalog-only mode (`--tools catalog`) no tool calls SAP.
 With the SAP tools registered as well, `catalog_export` also takes `sid`, which reads SAP now; `system_sid` only
 narrows the stored objects to one system. Answers are kept small enough

@@ -12,7 +12,8 @@ Part of the [Datazoo](https://datazoo.de) ERPL family.
 - **Read and write** source code with lock management and transport integration
 - **Run tests** — ABAP Unit and ATC quality checks from the command line
 - **Manage transports** — create, list, review (tasks and objects) and release transport requests
-- **Catalog** — a local DuckDB copy of ABAP, DDIC, CDS and BW metadata with search, lineage, where-used and business context, in a web UI, a desktop app and over MCP
+- **Look at the data** — preview the first rows of a table, CDS view, ADSO, InfoObject or DataSource ([data preview](docs/data-preview.md)), and run a BW query with its variables ([bw run-query](docs/bw-run-query.md))
+- **Catalog** — a local DuckDB copy of ABAP, DDIC, CDS and BW metadata with search, lineage down to the single field, where-used and business context, in a web UI, a desktop app and over MCP
 - **MCP server** — expose all capabilities to AI agents over JSON-RPC (MCP 2025-06-18, negotiating down to 2024-11-05)
 
 Every command accepts `--json` for machine-readable output.
@@ -109,6 +110,8 @@ Search the catalog across all object types; the glossary explains the BW abbrevi
 Follow the data flow from the DataSource through transformations, DTPs and DataStores to the queries, with what each step does on the arrows:
 
 ![The catalog lineage graph of a CompositeProvider, in lanes from source to query](https://raw.githubusercontent.com/DataZooDE/erpl-adt/main/docs/demos/catalog-lineage.png)
+
+Select an arrow to see the fields it carries and the rule of each (direct, formula, constant, lookup, routine), or a DTP's settings. The **Field lineage** tab follows one field of a query back to the DataSource and forward to where it is used. With `catalog webui --live` an object page can also show the object's first rows, and a query's page can run the query.
 
 Export a whole InfoArea or package, with everything its data flow needs, as JSON, CSV, OpenMetadata or Mermaid:
 
@@ -257,6 +260,12 @@ TRANSPORT — List, show, create, and release transports
   transport list [--owner <user>]           (default: the logon user)
   transport show <number>                   Tasks and recorded objects (review before release)
   transport release <number>
+
+DATA — Read rows (read only)
+  data preview <object-or-table>          First rows of a table, CDS view, ADSO, InfoObject or DataSource
+      --type, --part, --rows <n>, --columns <a,b>, --where <FIELD=VALUE>
+  bw run-query <QUERY>                    Run a BW query over RFC (optional erpl extension)
+      --var <NAME=VALUE>, --rows <n>, --rfc-sysnr <nn>
 
 DATA DICTIONARY — Tables and CDS views
   ddic table <name>                       Every column of a table or structure, includes and appends expanded
@@ -421,9 +430,11 @@ erpl-adt catalog annotate catalog.duckdb --file overlay.yaml   # bulk, keyed by 
 erpl-adt catalog search catalog.duckdb "procurement value"      # --mode hybrid needs --embed at build time and GEMINI_API_KEY
 erpl-adt catalog get catalog.duckdb ZSDC01                       # one object with fields and BW details
 erpl-adt catalog lineage catalog.duckdb ZSDC01 > lineage.svg     # data flow picture, see the guide
+erpl-adt catalog lineage catalog.duckdb ZQ_SALES --field 0AMOUNT  # where one field comes from, rule by rule
 
 # Web UI — search, browse, lineage, curate, sync status, feed export
 erpl-adt catalog webui catalog.duckdb --port 8383   # then open http://127.0.0.1:8383/
+erpl-adt catalog webui catalog.duckdb --live --profile dev   # plus data preview and running queries (uses SAP)
 
 # MCP — catalog_search/catalog_get/catalog_lineage/catalog_where_used/... for AI agents
 erpl-adt mcp --catalog-db catalog.duckdb --tools catalog         # stdio
@@ -513,7 +524,7 @@ server {
 The token is one shared secret: it does not tell readers apart. Edits from the web UI are recorded as `web`, from MCP
 as `mcp`, from the CLI as `cli`.
 
-The web UI ([`packages/erpl-adt-ui`](packages/erpl-adt-ui), compiled and embedded straight into the `erpl-adt` binary — see [Building from source](#building-from-source)) is **read-only against the cache except for curation**: Discover, the entity pages and Relationships all query the same fast `catalog_*` MCP tools the CLI and AI agents use; the Curate screen is the only one that writes, via `catalog_annotate`. There's no build/sync button — `catalog webui` doesn't hold a live SAP connection (except to run BW queries when started with `--live`, see [docs/bw-run-query.md](docs/bw-run-query.md)), so building, exporting, and syncing stay CLI-only operations. The Sync Status screen shows past sync runs and cache health, and Export downloads the stored catalog, or one package or InfoArea of it, as JSON, CSV, OpenMetadata or Mermaid; where a `erpl-adt catalog build` command reads the same scope from SAP again, it is shown beside the download.
+The web UI ([`packages/erpl-adt-ui`](packages/erpl-adt-ui), compiled and embedded straight into the `erpl-adt` binary — see [Building from source](#building-from-source)) is **read-only against the cache except for curation**: Discover, the entity pages and Relationships all query the same fast `catalog_*` MCP tools the CLI and AI agents use; the Curate screen is the only one that writes, via `catalog_annotate`. There's no build/sync button — `catalog webui` doesn't hold a live SAP connection (except for the data preview and running BW queries when started with `--live`, see [docs/data-preview.md](docs/data-preview.md) and [docs/bw-run-query.md](docs/bw-run-query.md)), so building, exporting, and syncing stay CLI-only operations. The Sync Status screen shows past sync runs and cache health, and Export downloads the stored catalog, or one package or InfoArea of it, as JSON, CSV, OpenMetadata or Mermaid; where a `erpl-adt catalog build` command reads the same scope from SAP again, it is shown beside the download.
 
 The same components also run in a Tauri desktop app (`apps/erpl-adt-desktop`) and as MCP apps inside an agent's chat.
 
