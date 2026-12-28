@@ -3,7 +3,7 @@
 All notable changes to `erpl-adt` are documented here. Versions follow `vYYYY.MM.DD` (the date of the
 release); same-day re-cuts append `.N`. Earlier releases are described in their GitHub release notes.
 
-## Unreleased
+## v2026.12.28
 
 - **[fix]** Field lineage follows the value: a rule that takes an amount and its currency was traced to the currency.
   Units and currencies are now marked (`"role": "unit"` in `field_mapping`), and `via.also_from` of
