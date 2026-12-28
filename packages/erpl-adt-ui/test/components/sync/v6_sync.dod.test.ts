@@ -33,9 +33,9 @@ describe('erpl-sync-status against SQL', () => {
     const { run_labels, v6_runs } = expected('v6_sync');
     const view = await mount('erpl-sync-status', {}, replay('v6_sync'));
     expect(run_labels.map((r: { label: string }) => r.label)).toEqual([
-      '2 changed · 57 unchanged',
-      '59 unchanged',
-      '59 added',
+      '2 changed · 58 unchanged',
+      '60 unchanged',
+      '60 added',
     ]);
     // Without the chevron and warning count of a run that has warnings.
     const lines = deepQueryAll(view, '.item').map((i) => visibleText(i).replace(/^▸ /, '').replace(/ \d+ warnings?$/, ''));

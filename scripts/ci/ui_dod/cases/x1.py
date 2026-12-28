@@ -1,4 +1,4 @@
-"""X: the query block of the BW section, and the DTP and DataSource blocks."""
+"""X: the query block of the BW section, and the DTP, DataSource and process chain blocks."""
 
 from dod_case import Case
 
@@ -22,4 +22,5 @@ CASES = [
     _case("x_query_stock", "ZQ_STOCK_BY_PERIOD", *QUERY),
     _case("x_dtp", "ZDTP_ERP_SALES", "x_dtp"),
     _case("x_rsds", "ZRSDS_ERP", "x_rsds_settings", "x_rsds_fields"),
+    _case("x_chain", "ZSALES_DAILY", "x_chain_settings", "x_chain_steps"),
 ]

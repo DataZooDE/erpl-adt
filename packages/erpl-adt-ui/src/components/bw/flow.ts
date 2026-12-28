@@ -1,7 +1,7 @@
-// The blocks of a data transfer process and of a DataSource.
+// The blocks of a data transfer process, of a DataSource and of a process chain.
 import { html, nothing } from 'lit';
 
-import type { BwDtp, BwRsds } from '../../models';
+import type { BwChain, BwDtp, BwRsds } from '../../models';
 import '../shared/divided-table';
 import '../shared/kv-table';
 import type { DividedRow } from '../shared/divided-table';
@@ -86,6 +86,41 @@ export function rsdsBlocks(rsds: BwRsds, { block }: BwBlocks) {
           .header=${['Field', 'Type', 'Conversion', 'Transfer']}
           .columns=${[3, 1, 1, 1]}
           .rows=${fields}
+        ></erpl-divided-table>`)
+      : nothing,
+  ];
+}
+
+export function chainBlocks(chain: BwChain, { block, name }: BwBlocks) {
+  const facts = present([
+    { label: 'Starts', value: chain.start },
+    { label: 'Repeats every', value: chain.repeatsEvery },
+  ]);
+  const steps: DividedRow[] = chain.steps.map((s, i) => {
+    const load = [s.loadSource, s.loadTarget].some(Boolean);
+    return {
+      id: `step-${i}`,
+      cells: [
+        s.position ?? '',
+        s.type,
+        html`<span class="mono">${s.objects.length
+          ? s.objects.map((o, k) => html`${k ? ', ' : ''}${name(o.name)}`)
+          : s.variant}${load ? html` (${name(s.loadSource)} → ${name(s.loadTarget)})` : nothing}</span>`,
+        html`<span class="mono">${s.afterSuccess.join(', ')}</span>${s.afterFailure.length
+          ? html` if failed: <span class="mono">${s.afterFailure.join(', ')}</span>`
+          : nothing}`,
+      ],
+    };
+  });
+  return [
+    facts.length
+      ? block('chain', 'Process chain', html`<erpl-kv-table .entries=${facts}></erpl-kv-table>`)
+      : nothing,
+    steps.length
+      ? block('chain-steps', 'Steps', html`<erpl-divided-table
+          .header=${['Order', 'Step', 'Runs', 'After']}
+          .columns=${[1, 2, 5, 3]}
+          .rows=${steps}
         ></erpl-divided-table>`)
       : nothing,
   ];

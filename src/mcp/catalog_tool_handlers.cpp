@@ -860,7 +860,7 @@ void RegisterCatalogStoreTools(ToolRegistry& registry, std::shared_ptr<ICatalogS
                     "uses", "uses_iobj", "fk", "association", "lineage", "field_mapping", "xref",
                     "hcpr_input", "elem-provider", "compounding", "attribute", "unit_of",
                     "exception_ref", "noncumulative_flow", "reference", "stock_coverage",
-                    "trfn_lookup", "contains", "where_used"};
+                    "trfn_lookup", "contains", "where_used", "runs"};
                 for (const auto& kind : kinds) {
                     if (kKnown.count(kind) != 0) continue;
                     std::string listed;

@@ -35,7 +35,7 @@ erpl-adt --json catalog get catalog.duckdb <id>   # one entity: fields and, for 
 ```
 
 A sync with status `partial` could not read everything (`incomplete_scopes`, `warnings`); nothing it missed is removed.
-Run it again with `--resume`.
+Run it again with `--resume` if it names `incomplete_scopes`; other gaps are what SAP does not let this user read.
 
 The catalog is a DuckDB file — query it directly with DuckDB as well.
 
@@ -44,11 +44,12 @@ The catalog is a DuckDB file — query it directly with DuckDB as well.
 For BW scopes, fields carry role, key, aggregation and unit (`fixed:<u>` for a fixed unit), and annotations such as
 `exception_aggregation`. Every referenced InfoObject is read once and becomes an entity; `--no-iobj-details` skips
 that. Edges add `uses_iobj`, `compounding`, `attribute`, `unit_of`, `noncumulative_flow`, `exception_ref`,
-`stock_coverage`, `reference`, `hcpr_input` and `trfn_lookup`. How an object behaves is in the `bw_*` tables (`bw_infoobjects`,
-`bw_provider_fields`, `bw_adso_settings`, `bw_hcpr_*`, `bw_query_components`, `bw_trfn_*`, `bw_dtp_*`, `bw_rsds_*`),
+`stock_coverage`, `reference`, `hcpr_input`, `trfn_lookup` and `runs` (process chain to DTP or chain). How an object behaves is in the `bw_*` tables (`bw_infoobjects`,
+`bw_provider_fields`, `bw_adso_settings`, `bw_hcpr_*`, `bw_query_components`, `bw_trfn_*`, `bw_dtp_*`, `bw_rsds_*`, `bw_chain_*`),
 keyed by `entity_id`. Their `definition` column holds the typed JSON of each row. `bw_provider_fields` is what an element says itself; effective values are in `fields` (or join
 `bw_infoobjects` on `info_object`). `--include-raw-source` also stores each definition's XML in `bw_raw`; transformation routine
-ABAP is fetched with it or with `--with-routine-source`.
+source (ABAP or SQLScript, see `language`) is fetched with it or with `--with-routine-source`. Process chains (type `RSPC`)
+that run a DTP of the InfoArea are stored with their steps in order (`bw_chain_steps`); their runs are not read.
 
 ## Curate
 

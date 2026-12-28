@@ -29,6 +29,12 @@ struct PreviewFilter {
     std::string value;
 };
 
+// FIELD IN (values).
+struct PreviewChoice {
+    std::string field;
+    std::vector<std::string> values;
+};
+
 struct PreviewQuery {
     std::string table;
     std::vector<std::string> columns;  // empty: all
@@ -37,6 +43,11 @@ struct PreviewQuery {
     // FIELD LIKE 'VALUE%', for looking things up; not offered to callers of the
     // tool or the CLI. '_' and '%' in the value match as wildcards.
     std::optional<PreviewFilter> starts_with{};
+    // For reading more than kMaxPreviewRows in pages, and many keys at once
+    // (bw_tables.hpp); not offered to callers either.
+    std::optional<PreviewFilter> after{};  // FIELD > 'VALUE'
+    std::optional<PreviewChoice> one_of{};
+    std::string order_by{};
 };
 
 struct PreviewColumn {

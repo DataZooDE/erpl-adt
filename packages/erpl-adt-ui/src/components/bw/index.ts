@@ -14,7 +14,7 @@ import type { DividedRow } from '../shared/divided-table';
 import type { KvEntry } from '../shared/kv-table';
 import { followLink } from '../shared/navigate';
 import { transportContext } from '../shared/transport-context';
-import { dtpBlocks, rsdsBlocks } from './flow';
+import { chainBlocks, dtpBlocks, rsdsBlocks } from './flow';
 import { joinText, mappingValue, objectText, present, routineText, ruleDetail, yesNo } from './format';
 import { queryBlocks } from './query';
 import './run-query';
@@ -325,7 +325,7 @@ export class ErplBwSection extends LitElement {
 
   /** Whether one of the other views shows the object. */
   private viewed(bw: BwDetails): boolean {
-    return !!(bw.infoObject || bw.adso || bw.hcpr || bw.trfn || bw.query || bw.dtp || bw.rsds);
+    return !!(bw.infoObject || bw.adso || bw.hcpr || bw.trfn || bw.query || bw.dtp || bw.rsds || bw.chain);
   }
 
   /** Blocks of a kind this kit has no view for. */
@@ -363,6 +363,7 @@ export class ErplBwSection extends LitElement {
       ${bw.query ? queryBlocks(bw.query, blocks) : nothing}
       ${bw.dtp ? dtpBlocks(bw.dtp, blocks) : nothing}
       ${bw.rsds ? rsdsBlocks(bw.rsds, blocks) : nothing}
+      ${bw.chain ? chainBlocks(bw.chain, blocks) : nothing}
       ${bw.infoObject ? this.infoObject(bw.infoObject) : nothing}
       ${bw.adso ? this.block('settings', 'Settings', html`<erpl-kv-table .entries=${settings}></erpl-kv-table>`) : nothing}
       ${bw.hcpr ? [this.nodes(bw.hcpr), this.mappings(bw.hcpr)] : nothing}

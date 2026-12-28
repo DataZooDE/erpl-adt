@@ -681,6 +681,11 @@
      {
       "count": 1,
       "domain": "BW",
+      "object_type": "RSPC"
+     },
+     {
+      "count": 1,
+      "domain": "BW",
       "object_type": "TRFN"
      }
     ]

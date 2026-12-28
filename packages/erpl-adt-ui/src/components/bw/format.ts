@@ -55,5 +55,6 @@ export function ruleDetail(r: BwTrfnRule, name: (n: string) => unknown): unknown
 }
 
 export function routineText(r: BwTrfnRoutine): string {
-  return [r.kind, [r.className, r.method].filter(Boolean).join('=>'), r.field].filter(Boolean).join(' · ');
+  const language = r.language === 'sqlscript' ? 'SQLScript' : null;
+  return [r.kind, [r.className, r.method].filter(Boolean).join('=>'), r.field, language].filter(Boolean).join(' · ');
 }

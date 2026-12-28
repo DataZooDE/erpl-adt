@@ -165,6 +165,31 @@ PREVIEW = {
 }
 
 
+def _table(names, *rows):
+    return tuple((name, "C", name, False) for name in names.split()), rows
+
+
+# The process chain ZSALES_DAILY: start -> the DTP -> activation of its target. The WHERE of a
+# statement is not looked at.
+PREVIEW.update({
+    "RSPCCHAIN": _table(
+        "CHAIN_ID OBJVERS TYPE VARIANTE LNR EVENT_START EVENTP_START EVENT_GREEN EVENTP_GREEN",
+        ("ZSALES_DAILY", "A", "TRIGGER", "ZSTART", "1", "", "", "RSPROCESS", "E1"),
+        ("ZSALES_DAILY", "A", "DTP_LOAD", DTP, "1", "RSPROCESS", "E1", "RSPROCESS", "E2"),
+        ("ZSALES_DAILY", "A", "ADSOACT", "ZACT_SALES", "1", "RSPROCESS", "E2", "", "")),
+    "RSPCCHAINT": _table("LANGU CHAIN_ID OBJVERS TXTLG",
+                         ("E", "ZSALES_DAILY", "A", "Daily sales load")),
+    "RSPCCHAINATTR": _table("CHAIN_ID OBJVERS OBJSTAT TSTPNM TIMESTMP",
+                            ("ZSALES_DAILY", "A", "ACT", "DEVELOPER", "20261201080000")),
+    "RSPCTRIGGER": _table("VARIANTE OBJVERS STARTDTTYP SDLSTRTDT SDLSTRTTM PERIODIC PRDDAYS",
+                          ("ZSTART", "A", "D", "20261201", "040000", "X", "001")),
+    "RSPCVARIANT": _table("TYPE VARIANTE OBJVERS LNR FNAM SIGN OPT LOW HIGH",
+                          ("ADSOACT", "ZACT_SALES", "A", "1", "DTA_ADSO", "I", "EQ", "ZSDR01", "")),
+    "RSBKDTP": _table("DTP OBJVERS SRC SRCTLOGO TGT TGTTLOGO",
+                      (DTP, "A", RSDS, "RSDS", "ZSDR01", "ADSO")),
+})
+
+
 def _preview_xml(columns, rows) -> bytes:
     parts = ['<?xml version="1.0" encoding="utf-8"?>',
              '<dataPreview:tableData xmlns:dataPreview="http://www.sap.com/adt/dataPreview">']

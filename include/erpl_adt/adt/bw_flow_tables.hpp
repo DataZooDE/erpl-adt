@@ -43,11 +43,17 @@ struct BwTrfnTables {
     BwTableRows constants;         // RSTRANSTEPCNST
     BwTableRows routines;          // RSTRANSTEPROUT (routines and formulas)
     BwTableRows master_reads;      // RSTRANSTEPMASTER
+    BwTableRows dso_reads;         // RSTRANSTEPODSO and RSTRANSTEPADSO
+    BwTableRows conversions;       // RSTRANSTEPUNIT (currency and unit translation)
+    BwTableRows other_steps;       // RSTRANSTEPIOBJ
+    BwTableRows scripts;           // RSTRANSTEPSCRIPT: routines written in SQLScript
     BwTableRows group_texts;       // RSTRANGROUPT
     // CODEID -> the lines of the code (RSAABAP), for routines.
     std::map<std::string, std::vector<std::string>> code;
     // CODEID -> the formula, its tokens joined (RSFOBUEV001).
     std::map<std::string, std::string> formulas;
+    // What could not be read, for the warnings of the detail.
+    std::vector<std::string> unread;
 };
 
 struct BwDtpTables {

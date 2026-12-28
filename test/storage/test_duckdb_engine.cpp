@@ -62,8 +62,8 @@ void OpenStoreOnce() {
     REQUIRE(DuckDbCatalogStore::Open(":memory:").IsOk());
 }
 
-void CheckStoredCatalog(DuckDbCatalogStore& store) {
-    CHECK(store.SchemaVersion().Value() == 4);
+void CheckStoredCatalog(DuckDbCatalogStore& store, int schema_version) {
+    CHECK(store.SchemaVersion().Value() == schema_version);
     CHECK(store.EntityCount().Value() == 50);
 
     auto adso = EntityId::Create(
@@ -145,7 +145,7 @@ TEST_CASE("DuckDB engine: a catalog written by DuckDB 1.4.3 opens read-only",
 
     auto store = DuckDbCatalogStore::Open(old.path.string(), /*read_only=*/true);
     REQUIRE(store.IsOk());
-    CheckStoredCatalog(*store.Value());
+    CheckStoredCatalog(*store.Value(), 4);
 }
 
 // The file carries the full-text index of the build that wrote it.
@@ -172,7 +172,7 @@ TEST_CASE("DuckDB engine: a catalog written by DuckDB 1.4.3 opens for writing",
     {
         auto store = DuckDbCatalogStore::Open(old.path.string());
         REQUIRE(store.IsOk());
-        CheckStoredCatalog(*store.Value());
+        CheckStoredCatalog(*store.Value(), 5);
         CatalogSyncRunSummary run;
         run.id = "engine-test";
         run.started_at = "2026-12-24 10:00:00";
@@ -185,7 +185,7 @@ TEST_CASE("DuckDB engine: a catalog written by DuckDB 1.4.3 opens for writing",
     {
         auto store = DuckDbCatalogStore::Open(old.path.string(), /*read_only=*/true);
         REQUIRE(store.IsOk());
-        CheckStoredCatalog(*store.Value());
+        CheckStoredCatalog(*store.Value(), 5);
         CHECK(store.Value()->RecentSyncRuns(10).Value().size() == 2);
     }
 

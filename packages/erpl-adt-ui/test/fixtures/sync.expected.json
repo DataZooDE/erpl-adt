@@ -2,19 +2,19 @@
  "run_labels": [
   {
    "id": "sync-pinned-3",
-   "label": "2 changed · 57 unchanged",
+   "label": "2 changed · 58 unchanged",
    "scope": "infoarea:ZFIXTURES",
    "status": "partial"
   },
   {
    "id": "sync-pinned-2",
-   "label": "59 unchanged",
+   "label": "60 unchanged",
    "scope": "infoarea:ZFIXTURES",
    "status": "partial"
   },
   {
    "id": "sync-pinned-1",
-   "label": "59 added",
+   "label": "60 added",
    "scope": "infoarea:ZFIXTURES",
    "status": "partial"
   }
@@ -22,8 +22,8 @@
  "stats": [
   {
    "curated_entity_count": 0,
-   "edge_count": 65,
-   "entity_count": 59,
+   "edge_count": 66,
+   "entity_count": 60,
    "field_count": 70,
    "unresolved_edge_count": 0
   }
@@ -35,7 +35,7 @@
    "id": "sync-pinned-3",
    "removed": 0,
    "status": "partial",
-   "unchanged": 57
+   "unchanged": 58
   },
   {
    "added": 0,
@@ -43,10 +43,10 @@
    "id": "sync-pinned-2",
    "removed": 0,
    "status": "partial",
-   "unchanged": 59
+   "unchanged": 60
   },
   {
-   "added": 59,
+   "added": 60,
    "changed": 0,
    "id": "sync-pinned-1",
    "removed": 0,

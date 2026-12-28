@@ -4,7 +4,9 @@
 #include <erpl_adt/adt/bw_lineage.hpp>
 #include <erpl_adt/adt/data_preview.hpp>
 #include "../../test/mocks/mock_adt_session.hpp"
+#include "../../test/mocks/table_session.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -271,4 +273,208 @@ TEST_CASE("BW tables: a formula is put together from its tokens", "[adt][bw][trf
                           token("00010", ")")};
     CHECK(BwFormulaFromTokens(tokens) == "IF (LOEKZ <> '', 0, MENGE)");
     CHECK(BwFormulaFromTokens({}).empty());
+}
+
+// ---------------------------------------------------------------------------
+// Read over the data preview, from tables with the layout of A4H and values made up.
+// ---------------------------------------------------------------------------
+namespace {
+
+TableSession::Row Rule(const std::string& id, const std::string& type) {
+    return {{"TRANID", "ZT"}, {"OBJVERS", "A"}, {"RULEID", id}, {"GROUPID", "01"},
+            {"GROUPTYPE", "S"}, {"RULETYPE", type}};
+}
+
+TableSession::Row Step(const std::string& rule, const std::string& type) {
+    return {{"TRANID", "ZT"}, {"OBJVERS", "A"}, {"RULEID", rule}, {"STEPID", "1"},
+            {"STEPTYPE", type}};
+}
+
+TableSession::Row Field(const std::string& rule, const std::string& side, const std::string& name) {
+    return {{"TRANID", "ZT"}, {"OBJVERS", "A"}, {"RULEID", rule}, {"STEPID", "0"},
+            {"PARAMTYPE", side}, {"FIELDNM", name}, {"RULEPOSIT", rule}};
+}
+
+TableSession::Row With(TableSession::Row row, const TableSession::Row& more) {
+    for (const auto& [k, v] : more) row[k] = v;
+    return row;
+}
+
+// One rule of the type `steptype`.
+void Fill(TableSession& sap, const std::string& steptype, const TableSession::Row& header = {}) {
+    for (const char* table : {"RSTRANT", "RSTRANRULET", "RSTRANSTEPCNST", "RSTRANSTEPROUT",
+                              "RSTRANSTEPMASTER", "RSTRANGROUPT", "RSAABAP", "RSFOBUEV001",
+                              "RSTRANSTEPSCRIPT"}) {
+        sap.tables[table] = {};
+    }
+    sap.tables["RSTRAN"] = {With({{"TRANID", "ZT"}, {"OBJVERS", "A"}, {"SOURCETYPE", "ADSO"},
+                                  {"SOURCENAME", "ZSRC"}, {"TARGETTYPE", "ADSO"},
+                                  {"TARGETNAME", "ZTGT"}}, header)};
+    sap.tables["RSTRANRULE"] = {Rule("1", steptype)};
+    sap.tables["RSTRANRULESTEP"] = {Step("1", steptype)};
+    sap.tables["RSTRANFIELD"] = {Field("1", "0", "S1"), Field("1", "1", "T1")};
+}
+
+BwTransformationDetail Read(TableSession& sap) {
+    auto result = BwReadTransformationFromTables(sap, "ZT");
+    REQUIRE(result.IsOk());
+    return std::move(result).Value();
+}
+
+}  // namespace
+
+TEST_CASE("BW tables: routines written in SQLScript are read", "[adt][bw][trfn][tables]") {
+    TableSession sap;
+    Fill(sap, "ROUTINE", {{"STARTROUTINE", "C_START"}, {"ENDROUTINE", "C_END"}});
+    sap.tables["RSAABAP"] = {{{"CODEID", "C_START"}, {"OBJVERS", "A"}, {"LINE_NO", "1"},
+                              {"LINE", "  DELETE SOURCE_PACKAGE."}}};
+    const auto script = [](const char* rule, const char* code, const char* text) {
+        return TableSession::Row{{"TRANID", "ZT"}, {"OBJVERS", "A"}, {"RULEID", rule},
+                                 {"STEPID", "1"}, {"CODEID", code}, {"SCRIPT", text}};
+    };
+    // The field routine has no row in RSTRANSTEPROUT.
+    sap.tables["RSTRANSTEPSCRIPT"] = {
+        script("1", "C_FIELD", "METHOD PROCEDURE BY DATABASE PROCEDURE.\r\nENDMETHOD."),
+        script("9", "C_END", "METHOD PROCEDURE BY DATABASE PROCEDURE.\r\n  x = 'a' <> 'b';\r\nENDMETHOD.")};
+    const auto d = Read(sap);
+    CHECK(d.warnings.empty());
+    REQUIRE(d.routines.size() == 3);
+    CHECK(d.routines[0].kind == "start");
+    CHECK(d.routines[0].language == "abap");
+    CHECK(d.routines[0].source == "  DELETE SOURCE_PACKAGE.\n");
+    CHECK(d.routines[1].kind == "end");
+    CHECK(d.routines[1].language == "sqlscript");
+    CHECK(d.routines[1].extracted);
+    CHECK(d.routines[1].source ==
+          "METHOD PROCEDURE BY DATABASE PROCEDURE.\n  x = 'a' <> 'b';\nENDMETHOD.\n");
+    CHECK(d.routines[1].source_uri == "table:RSTRANSTEPSCRIPT?CODEID=C_END");
+    CHECK(d.routines[2].kind == "field");
+    CHECK(d.routines[2].field == "T1");
+    CHECK(d.routines[2].language == "sqlscript");
+}
+
+TEST_CASE("BW tables: code that is nowhere is said to be missing", "[adt][bw][trfn][tables]") {
+    TableSession sap;
+    Fill(sap, "DIRECT", {{"ENDROUTINE", "C_END"}});
+    auto d = Read(sap);
+    REQUIRE(d.routines.size() == 1);
+    CHECK_FALSE(d.routines[0].extracted);
+    CHECK(d.routines[0].language.empty());
+    REQUIRE(d.warnings.size() == 1);
+    CHECK(d.warnings[0].find("C_END") != std::string::npos);
+
+    sap.refused = {{"RSAABAP", 403}};
+    d = Read(sap);
+    REQUIRE(d.warnings.size() == 2);
+    CHECK(d.warnings[0].find("RSAABAP not read for C_END") != std::string::npos);
+}
+
+TEST_CASE("BW tables: the code routines share is read", "[adt][bw][trfn][tables]") {
+    TableSession sap;
+    Fill(sap, "DIRECT", {{"GLBCODE", "C_G1"}, {"GLBCODE2", "C_G2"}});
+    sap.tables["RSAABAP"] = {
+        {{"CODEID", "C_G1"}, {"OBJVERS", "A"}, {"LINE_NO", "1"}, {"LINE", "DATA g TYPE i."}},
+        {{"CODEID", "C_G2"}, {"OBJVERS", "A"}, {"LINE_NO", "1"}, {"LINE", "METHOD x."}}};
+    const auto d = Read(sap);
+    REQUIRE(d.routines.size() == 2);
+    CHECK(d.routines[0].kind == "global");
+    CHECK(d.routines[0].source == "DATA g TYPE i.\n");
+    CHECK(d.routines[1].kind == "global");
+    CHECK(d.routines[1].method != d.routines[0].method);
+    CHECK(sap.Reads("RSTRANSTEPSCRIPT") == 0);  // all code found: not asked for
+}
+
+TEST_CASE("BW tables: a lookup in a DataStore names it", "[adt][bw][trfn][tables]") {
+    TableSession sap;
+    Fill(sap, "ADSO");
+    sap.tables["RSTRANSTEPADSO"] = {{{"TRANID", "ZT"}, {"OBJVERS", "A"}, {"RULEID", "1"},
+                                     {"STEPID", "1"}, {"ADSONM", "ZLOOK"}, {"BEHAVIOR", "C"},
+                                     {"CONSTANT", "NONE"}}};
+    auto d = Read(sap);
+    CHECK(d.warnings.empty());
+    CHECK(d.rules[0].step.kind == "read");
+    CHECK(d.rules[0].step.lookup_type == "ADSO");
+    CHECK(d.rules[0].step.lookup_object == "ZLOOK");
+    CHECK(d.rules[0].step.error_handling == "C");
+    CHECK(d.rules[0].step.attributes.at("CONSTANT") == "NONE");
+    CHECK(sap.Reads("RSTRANSTEPODSO") == 0);
+
+    Fill(sap, "ODSO");
+    sap.tables["RSTRANSTEPODSO"] = {{{"TRANID", "ZT"}, {"OBJVERS", "A"}, {"RULEID", "1"},
+                                     {"STEPID", "1"}, {"ODSOBJECT", "ZOLD"}}};
+    d = Read(sap);
+    CHECK(d.rules[0].step.lookup_type == "ODSO");
+    CHECK(d.rules[0].step.lookup_object == "ZOLD");
+
+    sap.refused = {{"RSTRANSTEPODSO", 403}};
+    d = Read(sap);
+    CHECK(d.warnings.size() == 2);  // the table, and the rule without its object
+}
+
+TEST_CASE("BW tables: currency and unit translations name their type", "[adt][bw][trfn][tables]") {
+    TableSession sap;
+    Fill(sap, "DIRECT");
+    // The translation is the second step of the rule.
+    sap.tables["RSTRANRULESTEP"].push_back(With(Step("1", "CURRENCY"), {{"STEPID", "2"}}));
+    sap.tables["RSTRANSTEPUNIT"] = {{{"TRANID", "ZT"}, {"OBJVERS", "A"}, {"RULEID", "1"},
+                                     {"STEPID", "2"}, {"CONV_TLOGO", "CTRT"},
+                                     {"CONVERSION", "ZEUR"}}};
+    const auto d = Read(sap);
+    CHECK(d.warnings.empty());
+    REQUIRE(d.rules[0].further_steps.size() == 1);
+    CHECK(d.rules[0].further_steps[0].kind == "conversion");
+    CHECK(d.rules[0].further_steps[0].conversion_tlogo == "CTRT");
+    CHECK(d.rules[0].further_steps[0].conversion_type == "ZEUR");
+}
+
+TEST_CASE("BW tables: more rows than one preview gives are read in pages",
+          "[adt][bw][trfn][tables]") {
+    TableSession sap;
+    Fill(sap, "DIRECT");
+    auto& rules = sap.tables["RSTRANRULE"];
+    auto& steps = sap.tables["RSTRANRULESTEP"];
+    auto& fields = sap.tables["RSTRANFIELD"];
+    rules.clear();
+    steps.clear();
+    fields.clear();
+    for (int i = 1; i <= 900; ++i) {
+        const auto id = std::to_string(i);
+        rules.push_back(Rule(id, "DIRECT"));
+        steps.push_back(Step(id, "DIRECT"));
+        fields.push_back(Field(id, "0", "SA" + id));
+        fields.push_back(Field(id, "0", "SB" + id));
+        fields.push_back(Field(id, "1", "T" + id));
+    }
+    const auto d = Read(sap);
+    CHECK(d.rules.size() == 900);
+    CHECK(d.target_fields.size() == 900);
+    for (const auto& rule : d.rules) {
+        REQUIRE(rule.source_fields == std::vector<std::string>{"SA" + rule.id, "SB" + rule.id});
+    }
+    CHECK(sap.Reads("RSTRANFIELD") == 3);
+}
+
+TEST_CASE("BW tables: long code is read to its end", "[adt][bw][trfn][tables]") {
+    TableSession sap;
+    Fill(sap, "DIRECT", {{"STARTROUTINE", "C_START"}});
+    for (int i = 1; i <= 1000; ++i) {
+        sap.tables["RSAABAP"].push_back({{"CODEID", "C_START"}, {"OBJVERS", "A"},
+                                         {"LINE_NO", std::to_string(i)},
+                                         {"LINE", "line " + std::to_string(i)}});
+    }
+    const auto d = Read(sap);
+    const auto& source = d.routines.at(0).source;
+    CHECK(std::count(source.begin(), source.end(), '\n') == 1000);
+    CHECK(source.find("line 1000\n") != std::string::npos);
+}
+
+TEST_CASE("BW tables: what would be cut is an error, not a part", "[adt][bw][trfn][tables]") {
+    TableSession sap;
+    Fill(sap, "DIRECT");
+    for (int i = 0; i < 1200; ++i) {  // more fields in one rule than a page has rows
+        sap.tables["RSTRANFIELD"].push_back(Field("1", "0", "S" + std::to_string(i)));
+    }
+    const auto result = BwReadTransformationFromTables(sap, "ZT");
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().message.find("RSTRANFIELD") != std::string::npos);
 }

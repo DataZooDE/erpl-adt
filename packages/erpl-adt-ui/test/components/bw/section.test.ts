@@ -95,11 +95,13 @@ describe('erpl-bw-section', () => {
   it('shows formulas, constants, lookups and expands a routine source', async () => {
     const json = legacy('trfn');
     json.bw.trfn_routines[0].abap_source = 'METHOD start.\nENDMETHOD.';
+    json.bw.trfn_routines[0].language = 'sqlscript';
     const el = await show(json);
     const details = tableRows(el, 'rules').map((r) => r[3]);
     expect(details).toContain('SOURCE_FIELDS-AMOUNT * 1.19');
     expect(details).toContain("constant 'X'");
     expect(details).toContain('lookup IOBJ 0MATERIAL');
+    expect(tableRows(el, 'routines')[0]![0]).toContain('SQLScript');
 
     expect(visibleText(el)).not.toContain('METHOD start.');
     deepQueryAll<HTMLElement>(block(el, 'routines')!, '.row')[0]!.click();

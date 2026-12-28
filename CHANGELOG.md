@@ -3,6 +3,26 @@
 All notable changes to `erpl-adt` are documented here. Versions follow `vYYYY.MM.DD` (the date of the
 release); same-day re-cuts append `.N`. Earlier releases are described in their GitHub release notes.
 
+## Unreleased
+
+- **[fix]** Field lineage follows the value: a rule that takes an amount and its currency was traced to the currency.
+  Units and currencies are now marked (`"role": "unit"` in `field_mapping`), and `via.also_from` of
+  `catalog_field_lineage` names the fields the walk does not follow.
+- **[feature]** Process chains in the catalog: `catalog sync` and `catalog build` of an InfoArea store the chains that run
+  its DTPs as objects of the type `RSPC`, with what starts them (`bw_chain_settings`), their steps in order
+  (`bw_chain_steps`) and edges of the new kind `runs`. The web UI shows them on a page of their own. Runs and logs are not
+  read.
+- **[feature]** SQLScript routines: their code is read on systems without the BW Modeling resources, too, and
+  `bw_trfn_routines.language` says `abap` or `sqlscript`. The global part of a transformation's code is a routine of the
+  kind `global`.
+- **[feature]** Rules that read a DataStore object or translate units and currencies are read from the BW tables with what
+  they look up. These have been tested with constructed data only.
+- **[change]** A sync whose routine source was asked for and could not be read, or whose process chains could not, is
+  `partial` instead of `ok`; a warning names what is missing.
+- **[fix]** Transformations with more than 1000 rows in one BW table are read completely (they were cut without a word).
+- **[change] !** The catalog schema is version 5. Opening a catalog file for writing migrates it, and older `erpl-adt`
+  releases can then not write to it.
+
 ## v2026.12.26
 
 - **[docs]** The catalog guide covers the arrow panel, the Field lineage tab and `catalog webui --live`; the MCP

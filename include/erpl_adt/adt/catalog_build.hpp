@@ -110,6 +110,10 @@ struct CatalogScopeRead {
     // Referenced InfoObjects whose definition was not read. They do not make
     // the scope one to resume, but the run is not complete.
     std::set<std::string> unread;
+    // Routines whose source was asked for and not read; as `unread`.
+    std::set<std::string> code_unread;
+    // SAP does not let the process chains be read; as `unread`.
+    bool chains_unread = false;
 };
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 #include <erpl_adt/adt/bw_flow_tables.hpp>
 
-#include <erpl_adt/adt/data_preview.hpp>
+#include "bw_tables.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -9,74 +9,18 @@
 
 namespace erpl_adt {
 
+using namespace bw_tables;
+
 namespace {
-
-std::string Upper(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-    return s;
-}
-
-std::string Trim(const std::string& s) {
-    const auto first = s.find_first_not_of(' ');
-    if (first == std::string::npos) return "";
-    return s.substr(first, s.find_last_not_of(' ') - first + 1);
-}
-
-std::string Get(const std::map<std::string, std::string>& row, const char* column) {
-    const auto it = row.find(column);
-    return it != row.end() ? it->second : std::string();
-}
-
-// A number as BW stores it ("0001", "1 "); 0 if it is none.
-int Number(const std::string& text) {
-    int n = 0;
-    for (const char c : text) {
-        if (!std::isdigit(static_cast<unsigned char>(c))) break;
-        n = n * 10 + (c - '0');
-    }
-    return n;
-}
 
 // Leading zeros off, so that a rule id reads like the document's ("1", not "0001").
 std::string Id(const std::string& text) { return std::to_string(Number(text)); }
-
-BwTableRows OfVersion(const BwTableRows& rows, const std::string& objvers) {
-    BwTableRows out;
-    for (const auto& row : rows) {
-        if (Get(row, "OBJVERS") == objvers) out.push_back(row);
-    }
-    return out;
-}
-
-// The text of the logon language if there is one, else English, else any.
-std::string Text(const BwTableRows& rows, const char* column = "TXTLG") {
-    std::string any;
-    std::string english;
-    for (const auto& row : rows) {
-        auto text = Get(row, column);
-        if (text.empty()) text = Get(row, "TXTMD");
-        if (text.empty()) text = Get(row, "TXTSH");
-        if (text.empty()) continue;
-        if (Get(row, "LANGU") == "E") english = text;
-        if (any.empty()) any = text;
-    }
-    return !english.empty() ? english : any;
-}
 
 // "ZSALES                        ZFILE": a DataSource is named with its source system.
 std::pair<std::string, std::string> SplitSourceSystem(const std::string& name) {
     const auto gap = name.find(' ');
     if (gap == std::string::npos) return {name, ""};
     return {name.substr(0, gap), Trim(name.substr(gap))};
-}
-
-// "20261224145546" -> "2026-12-24T14:55:46Z" (BW keeps UTC time stamps).
-std::string Timestamp(const std::string& text) {
-    if (text.size() < 14 || text.find_first_not_of("0123456789") < 14) return "";
-    if (text.compare(0, 4, "0000") == 0) return "";
-    return text.substr(0, 4) + "-" + text.substr(4, 2) + "-" + text.substr(6, 2) + "T" +
-           text.substr(8, 2) + ":" + text.substr(10, 2) + ":" + text.substr(12, 2) + "Z";
 }
 
 // The step type of RSTRANRULESTEP as the document names it, and its kind.
@@ -96,6 +40,8 @@ StepName NameOfStep(const std::string& steptype) {
         {"UNIT", {"StepConversion", "conversion"}}, {"INITIAL", {"StepInitial", "initial"}},
         {"NO_UPDATE", {"StepNoUpdate", "noupdate"}}, {"IOBJ", {"StepDirect", "direct"}},
         {"IOBJ_ROUT", {"StepRoutine", "routine"}},  {"HIERARCHY", {"StepHierarchy", "hierarchy"}},
+        {"HIER_SPLIT", {"StepHierarchySplit", "hierarchy_split"}},
+        {"ODQ_MODE", {"StepOdqMode", "odq_mode"}},  {"SID", {"StepSid", "sid"}},
     };
     const auto it = kNames.find(steptype);
     return it != kNames.end() ? it->second : StepName{nullptr, nullptr};
@@ -171,8 +117,38 @@ BwTransformationStep MakeStep(const BwTrfnTables& t, const std::map<std::string,
             step.lookup_type = "IOBJ";
             step.time_dependency = Get(*m, "MPER");
         }
+    } else if (steptype == "ADSO" || steptype == "ODSO") {
+        const auto* dso = Find(t.dso_reads, rule, stepid);
+        merge(dso);
+        if (dso != nullptr) {
+            step.lookup_object = Get(*dso, steptype == "ADSO" ? "ADSONM" : "ODSOBJECT");
+            step.lookup_type = steptype;
+            // What to do if no record is found: "C" gives CONSTANT, blank is an error.
+            step.error_handling = Get(*dso, "BEHAVIOR");
+            step.constant = Get(*dso, "CONSTANT");
+        }
+    } else if (steptype == "CURRENCY" || steptype == "UNIT") {
+        const auto* conversion = Find(t.conversions, rule, stepid);
+        merge(conversion);
+        step.conversion_tlogo = steptype == "CURRENCY" ? "CTRT" : "UOMT";
+        if (conversion != nullptr) {
+            const auto tlogo = Get(*conversion, "CONV_TLOGO");
+            if (!tlogo.empty()) step.conversion_tlogo = tlogo;
+            step.conversion_type = Get(*conversion, "CONVERSION");
+        }
+    } else {
+        merge(Find(t.other_steps, rule, stepid));
     }
-    if (const auto conv = Get(row, "SET_CONV"); conv == "X") {
+    if ((steptype == "ADSO" || steptype == "ODSO" || steptype == "MASTER") &&
+        step.lookup_object.empty()) {
+        warnings.push_back("rule " + std::to_string(rule) + ": the " + steptype +
+                           " step names no object it reads from");
+    }
+    if ((steptype == "CURRENCY" || steptype == "UNIT") && step.conversion_type.empty()) {
+        warnings.push_back("rule " + std::to_string(rule) + ": the " + steptype +
+                           " step names no conversion type");
+    }
+    if (Get(row, "SET_CONV") == "X" && step.conversion_type.empty()) {
         step.conversion_type = "conversion_exit";
     }
     return step;
@@ -207,6 +183,19 @@ std::vector<BwTransformationField> SideFields(const BwTableRows& fields, const c
     return out;
 }
 
+const std::map<std::string, std::string>* FindScript(const BwTableRows& scripts,
+                                                     const std::string& codeid) {
+    for (const auto& row : scripts) {
+        if (Get(row, "CODEID") == codeid && !Get(row, "SCRIPT").empty()) return &row;
+    }
+    return nullptr;
+}
+
+std::string WithoutCarriageReturns(std::string text) {
+    text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
+    return text;
+}
+
 void AddCodeRoutine(BwTransformationDetail& d, const BwTrfnTables& t, const char* kind,
                     const std::string& codeid, const char* method) {
     if (codeid.empty()) return;
@@ -219,9 +208,15 @@ void AddCodeRoutine(BwTransformationDetail& d, const BwTrfnTables& t, const char
         routine.source = Join(it->second);
         routine.extracted = true;
         routine.source_uri = "table:RSAABAP?CODEID=" + codeid;
+        routine.language = "abap";
+    } else if (const auto* script = FindScript(t.scripts, codeid)) {
+        routine.source = WithoutCarriageReturns(Get(*script, "SCRIPT")) + "\n";
+        routine.extracted = true;
+        routine.source_uri = "table:RSTRANSTEPSCRIPT?CODEID=" + codeid;
+        routine.language = "sqlscript";
     } else {
         d.warnings.push_back(std::string(kind) + " routine: code " + codeid +
-                             " not found in RSAABAP");
+                             " found neither in RSAABAP nor in RSTRANSTEPSCRIPT");
     }
     d.routines.push_back(std::move(routine));
 }
@@ -243,6 +238,7 @@ Result<BwTransformationDetail, Error> BuildBwTransformationFromTables(const BwTr
     }
     const auto& h = header_rows.front();
     BwTransformationDetail d;
+    d.warnings = tables.unread;
     d.name = Upper(name);
     d.media_type = kBwTrfnTablesMediaType;
     d.description = Text(OfVersion(tables.texts, objvers));
@@ -281,6 +277,10 @@ Result<BwTransformationDetail, Error> BuildBwTransformationFromTables(const BwTr
     of_version.constants = OfVersion(tables.constants, objvers);
     of_version.routines = OfVersion(tables.routines, objvers);
     of_version.master_reads = OfVersion(tables.master_reads, objvers);
+    of_version.dso_reads = OfVersion(tables.dso_reads, objvers);
+    of_version.conversions = OfVersion(tables.conversions, objvers);
+    of_version.other_steps = OfVersion(tables.other_steps, objvers);
+    of_version.scripts = OfVersion(tables.scripts, objvers);
 
     auto rules = OfVersion(tables.rules, objvers);
     std::stable_sort(rules.begin(), rules.end(), [](const auto& a, const auto& b) {
@@ -355,18 +355,25 @@ Result<BwTransformationDetail, Error> BuildBwTransformationFromTables(const BwTr
         d.rules.push_back(std::move(rule));
     }
 
-    AddCodeRoutine(d, tables, "start", Get(h, "STARTROUTINE"), "START_ROUTINE");
-    AddCodeRoutine(d, tables, "end", Get(h, "ENDROUTINE"), "END_ROUTINE");
-    AddCodeRoutine(d, tables, "expert", Get(h, "EXPERT"), "EXPERT_ROUTINE");
+    // Declarations and methods the other routines use.
+    AddCodeRoutine(d, of_version, "global", Get(h, "GLBCODE"), "GLOBAL_CODE");
+    AddCodeRoutine(d, of_version, "global", Get(h, "GLBCODE2"), "GLOBAL_CODE_2");
+    AddCodeRoutine(d, of_version, "start", Get(h, "STARTROUTINE"), "START_ROUTINE");
+    AddCodeRoutine(d, of_version, "end", Get(h, "ENDROUTINE"), "END_ROUTINE");
+    AddCodeRoutine(d, of_version, "expert", Get(h, "EXPERT"), "EXPERT_ROUTINE");
     for (const auto& rule : d.rules) {
         std::vector<const BwTransformationStep*> all{&rule.step};
         for (const auto& s : rule.further_steps) all.push_back(&s);
         for (const auto* s : all) {
             if (s->kind != "routine") continue;
             const auto* r = Find(of_version.routines, Number(rule.id), Number(s->id));
-            const auto codeid = r != nullptr ? Get(*r, "CODEID") : std::string();
+            auto codeid = r != nullptr ? Get(*r, "CODEID") : std::string();
+            if (codeid.empty()) {
+                r = Find(of_version.scripts, Number(rule.id), Number(s->id));
+                if (r != nullptr) codeid = Get(*r, "CODEID");
+            }
             const auto before = d.routines.size();
-            AddCodeRoutine(d, tables, "field", codeid, "");
+            AddCodeRoutine(d, of_version, "field", codeid, "");
             if (d.routines.size() == before) {
                 d.warnings.push_back("rule " + rule.id + ": its routine names no code");
                 continue;
@@ -454,67 +461,78 @@ std::string BwFormulaFromTokens(BwTableRows tokens) {
     return formula;
 }
 
-namespace {
-
-Result<BwTableRows, Error> ReadRows(IAdtSession& session, const char* table,
-                                    std::vector<PreviewFilter> where) {
-    using R = Result<BwTableRows, Error>;
-    PreviewQuery query;
-    query.table = table;
-    query.where = std::move(where);
-    query.rows = kMaxPreviewRows;
-    auto preview = ReadDataPreview(session, query);
-    if (preview.IsErr()) return R::Err(std::move(preview).Error());
-    BwTableRows rows;
-    const auto& p = preview.Value();
-    for (const auto& values : p.rows) {
-        std::map<std::string, std::string> row;
-        for (std::size_t i = 0; i < p.columns.size() && i < values.size(); ++i) {
-            row[p.columns[i].name] = Trim(values[i]);
-        }
-        rows.push_back(std::move(row));
-    }
-    return R::Ok(std::move(rows));
-}
-
-}  // namespace
-
 Result<BwTransformationDetail, Error> BwReadTransformationFromTables(IAdtSession& session,
                                                                      const std::string& name,
                                                                      const std::string& version) {
     using R = Result<BwTransformationDetail, Error>;
     const auto id = Upper(name);
-    const PreviewFilter by_id{"TRANID", id};
     BwTrfnTables t;
-    const std::vector<std::pair<const char*, BwTableRows*>> reads = {
-        {"RSTRAN", &t.rstran},          {"RSTRANT", &t.texts},
-        {"RSTRANRULE", &t.rules},       {"RSTRANRULET", &t.rule_texts},
-        {"RSTRANFIELD", &t.fields},     {"RSTRANRULESTEP", &t.steps},
-        {"RSTRANSTEPCNST", &t.constants}, {"RSTRANSTEPROUT", &t.routines},
-        {"RSTRANSTEPMASTER", &t.master_reads}, {"RSTRANGROUPT", &t.group_texts},
+    struct Read {
+        const char* table;
+        BwTableRows* into;
+        const char* page_by;
     };
-    for (const auto& [table, into] : reads) {
-        auto rows = ReadRows(session, table, {by_id});
+    const auto read = [&](const Read& r) -> Result<BwTableRows, Error> {
+        PreviewQuery query;
+        query.table = r.table;
+        query.where = {{"TRANID", id}};
+        return ReadRows(session, query, r.page_by);
+    };
+    const std::vector<Read> reads = {
+        {"RSTRAN", &t.rstran, ""},
+        {"RSTRANT", &t.texts, ""},
+        {"RSTRANRULE", &t.rules, "RULEID"},
+        {"RSTRANRULET", &t.rule_texts, "RULEID"},
+        {"RSTRANFIELD", &t.fields, "RULEID"},
+        {"RSTRANRULESTEP", &t.steps, "RULEID"},
+        {"RSTRANSTEPCNST", &t.constants, "RULEID"},
+        {"RSTRANSTEPROUT", &t.routines, "RULEID"},
+        {"RSTRANSTEPMASTER", &t.master_reads, "RULEID"},
+        {"RSTRANGROUPT", &t.group_texts, "GROUPID"},
+    };
+    for (const auto& r : reads) {
+        auto rows = read(r);
         if (rows.IsErr()) {
             // The header and the rules are the transformation; without a text it is still one.
-            if (into == &t.rstran || into == &t.rules || into == &t.fields || into == &t.steps) {
+            if (r.into == &t.rstran || r.into == &t.rules || r.into == &t.fields ||
+                r.into == &t.steps) {
                 return R::Err(std::move(rows).Error());
             }
+            t.unread.push_back(std::string(r.table) + " not read: " + rows.Error().message);
             continue;
         }
-        *into = std::move(rows).Value();
-        if (into == &t.rstran && t.rstran.empty()) {
+        *r.into = std::move(rows).Value();
+        if (r.into == &t.rstran && t.rstran.empty()) {
             return R::Err(NotFound("BwReadTransformationFromTables", "TRFN " + id));
         }
     }
     const auto objvers = Upper(version.empty() ? "a" : version);
+    // Tables of steps few transformations have: read only if this one has such a step.
+    std::set<std::string> steptypes;
+    for (const auto& step : OfVersion(t.steps, objvers)) steptypes.insert(Get(step, "STEPTYPE"));
+    const auto read_details = [&](const char* table, BwTableRows& into) {
+        auto rows = read({table, &into, "RULEID"});
+        if (rows.IsErr()) {
+            t.unread.push_back(std::string(table) + " not read: " + rows.Error().message);
+            return;
+        }
+        into.insert(into.end(), rows.Value().begin(), rows.Value().end());
+    };
+    if (steptypes.count("ODSO") != 0) read_details("RSTRANSTEPODSO", t.dso_reads);
+    if (steptypes.count("ADSO") != 0) read_details("RSTRANSTEPADSO", t.dso_reads);
+    if (steptypes.count("CURRENCY") + steptypes.count("UNIT") != 0) {
+        read_details("RSTRANSTEPUNIT", t.conversions);
+    }
+    if (steptypes.count("IOBJ") != 0) read_details("RSTRANSTEPIOBJ", t.other_steps);
+
     std::set<std::string> code_ids;
     for (const auto& h : OfVersion(t.rstran, objvers)) {
-        for (const char* c : {"STARTROUTINE", "ENDROUTINE", "EXPERT"}) {
+        for (const char* c : {"STARTROUTINE", "ENDROUTINE", "EXPERT", "GLBCODE", "GLBCODE2"}) {
             if (!Get(h, c).empty()) code_ids.insert(Get(h, c));
         }
     }
     std::set<std::string> formula_ids;
+    std::size_t routines_with_code = 0;
     for (const auto& r : OfVersion(t.routines, objvers)) {
         const auto codeid = Get(r, "CODEID");
         if (codeid.empty()) continue;
@@ -522,22 +540,40 @@ Result<BwTransformationDetail, Error> BwReadTransformationFromTables(IAdtSession
             formula_ids.insert(codeid);
         } else {
             code_ids.insert(codeid);
+            ++routines_with_code;
         }
     }
+    const auto lines_of = [&](const char* table, const char* key, const std::string& value,
+                              const char* line) {
+        PreviewQuery query;
+        query.table = table;
+        query.where = {{key, value}, {"OBJVERS", objvers}};
+        auto rows = ReadRows(session, query, line);
+        if (rows.IsErr()) {
+            t.unread.push_back(std::string(table) + " not read for " + value + ": " +
+                               rows.Error().message);
+            return BwTableRows{};
+        }
+        return std::move(rows).Value();
+    };
     for (const auto& codeid : code_ids) {
-        auto rows = ReadRows(session, "RSAABAP", {{"CODEID", codeid}, {"OBJVERS", objvers}});
-        if (rows.IsErr()) continue;  // the routine says so
-        auto lines = std::move(rows).Value();
+        auto lines = lines_of("RSAABAP", "CODEID", codeid, "LINE_NO");
+        if (lines.empty()) continue;  // perhaps SQLScript, below; else the routine says so
         std::stable_sort(lines.begin(), lines.end(), [](const auto& a, const auto& b) {
             return Number(Get(a, "LINE_NO")) < Number(Get(b, "LINE_NO"));
         });
         auto& code = t.code[codeid];
         for (const auto& line : lines) code.push_back(Get(line, "LINE"));
     }
+    const auto routine_steps = static_cast<std::size_t>(
+        std::count_if(t.steps.begin(), t.steps.end(), [&](const auto& step) {
+            return Get(step, "OBJVERS") == objvers && Get(step, "STEPTYPE") == "ROUTINE";
+        }));
+    if (t.code.size() < code_ids.size() || routine_steps > routines_with_code) {
+        read_details("RSTRANSTEPSCRIPT", t.scripts);
+    }
     for (const auto& formid : formula_ids) {
-        auto rows = ReadRows(session, "RSFOBUEV001", {{"FORMID", formid}, {"OBJVERS", objvers}});
-        if (rows.IsErr()) continue;
-        const auto formula = BwFormulaFromTokens(std::move(rows).Value());
+        const auto formula = BwFormulaFromTokens(lines_of("RSFOBUEV001", "FORMID", formid, "LINE"));
         if (!formula.empty()) t.formulas[formid] = formula;
     }
     return BuildBwTransformationFromTables(t, id, version);
@@ -548,11 +584,17 @@ Result<BwDtpDetail, Error> BwReadDtpFromTables(IAdtSession& session, const std::
     using R = Result<BwDtpDetail, Error>;
     const auto id = Upper(name);
     BwDtpTables t;
-    auto dtp = ReadRows(session, "RSBKDTP", {{"DTP", id}});
+    const auto read = [&](const char* table) {
+        PreviewQuery query;
+        query.table = table;
+        query.where = {{"DTP", id}};
+        return ReadRows(session, query);
+    };
+    auto dtp = read("RSBKDTP");
     if (dtp.IsErr()) return R::Err(std::move(dtp).Error());
     t.dtp = std::move(dtp).Value();
     if (t.dtp.empty()) return R::Err(NotFound("BwReadDtpFromTables", "DTP " + id));
-    auto texts = ReadRows(session, "RSBKDTPT", {{"DTP", id}});
+    auto texts = read("RSBKDTPT");
     if (texts.IsOk()) t.texts = std::move(texts).Value();
     return BuildBwDtpFromTables(t, id, version);
 }

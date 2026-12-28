@@ -26,6 +26,7 @@ export const GLOSSARY: Term[] = [
   { code: 'RSDS', meaning: 'DataSource: data as it arrives from a source system.' },
   { code: 'TRFN', meaning: 'Transformation: the field mapping and rules of a load.' },
   { code: 'DTPA', meaning: 'Data transfer process: the job that moves data from a source to a target.' },
+  { code: 'RSPC', meaning: 'Process chain: the jobs of a load in their order, and what starts them.' },
 ];
 
 /** `REP` for a query, `IOBJ KYF` for a key figure, else the object type itself. */

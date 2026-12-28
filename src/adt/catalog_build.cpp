@@ -491,7 +491,7 @@ void NoteUnknownParts(const CatalogEntity& entity, CatalogFeed& feed) {
 // Whether the export read what the object is made of, not only that it exists.
 bool HasStructuredDefinition(const BwExportedObject& obj) {
     const auto& d = obj.detail;
-    return d.iobj || d.adso || d.hcpr || d.provider || d.query || d.trfn || d.dtp || d.rsds ||
+    return d.chain || d.iobj || d.adso || d.hcpr || d.provider || d.query || d.trfn || d.dtp || d.rsds ||
            !obj.iobj_refs.empty();
 }
 
@@ -513,6 +513,7 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
     bw_options.infoarea_name = infoarea;
     bw_options.max_depth = options.max_depth;
     bw_options.include_lineage = true;
+    bw_options.include_process_chains = true;
     bw_options.on_object = options.on_object;
 
     auto exported = BwExportInfoarea(session, bw_options);
@@ -538,8 +539,19 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
     }
     read.listed_nothing = exported.Value().root_empty;
     read.unread = exported.Value().iobj_unread;
+    read.code_unread = exported.Value().code_unread;
     read.failed = !exported.Value().incomplete_lists.empty() ||
                   exported.Value().iobj_read_failed;
+    if (const auto& error = exported.Value().chains_error) {
+        // Refused: a retry gives the same answer. Anything else is worth one. A
+        // system without the data preview (404) has nothing to be read.
+        const auto status = error->http_status.value_or(0);
+        if (status == 400 || status == 403) {
+            read.chains_unread = true;
+        } else if (status != 404) {
+            read.failed = true;
+        }
+    }
     if (exported.Value().incomplete_lists.empty() && exported.Value().cut_areas.empty()) {
         read.listed.insert(infoarea);
     }

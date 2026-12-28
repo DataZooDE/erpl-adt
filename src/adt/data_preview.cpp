@@ -67,12 +67,9 @@ const tinyxml2::XMLElement* Child(const tinyxml2::XMLElement& parent, const char
     return nullptr;
 }
 
-// "FIELD = 'value'", the literal on a line of its own.
-Result<std::string, Error> Condition(const std::string& name, const std::string& comparison,
-                                     const std::string& value) {
+// 'value', for the column `field`.
+Result<std::string, Error> Literal(const std::string& field, const std::string& value) {
     using R = Result<std::string, Error>;
-    const auto field = Identifier(name);
-    if (!field) return R::Err(Invalid("Not a column name: '" + name + "'"));
     std::string quoted = "'";
     for (char c : value) {
         quoted += c;
@@ -82,16 +79,42 @@ Result<std::string, Error> Condition(const std::string& name, const std::string&
     if (quoted.size() > kMaxLiteral ||
         std::any_of(value.begin(), value.end(),
                     [](unsigned char c) { return c < 0x20 || c == 0x7f; })) {
-        return R::Err(Invalid("The value for " + *field +
+        return R::Err(Invalid("The value for " + field +
                               " is longer than 253 characters or has control characters"));
     }
     // Measured: the data preview collapses runs of blanks, inside literals too.
     if (value.find("  ") != std::string::npos) {
-        return R::Err(Invalid("The value for " + *field +
+        return R::Err(Invalid("The value for " + field +
                               " has several blanks in a row, which SAP's data preview collapses; "
                               "it cannot be filtered on"));
     }
-    return R::Ok(*field + " " + comparison + "\n" + quoted);
+    return R::Ok(quoted);
+}
+
+// "FIELD = 'value'", the literal on a line of its own.
+Result<std::string, Error> Condition(const std::string& name, const std::string& comparison,
+                                     const std::string& value) {
+    using R = Result<std::string, Error>;
+    const auto field = Identifier(name);
+    if (!field) return R::Err(Invalid("Not a column name: '" + name + "'"));
+    auto literal = Literal(*field, value);
+    if (literal.IsErr()) return literal;
+    return R::Ok(*field + " " + comparison + "\n" + literal.Value());
+}
+
+// "FIELD IN ('a', 'b')", each literal on a line of its own.
+Result<std::string, Error> Condition(const PreviewChoice& choice) {
+    using R = Result<std::string, Error>;
+    const auto field = Identifier(choice.field);
+    if (!field) return R::Err(Invalid("Not a column name: '" + choice.field + "'"));
+    if (choice.values.empty()) return R::Err(Invalid("No values for " + *field));
+    std::string text = *field + " IN (";
+    for (std::size_t i = 0; i < choice.values.size(); ++i) {
+        auto literal = Literal(*field, choice.values[i]);
+        if (literal.IsErr()) return literal;
+        text += (i ? ",\n" : "\n") + literal.Value();
+    }
+    return R::Ok(text + "\n)");
 }
 
 }  // namespace
@@ -126,15 +149,24 @@ Result<std::string, Error> BuildPreviewStatement(const PreviewQuery& query) {
         }
     }
     sql += "\n  FROM " + *table;
-    for (std::size_t i = 0; i < query.where.size(); ++i) {
-        auto condition = Condition(query.where[i].field, "=", query.where[i].value);
-        if (condition.IsErr()) return R::Err(std::move(condition).Error());
-        sql += (i ? "\n  AND " : "\n  WHERE ") + condition.Value();
+    std::vector<Result<std::string, Error>> conditions;
+    for (const auto& filter : query.where) {
+        conditions.push_back(Condition(filter.field, "=", filter.value));
     }
     if (query.starts_with) {
-        auto condition = Condition(query.starts_with->field, "LIKE", query.starts_with->value + "%");
-        if (condition.IsErr()) return R::Err(std::move(condition).Error());
-        sql += (query.where.empty() ? "\n  WHERE " : "\n  AND ") + condition.Value();
+        conditions.push_back(
+            Condition(query.starts_with->field, "LIKE", query.starts_with->value + "%"));
+    }
+    if (query.one_of) conditions.push_back(Condition(*query.one_of));
+    if (query.after) conditions.push_back(Condition(query.after->field, ">", query.after->value));
+    for (std::size_t i = 0; i < conditions.size(); ++i) {
+        if (conditions[i].IsErr()) return R::Err(std::move(conditions[i]).Error());
+        sql += (i ? "\n  AND " : "\n  WHERE ") + conditions[i].Value();
+    }
+    if (!query.order_by.empty()) {
+        const auto column = Identifier(query.order_by);
+        if (!column) return R::Err(Invalid("Not a column name: '" + query.order_by + "'"));
+        sql += "\n  ORDER BY " + *column;
     }
     return R::Ok(sql);
 }

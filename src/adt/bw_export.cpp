@@ -287,6 +287,12 @@ void CollectObjectDetail(IAdtSession& session,
             exp.warnings.insert(exp.warnings.end(),
                                 trfn.warnings.begin() + static_cast<std::ptrdiff_t>(before),
                                 trfn.warnings.end());
+            for (const auto& routine : trfn.routines) {
+                if (routine.source.empty() && !routine.extracted) {
+                    exp.code_unread.insert("TRFN " + name + " " + routine.kind + " " +
+                                           (routine.field.empty() ? routine.method : routine.field));
+                }
+            }
         }
         exp.provenance.push_back(
             {"BwReadTransformation",
@@ -1106,6 +1112,36 @@ void DiscoverInfoObjects(IAdtSession& session, const BwExportOptions& opts,
 // ---------------------------------------------------------------------------
 // BwExportInfoarea
 // ---------------------------------------------------------------------------
+namespace {
+
+// The chains that run the DTPs of the export.
+void CollectProcessChains(IAdtSession& session, BwInfoareaExport& exp) {
+    std::set<std::string> dtps;
+    for (const auto& obj : exp.objects) {
+        if (obj.type == "DTPA") dtps.insert(obj.name);
+    }
+    auto chains = BwReadProcessChains(session, dtps);
+    exp.provenance.push_back({"BwReadProcessChains", "/sap/bc/adt/datapreview/freestyle",
+                              chains.IsOk() ? "ok" : "error"});
+    if (chains.IsErr()) {
+        exp.warnings.push_back("process chains not read: " + chains.Error().message);
+        exp.chains_error = std::move(chains).Error();
+        return;
+    }
+    auto read = std::move(chains).Value();
+    for (auto& chain : read) {
+        BwExportedObject obj;
+        obj.name = chain.name;
+        obj.type = "RSPC";
+        obj.description = chain.description;
+        obj.definition = BwDefinition::Read;
+        obj.detail.chain = std::move(chain);
+        exp.objects.push_back(std::move(obj));
+    }
+}
+
+}  // namespace
+
 Result<BwInfoareaExport, Error> BwExportInfoarea(
     IAdtSession& session,
     const BwExportOptions& options) {
@@ -1228,6 +1264,7 @@ Result<BwInfoareaExport, Error> BwExportInfoarea(
     BuildDataflowGraph(exp);
     WarnUnavailable(exp);
     DiscoverInfoObjects(session, options, exp);
+    if (options.include_process_chains) CollectProcessChains(session, exp);
     return Result<BwInfoareaExport, Error>::Ok(std::move(exp));
 }
 

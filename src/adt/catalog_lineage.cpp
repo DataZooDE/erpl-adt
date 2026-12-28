@@ -82,6 +82,7 @@ struct FieldMappingEntry {
     std::string rule_type;
     std::string formula;
     std::string constant;
+    std::string role;  // "unit": from_field only gives the unit of the value
 };
 
 std::string RenderFieldMappingJson(const std::vector<FieldMappingEntry>& mappings) {
@@ -101,6 +102,7 @@ std::string RenderFieldMappingJson(const std::vector<FieldMappingEntry>& mapping
         if (!m.constant.empty()) {
             oss << R"(,"constant":")" << EscapeJsonString(m.constant) << R"(")";
         }
+        if (!m.role.empty()) oss << R"(,"role":")" << EscapeJsonString(m.role) << R"(")";
         oss << "}";
     }
     oss << "]";
@@ -199,7 +201,8 @@ BwLineageConversion ConvertBwLineageGraph(const std::string& system_sid,
             for (const auto& [attr, member] :
                  {std::pair{"rule_type", &FieldMappingEntry::rule_type},
                   std::pair{"formula", &FieldMappingEntry::formula},
-                  std::pair{"constant", &FieldMappingEntry::constant}}) {
+                  std::pair{"constant", &FieldMappingEntry::constant},
+                  std::pair{"role", &FieldMappingEntry::role}}) {
                 const auto it = edge.attributes.find(attr);
                 if (it != edge.attributes.end()) out.*member = it->second;
             }
@@ -222,6 +225,8 @@ BwLineageConversion ConvertBwLineageGraph(const std::string& system_sid,
                 if (formula_it != edge.attributes.end()) entry.formula = formula_it->second;
                 auto constant_it = edge.attributes.find("constant");
                 if (constant_it != edge.attributes.end()) entry.constant = constant_it->second;
+                auto role_it = edge.attributes.find("role");
+                if (role_it != edge.attributes.end()) entry.role = role_it->second;
                 field_mappings[key].push_back(std::move(entry));
             }
         }
@@ -257,8 +262,18 @@ std::vector<CatalogEdge> UniqueEdges(std::vector<CatalogEdge> edges) {
         const auto [known, is_new] = index.emplace(edge.id, unique.size());
         if (is_new) {
             unique.push_back(std::move(edge));
-        } else if (unique[known->second].field_mapping_json.empty()) {
-            unique[known->second] = std::move(edge);
+            continue;
+        }
+        // The mapping of the transformation's own definition knows more of its
+        // rules than the lineage graph of a DTP that uses it.
+        auto& kept = unique[known->second];
+        const auto of_definition = [](const CatalogEdge& e) {
+            return e.owner_id == DefinitionOwnerId(e.from_id) ||
+                   e.owner_id == DefinitionOwnerId(e.to_id);
+        };
+        if (kept.field_mapping_json.empty() ||
+            (!edge.field_mapping_json.empty() && of_definition(edge) && !of_definition(kept))) {
+            kept = std::move(edge);
         }
     }
     return unique;

@@ -1,0 +1,168 @@
+{
+ "calls": [
+  {
+   "arguments": {
+    "id": "44c0cb02486208ede89615a1de5bf5ff3410b51f9b06709cd7432cb6734dee39",
+    "sections": [
+     "all"
+    ]
+   },
+   "structuredContent": {
+    "bw": {
+     "chain_settings": {
+      "media_type": "bw-tables:RSPCCHAIN",
+      "repeats_every": "1 days",
+      "settings": {
+       "OBJSTAT": "ACT",
+       "PERIODIC": "X",
+       "PRDDAYS": "001",
+       "SDLSTRTDT": "20261201",
+       "SDLSTRTTM": "040000",
+       "STARTDTTYP": "D"
+      },
+      "start_date": "2026-12-01",
+      "start_time": "04:00:00",
+      "start_type": "scheduled",
+      "step_count": 3
+     },
+     "chain_steps": [
+      {
+       "number": 1,
+       "ordinal": 0,
+       "position": 1,
+       "step_type": "TRIGGER",
+       "variant": "ZSTART"
+      },
+      {
+       "after_success": [
+        {
+         "number": 1,
+         "type": "TRIGGER",
+         "variant": "ZSTART"
+        }
+       ],
+       "load_source": "ZRSDS_ERP",
+       "load_source_type": "RSDS",
+       "load_target": "ZSDR01",
+       "load_target_type": "ADSO",
+       "number": 1,
+       "objects": [
+        {
+         "name": "ZDTP_ERP_SALES",
+         "type": "DTPA"
+        }
+       ],
+       "ordinal": 1,
+       "position": 2,
+       "step_type": "DTP_LOAD",
+       "variant": "ZDTP_ERP_SALES"
+      },
+      {
+       "after_success": [
+        {
+         "number": 1,
+         "type": "DTP_LOAD",
+         "variant": "ZDTP_ERP_SALES"
+        }
+       ],
+       "number": 1,
+       "objects": [
+        {
+         "name": "ZSDR01",
+         "type": "ADSO"
+        }
+       ],
+       "ordinal": 2,
+       "parameters": [
+        {
+         "low": "ZSDR01",
+         "name": "DTA_ADSO"
+        }
+       ],
+       "position": 3,
+       "step_type": "ADSOACT",
+       "variant": "ZACT_SALES"
+      }
+     ]
+    },
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "changed_at": "2026-12-01 08:00:00",
+    "changed_by": "DEVELOPER",
+    "curated": false,
+    "display_name": "Daily sales load",
+    "domain": "BW",
+    "extracted_at": "2026-12-24 09:00:00",
+    "fields": [],
+    "id": "44c0cb02486208ede89615a1de5bf5ff3410b51f9b06709cd7432cb6734dee39",
+    "object_type": "RSPC",
+    "package_or_infoarea": "ZFIXTURES",
+    "system_sid": "A4H",
+    "technical_name": "ZSALES_DAILY"
+   },
+   "tool": "catalog_get"
+  },
+  {
+   "arguments": {
+    "id": "44c0cb02486208ede89615a1de5bf5ff3410b51f9b06709cd7432cb6734dee39",
+    "max_results": 500
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "edges": [
+     {
+      "detail": {
+       "position": 2
+      },
+      "from_display_name": "Daily sales load",
+      "from_id": "44c0cb02486208ede89615a1de5bf5ff3410b51f9b06709cd7432cb6734dee39",
+      "from_object_type": "RSPC",
+      "from_technical_name": "ZSALES_DAILY",
+      "id": "44c0cb02486208ede89615a1de5bf5ff3410b51f9b06709cd7432cb6734dee39->a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639#runs",
+      "kind": "runs",
+      "kinds": [
+       "runs"
+      ],
+      "resolution": "resolved",
+      "to_display_name": "Load sales from ERP",
+      "to_id": "a2afa8cafc95114efb2a8d690af15deae32a3bca717f3295744c197cba675639",
+      "to_object_type": "DTPA",
+      "to_technical_name": "ZDTP_ERP_SALES"
+     }
+    ],
+    "has_more": false,
+    "next_cursor": null
+   },
+   "tool": "catalog_edges"
+  },
+  {
+   "arguments": {
+    "direction": "in",
+    "id": "44c0cb02486208ede89615a1de5bf5ff3410b51f9b06709cd7432cb6734dee39",
+    "max_results": 500
+   },
+   "structuredContent": {
+    "cache_last_run": {
+     "finished_at": "2026-12-24 09:10:00",
+     "scope": "infoarea:ZFIXTURES",
+     "status": "partial"
+    },
+    "cache_synced_at": "2026-12-24 09:10:00",
+    "edges": [],
+    "has_more": false,
+    "next_cursor": null
+   },
+   "tool": "catalog_edges"
+  }
+ ],
+ "case": "x_chain"
+}

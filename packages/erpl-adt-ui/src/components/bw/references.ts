@@ -21,7 +21,7 @@ export async function loadReferences(transport: CatalogTransport, entity: Catalo
   const found = noReferences();
   const { id, bw } = entity;
   const flows = bw && (bw.query || bw.trfn || bw.dtp);
-  if (!bw || !(bw.infoObject || bw.hcpr || flows || bw.providerFields.length)) return found;
+  if (!bw || !(bw.infoObject || bw.hcpr || flows || bw.chain || bw.providerFields.length)) return found;
 
   const outgoing = async () => {
     const edges = await allEdges((cursor) => transport.edgesFrom(id, { maxResults: PAGE, cursor }));

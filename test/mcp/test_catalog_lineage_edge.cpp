@@ -95,6 +95,7 @@ std::shared_ptr<ICatalogStore> MakeStore() {
                                   {"class_name", "ZCL_TR"},
                                   {"method", "START_ROUTINE"},
                                   {"abap_source", "DELETE source_package WHERE a IS INITIAL."},
+                                  {"language", "sqlscript"},
                                   {"extracted", true}})});
     add(kDso, "ADSO", "DSO", "Sales");
     add(kDtp, "DTPA", "DTP_04TFNXDAAVGWBNWRLUQWMB4A1", "SRC -> DSO",
@@ -274,6 +275,8 @@ TEST_CASE("catalog_lineage_edge: a transformation's arrow lists its rules field 
     REQUIRE(j["routines"].size() == 1);  // the start routine works on every field
     CHECK(j["routines"][0]["kind"] == "start");
     CHECK(j["routines"][0]["code"] == "DELETE source_package WHERE a IS INITIAL.");
+    CHECK(j["routines"][0]["language"] == "sqlscript");
+    CHECK_FALSE(routine["routine"].contains("language"));  // read by an older version
     CHECK_FALSE(j.contains("note"));
 }
 

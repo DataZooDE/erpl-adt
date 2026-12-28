@@ -162,6 +162,7 @@ void AddRootRoutine(BwTransformationDetail& d, const char* kind, const std::stri
     if (code) {
         routine.source = value;
         routine.extracted = true;
+        routine.language = BwRoutineLanguage(value);
     }
     d.routines.push_back(std::move(routine));
 }

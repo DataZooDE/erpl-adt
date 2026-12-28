@@ -8,6 +8,7 @@
 #include <erpl_adt/adt/bw_rsds.hpp>
 
 #include <erpl_adt/adt/bw_lineage_graph.hpp>
+#include <erpl_adt/adt/bw_process_chain.hpp>
 #include <erpl_adt/adt/bw_query.hpp>
 #include <erpl_adt/adt/i_adt_session.hpp>
 #include <erpl_adt/core/result.hpp>
@@ -66,6 +67,7 @@ struct BwObjectDefinition {
     std::optional<BwTransformationDetail> trfn;
     std::optional<BwDtpDetail> dtp;
     std::optional<BwRsdsDetail> rsds;
+    std::optional<BwProcessChain> chain;
 };
 
 // InfoObjects already read in this run; empty: it could not be read.
@@ -137,6 +139,8 @@ struct BwExportOptions {
     // up to max_depth steps.
     bool include_iobj_details = false;
     bool include_routine_source = false;  // ABAP code of transformation routines
+    // Also the process chains that run the DTPs, as objects of the type RSPC.
+    bool include_process_chains = false;
     BwIobjCache* iobj_cache = nullptr;    // shared between exports of one run
     // Told after each object that was read: how many so far.
     std::function<void(std::size_t)> on_object = {};
@@ -165,6 +169,10 @@ struct BwInfoareaExport {
     std::map<std::string, BwInfoObjectDetail> iobjects;
     bool iobj_read_failed = false;  // one could not be read, although it may exist
     std::set<std::string> iobj_unread;  // InfoObjects whose definition was not read
+    // Transformation routines whose source was asked for and not read.
+    std::set<std::string> code_unread;
+    // Why the process chains are not among the objects, although asked for.
+    std::optional<Error> chains_error;
     bool root_empty = false;  // SAP listed nothing below the infoarea itself
 };
 

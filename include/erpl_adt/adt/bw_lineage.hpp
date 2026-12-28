@@ -107,7 +107,7 @@ struct BwTransformationRule {
 
 // A routine of a transformation and, if it was asked for, its ABAP source.
 struct BwTrfnRoutine {
-    std::string kind;        // start, end, expert, field
+    std::string kind;        // start, end, expert, field, global (code shared by the others)
     std::string class_name;  // empty if the document names none
     std::string method;
     std::string field;    // field routines: the target field
@@ -115,7 +115,12 @@ struct BwTrfnRoutine {
     std::string source;
     std::string source_uri;   // where the source was read from
     bool extracted = false;  // true: `source` is just this routine
+    std::string language;    // abap or sqlscript (an AMDP); empty while the source is unknown
 };
+
+// The language of a routine's source: "sqlscript" for a method implemented BY
+// DATABASE PROCEDURE, else "abap"; empty without a source.
+[[nodiscard]] std::string BwRoutineLanguage(const std::string& source);
 
 struct BwTransformationDimension {
     std::string name;

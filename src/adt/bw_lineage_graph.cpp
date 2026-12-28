@@ -1,5 +1,7 @@
 #include <erpl_adt/adt/bw_lineage_graph.hpp>
 
+#include "bw_field_pairs.hpp"
+
 #include <erpl_adt/core/url.hpp>
 #include <erpl_adt/adt/bw_object_path.hpp>
 #include <erpl_adt/adt/bw_lineage.hpp>
@@ -327,6 +329,10 @@ Result<BwLineageGraph, Error> BwBuildLineageGraph(
                                       {"key", field.key ? "true" : "false"}}});
         }
 
+        BwFieldRoles source_roles;
+        BwFieldRoles target_roles;
+        for (const auto& f : trfn.source_fields) source_roles.Learn(f.name, f.element);
+        for (const auto& f : trfn.target_fields) target_roles.Learn(f.name, f.element);
         int mapping_idx = 0;
         for (const auto& rule : trfn.rules) {
             std::vector<std::string> source_fields = rule.source_fields;
@@ -356,22 +362,17 @@ Result<BwLineageGraph, Error> BwBuildLineageGraph(
                 }
                 continue;
             }
-            for (const auto& source_field : source_fields) {
-                for (const auto& target_field : target_fields) {
-                    ++mapping_idx;
-                    const auto src_field_id =
-                        FieldNodeId(trfn.source_type, trfn.source_name, source_field);
-                    const auto tgt_field_id =
-                        FieldNodeId(trfn.target_type, trfn.target_name, target_field);
-                    AddEdge(graph, edge_ids, BwLineageEdge{
-                                             "edge:field_mapping:" + std::to_string(mapping_idx),
-                                             src_field_id,
-                                             tgt_field_id,
-                                             "field_mapping",
-                                             {{"rule_type", rule.rule_type},
-                                              {"formula", rule.formula},
-                                              {"constant", rule.constant}}});
-                }
+            for (const auto& pair : PairRuleFields(rule, source_roles, target_roles)) {
+                ++mapping_idx;
+                BwLineageEdge edge{"edge:field_mapping:" + std::to_string(mapping_idx),
+                                   FieldNodeId(trfn.source_type, trfn.source_name, pair.from),
+                                   FieldNodeId(trfn.target_type, trfn.target_name, pair.to),
+                                   "field_mapping",
+                                   {{"rule_type", rule.rule_type},
+                                    {"formula", rule.formula},
+                                    {"constant", rule.constant}}};
+                if (pair.unit) edge.attributes["role"] = "unit";
+                AddEdge(graph, edge_ids, std::move(edge));
             }
         }
     }
