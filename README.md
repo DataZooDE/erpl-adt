@@ -394,7 +394,7 @@ The catalog file is written with DuckDB 2.0.1. A file that an earlier release wr
 What a sync removes and keeps:
 
 - An entity is removed only if this run listed its package or infoarea completely and did not find it. That covers sub-packages. It never happens on a resumed run.
-- Whatever SAP failed to list, render or read keeps its stored data. The run ends with status `partial` (exit 0), and `incomplete_scopes` and `warnings` say what to repeat with `--resume`.
+- Whatever SAP failed to list, render or read keeps its stored data. The run ends with status `partial` (exit 0), and `warnings` says what is missing and `incomplete_scopes` what to repeat with `--resume`.
 - A package or infoarea SAP does not have makes the command exit 2. A run that read nothing (wrong password, no
   connection, every scope missing or timing out) has status `failed`, exits non-zero, and does not leave a new catalog file behind.
 - Ctrl-C or SIGTERM stops after the request in progress, records the run as `interrupted` and exits 130 or 143; a second signal stops at once.

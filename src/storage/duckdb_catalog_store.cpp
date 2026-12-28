@@ -75,7 +75,7 @@ bool IsSelfReference(const CatalogEdge& edge) {
 // 2: entities.abap_package, edges.owner_id, sync_checkpoint.read_options. The
 // scope of a BW object, the origin of an edge and the options of a checkpoint
 // decide what a sync may delete or skip; they cannot be derived from the rest.
-constexpr int kSchemaVersion = 4;
+constexpr int kSchemaVersion = 5;
 
 // For older files. New files have the columns from the start.
 const char* kMigrationDdl = R"sql(
@@ -387,7 +387,8 @@ const std::vector<BwTable>& BwTables() {
           {"routine_method", T}, {"steps", J}, {"attributes", J}}},
         {"bw_trfn_routines",
          {{"ordinal", I}, {"kind", T}, {"class_name", T}, {"method", T}, {"field", T},
-          {"rule_id", T}, {"abap_source", T}, {"source_uri", T}, {"extracted", B}}},
+          {"rule_id", T}, {"abap_source", T}, {"source_uri", T}, {"extracted", B},
+          {"language", T}}},
         {"bw_trfn_settings",
          {{"source_name", T}, {"source_type", T}, {"target_name", T}, {"target_type", T},
           {"settings", J}, {"media_type", T}}},
@@ -409,6 +410,14 @@ const std::vector<BwTable>& BwTables() {
          {{"source_system", T}, {"rsds_type", T}, {"delta_process", T},
           {"application_component", T}, {"segments", J}, {"delta", J}, {"adapter", J},
           {"settings", J}, {"media_type", T}}},
+        {"bw_chain_settings",
+         {{"start_type", T}, {"start_event", T}, {"start_date", T}, {"start_time", T},
+          {"repeats_every", T}, {"step_count", I}, {"settings", J}, {"media_type", T}}},
+        {"bw_chain_steps",
+         {{"ordinal", I}, {"position", I}, {"step_type", T}, {"variant", T}, {"number", I},
+          {"after_success", J}, {"after_failure", J}, {"objects", J}, {"load_source", T},
+          {"load_source_type", T}, {"load_target", T}, {"load_target_type", T},
+          {"parameters", J}}},
         {"bw_raw", {{"media_type", T}, {"xml", T}}},
         {"bw_unknown_parts", {{"ordinal", I}, {"path", T}, {"total", I}}},
         {"bw_availability", {{"reason", T}, {"http_status", I}}},

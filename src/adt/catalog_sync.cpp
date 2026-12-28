@@ -100,11 +100,13 @@ Result<void, Error> KeepStoredDetails(ICatalogStore& store, const std::set<std::
         if (stored_ids.count(entity.id.Value()) == 0) continue;
         // An InfoObject read because another object refers to it was listed by
         // no scope: the one that listed it before stays.
-        if (entity.domain == CatalogDomain::Bw && !entity.package_or_infoarea &&
+        // So does the first infoarea of a process chain that loads several.
+        if (entity.domain == CatalogDomain::Bw &&
+            (!entity.package_or_infoarea || entity.object_type == "RSPC") &&
             entity.detail != CatalogDetail::Reference) {
             auto listed = store.GetEntity(entity.id);
             if (listed.IsErr()) return R::Err(std::move(listed).Error());
-            if (listed.Value().has_value()) {
+            if (listed.Value().has_value() && listed.Value()->package_or_infoarea) {
                 entity.package_or_infoarea = listed.Value()->package_or_infoarea;
             }
         }
@@ -394,6 +396,29 @@ private:
     State state_;
 };
 
+// The names of the stored process chains of an infoarea.
+Result<std::set<std::string>, Error> StoredChains(ICatalogStore& store,
+                                                  const std::string& system_sid,
+                                                  const std::string& infoarea) {
+    using R = Result<std::set<std::string>, Error>;
+    auto ids = store.ListEntityIds({infoarea}, CatalogScopeKind::Infoarea);
+    if (ids.IsErr()) return R::Err(std::move(ids).Error());
+    std::vector<EntityId> wanted;
+    for (const auto& text : ids.Value()) {
+        auto id = EntityId::Create(text);
+        if (id.IsOk()) wanted.push_back(std::move(id).Value());
+    }
+    auto entities = store.GetEntities(wanted);
+    if (entities.IsErr()) return R::Err(std::move(entities).Error());
+    std::set<std::string> names;
+    for (const auto& entity : entities.Value()) {
+        if (entity.object_type == "RSPC" && entity.system_sid == system_sid) {
+            names.insert(entity.technical_name);
+        }
+    }
+    return R::Ok(std::move(names));
+}
+
 // True if SAP does not know this query any more. Queries are found in the
 // where-used lists of InfoProviders; one that left all lists of an infoarea can
 // still exist, so this is the only proof.
@@ -575,6 +600,9 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& real_session, ICat
     bool interrupted = false;
     int items_done = 0;  // whose objects were written
     std::set<std::string> unread_items;  // InfoObjects
+    std::set<std::string> unread_code;
+    bool details_unread = false;
+    bool chains_read = true;  // in every infoarea
     std::map<std::string, std::set<std::string>> unknown_parts;
     Error interrupt_error{"CatalogSync", "", std::nullopt, "", std::nullopt};
 
@@ -657,6 +685,9 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& real_session, ICat
             if (entity.detail == CatalogDetail::Reference) delta.Met(entity.id);
         }
         unread_items.insert(read.unread.begin(), read.unread.end());
+        unread_code.insert(read.code_unread.begin(), read.code_unread.end());
+        details_unread = details_unread || read.details_unread;
+        if (kind == "infoarea") chains_read = chains_read && read.chains_read;
         auto& entities = item_feed.entities;
         entities.erase(std::remove_if(entities.begin(), entities.end(),
                                       [&](const CatalogEntity& entity) {
@@ -703,7 +734,13 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& real_session, ICat
         CatalogBwCache bw_cache;
         for (const auto& infoarea : options.infoareas) {
             if (!process_item("infoarea", infoarea, [&](CatalogFeed& f) {
-                    return BuildBwScope(session, infoarea, options, f, seen_ids, &bw_cache);
+                    auto chains = StoredChains(store, options.system_sid, infoarea);
+                    if (chains.IsErr()) {
+                        return Result<CatalogScopeRead, Error>::Err(std::move(chains).Error());
+                    }
+                    auto scoped = options;
+                    scoped.known_chains = std::move(chains).Value();
+                    return BuildBwScope(session, infoarea, scoped, f, seen_ids, &bw_cache);
                 })) {
                 break;
             }
@@ -756,6 +793,7 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& real_session, ICat
                 !IsDeletedQuery(session, *entity.Value())) {
                 continue;
             }
+            if (entity.Value()->object_type == "RSPC" && !chains_read) continue;
             const auto& gone = *entity.Value();
             if (gone.biz_curated_by.has_value() || gone.biz_curated_at.has_value()) {
                 curated_gone.push_back(gone.object_type + " " + gone.technical_name);
@@ -822,6 +860,17 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& real_session, ICat
                                    " referenced InfoObjects could not be read; they are in the "
                                    "catalog without their definition");
     }
+    if (!unread_code.empty()) {
+        std::string names;
+        std::size_t named = 0;
+        for (const auto& name : unread_code) {
+            if (++named > 10) break;
+            names += (named == 1 ? "" : ", ") + name;
+        }
+        summary.warnings.push_back("the source of " + std::to_string(unread_code.size()) +
+                                   " transformation routines could not be read: " + names +
+                                   (unread_code.size() > 10 ? ", ..." : ""));
+    }
     // Every scope that was asked for is missing or could not be read, and not
     // one object was met: the run failed (e.g. every request timed out). With
     // one scope read, what could not be read is "partial", to be resumed.
@@ -829,9 +878,10 @@ Result<CatalogSyncRunSummary, Error> CatalogSync(IAdtSession& real_session, ICat
         !resumed && present_ids.empty() && removed_total == 0 &&
         summary.incomplete_scopes.size() + summary.missing_scopes.size() >=
             static_cast<std::size_t>(total);
-    summary.status = nothing_read                   ? "failed"
-                     : unread || !unread_items.empty() ? "partial"
-                                                   : "ok";
+    const bool parts_missing = !unread_items.empty() || !unread_code.empty() || details_unread;
+    summary.status = nothing_read              ? "failed"
+                     : unread || parts_missing ? "partial"
+                                               : "ok";
     // A missing scope is one that was not completely read.
     summary.incomplete_scopes.insert(summary.incomplete_scopes.end(),
                                      summary.missing_scopes.begin(), summary.missing_scopes.end());

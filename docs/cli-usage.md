@@ -532,7 +532,7 @@ erpl-adt --json bw read-hcpr ZSALES_CP
 # DataStore object: per field role, key, aggregation, unit; settings and model type
 erpl-adt --json bw read-adso ZSALES
 
-# Transformation with the ABAP source of its start/end/expert/field routines
+# Transformation with the source (ABAP or SQLScript) of its start/end/expert/field routines
 erpl-adt --json bw read-trfn ZTRFN_SALES --with-routine-source
 ```
 
@@ -591,12 +591,28 @@ transformations) are left out without a note. `schema_complete: false` and
 those a newer release adds; their absence does not mean that everything was read.
 For the whole document, use `--include-raw-source` (`bw_raw`).
 
-The ABAP source of transformation routines is in the `abap_source`, `source_uri`
-and `extracted` columns of `bw_trfn_routines` only, never in a `definition`.
+The source of transformation routines is in the `abap_source`, `source_uri`
+and `extracted` columns of `bw_trfn_routines` only, never in a `definition`. Despite its name `abap_source` also
+holds SQLScript; `language` says `abap` or `sqlscript`. A routine whose source was asked for and could not be read makes
+the sync `partial`, and a warning names its transformation.
 A run without `--with-routine-source` keeps what an earlier one stored there.
 `bw_provider_fields` holds what a provider's
 element says itself; `fields` holds the effective values, including what comes
 from the InfoObject (also in `bw_infoobjects`, join on `info_object`).
+
+Process chains are objects of the type `RSPC`: a sync of an InfoArea stores every active chain that runs one of its
+DTPs, the chains above it, and the subchains that load nothing (master data, housekeeping). `bw_chain_settings` says
+what starts a chain, `bw_chain_steps` has a row per process: its `position` in the order (1 is the start), `step_type`
+as SAP names it, the steps it waits for (`after_success`, `after_failure`), the `objects` it runs or works on, and for a
+DTP what it loads. Runs, logs and run times are not read. A chain that loads several InfoAreas belongs to the first one
+synced. Once stored it is read again even if it runs none of the DTPs any more, and is removed when SAP does not have
+it. BW serves no document for chains, so they come from
+the `RSPC*` tables over the data preview; a user who may not read these gets a `partial` run and a warning.
+
+```sql
+SELECT e.technical_name, s.position, s.step_type, s.load_source, s.load_target
+FROM bw_chain_steps s JOIN entities e ON e.id = s.entity_id ORDER BY 1, 2;
+```
 
 `catalog webui --live` also lets the page of a BW query run it in SAP; see [bw-run-query.md](bw-run-query.md). `erpl-adt bw run-query` does the same from the command line.
 
@@ -606,7 +622,7 @@ from the InfoObject (also in `bw_infoobjects`, join on `info_object`).
 downstream (`direction: down`, the default) or upstream (`up`): edges of kind `lineage`, `field_mapping`, `uses`, `xref`, `elem-provider` and `hcpr_input` (an InfoProvider
 feeding a CompositeProvider). Structural relationships are not data flow and are not followed: foreign keys, CDS
 associations, and the BW kinds `uses_iobj`, `attribute`, `compounding`, `unit_of`, `reference`, `exception_ref`,
-`noncumulative_flow`, `stock_coverage` and `trfn_lookup`. `catalog_where_used` still lists all of them.
+`noncumulative_flow`, `stock_coverage`, `trfn_lookup` and `runs` (a process chain running a DTP or another chain). `catalog_where_used` still lists all of them.
 A long chain comes in pages: while `has_more` is true pass `cursor` = `next_cursor` (`total_edges` counts the chain).
 
 ### catalog -- lineage diagram (`catalog lineage`, MCP tool `catalog_lineage_diagram`)
@@ -645,7 +661,9 @@ Follows one field against the data flow over the edges that carry a field mappin
 its InfoProvider under their InfoObject names, a CompositeProvider maps the fields of its part providers
 (`hcpr_input`), a transformation takes each source field in under its own name and gives it to the target fields
 by its rules. Each hop names the entity, the field there and, under `via`, the edge and its mapping entry (`rule`,
-`rule_type`, `formula`, `constant`, `lookup_object`). The walk ends where no mapping goes on, for example at a
+`rule_type`, `formula`, `constant`, `lookup_object`). A field with several sources is followed to the one its value
+comes from: an amount to the amount, not to its currency. `via.also_from` names the others (`role` is `unit` for a unit
+or currency). The walk ends where no mapping goes on, for example at a
 DataSource or at a rule with a constant; `complete` is false when `--depth` (default 10) stopped it. A field no
 mapping leads into gives one hop and a `note`.
 
@@ -772,7 +790,7 @@ With `--json` errors are JSON on stderr, and the process exit code equals their 
 An exit code 0 can come with warnings: a result that may be incomplete says so on stderr, or in the JSON where it has a
 key for it (`warnings`, `truncated`, `unresolved_includes`, ...). JSON errors of an HTTP 404 carry `not_found`
 (`object_missing`, `route_missing` or `unknown`), and a name that means several objects lists them in `candidates`. `catalog sync` exits 0 with
-status `partial` when a scope could not be read completely, 2 when a scope does not exist in SAP, and 1 with
+status `partial` when something could not be read (see `warnings`; `--resume` repeats the `incomplete_scopes`), 2 when a scope does not exist in SAP, and 1 with
 status `failed` when nothing could be read. Interrupted by SIGINT or SIGTERM it exits 130 or 143.
 
 HTTP 403 is classified by what the response carries, not by the status alone: a

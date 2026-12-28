@@ -1,5 +1,6 @@
 #include <erpl_adt/adt/catalog_bw.hpp>
 
+#include "bw_field_pairs.hpp"
 #include "catalog_bw_map.hpp"
 
 #include <erpl_adt/adt/bw_json.hpp>
@@ -16,6 +17,7 @@ nlohmann::json CatalogBwToJson(const std::vector<CatalogBwRow>& rows) {
         {"bw_infoobjects", "infoobject"}, {"bw_adso_settings", "adso_settings"},
         {"bw_hcpr_settings", "hcpr_settings"}, {"bw_trfn_settings", "trfn_settings"},
         {"bw_dtp_settings", "dtp_settings"}, {"bw_rsds_settings", "rsds_settings"},
+        {"bw_chain_settings", "chain_settings"},
         {"bw_raw", "raw"}, {"bw_availability", "details_unavailable"}};
     nlohmann::json j = nlohmann::json::object();
     for (const auto& row : rows) {
@@ -902,6 +904,40 @@ void MapTrfnStructure(Mapper& m, const char* side,
     }
 }
 
+// Which fields of one side of a transformation hold amounts, and which their
+// units: from the side itself, the provider and the InfoObjects of the export.
+BwFieldRoles RolesOf(const Context& context, const std::string& type, const std::string& name,
+                     const std::vector<BwTransformationField>& fields) {
+    BwFieldRoles roles;
+    std::map<std::string, std::string> infoobjects;  // field -> its InfoObject
+    for (const auto& f : fields) {
+        roles.Learn(f.name, f.element);
+        infoobjects[f.name] = !f.element.info_object.empty() ? f.element.info_object : f.name;
+    }
+    const auto providers = context.objects.find(Upper(type) + " " + Upper(name));
+    for (const auto* object : providers != context.objects.end()
+                                  ? providers->second
+                                  : std::vector<const BwExportedObject*>{}) {
+        for (const auto& f : object->fields) {
+            if (f.element) roles.Learn(f.name, *f.element);
+            BwElementDetail plain;
+            plain.data_type = f.data_type;
+            roles.Learn(f.name, plain);
+            if (!f.info_object.empty()) infoobjects[f.name] = f.info_object;
+        }
+    }
+    for (const auto& [field, iobj] : infoobjects) {
+        if (iobj == "0CURRENCY" || iobj == "0UNIT") roles.units.insert(field);
+        const auto it = context.infoobjects.find(iobj);
+        if (it == context.infoobjects.end()) continue;
+        if (it->second->iobj_type == "UNI") roles.units.insert(field);
+        if (it->second->iobj_type == "KYF") roles.measures.insert(field);
+        // The unit of a key figure is a field of its own, under the InfoObject's name.
+        if (!it->second->unit_iobj.empty()) roles.units.insert(it->second->unit_iobj);
+    }
+    return roles;
+}
+
 void MapTrfn(Mapper& m, const BwTransformationDetail& d) {
     m.Header(d.header);
     m.Unknown(d.unknown_parts);
@@ -909,7 +945,7 @@ void MapTrfn(Mapper& m, const BwTransformationDetail& d) {
     // A run without the routine source keeps what an earlier one stored. That
     // only works with one home for it: the columns of bw_trfn_routines.
     for (auto& routine : full.at("routines")) {
-        for (const auto* key : {"source", "source_uri", "extracted"}) routine.erase(key);
+        for (const auto* key : {"source", "source_uri", "extracted", "language"}) routine.erase(key);
     }
     json settings = {{"settings", full.at("settings")}, {"definition", full}};
     Put(settings, "source_name", d.source_name);
@@ -923,30 +959,26 @@ void MapTrfn(Mapper& m, const BwTransformationDetail& d) {
     json into = json::array();
     json out = json::array();
     std::set<std::string> entered;
+    const auto source_roles = RolesOf(m.context(), d.source_type, d.source_name, d.source_fields);
+    const auto target_roles = RolesOf(m.context(), d.target_type, d.target_name, d.target_fields);
     for (const auto& rule : d.rules) {
         const auto sources = !rule.source_fields.empty() || rule.source_field.empty()
                                  ? rule.source_fields
                                  : std::vector<std::string>{rule.source_field};
-        const auto targets = !rule.target_fields.empty() || rule.target_field.empty()
-                                 ? rule.target_fields
-                                 : std::vector<std::string>{rule.target_field};
         for (const auto& s : sources) {
             if (entered.insert(s).second) into.push_back({{"from_field", s}, {"to_field", s}});
         }
-        const auto entry = [&](const std::string& from, const std::string& to) {
-            json e = {{"to_field", to}};
-            Put(e, "from_field", from);
+        for (const auto& pair : PairRuleFields(rule, source_roles, target_roles)) {
+            json e = {{"to_field", pair.to}};
+            Put(e, "from_field", pair.from);
+            if (pair.unit) e["role"] = "unit";
             Put(e, "rule", rule.id);
             Put(e, "rule_type", rule.rule_type);
             Put(e, "kind", rule.step.kind);
             Put(e, "formula", rule.step.formula.empty() ? rule.formula : rule.step.formula);
             Put(e, "constant", rule.step.constant.empty() ? rule.constant : rule.step.constant);
             Put(e, "lookup_object", rule.step.lookup_object);
-            return e;
-        };
-        for (const auto& t : targets) {
-            if (sources.empty()) out.push_back(entry("", t));
-            for (const auto& s : sources) out.push_back(entry(s, t));
+            out.push_back(std::move(e));
         }
     }
     if (const auto source = TrfnEnd(m, d.source_type, d.source_name)) {
@@ -1012,6 +1044,7 @@ void MapTrfn(Mapper& m, const BwTransformationDetail& d) {
         Put(row, "field", routine.field);
         Put(row, "rule_id", routine.rule_id);
         Put(row, "source_uri", routine.source_uri);
+        Put(row, "language", routine.language);
         if (!routine.source.empty()) {
             row["abap_source"] = routine.source;
             row["extracted"] = routine.extracted;
@@ -1119,7 +1152,70 @@ void MapRsds(Mapper& m, const BwRsdsDetail& d) {
     m.Raw(d.media_type, d.raw_xml);
 }
 
+void MapChain(Mapper& m, const BwProcessChain& d) {
+    m.Header(d.header);
+    json row = {{"settings", d.settings}, {"step_count", d.steps.size()}};
+    Put(row, "start_type", d.start_type);
+    Put(row, "start_event", d.start_event);
+    Put(row, "start_date", d.start_date);
+    Put(row, "start_time", d.start_time);
+    Put(row, "repeats_every", d.repeats_every);
+    Put(row, "media_type", d.media_type);
+    m.Add("bw_chain_settings", std::move(row));
+
+    const auto refs = [](const std::vector<BwChainStepRef>& steps) {
+        json out = json::array();
+        for (const auto& s : steps) {
+            out.push_back({{"type", s.type}, {"variant", s.variant}, {"number", s.number}});
+        }
+        return out;
+    };
+    for (std::size_t i = 0; i < d.steps.size(); ++i) {
+        const auto& step = d.steps[i];
+        json s = {{"ordinal", i},
+                  {"position", step.position},
+                  {"step_type", step.type},
+                  {"variant", step.variant},
+                  {"number", step.number}};
+        if (!step.after_success.empty()) s["after_success"] = refs(step.after_success);
+        if (!step.after_failure.empty()) s["after_failure"] = refs(step.after_failure);
+        json objects = json::array();
+        for (const auto& object : step.objects) {
+            objects.push_back({{"type", object.type}, {"name", object.name}});
+            if (object.type != "DTPA" && object.type != "RSPC") continue;
+            m.Edge(m.entity().id, m.Target(object.type, object.name), "runs", "",
+                   {{"position", step.position}});
+        }
+        if (!objects.empty()) s["objects"] = std::move(objects);
+        Put(s, "load_source", step.load_source);
+        Put(s, "load_source_type", step.load_source_type);
+        Put(s, "load_target", step.load_target);
+        Put(s, "load_target_type", step.load_target_type);
+        json parameters = json::array();
+        for (const auto& p : step.parameters) {
+            if (p.low.empty() && p.high.empty()) continue;
+            json parameter = {{"name", p.name}, {"low", p.low}};
+            Put(parameter, "high", p.high);
+            if (p.option != "EQ") Put(parameter, "option", p.option);
+            if (p.sign != "I") Put(parameter, "sign", p.sign);
+            parameters.push_back(std::move(parameter));
+        }
+        if (!parameters.empty()) s["parameters"] = std::move(parameters);
+        m.Add("bw_chain_steps", std::move(s));
+    }
+}
+
 }  // namespace
+
+void AddIndexes(Context& context) {
+    for (const auto& [name, detail] : context.exported.iobjects) {
+        context.infoobjects[name] = &detail;
+    }
+    for (const auto& object : context.exported.objects) {
+        if (object.detail.iobj) context.infoobjects[object.name] = &*object.detail.iobj;
+        context.objects[Upper(object.type) + " " + Upper(object.name)].push_back(&object);
+    }
+}
 
 void MapObject(const Context& context, const BwExportedObject& obj, CatalogEntity& entity,
                CatalogFeed& feed) {
@@ -1144,6 +1240,7 @@ void MapObject(const Context& context, const BwExportedObject& obj, CatalogEntit
     if (d.trfn) MapTrfn(m, *d.trfn);
     if (d.dtp) MapDtp(m, *d.dtp);
     if (d.rsds) MapRsds(m, *d.rsds);
+    if (d.chain) MapChain(m, *d.chain);
     if (!obj.details_unavailable.empty()) {
         m.Add("bw_availability", {{"reason", obj.details_unavailable},
                                   {"http_status", obj.details_unavailable_status}});

@@ -73,7 +73,7 @@ const std::vector<std::string> kBwTables = {
     "bw_hcpr_mappings", "bw_query_components", "bw_trfn_rules",     "bw_trfn_routines",
     "bw_dtp_settings", "bw_dtp_filters",     "bw_rsds_fields",      "bw_rsds_settings",
     "bw_trfn_settings", "bw_trfn_fields",    "bw_raw",              "bw_unknown_parts",
-    "bw_availability"};
+    "bw_availability",  "bw_chain_settings", "bw_chain_steps"};
 
 // Every table with one row per object or element.
 std::vector<std::string> DefinitionTables() {
@@ -180,7 +180,7 @@ TEST_CASE("DuckDbCatalogStore: a version 2 file is migrated to version 3",
         auto opened = DuckDbCatalogStore::Open(path.string());
         REQUIRE(opened.IsOk());
         auto& store = *opened.Value();
-        CHECK(store.SchemaVersion().Value() == 4);
+        CHECK(store.SchemaVersion().Value() == 5);
         const auto old = DeriveEntityId("A4H", CatalogDomain::Bw, "ADSO", "ZOLD");
         CHECK(store.GetEntity(old).Value().has_value());
         CHECK(store.GetBwRows(old).Value().empty());
@@ -353,20 +353,22 @@ TEST_CASE("DuckDbCatalogStore: a version 3 file is migrated to version 4",
         INFO("the opening that migrates");
         auto opened = DuckDbCatalogStore::Open(path.string());
         REQUIRE(opened.IsOk());
-        CHECK(opened.Value()->SchemaVersion().Value() == 4);
+        CHECK(opened.Value()->SchemaVersion().Value() == 5);
     }
     {
         auto opened = DuckDbCatalogStore::Open(path.string());
         REQUIRE(opened.IsOk());
         auto& store = *opened.Value();
-        CHECK(store.SchemaVersion().Value() == 4);
+        CHECK(store.SchemaVersion().Value() == 5);
         check_old_rows(store);
         auto again = entity;
         again.bw->rows.front().values["definition"] = {{"name", "ZADSO"}};
         again.bw->rows.push_back(Row("bw_trfn_fields", {{"side", "source"},
                                                         {"ordinal", 0},
                                                         {"definition", {{"name", "F"}}}}));
-        REQUIRE(store.UpsertEntitiesAndFields({again}, {}).IsOk());
+        const auto written = store.UpsertEntitiesAndFields({again}, {});
+        INFO((written.IsErr() ? written.Error().ToString() : std::string()));
+        REQUIRE(written.IsOk());
         CHECK(Rows(store, entity.id, "bw_trfn_fields").size() == 1);
         bool filled = false;
         for (const auto& row : store.GetBwRows(entity.id).Value()) {

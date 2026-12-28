@@ -9,6 +9,7 @@
 #include <erpl_adt/adt/bw_rsds.hpp>
 #include <erpl_adt/adt/bw_xref.hpp>
 
+#include "bw_tables.hpp"
 #include "mermaid_comment.hpp"
 
 #include <nlohmann/json.hpp>
@@ -173,7 +174,21 @@ bool ReadHcpr(IAdtSession& session, const std::string& name, const std::string& 
 // A transformation or DTP the system answers 404 for: some releases have no BW
 // Modeling REST resource for them. That is recorded on the object, so that a
 // reader of the catalog learns why there are no details.
-bool MarkUnavailable(const Error& error, BwExportedObject& obj) {
+//
+// Or one whose BW tables SAP does not let be read. That is no answer about the
+// object: what the catalog has of it stays.
+bool MarkUnavailable(const Error& error, BwExportedObject& obj, BwInfoareaExport& exp) {
+    if (bw_tables::IsRefused(error)) {
+        obj.definition = BwDefinition::Refused;
+        obj.details_unavailable_status = error.http_status.value_or(0);
+        obj.details_unavailable = "The BW tables with the details cannot be read: " +
+                                  error.message +
+                                  (error.http_status.has_value()
+                                       ? " (HTTP " + std::to_string(*error.http_status) + ")."
+                                       : ".");
+        exp.details_unread = true;
+        return true;
+    }
     if (error.http_status != 404) return false;
     const bool trfn = obj.type == "TRFN";
     obj.definition = BwDefinition::Mentioned;
@@ -192,13 +207,16 @@ bool MarkUnavailable(const Error& error, BwExportedObject& obj) {
 // One warning per type for all objects without details.
 void WarnUnavailable(BwInfoareaExport& exp) {
     for (const char* type : {"TRFN", "DTPA"}) {
-        const auto count = std::count_if(
-            exp.objects.begin(), exp.objects.end(), [&](const BwExportedObject& obj) {
-                return obj.type == type && !obj.details_unavailable.empty();
-            });
-        if (count == 0) continue;
-        exp.warnings.push_back(std::to_string(count) + " " + type +
-                               " objects: details are not available from this system (HTTP 404)");
+        std::map<std::string, std::size_t> counts;  // why -> objects
+        for (const auto& obj : exp.objects) {
+            if (obj.type != type || obj.details_unavailable.empty()) continue;
+            ++counts[obj.definition == BwDefinition::Refused
+                         ? obj.details_unavailable
+                         : "details are not available from this system (HTTP 404)"];
+        }
+        for (const auto& [why, count] : counts) {
+            exp.warnings.push_back(std::to_string(count) + " " + type + " objects: " + why);
+        }
     }
 }
 
@@ -265,7 +283,7 @@ void CollectObjectDetail(IAdtSession& session,
     } else if (type == "TRFN") {
         auto res = BwReadTransformation(session, name, opts.version);
         if (res.IsErr()) {
-            if (MarkUnavailable(res.Error(), obj)) return;
+            if (MarkUnavailable(res.Error(), obj, exp)) return;
             exp.warnings.push_back("TRFN " + name + ": " + res.Error().message);
             return;
         }
@@ -280,6 +298,7 @@ void CollectObjectDetail(IAdtSession& session,
         obj.trfn_target_name = d.target_name;
         obj.trfn_target_type = d.target_type;
         obj.detail.trfn = d;
+        if (!d.unread.empty()) exp.details_unread = true;
         if (opts.include_routine_source) {
             auto& trfn = *obj.detail.trfn;
             const auto before = trfn.warnings.size();
@@ -287,6 +306,14 @@ void CollectObjectDetail(IAdtSession& session,
             exp.warnings.insert(exp.warnings.end(),
                                 trfn.warnings.begin() + static_cast<std::ptrdiff_t>(before),
                                 trfn.warnings.end());
+            // Tables that were read and hold no code: there is none to miss.
+            const bool no_code = trfn.media_type == kBwTrfnTablesMediaType && !trfn.code_refused;
+            for (const auto& routine : trfn.routines) {
+                if (routine.source.empty() && !routine.extracted && !no_code) {
+                    exp.code_unread.insert("TRFN " + name + " " + routine.kind + " " +
+                                           (routine.field.empty() ? routine.method : routine.field));
+                }
+            }
         }
         exp.provenance.push_back(
             {"BwReadTransformation",
@@ -296,7 +323,7 @@ void CollectObjectDetail(IAdtSession& session,
     } else if (type == "DTPA") {
         auto dres = BwReadDtpDetail(session, name, opts.version);
         if (dres.IsErr()) {
-            if (MarkUnavailable(dres.Error(), obj)) return;
+            if (MarkUnavailable(dres.Error(), obj, exp)) return;
             exp.warnings.push_back("DTPA " + name + ": " + dres.Error().message);
             return;
         }
@@ -312,6 +339,7 @@ void CollectObjectDetail(IAdtSession& session,
         obj.dtp_target_name = d.target_name;
         obj.dtp_target_type = d.target_type;
         obj.detail.dtp = d;
+        if (!d.unread.empty()) exp.details_unread = true;
         exp.provenance.push_back(
             {"BwReadDtpDetail",
              BwObjectPath("DTPA", name, opts.version),
@@ -329,7 +357,11 @@ void CollectObjectDetail(IAdtSession& session,
             } else {
                 obj.lineage = lres.Value();
                 obj.dataflow_read = obj.definition == BwDefinition::Read &&
-                                    !lres.Value().transformation_read_failed;
+                                    !lres.Value().transformation_read_failed &&
+                                    !lres.Value().transformation_refused;
+                obj.dataflow_refused = lres.Value().transformation_refused &&
+                                       !lres.Value().transformation_read_failed;
+                if (lres.Value().transformation_refused) exp.details_unread = true;
                 for (const auto& w : lres.Value().warnings) {
                     exp.warnings.push_back("DTPA lineage " + name + ": " + w);
                 }
@@ -1106,6 +1138,37 @@ void DiscoverInfoObjects(IAdtSession& session, const BwExportOptions& opts,
 // ---------------------------------------------------------------------------
 // BwExportInfoarea
 // ---------------------------------------------------------------------------
+namespace {
+
+// The chains that run the DTPs of the export.
+void CollectProcessChains(IAdtSession& session, const std::set<std::string>& known,
+                          BwInfoareaExport& exp) {
+    std::set<std::string> dtps;
+    for (const auto& obj : exp.objects) {
+        if (obj.type == "DTPA") dtps.insert(obj.name);
+    }
+    auto chains = BwReadProcessChains(session, dtps, known);
+    exp.provenance.push_back({"BwReadProcessChains", "/sap/bc/adt/datapreview/freestyle",
+                              chains.IsOk() ? "ok" : "error"});
+    if (chains.IsErr()) {
+        exp.warnings.push_back("process chains not read: " + chains.Error().message);
+        exp.chains_error = std::move(chains).Error();
+        return;
+    }
+    auto read = std::move(chains).Value();
+    for (auto& chain : read) {
+        BwExportedObject obj;
+        obj.name = chain.name;
+        obj.type = "RSPC";
+        obj.description = chain.description;
+        obj.definition = BwDefinition::Read;
+        obj.detail.chain = std::move(chain);
+        exp.objects.push_back(std::move(obj));
+    }
+}
+
+}  // namespace
+
 Result<BwInfoareaExport, Error> BwExportInfoarea(
     IAdtSession& session,
     const BwExportOptions& options) {
@@ -1228,6 +1291,9 @@ Result<BwInfoareaExport, Error> BwExportInfoarea(
     BuildDataflowGraph(exp);
     WarnUnavailable(exp);
     DiscoverInfoObjects(session, options, exp);
+    if (options.include_process_chains) {
+        CollectProcessChains(session, options.known_chains, exp);
+    }
     return Result<BwInfoareaExport, Error>::Ok(std::move(exp));
 }
 

@@ -443,10 +443,10 @@ json TrfnSchema() {
     const json rule = Obj({{"rule_type", Str("Step type as SAP names it")},
                            {"step", step}},
                           {"rule_type"});
-    const json routine = Obj({{"kind", Str("start, end, expert or field")},
+    const json routine = Obj({{"kind", Str("start, end, expert, field or global")},
                               {"class", Str("Class holding the routine")},
                               {"method", Str("Method")},
-                              {"source", Str("ABAP source, with with_routine_source")},
+                              {"source", Str("ABAP or SQLScript, with with_routine_source")},
                               {"extracted", Bool("The source is just this routine")}},
                              {"kind", "method"});
     return Obj({{"name", Str("Transformation name")},

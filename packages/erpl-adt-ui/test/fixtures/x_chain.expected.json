@@ -1,0 +1,41 @@
+{
+ "id": "44c0cb02486208ede89615a1de5bf5ff3410b51f9b06709cd7432cb6734dee39",
+ "x_chain_settings": [
+  {
+   "repeats_every": "1 days",
+   "start_date": "2026-12-01",
+   "start_time": "04:00:00",
+   "start_type": "scheduled",
+   "step_count": 3
+  }
+ ],
+ "x_chain_steps": [
+  {
+   "after": null,
+   "load_source": null,
+   "load_target": null,
+   "object": null,
+   "position": 1,
+   "step_type": "TRIGGER",
+   "variant": "ZSTART"
+  },
+  {
+   "after": "ZSTART",
+   "load_source": "ZRSDS_ERP",
+   "load_target": "ZSDR01",
+   "object": "ZDTP_ERP_SALES",
+   "position": 2,
+   "step_type": "DTP_LOAD",
+   "variant": "ZDTP_ERP_SALES"
+  },
+  {
+   "after": "ZDTP_ERP_SALES",
+   "load_source": null,
+   "load_target": null,
+   "object": "ZSDR01",
+   "position": 3,
+   "step_type": "ADSOACT",
+   "variant": "ZACT_SALES"
+  }
+ ]
+}

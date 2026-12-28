@@ -107,7 +107,7 @@ struct BwTransformationRule {
 
 // A routine of a transformation and, if it was asked for, its ABAP source.
 struct BwTrfnRoutine {
-    std::string kind;        // start, end, expert, field
+    std::string kind;        // start, end, expert, field, global (code shared by the others)
     std::string class_name;  // empty if the document names none
     std::string method;
     std::string field;    // field routines: the target field
@@ -115,7 +115,12 @@ struct BwTrfnRoutine {
     std::string source;
     std::string source_uri;   // where the source was read from
     bool extracted = false;  // true: `source` is just this routine
+    std::string language;    // abap or sqlscript (an AMDP); empty while the source is unknown
 };
+
+// The language of a routine's source: "sqlscript" for a method implemented BY
+// DATABASE PROCEDURE, else "abap"; empty without a source.
+[[nodiscard]] std::string BwRoutineLanguage(const std::string& source);
 
 struct BwTransformationDimension {
     std::string name;
@@ -159,6 +164,8 @@ struct BwTransformationDetail {
     std::vector<BwTransformationRule> rules;
     std::string media_type;  // the document format that was served
     std::vector<std::string> warnings;  // what the answer should have held but did not
+    bool code_refused = false;          // among them one with the code of routines
+    std::vector<std::string> unread;    // BW tables SAP does not let be read, and so their part
     // Every attribute of the root but the name, in document order.
     std::vector<std::pair<std::string, std::string>> settings;
     std::string abap_program;
@@ -317,6 +324,7 @@ struct BwDtpDetail {
     // The whole document element by element, see bw_tree::ElementToJson.
     nlohmann::json document;
     std::string media_type;  // the document format that was served
+    std::vector<std::string> unread;  // BW tables SAP does not let be read
     std::vector<std::string> warnings;
     std::map<std::string, std::string> settings;  // the root's attributes
     std::map<std::string, std::string> request_selection;

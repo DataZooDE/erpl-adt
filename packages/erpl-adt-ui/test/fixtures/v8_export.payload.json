@@ -630,6 +630,19 @@
       "technical_name": "ZSALESORG"
      },
      {
+      "changed_at": "2026-12-01 08:00:00",
+      "curated": false,
+      "display_name": "Daily sales load",
+      "domain": "BW",
+      "extracted_at": "2026-12-24 09:00:00",
+      "id": "44c0cb02486208ede89615a1de5bf5ff3410b51f9b06709cd7432cb6734dee39",
+      "object_type": "RSPC",
+      "package_or_infoarea": "ZFIXTURES",
+      "score": 1.0,
+      "system_sid": "A4H",
+      "technical_name": "ZSALES_DAILY"
+     },
+     {
       "changed_at": "2026-12-23 09:41:45",
       "curated": false,
       "display_name": "Sales: orders and billing",

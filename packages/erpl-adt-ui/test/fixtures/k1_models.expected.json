@@ -93,6 +93,11 @@
   {
    "domain": "BW",
    "n": 1,
+   "object_type": "RSPC"
+  },
+  {
+   "domain": "BW",
+   "n": 1,
    "object_type": "TRFN"
   }
  ]

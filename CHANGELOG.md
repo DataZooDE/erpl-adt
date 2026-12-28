@@ -3,6 +3,31 @@
 All notable changes to `erpl-adt` are documented here. Versions follow `vYYYY.MM.DD` (the date of the
 release); same-day re-cuts append `.N`. Earlier releases are described in their GitHub release notes.
 
+## Unreleased
+
+- **[fix]** Field lineage follows the value: a rule that takes an amount and its currency was traced to the currency.
+  Units and currencies are now marked (`"role": "unit"` in `field_mapping`), and `via.also_from` of
+  `catalog_field_lineage` names the fields the walk does not follow.
+- **[feature]** Process chains in the catalog: `catalog sync` and `catalog build` of an InfoArea store the chains that run
+  its DTPs as objects of the type `RSPC`, with what starts them (`bw_chain_settings`), their steps in order
+  (`bw_chain_steps`) and edges of the new kind `runs`. The web UI shows them on a page of their own. Runs and logs are not
+  read.
+- **[feature]** SQLScript routines: their code is read on systems without the BW Modeling resources, too, and
+  `bw_trfn_routines.language` says `abap` or `sqlscript`. The global part of a transformation's code is a routine of the
+  kind `global`.
+- **[feature]** Rules that read a DataStore object or translate units and currencies are read from the BW tables with what
+  they look up. These have been tested with constructed data only.
+- **[change]** A sync is `partial` instead of `ok` when SAP does not let the user read the process chains, a part of a
+  transformation or DTP, or routine source that was asked for; a warning names what is missing, and what the catalog had
+  of a transformation or DTP that is refused as a whole stays. A system without the data preview gets the warning only,
+  as before for transformations.
+- **[fix]** When a BW table could not be read (a timeout, an HTTP 500), the stored rules and routines of a transformation
+  were deleted and the run was `ok`. Now they stay, and the run is `partial` and can be resumed.
+- **[fix]** Transformations with more than 1000 rows in one BW table are read completely (they were cut without a word).
+- **[fix]** Routine code missing in the BW tables is no longer replaced by the whole generated program.
+- **[change] !** The catalog schema is version 5. Opening a catalog file for writing migrates it, and older `erpl-adt`
+  releases can then not write to it.
+
 ## v2026.12.26
 
 - **[docs]** The catalog guide covers the arrow panel, the Field lineage tab and `catalog webui --live`; the MCP

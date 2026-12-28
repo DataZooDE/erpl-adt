@@ -1,3 +1,4 @@
+#include <erpl_adt/adt/bw_flow_tables.hpp>
 #include <erpl_adt/adt/bw_lineage.hpp>
 #include <erpl_adt/adt/source.hpp>
 #include <erpl_adt/core/url.hpp>
@@ -117,11 +118,30 @@ void ReadRoutine(Sources& sources, const std::string& program, BwTrfnRoutine& ro
 
 }  // namespace
 
+std::string BwRoutineLanguage(const std::string& source) {
+    if (source.empty()) return "";
+    // The addition belongs to the METHOD statement, which may span lines; a
+    // comment ('*' in the first column, '"' anywhere) may say anything.
+    std::istringstream in(adt_utils::Lower(source));
+    std::string line, words;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.front() == '*') continue;
+        std::istringstream text(line.substr(0, line.find('"')));
+        for (std::string word; text >> word;) words += word + " ";
+    }
+    return words.find("by database procedure") != std::string::npos ? "sqlscript" : "abap";
+}
+
 void BwReadTrfnRoutineSources(IAdtSession& session, BwTransformationDetail& detail) {
     Sources sources(session);
     for (auto& routine : detail.routines) {
         if (!routine.source.empty()) continue;  // held by the document itself
+        if (routine.extracted) continue;        // read, and there is none
+        // The tables hold the code of a routine or nothing does: the generated
+        // program is the whole transformation, not this routine.
+        if (detail.media_type == kBwTrfnTablesMediaType) continue;
         ReadRoutine(sources, detail.abap_program, routine, detail.warnings);
+        if (routine.extracted) routine.language = BwRoutineLanguage(routine.source);
     }
 }
 

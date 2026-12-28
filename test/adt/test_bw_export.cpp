@@ -743,6 +743,12 @@ public:
         return Result<HttpResponse, Error>::Ok({404, {}, ""});
     }
 
+    // No data preview.
+    Result<HttpResponse, Error> Post(std::string_view, std::string_view, std::string_view,
+                                     const HttpHeaders&) override {
+        return Result<HttpResponse, Error>::Ok({404, {}, ""});
+    }
+
     // The first match wins: an association is asked for after the object name.
     std::vector<std::pair<std::string, std::string>> routes = {
         {"infoproviderstructure/area/zerpl_lineage/hcpr", "live_nodes_ZERPL_LINEAGE_hcpr.xml"},

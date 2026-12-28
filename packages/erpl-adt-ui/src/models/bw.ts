@@ -1,6 +1,6 @@
 // Read-only views of the `bw` block of `catalog_get` (src/adt/catalog_bw.cpp, CatalogBwToJson:
 // one key per bw_* table).
-import { parseBwDtp, parseBwRsds, type BwDtp, type BwRsds } from './bw-flow';
+import { parseBwChain, parseBwDtp, parseBwRsds, type BwChain, type BwDtp, type BwRsds } from './bw-flow';
 import { parseBwQuery, type BwQuery } from './bw-query';
 import { boolean, humanize, integer, isObject, object, rows, text, texts, yesNoText, type JsonObject } from './values';
 
@@ -115,7 +115,9 @@ export interface BwTrfnRoutine {
   className: string | null;
   method: string | null;
   field: string | null;
-  /** The ABAP source, when the sync read it. */
+  /** abap or sqlscript; null in a catalog of an older version. */
+  language: string | null;
+  /** The source code, when the sync read it. */
   source: string | null;
 }
 
@@ -147,6 +149,7 @@ export interface BwDetails {
   query: BwQuery | null;
   dtp: BwDtp | null;
   rsds: BwRsds | null;
+  chain: BwChain | null;
   providerFields: BwProviderField[];
   /** Why the system could not deliver the definition; null when it did. */
   detailsUnavailable: string | null;
@@ -304,6 +307,7 @@ function parseTrfn(bw: JsonObject): BwTrfn | null {
       className: text(r.class_name),
       method: text(r.method),
       field: text(r.field),
+      language: text(r.language),
       source: text(r.abap_source),
     })),
   };
@@ -327,6 +331,7 @@ export function parseBwDetails(value: unknown): BwDetails | null {
     query: parseBwQuery(value),
     dtp: parseBwDtp(value),
     rsds: parseBwRsds(value),
+    chain: parseBwChain(value),
     providerFields: rows(value.provider_fields).map((r) => ({
       name: text(r.name) ?? '',
       infoObject: text(r.info_object),

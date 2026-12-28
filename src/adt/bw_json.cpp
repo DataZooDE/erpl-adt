@@ -1437,6 +1437,7 @@ json BwTransformationToJson(const BwTransformationDetail& d) {
             routine["extracted"] = r.extracted;
         }
         Put(routine, "source_uri", r.source_uri);
+        Put(routine, "language", r.language);
         routines.push_back(std::move(routine));
     }
     j["routines"] = std::move(routines);

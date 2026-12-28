@@ -58,6 +58,9 @@ struct CatalogBuildOptions {
     // BW: fetch the ABAP source of transformation routines
     // (--with-routine-source; implied by include_raw_source).
     bool with_routine_source = false;
+    // BW: names of stored process chains of the infoarea. One that runs none of
+    // its DTPs any more would not be met.
+    std::set<std::string> known_chains = {};
     // Told after each object of a package or infoarea that was read: how many
     // of the current scope so far.
     std::function<void(std::size_t)> on_object = {};
@@ -110,6 +113,13 @@ struct CatalogScopeRead {
     // Referenced InfoObjects whose definition was not read. They do not make
     // the scope one to resume, but the run is not complete.
     std::set<std::string> unread;
+    // Routines whose source was asked for and not read; as `unread`.
+    std::set<std::string> code_unread;
+    // SAP does not let a part of the definitions be read (process chains, the
+    // steps of a transformation); as `unread`.
+    bool details_unread = false;
+    // The process chains were read: a known one that is not in the feed is gone.
+    bool chains_read = false;
 };
 
 // ---------------------------------------------------------------------------

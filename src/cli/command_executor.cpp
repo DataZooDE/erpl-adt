@@ -3881,7 +3881,7 @@ int HandleCatalogStats(const CommandArgs& args) {
     const auto synced_status = text("cache_synced_status");
     if (synced_status == "partial") {
         std::cout << "  last sync:        " << text("cache_synced_at")
-                  << " (partial: some referenced InfoObjects were not read)\n";
+                  << " (partial: not everything was read, see the warnings of the run)\n";
     } else {
         std::cout << "  last full sync:   " << text("cache_synced_at") << "\n";
     }
@@ -10081,7 +10081,7 @@ void RegisterAllCommands(CommandRouter& router) {
             {"embed", "", "With --db: also embed entities via the Gemini API (needs GEMINI_API_KEY) for VSS search", false},
             {"resolve-ddic-types", "", "Also read the fields of includes and append structures, and length, description and fixed values of every TABL field (slower — one extra lookup per include, append list, data element and domain)", false},
             {"no-iobj-details", "", "BW: do not read the InfoObjects the objects refer to (faster, fewer API calls)", false},
-            {"with-routine-source", "", "BW: also fetch the ABAP source of transformation routines (implied by --include-raw-source)", false},
+            {"with-routine-source", "", "BW: also fetch the source (ABAP, SQLScript) of transformation routines (implied by --include-raw-source)", false},
             {"include-raw-source", "", "Also stash each object's full raw source/XML for later inspection (slower, larger DB — one extra fetch per object)", false},
             {"service-name", "<name>", "--format openmetadata: service name (default: erpl_adt)", false},
             {"system-id", "<id>", "--format openmetadata: system id (default: --sid)", false},
@@ -10273,7 +10273,7 @@ void RegisterAllCommands(CommandRouter& router) {
                            "the same scope and options, instead of starting over", false},
             {"resolve-ddic-types", "", "Also read the fields of includes and append structures, and length, description and fixed values of every TABL field (slower). Without it, what an earlier sync stored of these stays as it is", false},
             {"no-iobj-details", "", "BW: do not read the InfoObjects the objects refer to (faster, fewer API calls)", false},
-            {"with-routine-source", "", "BW: also fetch the ABAP source of transformation routines (implied by --include-raw-source)", false},
+            {"with-routine-source", "", "BW: also fetch the source (ABAP, SQLScript) of transformation routines (implied by --include-raw-source)", false},
             {"include-raw-source", "", "Also stash each object's full raw source/XML (slower, larger DB). Without it, stored source stays as it is", false},
         };
         help.examples = {

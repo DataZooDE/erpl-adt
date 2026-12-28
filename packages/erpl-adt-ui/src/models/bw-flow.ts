@@ -1,4 +1,4 @@
-// The `bw` blocks of a data transfer process and of a DataSource.
+// The `bw` blocks of a data transfer process, of a DataSource and of a process chain.
 import { boolean, humanize, integer, object, rows, text, texts, yesNoText, type JsonObject } from './values';
 
 export interface BwDtpFilter {
@@ -50,6 +50,27 @@ export interface BwRsds {
   delta: [string, string][];
   segments: BwSegment[];
   fields: BwRsdsField[];
+}
+
+export interface BwChainStep {
+  /** 1 is the start; a step comes after the ones it waits for. */
+  position: number | null;
+  /** The process type in words, or as SAP names it. */
+  type: string;
+  variant: string;
+  /** What it runs or works on. */
+  objects: { name: string; type: string | null }[];
+  loadSource: string | null;
+  loadTarget: string | null;
+  /** The variants of the steps it waits for. */
+  afterSuccess: string[];
+  afterFailure: string[];
+}
+
+export interface BwChain {
+  start: string | null;
+  repeatsEvery: string | null;
+  steps: BwChainStep[];
 }
 
 /** The scalars of a map, as label/value pairs. */
@@ -149,5 +170,45 @@ export function parseBwRsds(bw: JsonObject): BwRsds | null {
       conversion: text(f.conversion_routine),
       transfer: boolean(f.transfer),
     })),
+  };
+}
+
+const STEP_TYPES = new Map([
+  ['TRIGGER', 'Start'], ['DTP_LOAD', 'Data transfer'], ['CHAIN', 'Process chain'],
+  ['ADSOACT', 'Activate data'], ['ODSACTIVAT', 'Activate data'], ['DROPCUBE', 'Delete contents'],
+  ['ABAP', 'ABAP program'], ['ATTRIBCHAN', 'Activate master data'], ['LOADING', 'InfoPackage'],
+  ['AND', 'All of'], ['OR', 'Each of'], ['EXOR', 'First of'],
+]);
+
+function chainStart(j: JsonObject): string | null {
+  const at = [text(j.start_date), text(j.start_time)].filter(Boolean).join(' ');
+  switch (text(j.start_type)) {
+    case 'by_chain_or_program': return 'By another chain or a program';
+    case 'event': return `Event ${text(j.start_event) ?? ''}`.trim();
+    case 'immediate': return 'Immediately when scheduled';
+    case 'scheduled': return at ? `Scheduled from ${at}` : 'Scheduled';
+    default: return text(j.start_type);
+  }
+}
+
+export function parseBwChain(bw: JsonObject): BwChain | null {
+  const j = object(bw.chain_settings);
+  if (!j) return null;
+  const variants = (value: unknown) => rows(value).map((s) => text(s.variant) ?? '').filter(Boolean);
+  return {
+    start: chainStart(j),
+    repeatsEvery: text(j.repeats_every),
+    steps: rows(bw.chain_steps)
+      .sort((a, b) => (integer(a.ordinal) ?? 0) - (integer(b.ordinal) ?? 0))
+      .map((s) => ({
+        position: integer(s.position),
+        type: worded(text(s.step_type), STEP_TYPES) ?? '',
+        variant: text(s.variant) ?? '',
+        objects: rows(s.objects).map((o) => ({ name: text(o.name) ?? '', type: text(o.type) })),
+        loadSource: text(s.load_source),
+        loadTarget: text(s.load_target),
+        afterSuccess: variants(s.after_success),
+        afterFailure: variants(s.after_failure),
+      })),
   };
 }

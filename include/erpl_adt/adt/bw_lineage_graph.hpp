@@ -41,6 +41,9 @@ struct BwLineageGraph {
     // A read of the transformation failed, or SAP cut the list of candidates:
     // the edges of it can be missing. Not set if there simply is none.
     bool transformation_read_failed = false;
+    // As above, because SAP does not let the BW tables of one be read: asking
+    // again does not help.
+    bool transformation_refused = false;
     std::vector<BwLineageNode> nodes;
     std::vector<BwLineageEdge> edges;
     std::vector<BwLineageProvenance> provenance;

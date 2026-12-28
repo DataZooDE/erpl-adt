@@ -135,6 +135,8 @@ void KeepStoredRoutineSource(CatalogBwDetail& detail, const std::vector<CatalogB
             }
             row.values["abap_source"] = old.values.at("abap_source");
             row.values["source_uri"] = Value(old.values, "source_uri");
+            const auto language = Value(old.values, "language");
+            if (!language.empty()) row.values["language"] = language;
             if (old.values.contains("extracted")) {
                 row.values["extracted"] = old.values.at("extracted");
             }

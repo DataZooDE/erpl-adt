@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 
@@ -82,6 +83,41 @@ TEST_CASE("data preview: the statement is built from checked names and quoted va
         q.rows = rows;
         CHECK(BuildPreviewStatement(q).IsErr());
     }
+}
+
+TEST_CASE("data preview: many keys at once, in pages by key", "[adt][preview]") {
+    PreviewQuery query;
+    query.table = "RSTRANFIELD";
+    query.where = {{"OBJVERS", "A"}};
+    query.one_of = PreviewChoice{"tranid", {"T1", "T'2"}};
+    query.after = PreviewFilter{"tranid", "T0"};
+    query.order_by = "tranid";
+    const auto sql = BuildPreviewStatement(query);
+    REQUIRE(sql.IsOk());
+    INFO(sql.Value());
+    std::string flat = sql.Value();
+    std::replace(flat.begin(), flat.end(), '\n', ' ');
+    flat.erase(std::unique(flat.begin(), flat.end(),
+                           [](char a, char b) { return a == ' ' && b == ' '; }),
+               flat.end());
+    CHECK(flat.find("TRANID > 'T0'") != std::string::npos);
+    CHECK(flat.find("'T1'") < flat.find("'T''2'"));
+    CHECK(flat.find("'T''2'") != std::string::npos);
+    CHECK(flat.find(" ORDER BY TRANID") != std::string::npos);
+
+    for (const std::string bad : {"A B", "A;", "A*"}) {
+        auto q = query;
+        q.order_by = bad;
+        CHECK(BuildPreviewStatement(q).IsErr());
+        q = query;
+        q.after->field = bad;
+        CHECK(BuildPreviewStatement(q).IsErr());
+        q = query;
+        q.one_of->field = bad;
+        CHECK(BuildPreviewStatement(q).IsErr());
+    }
+    query.one_of->values = {"T1\n OR 1 = 1"};
+    CHECK(BuildPreviewStatement(query).IsErr());
 }
 
 TEST_CASE("data preview: columns of the answer become rows", "[adt][preview]") {

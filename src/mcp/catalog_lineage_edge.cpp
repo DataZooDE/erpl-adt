@@ -120,6 +120,7 @@ json RoutineJson(const json& row) {
     if (row.contains("abap_source") && row["abap_source"].is_string()) {
         out["code"] = row["abap_source"];
         out["extracted"] = row.value("extracted", true);
+        if (!Text(row, "language").empty()) out["language"] = Text(row, "language");
     }
     return out;
 }

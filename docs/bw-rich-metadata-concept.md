@@ -134,8 +134,9 @@ All keyed by `entity_id` (same sha256 id as `entities`), so they join with the g
 | `bw_hcpr_nodes` / `bw_hcpr_inputs` / `bw_hcpr_mappings` | HCPR node / input / mapping | node type union/join + join props; element definitions of every node but the default one (its fields are in `bw_provider_fields`); input provider, alias, type; source→target per input |
 | `bw_query_components` | query × component | component type, formula, exception_aggregation, exception_ref_iobj, restrictions (JSON), calculation (JSON), conversions (JSON), axis |
 | `bw_trfn_rules` | TRFN × rule | group, rule_type, source_fields, target_fields, formula, constant, lookup_object, routine_class, routine_method |
-| `bw_trfn_routines` | TRFN × routine | kind start/end/expert/field, class, method, abap_source |
+| `bw_trfn_routines` | TRFN × routine | kind start/end/expert/field/global, class, method, abap_source, language (abap/sqlscript) |
 | `bw_dtp_settings` / `bw_dtp_filters` | DTP / DTP × filter | request selection & delta mode, extraction/execution/error handling (JSON), semantic groups; field, low, high, op, excluding |
+| `bw_chain_settings` / `bw_chain_steps` | process chain / chain × process | start type, event, date, time, period; position, process type, variant, predecessors, objects, DTP source and target, variant parameters |
 | `bw_rsds_fields` + `bw_rsds_settings` | RSDS | segment, position, transfer, key, types; source system, type, delta process |
 | `bw_raw` | object | media_type, xml (only with `--include-raw-source`) |
 
@@ -150,7 +151,7 @@ All keyed by `entity_id` (same sha256 id as `entities`), so they join with the g
 | `fields.annotations` | `info_object`, `exception_aggregation`, `non_cumulative`, `compounded_with`, … |
 | `entities` | IOBJ entities with subtype; created/changed by/at for BW; `raw_json` opt-in |
 
-New edge kinds (with `detail_json`): `uses_iobj`, `compounding`, `attribute`, `unit_of`, `noncumulative_flow`, `exception_ref`, `stock_coverage`, `reference`, `hcpr_input` (+ field_mapping), `trfn_lookup`.
+New edge kinds (with `detail_json`): `uses_iobj`, `compounding`, `attribute`, `unit_of`, `noncumulative_flow`, `exception_ref`, `stock_coverage`, `reference`, `hcpr_input` (+ field_mapping), `trfn_lookup`, `runs` (process chain → DTP or chain).
 
 ### 3.4 Discovery of referenced IOBJs
 
@@ -231,7 +232,9 @@ Implementation: Sonnet agents, one slice at a time, red→green; agent-crew revi
 
 **Fixture only** (A4H serves no TRFN, DTP or RSDS document, so no live test): the shapes and readers of
 transformations, DTPs and DataSources, their `bw_trfn_*`, `bw_dtp_*`, `bw_rsds_*` rows, the `trfn_lookup` edge and
-the fetching of routine ABAP source. CompositeProvider **join** nodes and constant mappings are fixture-only too
+the fetching of routine source. What is read from the BW tables instead (transformations, DTPs, process chains, routines
+in ABAP and SQLScript) was checked on A4H, except for the steps that read a DataStore object or translate units and
+currencies: no transformation there has one. CompositeProvider **join** nodes and constant mappings are fixture-only too
 (shape taken from the backend classes); unions are tested live.
 
 Different from the plan above:

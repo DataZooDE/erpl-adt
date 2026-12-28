@@ -234,7 +234,7 @@ flowchart LR
 
 An edge has a kind and a direction. Data flow kinds (such as `lineage`, `field_mapping`, `hcpr_input`) point from
 the source of the data to its consumer and are what lineage walks. Other kinds are structural (for example
-`uses_iobj`, `unit_of`, `compounding`, foreign keys): they appear in where-used and `catalog_edges`, not in lineage.
+`uses_iobj`, `unit_of`, `compounding`, `runs`, foreign keys): they appear in where-used and `catalog_edges`, not in lineage.
 
 ### Sync
 

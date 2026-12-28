@@ -312,3 +312,135 @@ TEST_CASE("Field trace: catalog_field_lineage walks the stored edges",
     CHECK(none.structured["hops"].size() == 1);
     CHECK(none.structured.contains("note"));
 }
+
+namespace {
+
+BwExportedObject Transformation(const std::string& name, const std::string& source,
+                                const std::string& target, std::vector<std::string> from,
+                                std::vector<std::string> to) {
+    BwExportedObject object;
+    object.type = "TRFN";
+    object.name = name;
+    object.definition = BwDefinition::Read;
+    BwTransformationDetail d;
+    d.name = name;
+    d.source_type = d.target_type = "ADSO";
+    d.source_name = source;
+    d.target_name = target;
+    for (const auto& f : from) {
+        d.source_fields.emplace_back();
+        d.source_fields.back().name = f;
+    }
+    for (const auto& f : to) {
+        d.target_fields.emplace_back();
+        d.target_fields.back().name = f;
+    }
+    BwTransformationRule rule;
+    rule.id = "5";
+    rule.rule_type = "StepDirect";
+    rule.step.kind = "direct";
+    rule.source_fields = std::move(from);
+    rule.target_fields = std::move(to);
+    d.rules.push_back(rule);
+    object.detail.trfn = d;
+    return object;
+}
+
+}  // namespace
+
+TEST_CASE("Field trace: an amount is followed to the amount, not to its currency",
+          "[adt][catalog][lineage][fieldtrace]") {
+    // The provider says that WAERK is the currency of NETWR; the rule does not.
+    BwInfoareaExport exported;
+    BwExportedObject source;
+    source.type = "ADSO";
+    source.name = "ZSDA01";
+    BwExportedField netwr;
+    netwr.name = "NETWR";
+    netwr.element.emplace();
+    netwr.element->unit_element = "WAERK";
+    source.fields = {netwr};
+    exported.objects.push_back(source);
+    BwInfoObjectDetail value;
+    value.name = "ZORDVAL";
+    value.iobj_type = "KYF";
+    value.unit_iobj = "0CURRENCY";
+    exported.iobjects["ZORDVAL"] = value;
+
+    const std::map<std::string, std::string> names;
+    catalog_bw::Context context{kSid, exported, names, false, "2026-12-26T00:00:00Z"};
+    catalog_bw::AddIndexes(context);
+    CatalogFeed feed;
+    for (const auto& object :
+         {Transformation("ZT1", "ZSDA01", "ZSDP01", {"NETWR", "WAERK"}, {"0CURRENCY", "ZORDVAL"}),
+          Transformation("ZT2", "ZSDP01", "ZSDR01", {"0CURRENCY", "ZORDVAL"},
+                         {"0CURRENCY", "ZORDVAL"})}) {
+        CatalogEntity entity(Id("TRFN", object.name));
+        catalog_bw::MapObject(context, object, entity, feed);
+    }
+    const auto ends = [&](const std::string& field) {
+        const auto chain = CatalogColumnLineage(feed, Id("ADSO", "ZSDR01"), field);
+        REQUIRE(chain.size() == 5);
+        CHECK(chain[4].entity_id.Value() == Id("ADSO", "ZSDA01").Value());
+        return chain[4].field_name;
+    };
+    CHECK(ends("ZORDVAL") == "NETWR");
+    CHECK(ends("0CURRENCY") == "WAERK");
+}
+
+TEST_CASE("Field trace: the transformation's own mapping wins over the graph of its DTP",
+          "[adt][catalog][lineage][fieldtrace]") {
+    const auto trfn = Id("TRFN", "ZT");
+    const auto adso = Id("ADSO", "ZA");
+    const auto edge = [&](const std::string& owner, const std::string& mapping) {
+        CatalogEdge e(trfn, adso);
+        e.id = "e";
+        e.kind = "lineage";
+        e.owner_id = owner;
+        e.field_mapping_json = mapping;
+        return e;
+    };
+    const auto of_graph = edge(trfn.Value(), "[1]");
+    const auto own = edge(DefinitionOwnerId(trfn), "[2]");
+    CHECK(UniqueEdges({of_graph, own}).at(0).field_mapping_json == "[2]");
+    CHECK(UniqueEdges({own, of_graph}).at(0).field_mapping_json == "[2]");
+    // Without a mapping there is nothing better.
+    CHECK(UniqueEdges({of_graph, edge(DefinitionOwnerId(trfn), "")}).at(0).field_mapping_json ==
+          "[1]");
+}
+
+TEST_CASE("Field trace: the fields a hop does not follow are named",
+          "[mcp][catalog][lineage][fieldtrace]") {
+    std::shared_ptr<DuckDbCatalogStore> store(DuckDbCatalogStore::Open(":memory:").Value());
+    const auto trfn = Id("TRFN", "ZT");
+    const auto adso = Id("ADSO", "ZA");
+    CatalogFeed feed;
+    feed.system_sid = kSid;
+    feed.built_at = "2026-12-26T00:00:00Z";
+    for (const auto& id : {trfn, adso}) {
+        CatalogEntity e(id);
+        e.system_sid = kSid;
+        e.domain = CatalogDomain::Bw;
+        e.object_type = id.Value() == trfn.Value() ? "TRFN" : "ADSO";
+        e.technical_name = e.display_name = e.object_type;
+        e.extracted_at = feed.built_at;
+        feed.entities.push_back(e);
+    }
+    CatalogEdge e(trfn, adso);
+    e.id = "e";
+    e.kind = "lineage";
+    e.extracted_at = feed.built_at;
+    e.field_mapping_json =
+        R"([{"from_field":"ZBILVAL","to_field":"ZBILUSD","rule":"3"},)"
+        R"({"from_field":"0CURRENCY","to_field":"ZBILUSD","rule":"3","role":"unit"},)"
+        R"({"from_field":"X","to_field":"Y"}])";
+    feed.edges = {e};
+    REQUIRE(store->WriteFeed(feed).IsOk());
+    const auto trace = CatalogFieldLineageJson(*store, adso, "ZBILUSD", 10);
+    REQUIRE(trace.IsOk());
+    const auto& hops = trace.Value()["hops"];
+    REQUIRE(hops.size() == 2);
+    CHECK(hops[1]["field"] == "ZBILVAL");
+    CHECK(hops[0]["via"]["also_from"] ==
+          json::parse(R"([{"field":"0CURRENCY","role":"unit","rule":"3"}])"));
+}

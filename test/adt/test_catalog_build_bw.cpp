@@ -11,6 +11,7 @@
 #include <erpl_adt/storage/duckdb_catalog_store.hpp>
 
 #include "../../test/mocks/mock_adt_session.hpp"
+#include "../../test/mocks/table_session.hpp"
 
 #include <duckdb.hpp>
 
@@ -44,8 +45,11 @@ std::string Lower(std::string text) {
 }
 
 // Answers GETs by the first matching part of the path; everything else is 404.
-class BwStub : public MockAdtSession {
+class BwStub : public TableSession {
 public:
+    BwStub() {  // nothing in the BW tables
+        for (const char* table : {"RSPCCHAIN", "RSTRAN", "RSBKDTP"}) tables[table] = {};
+    }
     void Route(const std::string& part, const std::string& body) {
         routes_.emplace_back(Lower(part), body);
     }

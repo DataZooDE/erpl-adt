@@ -99,6 +99,16 @@
       "object_type": "ADSO",
       "technical_name": "ZSDR01",
       "via": {
+       "also_from": [
+        {
+         "field": "MATERIAL",
+         "rule": "5"
+        },
+        {
+         "field": "MATERIAL",
+         "rule": "6"
+        }
+       ],
        "edge_id": "d470453f045a980c4a4e829c73bed9d53b31515c720e7eab3421094c02d2ccc8->fc45d77212c98b7dfeb3965a993fffdd21a412f949f2820aebf42e26ef035046",
        "kind": "lineage",
        "mapping": {

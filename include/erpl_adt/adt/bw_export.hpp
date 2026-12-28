@@ -8,6 +8,7 @@
 #include <erpl_adt/adt/bw_rsds.hpp>
 
 #include <erpl_adt/adt/bw_lineage_graph.hpp>
+#include <erpl_adt/adt/bw_process_chain.hpp>
 #include <erpl_adt/adt/bw_query.hpp>
 #include <erpl_adt/adt/i_adt_session.hpp>
 #include <erpl_adt/core/result.hpp>
@@ -53,6 +54,7 @@ struct BwExportedField {
 enum class BwDefinition {
     Mentioned,  // only named by another object, e.g. in a where-used list
     Failed,     // asked for, but not read: the request failed or the content is unrecognised
+    Refused,    // as Failed, but asking again does not help: SAP does not let it be read
     Read,       // read; see BwExportedObject::incomplete
 };
 
@@ -66,6 +68,7 @@ struct BwObjectDefinition {
     std::optional<BwTransformationDetail> trfn;
     std::optional<BwDtpDetail> dtp;
     std::optional<BwRsdsDetail> rsds;
+    std::optional<BwProcessChain> chain;
 };
 
 // InfoObjects already read in this run; empty: it could not be read.
@@ -93,8 +96,10 @@ struct BwExportedObject {
     // All dataflow edges that come from this object's own reads are there: the
     // users of an InfoProvider, the lineage of a DTP.
     bool dataflow_read = false;
-    // The system cannot deliver the definition (HTTP 404): why, for the reader
-    // of the catalog. The object stays Mentioned, this is no failed read.
+    // ... or not, because SAP does not let the tables of a transformation be read.
+    bool dataflow_refused = false;
+    // The system does not deliver the definition: why, for the reader of the
+    // catalog. The object is Mentioned (HTTP 404) or Refused, no failed read.
     std::string details_unavailable;
     int details_unavailable_status = 0;
 
@@ -137,6 +142,10 @@ struct BwExportOptions {
     // up to max_depth steps.
     bool include_iobj_details = false;
     bool include_routine_source = false;  // ABAP code of transformation routines
+    // Also the process chains that run the DTPs, as objects of the type RSPC.
+    bool include_process_chains = false;
+    // Chains to be read also if they run none of the DTPs (any more).
+    std::set<std::string> known_chains;
     BwIobjCache* iobj_cache = nullptr;    // shared between exports of one run
     // Told after each object that was read: how many so far.
     std::function<void(std::size_t)> on_object = {};
@@ -165,6 +174,13 @@ struct BwInfoareaExport {
     std::map<std::string, BwInfoObjectDetail> iobjects;
     bool iobj_read_failed = false;  // one could not be read, although it may exist
     std::set<std::string> iobj_unread;  // InfoObjects whose definition was not read
+    // Transformation routines whose source was asked for and not read.
+    std::set<std::string> code_unread;
+    // Why the process chains are not among the objects, although asked for.
+    std::optional<Error> chains_error;
+    // A transformation or DTP, or a part of one, is missing because SAP does not
+    // let the BW tables with it be read.
+    bool details_unread = false;
     bool root_empty = false;  // SAP listed nothing below the infoarea itself
 };
 

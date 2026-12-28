@@ -153,9 +153,11 @@ one: `/sap/bw/modeling` is served by `CL_ADT_WB_RES_APP` with one resource class
 form of the URI answers 404 `ExceptionResourceNotFound`, message `SADT_RESOURCE` 002. BW/4HANA has these resources.
 So when the route answers 404, erpl-adt reads the transformation and the DTP from BW's own tables over the ADT data
 preview (`POST /sap/bc/adt/datapreview/freestyle`, read only): `RSTRAN`, `RSTRANT`, `RSTRANRULE`, `RSTRANRULET`,
-`RSTRANFIELD`, `RSTRANRULESTEP`, `RSTRANSTEPCNST`, `RSTRANSTEPROUT`, `RSTRANSTEPMASTER`, `RSTRANGROUPT`, routine code
-from `RSAABAP`, formulas from `RSFOBUEV001`, and `RSBKDTP`, `RSBKDTPT`. That gives every rule with its type, fields,
+`RSTRANFIELD`, `RSTRANRULESTEP`, `RSTRANSTEPCNST`, `RSTRANSTEPROUT`, `RSTRANSTEPMASTER`, `RSTRANGROUPT`, where a
+transformation has such steps also `RSTRANSTEPODSO`, `RSTRANSTEPADSO`, `RSTRANSTEPUNIT` and `RSTRANSTEPIOBJ`, routine code
+from `RSAABAP` (ABAP) and `RSTRANSTEPSCRIPT` (SQLScript), formulas from `RSFOBUEV001`, and `RSBKDTP`, `RSBKDTPT`. That gives every rule with its type, fields,
 constant, formula, routine source and master data read, and the DTP's source, target, extraction mode and settings.
+Process chains come from `RSPCCHAIN`, `RSPCCHAINT`, `RSPCCHAINATTR`, `RSPCTRIGGER` and `RSPCVARIANT`.
 It does not give the DTP's filter, which BW keeps in the compressed cluster `RSBKCMD`, nor the fields of the source
 and target structures that no rule uses. `scripts/ci/zerpl_completeness.sql` lists per hop what a synced catalog has:
 

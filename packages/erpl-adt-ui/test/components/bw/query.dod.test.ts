@@ -1,4 +1,4 @@
-// SQL DoD (L2): the query, DTP and DataSource blocks show what SQL reads from the fixture catalog.
+// SQL DoD (L2): the query, DTP, DataSource and process chain blocks show what SQL reads from the fixture catalog.
 import { afterEach, describe, expect, it } from 'vitest';
 
 import '../../../src/components/bw';
@@ -106,5 +106,26 @@ describe('DataSource', () => {
     expect(tableRows(el, 'rsds-fields')).toEqual(want.x_rsds_fields.map((f: any) =>
       [f.name, f.data_type, f.conversion_routine ?? '', f.transfer ? 'Yes' : 'No']));
     expect(visibleText(el)).not.toContain('No view');
+  });
+});
+
+describe('process chain', () => {
+  it('shows the start and every step in order, the DTP linked', async () => {
+    const { el, want } = await section('x_chain');
+    const row = want.x_chain_settings[0];
+    expect(facts(el, 'chain')).toEqual({
+      Starts: `Scheduled from ${row.start_date} ${row.start_time}`,
+      'Repeats every': row.repeats_every,
+    });
+    const shown = tableRows(el, 'chain-steps');
+    expect(shown).toHaveLength(row.step_count);
+    want.x_chain_steps.forEach((s: any, i: number) => {
+      expect(shown[i]![0]).toBe(String(s.position));
+      expect(shown[i]![1]).toContain(`(${s.step_type})`);
+      expect(shown[i]![2]).toBe(
+        (s.object ?? s.variant) + (s.load_source ? ` (${s.load_source} → ${s.load_target})` : ''));
+      expect(shown[i]![3]).toBe(s.after ?? '');
+    });
+    expect(links(el).map(([text]) => text)).toContain('ZDTP_ERP_SALES');
   });
 });

@@ -1,6 +1,7 @@
 #include <erpl_adt/adt/catalog_build.hpp>
 #include <erpl_adt/adt/packages.hpp>
 
+#include "bw_tables.hpp"
 #include "catalog_bw_map.hpp"
 
 #include <erpl_adt/adt/bw_export.hpp>
@@ -491,7 +492,7 @@ void NoteUnknownParts(const CatalogEntity& entity, CatalogFeed& feed) {
 // Whether the export read what the object is made of, not only that it exists.
 bool HasStructuredDefinition(const BwExportedObject& obj) {
     const auto& d = obj.detail;
-    return d.iobj || d.adso || d.hcpr || d.provider || d.query || d.trfn || d.dtp || d.rsds ||
+    return d.chain || d.iobj || d.adso || d.hcpr || d.provider || d.query || d.trfn || d.dtp || d.rsds ||
            !obj.iobj_refs.empty();
 }
 
@@ -513,6 +514,8 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
     bw_options.infoarea_name = infoarea;
     bw_options.max_depth = options.max_depth;
     bw_options.include_lineage = true;
+    bw_options.include_process_chains = true;
+    bw_options.known_chains = options.known_chains;
     bw_options.on_object = options.on_object;
 
     auto exported = BwExportInfoarea(session, bw_options);
@@ -538,8 +541,20 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
     }
     read.listed_nothing = exported.Value().root_empty;
     read.unread = exported.Value().iobj_unread;
+    read.code_unread = exported.Value().code_unread;
     read.failed = !exported.Value().incomplete_lists.empty() ||
                   exported.Value().iobj_read_failed;
+    if (const auto& error = exported.Value().chains_error) {
+        // A system without the data preview (404) says so in a warning, as it does
+        // for the details of transformations: nothing here is missing by accident.
+        if (bw_tables::IsTransient(*error)) {
+            read.failed = true;
+        } else if (error->http_status != 404) {
+            read.details_unread = true;
+        }
+    }
+    read.details_unread = read.details_unread || exported.Value().details_unread;
+    read.chains_read = !exported.Value().chains_error.has_value();
     if (exported.Value().incomplete_lists.empty() && exported.Value().cut_areas.empty()) {
         read.listed.insert(infoarea);
     }
@@ -553,8 +568,9 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
     for (const auto& obj : exported.Value().objects) {
         name_to_type.emplace(obj.name, obj.type);  // first wins
     }
-    const catalog_bw::Context context{options.system_sid, exported.Value(), name_to_type,
-                                      options.include_raw_source, UtcTimestampNow()};
+    catalog_bw::Context context{options.system_sid, exported.Value(), name_to_type,
+                                options.include_raw_source, UtcTimestampNow()};
+    catalog_bw::AddIndexes(context);
 
     for (const auto& obj : exported.Value().objects) {
         auto entity = MakeEntity(options.system_sid, CatalogDomain::Bw, obj.type, obj.name,
@@ -568,6 +584,9 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
                 entity.detail = CatalogDetail::None;
                 read.failed = true;
                 break;
+            case BwDefinition::Refused:
+                entity.detail = CatalogDetail::None;
+                break;
             case BwDefinition::Mentioned:
                 // With a reason why there are none, the entity is written.
                 entity.detail = obj.details_unavailable.empty()
@@ -577,7 +596,8 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
                 break;
         }
         if (obj.dataflow_read) read.edges_read.insert(entity.id.Value());
-        if (obj.type == "DTPA" && obj.definition == BwDefinition::Read && !obj.dataflow_read) {
+        if (obj.type == "DTPA" && obj.definition == BwDefinition::Read && !obj.dataflow_read &&
+            !obj.dataflow_refused) {
             read.failed = true;
         }
         if (seen_ids.count(entity.id.Value()) != 0) {
@@ -590,6 +610,11 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
             // Only a definition that was mapped says which edges it has now.
             if (HasStructuredDefinition(obj)) {
                 read.edges_read.insert(DefinitionOwnerId(entity.id));
+            }
+            // Its text may be what SAP does not let be read: a stored name stays.
+            if ((obj.detail.trfn && !obj.detail.trfn->unread.empty()) ||
+                (obj.detail.dtp && !obj.detail.dtp->unread.empty())) {
+                entity.detail = CatalogDetail::FieldsMissing;
             }
             // Listed without reading what it is made of: stored details stay.
             if (obj.type == "IOBJ" && !options.iobj_details) {

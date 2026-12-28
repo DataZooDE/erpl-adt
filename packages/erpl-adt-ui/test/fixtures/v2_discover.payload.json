@@ -43,6 +43,11 @@
      {
       "count": 1,
       "domain": "BW",
+      "object_type": "RSPC"
+     },
+     {
+      "count": 1,
+      "domain": "BW",
       "object_type": "TRFN"
      }
     ]
@@ -1148,7 +1153,7 @@
       "id": "170f97ef386b8b99174cf3f562100f618329112f4b388de211a928346cc3a059",
       "object_type": "ELEM",
       "package_or_infoarea": "ZFIXTURES",
-      "score": 201.45514037938074,
+      "score": 201.46114389828546,
       "system_sid": "A4H",
       "technical_name": "ZQ_SALES_BY_CUSTOMER"
      },
@@ -1161,7 +1166,7 @@
       "id": "1d12d2dd2cc280deb5244c39f54aa290f89cf3f98253f7d1227ff1ef60cf3d44",
       "object_type": "ELEM",
       "package_or_infoarea": "ZFIXTURES",
-      "score": 201.41873301219294,
+      "score": 201.42363680434292,
       "system_sid": "A4H",
       "technical_name": "ZQ_SALES_OVERVIEW"
      },
@@ -1174,7 +1179,7 @@
       "id": "1c07be85b7e28a4cdaeaa6d230cee5e20f594cf4b37054f72d95e0297fdbd6f2",
       "object_type": "ELEM",
       "package_or_infoarea": "ZFIXTURES",
-      "score": 200.85640004253867,
+      "score": 200.85740593863605,
       "system_sid": "A4H",
       "technical_name": "ZQ_STOCK_BY_PERIOD"
      }

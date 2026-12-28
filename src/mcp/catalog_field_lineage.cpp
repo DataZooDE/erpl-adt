@@ -20,6 +20,31 @@ bool CarriesFields(const CatalogEdge& edge) {
            !edge.field_mapping_json.empty();
 }
 
+// The other fields the edge of a hop takes the field from, which the chain does
+// not follow: the unit of an amount, the other operands of a formula.
+nlohmann::json OtherSources(const CatalogFeed& feed, const LineageHop& hop) {
+    const auto followed = nlohmann::json::parse(hop.mapping_json, nullptr, false);
+    nlohmann::json others = nlohmann::json::array();
+    for (const auto& edge : feed.edges) {
+        if (edge.id != hop.edge_id) continue;
+        const auto mapping = nlohmann::json::parse(edge.field_mapping_json, nullptr, false);
+        if (!mapping.is_array()) break;
+        for (const auto& entry : mapping) {
+            if (!entry.is_object() || entry.value("to_field", std::string()) != hop.field_name ||
+                entry.value("from_field", std::string()).empty() || entry == followed) {
+                continue;
+            }
+            nlohmann::json other = {{"field", entry["from_field"]}};
+            for (const char* key : {"role", "rule"}) {
+                if (entry.contains(key)) other[key] = entry[key];
+            }
+            others.push_back(std::move(other));
+        }
+        break;
+    }
+    return others;
+}
+
 }  // namespace
 
 Result<nlohmann::json, Error> CatalogFieldLineageJson(ICatalogStore& store, const EntityId& start,
@@ -76,6 +101,8 @@ Result<nlohmann::json, Error> CatalogFieldLineageJson(ICatalogStore& store, cons
             j["via"] = {{"edge_id", hop.edge_id},
                         {"kind", hop.edge_kind},
                         {"mapping", nlohmann::json::parse(hop.mapping_json, nullptr, false)}};
+            auto others = OtherSources(feed, hop);
+            if (!others.empty()) j["via"]["also_from"] = std::move(others);
         }
         hops.push_back(std::move(j));
     }
