@@ -1,6 +1,7 @@
 #include <erpl_adt/adt/bw_lineage.hpp>
 #include <erpl_adt/adt/bw_flow_tables.hpp>
 
+#include "bw_tables.hpp"
 #include "adt_utils.hpp"
 #include "atom_parser.hpp"
 #include "bw_adso_options.hpp"
@@ -43,6 +44,14 @@ Result<std::string, Error> FetchObjectXml(
         session, BwObjectPath(type, name, version),
         bw_read::Accepts(session, type, content_type_override, {BwDefaultMediaType(type)}),
         operation, "BW object", type + " " + name, served);
+}
+
+// Of the 404 of the BW Modeling resource and the error of the BW tables: which one
+// says why there is no definition. Not found in either: the first. And if SAP said
+// that the object does not exist, tables it does not let be read change nothing.
+bool TablesAnswer(const Error& resource, const Error& tables) {
+    if (tables.http_status == 404) return false;
+    return !(resource.not_found == NotFoundKind::ObjectMissing && bw_tables::IsRefused(tables));
 }
 
 bool IsTruthy(const std::string& value) {
@@ -485,8 +494,9 @@ Result<BwTransformationDetail, Error> BwReadTransformation(
         // NetWeaver based BW has no TRFN resource: the definition is in its tables.
         if (xml.Error().http_status == 404) {
             auto from_tables = BwReadTransformationFromTables(session, name, version);
-            // Not there either: the first answer stands. A failure is one.
-            if (from_tables.IsOk() || from_tables.Error().http_status != 404) return from_tables;
+            if (from_tables.IsOk() || TablesAnswer(xml.Error(), from_tables.Error())) {
+                return from_tables;
+            }
         }
         return Result<BwTransformationDetail, Error>::Err(std::move(xml).Error());
     }
@@ -769,8 +779,9 @@ Result<BwDtpDetail, Error> BwReadDtpDetail(
         // NetWeaver based BW has no DTPA resource: the definition is in its tables.
         if (xml.Error().http_status == 404) {
             auto from_tables = BwReadDtpFromTables(session, name, version);
-            // Not there either: the first answer stands. A failure is one.
-            if (from_tables.IsOk() || from_tables.Error().http_status != 404) return from_tables;
+            if (from_tables.IsOk() || TablesAnswer(xml.Error(), from_tables.Error())) {
+                return from_tables;
+            }
         }
         return Result<BwDtpDetail, Error>::Err(std::move(xml).Error());
     }

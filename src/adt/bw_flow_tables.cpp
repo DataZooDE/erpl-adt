@@ -249,6 +249,7 @@ Result<BwTransformationDetail, Error> BuildBwTransformationFromTables(const BwTr
     BwTransformationDetail d;
     d.warnings = tables.unread;
     d.unread = tables.unread;
+    d.code_refused = tables.code_refused;
     d.name = Upper(name);
     d.media_type = kBwTrfnTablesMediaType;
     d.description = Text(OfVersion(tables.texts, objvers));
@@ -305,11 +306,11 @@ Result<BwTransformationDetail, Error> BuildBwTransformationFromTables(const BwTr
         rule.group_type = Get(row, "GROUPTYPE") == "T" ? "technical"
                           : Get(row, "GROUPTYPE") == "S" ? "standard"
                                                           : Get(row, "GROUPTYPE");
+        BwTableRows texts_of_group;
         for (const auto& text : group_texts) {
-            if (Id(Get(text, "GROUPID")) == rule.group_id && !Get(text, "TXT").empty()) {
-                rule.group_description = Get(text, "TXT");
-            }
+            if (Id(Get(text, "GROUPID")) == rule.group_id) texts_of_group.push_back(text);
         }
+        rule.group_description = Text(texts_of_group, "TXT");
         if (groups.insert(rule.group_id).second) {
             d.groups.push_back({rule.group_id, rule.group_description, rule.group_type, "", ""});
         }
@@ -522,6 +523,7 @@ Result<BwTransformationDetail, Error> BwReadTransformationFromTables(IAdtSession
         if (rows.IsErr()) {
             if (IsTransient(rows.Error())) failed = rows.Error();
             t.unread.push_back(std::string(table) + " not read: " + rows.Error().message);
+            if (&into == &t.scripts) t.code_refused = true;
             return;
         }
         into.insert(into.end(), rows.Value().begin(), rows.Value().end());
@@ -561,6 +563,7 @@ Result<BwTransformationDetail, Error> BwReadTransformationFromTables(IAdtSession
             if (IsTransient(rows.Error())) failed = rows.Error();
             t.unread.push_back(std::string(table) + " not read for " + value + ": " +
                                rows.Error().message);
+            if (std::string(table) == "RSAABAP") t.code_refused = true;
             return BwTableRows{};
         }
         return std::move(rows).Value();
@@ -605,8 +608,19 @@ Result<BwDtpDetail, Error> BwReadDtpFromTables(IAdtSession& session, const std::
     t.dtp = std::move(dtp).Value();
     if (t.dtp.empty()) return R::Err(NotFound("BwReadDtpFromTables", "DTP " + id));
     auto texts = read("RSBKDTPT");
-    if (texts.IsOk()) t.texts = std::move(texts).Value();
-    return BuildBwDtpFromTables(t, id, version);
+    if (texts.IsErr() && IsTransient(texts.Error())) return R::Err(std::move(texts).Error());
+    std::vector<std::string> unread;
+    if (texts.IsOk()) {
+        t.texts = std::move(texts).Value();
+    } else {
+        unread.push_back("DTPA " + id + ": RSBKDTPT not read: " + texts.Error().message);
+    }
+    auto detail = BuildBwDtpFromTables(t, id, version);
+    if (detail.IsErr()) return detail;
+    auto d = std::move(detail).Value();
+    d.warnings.insert(d.warnings.end(), unread.begin(), unread.end());
+    d.unread = std::move(unread);
+    return R::Ok(std::move(d));
 }
 
 }  // namespace erpl_adt

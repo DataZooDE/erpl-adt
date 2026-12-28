@@ -54,6 +54,7 @@ struct BwExportedField {
 enum class BwDefinition {
     Mentioned,  // only named by another object, e.g. in a where-used list
     Failed,     // asked for, but not read: the request failed or the content is unrecognised
+    Refused,    // as Failed, but asking again does not help: SAP does not let it be read
     Read,       // read; see BwExportedObject::incomplete
 };
 
@@ -95,8 +96,10 @@ struct BwExportedObject {
     // All dataflow edges that come from this object's own reads are there: the
     // users of an InfoProvider, the lineage of a DTP.
     bool dataflow_read = false;
-    // The system cannot deliver the definition (HTTP 404): why, for the reader
-    // of the catalog. The object stays Mentioned, this is no failed read.
+    // ... or not, because SAP does not let the tables of a transformation be read.
+    bool dataflow_refused = false;
+    // The system does not deliver the definition: why, for the reader of the
+    // catalog. The object is Mentioned (HTTP 404) or Refused, no failed read.
     std::string details_unavailable;
     int details_unavailable_status = 0;
 
@@ -175,7 +178,8 @@ struct BwInfoareaExport {
     std::set<std::string> code_unread;
     // Why the process chains are not among the objects, although asked for.
     std::optional<Error> chains_error;
-    // A part of a transformation is missing because SAP does not let it be read.
+    // A transformation or DTP, or a part of one, is missing because SAP does not
+    // let the BW tables with it be read.
     bool details_unread = false;
     bool root_empty = false;  // SAP listed nothing below the infoarea itself
 };

@@ -32,6 +32,10 @@ std::string Timestamp(const std::string& text);
 // what is too large to be read whole.
 bool IsTransient(const Error& error);
 
+// True if a BW table is there and cannot be read: SAP refuses it, or it is too
+// large to be read whole. Set by ReadRows, so not true for other requests.
+bool IsRefused(const Error& error);
+
 // All rows of `query`. The data preview gives at most kMaxPreviewRows at once:
 // more are read page by page along the first of the columns `page_by`, and the
 // rows of one value of it, if they are more than that, along the next. Never a

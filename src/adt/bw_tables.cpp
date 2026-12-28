@@ -8,7 +8,7 @@ namespace erpl_adt::bw_tables {
 
 namespace {
 
-constexpr const char* kTooLarge = "BwReadTables";
+constexpr const char* kTableRefused = "BwReadTables";
 
 // Lines of code keep their indentation.
 bool IsCode(const std::string& table, const std::string& column) {
@@ -94,7 +94,11 @@ std::string Timestamp(const std::string& text) {
 
 bool IsTransient(const Error& error) {
     const auto status = error.http_status.value_or(0);
-    return status != 400 && status != 403 && status != 404 && error.operation != kTooLarge;
+    return status != 400 && status != 403 && status != 404 && error.operation != kTableRefused;
+}
+
+bool IsRefused(const Error& error) {
+    return error.operation == kTableRefused;
 }
 
 Result<BwTableRows, Error> ReadRows(IAdtSession& session, PreviewQuery query,
@@ -109,7 +113,14 @@ Result<BwTableRows, Error> ReadRows(IAdtSession& session, PreviewQuery query,
     BwTableRows all;
     for (bool full = true; full;) {
         auto preview = ReadDataPreview(session, query);
-        if (preview.IsErr()) return R::Err(std::move(preview).Error());
+        if (preview.IsErr()) {
+            auto error = std::move(preview).Error();
+            if (error.http_status == 400 || error.http_status == 403) {
+                error.operation = kTableRefused;
+                error.message = query.table + ": " + error.message;
+            }
+            return R::Err(std::move(error));
+        }
         auto rows = ToRows(query.table, preview.Value());
         full = rows.size() >= static_cast<std::size_t>(kMaxPreviewRows);
         if (full) {
@@ -118,7 +129,7 @@ Result<BwTableRows, Error> ReadRows(IAdtSession& session, PreviewQuery query,
             while (!rows.empty() && key(rows.back()) == last) rows.pop_back();
             if (rows.empty()) {
                 if (page_by.size() < 2) {
-                    return R::Err(Error{kTooLarge, "", std::nullopt,
+                    return R::Err(Error{kTableRefused, "", std::nullopt,
                                         query.table + " has more than " +
                                             std::to_string(kMaxPreviewRows) +
                                             " rows for one key; not read, because it would be cut",

@@ -11,7 +11,7 @@ import os
 import duckdb
 import pytest
 
-pytestmark = [pytest.mark.bw, pytest.mark.live]
+pytestmark = [pytest.mark.bw, pytest.mark.live, pytest.mark.timeout(1000)]
 
 AREA = os.environ.get("BW_CHAIN_INFOAREA", "ZPN")
 
@@ -45,17 +45,26 @@ def sync(cli, db):
     return json.loads(result.stdout)
 
 
+def rows_of(cli, table, *where):
+    args = [arg for condition in where for arg in ("--where", condition)]
+    result = cli.run("data", "preview", table, "--type", "table", "--rows", "1000", *args)
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)
+    assert len(data["rows"]) < 1000, f"{table}: too many rows to compare with"
+    names = [column["name"] for column in data["columns"]]
+    return [dict(zip(names, row)) for row in data["rows"]]
+
+
 @pytest.fixture(scope="module")
 def area(cli, tmp_path_factory):
     db = str(tmp_path_factory.mktemp("tables") / "area.duckdb")
     first = sync(cli, db)
     with duckdb.connect(db, read_only=True) as con:
-        chains = [name for (name,) in con.execute(
-            "SELECT technical_name FROM entities WHERE object_type = 'RSPC' "
-            "AND package_or_infoarea IS NOT NULL ORDER BY 1").fetchall()]
-    if not chains:
-        pytest.skip(f"no process chain loads InfoArea {AREA}")
-    return {"db": db, "first": first, "chains": chains}
+        def names(object_type):
+            return {name for (name,) in con.execute(
+                "SELECT technical_name FROM entities WHERE object_type = ? "
+                "AND package_or_infoarea IS NOT NULL", [object_type]).fetchall()}
+        return {"db": db, "first": first, "chains": names("RSPC"), "dtps": names("DTPA")}
 
 
 @pytest.mark.parametrize("table", COLUMNS)
@@ -69,15 +78,18 @@ def test_everything_was_read(area):
     assert area["first"]["status"] == "ok", area["first"]["warnings"]
 
 
+def test_every_chain_that_loads_the_area_is_there(cli, area):
+    loads = rows_of(cli, "RSPCCHAIN", "TYPE=DTP_LOAD", "OBJVERS=A")
+    want = {row["CHAIN_ID"] for row in loads if row["VARIANTE"] in area["dtps"]}
+    if not want:
+        pytest.skip(f"no process chain loads InfoArea {AREA}")
+    assert want <= area["chains"]
+
+
 def test_the_steps_of_a_chain_are_those_of_the_table(cli, area):
     with duckdb.connect(area["db"], read_only=True) as con:
-        for chain in area["chains"]:
-            result = cli.run("data", "preview", "RSPCCHAIN", "--type", "table", "--rows", "1000",
-                             "--where", f"CHAIN_ID={chain}", "--where", "OBJVERS=A")
-            assert result.returncode == 0, result.stderr
-            data = json.loads(result.stdout)
-            names = [column["name"] for column in data["columns"]]
-            rows = [dict(zip(names, row)) for row in data["rows"]]
+        for chain in sorted(area["chains"]):
+            rows = rows_of(cli, "RSPCCHAIN", f"CHAIN_ID={chain}", "OBJVERS=A")
             want = sorted((r["TYPE"], r["VARIANTE"], int(r["LNR"])) for r in rows)
             steps = con.execute(
                 "SELECT s.step_type, s.variant, s.number FROM bw_chain_steps s JOIN entities e "

@@ -18,8 +18,9 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 - **[feature]** Rules that read a DataStore object or translate units and currencies are read from the BW tables with what
   they look up. These have been tested with constructed data only.
 - **[change]** A sync is `partial` instead of `ok` when SAP does not let the user read the process chains, a part of a
-  transformation, or routine source that was asked for; a warning names what is missing. A system without the data
-  preview gets the warning only, as before for transformations.
+  transformation or DTP, or routine source that was asked for; a warning names what is missing, and what the catalog had
+  of a transformation or DTP that is refused as a whole stays. A system without the data preview gets the warning only,
+  as before for transformations.
 - **[fix]** When a BW table could not be read (a timeout, an HTTP 500), the stored rules and routines of a transformation
   were deleted and the run was `ok`. Now they stay, and the run is `partial` and can be resumed.
 - **[fix]** Transformations with more than 1000 rows in one BW table are read completely (they were cut without a word).

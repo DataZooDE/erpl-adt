@@ -584,6 +584,9 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
                 entity.detail = CatalogDetail::None;
                 read.failed = true;
                 break;
+            case BwDefinition::Refused:
+                entity.detail = CatalogDetail::None;
+                break;
             case BwDefinition::Mentioned:
                 // With a reason why there are none, the entity is written.
                 entity.detail = obj.details_unavailable.empty()
@@ -593,7 +596,8 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
                 break;
         }
         if (obj.dataflow_read) read.edges_read.insert(entity.id.Value());
-        if (obj.type == "DTPA" && obj.definition == BwDefinition::Read && !obj.dataflow_read) {
+        if (obj.type == "DTPA" && obj.definition == BwDefinition::Read && !obj.dataflow_read &&
+            !obj.dataflow_refused) {
             read.failed = true;
         }
         if (seen_ids.count(entity.id.Value()) != 0) {
@@ -606,6 +610,11 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
             // Only a definition that was mapped says which edges it has now.
             if (HasStructuredDefinition(obj)) {
                 read.edges_read.insert(DefinitionOwnerId(entity.id));
+            }
+            // Its text may be what SAP does not let be read: a stored name stays.
+            if ((obj.detail.trfn && !obj.detail.trfn->unread.empty()) ||
+                (obj.detail.dtp && !obj.detail.dtp->unread.empty())) {
+                entity.detail = CatalogDetail::FieldsMissing;
             }
             // Listed without reading what it is made of: stored details stay.
             if (obj.type == "IOBJ" && !options.iobj_details) {

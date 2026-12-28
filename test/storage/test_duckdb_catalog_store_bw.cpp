@@ -366,7 +366,9 @@ TEST_CASE("DuckDbCatalogStore: a version 3 file is migrated to version 4",
         again.bw->rows.push_back(Row("bw_trfn_fields", {{"side", "source"},
                                                         {"ordinal", 0},
                                                         {"definition", {{"name", "F"}}}}));
-        REQUIRE(store.UpsertEntitiesAndFields({again}, {}).IsOk());
+        const auto written = store.UpsertEntitiesAndFields({again}, {});
+        INFO((written.IsErr() ? written.Error().ToString() : std::string()));
+        REQUIRE(written.IsOk());
         CHECK(Rows(store, entity.id, "bw_trfn_fields").size() == 1);
         bool filled = false;
         for (const auto& row : store.GetBwRows(entity.id).Value()) {

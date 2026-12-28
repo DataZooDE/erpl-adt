@@ -1003,6 +1003,18 @@ TEST_CASE("CatalogSync: process chains are objects of the catalog",
         CHECK(run.incomplete_scopes == Names{"infoarea:0AREA"});
         CHECK(HasChain(*store, "ZLOAD"));
     }
+    SECTION("chains are removed only after they were read for every infoarea") {
+        RouteArea(sap, "0OTHER", {{"DTPA", "ZDTP_DELTA"}});
+        REQUIRE(Sync(sap, *store, Areas({"0AREA", "0OTHER"})).status == "ok");
+        sap.tables["RSPCCHAIN"].erase(sap.tables["RSPCCHAIN"].begin() + 3);  // ZHELP
+        sap.tables["RSPCCHAINATTR"].pop_back();
+        sap.refused = {{"RSPCCHAINT", 500}};
+        CHECK(Sync(sap, *store, Areas({"0AREA", "0OTHER"})).removed == 0);
+        CHECK(HasChain(*store, "ZHELP"));
+        sap.refused.clear();
+        CHECK(Sync(sap, *store, Areas({"0AREA", "0OTHER"})).status == "ok");
+        CHECK(HasChain(*store, "ZLOAD"));
+    }
     SECTION("the infoarea of a chain that loads two stays the first") {
         RouteArea(sap, "0OTHER", {{"DTPA", "ZDTP_FULL"}});
         Sync(sap, *store, Areas({"0OTHER"}));
@@ -1083,6 +1095,81 @@ TEST_CASE("CatalogSync: a table that fails does not cost a transformation its de
         CHECK(run.incomplete_scopes.empty());
         CHECK(stored()["trfn_routines"][0]["abap_source"] ==
               before["trfn_routines"][0]["abap_source"]);
+    }
+    SECTION("a refused table of the core: nothing is lost, and a --resume could not add it") {
+        // The where-used list still names the ends of the flow.
+        sap.Route("objecttype=trfn&objectname=ZTRFN&", 200, BwFeed({}));
+        const auto edges = [&] {
+            Names out;
+            for (const char* name : {"ZSRC", "ZTRFN", "ZDTP_FULL"}) {
+                const std::string type = name[1] == 'S' ? "ADSO" : name[1] == 'T' ? "TRFN" : "DTPA";
+                for (const auto& edge : store->GetEdgesFrom(DeriveEntityId(
+                         "A4H", CatalogDomain::Bw, type, name), 100).Value()) {
+                    out.push_back(edge.from_id.Value() + edge.to_id.Value() + edge.kind +
+                                  edge.field_mapping_json);
+                }
+            }
+            std::sort(out.begin(), out.end());
+            return out;
+        };
+        const auto edges_before = edges();
+        for (const char* table : {"RSTRAN", "RSTRANFIELD"}) {
+            INFO(table);
+            sap.refused = {{table, 403}};
+            const auto run = Sync(sap, *store, options);
+            CHECK(run.status == "partial");
+            CHECK(run.incomplete_scopes.empty());
+            CHECK(stored() == before);
+            CHECK(edges() == edges_before);
+            CHECK(std::count_if(run.warnings.begin(), run.warnings.end(),
+                                [](const std::string& w) {
+                                    return w.find("1 TRFN objects") != std::string::npos;
+                                }) == 1);
+        }
+        auto fresh = EmptyStore();
+        CHECK(Sync(sap, *fresh, options).incomplete_scopes.empty());
+        const auto rows = CatalogBwToJson(fresh->GetBwRows(id).Value());
+        CHECK(rows.dump().find("403") != std::string::npos);  // the reason, for the reader
+    }
+    SECTION("a refused DTP keeps what is stored") {
+        sap.Route("objecttype=dtpa&objectname=ZDTP_FULL&", 200, BwFeed({}));
+        sap.Route("/dtpa/ZDTP_FULL/", 404);
+        sap.tables["RSBKDTP"] = {{{"DTP", "ZDTP_FULL"}, {"OBJVERS", "A"}, {"SRC", "ZSRC"},
+                                  {"SRCTLOGO", "ADSO"}, {"TGT", "ZTGT"}, {"TGTTLOGO", "ADSO"}}};
+        sap.tables["RSBKDTPT"] = {{{"DTP", "ZDTP_FULL"}, {"OBJVERS", "A"}, {"LANGU", "E"},
+                                   {"TXTLG", "Full load"}}};
+        REQUIRE(Sync(sap, *store, options).status == "ok");
+        const auto dtp = DeriveEntityId("A4H", CatalogDomain::Bw, "DTPA", "ZDTP_FULL");
+        const auto name = [&] { return store->GetEntity(dtp).Value()->display_name; };
+        const auto rows = [&] { return CatalogBwToJson(store->GetBwRows(dtp).Value()); };
+        const auto dtp_before = rows();
+        REQUIRE(name() == "Full load");
+        for (const char* table : {"RSBKDTP", "RSBKDTPT"}) {
+            INFO(table);
+            sap.refused = {{table, 403}};
+            const auto run = Sync(sap, *store, options);
+            CHECK(run.status == "partial");
+            CHECK(run.incomplete_scopes.empty());
+            CHECK(name() == "Full load");
+            CHECK(rows()["dtp_settings"]["source_name"] == "ZSRC");
+            if (std::string(table) == "RSBKDTP") CHECK(rows() == dtp_before);
+        }
+        sap.refused.clear();
+        REQUIRE(Sync(sap, *store, options).status == "ok");
+        sap.refused = {{"RSBKDTPT", 500}};
+        const auto run = Sync(sap, *store, options);
+        CHECK(run.incomplete_scopes == Names{"infoarea:0AREA"});
+        CHECK(name() == "Full load");
+        CHECK(rows() == dtp_before);
+    }
+    SECTION("code that does not exist is no gap of the run") {
+        sap.tables["RSTRANSTEPSCRIPT"].clear();
+        sap.tables["RSTRAN"][0]["GLBCODE2"] = "C_NONE";
+        const auto run = Sync(sap, *store, options);
+        CHECK(run.status == "ok");
+        CHECK(std::any_of(run.warnings.begin(), run.warnings.end(), [](const std::string& w) {
+            return w.find("C_NONE") != std::string::npos;
+        }));
     }
     SECTION("refused detail: the run says so, asked for source or not") {
         sap.refused = {{"RSTRANRULET", 403}};

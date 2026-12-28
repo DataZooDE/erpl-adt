@@ -54,6 +54,7 @@ struct BwTrfnTables {
     std::map<std::string, std::string> formulas;
     // What could not be read, for the warnings of the detail.
     std::vector<std::string> unread;
+    bool code_refused = false;  // RSAABAP or RSTRANSTEPSCRIPT is one of them
 };
 
 struct BwDtpTables {

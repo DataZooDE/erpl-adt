@@ -1,5 +1,6 @@
 #include <erpl_adt/adt/bw_lineage_graph.hpp>
 
+#include "bw_tables.hpp"
 #include "bw_field_pairs.hpp"
 
 #include <erpl_adt/core/url.hpp>
@@ -69,7 +70,8 @@ std::optional<BwTransformationDetail> ReadTransformation(IAdtSession& session,
     if (result.IsErr()) {
         graph.warnings.push_back("TRFN " + name +
             " could not be read, the field lineage is partial: " + result.Error().message);
-        graph.transformation_read_failed = true;
+        (bw_tables::IsRefused(result.Error()) ? graph.transformation_refused
+                                              : graph.transformation_read_failed) = true;
         return std::nullopt;
     }
     return std::move(result).Value();

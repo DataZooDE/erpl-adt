@@ -258,6 +258,16 @@ TEST_CASE("BwReadTransformation: tables that must not be read are the reason",
     CHECK(result.Error().http_status == 403);
 }
 
+TEST_CASE("BwReadTransformation: one SAP says does not exist is not a refused one",
+          "[adt][bw][trfn][tables]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Http(404, R"(<exc:exception xmlns:exc="http://www.sap.com/abapxml/types/communicationframework"><properties><entry key="T100KEY-ID">RSO</entry></properties></exc:exception>)"));
+    mock.EnqueuePost(Http(403, "no authorization"));
+    const auto result = BwReadTransformation(mock, "ZT");
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().http_status == 404);
+}
+
 TEST_CASE("BwReadDtpDetail: a missing BW route falls back to the tables",
           "[adt][bw][dtp][tables]") {
     MockAdtSession mock;
@@ -541,6 +551,39 @@ TEST_CASE("BW tables: missing code is not taken from the generated program",
     BwReadTrfnRoutineSources(sap, d);
     CHECK(sap.GetCallCount() == 0);
     CHECK(d.routines.at(0).source.empty());
+}
+
+TEST_CASE("BW tables: the text of a group is the English one", "[adt][bw][trfn][tables]") {
+    TableSession sap;
+    Fill(sap, "DIRECT");
+    for (const char* text : {"E", "S"}) {
+        sap.tables["RSTRANGROUPT"].push_back({{"TRANID", "ZT"}, {"OBJVERS", "A"}, {"GROUPID", "01"},
+                                              {"LANGU", text}, {"TXT", std::string("in ") + text}});
+    }
+    for (const bool reversed : {false, true}) {
+        sap.reversed = reversed;
+        CHECK(Read(sap).rules.at(0).group_description == "in E");
+    }
+}
+
+TEST_CASE("BW tables: exactly one page, and a key too large among others",
+          "[adt][bw][trfn][tables]") {
+    TableSession sap;
+    for (const std::size_t total : {std::size_t{1000}, std::size_t{1001}}) {
+        Fill(sap, "DIRECT");
+        auto& fields = sap.tables["RSTRANFIELD"];
+        const auto base = fields.size();
+        const auto field = [&](int rule, std::size_t n) {
+            return TableSession::Row{{"TRANID", "ZT"}, {"OBJVERS", "A"},
+                                     {"RULEID", std::to_string(rule)}, {"STEPID", "0"},
+                                     {"PARAMTYPE", "0"}, {"FIELDNM", "F" + std::to_string(10000 + n)}};
+        };
+        for (std::size_t n = base; n < total; ++n) fields.push_back(field(1, n));
+        CHECK(Read(sap).rules.at(0).source_fields.size() == total - 1);  // one is a target
+        for (std::size_t n = 0; n < 1500; ++n) fields.push_back(field(2, 5000 + n));
+        for (std::size_t n = 0; n < 7; ++n) fields.push_back(field(3, 8000 + n));
+        CHECK(Read(sap).source_fields.size() == total - 1 + 1500 + 7);
+    }
 }
 
 TEST_CASE("BW tables: a formula keeps the order of its tokens over the data preview",
