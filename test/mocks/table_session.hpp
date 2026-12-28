@@ -46,16 +46,14 @@ public:
         auto rows = tables.at(table);
         if (reversed) std::reverse(rows.begin(), rows.end());
 
-        static const std::regex kCondition(R"((\S+) (=|>|IN \()\s*((?:'(?:[^']|'')*'[,\s]*)+))");
+        // The values are scanned by hand: std::regex runs out of stack on the
+        // long lists on Windows.
+        static const std::regex kCondition(R"((\S+) (=|>|IN \()\s*(?='))");
         for (std::sregex_iterator it(sql.begin(), sql.end(), kCondition), end; it != end; ++it) {
             const auto field = (*it)[1].str();
             const auto op = (*it)[2].str();
-            std::set<std::string> values;
-            const auto list = (*it)[3].str();
-            static const std::regex kValue("'((?:[^']|'')*)'");
-            for (std::sregex_iterator v(list.begin(), list.end(), kValue); v != end; ++v) {
-                values.insert((*v)[1].str());
-            }
+            const auto values =
+                Values(sql, static_cast<std::size_t>(it->position() + it->length()));
             rows.erase(std::remove_if(rows.begin(), rows.end(),
                                       [&](const Row& row) {
                                           const auto cell = row.count(field) ? row.at(field) : "";
@@ -79,6 +77,24 @@ public:
     }
 
 private:
+    // The quoted values from `at` on, with commas and white space between them.
+    static std::set<std::string> Values(const std::string& sql, std::size_t at) {
+        std::set<std::string> values;
+        while (at < sql.size() && sql[at] == '\'') {
+            std::string value;
+            for (++at; at < sql.size(); ++at) {
+                if (sql[at] == '\'') {
+                    ++at;  // the end, unless it is doubled
+                    if (at >= sql.size() || sql[at] != '\'') break;
+                }
+                value += sql[at];
+            }
+            values.insert(value);
+            at = std::min(sql.find_first_not_of(", \r\n", at), sql.size());
+        }
+        return values;
+    }
+
     static bool Less(const std::string& a, const std::string& b) {
         const auto number = [](const std::string& s) {
             return !s.empty() && s.size() < 10 && s.find_first_not_of("0123456789") == std::string::npos;
