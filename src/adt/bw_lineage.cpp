@@ -485,7 +485,8 @@ Result<BwTransformationDetail, Error> BwReadTransformation(
         // NetWeaver based BW has no TRFN resource: the definition is in its tables.
         if (xml.Error().http_status == 404) {
             auto from_tables = BwReadTransformationFromTables(session, name, version);
-            if (from_tables.IsOk()) return from_tables;
+            // Not there either: the first answer stands. A failure is one.
+            if (from_tables.IsOk() || from_tables.Error().http_status != 404) return from_tables;
         }
         return Result<BwTransformationDetail, Error>::Err(std::move(xml).Error());
     }
@@ -768,7 +769,8 @@ Result<BwDtpDetail, Error> BwReadDtpDetail(
         // NetWeaver based BW has no DTPA resource: the definition is in its tables.
         if (xml.Error().http_status == 404) {
             auto from_tables = BwReadDtpFromTables(session, name, version);
-            if (from_tables.IsOk()) return from_tables;
+            // Not there either: the first answer stands. A failure is one.
+            if (from_tables.IsOk() || from_tables.Error().http_status != 404) return from_tables;
         }
         return Result<BwDtpDetail, Error>::Err(std::move(xml).Error());
     }

@@ -22,22 +22,32 @@ int Number(const std::string& text);
 
 BwTableRows OfVersion(const BwTableRows& rows, const std::string& objvers);
 
-// The text of the rows of one object: English if there is one, else any.
+// The text of the rows of one object: English if there is one, else the first.
 std::string Text(const BwTableRows& rows, const char* column = "TXTLG");
 
 // "20261224145546" -> "2026-12-24T14:55:46Z" (BW keeps UTC time stamps).
 std::string Timestamp(const std::string& text);
 
-// All rows of `query`. The data preview gives at most kMaxPreviewRows at once:
-// more are read page by page along the column `page_by`. Never a part: without
-// `page_by`, or with more rows than that for one value of it, it is an error.
-[[nodiscard]] Result<BwTableRows, Error> ReadRows(IAdtSession& session, PreviewQuery query,
-                                                  const std::string& page_by = "");
+// True if asking again can help. Not for what SAP refuses, does not have, or
+// what is too large to be read whole.
+bool IsTransient(const Error& error);
 
-// The rows of `query` whose `field` is one of `values`, many values per request.
+// All rows of `query`. The data preview gives at most kMaxPreviewRows at once:
+// more are read page by page along the first of the columns `page_by`, and the
+// rows of one value of it, if they are more than that, along the next. Never a
+// part: if that does not suffice it is an error.
+//
+// By the first column; the order of rows with the same value does not depend on
+// the database.
+[[nodiscard]] Result<BwTableRows, Error> ReadRows(IAdtSession& session, PreviewQuery query,
+                                                  const std::vector<std::string>& page_by = {});
+
+// The rows of `query` whose `field` is one of `values`, many values per request;
+// `then_by` pages the rows of one value.
 [[nodiscard]] Result<BwTableRows, Error> ReadRowsOf(IAdtSession& session,
                                                     const PreviewQuery& query,
                                                     const std::string& field,
-                                                    const std::vector<std::string>& values);
+                                                    const std::vector<std::string>& values,
+                                                    const std::string& then_by = "");
 
 }  // namespace erpl_adt::bw_tables

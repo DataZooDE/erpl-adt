@@ -8,16 +8,21 @@ namespace erpl_adt::bw_tables {
 
 namespace {
 
-// Lines of code keep their indentation.
-bool IsCode(const std::string& column) { return column == "LINE" || column == "SCRIPT"; }
+constexpr const char* kTooLarge = "BwReadTables";
 
-BwTableRows ToRows(const DataPreview& preview) {
+// Lines of code keep their indentation.
+bool IsCode(const std::string& table, const std::string& column) {
+    return (table == "RSAABAP" && column == "LINE") ||
+           (table == "RSTRANSTEPSCRIPT" && column == "SCRIPT");
+}
+
+BwTableRows ToRows(const std::string& table, const DataPreview& preview) {
     BwTableRows rows;
     for (const auto& values : preview.rows) {
         std::map<std::string, std::string> row;
         for (std::size_t i = 0; i < preview.columns.size() && i < values.size(); ++i) {
             const auto& name = preview.columns[i].name;
-            if (IsCode(name)) {
+            if (IsCode(table, name)) {
                 row[name] = values[i].substr(0, values[i].find_last_not_of(' ') + 1);
             } else {
                 row[name] = Trim(values[i]);
@@ -87,44 +92,71 @@ std::string Timestamp(const std::string& text) {
            text.substr(8, 2) + ":" + text.substr(10, 2) + ":" + text.substr(12, 2) + "Z";
 }
 
+bool IsTransient(const Error& error) {
+    const auto status = error.http_status.value_or(0);
+    return status != 400 && status != 403 && status != 404 && error.operation != kTooLarge;
+}
+
 Result<BwTableRows, Error> ReadRows(IAdtSession& session, PreviewQuery query,
-                                    const std::string& page_by) {
+                                    const std::vector<std::string>& page_by) {
     using R = Result<BwTableRows, Error>;
+    const auto by = page_by.empty() ? std::string() : page_by.front();
+    const auto key = [&](const std::map<std::string, std::string>& row) {
+        return Get(row, by.c_str());
+    };
     query.rows = kMaxPreviewRows;
-    query.order_by = page_by;
+    query.order_by = by;
     BwTableRows all;
-    while (true) {
+    for (bool full = true; full;) {
         auto preview = ReadDataPreview(session, query);
         if (preview.IsErr()) return R::Err(std::move(preview).Error());
-        auto rows = ToRows(preview.Value());
-        const bool full = rows.size() >= static_cast<std::size_t>(kMaxPreviewRows);
+        auto rows = ToRows(query.table, preview.Value());
+        full = rows.size() >= static_cast<std::size_t>(kMaxPreviewRows);
         if (full) {
             // The last key may go on after the cut: the next page starts with it.
-            const auto last = page_by.empty() ? std::string() : Get(rows.back(), page_by.c_str());
-            while (!rows.empty() && !page_by.empty() &&
-                   Get(rows.back(), page_by.c_str()) == last) {
-                rows.pop_back();
+            const auto last = key(rows.back());
+            while (!rows.empty() && key(rows.back()) == last) rows.pop_back();
+            if (rows.empty()) {
+                if (page_by.size() < 2) {
+                    return R::Err(Error{kTooLarge, "", std::nullopt,
+                                        query.table + " has more than " +
+                                            std::to_string(kMaxPreviewRows) +
+                                            " rows for one key; not read, because it would be cut",
+                                        std::nullopt});
+                }
+                auto one = query;
+                one.after.reset();
+                one.one_of.reset();
+                if (query.one_of && query.one_of->field != by) one.one_of = query.one_of;
+                one.where.push_back({by, last});
+                auto part = ReadRows(session, one, {page_by.begin() + 1, page_by.end()});
+                if (part.IsErr()) return part;
+                rows = std::move(part).Value();
+                query.after = PreviewFilter{by, last};
+            } else {
+                query.after = PreviewFilter{by, key(rows.back())};
             }
-            if (page_by.empty() || rows.empty()) {
-                return R::Err(Error{"BwReadTables", "", std::nullopt,
-                                    query.table + " has more than " +
-                                        std::to_string(kMaxPreviewRows) +
-                                        " rows for one key; not read, because it would be cut",
-                                    std::nullopt});
-            }
-            query.after = PreviewFilter{page_by, Get(rows.back(), page_by.c_str())};
         }
         all.insert(all.end(), std::make_move_iterator(rows.begin()),
                    std::make_move_iterator(rows.end()));
-        if (!full) return R::Ok(std::move(all));
     }
+    for (auto from = all.begin(); from != all.end();) {
+        const auto to = std::find_if(
+            from, all.end(), [&, value = key(*from)](const auto& row) { return key(row) != value; });
+        std::sort(from, to);
+        from = to;
+    }
+    return R::Ok(std::move(all));
 }
 
 Result<BwTableRows, Error> ReadRowsOf(IAdtSession& session, const PreviewQuery& query,
                                       const std::string& field,
-                                      const std::vector<std::string>& values) {
+                                      const std::vector<std::string>& values,
+                                      const std::string& then_by) {
     using R = Result<BwTableRows, Error>;
     constexpr std::size_t kAtOnce = 50;
+    std::vector<std::string> page_by = {field};
+    if (!then_by.empty()) page_by.push_back(then_by);
     BwTableRows all;
     for (std::size_t i = 0; i < values.size(); i += kAtOnce) {
         auto part = query;
@@ -132,7 +164,7 @@ Result<BwTableRows, Error> ReadRowsOf(IAdtSession& session, const PreviewQuery& 
         const auto to = values.begin() +
                         static_cast<std::ptrdiff_t>(std::min(i + kAtOnce, values.size()));
         part.one_of = PreviewChoice{field, {from, to}};
-        auto rows = ReadRows(session, part, field);
+        auto rows = ReadRows(session, part, page_by);
         if (rows.IsErr()) return rows;
         all.insert(all.end(), rows.Value().begin(), rows.Value().end());
     }

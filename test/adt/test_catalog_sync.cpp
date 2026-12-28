@@ -974,6 +974,17 @@ TEST_CASE("CatalogSync: process chains are objects of the catalog",
     }
     SECTION("one that no longer loads this infoarea still exists") {
         sap.tables["RSPCCHAIN"].erase(sap.tables["RSPCCHAIN"].begin() + 1);
+        const auto run = Sync(sap, *store, Areas({"0AREA"}));
+        CHECK(run.removed == 0);
+        CHECK(run.changed == 1);
+        REQUIRE(HasChain(*store, "ZLOAD"));
+        // ... and is not said to load it any more.
+        CHECK(EdgesFrom(*store, CatalogDomain::Bw, "RSPC", "ZLOAD") == Names{"ZHELP"});
+        CHECK(CatalogBwToJson(store->GetBwRows(id).Value())["chain_steps"].size() == 2);
+        CHECK(Sync(sap, *store, Areas({"0AREA"})).changed == 0);
+    }
+    SECTION("a system that stops serving the tables does not lose its chains") {
+        sap.refused = {{"RSPCCHAIN", 404}};
         CHECK(Sync(sap, *store, Areas({"0AREA"})).removed == 0);
         CHECK(HasChain(*store, "ZLOAD"));
     }
@@ -1021,6 +1032,63 @@ TEST_CASE("CatalogSync: routine source that was asked for and not read makes a r
     sap.Route("/oo/classes/zcl_gone/source/main", 200,
               "CLASS x IMPLEMENTATION.\nMETHOD start.\n  x = 1.\nENDMETHOD.\nENDCLASS.\n");
     CHECK(Sync(sap, *store, options).status == "ok");
+}
+
+TEST_CASE("CatalogSync: a table that fails does not cost a transformation its details",
+          "[adt][catalog][sync][scope]") {
+    SapStub sap;
+    RouteDtps(sap);
+    sap.Route("/trfn/ZTRFN/", 404);
+    const TableSession::Row key = {{"TRANID", "ZTRFN"}, {"OBJVERS", "A"}, {"RULEID", "1"},
+                                   {"STEPID", "1"}, {"STEPTYPE", "ROUTINE"},
+                                   {"RULETYPE", "ROUTINE"}};
+    const auto with = [&](TableSession::Row more) {
+        more.insert(key.begin(), key.end());
+        return std::vector<TableSession::Row>{more};
+    };
+    sap.tables["RSTRAN"] = with({{"SOURCETYPE", "ADSO"}, {"SOURCENAME", "ZSRC"},
+                                 {"TARGETTYPE", "ADSO"}, {"TARGETNAME", "ZTGT"}});
+    sap.tables["RSTRANRULE"] = with({});
+    sap.tables["RSTRANRULESTEP"] = with({});
+    sap.tables["RSTRANFIELD"] = {with({{"STEPID", "0"}, {"PARAMTYPE", "0"}, {"FIELDNM", "S1"}})[0],
+                                 with({{"STEPID", "0"}, {"PARAMTYPE", "1"}, {"FIELDNM", "T1"}})[0]};
+    sap.tables["RSTRANSTEPSCRIPT"] = with({{"CODEID", "C1"}, {"SCRIPT", "METHOD m BY DATABASE PROCEDURE."}});
+    for (const char* table : {"RSTRANT", "RSTRANRULET", "RSTRANSTEPCNST", "RSTRANSTEPROUT",
+                              "RSTRANSTEPMASTER", "RSTRANGROUPT", "RSAABAP", "RSPCCHAIN"}) {
+        sap.tables[table] = {};
+    }
+    auto store = EmptyStore();
+    auto options = Areas({"0AREA"});
+    options.with_routine_source = true;
+    const auto first = Sync(sap, *store, options);
+    INFO(nlohmann::json(first.warnings).dump(2));
+    REQUIRE(first.status == "ok");
+    const auto id = DeriveEntityId("A4H", CatalogDomain::Bw, "TRFN", "ZTRFN");
+    const auto stored = [&] { return CatalogBwToJson(store->GetBwRows(id).Value()); };
+    const auto before = stored();
+    REQUIRE(before["trfn_rules"].size() == 1);
+    REQUIRE(before["trfn_routines"][0]["language"] == "sqlscript");
+
+    SECTION("failed: nothing of it is written") {
+        sap.refused = {{"RSTRANFIELD", 500}};
+        const auto run = Sync(sap, *store, options);
+        CHECK(run.status == "partial");
+        CHECK(run.incomplete_scopes == Names{"infoarea:0AREA"});
+        CHECK(stored() == before);
+    }
+    SECTION("refused code: what was read of it stays") {
+        sap.refused = {{"RSTRANSTEPSCRIPT", 403}};
+        const auto run = Sync(sap, *store, options);
+        CHECK(run.status == "partial");
+        CHECK(run.incomplete_scopes.empty());
+        CHECK(stored()["trfn_routines"][0]["abap_source"] ==
+              before["trfn_routines"][0]["abap_source"]);
+    }
+    SECTION("refused detail: the run says so, asked for source or not") {
+        sap.refused = {{"RSTRANRULET", 403}};
+        options.with_routine_source = false;
+        CHECK(Sync(sap, *store, options).status == "partial");
+    }
 }
 
 // --- Packages --------------------------------------------------------------

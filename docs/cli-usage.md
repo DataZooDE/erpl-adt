@@ -605,7 +605,8 @@ DTPs, the chains above it, and the subchains that load nothing (master data, hou
 what starts a chain, `bw_chain_steps` has a row per process: its `position` in the order (1 is the start), `step_type`
 as SAP names it, the steps it waits for (`after_success`, `after_failure`), the `objects` it runs or works on, and for a
 DTP what it loads. Runs, logs and run times are not read. A chain that loads several InfoAreas belongs to the first one
-synced, and is removed only when SAP does not have it any more. BW serves no document for chains, so they come from
+synced. Once stored it is read again even if it runs none of the DTPs any more, and is removed when SAP does not have
+it. BW serves no document for chains, so they come from
 the `RSPC*` tables over the data preview; a user who may not read these gets a `partial` run and a warning.
 
 ```sql

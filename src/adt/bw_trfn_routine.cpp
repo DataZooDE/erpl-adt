@@ -1,3 +1,4 @@
+#include <erpl_adt/adt/bw_flow_tables.hpp>
 #include <erpl_adt/adt/bw_lineage.hpp>
 #include <erpl_adt/adt/source.hpp>
 #include <erpl_adt/core/url.hpp>
@@ -136,6 +137,9 @@ void BwReadTrfnRoutineSources(IAdtSession& session, BwTransformationDetail& deta
     for (auto& routine : detail.routines) {
         if (!routine.source.empty()) continue;  // held by the document itself
         if (routine.extracted) continue;        // read, and there is none
+        // The tables hold the code of a routine or nothing does: the generated
+        // program is the whole transformation, not this routine.
+        if (detail.media_type == kBwTrfnTablesMediaType) continue;
         ReadRoutine(sources, detail.abap_program, routine, detail.warnings);
         if (routine.extracted) routine.language = BwRoutineLanguage(routine.source);
     }

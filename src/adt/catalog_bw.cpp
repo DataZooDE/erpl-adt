@@ -914,12 +914,11 @@ BwFieldRoles RolesOf(const Context& context, const std::string& type, const std:
         roles.Learn(f.name, f.element);
         infoobjects[f.name] = !f.element.info_object.empty() ? f.element.info_object : f.name;
     }
-    std::map<std::string, const BwInfoObjectDetail*> read;
-    for (const auto& [iobj, detail] : context.exported.iobjects) read[iobj] = &detail;
-    for (const auto& object : context.exported.objects) {
-        if (object.detail.iobj) read[object.name] = &*object.detail.iobj;
-        if (Upper(object.type) != Upper(type) || Upper(object.name) != Upper(name)) continue;
-        for (const auto& f : object.fields) {
+    const auto providers = context.objects.find(Upper(type) + " " + Upper(name));
+    for (const auto* object : providers != context.objects.end()
+                                  ? providers->second
+                                  : std::vector<const BwExportedObject*>{}) {
+        for (const auto& f : object->fields) {
             if (f.element) roles.Learn(f.name, *f.element);
             BwElementDetail plain;
             plain.data_type = f.data_type;
@@ -929,8 +928,8 @@ BwFieldRoles RolesOf(const Context& context, const std::string& type, const std:
     }
     for (const auto& [field, iobj] : infoobjects) {
         if (iobj == "0CURRENCY" || iobj == "0UNIT") roles.units.insert(field);
-        const auto it = read.find(iobj);
-        if (it == read.end()) continue;
+        const auto it = context.infoobjects.find(iobj);
+        if (it == context.infoobjects.end()) continue;
         if (it->second->iobj_type == "UNI") roles.units.insert(field);
         if (it->second->iobj_type == "KYF") roles.measures.insert(field);
         // The unit of a key figure is a field of its own, under the InfoObject's name.
@@ -1207,6 +1206,16 @@ void MapChain(Mapper& m, const BwProcessChain& d) {
 }
 
 }  // namespace
+
+void AddIndexes(Context& context) {
+    for (const auto& [name, detail] : context.exported.iobjects) {
+        context.infoobjects[name] = &detail;
+    }
+    for (const auto& object : context.exported.objects) {
+        if (object.detail.iobj) context.infoobjects[object.name] = &*object.detail.iobj;
+        context.objects[Upper(object.type) + " " + Upper(object.name)].push_back(&object);
+    }
+}
 
 void MapObject(const Context& context, const BwExportedObject& obj, CatalogEntity& entity,
                CatalogFeed& feed) {

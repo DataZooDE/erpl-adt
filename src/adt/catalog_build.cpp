@@ -1,6 +1,7 @@
 #include <erpl_adt/adt/catalog_build.hpp>
 #include <erpl_adt/adt/packages.hpp>
 
+#include "bw_tables.hpp"
 #include "catalog_bw_map.hpp"
 
 #include <erpl_adt/adt/bw_export.hpp>
@@ -514,6 +515,7 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
     bw_options.max_depth = options.max_depth;
     bw_options.include_lineage = true;
     bw_options.include_process_chains = true;
+    bw_options.known_chains = options.known_chains;
     bw_options.on_object = options.on_object;
 
     auto exported = BwExportInfoarea(session, bw_options);
@@ -543,15 +545,16 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
     read.failed = !exported.Value().incomplete_lists.empty() ||
                   exported.Value().iobj_read_failed;
     if (const auto& error = exported.Value().chains_error) {
-        // Refused: a retry gives the same answer. Anything else is worth one. A
-        // system without the data preview (404) has nothing to be read.
-        const auto status = error->http_status.value_or(0);
-        if (status == 400 || status == 403) {
-            read.chains_unread = true;
-        } else if (status != 404) {
+        // A system without the data preview (404) says so in a warning, as it does
+        // for the details of transformations: nothing here is missing by accident.
+        if (bw_tables::IsTransient(*error)) {
             read.failed = true;
+        } else if (error->http_status != 404) {
+            read.details_unread = true;
         }
     }
+    read.details_unread = read.details_unread || exported.Value().details_unread;
+    read.chains_read = !exported.Value().chains_error.has_value();
     if (exported.Value().incomplete_lists.empty() && exported.Value().cut_areas.empty()) {
         read.listed.insert(infoarea);
     }
@@ -565,8 +568,9 @@ Result<CatalogScopeRead, Error> BuildBwScope(IAdtSession& session,
     for (const auto& obj : exported.Value().objects) {
         name_to_type.emplace(obj.name, obj.type);  // first wins
     }
-    const catalog_bw::Context context{options.system_sid, exported.Value(), name_to_type,
-                                      options.include_raw_source, UtcTimestampNow()};
+    catalog_bw::Context context{options.system_sid, exported.Value(), name_to_type,
+                                options.include_raw_source, UtcTimestampNow()};
+    catalog_bw::AddIndexes(context);
 
     for (const auto& obj : exported.Value().objects) {
         auto entity = MakeEntity(options.system_sid, CatalogDomain::Bw, obj.type, obj.name,

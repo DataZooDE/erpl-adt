@@ -141,6 +141,8 @@ struct BwExportOptions {
     bool include_routine_source = false;  // ABAP code of transformation routines
     // Also the process chains that run the DTPs, as objects of the type RSPC.
     bool include_process_chains = false;
+    // Chains to be read also if they run none of the DTPs (any more).
+    std::set<std::string> known_chains;
     BwIobjCache* iobj_cache = nullptr;    // shared between exports of one run
     // Told after each object that was read: how many so far.
     std::function<void(std::size_t)> on_object = {};
@@ -173,6 +175,8 @@ struct BwInfoareaExport {
     std::set<std::string> code_unread;
     // Why the process chains are not among the objects, although asked for.
     std::optional<Error> chains_error;
+    // A part of a transformation is missing because SAP does not let it be read.
+    bool details_unread = false;
     bool root_empty = false;  // SAP listed nothing below the infoarea itself
 };
 

@@ -17,9 +17,13 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
   kind `global`.
 - **[feature]** Rules that read a DataStore object or translate units and currencies are read from the BW tables with what
   they look up. These have been tested with constructed data only.
-- **[change]** A sync whose routine source was asked for and could not be read, or whose process chains could not, is
-  `partial` instead of `ok`; a warning names what is missing.
+- **[change]** A sync is `partial` instead of `ok` when SAP does not let the user read the process chains, a part of a
+  transformation, or routine source that was asked for; a warning names what is missing. A system without the data
+  preview gets the warning only, as before for transformations.
+- **[fix]** When a BW table could not be read (a timeout, an HTTP 500), the stored rules and routines of a transformation
+  were deleted and the run was `ok`. Now they stay, and the run is `partial` and can be resumed.
 - **[fix]** Transformations with more than 1000 rows in one BW table are read completely (they were cut without a word).
+- **[fix]** Routine code missing in the BW tables is no longer replaced by the whole generated program.
 - **[change] !** The catalog schema is version 5. Opening a catalog file for writing migrates it, and older `erpl-adt`
   releases can then not write to it.
 

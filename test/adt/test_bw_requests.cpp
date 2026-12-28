@@ -234,6 +234,7 @@ TEST_CASE("BW readers: 'not found' only if the application says so", "[adt][bw][
         INFO(reader.type);
         MockAdtSession mock;
         mock.EnqueueGet(Http(404, kObjectMissing));
+        for (int i = 0; i < 2; ++i) mock.EnqueuePost(Http(404, ""));  // no data preview
         auto result = reader.read(mock, "ZZZ_NONE");
         REQUIRE(result.IsErr());
         CHECK(result.Error().not_found == NotFoundKind::ObjectMissing);
@@ -250,6 +251,7 @@ TEST_CASE("BW readers: a route this release does not serve is named", "[adt][bw]
         INFO(reader.type);
         MockAdtSession mock;
         mock.EnqueueGet(Http(404, kRouteMissing));
+        for (int i = 0; i < 2; ++i) mock.EnqueuePost(Http(404, ""));  // no data preview
         auto result = reader.read(mock, "06O1");
         REQUIRE(result.IsErr());
         CHECK(result.Error().not_found == NotFoundKind::RouteMissing);
@@ -266,6 +268,7 @@ TEST_CASE("BW readers: an inactive BW service is not a missing object", "[adt][b
         INFO(reader.type);
         MockAdtSession mock;
         mock.EnqueueGet(Http(404, body));
+        for (int i = 0; i < 2; ++i) mock.EnqueuePost(Http(404, ""));  // no data preview
         auto result = reader.read(mock, "ZZZ_NONE");
         REQUIRE(result.IsErr());
         CHECK(result.Error().not_found == NotFoundKind::Unknown);
@@ -281,6 +284,7 @@ TEST_CASE("BW readers: a plain text 404 comes from a running BW service",
         INFO(reader.type);
         MockAdtSession mock;
         mock.EnqueueGet(Http(404, kNoResource));
+        for (int i = 0; i < 2; ++i) mock.EnqueuePost(Http(404, ""));  // no data preview
         auto result = reader.read(mock, "ZZZ_NONE");
         REQUIRE(result.IsErr());
         CHECK(result.Error().message.find("not found") == std::string::npos);

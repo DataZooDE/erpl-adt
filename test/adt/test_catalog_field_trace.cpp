@@ -368,7 +368,8 @@ TEST_CASE("Field trace: an amount is followed to the amount, not to its currency
     exported.iobjects["ZORDVAL"] = value;
 
     const std::map<std::string, std::string> names;
-    const catalog_bw::Context context{kSid, exported, names, false, "2026-12-26T00:00:00Z"};
+    catalog_bw::Context context{kSid, exported, names, false, "2026-12-26T00:00:00Z"};
+    catalog_bw::AddIndexes(context);
     CatalogFeed feed;
     for (const auto& object :
          {Transformation("ZT1", "ZSDA01", "ZSDP01", {"NETWR", "WAERK"}, {"0CURRENCY", "ZORDVAL"}),

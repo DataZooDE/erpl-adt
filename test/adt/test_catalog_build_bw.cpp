@@ -47,7 +47,9 @@ std::string Lower(std::string text) {
 // Answers GETs by the first matching part of the path; everything else is 404.
 class BwStub : public TableSession {
 public:
-    BwStub() { tables["RSPCCHAIN"] = {}; }  // a system without process chains
+    BwStub() {  // nothing in the BW tables
+        for (const char* table : {"RSPCCHAIN", "RSTRAN", "RSBKDTP"}) tables[table] = {};
+    }
     void Route(const std::string& part, const std::string& body) {
         routes_.emplace_back(Lower(part), body);
     }

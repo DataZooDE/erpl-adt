@@ -187,8 +187,6 @@ TEST_CASE("Process chains: nothing asked, nothing found, nothing readable", "[ad
     CHECK(BwReadProcessChains(sap, {}).Value().empty());
     CHECK(sap.statements.empty());
     CHECK(BwReadProcessChains(sap, {"DTP_NONE"}).Value().empty());
-    CHECK(BwProcessChainExists(sap, "ZSD").Value());
-    CHECK_FALSE(BwProcessChainExists(sap, "ZGONE").Value());
     sap.refused = {{"RSPCVARIANT", 403}};
     const auto result = BwReadProcessChains(sap, {"DTP_1"});
     REQUIRE(result.IsErr());
@@ -204,4 +202,48 @@ TEST_CASE("Process chains: many DTPs are asked for together", "[adt][bw][chain]"
     REQUIRE(result.IsOk());
     CHECK(Names(result.Value()) == "ZDAILY ZMD ZSD");
     CHECK(sap.statements.size() < 20);
+}
+
+TEST_CASE("Process chains: a known chain is read whatever it runs", "[adt][bw][chain]") {
+    TableSession sap;
+    FillChains(sap);
+    CHECK(Names(BwReadProcessChains(sap, {}, {"ZOTHER", "ZGONE"}).Value()) == "ZOTHER");
+    CHECK(Names(BwReadProcessChains(sap, {"DTP_1"}, {"ZOTHER"}).Value()) ==
+          "ZDAILY ZMD ZOTHER ZSD");
+}
+
+TEST_CASE("Process chains: the order of the rows in the database does not matter",
+          "[adt][bw][chain]") {
+    TableSession sap;
+    FillChains(sap);
+    // ZALL waits for two; two languages, none of them English.
+    sap.tables["RSPCCHAIN"].push_back(Process("ZSD", "ABAP", "ZB", "S2", "S5"));
+    sap.tables["RSPCCHAIN"].push_back(Process("ZSD", "ABAP", "ZA", "S2", "S5"));
+    sap.tables["RSPCCHAIN"].push_back(Process("ZSD", "AND", "ZALL", "S5", ""));
+    sap.tables["RSPCCHAINT"] = {
+        {{"LANGU", "F"}, {"CHAIN_ID", "ZSD"}, {"OBJVERS", "A"}, {"TXTLG", "Ventes"}},
+        {{"LANGU", "D"}, {"CHAIN_ID", "ZSD"}, {"OBJVERS", "A"}, {"TXTLG", "Vertrieb"}}};
+    for (const bool reversed : {false, true}) {
+        sap.reversed = reversed;
+        const auto result = BwReadProcessChains(sap, {"DTP_1"});
+        REQUIRE(result.IsOk());
+        const auto sd = Chain(result.Value(), "ZSD");
+        CHECK(sd.description == "Vertrieb");
+        REQUIRE(sd.steps.back().after_success.size() == 2);
+        CHECK(sd.steps.back().after_success[0].variant == "ZA");
+        CHECK(sd.steps.back().after_success[1].variant == "ZB");
+    }
+}
+
+TEST_CASE("Process chains: a variant with very many values is read to its end",
+          "[adt][bw][chain]") {
+    TableSession sap;
+    FillChains(sap);
+    for (int i = 2; i <= 2500; ++i) {
+        sap.tables["RSPCVARIANT"].push_back(
+            Parameter("ADSOACT", "ZACT", std::to_string(i), "DTA_ADSO", "Z" + std::to_string(i)));
+    }
+    const auto result = BwReadProcessChains(sap, {"DTP_1"});
+    REQUIRE(result.IsOk());
+    CHECK(Chain(result.Value(), "ZSD").steps[3].objects.size() == 2500);
 }

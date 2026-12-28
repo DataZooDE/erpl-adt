@@ -241,11 +241,21 @@ TEST_CASE("BwReadTransformation: a missing BW route falls back to the tables",
 TEST_CASE("BwReadTransformation: without the tables the 404 stays", "[adt][bw][trfn][tables]") {
     MockAdtSession mock;
     mock.EnqueueGet(Http(404, Fixture("live_trfn_ZERPL_404.xml")));
-    mock.EnqueuePost(Http(403, "no authorization"));
+    for (int i = 0; i < 2; ++i) mock.EnqueuePost(Http(404, ""));  // no data preview
     auto result = BwReadTransformation(mock, "ZT");
     REQUIRE(result.IsErr());
     CHECK(result.Error().http_status == 404);
     CHECK(result.Error().not_found == NotFoundKind::RouteMissing);
+}
+
+TEST_CASE("BwReadTransformation: tables that must not be read are the reason",
+          "[adt][bw][trfn][tables]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Http(404, Fixture("live_trfn_ZERPL_404.xml")));
+    mock.EnqueuePost(Http(403, "no authorization"));
+    auto result = BwReadTransformation(mock, "ZT");
+    REQUIRE(result.IsErr());
+    CHECK(result.Error().http_status == 403);
 }
 
 TEST_CASE("BwReadDtpDetail: a missing BW route falls back to the tables",
@@ -471,10 +481,80 @@ TEST_CASE("BW tables: long code is read to its end", "[adt][bw][trfn][tables]") 
 TEST_CASE("BW tables: what would be cut is an error, not a part", "[adt][bw][trfn][tables]") {
     TableSession sap;
     Fill(sap, "DIRECT");
-    for (int i = 0; i < 1200; ++i) {  // more fields in one rule than a page has rows
-        sap.tables["RSTRANFIELD"].push_back(Field("1", "0", "S" + std::to_string(i)));
-    }
+    // More rows for one field of one rule than a page has.
+    for (int i = 0; i < 1200; ++i) sap.tables["RSTRANFIELD"].push_back(Field("1", "0", "S1"));
     const auto result = BwReadTransformationFromTables(sap, "ZT");
     REQUIRE(result.IsErr());
     CHECK(result.Error().message.find("RSTRANFIELD") != std::string::npos);
+}
+
+TEST_CASE("BW tables: a rule with very many fields is read to its end",
+          "[adt][bw][trfn][tables]") {
+    TableSession sap;
+    Fill(sap, "ROUTINE");
+    for (int i = 100; i < 1400; ++i) {
+        sap.tables["RSTRANFIELD"].push_back(Field("1", "0", "S" + std::to_string(i)));
+    }
+    // A version that was not asked for takes no room.
+    sap.tables["RSTRANFIELD"].push_back(With(Field("1", "0", "SOLD"), {{"OBJVERS", "M"}}));
+    const auto d = Read(sap);
+    CHECK(d.source_fields.size() == 1301);
+}
+
+TEST_CASE("BW tables: a failure is an error, a refusal of a detail a gap",
+          "[adt][bw][trfn][tables]") {
+    TableSession sap;
+    Fill(sap, "ADSO", {{"STARTROUTINE", "C_START"}});
+    for (const char* table : {"RSTRANSTEPADSO", "RSTRANT", "RSAABAP", "RSTRANSTEPSCRIPT"}) {
+        INFO(table);
+        sap.tables[table];
+        sap.refused = {{table, 500}};
+        CHECK(BwReadTransformationFromTables(sap, "ZT").IsErr());
+        sap.refused = {{table, 403}};
+        const auto d = Read(sap);
+        CHECK(d.unread.size() == 1);
+    }
+    sap.refused.clear();
+    CHECK(Read(sap).unread.empty());
+}
+
+TEST_CASE("BW tables: a field routine whose code is nowhere is still a routine",
+          "[adt][bw][trfn][tables]") {
+    TableSession sap;
+    Fill(sap, "ROUTINE");
+    sap.refused = {{"RSTRANSTEPSCRIPT", 403}};
+    const auto d = Read(sap);
+    REQUIRE(d.routines.size() == 1);
+    CHECK(d.routines[0].kind == "field");
+    CHECK(d.routines[0].field == "T1");
+    CHECK(d.routines[0].rule_id == "1");
+    CHECK(d.routines[0].source.empty());
+    CHECK_FALSE(d.routines[0].extracted);
+}
+
+TEST_CASE("BW tables: missing code is not taken from the generated program",
+          "[adt][bw][trfn][tables]") {
+    TableSession sap;
+    Fill(sap, "DIRECT", {{"STARTROUTINE", "C_START"}, {"TRANPROG", "0123"}});
+    auto d = Read(sap);
+    REQUIRE(d.abap_program == "GP0123");
+    BwReadTrfnRoutineSources(sap, d);
+    CHECK(sap.GetCallCount() == 0);
+    CHECK(d.routines.at(0).source.empty());
+}
+
+TEST_CASE("BW tables: a formula keeps the order of its tokens over the data preview",
+          "[adt][bw][trfn][tables]") {
+    TableSession sap;
+    Fill(sap, "FORMULA");
+    sap.tables["RSTRANSTEPROUT"] = {{{"TRANID", "ZT"}, {"OBJVERS", "A"}, {"RULEID", "1"},
+                                     {"STEPID", "1"}, {"KIND", "FORMULA"}, {"CODEID", "F1"}}};
+    int line = 0;
+    for (const char* symbol : {"A", "+", "B"}) {
+        sap.tables["RSFOBUEV001"].push_back({{"FORMID", "F1"}, {"OBJVERS", "A"},
+                                             {"LINE", "  " + std::to_string(++line)},
+                                             {"FSYM", symbol}});
+    }
+    sap.reversed = true;
+    CHECK(Read(sap).rules[0].formula == "A + B");
 }

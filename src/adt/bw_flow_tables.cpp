@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <optional>
 #include <set>
 #include <sstream>
 
@@ -196,9 +197,10 @@ std::string WithoutCarriageReturns(std::string text) {
     return text;
 }
 
-void AddCodeRoutine(BwTransformationDetail& d, const BwTrfnTables& t, const char* kind,
-                    const std::string& codeid, const char* method) {
-    if (codeid.empty()) return;
+// A routine whose code is not found is one, too: its stored source is kept, and
+// the run says that it was not read.
+void AddRoutine(BwTransformationDetail& d, const BwTrfnTables& t, const char* kind,
+                const std::string& codeid, const char* method) {
     BwTrfnRoutine routine;
     routine.kind = kind;
     routine.method = method;
@@ -215,10 +217,17 @@ void AddCodeRoutine(BwTransformationDetail& d, const BwTrfnTables& t, const char
         routine.source_uri = "table:RSTRANSTEPSCRIPT?CODEID=" + codeid;
         routine.language = "sqlscript";
     } else {
-        d.warnings.push_back(std::string(kind) + " routine: code " + codeid +
-                             " found neither in RSAABAP nor in RSTRANSTEPSCRIPT");
+        d.warnings.push_back(std::string(kind) + " routine: " +
+                             (codeid.empty() ? "names no code"
+                                             : "code " + codeid + " found neither in RSAABAP nor "
+                                               "in RSTRANSTEPSCRIPT"));
     }
     d.routines.push_back(std::move(routine));
+}
+
+void AddCodeRoutine(BwTransformationDetail& d, const BwTrfnTables& t, const char* kind,
+                    const std::string& codeid, const char* method) {
+    if (!codeid.empty()) AddRoutine(d, t, kind, codeid, method);
 }
 
 Error NotFound(const char* operation, const std::string& what) {
@@ -239,6 +248,7 @@ Result<BwTransformationDetail, Error> BuildBwTransformationFromTables(const BwTr
     const auto& h = header_rows.front();
     BwTransformationDetail d;
     d.warnings = tables.unread;
+    d.unread = tables.unread;
     d.name = Upper(name);
     d.media_type = kBwTrfnTablesMediaType;
     d.description = Text(OfVersion(tables.texts, objvers));
@@ -372,12 +382,7 @@ Result<BwTransformationDetail, Error> BuildBwTransformationFromTables(const BwTr
                 r = Find(of_version.scripts, Number(rule.id), Number(s->id));
                 if (r != nullptr) codeid = Get(*r, "CODEID");
             }
-            const auto before = d.routines.size();
-            AddCodeRoutine(d, of_version, "field", codeid, "");
-            if (d.routines.size() == before) {
-                d.warnings.push_back("rule " + rule.id + ": its routine names no code");
-                continue;
-            }
+            AddRoutine(d, of_version, "field", codeid, "");
             auto& routine = d.routines.back();
             routine.field = rule.target_field;
             routine.rule_id = rule.id;
@@ -470,31 +475,33 @@ Result<BwTransformationDetail, Error> BwReadTransformationFromTables(IAdtSession
     struct Read {
         const char* table;
         BwTableRows* into;
-        const char* page_by;
+        std::vector<std::string> page_by;
     };
+    const auto objvers = Upper(version.empty() ? "a" : version);
     const auto read = [&](const Read& r) -> Result<BwTableRows, Error> {
         PreviewQuery query;
         query.table = r.table;
-        query.where = {{"TRANID", id}};
+        query.where = {{"TRANID", id}, {"OBJVERS", objvers}};
         return ReadRows(session, query, r.page_by);
     };
     const std::vector<Read> reads = {
-        {"RSTRAN", &t.rstran, ""},
-        {"RSTRANT", &t.texts, ""},
-        {"RSTRANRULE", &t.rules, "RULEID"},
-        {"RSTRANRULET", &t.rule_texts, "RULEID"},
-        {"RSTRANFIELD", &t.fields, "RULEID"},
-        {"RSTRANRULESTEP", &t.steps, "RULEID"},
-        {"RSTRANSTEPCNST", &t.constants, "RULEID"},
-        {"RSTRANSTEPROUT", &t.routines, "RULEID"},
-        {"RSTRANSTEPMASTER", &t.master_reads, "RULEID"},
-        {"RSTRANGROUPT", &t.group_texts, "GROUPID"},
+        {"RSTRAN", &t.rstran, {}},
+        {"RSTRANT", &t.texts, {}},
+        {"RSTRANRULE", &t.rules, {"RULEID"}},
+        {"RSTRANRULET", &t.rule_texts, {"RULEID"}},
+        {"RSTRANFIELD", &t.fields, {"RULEID", "FIELDNM"}},
+        {"RSTRANRULESTEP", &t.steps, {"RULEID"}},
+        {"RSTRANSTEPCNST", &t.constants, {"RULEID"}},
+        {"RSTRANSTEPROUT", &t.routines, {"RULEID"}},
+        {"RSTRANSTEPMASTER", &t.master_reads, {"RULEID"}},
+        {"RSTRANGROUPT", &t.group_texts, {"GROUPID"}},
     };
     for (const auto& r : reads) {
         auto rows = read(r);
         if (rows.IsErr()) {
-            // The header and the rules are the transformation; without a text it is still one.
-            if (r.into == &t.rstran || r.into == &t.rules || r.into == &t.fields ||
+            // The header and the rules are the transformation; without a text it is
+            // still one. What failed is read again rather than left out.
+            if (IsTransient(rows.Error()) || r.into == &t.rstran || r.into == &t.rules || r.into == &t.fields ||
                 r.into == &t.steps) {
                 return R::Err(std::move(rows).Error());
             }
@@ -506,13 +513,14 @@ Result<BwTransformationDetail, Error> BwReadTransformationFromTables(IAdtSession
             return R::Err(NotFound("BwReadTransformationFromTables", "TRFN " + id));
         }
     }
-    const auto objvers = Upper(version.empty() ? "a" : version);
+    std::optional<Error> failed;
     // Tables of steps few transformations have: read only if this one has such a step.
     std::set<std::string> steptypes;
     for (const auto& step : OfVersion(t.steps, objvers)) steptypes.insert(Get(step, "STEPTYPE"));
     const auto read_details = [&](const char* table, BwTableRows& into) {
-        auto rows = read({table, &into, "RULEID"});
+        auto rows = read({table, &into, {"RULEID"}});
         if (rows.IsErr()) {
+            if (IsTransient(rows.Error())) failed = rows.Error();
             t.unread.push_back(std::string(table) + " not read: " + rows.Error().message);
             return;
         }
@@ -548,8 +556,9 @@ Result<BwTransformationDetail, Error> BwReadTransformationFromTables(IAdtSession
         PreviewQuery query;
         query.table = table;
         query.where = {{key, value}, {"OBJVERS", objvers}};
-        auto rows = ReadRows(session, query, line);
+        auto rows = ReadRows(session, query, {line});
         if (rows.IsErr()) {
+            if (IsTransient(rows.Error())) failed = rows.Error();
             t.unread.push_back(std::string(table) + " not read for " + value + ": " +
                                rows.Error().message);
             return BwTableRows{};
@@ -576,6 +585,7 @@ Result<BwTransformationDetail, Error> BwReadTransformationFromTables(IAdtSession
         const auto formula = BwFormulaFromTokens(lines_of("RSFOBUEV001", "FORMID", formid, "LINE"));
         if (!formula.empty()) t.formulas[formid] = formula;
     }
+    if (failed) return R::Err(std::move(*failed));
     return BuildBwTransformationFromTables(t, id, version);
 }
 

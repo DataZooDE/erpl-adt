@@ -31,7 +31,7 @@ Result<std::set<std::string>, Error> ChainsRunning(IAdtSession& session, const c
     auto query = Active("RSPCCHAIN");
     query.columns = {"CHAIN_ID", "TYPE", "VARIANTE"};
     query.where.push_back({"TYPE", type});
-    auto rows = ReadRowsOf(session, query, "VARIANTE", List(variants));
+    auto rows = ReadRowsOf(session, query, "VARIANTE", List(variants), "CHAIN_ID");
     if (rows.IsErr()) return R::Err(std::move(rows).Error());
     std::set<std::string> chains;
     for (const auto& row : rows.Value()) chains.insert(Get(row, "CHAIN_ID"));
@@ -62,7 +62,7 @@ Result<void, Error> ReadProcesses(IAdtSession& session, const std::set<std::stri
     for (const auto& name : names) {
         if (all.emplace(name, BwTableRows{}).second) missing.insert(name);
     }
-    auto rows = ReadRowsOf(session, Active("RSPCCHAIN"), "CHAIN_ID", List(missing));
+    auto rows = ReadRowsOf(session, Active("RSPCCHAIN"), "CHAIN_ID", List(missing), "VARIANTE");
     if (rows.IsErr()) return Result<void, Error>::Err(std::move(rows).Error());
     for (const auto& row : rows.Value()) all[Get(row, "CHAIN_ID")].push_back(row);
     return Result<void, Error>::Ok();
@@ -139,6 +139,12 @@ std::vector<BwChainStep> OrderedSteps(const BwTableRows& rows) {
             if (green == starts_on) step.after_success.push_back(RefOf(rows[j]));
             if (red == starts_on) step.after_failure.push_back(RefOf(rows[j]));
             if (green == starts_on || red == starts_on) waits_for[i].push_back(j);
+        }
+        for (auto* refs : {&step.after_success, &step.after_failure}) {
+            std::sort(refs->begin(), refs->end(), [](const auto& a, const auto& b) {
+                return std::tie(a.type, a.variant, a.number) <
+                       std::tie(b.type, b.variant, b.number);
+            });
         }
         steps.push_back(std::move(step));
     }
@@ -233,12 +239,19 @@ void AddStart(const Row& trigger, BwProcessChain& chain) {
 // "ZSALES                        ZFILE": without the source system.
 std::string FirstWord(const std::string& name) { return name.substr(0, name.find(' ')); }
 
+// The rows by the value of `column`.
+std::map<std::string, BwTableRows> By(const char* column, BwTableRows rows) {
+    std::map<std::string, BwTableRows> found;
+    for (auto& row : rows) found[Get(row, column)].push_back(std::move(row));
+    return found;
+}
+
 }  // namespace
 
 Result<std::vector<BwProcessChain>, Error> BwReadProcessChains(IAdtSession& session,
-                                                               const std::set<std::string>& dtps) {
+                                                               const std::set<std::string>& dtps,
+                                                               const std::set<std::string>& known) {
     using R = Result<std::vector<BwProcessChain>, Error>;
-    if (dtps.empty()) return R::Ok({});
     auto found = ChainsRunning(session, "DTP_LOAD", dtps);
     if (found.IsErr()) return R::Err(std::move(found).Error());
     std::set<std::string> chains;
@@ -252,11 +265,15 @@ Result<std::vector<BwProcessChain>, Error> BwReadProcessChains(IAdtSession& sess
         if (above.IsErr()) return R::Err(std::move(above).Error());
         level = std::move(above).Value();
     }
+    chains.insert(known.begin(), known.end());
     if (chains.empty()) return R::Ok({});
 
     ChainRows processes;
     auto added = AddSubchains(session, chains, processes);
     if (added.IsErr()) return R::Err(std::move(added).Error());
+    for (const auto& name : known) {
+        if (processes[name].empty()) chains.erase(name);  // deleted
+    }
 
     const auto ids = List(chains);
     auto texts = ReadRowsOf(session, Active("RSPCCHAINT"), "CHAIN_ID", ids);
@@ -278,29 +295,36 @@ Result<std::vector<BwProcessChain>, Error> BwReadProcessChains(IAdtSession& sess
     }
     auto starts = ReadRowsOf(session, Active("RSPCTRIGGER"), "VARIANTE", List(triggers));
     if (starts.IsErr()) return R::Err(std::move(starts).Error());
-    auto parameters = ReadRowsOf(session, Active("RSPCVARIANT"), "VARIANTE", List(variants));
+    auto parameters = ReadRowsOf(session, Active("RSPCVARIANT"), "VARIANTE", List(variants), "LNR");
     if (parameters.IsErr()) return R::Err(std::move(parameters).Error());
     auto query = Active("RSBKDTP");
     query.columns = {"DTP", "SRC", "SRCTLOGO", "TGT", "TGTTLOGO"};
     auto ends = ReadRowsOf(session, query, "DTP", List(loads));
     if (ends.IsErr()) return R::Err(std::move(ends).Error());
 
-    auto parameter_rows = std::move(parameters).Value();
-    std::stable_sort(parameter_rows.begin(), parameter_rows.end(), [](const Row& a, const Row& b) {
-        return Number(Get(a, "LNR")) < Number(Get(b, "LNR"));
-    });
+    const auto texts_of = By("CHAIN_ID", std::move(texts).Value());
+    const auto attributes_of = By("CHAIN_ID", std::move(attributes).Value());
+    const auto starts_of = By("VARIANTE", std::move(starts).Value());
+    const auto ends_of = By("DTP", std::move(ends).Value());
+    auto parameters_of = By("VARIANTE", std::move(parameters).Value());
+    for (auto& [_, rows] : parameters_of) {
+        std::stable_sort(rows.begin(), rows.end(), [](const Row& x, const Row& y) {
+            return Number(Get(x, "LNR")) < Number(Get(y, "LNR"));
+        });
+    }
+    const auto rows_of = [](const std::map<std::string, BwTableRows>& rows,
+                            const std::string& key) -> const BwTableRows& {
+        static const BwTableRows kNone;
+        const auto it = rows.find(key);
+        return it != rows.end() ? it->second : kNone;
+    };
     std::vector<BwProcessChain> result;
     for (const auto& id : ids) {
         BwProcessChain chain;
         chain.name = id;
         chain.media_type = kBwChainTablesMediaType;
-        BwTableRows own_texts;
-        for (const auto& row : texts.Value()) {
-            if (Get(row, "CHAIN_ID") == id) own_texts.push_back(row);
-        }
-        chain.description = Text(own_texts);
-        for (const auto& row : attributes.Value()) {
-            if (Get(row, "CHAIN_ID") != id) continue;
+        chain.description = Text(rows_of(texts_of, id));
+        for (const auto& row : rows_of(attributes_of, id)) {
             chain.header.changed_by = Get(row, "TSTPNM");
             chain.header.changed_at = Timestamp(Get(row, "TIMESTMP"));
             chain.header.created_at = Timestamp(Get(row, "CREATED"));
@@ -309,19 +333,17 @@ Result<std::vector<BwProcessChain>, Error> BwReadProcessChains(IAdtSession& sess
         chain.steps = OrderedSteps(processes[id]);
         for (auto& step : chain.steps) {
             if (step.type == "TRIGGER") {
-                for (const auto& row : starts.Value()) {
-                    if (Get(row, "VARIANTE") == step.variant) AddStart(row, chain);
-                }
+                for (const auto& row : rows_of(starts_of, step.variant)) AddStart(row, chain);
             }
-            for (const auto& row : ends.Value()) {
-                if (step.type != "DTP_LOAD" || Get(row, "DTP") != step.variant) continue;
+            for (const auto& row : rows_of(ends_of, step.variant)) {
+                if (step.type != "DTP_LOAD") break;
                 step.load_source = FirstWord(Get(row, "SRC"));
                 step.load_source_type = Get(row, "SRCTLOGO");
                 step.load_target = FirstWord(Get(row, "TGT"));
                 step.load_target_type = Get(row, "TGTTLOGO");
             }
-            for (const auto& row : parameter_rows) {
-                if (Get(row, "TYPE") != step.type || Get(row, "VARIANTE") != step.variant) continue;
+            for (const auto& row : rows_of(parameters_of, step.variant)) {
+                if (Get(row, "TYPE") != step.type) continue;
                 step.parameters.push_back({Get(row, "FNAM"), Get(row, "SIGN"), Get(row, "OPT"),
                                            Get(row, "LOW"), Get(row, "HIGH")});
             }
@@ -330,15 +352,6 @@ Result<std::vector<BwProcessChain>, Error> BwReadProcessChains(IAdtSession& sess
         result.push_back(std::move(chain));
     }
     return R::Ok(std::move(result));
-}
-
-Result<bool, Error> BwProcessChainExists(IAdtSession& session, const std::string& name) {
-    auto query = Active("RSPCCHAINATTR");
-    query.columns = {"CHAIN_ID"};
-    query.where.push_back({"CHAIN_ID", name});
-    auto rows = ReadRows(session, query);
-    if (rows.IsErr()) return Result<bool, Error>::Err(std::move(rows).Error());
-    return Result<bool, Error>::Ok(!rows.Value().empty());
 }
 
 }  // namespace erpl_adt

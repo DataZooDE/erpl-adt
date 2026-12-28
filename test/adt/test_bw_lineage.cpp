@@ -169,6 +169,9 @@ TEST_CASE("BwReadTransformation: sends correct URL", "[adt][bw][lineage][trfn]")
 TEST_CASE("BwReadTransformation: 404 returns NotFound error", "[adt][bw][lineage][trfn]") {
     MockAdtSession mock;
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {}, "Not Found"}));
+    for (int i = 0; i < 2; ++i) {  // no data preview either
+        mock.EnqueuePost(Result<HttpResponse, Error>::Ok({404, {}, ""}));
+    }
 
     auto result = BwReadTransformation(mock, "NONEXISTENT");
     REQUIRE(result.IsErr());
@@ -431,6 +434,9 @@ TEST_CASE("BwReadDtpDetail: sends correct URL", "[adt][bw][lineage][dtp]") {
 TEST_CASE("BwReadDtpDetail: 404 returns NotFound", "[adt][bw][lineage][dtp]") {
     MockAdtSession mock;
     mock.EnqueueGet(Result<HttpResponse, Error>::Ok({404, {}, "Not Found"}));
+    for (int i = 0; i < 2; ++i) {  // no data preview either
+        mock.EnqueuePost(Result<HttpResponse, Error>::Ok({404, {}, ""}));
+    }
 
     auto result = BwReadDtpDetail(mock, "NONEXISTENT");
     REQUIRE(result.IsErr());

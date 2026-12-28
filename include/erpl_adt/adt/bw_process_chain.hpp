@@ -74,14 +74,12 @@ struct BwProcessChain {
 
 // The chains that run one of `dtps`, directly or through subchains, and the
 // subchains of those that load nothing (master data, housekeeping). A subchain
-// that only loads other providers is named by its step, not read.
+// that only loads other providers is named by its step, not read. Those of
+// `known` are read whatever they run, if they (still) exist.
 //
 // An error if a table could not be read; never a part.
 [[nodiscard]] Result<std::vector<BwProcessChain>, Error> BwReadProcessChains(
-    IAdtSession& session, const std::set<std::string>& dtps);
-
-// Whether an active chain of that name exists.
-[[nodiscard]] Result<bool, Error> BwProcessChainExists(IAdtSession& session,
-                                                       const std::string& name);
+    IAdtSession& session, const std::set<std::string>& dtps,
+    const std::set<std::string>& known = {});
 
 }  // namespace erpl_adt

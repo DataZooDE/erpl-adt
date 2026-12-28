@@ -21,6 +21,7 @@ public:
     std::map<std::string, std::vector<Row>> tables;
     std::map<std::string, int> refused;  // table -> HTTP status
     std::vector<std::string> statements;
+    bool reversed = false;  // rows ORDER BY does not tell apart: the other way round
 
     [[nodiscard]] int Reads(const std::string& table) const {
         return static_cast<int>(std::count_if(
@@ -43,6 +44,7 @@ public:
         if (refused.count(table) != 0) return Answer(refused.at(table), "refused");
         if (tables.count(table) == 0) return Answer(400, "unknown table " + table);
         auto rows = tables.at(table);
+        if (reversed) std::reverse(rows.begin(), rows.end());
 
         static const std::regex kCondition(R"((\S+) (=|>|IN \()\s*((?:'(?:[^']|'')*'[,\s]*)+))");
         for (std::sregex_iterator it(sql.begin(), sql.end(), kCondition), end; it != end; ++it) {

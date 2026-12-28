@@ -164,6 +164,7 @@ struct BwTransformationDetail {
     std::vector<BwTransformationRule> rules;
     std::string media_type;  // the document format that was served
     std::vector<std::string> warnings;  // what the answer should have held but did not
+    std::vector<std::string> unread;    // BW tables SAP does not let be read, and so their part
     // Every attribute of the root but the name, in document order.
     std::vector<std::pair<std::string, std::string>> settings;
     std::string abap_program;
