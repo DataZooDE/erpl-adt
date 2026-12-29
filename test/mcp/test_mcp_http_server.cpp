@@ -30,9 +30,24 @@ ToolRegistry MakeEchoRegistry() {
     return registry;
 }
 
-// Picks a high, unlikely-to-collide port per test run so parallel ctest
-// shards don't fight over the same port.
-uint16_t TestPort() { return 18734; }
+// A port nobody listens on: the system picks it. With fixed ports a test talked
+// to whatever other program had the port, and shards could meet on one.
+uint16_t TestPort() {
+    const auto probe = ::socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t size = sizeof(address);
+    const bool bound = ::bind(probe, reinterpret_cast<const sockaddr*>(&address), size) == 0 &&
+                       ::getsockname(probe, reinterpret_cast<sockaddr*>(&address), &size) == 0;
+#ifdef _WIN32
+    ::closesocket(probe);
+#else
+    ::close(probe);
+#endif
+    REQUIRE(bound);
+    return ntohs(address.sin_port);
+}
 
 } // anonymous namespace
 
@@ -76,7 +91,7 @@ TEST_CASE("McpHttpServer: tools/call over HTTP returns the same shape a stdio ca
 TEST_CASE("McpHttpServer: CORS headers echo an allowed origin, never '*'",
           "[mcp][http][security]") {
     McpHttpServer server(MakeEchoRegistry());
-    auto port = static_cast<uint16_t>(TestPort() + 2);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -113,7 +128,7 @@ TEST_CASE("McpHttpServer: a request without an Origin still works",
     // curl, the CLI and every native MCP client send no Origin. Origin
     // validation must not touch them.
     McpHttpServer server(MakeEchoRegistry());
-    auto port = static_cast<uint16_t>(TestPort() + 20);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -138,7 +153,7 @@ TEST_CASE("McpHttpServer: a cross-origin browser request is refused with 403",
     // The confused-deputy case: a page the developer happens to visit posting
     // adt_write_source at their SAP system.
     McpHttpServer server(MakeEchoRegistry());
-    auto port = static_cast<uint16_t>(TestPort() + 21);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -170,7 +185,7 @@ TEST_CASE("McpHttpServer: --cors-origin allows a named origin",
     HttpSecurityOptions security;
     security.allowed_origins = {"https://catalog.example"};
     McpHttpServer server(MakeEchoRegistry(), /*serve_webui=*/false, security);
-    auto port = static_cast<uint16_t>(TestPort() + 22);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -201,7 +216,7 @@ TEST_CASE("McpHttpServer: --cors-origin '*' restores the old wildcard",
     HttpSecurityOptions security;
     security.allowed_origins = {"*"};
     McpHttpServer server(MakeEchoRegistry(), /*serve_webui=*/false, security);
-    auto port = static_cast<uint16_t>(TestPort() + 23);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -226,7 +241,7 @@ TEST_CASE("McpHttpServer: a bearer token gates /mcp but not /healthz",
     HttpSecurityOptions security;
     security.auth_token = "s3cret";
     McpHttpServer server(MakeEchoRegistry(), /*serve_webui=*/false, security);
-    auto port = static_cast<uint16_t>(TestPort() + 24);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -266,7 +281,7 @@ TEST_CASE("McpHttpServer: a bearer token gates /mcp but not /healthz",
 TEST_CASE("McpHttpServer: serve_webui=false leaves unknown paths 404 (no behavior change for mcp --http)",
           "[mcp][http][webui]") {
     McpHttpServer server(MakeEchoRegistry());
-    auto port = static_cast<uint16_t>(TestPort() + 3);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -285,7 +300,7 @@ TEST_CASE("McpHttpServer: serve_webui=false leaves unknown paths 404 (no behavio
 TEST_CASE("McpHttpServer: serve_webui=true serves the embedded catalog web UI",
           "[mcp][http][webui]") {
     McpHttpServer server(MakeEchoRegistry(), /*serve_webui=*/true);
-    auto port = static_cast<uint16_t>(TestPort() + 4);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -326,7 +341,7 @@ TEST_CASE("McpHttpServer: serve_webui=true serves the embedded catalog web UI",
 TEST_CASE("McpHttpServer: serve_webui=true without an embedded build returns an instructional message",
           "[mcp][http][webui]") {
     McpHttpServer server(MakeEchoRegistry(), /*serve_webui=*/true);
-    auto port = static_cast<uint16_t>(TestPort() + 4);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -345,7 +360,7 @@ TEST_CASE("McpHttpServer: serve_webui=true without an embedded build returns an 
 
 TEST_CASE("McpHttpServer: /healthz responds ok", "[mcp][http]") {
     McpHttpServer server(MakeEchoRegistry());
-    auto port = static_cast<uint16_t>(TestPort() + 1);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -366,7 +381,7 @@ TEST_CASE("McpHttpServer: /healthz responds ok", "[mcp][http]") {
 TEST_CASE("McpHttpServer: a notification is answered with 202, not 204",
           "[mcp][http][protocol]") {
     McpHttpServer server(MakeEchoRegistry());
-    auto port = static_cast<uint16_t>(TestPort() + 30);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -388,7 +403,7 @@ TEST_CASE("McpHttpServer: an unimplemented method is 404 with -32601",
     // The pairing is what lets a client tell a modern server from a legacy
     // HTTP+SSE one while probing.
     McpHttpServer server(MakeEchoRegistry());
-    auto port = static_cast<uint16_t>(TestPort() + 31);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -410,7 +425,7 @@ TEST_CASE("McpHttpServer: an unknown tool is 200 with -32602",
     // An unknown *tool* is a bad parameter to an implemented method, so the
     // HTTP status stays 200 — only the JSON-RPC error distinguishes it.
     McpHttpServer server(MakeEchoRegistry());
-    auto port = static_cast<uint16_t>(TestPort() + 32);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -433,7 +448,7 @@ TEST_CASE("McpHttpServer: an unknown tool is 200 with -32602",
 TEST_CASE("McpHttpServer: GET and DELETE on /mcp are 405",
           "[mcp][http][protocol]") {
     McpHttpServer server(MakeEchoRegistry());
-    auto port = static_cast<uint16_t>(TestPort() + 33);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -457,7 +472,7 @@ TEST_CASE("McpHttpServer: the web UI catch-all does not swallow GET /mcp",
     // The route-ordering trap: Get(".*") serving the SPA would otherwise
     // answer index.html here instead of 405.
     McpHttpServer server(MakeEchoRegistry(), /*serve_webui=*/true);
-    auto port = static_cast<uint16_t>(TestPort() + 34);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -499,7 +514,7 @@ TEST_CASE("McpHttpServer: a rebound Host is refused with no flags at all",
     // fault and can read the answers. Host is the half the attacker cannot
     // launder.
     McpHttpServer server(MakeEchoRegistry());
-    auto port = static_cast<uint16_t>(TestPort() + 40);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -538,7 +553,7 @@ TEST_CASE("McpHttpServer: a non-browser client may use any hostname",
     // rebinding needs a browser. Refusing these would cost real deployments
     // and buy nothing.
     McpHttpServer server(MakeEchoRegistry());
-    auto port = static_cast<uint16_t>(TestPort() + 43);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -559,7 +574,7 @@ TEST_CASE("McpHttpServer: loopback and IP literals need no configuration",
     // and `--host 0.0.0.0` reached at a LAN address. An IP literal has no DNS
     // name to rebind.
     McpHttpServer server(MakeEchoRegistry());
-    auto port = static_cast<uint16_t>(TestPort() + 44);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -589,7 +604,7 @@ TEST_CASE("McpHttpServer: --allowed-hosts names the hosts that are allowed",
     security.allowed_hosts = {"mcp.internal.example"};
 
     McpHttpServer server(MakeEchoRegistry(), false, security);
-    auto port = static_cast<uint16_t>(TestPort() + 41);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -636,7 +651,7 @@ TEST_CASE("McpHttpServer: enforcing hosts leaves the web UI's own origin alone",
     security.allowed_hosts = {"catalog.internal"};
 
     McpHttpServer server(MakeEchoRegistry(), false, security);
-    auto port = static_cast<uint16_t>(TestPort() + 42);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -661,7 +676,7 @@ TEST_CASE("McpHttpServer: enforcing hosts leaves the web UI's own origin alone",
 // and the server keeps serving.
 TEST_CASE("McpHttpServer: request bodies are limited", "[mcp][http][security]") {
     McpHttpServer server(MakeEchoRegistry());
-    auto port = static_cast<uint16_t>(TestPort() + 46);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -694,7 +709,7 @@ TEST_CASE("McpHttpServer: request bodies are limited", "[mcp][http][security]") 
 TEST_CASE("McpHttpServer: a refused request with a body gets the whole 403",
           "[mcp][http][security]") {
     McpHttpServer server(MakeEchoRegistry());
-    auto port = static_cast<uint16_t>(TestPort() + 47);
+    auto port = TestPort();
 
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -797,7 +812,7 @@ TEST_CASE("McpHttpServer: curation is attributed to the web UI only for a browse
 // export took 48 s instead of 4 s, and browsers always ask for br (U1).
 TEST_CASE("McpHttpServer: responses are brotli-compressed at a fast level", "[mcp][http]") {
     McpHttpServer server(MakeEchoRegistry());
-    auto port = static_cast<uint16_t>(TestPort() + 40);
+    auto port = TestPort();
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
 
@@ -837,7 +852,7 @@ TEST_CASE("McpHttpServer: responses are brotli-compressed at a fast level", "[mc
 TEST_CASE("McpHttpServer: answers cannot be framed or sniffed, and probe paths are no web page",
           "[mcp][http][security]") {
     McpHttpServer server(MakeEchoRegistry(), /*serve_webui=*/true);
-    auto port = static_cast<uint16_t>(TestPort() + 42);
+    auto port = TestPort();
     std::thread server_thread([&] { (void)server.Run("127.0.0.1", port); });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
 

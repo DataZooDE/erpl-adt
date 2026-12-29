@@ -83,6 +83,10 @@ void AddBwHint(Error& error) {
             } else {
                 error.hint = "Activate the required BW service in transaction RSOSM";
             }
+        } else if (Contains(error.endpoint, "/applicationlog") &&
+                   Contains(error.message + error.sap_error.value_or(""), "memory")) {
+            error.hint = "SAP loads all log messages of the time window into memory. "
+                         "Ask for a shorter time window (start and end, in UTC).";
         } else if (Contains(error.endpoint, "bwsearch")) {
             // BW search 500 without activation error — likely invalid type filter.
             error.hint = "Check your --type value. Valid BW types include: "

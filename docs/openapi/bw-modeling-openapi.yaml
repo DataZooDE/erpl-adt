@@ -3626,7 +3626,13 @@ paths:
 
         (`application/atom+xml`). Each `<atom:entry>` carries log metadata
 
-        (identifier, user, timestamp, severity) and a `<atom:title>` text.
+        in `<bwModel:applicationlogHeader>` (`objectText`, `subObjectText`, `user`,
+
+        `utctimestamp`, `processing`, `problemclass`); the log number is the last
+
+        segment of `<atom:id>`. SAP loads all messages of the window into memory, so
+
+        a long window of a busy user answers HTTP 500 "No more memory available".
 
 
         Note on the a4h trial: the backend rejects the `username` parameter

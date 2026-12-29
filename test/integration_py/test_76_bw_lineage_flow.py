@@ -55,7 +55,7 @@ def test_edges_follow_the_data_and_none_points_back(flow):
     adso = ("ADSO", "ZERPL_SAL")
     hcpr = ("HCPR", "ZERPL_HCPR")
     query = ("ELEM", "ZERPL_Q_SALES")
-    expected = {(*adso, "hcpr_input", *hcpr), (*adso, "xref", *hcpr), (*hcpr, "xref", *query)}
+    expected = {(*adso, "hcpr_input", *hcpr), (*adso, "xref", *hcpr), (*hcpr, "lineage", *query)}
     for pipe in ("TRFN", "DTPA"):
         middle = (pipe, only(flow, pipe))
         expected |= {(*source, "lineage", *middle), (*middle, "lineage", *adso)}

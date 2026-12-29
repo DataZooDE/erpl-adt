@@ -34,6 +34,12 @@ if(TEST_SOURCES)
     set_source_files_properties(storage/test_duckdb_engine.cpp PROPERTIES
         COMPILE_DEFINITIONS
         "ERPL_ADT_OLD_CATALOG=\"${CMAKE_CURRENT_BINARY_DIR}/testdata/catalog_v4_duckdb143.duckdb\"")
+    # Tests find test/testdata through __FILE__ and run in a directory of their own.
+    # A base_dir in the user's ccache configuration would make __FILE__ relative.
+    if(CMAKE_CXX_COMPILER_LAUNCHER MATCHES "ccache")
+        set_target_properties(erpl_adt_tests PROPERTIES CXX_COMPILER_LAUNCHER
+            "${CMAKE_COMMAND};-E;env;CCACHE_BASEDIR=;${CMAKE_CXX_COMPILER_LAUNCHER}")
+    endif()
     include(Catch)
     catch_discover_tests(erpl_adt_tests)
 else()

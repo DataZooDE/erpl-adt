@@ -228,7 +228,22 @@ Result<std::vector<BwApplicationLogEntry>, Error> ParseApplicationLog(std::strin
         BwApplicationLogEntry item;
         item.text = atom_parser::ChildTextByLocalName(entry, "title");
 
-        if (const auto* props = atom_parser::AtomEntryProperties(entry)) {
+        // What S/4HANA sends: the log number is the end of the entry's id, and the
+        // header names the log object instead of a title.
+        const auto* header = atom_parser::FirstChildByLocalName(
+            atom_parser::FirstChildByLocalName(entry, "content"), "applicationlogHeader");
+        if (header != nullptr) {
+            const auto id = atom_parser::ChildTextByLocalName(entry, "id");
+            item.identifier = id.substr(id.rfind('/') + 1);
+            item.user = xml_utils::Attr(header, "user");
+            item.timestamp = xml_utils::Attr(header, "utctimestamp");
+            item.severity = xml_utils::Attr(header, "problemclass");
+            if (item.text.empty()) {
+                item.text = xml_utils::Attr(header, "objectText");
+                const auto part = xml_utils::Attr(header, "subObjectText");
+                if (!part.empty()) item.text += (item.text.empty() ? "" : ": ") + part;
+            }
+        } else if (const auto* props = atom_parser::AtomEntryProperties(entry)) {
             item.identifier = AttrOrChild(props,
                 {"identifier", "id", "logId"},
                 {"identifier", "id", "logId"});
@@ -248,9 +263,9 @@ Result<std::vector<BwApplicationLogEntry>, Error> ParseApplicationLog(std::strin
             }
         }
 
-        if (!item.identifier.empty() || !item.text.empty()) {
-            out.push_back(std::move(item));
-        }
+        // An entry nothing was read from still counts: a list must not look
+        // shorter than it is.
+        out.push_back(std::move(item));
     }
 
     return Result<std::vector<BwApplicationLogEntry>, Error>::Ok(std::move(out));
@@ -276,13 +291,13 @@ std::string BuildApplicationLogUrl(const BwApplicationLogOptions& options) {
     return path;
 }
 
-// SAP's yyyyMMddHHmmss stamp, as the application-log route expects it.
+// SAP's yyyyMMddHHmmss stamp in UTC, as the application-log route expects it.
 std::string FormatSapTimestamp(std::time_t when) {
     std::tm tm_value{};
 #ifdef _WIN32
-    localtime_s(&tm_value, &when);
+    gmtime_s(&tm_value, &when);
 #else
-    localtime_r(&when, &tm_value);
+    gmtime_r(&when, &tm_value);
 #endif
     char buffer[16];
     std::strftime(buffer, sizeof(buffer), "%Y%m%d%H%M%S", &tm_value);
@@ -430,7 +445,9 @@ BwGetApplicationLog(IAdtSession& session, const BwApplicationLogOptions& options
         effective.end_timestamp = FormatSapTimestamp(now);
     }
     if (!effective.start_timestamp.has_value() || effective.start_timestamp->empty()) {
-        effective.start_timestamp = FormatSapTimestamp(now - 7 * 24 * 60 * 60);
+        // One day: SAP loads every message of the window into memory before it
+        // drops them, and a week of a busy user is more than a session may use.
+        effective.start_timestamp = FormatSapTimestamp(now - 24 * 60 * 60);
     }
 
     auto path = BuildApplicationLogUrl(effective);
