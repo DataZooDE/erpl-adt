@@ -39,6 +39,13 @@ A saved `.adt.creds` in the working directory still wins over nothing at all, bu
 loses to the environment — so an exported `ERPL_ADT_HOST` is never silently
 ignored in favour of a stale cache.
 
+Settings that only SNC uses (`SAP_SYSNR`, `SAP_SNC_*`, `SAP_MESSAGE_SERVER_*`,
+`SAP_LOGON_GROUP`, also with the `ERPL_ADT_` prefix) are read from the environment
+only with `--auth snc`. Without it they are ignored, because other SAP tools use
+such names, too; `erpl-adt profile effective` shows them as
+`ignored:environment:<variable>`. As a flag or in a configuration file they are an
+error without SNC.
+
 ### Unknown flags
 
 Every command checks its flags against the flags in its `--help` plus the

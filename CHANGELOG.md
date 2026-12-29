@@ -3,6 +3,16 @@
 All notable changes to `erpl-adt` are documented here. Versions follow `vYYYY.MM.DD` (the date of the
 release); same-day re-cuts append `.N`. Earlier releases are described in their GitHub release notes.
 
+## v2026.12.29
+
+- **[fix]** An exported `SAP_SYSNR` stopped every command without SNC with "SNC settings require --auth snc". SNC-only
+  settings of the environment (`SAP_SYSNR`, `SAP_SNC_*`, `SAP_MESSAGE_SERVER_*`, `SAP_LOGON_GROUP`, also with the
+  `ERPL_ADT_` prefix) are now ignored unless the authentication is SNC, and `erpl-adt profile effective` shows them as
+  `ignored:environment:<variable>` (#153).
+- **[fix]** With SNC, `SAP_SYSNR` no longer conflicts with a message-server route.
+- **[change]** An SNC flag, or an SNC setting in a configuration file, is still refused without `--auth snc`; the message
+  now names the setting and where it comes from.
+
 ## v2026.12.28
 
 - **[fix]** Field lineage follows the value: a rule that takes an amount and its currency was traced to the currency.

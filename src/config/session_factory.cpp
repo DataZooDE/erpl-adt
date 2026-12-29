@@ -537,7 +537,20 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
     if (!key.empty()) connection.client_key = std::move(key);
     const auto client_certificate_thumbprint = resolve("client-certificate-thumbprint", "CLIENT_CERTIFICATE_THUMBPRINT", "client_certificate_thumbprint");
     if (!client_certificate_thumbprint.empty()) connection.client_certificate_thumbprint = NormalizeCertificateThumbprint(client_certificate_thumbprint);
-    const auto snc_library = resolve("snc-library", "SNC_LIBRARY", "snc_library");
+    // SNC-only settings. Without SNC, one that is only in the environment is not
+    // a request for this command: SAP_SYSNR, for example, is a common name that
+    // other SAP tools read for RFC. Flags, files and profiles stay deliberate
+    // inputs, and ValidateAuthentication refuses them.
+    const auto resolve_snc = [&](const std::string& flag, const std::string& environment, const std::string& key) {
+        if (mode.Value() == AuthenticationMode::Snc) return resolve(flag, environment, key);
+        auto value = resolve(flag, "", key);
+        if (result.sources[key] == "default") {
+            if (const auto name = EnvironmentSettingName(environment))
+                result.sources[key] = "ignored:environment:" + *name;
+        }
+        return value;
+    };
+    const auto snc_library = resolve_snc("snc-library", "SNC_LIBRARY", "snc_library");
     if (!snc_library.empty()) connection.snc_library = snc_library;
     else if (mode.Value() == AuthenticationMode::Snc) {
         return Result<SessionConfiguration, Error>::Err(Invalid(
@@ -590,35 +603,36 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
             }
         }
     }
-    const auto snc_partner = resolve("snc-partner", "SNC_PARTNER", "snc_partner");
+    const auto snc_partner = resolve_snc("snc-partner", "SNC_PARTNER", "snc_partner");
     if (!snc_partner.empty()) connection.snc_partner = snc_partner;
-    const auto snc_name = resolve("snc-name", "SNC_NAME", "snc_name");
+    const auto snc_name = resolve_snc("snc-name", "SNC_NAME", "snc_name");
     if (!snc_name.empty()) connection.snc_name = snc_name;
-    const auto sysnr = resolve("sysnr", "SYSNR", "sysnr");
+    const auto sysnr = resolve_snc("sysnr", "SYSNR", "sysnr");
     if (!sysnr.empty()) connection.sysnr = sysnr;
-    const auto snc_qop = resolve("snc-qop", "SNC_QOP", "snc_qop");
+    const auto snc_qop = resolve_snc("snc-qop", "SNC_QOP", "snc_qop");
     if (!snc_qop.empty()) connection.snc_qop = snc_qop;
     for (const auto* name : {"message-server-host", "message-server-service", "message-server-sid", "logon-group"}) {
         const auto value = flags.find(name);
         if (value != flags.end() && (value->second.empty() || value->second == "true"))
             return Result<SessionConfiguration, Error>::Err(Invalid(std::string("Supply --") + name + " with a value."));
     }
-    const auto message_host = resolve("message-server-host", "MESSAGE_SERVER_HOST", "message_server_host");
-    const auto message_service = resolve("message-server-service", "MESSAGE_SERVER_SERVICE", "message_server_service");
-    const auto system_id = resolve("message-server-sid", "MESSAGE_SERVER_SID", "system_id");
-    const auto logon_group = resolve("logon-group", "LOGON_GROUP", "logon_group");
-    const bool grouped = result.sources["message_server_host"] != "default" ||
-        result.sources["message_server_service"] != "default" || result.sources["system_id"] != "default" ||
-        result.sources["logon_group"] != "default";
+    const auto message_host = resolve_snc("message-server-host", "MESSAGE_SERVER_HOST", "message_server_host");
+    const auto message_service = resolve_snc("message-server-service", "MESSAGE_SERVER_SERVICE", "message_server_service");
+    const auto system_id = resolve_snc("message-server-sid", "MESSAGE_SERVER_SID", "system_id");
+    const auto logon_group = resolve_snc("logon-group", "LOGON_GROUP", "logon_group");
     const auto priority = [&](const char* field) {
         const auto& source = result.sources.at(field);
         if (source.rfind("flag:", 0) == 0) return 3;
         if (source.rfind("environment:", 0) == 0) return 2;
-        return source == "default" ? 0 : 1;
+        return source == "default" || source.rfind("ignored:", 0) == 0 ? 0 : 1;
     };
     const auto route_priority = std::max({priority("message_server_host"), priority("message_server_service"),
                                         priority("system_id"), priority("logon_group")});
-    const auto direct_priority = std::max(priority("host"), priority("sysnr"));
+    const bool grouped = route_priority > 0;
+    // A system number of the environment names no destination, so it does not
+    // compete with a message-server route. It counts once a direct host is used.
+    const auto sysnr_priority = priority("sysnr") == 2 ? 0 : priority("sysnr");
+    const auto direct_priority = std::max(priority("host"), sysnr_priority);
     if (grouped && direct_priority == route_priority)
         return Result<SessionConfiguration, Error>::Err(Invalid("Choose either a direct host or a message-server route at the same configuration precedence."));
     if (grouped && direct_priority > route_priority && direct_priority != 3)
@@ -637,11 +651,11 @@ Result<SessionConfiguration, Error> ResolveSessionConfiguration(
         connection.sysnr.reset();
         result.sources["host"] = "not_applicable";
         result.sources["sysnr"] = "not_applicable";
-        const auto valid = ValidateAuthentication(connection, result.options.disable_tls_verify);
+        const auto valid = ValidateAuthentication(connection, result.options.disable_tls_verify, result.sources);
         if (valid.IsErr()) return Result<SessionConfiguration, Error>::Err(valid.Error());
     }
     if (connection.proxy || connection.auth == AuthenticationMode::Negotiate || connection.kerberos_principal || connection.negotiate_server_auth) {
-        const auto valid = ValidateAuthentication(connection, result.options.disable_tls_verify);
+        const auto valid = ValidateAuthentication(connection, result.options.disable_tls_verify, result.sources);
         if (valid.IsErr()) return Result<SessionConfiguration, Error>::Err(valid.Error());
     }
     return Result<SessionConfiguration, Error>::Ok(std::move(result));
@@ -656,7 +670,7 @@ Result<std::unique_ptr<IAdtSession>, Error> CreateAdtSession(const SessionConfig
         (mode != AuthenticationMode::Snc && connection.port == 0) || !connection.client) {
         return Result<std::unique_ptr<IAdtSession>, Error>::Err(Invalid("Connection requires host, port and SAP client"));
     }
-    const auto validated = ValidateAuthentication(connection, configuration.options.disable_tls_verify);
+    const auto validated = ValidateAuthentication(connection, configuration.options.disable_tls_verify, configuration.sources);
     if (validated.IsErr()) return Result<std::unique_ptr<IAdtSession>, Error>::Err(validated.Error());
     if (mode == AuthenticationMode::Snc) {
         const auto number = connection.sysnr.value_or("00");
