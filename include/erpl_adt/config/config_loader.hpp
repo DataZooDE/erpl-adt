@@ -3,6 +3,7 @@
 #include <erpl_adt/config/app_config.hpp>
 #include <erpl_adt/core/result.hpp>
 
+#include <map>
 #include <string>
 #include <string_view>
 
@@ -32,9 +33,11 @@ Result<AppConfig, Error> ResolvePasswordEnv(AppConfig config);
 // Parse textual flag/environment booleans using the same rules as YAML.
 [[nodiscard]] Result<bool, Error> ParseConnectionBoolean(std::string_view name, std::string_view value);
 
-// Shared authentication constraints for CLI, MCP and deploy.
+// Shared authentication constraints for CLI, MCP and deploy. `sources` (setting
+// to origin, see SessionConfiguration) lets a message say where a setting is from.
 [[nodiscard]] Result<void, Error> ValidateAuthentication(
-    const ConnectionConfig& connection, bool disable_tls_verify = false);
+    const ConnectionConfig& connection, bool disable_tls_verify = false,
+    const std::map<std::string, std::string>& sources = {});
 
 // Validate that all required fields are present and values are sane.
 Result<void, Error> ValidateConfig(const AppConfig& config);

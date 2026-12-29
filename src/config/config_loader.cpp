@@ -657,7 +657,8 @@ Result<bool, Error> ParseConnectionBoolean(std::string_view name, std::string_vi
     }
 }
 
-Result<void, Error> ValidateAuthentication(const ConnectionConfig& c, bool disable_tls_verify) {
+Result<void, Error> ValidateAuthentication(const ConnectionConfig& c, bool disable_tls_verify,
+                                           const std::map<std::string, std::string>& sources) {
     const auto auth = c.auth.value_or(AuthenticationMode::Basic);
     if (auth == AuthenticationMode::Negotiate) {
         if (!c.use_https || disable_tls_verify)
@@ -693,9 +694,22 @@ Result<void, Error> ValidateAuthentication(const ConnectionConfig& c, bool disab
             }
         }
     }
-    if (auth != AuthenticationMode::Snc && (c.snc_library || c.snc_partner ||
-        c.snc_name || c.snc_qop || c.sysnr || c.message_server)) {
-        return Result<void, Error>::Err(MakeConfigError("SNC settings require --auth snc"));
+    if (auth != AuthenticationMode::Snc) {
+        std::string found;
+        const auto check = [&](bool present, const std::string& setting) {
+            if (!present) return;
+            found += (found.empty() ? "" : ", ") + setting;
+            const auto source = sources.find(setting);
+            if (source != sources.end()) found += " (" + source->second + ")";
+        };
+        check(c.snc_library.has_value(), "snc_library");
+        check(c.snc_partner.has_value(), "snc_partner");
+        check(c.snc_name.has_value(), "snc_name");
+        check(c.snc_qop.has_value(), "snc_qop");
+        check(c.sysnr.has_value(), "sysnr");
+        check(c.message_server.has_value(), "message_server_host");
+        if (!found.empty())
+            return Result<void, Error>::Err(MakeConfigError("SNC settings require --auth snc: " + found));
     }
     if (auth == AuthenticationMode::Snc) {
         if (c.message_server && (!c.host.empty() || c.sysnr)) {

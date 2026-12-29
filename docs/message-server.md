@@ -53,7 +53,8 @@ The equivalent flags are `--message-server-host`, `--message-server-service`,
   override environment, which overrides the selected profile. A partial override
   fails rather than mixing destinations. Higher-priority direct `--host` settings
   can replace a group route; ambient environment hosts cannot replace a saved
-  group route. The same source cannot specify both routes.
+  group route. The same source cannot specify both routes. A system number that is
+  only in the environment (`SAP_SYSNR`) is ignored when a group route is used.
 - Do not add `host` or `sysnr` to a group connection. HTTP ports and HTTPS flags
   do not control this RFC route. The message-server service must be an explicit
   numeric TCP port; service aliases such as `sapmsPRD` are not resolved.

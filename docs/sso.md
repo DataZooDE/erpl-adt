@@ -341,7 +341,8 @@ thumbprint replaces an inherited PEM identity and discards saved custom CA trust
 because native certificates use the Windows trust store. Conversely, explicitly
 selecting a PEM certificate/key replaces an inherited Windows thumbprint.
 Explicitly supplied incompatible
-settings still produce an error. An explicit `--user` or `SAP_USER`/`ERPL_ADT_USER`
+settings still produce an error, except SNC settings that are only in the
+environment: without `--auth snc` they are ignored. An explicit `--user` or `SAP_USER`/`ERPL_ADT_USER`
 continues to assert the expected SAP identity in either SSO mode.
 
 A project-local `.adt.creds` file cannot authorize loading an SNC native library.

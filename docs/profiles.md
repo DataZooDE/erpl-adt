@@ -179,7 +179,8 @@ This resolves the same connection settings as CLI and MCP, but does not contact
 SAP, load an SNC provider, or look up a referenced password. The `connection`
 object contains the resolved values, and `sources` identifies each field's
 origin: `flag:<name>`, `environment:<variable>`, `profile:<name>`, `config`,
-`legacy`, or `default`. Saved password references use `<source>:password_env`; OS credentials use `<source>:native`.
+`legacy`, or `default`. `ignored:environment:<variable>` marks an SNC setting of the
+environment that is not used because the authentication is not SNC. Saved password references use `<source>:password_env`; OS credentials use `<source>:native`.
 Password values are always redacted. A null password with
 source `unset` or `not_applicable` means no Basic credential source was chosen.
 

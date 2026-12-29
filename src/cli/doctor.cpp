@@ -191,7 +191,7 @@ int Doctor(const CommandArgs& args) {
                    "Select a configured profile, supply --user and --password-env, or choose an SSO authentication mode.");
         return report.Print(json);
     }
-    const auto valid = ValidateAuthentication(settings.connection, options.disable_tls_verify);
+    const auto valid = ValidateAuthentication(settings.connection, options.disable_tls_verify, settings.sources);
     if (valid.IsErr()) {
         if (settings.connection.ca_certificate && !settings.connection.use_https &&
             settings.connection.auth.value_or(AuthenticationMode::Basic) != AuthenticationMode::Snc) {
