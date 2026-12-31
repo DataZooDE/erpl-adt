@@ -117,6 +117,15 @@ Result<std::string, Error> Condition(const PreviewChoice& choice) {
     return R::Ok(text + "\n)");
 }
 
+const char* Operator(PreviewCompare compare) {
+    switch (compare) {
+        case PreviewCompare::AtLeast: return ">=";
+        case PreviewCompare::AtMost: return "<=";
+        case PreviewCompare::Not: break;
+    }
+    return "<>";
+}
+
 }  // namespace
 
 Result<PreviewFilter, Error> ParsePreviewFilter(const std::string& text) {
@@ -159,9 +168,22 @@ Result<std::string, Error> BuildPreviewStatement(const PreviewQuery& query) {
     }
     if (query.one_of) conditions.push_back(Condition(*query.one_of));
     if (query.after) conditions.push_back(Condition(query.after->field, ">", query.after->value));
+    for (const auto& range : query.ranges) {
+        conditions.push_back(Condition(range.field, Operator(range.compare), range.value));
+    }
     for (std::size_t i = 0; i < conditions.size(); ++i) {
         if (conditions[i].IsErr()) return R::Err(std::move(conditions[i]).Error());
         sql += (i ? "\n  AND " : "\n  WHERE ") + conditions[i].Value();
+    }
+    if (!query.order_by.empty() && !query.newest_first.empty()) {
+        return R::Err(Invalid("A preview has one order, not two"));
+    }
+    for (std::size_t i = 0; i < query.newest_first.size(); ++i) {
+        const auto column = Identifier(query.newest_first[i]);
+        if (!column) {
+            return R::Err(Invalid("Not a column name: '" + query.newest_first[i] + "'"));
+        }
+        sql += (i ? ",\n  " : "\n  ORDER BY ") + *column + " DESCENDING";
     }
     if (!query.order_by.empty()) {
         const auto column = Identifier(query.order_by);

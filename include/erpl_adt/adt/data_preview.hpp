@@ -35,6 +35,14 @@ struct PreviewChoice {
     std::vector<std::string> values;
 };
 
+// FIELD >= / <= / <> VALUE.
+enum class PreviewCompare { AtLeast, AtMost, Not };
+struct PreviewRange {
+    std::string field;
+    PreviewCompare compare;
+    std::string value;
+};
+
 struct PreviewQuery {
     std::string table;
     std::vector<std::string> columns;  // empty: all
@@ -48,6 +56,9 @@ struct PreviewQuery {
     std::optional<PreviewFilter> after{};  // FIELD > 'VALUE'
     std::optional<PreviewChoice> one_of{};
     std::string order_by{};
+    // For the log tables, whose newest rows are wanted; not offered to callers.
+    std::vector<PreviewRange> ranges{};
+    std::vector<std::string> newest_first{};  // descending; not with order_by
 };
 
 struct PreviewColumn {
