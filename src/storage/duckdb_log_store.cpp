@@ -3,12 +3,18 @@
 #include <duckdb.hpp>
 #include <duckdb/main/appender.hpp>
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
+
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 
 // See duckdb_catalog_store.cpp; it has no header.
 extern "C" int32_t duckdb_register_static_extensions(void);
@@ -24,7 +30,7 @@ CREATE TABLE log_events (
     user_name VARCHAR, object VARCHAR, text VARCHAR, system VARCHAR, details VARCHAR,
     fields MAP(VARCHAR, VARCHAR),
     PRIMARY KEY (system, id));
-CREATE TABLE log_export (checkpoint VARCHAR, before VARCHAR[]);
+CREATE TABLE log_export (checkpoint VARCHAR, carried VARCHAR);
 COMMENT ON COLUMN log_events.time IS 'UTC';
 COMMENT ON COLUMN log_events.details IS 'JSON';
 COMMENT ON COLUMN log_events.fields IS 'The plain values of details, for queries without the json extension';
@@ -63,6 +69,25 @@ duckdb::Value Fields(const nlohmann::json& details) {
                               std::move(keys), std::move(values));
 }
 
+// The write-ahead log next to the database has log texts, too.
+class OwnerOnlyFiles {
+public:
+#ifdef _WIN32
+    OwnerOnlyFiles() = default;
+    ~OwnerOnlyFiles() = default;
+#else
+    OwnerOnlyFiles() : before_(umask(077)) {}
+    ~OwnerOnlyFiles() { umask(before_); }
+#endif
+    OwnerOnlyFiles(const OwnerOnlyFiles&) = delete;
+    OwnerOnlyFiles& operator=(const OwnerOnlyFiles&) = delete;
+
+#ifndef _WIN32
+private:
+    mode_t before_;
+#endif
+};
+
 struct Database {
     std::unique_ptr<duckdb::DuckDB> db;
     std::unique_ptr<duckdb::Connection> con;
@@ -76,6 +101,23 @@ Database Open(const std::filesystem::path& path, bool read_only) {
     database.db = std::make_unique<duckdb::DuckDB>(path.string(), &config);
     database.con = std::make_unique<duckdb::Connection>(*database.db);
     return database;
+}
+
+struct FileIsBusy : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+// While somebody queries the file it cannot be opened for writing; most
+// queries are short.
+Database OpenToWrite(const std::filesystem::path& path) {
+    for (int attempt = 1;; ++attempt) {
+        try {
+            return Open(path, false);
+        } catch (const std::exception& e) {
+            if (attempt == 10) throw FileIsBusy(duckdb::ErrorData(e).Message());
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
 }
 
 void Must(duckdb::Connection& con, const std::string& sql) {
@@ -96,6 +138,11 @@ template <typename T, typename Work>
 Result<T, Error> Guarded(const std::filesystem::path& path, Work&& work) {
     try {
         return work();
+    } catch (const FileIsBusy& e) {
+        return Result<T, Error>::Err(StoreError(
+            path, std::string("cannot be opened for writing; another program may have it open (") +
+                      e.what() + ")",
+            ErrorCategory::LockConflict));
     } catch (const std::exception& e) {
         return Result<T, Error>::Err(StoreError(path, duckdb::ErrorData(e).Message()));
     }
@@ -119,30 +166,35 @@ Result<LogState, Error> DuckDbLogStore::Load(const std::filesystem::path& path) 
             return R::Err(StoreError(path, "it is not a log export", ErrorCategory::Validation));
         }
         std::vector<std::string> saved;
-        std::vector<std::string> before;
-        ForEachRow(con, "SELECT checkpoint, before FROM log_export",
+        std::string carried;
+        ForEachRow(con, "SELECT checkpoint, coalesce(carried, '') FROM log_export",
                    [&](const auto& chunk, auto row) {
                        saved.push_back(chunk.GetValue(0, row).ToString());
-                       const auto list = chunk.GetValue(1, row);
-                       for (const auto& id : duckdb::ListValue::GetChildren(list)) {
-                           before.push_back(id.ToString());
-                       }
+                       carried = chunk.GetValue(1, row).ToString();
                    });
-        // None: the run that created the file ended before its first record.
-        if (saved.empty()) return R::Ok(LogState{});
-        if (saved.size() > 1) {
+        if (saved.size() != 1) {
             return R::Err(StoreError(path, "its checkpoint is damaged", ErrorCategory::Validation));
         }
         LogState state;
-        auto checkpoint = LogCheckpointFromJson(nlohmann::json::parse(saved[0], nullptr, false));
+        auto json = nlohmann::json::parse(saved[0], nullptr, false);
+        if (json.is_object() && !carried.empty()) {
+            json["carried"] = nlohmann::json::parse(carried, nullptr, false);
+        }
+        auto checkpoint = LogCheckpointFromJson(json);
         if (checkpoint.IsErr()) {
             return R::Err(StoreError(path, checkpoint.Error(), ErrorCategory::Validation));
         }
         state.checkpoint = std::move(checkpoint).Value();
-        state.checkpoint->before = std::move(before);
-        TakeBefore(state);
+        TakeCarried(state);
+        // Of an application log the last message is enough.
         ForEachRow(con,
-                   "SELECT id, coalesce(strftime(time, '%Y-%m-%dT%H:%M:%SZ'), '') FROM log_events",
+                   "WITH e AS (SELECT id, time, source, "
+                   "try_cast(split_part(id, ':', 3) AS INTEGER) AS message FROM log_events) "
+                   "SELECT id, coalesce(strftime(time, '%Y-%m-%dT%H:%M:%SZ'), '') FROM e "
+                   "WHERE source <> 'app' OR message IS NULL UNION ALL "
+                   "SELECT 'app:' || split_part(id, ':', 2) || ':' || max(message), "
+                   "strftime(max(time), '%Y-%m-%dT%H:%M:%SZ') FROM e "
+                   "WHERE source = 'app' AND message IS NOT NULL GROUP BY split_part(id, ':', 2)",
                    [&](const auto& chunk, auto row) {
                        state.Add(chunk.GetValue(0, row).ToString(),
                                  chunk.GetValue(1, row).ToString());
@@ -151,23 +203,23 @@ Result<LogState, Error> DuckDbLogStore::Load(const std::filesystem::path& path) 
     });
 }
 
-Result<void, Error> DuckDbLogStore::Create() {
-    return Guarded<void>(path_, [&] {
-        auto database = Open(path_, false);
-        auto& con = *database.con;
-        con.BeginTransaction();
-        Must(con, kSchema);
-        con.Commit();
-        return Result<void, Error>::Ok();
-    });
-}
-
 Result<void, Error> DuckDbLogStore::Append(const std::vector<LogEvent>& events,
                                            const LogCheckpoint& checkpoint) {
-    return Guarded<void>(path_, [&] {
-        auto database = Open(path_, false);
+    const OwnerOnlyFiles owner_only;
+    const auto path = is_new_ ? NewPath(path_) : path_;
+    if (is_new_) {
+        // What a crash may have left.
+        std::error_code ignored;
+        auto log = path;
+        log += ".wal";
+        std::filesystem::remove(path, ignored);
+        std::filesystem::remove(log, ignored);
+    }
+    auto written = Guarded<void>(path_, [&] {
+        auto database = OpenToWrite(path);
         auto& con = *database.con;
         con.BeginTransaction();
+        if (is_new_) Must(con, kSchema);
         {
             duckdb::Appender appender(con, "log_events");
             for (const auto& event : events) {
@@ -192,23 +244,27 @@ Result<void, Error> DuckDbLogStore::Append(const std::vector<LogEvent>& events,
             }
             appender.Close();
         }
-        // `before` is written once, with the first checkpoint, and stays.
-        Must(con, "INSERT INTO log_export SELECT NULL, [] WHERE NOT EXISTS (FROM log_export)");
-        auto kept = checkpoint;
-        duckdb::vector<duckdb::Value> before;
-        for (const auto& id : kept.before) before.push_back(Text(id));
-        kept.before.clear();
+        // `carried` is written once, with the first checkpoint, and stays.
+        Must(con, "INSERT INTO log_export SELECT NULL, NULL WHERE NOT EXISTS (FROM log_export)");
+        auto kept = LogCheckpointToJson(checkpoint);
+        duckdb::Value carried{duckdb::LogicalType::VARCHAR};
+        if (const auto at = kept.find("carried"); at != kept.end()) {
+            carried = Text(at->dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
+            kept.erase(at);
+        }
         auto insert = con.Prepare(
-            "UPDATE log_export SET checkpoint = $1, "
-            "before = CASE WHEN len($2) > 0 THEN $2 ELSE before END");
+            "UPDATE log_export SET checkpoint = $1, carried = coalesce(carried, $2)");
         if (insert->HasError()) throw std::runtime_error(insert->GetError());
-        auto saved = insert->Execute(
-            duckdb::Value(LogCheckpointToJson(kept).dump()),
-            duckdb::Value::LIST(duckdb::LogicalType::VARCHAR, std::move(before)));
+        auto saved = insert->Execute(duckdb::Value(kept.dump()), carried);
         if (saved->HasError()) throw std::runtime_error(saved->GetError());
         con.Commit();
         return Result<void, Error>::Ok();
     });
+    if (written.IsErr() || !is_new_) return written;
+    OwnerOnly(path);
+    auto placed = Place(path, path_);
+    is_new_ = placed.IsErr();
+    return placed;
 }
 
 }  // namespace erpl_adt::log_store

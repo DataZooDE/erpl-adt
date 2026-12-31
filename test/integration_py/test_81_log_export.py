@@ -12,6 +12,7 @@ import random
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import threading
 import time
@@ -86,6 +87,15 @@ CLASS {name} IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 """
+
+
+def append_source(name, run):
+    """The import goes on in the log it has written before."""
+    source = cleanup_source(name, run)
+    return source.replace("db->delete_log( log = log ).", """log->add_item( cl_bali_free_text_setter=>create(
+            severity = if_bali_constants=>c_severity_error
+            text     = 'Order 4713 rejected: no plant' ) ).
+          db->save_log( log = log ).""")
 
 
 class OrderImport:
@@ -409,9 +419,12 @@ class TestShipLogsEveryQuarterOfAnHour:
 class Tail:
     """`log tail --json` as a process whose lines can be waited for."""
 
-    def __init__(self, cli, *args):
+    def __init__(self, cli, *args, port=None):
+        connection = list(cli.base_args)
+        if port:
+            connection[connection.index("--port") + 1] = str(port)
         self.process = subprocess.Popen(
-            [cli.binary, *cli.base_args, "log", "tail", *args],
+            [cli.binary, *connection, "log", "tail", *args],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
         self.events = []
         self.notices = []
@@ -453,6 +466,114 @@ class TestWatchTheImportLive:
         assert exported(out) == tail.events
         cli.run_ok("log", "export", "--out", str(out))
         assert of_run(exported(out), order_import.run_id) == ORDER_MESSAGES * 2
+
+
+class Line:
+    """A connection to SAP that can be cut."""
+
+    def __init__(self, host, port):
+        self.target = (host, port)
+        self.up = True
+        self.sockets = []
+        self.server = socket.create_server(("127.0.0.1", 0))
+        self.port = self.server.getsockname()[1]
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self):
+        while True:
+            try:
+                client, _ = self.server.accept()
+            except OSError:
+                return
+            if not self.up:
+                client.close()
+                continue
+            sap = socket.create_connection(self.target)
+            self.sockets += [client, sap]
+            for a, b in ((client, sap), (sap, client)):
+                threading.Thread(target=self._copy, args=(a, b), daemon=True).start()
+
+    @staticmethod
+    def _copy(source, target):
+        try:
+            while data := source.recv(65536):
+                target.sendall(data)
+        except OSError:
+            pass
+        for end in (source, target):
+            try:
+                end.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def cut(self):
+        self.up = False
+        for end in self.sockets:
+            try:
+                end.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+        self.sockets.clear()
+
+
+@pytest.mark.classrun
+@pytest.mark.skipif(not shutil.which("duckdb"), reason="needs the duckdb CLI")
+class TestATailOnABadDay:
+    """Operations: the tail runs for days, whatever happens around it."""
+
+    def test_nothing_is_lost_and_nothing_twice(self, cli, order_import, tmp_path):
+        out = tmp_path / "live.duckdb"
+        args = cli.base_args
+        line = Line(args[args.index("--host") + 1], int(args[args.index("--port") + 1]))
+        tail = Tail(cli, "--source", "app", "--interval", "2s", "--out", str(out), port=line.port)
+
+        def seen():
+            return of_run(tail.events, order_import.run_id)
+
+        try:
+            assert tail.wait_for(lambda: tail.notices, 30)
+            order_import.run()
+            expected = list(ORDER_MESSAGES)
+            assert tail.wait_for(lambda: seen() == expected, 30), seen()
+
+            # Somebody queries the file while the import goes on.
+            with subprocess.Popen(["duckdb", "-readonly", str(out)], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, text=True) as analyst:
+                analyst.stdin.write("SELECT 'open';\n")
+                analyst.stdin.flush()
+                while "open" not in analyst.stdout.readline():
+                    pass
+                order_import.run()
+                assert tail.wait_for(lambda: "open in another program" in "".join(tail.notices), 30)
+                assert seen() == expected
+                analyst.stdin.close()
+            expected += ORDER_MESSAGES
+            assert tail.wait_for(lambda: seen() == expected, 30), seen()
+
+            # The network goes away, the import does not.
+            line.cut()
+            assert tail.wait_for(lambda: "No answer from SAP" in "".join(tail.notices), 30)
+            order_import.run()
+            line.up = True
+            expected += ORDER_MESSAGES
+            assert tail.wait_for(lambda: seen() == expected, 60), seen()
+
+            # A log that grows: only what is new, once for each of the three logs.
+            order_import.write(append_source(order_import.name, order_import.run_id))
+            before = len(tail.events)
+            order_import.run()
+            expected = (ORDER_MESSAGES + ["Order 4713 rejected: no plant"]) * 3  # by log
+            assert tail.wait_for(lambda: seen() == expected, 30), seen()
+            assert len(of_run(tail.events[before:], order_import.run_id)) == 3
+            assert tail.stop() == 0
+        finally:
+            tail.process.kill()
+            line.server.close()
+        rows = json.loads(subprocess.run(
+            ["duckdb", "-readonly", "-json", str(out),
+             f"SELECT text FROM log_app WHERE external_id = '{order_import.run_id}'"],
+            capture_output=True, text=True, check=True).stdout)
+        assert sorted(row["text"] for row in rows) == sorted(expected)
 
 
 @pytest.mark.classrun

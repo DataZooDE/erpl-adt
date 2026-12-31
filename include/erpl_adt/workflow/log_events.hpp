@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace erpl_adt {
@@ -34,10 +35,17 @@ struct LogEvent {
     nlohmann::json details = nlohmann::json::object();
 };
 
+// An application log whose messages could not be read, or not all of them.
+struct LogRetry {
+    std::string log;         // its number
+    int tries = 0;
+    std::string not_before;  // UTC
+};
+
 struct LogPosition {
-    std::string start;              // never read anything before this
-    std::string position;           // everything up to this time is written
-    std::vector<std::string> open;  // application logs whose messages failed
+    std::string start;            // never read anything before this
+    std::string position;         // everything up to this time is written, but for:
+    std::vector<LogRetry> retry;
 };
 
 struct LogCheckpoint {
@@ -47,7 +55,7 @@ struct LogCheckpoint {
     std::string written;                        // when, by the clock of this computer
     // In the first record of a file that continues another one: the ids of the
     // last events of that one, so that this file alone is enough to go on.
-    std::vector<std::string> before;
+    std::vector<std::pair<std::string, std::string>> carried;  // id, time ("" unknown)
 };
 
 // What an export already holds.
@@ -58,15 +66,19 @@ struct LogState {
         long time = 0;    // seconds since 1970
     };
     std::unordered_map<std::string, Seen> app_messages;  // by log number
-    std::unordered_map<std::string, long> ids;           // of the other sources, with their time
+    std::unordered_map<std::string, long> ids;           // all others, with their time
 
     // `time` as in the event; "" counts as recent.
     void Add(const std::string& id, const std::string& time);
     [[nodiscard]] bool Has(const LogEvent& event) const;
     // The state of an earlier file of the same series.
     void Merge(LogState earlier);
-    // The ids of everything from `since` on, for LogCheckpoint::before.
-    [[nodiscard]] std::vector<std::string> IdsSince(const std::string& since) const;
+    // The ids of everything from `since` on, for LogCheckpoint::carried.
+    [[nodiscard]] std::vector<std::pair<std::string, std::string>> IdsSince(
+        const std::string& since) const;
+    // Drops the ids from before `time`, but for application logs: an old one
+    // can still grow.
+    void Forget(const std::string& time);
 };
 
 [[nodiscard]] const std::vector<std::string>& LogSources();

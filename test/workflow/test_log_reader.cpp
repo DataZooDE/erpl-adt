@@ -56,25 +56,48 @@ Response Messages(int count) {
     return Http(200, xml + "</a:feed>");
 }
 
+// "10:59" -> an entry of the Gateway feed of that time.
+std::string Clock(int minutes) {
+    const auto two = [](int n) { return (n < 10 ? "0" : "") + std::to_string(n); };
+    return two(minutes / 60) + ":" + two(minutes % 60);
+}
+
+// The newest `count` errors, one a minute, the newest at `newest` minutes of the day.
+Response Gateway(int newest, int count) {
+    std::string xml = "<a:feed xmlns:a=\"x\">";
+    for (int i = 0; i < count; ++i) {
+        const auto minute = std::to_string(newest - i);
+        xml += "<a:entry><a:id>FrontendError/" + std::string(32 - minute.size(), '0') + minute +
+               "</a:id><a:updated>2026-12-31T" + Clock(newest - i) +
+               ":00Z</a:updated><a:title>failed</a:title></a:entry>";
+    }
+    return Http(200, xml + "</a:feed>");
+}
+
 struct Run {
     MockAdtSession mock;
     LogState state;
     std::vector<LogEvent> written;
     int writes = 0;
     bool disk_full = false;
+    int fail_after = 99;  // writes
 
     Run() {
         LogCheckpoint checkpoint;
         checkpoint.system = "A4H/001";
-        checkpoint.sources["app"] = {"2026-12-31T00:00:00Z", "2026-12-31T00:00:00Z", {}};
+        for (const auto& source : LogSources()) {
+            checkpoint.sources[source] = {"2026-12-31T00:00:00Z", "2026-12-31T00:00:00Z", {}};
+        }
         state.checkpoint = checkpoint;
     }
 
-    LogSourceResult Read() {
+    long now = 1798718400;  // 2026-12-31T12:00:00Z
+
+    LogSourceResult Read(const std::string& source = "app") {
         LogReader reader(
             mock, state,
             [this](const std::vector<LogEvent>& events, const LogCheckpoint&) {
-                if (disk_full) {
+                if (disk_full || writes >= fail_after) {
                     return Result<void, Error>::Err(
                         Error{"LogExport", "", std::nullopt, "disk full", std::nullopt,
                               ErrorCategory::Internal});
@@ -83,10 +106,8 @@ struct Run {
                 written.insert(written.end(), events.begin(), events.end());
                 return Result<void, Error>::Ok();
             },
-            // 2026-12-31T12:00:00Z
-            [] { return std::chrono::system_clock::time_point(std::chrono::seconds(1798718400)); },
-            {});
-        return reader.Read("app");
+            [this] { return std::chrono::system_clock::time_point(std::chrono::seconds(now)); }, {});
+        return reader.Read(source);
     }
 
     std::vector<std::string> Ids() const {
@@ -94,7 +115,9 @@ struct Run {
         for (const auto& event : written) ids.push_back(event.id);
         return ids;
     }
-    const LogPosition& At() const { return state.checkpoint->sources.at("app"); }
+    const LogPosition& At(const std::string& source = "app") const {
+        return state.checkpoint->sources.at(source);
+    }
 };
 
 using Ids = std::vector<std::string>;
@@ -152,7 +175,7 @@ TEST_CASE("LogReader: an interruption leaves no gap", "[workflow][logs]") {
     REQUIRE(result.error);
     CHECK(run.Ids() == Ids{"app:1:1"});
     CHECK(run.At().position == "2026-12-31T08:00:00Z");
-    CHECK(run.At().open.empty());
+    CHECK(run.At().retry.empty());
 
     run.mock.EnqueuePost(Headers(logs));
     run.mock.EnqueueGet(Messages(1));
@@ -169,27 +192,91 @@ TEST_CASE("LogReader: one broken log does not stop the others", "[workflow][logs
     auto result = run.Read();
     CHECK(result.error);
     CHECK(run.Ids() == Ids{"app:2:1"});
-    CHECK(run.At().open == std::vector<std::string>{"1"});
+    REQUIRE(run.At().retry.size() == 1);
+    CHECK(run.At().retry[0].log == "1");
+    CHECK(run.At().retry[0].not_before == "2026-12-31T12:01:00Z");
+
+    // Not at once: SAP may write a dump each time.
+    run.mock.EnqueuePost(Headers({{"1", "20261231080000", 1}}));
+    CHECK(run.Read().error);
+    CHECK(run.mock.GetCallCount() == 2);
 
     // It is tried again, although the position has long passed it.
+    run.now += 60;
     run.mock.EnqueuePost(Headers({{"1", "20261231080000", 1}}));
     run.mock.EnqueueGet(Messages(1));
     run.mock.EnqueuePost(Headers({}));
     CHECK_FALSE(run.Read().error);
     CHECK(run.Ids().back() == "app:1:1");
-    CHECK(run.At().open.empty());
+    CHECK(run.At().retry.empty());
 }
 
-TEST_CASE("LogReader: without the message service, headers that say so", "[workflow][logs]") {
+TEST_CASE("LogReader: without the message service nothing counts as read", "[workflow][logs]") {
     Run run;
-    run.mock.EnqueuePost(Headers({{"1", "20261231080000", 4}, {"2", "20261231080100", 1}}));
-    run.mock.EnqueueGet(Http(404, "<html>inactive</html>"));
-    const auto result = run.Read();
-    CHECK(result.error);
-    CHECK(result.warnings.size() == 1);
-    CHECK(run.Ids() == Ids{"app:1:4", "app:2:1"});
-    CHECK(run.written[0].details["messages"] == "unavailable");
-    CHECK(run.mock.GetCallCount() == 1);
+    const std::vector<Log> logs = {{"1", "20261231080000", 4}, {"2", "20261231080100", 1}};
+    for (const int status : {404, 403}) {
+        run.mock.EnqueuePost(Headers(logs));
+        run.mock.EnqueueGet(Http(status, "<html>inactive</html>"));
+        const auto result = run.Read();
+        REQUIRE(result.error);
+        CHECK(result.error->hint.value_or("").find("--no-messages") != std::string::npos);
+        CHECK(run.written.empty());
+        CHECK(run.At().position == "2026-12-31T00:00:00Z");
+    }
+    // The service is back: everything comes.
+    run.mock.EnqueuePost(Headers(logs));
+    run.mock.EnqueueGet(Messages(4));
+    run.mock.EnqueueGet(Messages(1));
+    CHECK_FALSE(run.Read().error);
+    CHECK(run.Ids() == Ids{"app:1:1", "app:1:2", "app:1:3", "app:1:4", "app:2:1"});
+}
+
+TEST_CASE("LogReader: missing messages are asked for again", "[workflow][logs]") {
+    Run run;
+    run.mock.EnqueuePost(Headers({{"1", "20261231080000", 4}, {"2", "20261231100000", 1}}));
+    run.mock.EnqueueGet(Messages(2));
+    run.mock.EnqueueGet(Messages(1));
+    CHECK(run.Read().error);
+    CHECK(run.Ids() == Ids{"app:1:1", "app:1:2", "app:2:1"});
+
+    // Log 1 is far behind the overlap now, and still not forgotten.
+    run.now += 3600;
+    run.mock.EnqueuePost(Headers({{"1", "20261231080000", 4}}));
+    run.mock.EnqueueGet(Messages(4));
+    run.mock.EnqueuePost(Headers({{"2", "20261231100000", 1}}));
+    CHECK_FALSE(run.Read().error);
+    CHECK(run.Ids() == Ids{"app:1:1", "app:1:2", "app:2:1", "app:1:3", "app:1:4"});
+}
+
+TEST_CASE("LogReader: a log that never answers does not stop the others", "[workflow][logs]") {
+    Run run;
+    const auto timeout = [] {
+        return Response::Err(Error{"Get", "", std::nullopt, "timed out", std::nullopt,
+                                   ErrorCategory::Timeout});
+    };
+    run.mock.EnqueuePost(Headers({{"1", "20261231080000", 9}, {"2", "20261231080100", 1}}));
+    run.mock.EnqueueGet(timeout());
+    run.mock.EnqueueGet(Messages(1));
+    CHECK(run.Read().error);
+    CHECK(run.Ids() == Ids{"app:2:1"});
+}
+
+TEST_CASE("LogReader: what SAP cannot list any more is a visible gap", "[workflow][logs]") {
+    Run run;
+    // 01:00 was read; since then more than the feed can hold.
+    run.state.checkpoint->sources["gateway"].position = "2026-12-31T01:00:00Z";
+    for (int i = 0; i < 9; ++i) run.mock.EnqueueGet(Gateway(1200, 1000));
+    run.now += 24 * 3600;
+    const auto result = run.Read("gateway");
+    REQUIRE(result.error);
+    REQUIRE(run.written.size() > 900);
+    const auto gap = std::find_if(run.written.begin(), run.written.end(), [](const auto& event) {
+        return event.id.find(":gap:") != std::string::npos;
+    });
+    REQUIRE(gap != run.written.end());
+    CHECK(gap->severity == "warning");
+    CHECK(gap->source == "gateway");
+    CHECK(gap->text.find("2026-12-31T01:00:00Z") != std::string::npos);
 }
 
 TEST_CASE("LogReader: --no-messages, and a log without any", "[workflow][logs]") {
@@ -228,4 +315,65 @@ TEST_CASE("LogReader: what was not written is not taken as written", "[workflow]
     CHECK(result.events == 0);
     CHECK(run.state.app_messages.empty());
     CHECK(run.At().position == "2026-12-31T00:00:00Z");
+}
+
+TEST_CASE("LogReader: a log that can never be read becomes a visible gap", "[workflow][logs]") {
+    Run run;
+    const std::vector<Log> logs = {{"1", "20261231080000", 3}};
+    for (int i = 0; i < 5; ++i) {
+        if (i > 0) run.mock.EnqueuePost(Headers(logs));  // the header, for the retry
+        if (i == 0) run.mock.EnqueuePost(Headers(logs));
+        run.mock.EnqueueGet(Http(500, "dump"));
+        if (i > 0) run.mock.EnqueuePost(Headers(logs));
+        CHECK(run.Read().error);
+        run.now += 3600;
+    }
+    CHECK(run.Ids() == Ids{"app:1:1-3"});
+    CHECK(run.written[0].details["messages"] == "unavailable");
+    CHECK(run.At().retry.empty());
+    CHECK(run.mock.GetCallCount() == 5);
+
+    // That is known now; and when the log grows, there is a new attempt.
+    run.mock.EnqueuePost(Headers(logs));
+    CHECK_FALSE(run.Read().error);
+    CHECK(run.mock.GetCallCount() == 5);
+    run.mock.EnqueuePost(Headers({{"1", "20261231110000", 4}}));
+    run.mock.EnqueueGet(Messages(4));
+    CHECK_FALSE(run.Read().error);
+    CHECK(run.Ids() == Ids{"app:1:1-3", "app:1:1", "app:1:2", "app:1:3", "app:1:4"});
+}
+
+TEST_CASE("LogReader: a large log is written in parts and continued", "[workflow][logs]") {
+    Run run;
+    run.mock.EnqueuePost(Headers({{"1", "20261231080000", 12000}}));
+    run.mock.EnqueueGet(Messages(12000));
+    CHECK(run.Read().events == 12000);
+    CHECK(run.writes == 3);
+
+    Run broken;
+    broken.fail_after = 1;
+    broken.mock.EnqueuePost(Headers({{"1", "20261231080000", 12000}}));
+    broken.mock.EnqueueGet(Messages(12000));
+    CHECK(broken.Read().store_failed);
+    CHECK(broken.written.size() == 5000);
+    CHECK(broken.At().position == "2026-12-31T00:00:00Z");
+    broken.fail_after = 99;
+    broken.mock.EnqueuePost(Headers({{"1", "20261231080000", 12000}}));
+    broken.mock.EnqueueGet(Messages(12000));
+    CHECK(broken.Read().events == 7000);
+    CHECK(broken.written.back().id == "app:1:12000");
+    CHECK(broken.written.size() == 12000);
+}
+
+TEST_CASE("LogReader: a log that needs no retry any more is not kept", "[workflow][logs]") {
+    Run run;
+    run.mock.EnqueuePost(Headers({{"1", "20261231080000", 4}}));
+    run.mock.EnqueueGet(Messages(2));
+    CHECK(run.Read().error);
+    run.now += 60;
+    // SAP corrected the count: there never were more.
+    run.mock.EnqueuePost(Headers({{"1", "20261231080000", 2}}));
+    run.mock.EnqueuePost(Headers({{"1", "20261231080000", 2}}));
+    CHECK_FALSE(run.Read().error);
+    CHECK(run.At().retry.empty());
 }

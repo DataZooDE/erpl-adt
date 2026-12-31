@@ -134,6 +134,11 @@ std::string SeverityWord(const std::string& type) {
 
 }  // namespace
 
+std::string ShortLogNumber(const std::string& number) {
+    const auto first = number.find_first_not_of('0');
+    return first == std::string::npos ? "0" : number.substr(first);
+}
+
 Result<std::string, Error> NormalizeLogNumber(const std::string& number) {
     using R = Result<std::string, Error>;
     const bool digits = !number.empty() && number.size() <= kNumberLength &&
@@ -141,7 +146,7 @@ Result<std::string, Error> NormalizeLogNumber(const std::string& number) {
                                     [](char c) { return c >= '0' && c <= '9'; });
     if (!digits) {
         return R::Err(Fail("GetAppLog",
-                           "'" + number + "' is not a log number or error id; see 'erpl-adt log app' and 'erpl-adt log gateway'",
+                           "'" + number + "' is not a log number",
                            ErrorCategory::Validation));
     }
     return R::Ok(std::string(kNumberLength - number.size(), '0') + number);

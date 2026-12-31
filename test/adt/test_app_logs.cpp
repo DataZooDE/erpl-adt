@@ -60,7 +60,7 @@ TEST_CASE("ParseLogTime: dates, times and ages", "[adt][logs]") {
         INFO(bad);
         const auto wrong = ParseLogTime(bad, LogBound::Until, kNow);
         REQUIRE(wrong.IsErr());
-        CHECK(wrong.Error().message.find("--until '" + std::string(bad) + "'") == 0);
+        CHECK(wrong.Error().message.find("'" + std::string(bad) + "'") == 0);
     }
     CHECK(ToSapTimestamp("2026-12-31T08:00:00Z") == "20261231080000");
     CHECK(FromSapTimestamp("20261231080000 ") == "2026-12-31T08:00:00Z");

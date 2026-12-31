@@ -25,7 +25,8 @@ public:
     virtual ~ILogStore() = default;
     // Writes the events and then the checkpoint; both are on disk when it
     // returns. After an error the file may hold a part of the events, which the
-    // next run recognises (JSONL, CSV) or nothing of them (DuckDB).
+    // next run recognises (JSONL, CSV) or nothing of them (DuckDB). The error is
+    // a LockConflict while another program has the DuckDB file open.
     [[nodiscard]] virtual Result<void, Error> Append(const std::vector<LogEvent>& events,
                                                      const LogCheckpoint& checkpoint) = 0;
 };
@@ -38,7 +39,8 @@ struct OpenedLogStore {
 
 // Opens an export for writing, or starts a new one, and holds its lock (a
 // ".lock" file next to it) until the store is destroyed. A file that is not a
-// log export is an error and stays as it is.
+// log export is an error and stays as it is. A new file appears with the first
+// Append.
 [[nodiscard]] Result<OpenedLogStore, Error> OpenLogStore(const std::filesystem::path& path,
                                                          LogFormat format);
 

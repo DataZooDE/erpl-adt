@@ -87,7 +87,8 @@ public:
 
     Result<JobList, Error> Read() {
         using R = Result<JobList, Error>;
-        ReadZone();
+        auto zone = ReadZone();
+        if (zone.IsErr()) return R::Err(std::move(zone).Error());
         if (query_.count) return ReadOne();
         const auto ended = Codes({"aborted", "finished"});
         const auto running = Codes({"running"});
@@ -98,6 +99,8 @@ public:
              {std::tuple{ended, "ENDDATE", "ENDTIME"}, {ended, "STRTDATE", "STRTTIME"},
               {running, "", ""}, {waiting, "", ""}}) {
             if (codes.empty()) continue;
+            // Up to now, what started in the window has also ended in it.
+            if (std::string(date) == "STRTDATE" && !query_.until) continue;
             auto read = ReadSome(codes, date, time);
             if (read.IsErr()) return R::Err(std::move(read).Error());
         }
@@ -123,7 +126,10 @@ private:
         return R::Ok(std::move(list_));
     }
 
-    void ReadZone() {
+    Result<void, Error> ReadZone() {
+        using R = Result<void, Error>;
+        list_.time_zone = query_.time_zone;
+        if (!list_.time_zone.empty()) return R::Ok();
         PreviewQuery query;
         query.table = "TTZCU";
         query.columns = {"TZONESYS"};
@@ -133,7 +139,17 @@ private:
             const auto rows = ToRows(read.Value());
             if (!rows.empty()) list_.time_zone = rows[0].at("TZONESYS");
         }
+        if (read.IsErr()) {
+            // Only a table that is missing or forbidden is a reason to go on
+            // without: jobs of a run that lost the connection would keep a
+            // wrong time for good.
+            const int status = read.Error().http_status.value_or(0);
+            if (status != 400 && status != 403 && status != 404) {
+                return R::Err(std::move(read).Error());
+            }
+        }
         if (list_.time_zone.empty()) NoConversion("the time zone of the SAP system is not readable");
+        return R::Ok();
     }
 
     void NoConversion(const std::string& why) {
@@ -174,7 +190,7 @@ private:
         if (query_.count) query.where.push_back({"JOBCOUNT", *query_.count});
         if (query_.owner) query.where.push_back({"SDLUNAME", Case(*query_.owner, std::toupper)});
         if (query_.name) {
-            query.starts_with = PreviewFilter{"JOBNAME", Case(*query_.name, std::toupper)};
+            query.starts_with = PreviewFilter{"JOBNAME", *query_.name};
         }
         if (date.empty()) {
             query.newest_first = {"STRTDATE", "STRTTIME"};
@@ -206,10 +222,7 @@ private:
         for (auto& row : rows) {
             auto job = ToJob(row);
             // '_' in the name is a wildcard of LIKE.
-            if (query_.name &&
-                job.name.rfind(Case(*query_.name, std::toupper), 0) != 0) {
-                continue;
-            }
+            if (query_.name && job.name.rfind(*query_.name, 0) != 0) continue;
             if (date.empty() || InWindow(job)) list_.jobs.push_back(std::move(job));
         }
         return R::Ok();
@@ -367,6 +380,12 @@ Result<JobList, Error> ListJobs(IAdtSession& session, const JobQuery& query) {
         return Result<JobList, Error>::Err(
             Invalid("The maximum must be 1 to " + std::to_string(most)));
     }
+    if (!query.name || query.count) return JobReader(session, query).Read();
+    // Programs can give a job a name in lower case, but few do.
+    auto upper = query;
+    upper.name = Case(*query.name, std::toupper);
+    auto jobs = JobReader(session, upper).Read();
+    if (jobs.IsErr() || !jobs.Value().jobs.empty() || *upper.name == *query.name) return jobs;
     return JobReader(session, query).Read();
 }
 
@@ -374,7 +393,7 @@ Result<JobEntry, Error> GetJob(IAdtSession& session, const std::string& name,
                                const std::string& count) {
     using R = Result<JobEntry, Error>;
     JobQuery query;
-    query.name = Case(name, std::toupper);
+    query.name = name;
     query.count = count;
     auto jobs = ListJobs(session, query);
     if (jobs.IsErr()) return R::Err(std::move(jobs).Error());

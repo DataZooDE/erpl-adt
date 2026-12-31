@@ -49,6 +49,7 @@ JobQuery Query() {
     query.since = "2026-12-31T08:00:00Z";
     query.name = "order_import";
     query.statuses = {"aborted"};
+    query.until = "2026-12-31T12:00:00Z";
     return query;
 }
 
@@ -123,4 +124,27 @@ TEST_CASE("ListJobs: a release that cannot convert says so", "[adt][logs]") {
     CHECK(list.Value().jobs[0].ended.empty());
     CHECK(list.Value().jobs[0].ended_local == "2026-12-31T08:30:00");
     CHECK(list.Value().jobs[0].seconds == 1800);
+}
+
+TEST_CASE("GetJob: the name keeps its case", "[adt][logs]") {
+    MockAdtSession mock;
+    mock.EnqueuePost(Page({{"TZONESYS", "UTC"}}));
+    auto job = Job("1", "F", "20261230230000", "20261231090130");
+    job[0][1] = "Daily Billing";
+    mock.EnqueuePost(Page(job));
+    auto steps = Steps("1");
+    mock.EnqueuePost(Page(steps));
+    const auto found = GetJob(mock, "Daily Billing", "1");
+    REQUIRE(found.IsOk());
+    CHECK(found.Value().name == "Daily Billing");
+    CHECK(mock.PostCalls()[1].body.find("Daily Billing") != std::string::npos);
+}
+
+TEST_CASE("ListJobs: a lost connection is not a missing time zone", "[adt][logs]") {
+    for (const int status : {401, 500, 503}) {
+        MockAdtSession mock;
+        mock.EnqueuePost(Result<HttpResponse, Error>::Ok(HttpResponse{status, {}, ""}));
+        CHECK(ListJobs(mock, Query()).IsErr());
+        CHECK(mock.PostCallCount() == 1);
+    }
 }

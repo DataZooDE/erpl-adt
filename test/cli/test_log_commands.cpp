@@ -53,7 +53,8 @@ Ran Run(std::unique_ptr<MockAdtSession> mock, const std::string& action,
                     },
                     [] { return std::chrono::system_clock::time_point(
                              std::chrono::seconds(1798718400)); },
-                    out, err, [](std::chrono::seconds, const std::function<bool()>&) {}});
+                    out, err, [](std::chrono::seconds, const std::function<bool()>&) {},
+                    [](const CommandArgs&) { return std::string("host:50000/001"); }});
     std::vector<std::string> words = {"erpl-adt", "log", action, "--no-color"};
     for (const auto& [key, value] : flags) words.push_back("--" + key + "=" + value);
     words.insert(words.end(), positional.begin(), positional.end());
@@ -140,8 +141,15 @@ Result<HttpResponse, Error> NoLogs() {
     return Http(200, "<p:tableData xmlns:p=\"x\"><p:totalRows>0</p:totalRows></p:tableData>");
 }
 
+// The captured page as the whole answer: SAP had more rows then.
+std::string TwoLogs() {
+    auto page = Fixture("balhdr_errors.xml");
+    const auto from = page.find("totalRows>") + 10;
+    return page.replace(from, page.find('<', from) - from, "2");
+}
+
 TailRun Tail(std::vector<std::unique_ptr<MockAdtSession>> sessions, std::size_t rounds,
-             std::vector<std::string> more = {}) {
+             std::vector<std::string> more = {}, bool since = true) {
     TailRun run;
     std::ostringstream out;
     std::ostringstream err;
@@ -158,9 +166,11 @@ TailRun Tail(std::vector<std::unique_ptr<MockAdtSession>> sessions, std::size_t 
             [&](std::chrono::seconds time, const std::function<bool()>&) {
                 run.waits.push_back(static_cast<long>(time.count()));
                 if (run.waits.size() >= rounds) std::raise(SIGINT);
-            }});
+            },
+            [](const CommandArgs&) { return std::string("host:50000/001"); }});
     std::vector<std::string> words = {"erpl-adt", "log", "tail", "--no-color", "--source=app",
-                                      "--no-messages", "--since=1d"};
+                                      "--no-messages"};
+    if (since) words.push_back("--since=1d");
     words.insert(words.end(), more.begin(), more.end());
     std::vector<const char*> argv;
     for (const auto& word : words) argv.push_back(word.c_str());
@@ -187,8 +197,8 @@ std::vector<std::unique_ptr<MockAdtSession>> List(Sessions... sessions) {
 
 TEST_CASE("log tail: prints each event once and ends with Ctrl-C", "[cli][logs]") {
     auto mock = System();
-    mock->EnqueuePost(Http(200, Fixture("balhdr_errors.xml")));
-    mock->EnqueuePost(Http(200, Fixture("balhdr_errors.xml")));
+    mock->EnqueuePost(Http(200, TwoLogs()));
+    mock->EnqueuePost(Http(200, TwoLogs()));
     const auto run = Tail(List(std::move(mock)), 2);
     CHECK(run.code == 0);
     INFO(run.out << run.err);
@@ -196,7 +206,7 @@ TEST_CASE("log tail: prints each event once and ends with Ctrl-C", "[cli][logs]"
     CHECK(run.out.find("2026-12-31 09:17:39  error        DEVELOPER     app:28537:2  2 messages") !=
           std::string::npos);
     CHECK(run.waits == std::vector<long>{10, 10});
-    CHECK(run.err.find("Watching app on A4H/001 every 10 s") != std::string::npos);
+    CHECK(run.err == "Watching app on A4H/001 every 10 s. Ctrl-C ends.\n");
 }
 
 TEST_CASE("log tail: a lost connection is told once and tried again", "[cli][logs]") {
@@ -206,7 +216,7 @@ TEST_CASE("log tail: a lost connection is told once and tried again", "[cli][log
                                                       std::nullopt, ErrorCategory::Connection});
     };
     for (int i = 0; i < 5; ++i) mock->EnqueuePost(down());
-    mock->EnqueuePost(Http(200, Fixture("balhdr_errors.xml")));
+    mock->EnqueuePost(Http(200, TwoLogs()));
     const auto run = Tail(List(std::move(mock)), 6);
     CHECK(run.code == 0);
     CHECK(run.waits == std::vector<long>{10, 20, 40, 60, 60, 10});
@@ -245,4 +255,31 @@ TEST_CASE("log tail: --interval", "[cli][logs]") {
     auto mock = System();
     mock->EnqueuePost(NoLogs());
     CHECK(Tail(List(std::move(mock)), 1, {"--interval=1m"}).waits == std::vector<long>{60});
+}
+
+TEST_CASE("log tail: starts with what comes next, whatever the clocks say", "[cli][logs]") {
+    auto mock = System();
+    mock->EnqueuePost(Http(200, TwoLogs()));  // what there is
+    mock->EnqueuePost(Http(200, TwoLogs()));
+    // A log that was stamped before the start and committed after it.
+    auto late = TwoLogs();
+    late.replace(late.find("00000000000000028537"), 20, "00000000000000028538");
+    mock->EnqueuePost(Http(200, late));
+    const auto run = Tail(List(std::move(mock)), 2, {}, false);
+    INFO(run.out << run.err);
+    CHECK(std::count(run.out.begin(), run.out.end(), '\n') == 1);
+    CHECK(run.out.find("app:28538:2") != std::string::npos);
+}
+
+TEST_CASE("log tail: a source that worked before is not given up", "[cli][logs]") {
+    auto mock = System();
+    mock->EnqueuePost(NoLogs());
+    mock->EnqueuePost(Http(404, "<html>restarting</html>"));
+    mock->EnqueuePost(Http(404, "<html>restarting</html>"));
+    mock->EnqueuePost(Http(200, TwoLogs()));
+    const auto run = Tail(List(std::move(mock)), 4);
+    INFO(run.out << run.err);
+    CHECK(run.code == 0);
+    CHECK(run.err.find("not watched any more") == std::string::npos);
+    CHECK(std::count(run.out.begin(), run.out.end(), '\n') == 2);
 }

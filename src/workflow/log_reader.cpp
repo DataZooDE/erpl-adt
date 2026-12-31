@@ -8,6 +8,7 @@
 #include <erpl_adt/adt/log_time.hpp>
 
 #include <algorithm>
+#include <array>
 #include <unordered_set>
 #include <utility>
 
@@ -19,14 +20,19 @@ constexpr int kHeaderPage = 1000;
 constexpr int kMaxFeed = 1000;
 constexpr std::size_t kLogsPerBatch = 100;
 constexpr std::size_t kEventsPerBatch = 5000;
-
-std::string ShortNumber(const std::string& number) {
-    const auto first = number.find_first_not_of('0');
-    return first == std::string::npos ? "0" : number.substr(first);
-}
+// The pauses before the messages of a log are asked for again.
+constexpr std::array<std::chrono::minutes, 4> kRetryAfter = {
+    std::chrono::minutes(1), std::chrono::minutes(5), std::chrono::minutes(15),
+    std::chrono::minutes(60)};
+constexpr std::size_t kMaxRetries = 100;  // more is no problem of single logs
 
 std::string Severity(int errors, int warnings) {
     return errors > 0 ? "error" : warnings > 0 ? "warning" : "information";
+}
+
+bool IsTimeout(const Error& error) {
+    const int status = error.http_status.value_or(0);
+    return error.category == ErrorCategory::Timeout || status == 408 || status == 504;
 }
 
 // Errors that say nothing about this log: the connection, the logon, a server
@@ -34,12 +40,12 @@ std::string Severity(int errors, int warnings) {
 bool IsPassing(const Error& error) {
     if (!error.http_status) return error.category != ErrorCategory::Internal;
     const int status = *error.http_status;
-    return status == 401 || status == 408 || status == 429 || status == 502 || status == 503 ||
-           status == 504;
+    return status == 401 || status == 429 || status == 502 || status == 503;
 }
 
-// An unknown log number answers 200, so these say that the service itself is
-// inactive, missing or forbidden.
+// An unknown log number answers 200, and SAP checks no authorization for a
+// single log, so these say that the service itself is inactive, missing or
+// forbidden.
 bool IsServiceMissing(const Error& error) {
     const int status = error.http_status.value_or(0);
     return status == 403 || status == 404;
@@ -51,7 +57,7 @@ void Refuse(LogSourceResult& result, const Error& error) {
 }
 
 nlohmann::json AppDetails(const AppLogHeader& log) {
-    return {{"log", ShortNumber(log.number)},  {"object", log.object},
+    return {{"log", ShortLogNumber(log.number)},  {"object", log.object},
             {"subobject", log.subobject},      {"external_id", log.external_id},
             {"program", log.program},          {"transaction", log.transaction}};
 }
@@ -59,7 +65,7 @@ nlohmann::json AppDetails(const AppLogHeader& log) {
 LogEvent AppEvent(const AppLogHeader& log, int message_number) {
     LogEvent event;
     event.source = "app";
-    event.id = "app:" + ShortNumber(log.number) + ":" + std::to_string(message_number);
+    event.id = "app:" + ShortLogNumber(log.number) + ":" + std::to_string(message_number);
     event.time = log.time;
     event.user = log.user;
     event.object = log.subobject.empty() ? log.object : log.object + " " + log.subobject;
@@ -121,6 +127,38 @@ LogEvent DumpEvent(const DumpEntry& dump) {
     return event;
 }
 
+Error Incomplete(const std::string& message) {
+    return Error{"LogExport", "", std::nullopt, message, std::nullopt, ErrorCategory::Internal};
+}
+
+// Says in the export itself what is missing there.
+LogEvent GapEvent(const std::string& source, const std::string& key, const std::string& time,
+                  const std::string& text) {
+    LogEvent event;
+    event.source = source;
+    event.id = source + ":gap:" + key;
+    event.time = time;
+    event.severity = "warning";
+    event.text = text;
+    event.details = {{"gap", true}};
+    return event;
+}
+
+std::string UnreadId(const AppLogHeader& log, int from) {
+    return "app:" + ShortLogNumber(log.number) + ":" + std::to_string(from) + "-" +
+           std::to_string(log.message_count);
+}
+
+std::vector<LogEvent> NewJobs(const JobList& jobs, const std::string& since) {
+    std::vector<LogEvent> events;
+    for (const auto& job : jobs.jobs) {
+        // One that runs since long ago is not news; its end will be.
+        if (job.status == "running" && !job.started.empty() && job.started < since) continue;
+        events.push_back(JobEvent(job));
+    }
+    return events;
+}
+
 // The time an event stands for, also where only SAP's local time is known.
 std::string SortTime(const LogEvent& event) {
     if (!event.time.empty()) return event.time;
@@ -135,8 +173,8 @@ std::string SortTime(const LogEvent& event) {
 
 struct LogReader::Batch {
     std::vector<LogEvent> events;
-    std::string position;           // "" keeps the old one
-    std::vector<std::string> open;
+    std::string position;  // "" keeps the old one
+    std::vector<LogRetry> retry;
 };
 
 Result<std::string, Error> ReadLogSystem(IAdtSession& session, const std::string& fallback) {
@@ -173,6 +211,13 @@ LogSourceResult LogReader::Read(const std::string& source) {
     if (source == "jobs") ReadJobs(result);
     if (source == "gateway") ReadGateway(result);
     if (source == "dumps") ReadDumps(result);
+    // A tail runs for days: keep what an overlap or a new file can ask for.
+    auto oldest = DumpTime(now_());
+    for (const auto& entry : state_.checkpoint->sources) {
+        oldest = std::min(oldest, entry.second.position);
+    }
+    state_.Forget(EarlierBy(
+        oldest, options_.overlap + std::chrono::hours(48)));
     return result;
 }
 
@@ -197,8 +242,12 @@ bool LogReader::Commit(LogSourceResult& result, Batch& batch) {
     const auto position = std::min(batch.position, DumpTime(now_()));
     const bool moved = position > at.position;
     if (moved) at.position = position;
-    const bool changed = moved || at.open != batch.open;
-    at.open = batch.open;
+    const auto same = [](const LogRetry& a, const LogRetry& b) {
+        return a.log == b.log && a.tries == b.tries;
+    };
+    const bool changed = moved || !std::equal(at.retry.begin(), at.retry.end(), batch.retry.begin(),
+                                              batch.retry.end(), same);
+    at.retry = batch.retry;
     if (fresh.empty() && !changed) return true;
     next.written = DumpTime(now_());
     auto written = write_(fresh, next);
@@ -214,119 +263,182 @@ bool LogReader::Commit(LogSourceResult& result, Batch& batch) {
 }
 
 void LogReader::ReadApp(LogSourceResult& result) {
-    const bool with_messages = state_.checkpoint->messages;
-    bool service_missing = false;
     Batch batch;
+    batch.retry = state_.checkpoint->sources.at("app").retry;
+    const auto now = DumpTime(now_());
+    bool timed_out = false;  // the log before
 
-    // Adds the events of one log. False: stop, nothing of it was added.
+    const auto flush = [&] {
+        const bool written = Commit(result, batch);
+        batch.events.clear();
+        return written;
+    };
+    const auto find = [&](const std::string& number) {
+        return std::find_if(batch.retry.begin(), batch.retry.end(),
+                            [&](const LogRetry& retry) { return retry.log == number; });
+    };
+    const auto complete = [&](const AppLogHeader& log) {
+        if (const auto done = find(log.number); done != batch.retry.end()) batch.retry.erase(done);
+        return true;
+    };
+    // Notes that messages from number `from` on are missing. False: stop, too
+    // many logs fail for it to be their fault.
+    const auto later = [&](const AppLogHeader& log, int from, const std::string& why) {
+        auto retry = find(log.number);
+        if (retry == batch.retry.end()) {
+            if (batch.retry.size() >= kMaxRetries) return false;
+            retry = batch.retry.insert(batch.retry.end(), LogRetry{log.number, 0, ""});
+        }
+        const auto tries = static_cast<std::size_t>(++retry->tries);
+        const auto name = "Log " + ShortLogNumber(log.number) + ": " + why;
+        if (tries <= kRetryAfter.size()) {
+            retry->not_before = DumpTime(now_() + kRetryAfter.at(tries - 1));
+            result.warnings.push_back(name + "; it is tried again.");
+            return true;
+        }
+        batch.retry.erase(retry);
+        auto event = AppEvent(log, 0);
+        event.id = UnreadId(log, from);
+        event.severity = Severity(log.error_count, log.warning_count);
+        event.text = "Messages " + std::to_string(from) + " to " +
+                     std::to_string(log.message_count) + " could not be read";
+        event.details["messages"] = "unavailable";
+        batch.events.push_back(std::move(event));
+        result.warnings.push_back(name + "; given up after " + std::to_string(tries) + " tries.");
+        return true;
+    };
+
+    // Adds the events of one log. False: stop, the position stays before it.
     const auto add = [&](const AppLogHeader& log) {
-        const auto known = state_.app_messages.find(ShortNumber(log.number));
+        const auto known = state_.app_messages.find(ShortLogNumber(log.number));
         const int written = known == state_.app_messages.end() ? -1 : known->second.message;
-        if (written >= log.message_count) return true;
-        if (!with_messages || service_missing) {
-            batch.events.push_back(HeaderEvent(log, with_messages ? "unavailable" : "not read"));
+        if (written >= log.message_count) return complete(log);
+        const int first = std::max(written, 0) + 1;
+        if (!state_.checkpoint->messages) {
+            batch.events.push_back(HeaderEvent(log, "not read"));
             return true;
         }
         if (log.message_count == 0) {
             batch.events.push_back(HeaderEvent(log, "none"));
             return true;
         }
+        if (state_.ids.count(UnreadId(log, first)) != 0) return true;  // given up
+        const auto waiting = find(log.number);
+        if (waiting != batch.retry.end() && waiting->not_before > now) return true;
+
         auto messages = GetAppLogMessages(session_, log.number);
         if (messages.IsErr()) {
             const auto error = messages.Error();
             result.error = error;
-            if (IsPassing(error)) return false;
             if (IsServiceMissing(error)) {
-                service_missing = true;
-                result.warnings.push_back(
-                    "SAP does not give the messages of application logs; the export has their "
-                    "headers only. To export headers on purpose, start with --no-messages.");
-                batch.events.push_back(HeaderEvent(log, "unavailable"));
-            } else {
-                if (std::find(batch.open.begin(), batch.open.end(), log.number) ==
-                    batch.open.end()) {
-                    batch.open.push_back(log.number);
-                }
-                result.warnings.push_back("The messages of log " + ShortNumber(log.number) +
-                                          " could not be read; the next run tries again.");
+                result.refused = true;
+                result.error->hint =
+                    "SAP does not give the messages of application logs. " +
+                    error.hint.value_or("") +
+                    " An export of their headers only: start a new one with --no-messages.";
+                return false;
             }
-            return true;
+            // One log can be too large to be read in time; two in a row say
+            // that SAP does not answer.
+            const bool second = timed_out;
+            timed_out = IsTimeout(error);
+            if (timed_out ? second : IsPassing(error)) return false;
+            return later(log, first, "its messages could not be read");
         }
+        timed_out = false;
         const auto& list = messages.Value();
-        if (list.size() != static_cast<std::size_t>(log.message_count)) {
-            result.warnings.push_back("Log " + ShortNumber(log.number) + ": SAP sent " +
-                                      std::to_string(list.size()) + " messages, the log counts " +
-                                      std::to_string(log.message_count) + ".");
-        }
-        for (int i = std::max(written, 0); i < static_cast<int>(list.size()); ++i) {
-            auto event = AppEvent(log, i + 1);
-            event.severity = list[static_cast<std::size_t>(i)].severity;
-            event.text = list[static_cast<std::size_t>(i)].text;
-            event.details["message_number"] = i + 1;
+        const int sent = static_cast<int>(list.size());
+        for (int i = first; i <= sent; ++i) {
+            const auto& message = list[static_cast<std::size_t>(i - 1)];
+            auto event = AppEvent(log, i);
+            event.severity = message.severity;
+            event.text = message.text;
+            event.details["message_number"] = i;
             batch.events.push_back(std::move(event));
+            // The position stays before a log that is written in parts.
+            if (batch.events.size() >= kEventsPerBatch && !flush()) return false;
         }
-        return true;
+        if (sent < log.message_count) {
+            result.error = Incomplete("SAP did not send all messages of every log");
+            return later(log, std::max(first, sent + 1),
+                         "SAP sent " + std::to_string(sent) + " of " +
+                             std::to_string(log.message_count) + " messages");
+        }
+        return complete(log);
+    };
+    const auto finish = [&] {
+        if (!flush() || result.error || batch.retry.empty()) return;
+        std::string logs;
+        for (const auto& retry : batch.retry) logs += " " + ShortLogNumber(retry.log);
+        result.error = Incomplete("Not all messages of these logs could be read yet:" + logs);
     };
 
-    // What failed the last time.
-    const auto open = state_.checkpoint->sources.at("app").open;
-    for (std::size_t i = 0; i < open.size(); ++i) {
-        auto header = GetAppLogHeader(session_, open[i]);
-        if (header.IsErr() && header.Error().category == ErrorCategory::NotFound) continue;
+    // What failed before.
+    for (const auto& retry : std::vector<LogRetry>(batch.retry)) {
+        if (retry.not_before > now) continue;
+        auto header = GetAppLogHeader(session_, retry.log);
+        if (header.IsErr() && header.Error().category == ErrorCategory::NotFound) {
+            batch.retry.erase(find(retry.log));
+            batch.events.push_back(
+                GapEvent("app", "log-" + ShortLogNumber(retry.log), now,
+                         "Log " + ShortLogNumber(retry.log) +
+                             " was deleted in SAP before all its messages could be read"));
+            continue;
+        }
+        if (header.IsErr()) result.error = header.Error();
         if (header.IsErr() || !add(header.Value())) {
-            if (header.IsErr()) result.error = header.Error();
-            batch.open.insert(batch.open.end(), open.begin() + static_cast<std::ptrdiff_t>(i),
-                              open.end());
-            static_cast<void>(Commit(result, batch));
+            finish();
             return;
         }
     }
+
+    // So that the pages below know what was given up.
+    if (!flush()) return;
 
     std::string from = From("app");
     for (int rows = kHeaderPage;;) {
         auto page = ReadAppLogsFrom(session_, from, options_.until, rows);
         if (page.IsErr()) {
             Refuse(result, page.Error());
-            static_cast<void>(Commit(result, batch));
+            finish();
             return;
         }
         const auto& logs = page.Value().logs;
         for (std::size_t i = 0; i < logs.size(); ++i) {
-            if (options_.interrupted() || !add(logs[i])) {
-                static_cast<void>(Commit(result, batch));
+            result.interrupted = options_.interrupted();
+            if (result.interrupted || !add(logs[i])) {
+                if (!result.store_failed) finish();
                 return;
             }
             batch.position = logs[i].time;
-            const bool full = (i + 1) % kLogsPerBatch == 0 || batch.events.size() >= kEventsPerBatch;
-            if (full) {
-                if (!Commit(result, batch)) return;
-                batch.events.clear();
-            }
+            if ((i + 1) % kLogsPerBatch == 0 && !flush()) return;
         }
-        if (!Commit(result, batch)) return;
-        batch.events.clear();
-        if (!page.Value().truncated || logs.empty()) return;
+        if (!page.Value().truncated || logs.empty()) {
+            finish();
+            return;
+        }
+        if (!flush()) return;
         // The next page starts with the last second again: it may go on there.
         if (logs.back().time > from) {
             from = logs.back().time;
         } else if (rows < kMaxBulkPreviewRows) {
             rows = std::min(rows * 5, kMaxBulkPreviewRows);
         } else {
-            result.error = Error{"LogExport", "", std::nullopt,
-                                 "More than " + std::to_string(rows) +
-                                     " application logs were saved in the second " + from,
-                                 std::nullopt, ErrorCategory::Internal};
+            result.error = Incomplete("More than " + std::to_string(rows) +
+                                      " application logs were saved in the second " + from);
             return;
         }
     }
 }
 
-void LogReader::WriteAll(LogSourceResult& result, std::vector<LogEvent> events) {
+void LogReader::WriteAll(LogSourceResult& result, std::vector<LogEvent> events,
+                         const std::string& to) {
     std::stable_sort(events.begin(), events.end(), [](const auto& a, const auto& b) {
         return SortTime(a) < SortTime(b);
     });
     Batch batch;
-    if (!events.empty()) batch.position = SortTime(events.back());
+    batch.position = to;
+    if (to.empty() && !events.empty()) batch.position = SortTime(events.back());
     batch.events = std::move(events);
     static_cast<void>(Commit(result, batch));
 }
@@ -337,26 +449,67 @@ void LogReader::ReadJobs(LogSourceResult& result) {
     query.until = options_.until;
     query.bulk = true;
     query.max = kMaxBulkPreviewRows;
+    query.time_zone = time_zone_;
     if (options_.until) query.statuses = {"aborted", "finished"};  // what runs now is not "then"
-    auto jobs = ListJobs(session_, query);
+    const auto jobs = ListJobs(session_, query);
     if (jobs.IsErr()) {
         Refuse(result, jobs.Error());
         return;
     }
+    time_zone_ = jobs.Value().time_zone;
+    if (jobs.Value().truncated) {
+        ReadJobsByDay(result, query.since);
+        return;
+    }
     result.warnings = jobs.Value().warnings;
-    std::vector<LogEvent> events;
-    for (const auto& job : jobs.Value().jobs) {
-        // One that runs since long ago is not news; its end will be.
-        if (job.status == "running" && !job.started.empty() && job.started < query.since) continue;
-        events.push_back(JobEvent(job));
+    WriteAll(result, NewJobs(jobs.Value(), query.since));
+}
+
+// After a long pause there can be more jobs than one answer holds.
+void LogReader::ReadJobsByDay(LogSourceResult& result, const std::string& since) {
+    const auto end = options_.until.value_or(DumpTime(now_()));
+    for (auto from = since; from <= end;) {
+        const auto midnight = from.substr(0, 10) + "T23:59:59Z";
+        const bool last = midnight >= end;
+        JobQuery query;
+        query.since = from;
+        query.until = last ? options_.until : std::optional<std::string>(midnight);
+        query.bulk = true;
+        query.max = kMaxBulkPreviewRows;
+        query.time_zone = time_zone_;
+        if (query.until) query.statuses = {"aborted", "finished"};
+        const auto jobs = ListJobs(session_, query);
+        if (jobs.IsErr()) {
+            Refuse(result, jobs.Error());
+            return;
+        }
+        auto events = NewJobs(jobs.Value(), from);
+        if (jobs.Value().truncated) {
+            const auto text = "Jobs between " + from + " and " + (last ? end : midnight) +
+                              " are missing: there are more than " +
+                              std::to_string(kMaxBulkPreviewRows);
+            events.push_back(GapEvent("jobs", from, last ? end : midnight, text));
+            result.error = Incomplete(text);
+        }
+        WriteAll(result, std::move(events), last ? "" : midnight);
+        result.interrupted = options_.interrupted();
+        if (last || result.store_failed || result.interrupted) return;
+        from = EarlierBy(midnight, std::chrono::seconds(-1));
     }
+}
+
+void LogReader::WriteFeed(LogSourceResult& result, std::vector<LogEvent> events, bool truncated,
+                          const std::string& what) {
+    const auto position = state_.checkpoint->sources.at(result.source).position;
+    std::string oldest = options_.until.value_or(DumpTime(now_()));
+    for (const auto& event : events) oldest = std::min(oldest, event.time);
+    // Without a gap only the second look at the overlap is cut short.
+    const bool gap = truncated && oldest > position;
+    const auto text = what + " between " + position + " and " + oldest +
+                      " are missing: SAP lists only the newest " + std::to_string(kMaxFeed);
+    if (gap) events.push_back(GapEvent(result.source, position, oldest, text));
     WriteAll(result, std::move(events));
-    if (jobs.Value().truncated && !result.error) {
-        result.error = Error{"LogExport", "", std::nullopt,
-                             "There are more jobs since " + query.since +
-                                 " than can be read at once; the oldest are missing",
-                             std::nullopt, ErrorCategory::Internal};
-    }
+    if (gap && !result.error) result.error = Incomplete(text + ". Export more often.");
 }
 
 void LogReader::ReadGateway(LogSourceResult& result) {
@@ -364,27 +517,22 @@ void LogReader::ReadGateway(LogSourceResult& result) {
     query.since = From("gateway");
     query.until = options_.until;
     query.max = kMaxFeed;
-    auto errors = ListGatewayErrors(session_, query);
+    query.first_page = 1;  // mostly there is nothing new
+    const auto errors = ListGatewayErrors(session_, query);
     if (errors.IsErr()) {
         Refuse(result, errors.Error());
         return;
     }
     std::vector<LogEvent> events;
     for (const auto& error : errors.Value().errors) events.push_back(GatewayEvent(error));
-    WriteAll(result, std::move(events));
-    if (errors.Value().truncated && !result.error) {
-        result.error = Error{"LogExport", "", std::nullopt,
-                             "SAP lists only the newest 1000 Gateway errors; older ones since " +
-                                 query.since + " are missing. Export more often.",
-                             std::nullopt, ErrorCategory::Internal};
-    }
+    WriteFeed(result, std::move(events), errors.Value().truncated, "Gateway errors");
 }
 
 void LogReader::ReadDumps(LogSourceResult& result) {
     DumpListOptions query;
     query.since = From("dumps");
     query.max = kMaxFeed;
-    auto dumps = ListDumps(session_, query);
+    const auto dumps = ListDumps(session_, query);
     if (dumps.IsErr()) {
         Refuse(result, dumps.Error());
         return;
@@ -393,13 +541,8 @@ void LogReader::ReadDumps(LogSourceResult& result) {
     for (const auto& dump : dumps.Value()) {
         if (!options_.until || dump.time <= *options_.until) events.push_back(DumpEvent(dump));
     }
-    WriteAll(result, std::move(events));
-    if (dumps.Value().size() >= static_cast<std::size_t>(kMaxFeed) && !result.error) {
-        result.error = Error{"LogExport", "", std::nullopt,
-                             "SAP lists only the newest 1000 dumps; older ones since " +
-                                 *query.since + " may be missing. Export more often.",
-                             std::nullopt, ErrorCategory::Internal};
-    }
+    WriteFeed(result, std::move(events), dumps.Value().size() >= static_cast<std::size_t>(kMaxFeed),
+              "Dumps");
 }
 
 }  // namespace erpl_adt

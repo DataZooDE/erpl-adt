@@ -1,8 +1,11 @@
 #include <erpl_adt/workflow/log_events.hpp>
 
+#include <erpl_adt/adt/dumps.hpp>
 #include <erpl_adt/adt/log_time.hpp>
 
 #include <algorithm>
+#include <chrono>
+#include <iterator>
 #include <limits>
 #include <utility>
 
@@ -10,11 +13,14 @@ namespace erpl_adt {
 
 namespace {
 
-// "app:28724:3" -> {"28724", 3}
+constexpr long kUnknownTime = std::numeric_limits<long>::max();
+
+// "app:28724:3" -> {"28724", 3}; nullopt for any other id.
 std::optional<std::pair<std::string, int>> AppMessage(const std::string& id) {
-    const auto first = id.find(':');
+    if (id.rfind("app:", 0) != 0) return std::nullopt;
+    const std::size_t first = 3;
     const auto last = id.rfind(':');
-    if (first == std::string::npos || last <= first + 1) return std::nullopt;
+    if (last <= first + 1) return std::nullopt;
     const auto number = id.substr(last + 1);
     if (number.empty() || number.size() > 9 ||
         number.find_first_not_of("0123456789") != std::string::npos) {
@@ -31,37 +37,47 @@ const std::vector<std::string>& LogSources() {
 }
 
 void LogState::Add(const std::string& id, const std::string& time) {
-    const long seconds = time.empty() ? std::numeric_limits<long>::max() : UtcSeconds(time);
-    if (id.rfind("app:", 0) != 0) {
-        ids.emplace(id, seconds);
-        return;
-    }
+    const long seconds = time.empty() ? kUnknownTime : UtcSeconds(time);
     if (const auto message = AppMessage(id)) {
         auto& seen = app_messages.emplace(message->first, Seen{message->second, seconds}).first->second;
         seen.message = std::max(seen.message, message->second);
         seen.time = std::max(seen.time, seconds);
+    } else {
+        ids.emplace(id, seconds);
     }
 }
 
-std::vector<std::string> LogState::IdsSince(const std::string& since) const {
+void LogState::Forget(const std::string& time) {
+    const long before = UtcSeconds(time);
+    for (auto it = ids.begin(); it != ids.end();) {
+        it = it->second < before ? ids.erase(it) : std::next(it);
+    }
+}
+
+std::vector<std::pair<std::string, std::string>> LogState::IdsSince(
+    const std::string& since) const {
     const long from = UtcSeconds(since);
-    std::vector<std::string> recent;
+    const auto text = [](long time) {
+        return time == kUnknownTime
+                   ? std::string()
+                   : DumpTime(std::chrono::system_clock::time_point(std::chrono::seconds(time)));
+    };
+    std::vector<std::pair<std::string, std::string>> recent;
     for (const auto& [log, seen] : app_messages) {
         if (seen.time >= from) {
-            recent.push_back("app:" + log + ":" + std::to_string(seen.message));
+            recent.emplace_back("app:" + log + ":" + std::to_string(seen.message), text(seen.time));
         }
     }
     for (const auto& [id, time] : ids) {
-        if (time >= from) recent.push_back(id);
+        if (time >= from) recent.emplace_back(id, text(time));
     }
     std::sort(recent.begin(), recent.end());
     return recent;
 }
 
 bool LogState::Has(const LogEvent& event) const {
-    if (event.source != "app") return ids.count(event.id) != 0;
     const auto message = AppMessage(event.id);
-    if (!message) return false;
+    if (!message) return ids.count(event.id) != 0;
     const auto at = app_messages.find(message->first);
     return at != app_messages.end() && at->second.message >= message->second;
 }
@@ -83,7 +99,7 @@ void LogState::Merge(LogState earlier) {
         if (known == checkpoint->sources.end()) {
             checkpoint->sources[source] = std::move(from);
         } else if (from.position > known->second.position) {
-            known->second = std::move(from);  // the later one also has the open logs
+            known->second = std::move(from);  // the later one also has the logs to retry
         }
     }
 }
@@ -101,22 +117,31 @@ nlohmann::json LogEventToJson(const LogEvent& event) {
 nlohmann::json LogCheckpointToJson(const LogCheckpoint& checkpoint) {
     nlohmann::json sources = nlohmann::json::object();
     for (const auto& [name, at] : checkpoint.sources) {
-        sources[name] = {{"start", at.start}, {"position", at.position}, {"open", at.open}};
+        nlohmann::json retry = nlohmann::json::array();
+        for (const auto& log : at.retry) {
+            retry.push_back(
+                {{"log", log.log}, {"tries", log.tries}, {"not_before", log.not_before}});
+        }
+        sources[name] = {
+            {"start", at.start}, {"position", at.position}, {"retry", std::move(retry)}};
     }
     nlohmann::json json = {{"record", "checkpoint"},        {"format", kLogFormatVersion},
                            {"system", checkpoint.system},   {"messages", checkpoint.messages},
                            {"written", checkpoint.written}, {"sources", std::move(sources)}};
-    if (!checkpoint.before.empty()) json["before"] = checkpoint.before;
+    if (!checkpoint.carried.empty()) {
+        auto& carried = json["carried"] = nlohmann::json::object();
+        for (const auto& [id, time] : checkpoint.carried) carried[id] = time;
+    }
     return json;
 }
 
 Result<LogCheckpoint, std::string> LogCheckpointFromJson(const nlohmann::json& json) {
     using R = Result<LogCheckpoint, std::string>;
-    if (!json.is_object() || json.value("record", "") != "checkpoint" || !json.contains("format") ||
+    if (!json.is_object() || json.value("record", nlohmann::json()) != "checkpoint" || !json.contains("format") ||
         !json["format"].is_number_integer()) {
         return R::Err("it is not a log export");
     }
-    if (json["format"].get<int>() != kLogFormatVersion) {
+    if (json["format"] != kLogFormatVersion) {
         return R::Err("it has format version " + json["format"].dump() +
                       ", this erpl-adt knows version " + std::to_string(kLogFormatVersion));
     }
@@ -134,9 +159,12 @@ Result<LogCheckpoint, std::string> LogCheckpointFromJson(const nlohmann::json& j
         return R::Err("its checkpoint is damaged");
     }
     checkpoint.messages = messages->get<bool>();
-    if (const auto before = json.find("before"); before != json.end() && before->is_array()) {
-        for (const auto& id : *before) {
-            if (id.is_string()) checkpoint.before.push_back(id.get<std::string>());
+    if (const auto carried = json.find("carried"); carried != json.end()) {
+        if (!carried->is_object()) return R::Err("its checkpoint is damaged");
+        for (const auto& [id, value] : carried->items()) {
+            const auto time = value.is_string() ? value.get<std::string>() : "?";
+            if (!time.empty() && !IsLogTime(time)) return R::Err("its checkpoint is damaged");
+            checkpoint.carried.emplace_back(id, time);
         }
     }
     for (const auto& [name, at] : sources->items()) {
@@ -145,11 +173,20 @@ Result<LogCheckpoint, std::string> LogCheckpointFromJson(const nlohmann::json& j
         if (at.is_object()) {
             position.start = text(at, "start");
             position.position = text(at, "position");
-            for (const auto& log : at.value("open", nlohmann::json::array())) {
-                if (log.is_string()) position.open.push_back(log.get<std::string>());
+            for (const auto& log : at.value("retry", nlohmann::json::array())) {
+                const auto tries = log.is_object() ? log.value("tries", nlohmann::json())
+                                                   : nlohmann::json();
+                LogRetry retry;
+                if (tries.is_number_integer()) {
+                    retry = {text(log, "log"), tries.get<int>(), text(log, "not_before")};
+                }
+                if (retry.log.empty() || !IsLogTime(retry.not_before)) {
+                    return R::Err("its checkpoint is damaged");
+                }
+                position.retry.push_back(std::move(retry));
             }
         }
-        if (position.position.empty() || position.start.empty() ||
+        if (!IsLogTime(position.position) || !IsLogTime(position.start) ||
             std::find(known.begin(), known.end(), name) == known.end()) {
             return R::Err("its checkpoint is damaged");
         }

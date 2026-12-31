@@ -33,13 +33,14 @@ struct JobEntry {
 
 struct JobQuery {
     std::vector<std::string> statuses;  // words; empty: aborted, finished, running
-    std::optional<std::string> name;    // prefix
+    std::optional<std::string> name;    // prefix; in upper case, else as it is written
     std::optional<std::string> count;   // with it: exactly this job, whatever its age
     std::optional<std::string> owner;
     std::string since;                  // UTC, see ParseLogTime
     std::optional<std::string> until;
     int max = 50;                       // 1 .. 1000, or kMaxBulkPreviewRows with bulk
     bool bulk = false;                  // for the export: every job of the window
+    std::string time_zone;              // of the SAP system, when known from an earlier list
 };
 
 struct JobList {

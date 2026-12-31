@@ -94,7 +94,8 @@ quotes or line breaks (RFC 4180). Texts are written as SAP has them; a spreadshe
 SELECT external_id, count(*) FROM log_app WHERE severity = 'error' GROUP BY 1 ORDER BY 2 DESC;
 ```
 
-The file is only open while something is written, so it can be queried between two runs, also of a tail.
+The file is only open while something is written, so it can be queried between two runs, also of a tail. As long as
+your query tool has it open, a tail waits and writes the new entries afterwards; close the tool when you are done.
 
 **Continuing.** An export continues as it began. Another system, other sources, `--since` or `--no-messages` on an
 existing export are refused, because a file that changes what it holds half way would look complete and not be.
@@ -111,19 +112,30 @@ is older than that grows, its earlier messages are written again; keep `--after`
 again at the last 15 minutes before its position and leaves out what the file already has. `--overlap 1h`
 widens that. An entry that becomes visible later than the overlap is missed.
 
-**When something fails.** The other sources are still written, the failed one is named, and the exit code is not 0. Its
-position does not move, so the next run closes the gap. An application log whose messages could not be read is
-kept in the checkpoint and tried again. If SAP does not give messages at all, the logs are exported as one event each
-with `"messages": "unavailable"`; use `--no-messages` where that is intended. After a crash the torn last record
-is removed and read again. The feeds of Gateway errors and dumps deliver at most the newest 1000 entries; if there were
-more since the last run, the command says so and fails.
+**When something fails.** The other sources are still written, the failed one is named, and the exit code is not 0. The
+position of a source moves only past what is in the file, so the next run closes the gap. In detail:
 
-**Files.** They are readable by their owner only, and have a `.lock` file next to them, which keeps two writers apart.
+- *Messages of a log that could not be read, or not all of them:* the log is kept in the checkpoint and tried again after
+  1, 5, 15 and 60 minutes. After the fifth try the export gets one event for them, `app:28724:3-4`, that says so.
+- *SAP gives no messages at all* (BW modeling service inactive or forbidden): the source `app` fails and stays where it is.
+  Activate the service, or start an export with `--no-messages`, which has one event per log.
+- *Something is gone for good:* the feeds of Gateway errors and dumps hold only the newest 1000 entries. If there were more
+  since the last run, that run fails once, and the export gets a warning event with the missing period, for example
+  `gateway:gap:2026-12-31T08:00:00Z`. Find them with `jq 'select(.details.gap)'`. Export more often then.
+- *A crash:* the torn last record is removed and read again.
+- *Ctrl-C:* the export ends after the current log with exit code 130; the same command continues.
+- *The DuckDB file is open in another program:* the export fails with exit code 6 after two seconds. Run it again.
+
+A long export says every 10 seconds how far it is. Component `/IWFND/` can write millions of messages a week; when
+the errors are enough, `log app --severity error` is quicker than an export.
+
+**Files.** They are created readable by their owner only (on Windows with the rights of the folder), and have a `.lock`
+file next to them, which keeps two writers apart.
 
 ## Tail
 
 `log tail` prints new entries of all sources as they appear, one line each, until Ctrl-C (exit code 0). It starts now, or
-at `--since`. `--severity error` limits what is printed. Notices go to stderr, so the output can be piped:
+at `--since`; what SAP has at that moment is not shown. `--severity error` limits what is printed. Notices go to stderr, so the output can be piped:
 
 ```bash
 erpl-adt --json log tail --source app | jq -r .text
@@ -133,10 +145,10 @@ erpl-adt log tail --out logs.duckdb --interval 1m
 With `--out` everything is also written to an export, which both commands can continue later. The id at the start of a line
 is for `log show`: `app:28724:2` is message 2 of log 28724.
 
-Each round, every 10 seconds unless `--interval` says otherwise, sends one small request for the application logs, one for each
-new log, up to five for the jobs, and one each for Gateway errors and dumps. A lost connection is tried again with
+Each round, every 10 seconds unless `--interval` says otherwise, sends a few small requests: one for the application logs
+and one for each new log, three for the jobs, one each for Gateway errors and dumps. A lost connection is tried again with
 growing pauses of up to a minute, without a gap. After a logoff there is one new logon, not more, because repeated
-wrong ones lock the user.
+wrong ones lock the user. A source that SAP refuses from the start is named and left out; the exit code is then not 0.
 
 ## Authorization
 

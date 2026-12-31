@@ -9227,6 +9227,14 @@ void RegisterAllCommands(CommandRouter& router) {
             while (!stopped() && std::chrono::steady_clock::now() < end) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
             }
+        },
+        [](const CommandArgs& args) -> std::string {
+            const auto configuration =
+                ResolveSessionConfiguration(args.flags, kCredsFile, std::chrono::seconds(60));
+            if (configuration.IsErr()) return "SAP/";
+            const auto& connection = configuration.Value().connection;
+            return connection.host + ":" + std::to_string(connection.port) + "/" +
+                   (connection.client ? connection.client->Value() : "");
         }});
     router.SetGroupDescription("transport", "List, show, create, and release transports");
     router.SetGroupExamples("transport", {

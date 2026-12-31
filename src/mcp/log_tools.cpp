@@ -98,11 +98,11 @@ std::optional<std::string> Read(const nlohmann::json& params, Arguments& argumen
     }
     const auto now = std::chrono::system_clock::now();
     auto since = ParseLogTime(arguments.Text("since").value_or("24h"), LogBound::Since, now);
-    if (since.IsErr()) return since.Error().message;
+    if (since.IsErr()) return "since " + since.Error().message;
     arguments.since = since.Value();
     if (const auto text = arguments.Text("until")) {
         auto until = ParseLogTime(*text, LogBound::Until, now);
-        if (until.IsErr()) return until.Error().message;
+        if (until.IsErr()) return "until " + until.Error().message;
         if (until.Value() < arguments.since) return "until is before since";
         arguments.until = until.Value();
     }
@@ -256,7 +256,7 @@ void RegisterLogTools(ToolRegistry& registry, IAdtSession& session) {
     nlohmann::json show_schema = {{"type", "object"}, {"required", {"id"}}};
     show_schema["properties"] = {
         {"id", text("From adt_list_logs: the number of an application log or the id of a Gateway "
-                    "error; or the id of an exported event, e.g. app:28724:2")}};
+                    "error; or the id of an exported event of any source, e.g. app:28724:2")}};
     registry.Register(
         "adt_show_log",
         "Show one application log with its messages, or one Gateway error with request, context and "

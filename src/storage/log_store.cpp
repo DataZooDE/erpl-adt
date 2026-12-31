@@ -1,5 +1,6 @@
 #include <erpl_adt/storage/log_store.hpp>
 
+#include <erpl_adt/adt/log_time.hpp>
 #include <erpl_adt/config/file_write_lock.hpp>
 
 #include "duckdb_log_store.hpp"
@@ -151,7 +152,7 @@ Result<TextFile, Error> LoadText(const fs::path& path, LogFormat format) {
             }
         }
         if (!problem.empty()) return false;
-        if (!id.empty() && file.state.checkpoint) {
+        if (!id.empty() && file.state.checkpoint && (time.empty() || IsLogTime(time))) {
             file.state.Add(id, time);
             return true;
         }
@@ -162,7 +163,7 @@ Result<TextFile, Error> LoadText(const fs::path& path, LogFormat format) {
             return false;
         }
         file.state.checkpoint = std::move(read).Value();
-        log_store::TakeBefore(file.state);
+        log_store::TakeCarried(file.state);
         return true;
     });
     if (in.bad()) return R::Err(StoreError(path, "cannot be read to its end"));
@@ -173,17 +174,33 @@ Result<TextFile, Error> LoadText(const fs::path& path, LogFormat format) {
 
 class TextLogStore final : public ILogStore {
 public:
-    TextLogStore(fs::path path, LogFormat format) : path_(std::move(path)), format_(format) {}
-
-    Result<void, Error> Open(bool is_new) {
-        out_.open(path_, std::ios::binary | std::ios::app);
-        if (!out_) return Result<void, Error>::Err(StoreError(path_, "cannot be written"));
-        if (is_new && format_ == LogFormat::Csv) out_ << kCsvHeader << '\n';
-        return Result<void, Error>::Ok();
-    }
+    TextLogStore(fs::path path, LogFormat format, bool is_new)
+        : path_(std::move(path)), format_(format), is_new_(is_new) {}
 
     Result<void, Error> Append(const std::vector<LogEvent>& events,
                                const LogCheckpoint& checkpoint) override {
+        if (!is_new_) return Write(path_, events, checkpoint);
+        // A crash must not leave a file that is no export yet.
+        const auto fresh = log_store::NewPath(path_);
+        {
+            std::ofstream create(fresh, std::ios::binary | std::ios::trunc);
+            log_store::OwnerOnly(fresh);
+            if (format_ == LogFormat::Csv) create << kCsvHeader << '\n';
+            create.flush();
+            if (!create) return Result<void, Error>::Err(StoreError(path_, "cannot be written"));
+        }
+        auto written = Write(fresh, events, checkpoint);
+        out_.close();
+        if (written.IsErr()) return written;
+        auto placed = log_store::Place(fresh, path_);
+        is_new_ = placed.IsErr();
+        return placed;
+    }
+
+private:
+    Result<void, Error> Write(const fs::path& path, const std::vector<LogEvent>& events,
+                              const LogCheckpoint& checkpoint) {
+        if (!out_.is_open()) out_.open(path, std::ios::binary | std::ios::app);
         for (const auto& event : events) out_ << LogEventLine(event, format_) << '\n';
         out_ << CheckpointLine(checkpoint, format_) << '\n';
         out_.flush();
@@ -193,9 +210,9 @@ public:
         return Result<void, Error>::Ok();
     }
 
-private:
     fs::path path_;
     LogFormat format_;
+    bool is_new_;
     std::ofstream out_;
 };
 
@@ -214,19 +231,29 @@ private:
     std::unique_ptr<ILogStore> store_;
 };
 
-void OwnerOnly(const fs::path& path) {
+}  // namespace
+
+void log_store::OwnerOnly(const fs::path& path) {
     std::error_code ignored;  // a file system without permissions
     fs::permissions(path, fs::perms::owner_read | fs::perms::owner_write, ignored);
 }
 
-}  // namespace
+fs::path log_store::NewPath(const fs::path& path) {
+    auto fresh = path;
+    fresh += ".new";
+    return fresh;
+}
 
-void log_store::TakeBefore(LogState& state) {
-    // Their time is not kept: they are from shortly before this file.
-    for (const auto& id : state.checkpoint->before) {
-        state.Add(id, state.checkpoint->written);
-    }
-    state.checkpoint->before.clear();
+Result<void, Error> log_store::Place(const fs::path& fresh, const fs::path& path) {
+    std::error_code error;
+    fs::rename(fresh, path, error);
+    if (error) return Result<void, Error>::Err(StoreError(path, "cannot be created"));
+    return Result<void, Error>::Ok();
+}
+
+void log_store::TakeCarried(LogState& state) {
+    for (const auto& [id, time] : state.checkpoint->carried) state.Add(id, time);
+    state.checkpoint->carried.clear();
 }
 
 Error log_store::StoreError(const fs::path& path, const std::string& message,
@@ -283,9 +310,12 @@ Result<LogState, Error> ReadLogState(const fs::path& path, LogFormat format) {
     return R::Ok(std::move(file.Value().state));
 }
 
-Result<OpenedLogStore, Error> OpenLogStore(const fs::path& path, LogFormat format) {
+Result<OpenedLogStore, Error> OpenLogStore(const fs::path& name, LogFormat format) {
     using R = Result<OpenedLogStore, Error>;
     std::error_code error;
+    // Two names of one file (a symbolic link) must have the same lock.
+    auto path = fs::weakly_canonical(name, error);
+    if (error) path = name;
     if (fs::exists(path, error) && !fs::is_regular_file(path, error)) {
         return R::Err(NoExport(path, "it is not a file"));
     }
@@ -296,14 +326,8 @@ Result<OpenedLogStore, Error> OpenLogStore(const fs::path& path, LogFormat forma
     const auto size = fs::file_size(path, error);
     const bool is_new = error || size == 0;
     if (format == LogFormat::DuckDb) {
-        auto store = std::make_unique<log_store::DuckDbLogStore>(path);
-        if (is_new) {
-            // DuckDB makes no database of an empty file.
-            fs::remove(path, error);
-            const auto created = store->Create();
-            if (created.IsErr()) return R::Err(created.Error());
-            OwnerOnly(path);
-        } else {
+        auto store = std::make_unique<log_store::DuckDbLogStore>(path, is_new);
+        if (!is_new) {
             auto state = log_store::DuckDbLogStore::Load(path);
             if (state.IsErr()) return R::Err(std::move(state).Error());
             opened.state = std::move(state).Value();
@@ -312,11 +336,7 @@ Result<OpenedLogStore, Error> OpenLogStore(const fs::path& path, LogFormat forma
         return R::Ok(std::move(opened));
     }
 
-    if (is_new) {
-        const std::ofstream create(path, std::ios::binary | std::ios::app);
-        if (!create) return R::Err(StoreError(path, "cannot be written"));
-        OwnerOnly(path);
-    } else {
+    if (!is_new) {
         auto file = LoadText(path, format);
         if (file.IsErr()) return R::Err(std::move(file).Error());
         if (file.Value().complete < size) {
@@ -326,9 +346,7 @@ Result<OpenedLogStore, Error> OpenLogStore(const fs::path& path, LogFormat forma
         }
         opened.state = std::move(file.Value().state);
     }
-    auto store = std::make_unique<TextLogStore>(path, format);
-    const auto ready = store->Open(is_new);
-    if (ready.IsErr()) return R::Err(ready.Error());
+    auto store = std::make_unique<TextLogStore>(path, format, is_new);
     opened.store = std::make_unique<LockedLogStore>(std::move(lock).Value(), std::move(store));
     return R::Ok(std::move(opened));
 }

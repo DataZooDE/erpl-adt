@@ -20,12 +20,24 @@ std::optional<std::chrono::seconds> ParseLogAge(std::string_view text) {
     const auto digits = text.substr(0, text.size() - 1);
     if (!std::all_of(digits.begin(), digits.end(), IsDigit)) return std::nullopt;
     const long count = std::stol(std::string(digits));
+    std::chrono::seconds age{0};
     switch (text.back()) {
-        case 'm': return std::chrono::minutes(count);
-        case 'h': return std::chrono::hours(count);
-        case 'd': return std::chrono::hours(count * 24);
+        case 'm': age = std::chrono::minutes(count); break;
+        case 'h': age = std::chrono::hours(count); break;
+        case 'd': age = std::chrono::hours(count * 24); break;
         default: return std::nullopt;
     }
+    if (age > std::chrono::hours(24 * 3660)) return std::nullopt;
+    return age;
+}
+
+bool IsLogTime(std::string_view text) {
+    constexpr std::string_view kForm = "0000-00-00T00:00:00Z";
+    if (text.size() != kForm.size()) return false;
+    for (std::size_t i = 0; i < kForm.size(); ++i) {
+        if (kForm[i] == '0' ? !IsDigit(text[i]) : text[i] != kForm[i]) return false;
+    }
+    return true;
 }
 
 Result<std::string, Error> ParseLogTime(std::string_view text, LogBound bound,
@@ -34,9 +46,8 @@ Result<std::string, Error> ParseLogTime(std::string_view text, LogBound bound,
     if (const auto age = ParseLogAge(text)) return R::Ok(DumpTime(now - *age));
     auto parsed = ParseDumpSince(text);
     if (parsed.IsErr()) {
-        const std::string flag = bound == LogBound::Since ? "--since" : "--until";
         return R::Err(Error{"ParseLogTime", "", std::nullopt,
-                            flag + " '" + std::string(text) +
+                            "'" + std::string(text) +
                                 "' is not a time; use 2026-12-31, 2026-12-31T08:00 (UTC), or an "
                                 "age: 15m, 2h, 1d",
                             std::nullopt, ErrorCategory::Validation});

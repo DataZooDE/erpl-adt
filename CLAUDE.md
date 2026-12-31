@@ -257,7 +257,9 @@ serves every log, not only BW, and answers 200 with an empty feed for an unknown
 parts of a free text with blanks (`JoinFreeText`). `/gw/errorlog` ignores `from`, its detail route is empty for client errors and
 answers 200 with an empty form for an unknown id, so read the feed. Job times are in the zone `TTZCU-TZONESYS`;
 convert with `dats_tims_to_tstmp` and `on_error`, but never filter on it (5 s instead of 0.3 s). Rules of the export: a
-position moves only with events that are written; every id is written once; a file goes on by itself, also after a rotation.
+position moves only past what is written, else the log is in `retry` or a `:gap:` event says what is missing; every id is written
+once; a file goes on by itself, also after a rotation. SAP checks no authorization for a single log and maps types A, E and X
+to `Error` (`CL_RSO_RES_IS_LOGS`), so a 403 or 404 on the message route is about the service, never about one log.
 
 BW paths come from `BwObjectPath`: the slashes of a namespaced name must be `%2F`, raw ones give 404 or
 a dump. `bwsearch` reads neither `infoArea` nor (except for HANA objects) `dependsOn*`: a nonsense value

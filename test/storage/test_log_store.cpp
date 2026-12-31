@@ -54,7 +54,8 @@ LogCheckpoint Checkpoint(const std::string& position) {
     LogCheckpoint checkpoint;
     checkpoint.system = "A4H/001";
     checkpoint.written = "2026-12-31T09:00:00Z";
-    checkpoint.sources["app"] = {"2026-12-31T00:00:00Z", position, {"00000000000000000007"}};
+    checkpoint.sources["app"] = {
+        "2026-12-31T00:00:00Z", position, {{"00000000000000000007", 2, "2026-12-31T09:05:00Z"}}};
     checkpoint.sources["jobs"] = {"2026-12-31T00:00:00Z", position, {}};
     return checkpoint;
 }
@@ -94,8 +95,11 @@ TEST_CASE("Log store: what was written is the state of the next run", "[storage]
     REQUIRE(state.checkpoint);
     CHECK(state.checkpoint->system == "A4H/001");
     CHECK(state.checkpoint->sources.at("app").position == "2026-12-31T08:00:00Z");
-    CHECK(state.checkpoint->sources.at("app").open ==
-          std::vector<std::string>{"00000000000000000007"});
+    const auto& retry = state.checkpoint->sources.at("app").retry;
+    REQUIRE(retry.size() == 1);
+    CHECK(retry[0].log == "00000000000000000007");
+    CHECK(retry[0].tries == 2);
+    CHECK(retry[0].not_before == "2026-12-31T09:05:00Z");
     CHECK(state.app_messages.at("7").message == 2);
     CHECK(state.ids.count("jobs:A:B:1:x") == 1);
 }
@@ -140,8 +144,8 @@ TEST_CASE("Log store: a rotated file knows the last events of the one before", "
     earlier.Add("jobs:A:B:1:x", "2026-12-31T08:00:00Z");
     earlier.Add("jobs:no-time", "");
     auto first = Checkpoint("2026-12-31T08:00:00Z");
-    first.before = earlier.IdsSince("2026-12-30T00:00:00Z");
-    CHECK(first.before.size() == 3);
+    first.carried = earlier.IdsSince("2026-12-30T00:00:00Z");
+    CHECK(first.carried.size() == 3);
     {
         const auto fresh = OpenLogStore(dir.path / name, format).Value();
         REQUIRE(fresh.store->Append({}, first).IsOk());
@@ -154,6 +158,40 @@ TEST_CASE("Log store: a rotated file knows the last events of the one before", "
     CHECK(state.Value().app_messages.at("8").message == 1);
     CHECK(state.Value().app_messages.count("5") == 0);
     CHECK(state.Value().ids.size() == 2);
+    // With their times: a third file two days later leaves them behind.
+    const auto later = state.Value().IdsSince("2027-01-02T00:00:00Z");
+    CHECK(later.size() == 1);  // the one without a time
+}
+
+TEST_CASE("Log store: a new file is there when it is an export, not before", "[storage][logs]") {
+    const auto [name, format] = GENERATE(std::pair{"logs.jsonl", LogFormat::Jsonl},
+                                         std::pair{"logs.csv", LogFormat::Csv},
+                                         std::pair{"logs.duckdb", LogFormat::DuckDb});
+    INFO(name);
+    const TempDir dir;
+    const auto path = dir.path / name;
+    { const auto opened = OpenLogStore(path, format).Value(); }
+    CHECK_FALSE(fs::exists(path));
+    // The rest of a crash does not disturb.
+    Write(path.string() + ".new", "torn");
+    {
+        const auto opened = OpenLogStore(path, format).Value();
+        REQUIRE(opened.store->Append({}, Checkpoint("2026-12-31T08:00:00Z")).IsOk());
+        CHECK_FALSE(fs::exists(path.string() + ".new"));
+        REQUIRE(opened.store->Append({Event("app:1:2")}, Checkpoint("2026-12-31T08:00:00Z")).IsOk());
+    }
+    const auto state = ReadLogState(path, format);
+    REQUIRE(state.IsOk());
+    CHECK(state.Value().app_messages.at("1").message == 2);
+#ifndef _WIN32
+    CHECK((fs::status(path).permissions() & (fs::perms::group_all | fs::perms::others_all)) ==
+          fs::perms::none);
+    // Another name of the same file has the same lock.
+    fs::create_symlink(path, dir.path / "link");
+    const auto held = OpenLogStore(path, format);
+    CHECK(held.IsOk());
+    CHECK(OpenLogStore(dir.path / "link", format).IsErr());
+#endif
 }
 
 TEST_CASE("Log store: a file that is no log export stays as it is", "[storage][logs]") {
@@ -164,6 +202,10 @@ TEST_CASE("Log store: a file that is no log export stays as it is", "[storage][l
              {"c.csv", "my,notes\n1,2\n"},
              {"d.jsonl", "{\"record\":\"checkpoint\",\"format\":99}\n"},
              {"e.jsonl", "[]\n"},
+             {"g.jsonl", "{\"record\":1}\n"},
+             {"h.jsonl", "{\"format\":1,\"messages\":true,\"record\":\"checkpoint\",\"sources\":{\"jobs\":{\"position\":\"x\",\"start\":\"2026-12-31T00:00:00Z\"}},\"system\":\"A4H/001\"}\n"},
+             {"i.jsonl", "{\"format\":1,\"messages\":true,\"record\":\"checkpoint\",\"sources\":{\"jobs\":{\"position\":\"2026-12-31T00:00:00Z\",\"start\":\"2026-12-31T00:00:00Z\"}},\"system\":\"A4H/001\"}\n"
+                         "{\"record\":\"event\",\"id\":\"jobs:x\",\"time\":\"x\"}\n"},
              {"f.duckdb", "not a database at all, only some text"}}) {
         INFO(name);
         const auto path = dir.path / name;

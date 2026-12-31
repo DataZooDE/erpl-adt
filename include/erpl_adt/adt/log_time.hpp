@@ -14,12 +14,15 @@ enum class LogBound { Since, Until };
 
 // A bound as people write it: 2026-12-31, 2026-12-31T08:00[:00][Z],
 // 20261231080000, or an age before `now`: 15m, 2h, 1d. A bare date as Until
-// covers its whole day. The error names the flag (--since / --until).
+// covers its whole day.
 [[nodiscard]] Result<std::string, Error> ParseLogTime(std::string_view text, LogBound bound,
                                                       std::chrono::system_clock::time_point now);
 
-// "15m", "2h", "1d"; at most six digits.
+// "15m", "2h", "1d"; at most ten years.
 [[nodiscard]] std::optional<std::chrono::seconds> ParseLogAge(std::string_view text);
+
+// Whether `text` is exactly of the form "2026-12-31T08:00:00Z".
+[[nodiscard]] bool IsLogTime(std::string_view text);
 
 // Seconds since 1970 of "2026-12-31T08:00:00[Z]".
 [[nodiscard]] long UtcSeconds(const std::string& time);

@@ -51,8 +51,8 @@ Result<LogId, Error> ParseLogId(const std::string& text) {
         if (id.IsOk()) return R::Ok(LogId{"dumps", id.Value(), ""});
     }
     return R::Err(Error{"ShowLog", "", std::nullopt,
-                        "'" + text + "' is not an id; take a log number from 'erpl-adt log app', an "
-                        "error id from 'erpl-adt log gateway', or the id of an exported event",
+                        "'" + text + "' is not an id; use the number of an application log, the id of a "
+                        "Gateway error, or the id of an exported event such as app:28724:2",
                         std::nullopt, ErrorCategory::Validation});
 }
 

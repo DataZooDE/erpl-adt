@@ -59,6 +59,9 @@ struct AppLogMessage {
     std::string text;
 };
 
+// "00000000000000028724" -> "28724", as people write it.
+[[nodiscard]] std::string ShortLogNumber(const std::string& number);
+
 // "28724" -> "00000000000000028724"; a validation error for anything else.
 [[nodiscard]] Result<std::string, Error> NormalizeLogNumber(const std::string& number);
 

@@ -55,6 +55,7 @@ struct GatewayErrorQuery {
     std::string since;  // UTC, see ParseLogTime
     std::optional<std::string> until;
     int max = 50;       // 1 .. 1000
+    int first_page = 50;  // an entry has about 20 KB; grows until `since` is reached
 };
 
 struct GatewayErrorList {

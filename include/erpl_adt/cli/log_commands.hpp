@@ -21,6 +21,9 @@ struct LogCommandContext {
     std::ostream& err;  // notices and errors
     // Waits between two rounds of `log tail`, and returns early once `stopped`.
     std::function<void(std::chrono::seconds, const std::function<bool()>& stopped)> wait;
+    // Names the system of the connection flags ("host:port/001"), for releases
+    // that do not say their own name.
+    std::function<std::string(const CommandArgs&)> connection;
 };
 
 // log app / jobs / gateway / export / tail / show (docs/log-export.md).

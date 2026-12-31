@@ -23,6 +23,7 @@
 #include <memory>
 #include <optional>
 #include <ostream>
+#include <set>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -88,11 +89,6 @@ std::string Cell(const std::string& raw, std::size_t width) {
     return text.substr(0, end) + "..";
 }
 
-std::string ShortNumber(const std::string& number) {
-    const auto first = number.find_first_not_of('0');
-    return first == std::string::npos ? "0" : number.substr(first);
-}
-
 // "2026-12-31T08:00:00Z" -> "2026-12-31 08:00:00"; the heading says UTC.
 std::string TableTime(std::string time) {
     if (time.size() == 20) {
@@ -131,12 +127,12 @@ Result<Window, Error> ParseWindow(const CommandArgs& args,
                                   std::chrono::system_clock::time_point now) {
     using R = Result<Window, Error>;
     auto since = ParseLogTime(Flag(args, "since").value_or("24h"), LogBound::Since, now);
-    if (since.IsErr()) return R::Err(std::move(since).Error());
+    if (since.IsErr()) return R::Err(Invalid("--since " + since.Error().message));
     Window window;
     window.since = std::move(since).Value();
     if (const auto text = Flag(args, "until")) {
         auto until = ParseLogTime(*text, LogBound::Until, now);
-        if (until.IsErr()) return R::Err(std::move(until).Error());
+        if (until.IsErr()) return R::Err(Invalid("--until " + until.Error().message));
         if (until.Value() < window.since) {
             return R::Err(Invalid("--until " + until.Value() + " is before --since " +
                                   window.since));
@@ -239,13 +235,13 @@ int LogApp(const CommandArgs& args, const LogCommandContext& context) {
     std::vector<std::vector<std::string>> rows;
     for (const auto& log : list.logs) {
         const auto object = log.subobject.empty() ? log.object : log.object + " " + log.subobject;
-        rows.push_back({TableTime(log.time), ShortNumber(log.number), Cell(object, 24),
+        rows.push_back({TableTime(log.time), ShortLogNumber(log.number), Cell(object, 24),
                         Cell(log.external_id, 18), log.user, std::to_string(log.error_count),
                         std::to_string(log.message_count)});
     }
     fmt.PrintTable({"Time (UTC)", "Log", "Object", "External id", "User", "Errors", "Msgs"}, rows);
     if (list.truncated) NoticeMore(context, list.logs.size(), "logs");
-    context.err << "Messages of a log: erpl-adt log show " << ShortNumber(list.logs[0].number)
+    context.err << "Messages of a log: erpl-adt log show " << ShortLogNumber(list.logs[0].number)
                 << "\n";
     return 0;
 }
@@ -412,7 +408,7 @@ int LogShow(const CommandArgs& args, const LogCommandContext& context) {
         fmt.PrintJson(Dump(AppLogToJson(header, messages)));
     } else {
         auto& out = context.out;
-        out << "Log          " << ShortNumber(header.number) << "\n"
+        out << "Log          " << ShortLogNumber(header.number) << "\n"
             << "Time (UTC)   " << TableTime(header.time) << "\n"
             << "Object       " << header.object
             << (header.subobject.empty() ? "" : " / " + header.subobject) << "\n";
@@ -574,11 +570,15 @@ Result<ExportRequest, Error> ParseExport(const CommandArgs& args,
     request.sources = std::move(sources).Value();
     std::istringstream files(Flag(args, "after").value_or(""));
     for (std::string file; std::getline(files, file);) request.after.push_back(file);
-    if (Flag(args, "since") || Flag(args, "until")) {
+    if (Flag(args, "since")) {
         auto window = ParseWindow(args, now);
         if (window.IsErr()) return R::Err(std::move(window).Error());
-        if (Flag(args, "since")) request.since = window.Value().since;
+        request.since = window.Value().since;
         request.until = window.Value().until;
+    } else if (const auto text = Flag(args, "until")) {
+        auto until = ParseLogTime(*text, LogBound::Until, now);
+        if (until.IsErr()) return R::Err(Invalid("--until " + until.Error().message));
+        request.until = until.Value();
     }
     if (const auto text = Flag(args, "overlap")) {
         const auto overlap = ParseLogAge(*text);
@@ -629,7 +629,30 @@ struct RunningExport {
     bool repaired = false;
 };
 
-Result<RunningExport, Error> StartExport(const ExportRequest& request, const std::string& since,
+// Takes what SAP has now as known, so that a tail starts with what comes next:
+// also when the clocks differ, and when SAP stamped a log before the start and
+// commits it later.
+void TakeAsKnown(RunningExport& run, const ExportRequest& request,
+                 const LogCommandContext& context) {
+    auto& checkpoint = *run.state.checkpoint;
+    const bool messages = checkpoint.messages;
+    checkpoint.messages = false;  // the headers say how many there are
+    LogReader::Options options;
+    options.overlap = request.overlap;
+    LogReader reader(
+        *run.session, run.state,
+        [](const auto&, const auto&) { return Result<void, Error>::Ok(); }, context.now,
+        std::move(options));
+    // An error comes again in the first round, and is told there.
+    for (const auto& source : LogSources()) {
+        if (checkpoint.sources.count(source) != 0) static_cast<void>(reader.Read(source));
+    }
+    checkpoint.messages = messages;
+}
+
+// `since`: where a new export starts; none: with what comes next.
+Result<RunningExport, Error> StartExport(const ExportRequest& request,
+                                         const std::optional<std::string>& since,
                                          const CommandArgs& args,
                                          const LogCommandContext& context) {
     using R = Result<RunningExport, Error>;
@@ -667,14 +690,18 @@ Result<RunningExport, Error> StartExport(const ExportRequest& request, const std
     auto session = context.open_session(args);
     if (session.IsErr()) return R::Err(std::move(session).Error());
     run.session = std::move(session).Value();
-    auto system = ReadLogSystem(*run.session, Flag(args, "host").value_or("SAP") + "/" +
-                                                  Flag(args, "client").value_or(""));
+    auto system = ReadLogSystem(*run.session, context.connection(args));
     if (system.IsErr()) return R::Err(std::move(system).Error());
     for (const auto* state : {&earlier, &run.state}) {
         if (!state->checkpoint) continue;
         if (const auto error = Contradiction(request, *state->checkpoint, system.Value())) {
             return R::Err(*error);
         }
+    }
+    if (!earlier.checkpoint && !run.state.checkpoint && since && request.until &&
+        *request.until < *since) {
+        return R::Err(Invalid("--until " + *request.until + " is before the start, " + *since +
+                              "; say where to start with --since"));
     }
     if (!run.store && !request.out.empty()) {
         if (const auto error = open()) return R::Err(*error);
@@ -687,19 +714,21 @@ Result<RunningExport, Error> StartExport(const ExportRequest& request, const std
         first.system = system.Value();
         first.messages = request.messages;
         first.written = DumpTime(context.now());
+        const auto start = since.value_or(EarlierBy(first.written, request.overlap));
         for (const auto& source : request.sources.value_or(LogSources())) {
-            first.sources[source] = {since, since, {}};
+            first.sources[source] = {start, start, {}};
         }
         run.state.checkpoint = std::move(first);
+        if (!since) TakeAsKnown(run, request, context);
     }
     if (run.store && new_file) {
         // What the earlier file has of the last days, so that the next run
         // needs only the new file.
         auto first = *run.state.checkpoint;
-        if (!request.after.empty()) {
+        if (!request.after.empty() || !since) {
             auto from = first.written;
             for (const auto& entry : first.sources) from = std::min(from, entry.second.position);
-            first.before = run.state.IdsSince(
+            first.carried = run.state.IdsSince(
                 EarlierBy(from, std::max<std::chrono::seconds>(std::chrono::hours(48),
                                                                request.overlap)));
         }
@@ -708,6 +737,30 @@ Result<RunningExport, Error> StartExport(const ExportRequest& request, const std
     }
     return R::Ok(std::move(run));
 }
+
+volatile std::sig_atomic_t g_stop = 0;
+
+// The second Ctrl-C ends at once, also in the middle of a request.
+void OnStop(int signal) {
+    g_stop = 1;
+    std::signal(signal, SIG_DFL);
+}
+
+// Ctrl-C ends a command at the next safe point as long as this lives.
+class StopOnSignal {
+public:
+    StopOnSignal() {
+        g_stop = 0;
+        std::signal(SIGINT, OnStop);
+        std::signal(SIGTERM, OnStop);
+    }
+    ~StopOnSignal() {
+        std::signal(SIGINT, SIG_DFL);
+        std::signal(SIGTERM, SIG_DFL);
+    }
+    StopOnSignal(const StopOnSignal&) = delete;
+    StopOnSignal& operator=(const StopOnSignal&) = delete;
+};
 
 int LogExport(const CommandArgs& args, const LogCommandContext& context) {
     const auto fmt = Formatter(args, context);
@@ -731,17 +784,31 @@ int LogExport(const CommandArgs& args, const LogCommandContext& context) {
     LogReader::Options options;
     options.until = request.until;
     options.overlap = request.overlap;
+    const StopOnSignal stop;
+    options.interrupted = [] { return g_stop != 0; };
+    std::string reading;
+    std::size_t written = 0;
+    auto told = context.now();
     LogReader reader(
         *run.session, state,
         [&](const std::vector<LogEvent>& events, const LogCheckpoint& checkpoint) {
-            return run.store->Append(events, checkpoint);
+            auto stored = run.store->Append(events, checkpoint);
+            written += events.size();
+            if (stored.IsOk() && context.now() - told >= std::chrono::seconds(10)) {
+                told = context.now();
+                context.err << reading << ": " << written << " new events, read to "
+                            << TableTime(checkpoint.sources.at(reading).position) << " UTC ...\n";
+            }
+            return stored;
         },
         context.now, std::move(options));
     std::vector<LogSourceResult> results;
     for (const auto& source : LogSources()) {
         if (state.checkpoint->sources.count(source) == 0) continue;
+        reading = source;
+        written = 0;
         results.push_back(reader.Read(source));
-        if (results.back().store_failed) break;
+        if (results.back().store_failed || g_stop != 0) break;
     }
 
     int code = 0;
@@ -754,7 +821,7 @@ int LogExport(const CommandArgs& args, const LogCommandContext& context) {
         nlohmann::json entry = {{"source", result.source},
                                 {"events", result.events},
                                 {"read_to", at.position},
-                                {"complete", !result.error},
+                                {"complete", !result.error && !result.interrupted},
                                 {"warnings", result.warnings}};
         if (result.error) {
             entry["error"] = result.error->message;
@@ -762,7 +829,7 @@ int LogExport(const CommandArgs& args, const LogCommandContext& context) {
         }
         summary["sources"].push_back(std::move(entry));
         rows.push_back({result.source, std::to_string(result.events), TableTime(at.position),
-                        result.error ? "incomplete" : "complete"});
+                        result.error || result.interrupted ? "incomplete" : "complete"});
     }
     if (fmt.IsJsonMode()) {
         fmt.PrintJson(Dump(summary));
@@ -771,6 +838,10 @@ int LogExport(const CommandArgs& args, const LogCommandContext& context) {
         context.err << "Written to " << request.out
                     << ". Run the same command again for what comes next.\n";
     }
+    if (g_stop != 0) {
+        context.err << "Stopped; the same command continues where this one ended.\n";
+        code = 130;
+    }
     for (const auto& result : results) {
         std::vector<std::string> warnings;
         for (const auto& warning : result.warnings) warnings.push_back(result.source + ": " + warning);
@@ -778,14 +849,6 @@ int LogExport(const CommandArgs& args, const LogCommandContext& context) {
         if (result.error) fmt.PrintError(*result.error);
     }
     return code;
-}
-
-volatile std::sig_atomic_t g_stop = 0;
-
-// The second Ctrl-C ends at once, also in the middle of a request.
-void OnStop(int signal) {
-    g_stop = 1;
-    std::signal(signal, SIG_DFL);
 }
 
 // "10s" or "1m", at least two seconds.
@@ -829,7 +892,6 @@ int LogTail(const CommandArgs& args, const LogCommandContext& context) {
     auto parsed = ParseExport(args, context.now());
     if (parsed.IsErr()) return Fail(fmt, parsed.Error());
     const auto& request = parsed.Value();
-    if (request.until) return Fail(fmt, Invalid("A tail has no end; use log export with --until"));
     const auto severity = ParseSeverity(Flag(args, "severity").value_or("all"));
     if (severity.IsErr()) return Fail(fmt, severity.Error());
     const int least = severity.Value() == LogSeverity::Error     ? 2
@@ -844,13 +906,11 @@ int LogTail(const CommandArgs& args, const LogCommandContext& context) {
     const bool color = !fmt.IsJsonMode() && !IsSet(args, "no-color") && !NoColorEnvSet() &&
                        (IsSet(args, "color") || IsStdoutTty());
 
-    auto started = StartExport(request, request.since.value_or(DumpTime(context.now())), args, context);
+    auto started = StartExport(request, request.since, args, context);
     if (started.IsErr()) return Fail(fmt, started.Error());
     auto run = std::move(started).Value();
 
-    g_stop = 0;
-    std::signal(SIGINT, OnStop);
-    std::signal(SIGTERM, OnStop);
+    const StopOnSignal stop;
     const auto stopped = [&] { return g_stop != 0 || !context.out; };
     std::vector<std::string> sources;
     for (const auto& source : LogSources()) {
@@ -879,25 +939,43 @@ int LogTail(const CommandArgs& args, const LogCommandContext& context) {
     int code = 0;
     int failures = 0;           // rounds in a row without a connection
     bool logon_again = false;   // the logon after a 401 was already repeated
+    bool busy = false;          // another program has the file open
+    std::set<std::string> answered;           // sources that worked at least once
     std::map<std::string, std::string> told;  // the last problem of each source
+    std::optional<LogReader> reader;
     while (!stopped() && !sources.empty()) {
-        run.session->SetReadTimeout(std::chrono::seconds(60));
-        LogReader::Options options;
-        options.overlap = request.overlap;
-        options.interrupted = stopped;
-        LogReader reader(*run.session, run.state, write, context.now, std::move(options));
+        if (!reader) {
+            if (!Flag(args, "timeout")) run.session->SetReadTimeout(std::chrono::seconds(60));
+            LogReader::Options options;
+            options.overlap = request.overlap;
+            options.interrupted = stopped;
+            reader.emplace(*run.session, run.state, write, context.now, std::move(options));
+        }
         std::optional<Error> lost;
         std::optional<Error> logged_off;
         const auto round = sources;
         for (const auto& source : round) {
             if (stopped()) break;
-            const auto result = reader.Read(source);
+            const auto result = reader->Read(source);
+            if (result.store_failed && result.error->category == ErrorCategory::LockConflict) {
+                if (!busy) {
+                    context.err << request.out << " is open in another program; new entries are "
+                                                  "written and shown when it is closed.\n";
+                }
+                busy = true;
+                break;
+            }
             if (result.store_failed) {
                 code = Fail(fmt, *result.error);
                 sources.clear();
                 break;
             }
+            if (result.events > 0 && busy) {
+                busy = false;
+                context.err << request.out << " is written again; nothing was missed.\n";
+            }
             if (!result.error) {
+                answered.insert(source);
                 for (const auto& warning : result.warnings) {
                     if (told[source] != warning) fmt.PrintWarnings({source + ": " + warning});
                     told[source] = warning;
@@ -912,6 +990,8 @@ int LogTail(const CommandArgs& args, const LogCommandContext& context) {
             }
             if (IsConnectionLost(error)) {
                 lost = error;
+                // One slow answer says nothing about the other sources.
+                if (error.category == ErrorCategory::Timeout) continue;
                 break;
             }
             if (told[source] != error.message) {
@@ -919,7 +999,8 @@ int LogTail(const CommandArgs& args, const LogCommandContext& context) {
                 fmt.PrintError(error);
             }
             told[source] = error.message;
-            if (result.refused) {
+            // One that worked before can come back, as after a restart of SAP.
+            if (result.refused && answered.count(source) == 0) {
                 context.err << "The source " << source << " is not watched any more.\n";
                 sources.erase(std::find(sources.begin(), sources.end(), source));
                 code = error.ExitCode();
@@ -938,6 +1019,7 @@ int LogTail(const CommandArgs& args, const LogCommandContext& context) {
                 code = Fail(fmt, session.Error());
                 break;
             }
+            reader.reset();
             run.session = std::move(session).Value();
             continue;
         }
@@ -956,10 +1038,7 @@ int LogTail(const CommandArgs& args, const LogCommandContext& context) {
         }
         context.wait(wait, stopped);
     }
-    std::signal(SIGINT, SIG_DFL);
-    std::signal(SIGTERM, SIG_DFL);
-    // Ended by the user: a source that was refused has been named before.
-    return g_stop != 0 ? 0 : code;
+    return code;
 }
 
 // Name and duration of the command, nothing of its content.
@@ -1121,6 +1200,9 @@ void RegisterLogCommands(CommandRouter& router, LogCommandContext context) {
             {"out", "<file>", "Also write to logs.jsonl, logs.csv or logs.duckdb", false},
             {"format", "<name>", "jsonl, csv or duckdb, if the file name does not say it", false},
             {"no-messages", "", "Application logs as one line each, without their messages", false},
+            {"after", "<file>", "Continue this earlier export in a new --out; repeat for more", false},
+            {"overlap", "<age>", "Look again at what is this much older than the last round, for logs "
+                                 "that were saved late (default: 15m)", false},
         };
         help.examples = {
             "erpl-adt log tail",

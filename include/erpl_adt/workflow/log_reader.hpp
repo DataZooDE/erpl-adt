@@ -23,13 +23,17 @@ struct LogSourceResult {
     std::optional<Error> error;         // the source was not read to its end
     bool store_failed = false;          // the error is one of the export file
     bool refused = false;               // SAP answered 403 or 404 for the source itself
+    bool interrupted = false;
     std::vector<std::string> warnings;
 };
 
 // Reads what is new since the last checkpoint and hands it to `write`, in
 // batches, oldest first. The position of a source moves only with a batch that
 // was written, so whatever interrupts a run, the next one continues without a
-// gap; what it reads twice is recognised by the id.
+// gap; what it reads twice is recognised by the id. The messages of a log that
+// could not be read are asked for again, with growing pauses. What SAP cannot
+// give any more becomes an event of its own ("gateway:gap:..."), so that the
+// export shows it.
 class LogReader {
 public:
     using Write =
@@ -57,13 +61,18 @@ private:
     void ReadJobs(LogSourceResult& result);
     void ReadGateway(LogSourceResult& result);
     void ReadDumps(LogSourceResult& result);
-    void WriteAll(LogSourceResult& result, std::vector<LogEvent> events);
+    void ReadJobsByDay(LogSourceResult& result, const std::string& since);
+    // `to`: how far the events reach; "" is the time of the last one.
+    void WriteAll(LogSourceResult& result, std::vector<LogEvent> events, const std::string& to = "");
+    void WriteFeed(LogSourceResult& result, std::vector<LogEvent> events, bool truncated,
+                   const std::string& what);
 
     IAdtSession& session_;
     LogState& state_;
     Write write_;
     Clock now_;
     Options options_;
+    std::string time_zone_;  // of the SAP system, for the jobs
 };
 
 }  // namespace erpl_adt
