@@ -320,7 +320,11 @@ Result<OpenedLogStore, Error> OpenLogStore(const fs::path& name, LogFormat forma
         return R::Err(NoExport(path, "it is not a file"));
     }
     auto lock = AcquireFileWriteLock(path);
-    if (lock.IsErr()) return R::Err(StoreError(path, lock.Error()));
+    if (lock.IsErr()) {
+        return R::Err(StoreError(path, "is not free: " + lock.Error() +
+                                           " A log export or tail may be writing it.",
+                                 ErrorCategory::LockConflict));
+    }
 
     OpenedLogStore opened;
     const auto size = fs::file_size(path, error);

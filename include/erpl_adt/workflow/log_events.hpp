@@ -4,6 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
@@ -63,10 +64,10 @@ struct LogState {
     std::optional<LogCheckpoint> checkpoint;             // the last one
     struct Seen {
         int message = 0;  // the highest one written
-        long time = 0;    // seconds since 1970
+        std::int64_t time = 0;  // seconds since 1970
     };
     std::unordered_map<std::string, Seen> app_messages;  // by log number
-    std::unordered_map<std::string, long> ids;           // all others, with their time
+    std::unordered_map<std::string, std::int64_t> ids;           // all others, with their time
 
     // `time` as in the event; "" counts as recent.
     void Add(const std::string& id, const std::string& time);
@@ -76,9 +77,9 @@ struct LogState {
     // The ids of everything from `since` on, for LogCheckpoint::carried.
     [[nodiscard]] std::vector<std::pair<std::string, std::string>> IdsSince(
         const std::string& since) const;
-    // Drops the ids from before `time`, but for application logs: an old one
-    // can still grow.
-    void Forget(const std::string& time);
+    // Drops the ids of a source from before `time`, but for application logs:
+    // an old one can still grow.
+    void Forget(const std::string& source, const std::string& time);
 };
 
 [[nodiscard]] const std::vector<std::string>& LogSources();

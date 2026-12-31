@@ -3,6 +3,7 @@
 #include <erpl_adt/core/result.hpp>
 
 #include <chrono>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -25,7 +26,7 @@ enum class LogBound { Since, Until };
 [[nodiscard]] bool IsLogTime(std::string_view text);
 
 // Seconds since 1970 of "2026-12-31T08:00:00[Z]".
-[[nodiscard]] long UtcSeconds(const std::string& time);
+[[nodiscard]] std::int64_t UtcSeconds(const std::string& time);
 
 [[nodiscard]] std::string EarlierBy(const std::string& utc, std::chrono::seconds by);
 

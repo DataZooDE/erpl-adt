@@ -165,7 +165,9 @@ TailRun Tail(std::vector<std::unique_ptr<MockAdtSession>> sessions, std::size_t 
             out, err,
             [&](std::chrono::seconds time, const std::function<bool()>&) {
                 run.waits.push_back(static_cast<long>(time.count()));
-                if (run.waits.size() >= rounds) std::raise(SIGINT);
+                if (run.waits.size() < rounds) return;
+                std::raise(SIGINT);
+                std::raise(SIGINT);  // as `timeout` does
             },
             [](const CommandArgs&) { return std::string("host:50000/001"); }});
     std::vector<std::string> words = {"erpl-adt", "log", "tail", "--no-color", "--source=app",

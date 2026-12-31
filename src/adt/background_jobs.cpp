@@ -270,7 +270,7 @@ private:
         }
         const auto& from = list_.utc ? job.started : job.started_local;
         const auto& to = list_.utc ? job.ended : job.ended_local;
-        if (!from.empty() && !to.empty()) job.seconds = std::max(0L, UtcSeconds(to) - UtcSeconds(from));
+        if (!from.empty() && !to.empty()) job.seconds = static_cast<long>(std::max<std::int64_t>(0, UtcSeconds(to) - UtcSeconds(from)));
         return job;
     }
 

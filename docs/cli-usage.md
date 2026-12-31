@@ -809,6 +809,7 @@ The deploy workflow is an idempotent state machine: `discover → create package
 | 8 | ATC check error, or a priority-1 ATC finding (`check`) / an error from `source check`, or an object SAP did not check |
 | 9 | Transport error |
 | 10 | Timeout |
+| 11 | Incomplete: `log export` could not read everything yet, or SAP does not have it any more. What was read is in the file |
 | 99 | Internal error (JSON category `internal`), or a run that ended in a short dump (`runtime_dump`) |
 
 5, 7 and 8 also report *outcomes*: the run worked, but what it found should stop a

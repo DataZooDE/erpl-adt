@@ -13,7 +13,7 @@ namespace erpl_adt {
 
 namespace {
 
-constexpr long kUnknownTime = std::numeric_limits<long>::max();
+constexpr std::int64_t kUnknownTime = std::numeric_limits<std::int64_t>::max();
 
 // "app:28724:3" -> {"28724", 3}; nullopt for any other id.
 std::optional<std::pair<std::string, int>> AppMessage(const std::string& id) {
@@ -37,7 +37,7 @@ const std::vector<std::string>& LogSources() {
 }
 
 void LogState::Add(const std::string& id, const std::string& time) {
-    const long seconds = time.empty() ? kUnknownTime : UtcSeconds(time);
+    const std::int64_t seconds = time.empty() ? kUnknownTime : UtcSeconds(time);
     if (const auto message = AppMessage(id)) {
         auto& seen = app_messages.emplace(message->first, Seen{message->second, seconds}).first->second;
         seen.message = std::max(seen.message, message->second);
@@ -47,17 +47,19 @@ void LogState::Add(const std::string& id, const std::string& time) {
     }
 }
 
-void LogState::Forget(const std::string& time) {
-    const long before = UtcSeconds(time);
+void LogState::Forget(const std::string& source, const std::string& time) {
+    const auto prefix = source + ":";
+    const std::int64_t before = UtcSeconds(time);
     for (auto it = ids.begin(); it != ids.end();) {
-        it = it->second < before ? ids.erase(it) : std::next(it);
+        const bool drop = it->second < before && it->first.rfind(prefix, 0) == 0;
+        it = drop ? ids.erase(it) : std::next(it);
     }
 }
 
 std::vector<std::pair<std::string, std::string>> LogState::IdsSince(
     const std::string& since) const {
-    const long from = UtcSeconds(since);
-    const auto text = [](long time) {
+    const std::int64_t from = UtcSeconds(since);
+    const auto text = [](std::int64_t time) {
         return time == kUnknownTime
                    ? std::string()
                    : DumpTime(std::chrono::system_clock::time_point(std::chrono::seconds(time)));

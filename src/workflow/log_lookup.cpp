@@ -50,6 +50,12 @@ Result<LogId, Error> ParseLogId(const std::string& text) {
         auto id = NormalizeDumpId(rest);
         if (id.IsOk()) return R::Ok(LogId{"dumps", id.Value(), ""});
     }
+    if (rest.rfind("gap:", 0) == 0) {
+        return R::Err(Error{"ShowLog", "", std::nullopt,
+                            "'" + text + "' marks entries that SAP could not give; there is no "
+                            "more than its text in the export",
+                            std::nullopt, ErrorCategory::Validation});
+    }
     return R::Err(Error{"ShowLog", "", std::nullopt,
                         "'" + text + "' is not an id; use the number of an application log, the id of a "
                         "Gateway error, or the id of an exported event such as app:28724:2",

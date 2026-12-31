@@ -11,6 +11,7 @@ release); same-day re-cuts append `.N`. Earlier releases are described in their 
 - **[feat]** `log export` writes these logs and short dumps to JSON lines, CSV or DuckDB. Run again, it appends only what
   is new; the file itself holds the position. `--after` continues a rotated file.
 - **[feat]** `log tail` prints new entries as they appear, with `--out` also to such a file.
+- **[feat]** Exit code 11 (`incomplete`): `log export` could not read everything; the message says whether it comes later.
 - **[feat]** MCP tools `adt_list_logs` and `adt_show_log` (read only).
 
 ## v2026.12.31

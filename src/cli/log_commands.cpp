@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <csignal>
+#include <ctime>
 #include <filesystem>
 #include <functional>
 #include <initializer_list>
@@ -604,8 +605,12 @@ std::optional<Error> Contradiction(const ExportRequest& request, const LogCheckp
         return Invalid("The export is of system " + saved.system + ", this is " + system + "." +
                        other);
     }
-    if (request.since) {
-        return Invalid("The export continues where it stopped, so --since cannot be used." + other);
+    // The same command every time, as in cron, is fine: its start is in there.
+    for (const auto& entry : saved.sources) {
+        if (request.since && *request.since < entry.second.start) {
+            return Invalid("The export starts at " + entry.second.start + ", so --since " +
+                           *request.since + " cannot be added." + other);
+        }
     }
     std::vector<std::string> sources;
     for (const auto& name : LogSources()) {
@@ -643,9 +648,11 @@ void TakeAsKnown(RunningExport& run, const ExportRequest& request,
         *run.session, run.state,
         [](const auto&, const auto&) { return Result<void, Error>::Ok(); }, context.now,
         std::move(options));
-    // An error comes again in the first round, and is told there.
+    // The error itself comes again in the first round, and is told there.
     for (const auto& source : LogSources()) {
-        if (checkpoint.sources.count(source) != 0) static_cast<void>(reader.Read(source));
+        if (checkpoint.sources.count(source) == 0 || !reader.Read(source).error) continue;
+        context.err << source << ": what SAP has now could not be read; entries of the last minutes "
+                                 "may be shown.\n";
     }
     checkpoint.messages = messages;
 }
@@ -739,11 +746,20 @@ Result<RunningExport, Error> StartExport(const ExportRequest& request,
 }
 
 volatile std::sig_atomic_t g_stop = 0;
+volatile std::time_t g_stop_time = 0;
 
-// The second Ctrl-C ends at once, also in the middle of a request.
+// A second Ctrl-C ends at once, also in the middle of a request. Not one in the
+// same moment: `timeout` sends its signal twice.
 void OnStop(int signal) {
+    const auto now = std::time(nullptr);
+    if (g_stop != 0 && now - g_stop_time > 1) {
+        std::signal(signal, SIG_DFL);
+        std::raise(signal);
+        return;
+    }
+    if (g_stop == 0) g_stop_time = now;
     g_stop = 1;
-    std::signal(signal, SIG_DFL);
+    std::signal(signal, OnStop);  // Windows takes the handler away
 }
 
 // Ctrl-C ends a command at the next safe point as long as this lives.
@@ -828,13 +844,14 @@ int LogExport(const CommandArgs& args, const LogCommandContext& context) {
             if (code == 0) code = result.error->ExitCode();
         }
         summary["sources"].push_back(std::move(entry));
-        rows.push_back({result.source, std::to_string(result.events), TableTime(at.position),
+        rows.push_back({result.source, std::to_string(result.events),
+                        at.position == at.start ? "-" : TableTime(at.position),
                         result.error || result.interrupted ? "incomplete" : "complete"});
     }
     if (fmt.IsJsonMode()) {
         fmt.PrintJson(Dump(summary));
     } else {
-        fmt.PrintTable({"Source", "New events", "Read to (UTC)", "Status"}, rows);
+        fmt.PrintTable({"Source", "New events", "Last entry (UTC)", "Status"}, rows);
         context.err << "Written to " << request.out
                     << ". Run the same command again for what comes next.\n";
     }
@@ -953,6 +970,7 @@ int LogTail(const CommandArgs& args, const LogCommandContext& context) {
         }
         std::optional<Error> lost;
         std::optional<Error> logged_off;
+        bool clean = true;  // every source was read to its end
         const auto round = sources;
         for (const auto& source : round) {
             if (stopped()) break;
@@ -970,9 +988,10 @@ int LogTail(const CommandArgs& args, const LogCommandContext& context) {
                 sources.clear();
                 break;
             }
+            clean = clean && !result.error;
             if (result.events > 0 && busy) {
                 busy = false;
-                context.err << request.out << " is written again; nothing was missed.\n";
+                context.err << request.out << " is written again.\n";
             }
             if (!result.error) {
                 answered.insert(source);
@@ -1032,7 +1051,9 @@ int LogTail(const CommandArgs& args, const LogCommandContext& context) {
                             wait * (1 << std::min(failures, 5)));
             ++failures;
         } else {
-            if (failures > 0) context.err << "SAP answers again; nothing was missed.\n";
+            if (failures > 0) {
+                context.err << "SAP answers again" << (clean ? "; nothing was missed" : "") << ".\n";
+            }
             failures = 0;
             logon_again = false;
         }

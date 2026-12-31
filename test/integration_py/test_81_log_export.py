@@ -366,7 +366,8 @@ class TestShipLogsEveryQuarterOfAnHour:
         assert of_run(one, run) == ORDER_MESSAGES
 
         order_import.run()
-        cli.run_ok("log", "export", "--out", str(out))
+        # The same command every time, as in a crontab.
+        cli.run_ok("log", "export", "--out", str(out), "--source", "app", "--since", "5m")
         two = exported(out)
         assert two[:len(one)] == one or suffix == ".duckdb", "what was written stays"
         assert of_run(two, run) == ORDER_MESSAGES * 2
@@ -569,6 +570,18 @@ class TestATailOnABadDay:
         finally:
             tail.process.kill()
             line.server.close()
+        # A shell that may write keeps everybody else out.
+        with subprocess.Popen(["duckdb", str(out)], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, text=True) as shell:
+            shell.stdin.write("SELECT 'open';\n")
+            shell.stdin.flush()
+            while "open" not in shell.stdout.readline():
+                pass
+            refused = cli.run("log", "export", "--out", str(out))
+            assert refused.returncode == 6 and "another program" in refused.stderr, refused.stderr
+            shell.stdin.close()
+        cli.run_ok("log", "export", "--out", str(out))
+
         rows = json.loads(subprocess.run(
             ["duckdb", "-readonly", "-json", str(out),
              f"SELECT text FROM log_app WHERE external_id = '{order_import.run_id}'"],

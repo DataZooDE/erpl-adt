@@ -107,12 +107,12 @@ struct FileIsBusy : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
-// While somebody queries the file it cannot be opened for writing; most
-// queries are short.
-Database OpenToWrite(const std::filesystem::path& path) {
+// While another program has the file open it cannot be opened for writing, and
+// not even for reading if that one may write. Most queries are short.
+Database OpenPatiently(const std::filesystem::path& path, bool read_only) {
     for (int attempt = 1;; ++attempt) {
         try {
-            return Open(path, false);
+            return Open(path, read_only);
         } catch (const std::exception& e) {
             if (attempt == 10) throw FileIsBusy(duckdb::ErrorData(e).Message());
         }
@@ -140,7 +140,7 @@ Result<T, Error> Guarded(const std::filesystem::path& path, Work&& work) {
         return work();
     } catch (const FileIsBusy& e) {
         return Result<T, Error>::Err(StoreError(
-            path, std::string("cannot be opened for writing; another program may have it open (") +
+            path, std::string("cannot be opened; another program may have it open (") +
                       e.what() + ")",
             ErrorCategory::LockConflict));
     } catch (const std::exception& e) {
@@ -153,7 +153,7 @@ Result<T, Error> Guarded(const std::filesystem::path& path, Work&& work) {
 Result<LogState, Error> DuckDbLogStore::Load(const std::filesystem::path& path) {
     using R = Result<LogState, Error>;
     return Guarded<LogState>(path, [&]() -> R {
-        auto database = Open(path, true);
+        auto database = OpenPatiently(path, true);
         auto& con = *database.con;
         int64_t tables = 0;
         ForEachRow(con,
@@ -216,7 +216,7 @@ Result<void, Error> DuckDbLogStore::Append(const std::vector<LogEvent>& events,
         std::filesystem::remove(log, ignored);
     }
     auto written = Guarded<void>(path_, [&] {
-        auto database = OpenToWrite(path);
+        auto database = OpenPatiently(path, false);
         auto& con = *database.con;
         con.BeginTransaction();
         if (is_new_) Must(con, kSchema);

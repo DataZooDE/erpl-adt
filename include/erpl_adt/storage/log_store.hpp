@@ -23,8 +23,8 @@ enum class LogFormat { Jsonl, Csv, DuckDb };
 class ILogStore {
 public:
     virtual ~ILogStore() = default;
-    // Writes the events and then the checkpoint; both are on disk when it
-    // returns. After an error the file may hold a part of the events, which the
+    // Writes the events and then the checkpoint; both are handed to the
+    // operating system when it returns. After an error the file may hold a part of the events, which the
     // next run recognises (JSONL, CSV) or nothing of them (DuckDB). The error is
     // a LockConflict while another program has the DuckDB file open.
     [[nodiscard]] virtual Result<void, Error> Append(const std::vector<LogEvent>& events,

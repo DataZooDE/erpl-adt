@@ -19,6 +19,29 @@ Response Http(int status, const std::string& body) {
     return Response::Ok(HttpResponse{status, {}, body});
 }
 
+// The answer to a query of any table: one row per job {name, status, start, end},
+// times as "20261231080000". The columns of TTZCU and TBTCP are in it, too.
+Response Jobs(const std::vector<std::vector<std::string>>& jobs, int total = -1) {
+    const std::vector<std::pair<std::string, std::size_t>> columns = {
+        {"JOBNAME", 0}, {"STATUS", 1}, {"STRTDATE", 2}, {"STRTTIME", 2}, {"ENDDATE", 3},
+        {"ENDTIME", 3}, {"JOBCOUNT", 9}, {"SDLUNAME", 9}, {"STEPCOUNT", 9}, {"EXECSERVER", 9},
+        {"PROGNAME", 9}, {"TZONESYS", 8}};
+    std::string xml = "<p:tableData xmlns:p=\"x\"><p:totalRows>" +
+                      std::to_string(total < 0 ? static_cast<int>(jobs.size()) : total) +
+                      "</p:totalRows>";
+    for (const auto& [name, at] : columns) {
+        xml += "<p:columns><p:metadata p:name=\"" + name + "\"/><p:dataSet>";
+        for (const auto& job : jobs) {
+            auto value = at == 9 ? "1" : at == 8 ? "UTC" : job[at];
+            if (name.find("DATE") != std::string::npos) value = value.substr(0, 8);
+            if (name.find("TIME") != std::string::npos && !value.empty()) value = value.substr(8);
+            xml += "<p:data>" + value + "</p:data>";
+        }
+        xml += "</p:dataSet></p:columns>";
+    }
+    return Http(200, xml + "</p:tableData>");
+}
+
 struct Log {
     std::string number;
     std::string time;  // as SAP keeps it
@@ -93,11 +116,16 @@ struct Run {
 
     long now = 1798718400;  // 2026-12-31T12:00:00Z
 
+    std::optional<std::string> until;
+
     LogSourceResult Read(const std::string& source = "app") {
+        LogReader::Options options;
+        options.until = until;
         LogReader reader(
             mock, state,
             [this](const std::vector<LogEvent>& events, const LogCheckpoint&) {
-                if (disk_full || writes >= fail_after) {
+                if (disk_full || writes == fail_after) {
+                    ++writes;
                     return Result<void, Error>::Err(
                         Error{"LogExport", "", std::nullopt, "disk full", std::nullopt,
                               ErrorCategory::Internal});
@@ -106,7 +134,8 @@ struct Run {
                 written.insert(written.end(), events.begin(), events.end());
                 return Result<void, Error>::Ok();
             },
-            [this] { return std::chrono::system_clock::time_point(std::chrono::seconds(now)); }, {});
+            [this] { return std::chrono::system_clock::time_point(std::chrono::seconds(now)); },
+            options);
         return reader.Read(source);
     }
 
@@ -330,6 +359,7 @@ TEST_CASE("LogReader: a log that can never be read becomes a visible gap", "[wor
     }
     CHECK(run.Ids() == Ids{"app:1:1-3"});
     CHECK(run.written[0].details["messages"] == "unavailable");
+    CHECK(run.written[0].details["gap"] == true);
     CHECK(run.At().retry.empty());
     CHECK(run.mock.GetCallCount() == 5);
 
@@ -376,4 +406,79 @@ TEST_CASE("LogReader: a log that needs no retry any more is not kept", "[workflo
     run.mock.EnqueuePost(Headers({{"1", "20261231080000", 2}}));
     CHECK_FALSE(run.Read().error);
     CHECK(run.At().retry.empty());
+}
+
+TEST_CASE("LogReader: a failed write forgets no other log", "[workflow][logs]") {
+    Run run;
+    const std::vector<Log> logs = {{"1", "20261231080000", 1}, {"2", "20261231080100", 6000}};
+    run.mock.EnqueuePost(Headers(logs));
+    run.mock.EnqueueGet(Http(500, "dump"));
+    run.mock.EnqueueGet(Http(500, "dump"));
+    CHECK(run.Read().error);
+    REQUIRE(run.At().retry.size() == 2);
+
+    // Both come now, but the file is busy in the middle of it.
+    run.now += 60;
+    run.fail_after = run.writes;
+    run.mock.EnqueuePost(Headers({logs[0]}));
+    run.mock.EnqueueGet(Messages(1));
+    run.mock.EnqueuePost(Headers({logs[1]}));
+    run.mock.EnqueueGet(Messages(6000));
+    CHECK(run.Read().store_failed);
+    CHECK(run.written.empty());
+    CHECK(run.At().retry.size() == 2);
+}
+
+TEST_CASE("LogReader: a missing route is not a deleted log", "[workflow][logs]") {
+    Run run;
+    run.mock.EnqueuePost(Headers({{"1", "20261231080000", 1}}));
+    run.mock.EnqueueGet(Http(500, "dump"));
+    CHECK(run.Read().error);
+    run.now += 60;
+    for (int i = 0; i < 4; ++i) run.mock.EnqueuePost(Http(404, "<html>restarting</html>"));
+    CHECK(run.Read().error);
+    CHECK(run.written.empty());
+    CHECK(run.At().retry.size() == 1);
+}
+
+TEST_CASE("LogReader: --until is also the end of the position", "[workflow][logs]") {
+    Run run;
+    run.now += 5 * 86400;
+    run.until = "2026-12-31T23:59:59Z";
+    // Started in the window, ended two days after it.
+    const auto job = Jobs({{"LONG", "F", "20261231100000", "20270102100000"}});
+    for (int i = 0; i < 4; ++i) run.mock.EnqueuePost(job);
+    const auto result = run.Read("jobs");
+    INFO(result.error.value_or(Error{}).message);
+    CHECK(run.Ids().size() == 1);
+    CHECK(run.At("jobs").position == "2026-12-31T23:59:59Z");
+}
+
+TEST_CASE("LogReader: more jobs than one answer holds are read day by day", "[workflow][logs]") {
+    Run run;
+    run.now += 86400;  // 2027-01-01T12:00
+    const std::vector<std::string> first = {"A", "F", "20261231100000", "20261231110000"};
+    const std::vector<std::string> second = {"B", "F", "20270101100000", "20270101110000"};
+    const std::vector<std::string> running = {"C", "R", "20261231090000", ""};
+    const auto one = [&](const std::vector<std::string>& job, int total = -1) {
+        run.mock.EnqueuePost(Jobs({job}, total));
+    };
+    one(first);  // the time zone
+    for (int i = 0; i < 5; ++i) {  // the page grows until it cannot
+        one(second, 30000);
+        if (i == 4) break;
+    }
+    run.mock.EnqueuePost(Jobs({running}));
+    one(first);  // steps
+    // The first day by end and start, its steps; the second by end, running, steps.
+    one(first); one(first); one(first);
+    one(second); one(running); one(second);
+    const auto result = run.Read("jobs");
+    INFO(result.error.value_or(Error{}).message);
+    std::string ids;
+    for (const auto& id : run.Ids()) ids += id + " ";
+    INFO(ids << run.mock.PostCallCount());
+    CHECK(ids.find("jobs:A:") != std::string::npos);
+    CHECK(ids.find("jobs:B:") != std::string::npos);
+    CHECK(ids.find("jobs:C:") != std::string::npos);
 }
