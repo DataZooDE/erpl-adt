@@ -62,6 +62,13 @@ struct AppLogMessage {
 // "28724" -> "00000000000000028724"; a validation error for anything else.
 [[nodiscard]] Result<std::string, Error> NormalizeLogNumber(const std::string& number);
 
+// The logs saved in [since, until], oldest first, at most `rows`
+// (kMaxBulkPreviewRows); `truncated` when there are later ones.
+[[nodiscard]] Result<AppLogList, Error> ReadAppLogsFrom(IAdtSession& session,
+                                                        const std::string& since,
+                                                        const std::optional<std::string>& until,
+                                                        int rows);
+
 [[nodiscard]] Result<AppLogList, Error> ListAppLogs(IAdtSession& session,
                                                     const AppLogQuery& query);
 

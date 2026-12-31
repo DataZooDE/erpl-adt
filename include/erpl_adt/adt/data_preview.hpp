@@ -22,6 +22,8 @@ namespace erpl_adt {
 // ---------------------------------------------------------------------------
 inline constexpr int kDefaultPreviewRows = 100;
 inline constexpr int kMaxPreviewRows = 1000;
+// For the log readers only. Measured: 17,491 rows of 12 columns in 1.5 s.
+inline constexpr int kMaxBulkPreviewRows = 20000;
 
 // FIELD = VALUE; several filters are joined with AND.
 struct PreviewFilter {
@@ -56,7 +58,7 @@ struct PreviewQuery {
     std::string table;
     std::vector<std::string> columns;  // empty: all
     std::vector<PreviewFilter> where;
-    int rows = kDefaultPreviewRows;    // 1 .. kMaxPreviewRows
+    int rows = kDefaultPreviewRows;    // 1 .. kMaxPreviewRows, or kMaxBulkPreviewRows with bulk
     // FIELD LIKE 'VALUE%', for looking things up; not offered to callers of the
     // tool or the CLI. '_' and '%' in the value match as wildcards.
     std::optional<PreviewFilter> starts_with{};
@@ -66,6 +68,7 @@ struct PreviewQuery {
     std::optional<PreviewChoice> one_of{};
     std::string order_by{};
     // For the log tables, whose newest rows are wanted; not offered to callers.
+    bool bulk = false;
     std::vector<PreviewRange> ranges{};
     std::vector<PreviewUtc> utc{};            // needs `columns`; not on old releases
     std::vector<std::string> newest_first{};  // descending; not with order_by

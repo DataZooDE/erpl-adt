@@ -34,10 +34,12 @@ struct JobEntry {
 struct JobQuery {
     std::vector<std::string> statuses;  // words; empty: aborted, finished, running
     std::optional<std::string> name;    // prefix
+    std::optional<std::string> count;   // with it: exactly this job, whatever its age
     std::optional<std::string> owner;
     std::string since;                  // UTC, see ParseLogTime
     std::optional<std::string> until;
-    int max = 50;                       // 1 .. 1000
+    int max = 50;                       // 1 .. 1000, or kMaxBulkPreviewRows with bulk
+    bool bulk = false;                  // for the export: every job of the window
 };
 
 struct JobList {
@@ -53,6 +55,10 @@ struct JobList {
 [[nodiscard]] Result<std::vector<std::string>, Error> ParseJobStatuses(const std::string& text);
 
 [[nodiscard]] Result<JobList, Error> ListJobs(IAdtSession& session, const JobQuery& query);
+
+// One job, in any status and of any age; NotFound when there is none.
+[[nodiscard]] Result<JobEntry, Error> GetJob(IAdtSession& session, const std::string& name,
+                                             const std::string& count);
 
 [[nodiscard]] nlohmann::json JobToJson(const JobEntry& job);
 

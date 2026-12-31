@@ -212,6 +212,30 @@ When `object run` (or MCP `adt_run_class`) ends in a short dump, the error is ca
 - `ListDumps(session, options)` -- `GET /sap/bc/adt/runtime/dumps?$top=N[&$query=and(equals(user,U))][&from=...]`
 - `GetDump(session, id, full)` -- `GET /sap/bc/adt/runtime/dump/{id}` plus `/unformatted`, `/formatted`, `/summary`
 
+### log -- Application logs, background jobs, OData errors; export and tail
+
+```bash
+erpl-adt log app --severity error --since 12h          # application logs (SLG1) with errors
+erpl-adt log show 28724                                # one log with its messages
+erpl-adt log jobs --status aborted --since 1d          # background jobs (SM37)
+erpl-adt log gateway --since 1h                        # failed OData calls (/IWFND/ERROR_LOG)
+erpl-adt log export --out logs.jsonl                   # also .csv, .duckdb; again: only what is new
+erpl-adt log tail --severity error                     # watch, until Ctrl-C
+```
+
+Times are UTC; `--since` and `--until` take a date, a time or an age (`15m`, `2h`, `1d`). `--owner` filters by user;
+`--user` is the login flag. An id that does not exist exits 2. An export whose sources could not all be read exits
+with the code of the first error and says which one is incomplete. Fields, formats, continuing and limits:
+[SAP logs](log-export.md). The MCP tools are `adt_list_logs` and `adt_show_log`.
+
+`bw applog` is the list Eclipse shows for BW: the logs one user wrote in a time window (default: the logon user, one
+day), without their messages. `log show <number>` has the messages of those logs, too.
+
+**API:**
+- `ListAppLogs`, `GetAppLogMessages` -- table `BALHDR` over the data preview, `GET /sap/bw/modeling/repo/is/applicationlog/{number}`
+- `ListJobs` -- tables `TBTCO`, `TBTCP`, `TTZCU` over the data preview
+- `ListGatewayErrors`, `GetGatewayError` -- `GET /sap/bc/adt/gw/errorlog?$top=N[&$query=and(equals(username,U))]`
+
 ### service -- Publish OData service bindings (SRVB)
 
 ```bash

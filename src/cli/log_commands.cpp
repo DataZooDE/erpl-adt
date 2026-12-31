@@ -2,19 +2,28 @@
 
 #include <erpl_adt/adt/app_logs.hpp>
 #include <erpl_adt/adt/background_jobs.hpp>
+#include <erpl_adt/adt/dumps.hpp>
 #include <erpl_adt/adt/gateway_errors.hpp>
 #include <erpl_adt/adt/log_time.hpp>
 #include <erpl_adt/cli/output_formatter.hpp>
 #include <erpl_adt/core/telemetry.hpp>
 #include <erpl_adt/core/terminal.hpp>
+#include <erpl_adt/storage/log_store.hpp>
+#include <erpl_adt/workflow/log_lookup.hpp>
+#include <erpl_adt/workflow/log_reader.hpp>
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <csignal>
+#include <filesystem>
 #include <functional>
 #include <initializer_list>
+#include <map>
+#include <memory>
 #include <optional>
 #include <ostream>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -58,8 +67,21 @@ std::string Dump(const nlohmann::json& json) {
     return json.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
 
+// Text from SAP for a terminal: one line, and no control sequences.
+std::string Printable(std::string text) {
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const auto c = static_cast<unsigned char>(text[i]);
+        const bool c1 = c == 0xC2U && i + 1 < text.size() &&
+                        static_cast<unsigned char>(text[i + 1]) < 0xA0U;
+        if (c < 0x20U || c == 0x7FU) text[i] = ' ';
+        if (c1) text[i] = text[i + 1] = ' ';
+    }
+    return text;
+}
+
 // Cut for a table cell; JSON always has the whole text.
-std::string Cell(const std::string& text, std::size_t width) {
+std::string Cell(const std::string& raw, std::size_t width) {
+    const auto text = Printable(raw);
     if (text.size() <= width) return text;
     auto end = width - 2;
     while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0U) == 0x80U) --end;
@@ -240,7 +262,7 @@ void PrintFields(std::ostream& out, const char* title, const std::vector<Gateway
         }
         base = std::min(base, field.level);
         out << std::string(static_cast<std::size_t>(2 + field.level - base), ' ') << field.name;
-        if (!field.value.empty()) out << ": " << field.value;
+        if (!field.value.empty()) out << ": " << Printable(field.value);
         out << "\n";
     }
 }
@@ -258,12 +280,12 @@ int ShowGatewayError(const std::string& id, const CommandArgs& args,
         return 0;
     }
     auto& out = context.out;
-    out << "Error        " << error.text << "\n"
+    out << "Error        " << Printable(error.text) << "\n"
         << "Id           " << error.id << "\n";
     if (!error.time.empty()) out << "Time (UTC)   " << TableTime(error.time) << "\n";
     if (!error.type.empty()) out << "Type         " << error.type << "\n";
     if (!error.user.empty()) out << "User         " << error.user << "\n";
-    if (!error.request_uri.empty()) out << "Request      " << error.request_uri << "\n";
+    if (!error.request_uri.empty()) out << "Request      " << Printable(error.request_uri) << "\n";
     PrintFields(out, "Service", error.service);
     PrintFields(out, "Context", error.context);
     if (!error.call_stack.empty()) out << "\nCall stack (innermost first)\n";
@@ -334,48 +356,67 @@ int LogGateway(const CommandArgs& args, const LogCommandContext& context) {
     return 0;
 }
 
+// A job or a dump: its fields, one per line.
+int ShowFields(const LogId& what, const CommandArgs& args, const LogCommandContext& context) {
+    const auto fmt = Formatter(args, context);
+    auto session = context.open_session(args);
+    if (session.IsErr()) return Fail(fmt, session.Error());
+    nlohmann::json json;
+    if (what.source == "jobs") {
+        const auto job = GetJob(*session.Value(), what.id, what.count);
+        if (job.IsErr()) return Fail(fmt, job.Error());
+        json = JobToJson(job.Value());
+    } else {
+        const auto dump = GetDump(*session.Value(), what.id, false);
+        if (dump.IsErr()) return Fail(fmt, dump.Error());
+        json = DumpDetailToJson(dump.Value());
+    }
+    if (fmt.IsJsonMode()) {
+        fmt.PrintJson(Dump(json));
+        return 0;
+    }
+    for (const auto& [name, value] : json.items()) {
+        if (value.is_null() || value == "") continue;
+        auto label = name;
+        label.resize(std::max<std::size_t>(label.size(), 16), ' ');
+        context.out << label << "  "
+                    << Printable(value.is_string() ? value.get<std::string>() : Dump(value)) << "\n";
+    }
+    if (what.source == "dumps") {
+        context.err << "The whole dump: erpl-adt dump show " << what.id << " --full\n";
+    }
+    return 0;
+}
+
 int LogShow(const CommandArgs& args, const LogCommandContext& context) {
     const auto fmt = Formatter(args, context);
     if (args.positional.size() != 1) {
         return Fail(fmt, Invalid("Give one id: erpl-adt log show <id> (ids: erpl-adt log app, "
                                  "erpl-adt log gateway)"));
     }
-    if (const auto id = ParseGatewayErrorId(args.positional[0])) {
-        return ShowGatewayError(*id, args, context);
-    }
-    auto number = NormalizeLogNumber(args.positional[0]);
-    if (number.IsErr()) return Fail(fmt, number.Error());
+    const auto parsed = ParseLogId(args.positional[0]);
+    if (parsed.IsErr()) return Fail(fmt, parsed.Error());
+    const auto& what = parsed.Value();
+    if (what.source == "gateway") return ShowGatewayError(what.id, args, context);
+    if (what.source == "jobs" || what.source == "dumps") return ShowFields(what, args, context);
 
     auto session = context.open_session(args);
     if (session.IsErr()) return Fail(fmt, session.Error());
-    auto found = GetAppLogHeader(*session.Value(), number.Value());
+    auto found = GetAppLogHeader(*session.Value(), what.id);
     if (found.IsErr()) return Fail(fmt, found.Error());
     const auto& header = found.Value();
-    const auto messages = GetAppLogMessages(*session.Value(), number.Value());
+    const auto messages = GetAppLogMessages(*session.Value(), what.id);
 
-    std::string status = "unavailable";
-    if (messages.IsOk()) {
-        const bool all = messages.Value().size() == static_cast<std::size_t>(header.message_count);
-        status = all ? "complete" : "incomplete";
-    }
+    const auto status = MessagesStatus(header, messages);
     if (fmt.IsJsonMode()) {
-        auto json = AppLogHeaderToJson(header);
-        json["messages_status"] = status;
-        json["messages"] = nlohmann::json::array();
-        if (messages.IsOk()) {
-            for (const auto& message : messages.Value()) {
-                json["messages"].push_back(
-                    {{"severity", message.severity}, {"text", message.text}});
-            }
-        }
-        fmt.PrintJson(Dump(json));
+        fmt.PrintJson(Dump(AppLogToJson(header, messages)));
     } else {
         auto& out = context.out;
         out << "Log          " << ShortNumber(header.number) << "\n"
             << "Time (UTC)   " << TableTime(header.time) << "\n"
             << "Object       " << header.object
             << (header.subobject.empty() ? "" : " / " + header.subobject) << "\n";
-        if (!header.external_id.empty()) out << "External id  " << header.external_id << "\n";
+        if (!header.external_id.empty()) out << "External id  " << Printable(header.external_id) << "\n";
         out << "User         " << header.user << "\n";
         if (!header.program.empty()) out << "Program      " << header.program << "\n";
         out << "Messages     " << header.message_count << " (" << header.error_count << " errors, "
@@ -385,7 +426,7 @@ int LogShow(const CommandArgs& args, const LogCommandContext& context) {
             for (const auto& message : messages.Value()) {
                 auto severity = message.severity;
                 severity.resize(std::max<std::size_t>(severity.size(), 11), ' ');
-                out << severity << "  " << message.text << "\n";
+                out << severity << "  " << Printable(message.text) << "\n";
             }
         }
     }
@@ -478,6 +519,449 @@ int LogJobs(const CommandArgs& args, const LogCommandContext& context) {
     return 0;
 }
 
+// "app,jobs" -> the sources in their usual order; nullopt without the flag.
+Result<std::optional<std::vector<std::string>>, Error> ParseSources(const CommandArgs& args) {
+    using R = Result<std::optional<std::vector<std::string>>, Error>;
+    const auto text = Flag(args, "source");
+    if (!text) return R::Ok(std::nullopt);
+    std::vector<std::string> asked;
+    std::istringstream words(*text);
+    for (std::string word; std::getline(words, word, ',');) asked.push_back(word);
+    const auto& known = LogSources();
+    for (const auto& word : asked) {
+        if (std::find(known.begin(), known.end(), word) == known.end()) {
+            asked.clear();
+            break;
+        }
+    }
+    if (asked.empty()) {
+        return R::Err(Invalid("--source '" + *text +
+                              "' is not known; use one or more of app, jobs, gateway, dumps"));
+    }
+    std::vector<std::string> sources;
+    for (const auto& source : known) {
+        if (std::find(asked.begin(), asked.end(), source) != asked.end()) sources.push_back(source);
+    }
+    return R::Ok(std::move(sources));
+}
+
+struct ExportRequest {
+    std::string out;
+    LogFormat format = LogFormat::Jsonl;
+    std::vector<std::string> after;
+    std::optional<std::vector<std::string>> sources;
+    std::optional<std::string> since;
+    std::optional<std::string> until;
+    bool messages = true;
+    std::chrono::seconds overlap{15 * 60};
+};
+
+Result<ExportRequest, Error> ParseExport(const CommandArgs& args,
+                                         std::chrono::system_clock::time_point now) {
+    using R = Result<ExportRequest, Error>;
+    ExportRequest request;
+    request.out = Flag(args, "out").value_or("");
+    if (!args.positional.empty()) {
+        return R::Err(Invalid("'" + args.positional[0] + "' is not expected here; name a file with --out"));
+    }
+    if (!request.out.empty()) {
+        auto format = ParseLogFormat(Flag(args, "format"), request.out);
+        if (format.IsErr()) return R::Err(std::move(format).Error());
+        request.format = format.Value();
+    }
+    auto sources = ParseSources(args);
+    if (sources.IsErr()) return R::Err(std::move(sources).Error());
+    request.sources = std::move(sources).Value();
+    std::istringstream files(Flag(args, "after").value_or(""));
+    for (std::string file; std::getline(files, file);) request.after.push_back(file);
+    if (Flag(args, "since") || Flag(args, "until")) {
+        auto window = ParseWindow(args, now);
+        if (window.IsErr()) return R::Err(std::move(window).Error());
+        if (Flag(args, "since")) request.since = window.Value().since;
+        request.until = window.Value().until;
+    }
+    if (const auto text = Flag(args, "overlap")) {
+        const auto overlap = ParseLogAge(*text);
+        if (!overlap) return R::Err(Invalid("--overlap '" + *text + "' is not a duration; use 15m or 2h"));
+        request.overlap = *overlap;
+    }
+    request.messages = !IsSet(args, "no-messages");
+    return R::Ok(std::move(request));
+}
+
+std::string Join(const std::vector<std::string>& words) {
+    std::string text;
+    for (const auto& word : words) text += (text.empty() ? "" : ",") + word;
+    return text;
+}
+
+// An export goes on as it began: a file that changes what it holds half way
+// would look complete and not be.
+std::optional<Error> Contradiction(const ExportRequest& request, const LogCheckpoint& saved,
+                                   const std::string& system) {
+    const std::string other = " Use another --out for a new export.";
+    if (saved.system != system) {
+        return Invalid("The export is of system " + saved.system + ", this is " + system + "." +
+                       other);
+    }
+    if (request.since) {
+        return Invalid("The export continues where it stopped, so --since cannot be used." + other);
+    }
+    std::vector<std::string> sources;
+    for (const auto& name : LogSources()) {
+        if (saved.sources.count(name) != 0) sources.push_back(name);
+    }
+    if (request.sources && *request.sources != sources) {
+        return Invalid("The export has the sources " + Join(sources) + ", not " +
+                       Join(*request.sources) + "." + other);
+    }
+    if (!request.messages && saved.messages) {
+        return Invalid("The export has messages, so --no-messages cannot be used." + other);
+    }
+    return std::nullopt;
+}
+
+// An export that is open and knows how far it goes.
+struct RunningExport {
+    std::unique_ptr<IAdtSession> session;
+    std::unique_ptr<ILogStore> store;  // none: a tail that only prints
+    LogState state;
+    bool repaired = false;
+};
+
+Result<RunningExport, Error> StartExport(const ExportRequest& request, const std::string& since,
+                                         const CommandArgs& args,
+                                         const LogCommandContext& context) {
+    using R = Result<RunningExport, Error>;
+    // Everything about the files first: a wrong one needs no logon, and a
+    // failed logon must not leave a new file behind.
+    LogState earlier;
+    for (const auto& file : request.after) {
+        auto format = ParseLogFormat(std::nullopt, file);
+        if (format.IsErr()) format = Result<LogFormat, Error>::Ok(request.format);
+        auto state = ReadLogState(file, format.Value());
+        if (state.IsErr()) return R::Err(std::move(state).Error());
+        if (earlier.checkpoint && state.Value().checkpoint &&
+            (earlier.checkpoint->system != state.Value().checkpoint->system ||
+             earlier.checkpoint->messages != state.Value().checkpoint->messages)) {
+            return R::Err(Invalid("The files of --after do not belong together: " + file +
+                                  " is of another system, or only one of them has messages"));
+        }
+        earlier.Merge(std::move(state).Value());
+    }
+    RunningExport run;
+    const auto open = [&]() -> std::optional<Error> {
+        auto result = OpenLogStore(request.out, request.format);
+        if (result.IsErr()) return std::move(result).Error();
+        auto opened = std::move(result).Value();
+        run.store = std::move(opened.store);
+        run.state = std::move(opened.state);
+        run.repaired = opened.repaired;
+        return std::nullopt;
+    };
+    std::error_code ignored;
+    if (!request.out.empty() && std::filesystem::exists(request.out, ignored)) {
+        if (const auto error = open()) return R::Err(*error);
+    }
+
+    auto session = context.open_session(args);
+    if (session.IsErr()) return R::Err(std::move(session).Error());
+    run.session = std::move(session).Value();
+    auto system = ReadLogSystem(*run.session, Flag(args, "host").value_or("SAP") + "/" +
+                                                  Flag(args, "client").value_or(""));
+    if (system.IsErr()) return R::Err(std::move(system).Error());
+    for (const auto* state : {&earlier, &run.state}) {
+        if (!state->checkpoint) continue;
+        if (const auto error = Contradiction(request, *state->checkpoint, system.Value())) {
+            return R::Err(*error);
+        }
+    }
+    if (!run.store && !request.out.empty()) {
+        if (const auto error = open()) return R::Err(*error);
+    }
+
+    const bool new_file = !run.state.checkpoint;
+    run.state.Merge(std::move(earlier));
+    if (!run.state.checkpoint) {
+        LogCheckpoint first;
+        first.system = system.Value();
+        first.messages = request.messages;
+        first.written = DumpTime(context.now());
+        for (const auto& source : request.sources.value_or(LogSources())) {
+            first.sources[source] = {since, since, {}};
+        }
+        run.state.checkpoint = std::move(first);
+    }
+    if (run.store && new_file) {
+        // What the earlier file has of the last days, so that the next run
+        // needs only the new file.
+        auto first = *run.state.checkpoint;
+        if (!request.after.empty()) {
+            auto from = first.written;
+            for (const auto& entry : first.sources) from = std::min(from, entry.second.position);
+            first.before = run.state.IdsSince(
+                EarlierBy(from, std::max<std::chrono::seconds>(std::chrono::hours(48),
+                                                               request.overlap)));
+        }
+        const auto written = run.store->Append({}, first);
+        if (written.IsErr()) return R::Err(written.Error());
+    }
+    return R::Ok(std::move(run));
+}
+
+int LogExport(const CommandArgs& args, const LogCommandContext& context) {
+    const auto fmt = Formatter(args, context);
+    auto parsed = ParseExport(args, context.now());
+    if (parsed.IsErr()) return Fail(fmt, parsed.Error());
+    const auto& request = parsed.Value();
+    if (request.out.empty()) {
+        return Fail(fmt, Invalid("Name the file with --out: erpl-adt log export --out logs.jsonl"));
+    }
+    const auto since =
+        request.since.value_or(EarlierBy(DumpTime(context.now()), std::chrono::hours(24)));
+    auto started = StartExport(request, since, args, context);
+    if (started.IsErr()) return Fail(fmt, started.Error());
+    auto run = std::move(started).Value();
+    auto& state = run.state;
+    if (run.repaired) {
+        context.err << "The last record of " << request.out
+                    << " was incomplete, from an interrupted run; it is read again.\n";
+    }
+
+    LogReader::Options options;
+    options.until = request.until;
+    options.overlap = request.overlap;
+    LogReader reader(
+        *run.session, state,
+        [&](const std::vector<LogEvent>& events, const LogCheckpoint& checkpoint) {
+            return run.store->Append(events, checkpoint);
+        },
+        context.now, std::move(options));
+    std::vector<LogSourceResult> results;
+    for (const auto& source : LogSources()) {
+        if (state.checkpoint->sources.count(source) == 0) continue;
+        results.push_back(reader.Read(source));
+        if (results.back().store_failed) break;
+    }
+
+    int code = 0;
+    std::vector<std::vector<std::string>> rows;
+    nlohmann::json summary = {{"out", request.out},
+                              {"system", state.checkpoint->system},
+                              {"sources", nlohmann::json::array()}};
+    for (const auto& result : results) {
+        const auto& at = state.checkpoint->sources.at(result.source);
+        nlohmann::json entry = {{"source", result.source},
+                                {"events", result.events},
+                                {"read_to", at.position},
+                                {"complete", !result.error},
+                                {"warnings", result.warnings}};
+        if (result.error) {
+            entry["error"] = result.error->message;
+            if (code == 0) code = result.error->ExitCode();
+        }
+        summary["sources"].push_back(std::move(entry));
+        rows.push_back({result.source, std::to_string(result.events), TableTime(at.position),
+                        result.error ? "incomplete" : "complete"});
+    }
+    if (fmt.IsJsonMode()) {
+        fmt.PrintJson(Dump(summary));
+    } else {
+        fmt.PrintTable({"Source", "New events", "Read to (UTC)", "Status"}, rows);
+        context.err << "Written to " << request.out
+                    << ". Run the same command again for what comes next.\n";
+    }
+    for (const auto& result : results) {
+        std::vector<std::string> warnings;
+        for (const auto& warning : result.warnings) warnings.push_back(result.source + ": " + warning);
+        fmt.PrintWarnings(warnings);
+        if (result.error) fmt.PrintError(*result.error);
+    }
+    return code;
+}
+
+volatile std::sig_atomic_t g_stop = 0;
+
+// The second Ctrl-C ends at once, also in the middle of a request.
+void OnStop(int signal) {
+    g_stop = 1;
+    std::signal(signal, SIG_DFL);
+}
+
+// "10s" or "1m", at least two seconds.
+std::optional<std::chrono::seconds> ParseInterval(const std::string& text) {
+    if (text.size() < 2 || text.size() > 5) return std::nullopt;
+    const auto digits = text.substr(0, text.size() - 1);
+    if (digits.find_first_not_of("0123456789") != std::string::npos) return std::nullopt;
+    if (text.back() != 's' && text.back() != 'm') return std::nullopt;
+    const std::chrono::seconds interval(std::stoi(digits) * (text.back() == 'm' ? 60 : 1));
+    if (interval < std::chrono::seconds(2)) return std::nullopt;
+    return interval;
+}
+
+int Rank(const std::string& severity) {
+    return severity == "error" ? 2 : severity == "warning" ? 1 : 0;
+}
+
+// "2026-12-31 12:00:01  error        DEVELOPER   app:28724:2  Order 4711 rejected"
+std::string TailLine(const LogEvent& event, bool color) {
+    const auto pad = [](std::string text, std::size_t width) {
+        text.resize(std::max(text.size(), width), ' ');
+        return text;
+    };
+    auto severity = pad(event.severity, 11);
+    if (color && Rank(event.severity) > 0) {
+        severity = (event.severity == "error" ? "\x1b[31m" : "\x1b[33m") + severity + "\x1b[0m";
+    }
+    return pad(event.time.empty() ? "-" : TableTime(event.time), 19) + "  " + severity + "  " +
+           pad(event.user, 12) + "  " + Printable(event.id) + "  " + Printable(event.text);
+}
+
+// Errors of the connection that pass by themselves.
+bool IsConnectionLost(const Error& error) {
+    const int status = error.http_status.value_or(0);
+    return error.category == ErrorCategory::Connection || error.category == ErrorCategory::Timeout ||
+           status == 429 || status == 502 || status == 503 || status == 504;
+}
+
+int LogTail(const CommandArgs& args, const LogCommandContext& context) {
+    const auto fmt = Formatter(args, context);
+    auto parsed = ParseExport(args, context.now());
+    if (parsed.IsErr()) return Fail(fmt, parsed.Error());
+    const auto& request = parsed.Value();
+    if (request.until) return Fail(fmt, Invalid("A tail has no end; use log export with --until"));
+    const auto severity = ParseSeverity(Flag(args, "severity").value_or("all"));
+    if (severity.IsErr()) return Fail(fmt, severity.Error());
+    const int least = severity.Value() == LogSeverity::Error     ? 2
+                      : severity.Value() == LogSeverity::Warning ? 1
+                                                                 : 0;
+    const auto interval_text = Flag(args, "interval").value_or("10s");
+    const auto interval = ParseInterval(interval_text);
+    if (!interval) {
+        return Fail(fmt, Invalid("--interval '" + interval_text +
+                                 "' is not usable; use 2s or more, for example 10s or 1m"));
+    }
+    const bool color = !fmt.IsJsonMode() && !IsSet(args, "no-color") && !NoColorEnvSet() &&
+                       (IsSet(args, "color") || IsStdoutTty());
+
+    auto started = StartExport(request, request.since.value_or(DumpTime(context.now())), args, context);
+    if (started.IsErr()) return Fail(fmt, started.Error());
+    auto run = std::move(started).Value();
+
+    g_stop = 0;
+    std::signal(SIGINT, OnStop);
+    std::signal(SIGTERM, OnStop);
+    const auto stopped = [&] { return g_stop != 0 || !context.out; };
+    std::vector<std::string> sources;
+    for (const auto& source : LogSources()) {
+        if (run.state.checkpoint->sources.count(source) != 0) sources.push_back(source);
+    }
+    context.err << "Watching " << Join(sources) << " on " << run.state.checkpoint->system
+                << " every " << interval->count() << " s"
+                << (request.out.empty() ? "" : ", also writing to " + request.out)
+                << ". Ctrl-C ends.\n";
+
+    const auto write = [&](const std::vector<LogEvent>& events, const LogCheckpoint& checkpoint) {
+        if (run.store) {
+            auto stored = run.store->Append(events, checkpoint);
+            if (stored.IsErr()) return stored;
+        }
+        for (const auto& event : events) {
+            if (Rank(event.severity) < least) continue;
+            context.out << (fmt.IsJsonMode() ? LogEventLine(event, LogFormat::Jsonl)
+                                             : TailLine(event, color))
+                        << "\n";
+        }
+        context.out.flush();
+        return Result<void, Error>::Ok();
+    };
+
+    int code = 0;
+    int failures = 0;           // rounds in a row without a connection
+    bool logon_again = false;   // the logon after a 401 was already repeated
+    std::map<std::string, std::string> told;  // the last problem of each source
+    while (!stopped() && !sources.empty()) {
+        run.session->SetReadTimeout(std::chrono::seconds(60));
+        LogReader::Options options;
+        options.overlap = request.overlap;
+        options.interrupted = stopped;
+        LogReader reader(*run.session, run.state, write, context.now, std::move(options));
+        std::optional<Error> lost;
+        std::optional<Error> logged_off;
+        const auto round = sources;
+        for (const auto& source : round) {
+            if (stopped()) break;
+            const auto result = reader.Read(source);
+            if (result.store_failed) {
+                code = Fail(fmt, *result.error);
+                sources.clear();
+                break;
+            }
+            if (!result.error) {
+                for (const auto& warning : result.warnings) {
+                    if (told[source] != warning) fmt.PrintWarnings({source + ": " + warning});
+                    told[source] = warning;
+                }
+                if (result.warnings.empty()) told.erase(source);
+                continue;
+            }
+            const auto& error = *result.error;
+            if (error.category == ErrorCategory::Authentication) {
+                logged_off = error;
+                break;
+            }
+            if (IsConnectionLost(error)) {
+                lost = error;
+                break;
+            }
+            if (told[source] != error.message) {
+                fmt.PrintWarnings(result.warnings);
+                fmt.PrintError(error);
+            }
+            told[source] = error.message;
+            if (result.refused) {
+                context.err << "The source " << source << " is not watched any more.\n";
+                sources.erase(std::find(sources.begin(), sources.end(), source));
+                code = error.ExitCode();
+            }
+        }
+        if (stopped() || sources.empty()) break;
+        if (logged_off) {
+            // Once: repeated logons with a wrong password lock the user.
+            if (logon_again) {
+                code = Fail(fmt, *logged_off);
+                break;
+            }
+            logon_again = true;
+            auto session = context.open_session(args);
+            if (session.IsErr()) {
+                code = Fail(fmt, session.Error());
+                break;
+            }
+            run.session = std::move(session).Value();
+            continue;
+        }
+        auto wait = *interval;
+        if (lost) {
+            if (failures == 0) {
+                context.err << "No answer from SAP (" << lost->message << "); trying again.\n";
+            }
+            wait = std::min(std::max<std::chrono::seconds>(std::chrono::seconds(60), wait),
+                            wait * (1 << std::min(failures, 5)));
+            ++failures;
+        } else {
+            if (failures > 0) context.err << "SAP answers again; nothing was missed.\n";
+            failures = 0;
+            logon_again = false;
+        }
+        context.wait(wait, stopped);
+    }
+    std::signal(SIGINT, SIG_DFL);
+    std::signal(SIGTERM, SIG_DFL);
+    // Ended by the user: a source that was refused has been named before.
+    return g_stop != 0 ? 0 : code;
+}
+
 // Name and duration of the command, nothing of its content.
 int Measured(const char* op, const std::function<int()>& run) {
     const auto start = std::chrono::steady_clock::now();
@@ -501,6 +985,8 @@ void RegisterLogCommands(CommandRouter& router, LogCommandContext context) {
         "$ erpl-adt log show 28724",
         "$ erpl-adt log jobs --status aborted --since 1d",
         "$ erpl-adt log gateway --since 1h",
+        "$ erpl-adt log export --out logs.jsonl",
+        "$ erpl-adt log tail --severity error",
     });
     {
         CommandHelp help;
@@ -585,8 +1071,74 @@ void RegisterLogCommands(CommandRouter& router, LogCommandContext context) {
     }
     {
         CommandHelp help;
+        help.usage = "erpl-adt log export --out <file> [flags]";
+        help.long_description =
+            "Writes application logs with their messages, background jobs, Gateway errors and short "
+            "dumps to a file, and appends what is new when it is run again. The file itself "
+            "remembers how far it goes. A source that cannot be read is named, the others are "
+            "written, and the exit code is not 0. Logs can hold personal data: the file is "
+            "readable by you only. Format and queries: docs/log-export.md.";
+        help.flags = {
+            {"out", "<file>", "logs.jsonl, logs.csv or logs.duckdb; an existing export is continued",
+             true},
+            {"format", "<name>", "jsonl, csv or duckdb, if the file name does not say it", false},
+            {"source", "<list>", "app, jobs, gateway, dumps; comma-separated or repeated (default: "
+                                 "all)", false},
+            {"since", "<time>", "Where a new export starts: 2026-12-31, 2026-12-31T08:00 (UTC), or "
+                                "an age: 15m, 2h, 1d (default: 24h)", false},
+            {"until", "<time>", "Stop there (default: now)", false},
+            {"after", "<file>", "Continue this earlier export in a new file; repeat for more", false},
+            {"no-messages", "", "Application logs as one event each, without their messages", false},
+            {"overlap", "<age>", "Look again at what is this much older than the last run, for logs "
+                                 "that were saved late (default: 15m)", false},
+        };
+        help.examples = {
+            "erpl-adt log export --out logs.jsonl",
+            "erpl-adt log export --out logs.duckdb --source app,jobs --since 7d",
+            "erpl-adt log export --out january.jsonl --after december.jsonl",
+        };
+        router.Register("log", "export", "Export logs to JSON lines, CSV or DuckDB, and continue",
+                        [context](const CommandArgs& args) {
+                            return Measured("export", [&] { return LogExport(args, context); });
+                        },
+                        std::move(help));
+    }
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt log tail [flags]";
+        help.long_description =
+            "Prints new log entries of all sources as they appear, until Ctrl-C. Starts now, or at "
+            "--since. A lost connection is tried again without a gap. With --out everything is also "
+            "written to an export file, which log export and log tail can continue later. Notices "
+            "go to stderr, so the output can be piped: --json prints one JSON object per line.";
+        help.flags = {
+            {"source", "<list>", "app, jobs, gateway, dumps; comma-separated or repeated (default: "
+                                 "all)", false},
+            {"severity", "<level>", "Print only error, or warning and error (default: all); the "
+                                    "file of --out always has everything", false},
+            {"interval", "<time>", "How often to ask SAP: 2s or more (default: 10s)", false},
+            {"since", "<time>", "Start earlier: 2026-12-31T08:00 (UTC), or an age: 15m, 2h", false},
+            {"out", "<file>", "Also write to logs.jsonl, logs.csv or logs.duckdb", false},
+            {"format", "<name>", "jsonl, csv or duckdb, if the file name does not say it", false},
+            {"no-messages", "", "Application logs as one line each, without their messages", false},
+        };
+        help.examples = {
+            "erpl-adt log tail",
+            "erpl-adt log tail --severity error --since 15m",
+            "erpl-adt --json log tail --source app | jq -r .text",
+            "erpl-adt log tail --interval 1m --out logs.duckdb",
+        };
+        router.Register("log", "tail", "Print new log entries as they appear",
+                        [context](const CommandArgs& args) {
+                            return Measured("tail", [&] { return LogTail(args, context); });
+                        },
+                        std::move(help));
+    }
+    {
+        CommandHelp help;
         help.usage = "erpl-adt log show <id>";
-        help.args_description = "<id>    Log number from `log app`, or error id from `log gateway`";
+        help.args_description = "<id>    Log number from `log app`, error id from `log gateway`, or the id of an "
+                                "exported or tailed event, such as app:28724:2";
         help.long_description =
             "Shows one application log with its messages in the order they were written, or one "
             "Gateway error with its request, context and call stack. Where SAP's BW modeling "

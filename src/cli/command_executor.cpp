@@ -110,6 +110,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <thread>
 
 #ifndef _WIN32
 #include <sys/stat.h>
@@ -9220,7 +9221,13 @@ void RegisterAllCommands(CommandRouter& router) {
     });
     RegisterLogCommands(router, LogCommandContext{
         [](const CommandArgs& args) { return CreateSession(args); },
-        [] { return std::chrono::system_clock::now(); }, std::cout, std::cerr});
+        [] { return std::chrono::system_clock::now(); }, std::cout, std::cerr,
+        [](std::chrono::seconds time, const std::function<bool()>& stopped) {
+            const auto end = std::chrono::steady_clock::now() + time;
+            while (!stopped() && std::chrono::steady_clock::now() < end) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
+        }});
     router.SetGroupDescription("transport", "List, show, create, and release transports");
     router.SetGroupExamples("transport", {
         "$ erpl-adt transport list",

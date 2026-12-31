@@ -251,6 +251,14 @@ the path in `V2`, translated plain text ("No suitable resource found" - the runn
 path; the trial has no `/trfn`, `/dtpa`, `/cto`, `/jobs`), and an ICF HTML page (node inactive). Only the
 first says "not found", only the last is a SICF problem. `FromHttpStatus` and `AddBwHint` tell them apart.
 
+SAP logs (`log_reader.cpp`, `log_store.cpp`, `docs/log-export.md`), measured on A4H: `BALHDR-TIM_STMP` is the last save and moves
+when a log grows; `BALDAT` is unreadable, so messages come from `/sap/bw/modeling/repo/is/applicationlog/{number}`, which
+serves every log, not only BW, and answers 200 with an empty feed for an unknown one. It joins the four 50-character
+parts of a free text with blanks (`JoinFreeText`). `/gw/errorlog` ignores `from`, its detail route is empty for client errors and
+answers 200 with an empty form for an unknown id, so read the feed. Job times are in the zone `TTZCU-TZONESYS`;
+convert with `dats_tims_to_tstmp` and `on_error`, but never filter on it (5 s instead of 0.3 s). Rules of the export: a
+position moves only with events that are written; every id is written once; a file goes on by itself, also after a rotation.
+
 BW paths come from `BwObjectPath`: the slashes of a namespaced name must be `%2F`, raw ones give 404 or
 a dump. `bwsearch` reads neither `infoArea` nor (except for HANA objects) `dependsOn*`: a nonsense value
 returns the same hits, so never send a filter because it "should" work. `repo/is/xref` limits with

@@ -6,6 +6,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <csignal>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -51,7 +53,7 @@ Ran Run(std::unique_ptr<MockAdtSession> mock, const std::string& action,
                     },
                     [] { return std::chrono::system_clock::time_point(
                              std::chrono::seconds(1798718400)); },
-                    out, err});
+                    out, err, [](std::chrono::seconds, const std::function<bool()>&) {}});
     std::vector<std::string> words = {"erpl-adt", "log", action, "--no-color"};
     for (const auto& [key, value] : flags) words.push_back("--" + key + "=" + value);
     words.insert(words.end(), positional.begin(), positional.end());
@@ -120,4 +122,127 @@ TEST_CASE("log show: messages, and never a partial log that looks whole", "[cli]
     CHECK(none.code != 0);
     CHECK(nlohmann::json::parse(none.out)["messages_status"] == "unavailable");
     CHECK_FALSE(none.err.empty());
+}
+
+namespace {
+
+// `log tail --source app --no-messages`; after `rounds` waits the user presses
+// Ctrl-C. Returns the waits in seconds.
+struct TailRun {
+    int code = -1;
+    std::string out;
+    std::string err;
+    std::vector<long> waits;
+    int logons = 0;
+};
+
+Result<HttpResponse, Error> NoLogs() {
+    return Http(200, "<p:tableData xmlns:p=\"x\"><p:totalRows>0</p:totalRows></p:tableData>");
+}
+
+TailRun Tail(std::vector<std::unique_ptr<MockAdtSession>> sessions, std::size_t rounds,
+             std::vector<std::string> more = {}) {
+    TailRun run;
+    std::ostringstream out;
+    std::ostringstream err;
+    CommandRouter router;
+    RegisterLogCommands(
+        router,
+        LogCommandContext{
+            [&](const CommandArgs&) {
+                auto session = std::move(sessions.at(static_cast<std::size_t>(run.logons++)));
+                return Result<std::unique_ptr<IAdtSession>, Error>::Ok(std::move(session));
+            },
+            [] { return std::chrono::system_clock::time_point(std::chrono::seconds(1798718400)); },
+            out, err,
+            [&](std::chrono::seconds time, const std::function<bool()>&) {
+                run.waits.push_back(static_cast<long>(time.count()));
+                if (run.waits.size() >= rounds) std::raise(SIGINT);
+            }});
+    std::vector<std::string> words = {"erpl-adt", "log", "tail", "--no-color", "--source=app",
+                                      "--no-messages", "--since=1d"};
+    words.insert(words.end(), more.begin(), more.end());
+    std::vector<const char*> argv;
+    for (const auto& word : words) argv.push_back(word.c_str());
+    run.code = router.Dispatch(static_cast<int>(argv.size()), argv.data());
+    run.out = out.str();
+    run.err = err.str();
+    return run;
+}
+
+std::unique_ptr<MockAdtSession> System() {
+    auto mock = std::make_unique<MockAdtSession>();
+    mock->EnqueueGet(Http(200, R"({"systemID":"A4H","client":"001"})"));
+    return mock;
+}
+
+template <typename... Sessions>
+std::vector<std::unique_ptr<MockAdtSession>> List(Sessions... sessions) {
+    std::vector<std::unique_ptr<MockAdtSession>> list;
+    (list.push_back(std::move(sessions)), ...);
+    return list;
+}
+
+}  // namespace
+
+TEST_CASE("log tail: prints each event once and ends with Ctrl-C", "[cli][logs]") {
+    auto mock = System();
+    mock->EnqueuePost(Http(200, Fixture("balhdr_errors.xml")));
+    mock->EnqueuePost(Http(200, Fixture("balhdr_errors.xml")));
+    const auto run = Tail(List(std::move(mock)), 2);
+    CHECK(run.code == 0);
+    INFO(run.out << run.err);
+    CHECK(std::count(run.out.begin(), run.out.end(), '\n') == 2);
+    CHECK(run.out.find("2026-12-31 09:17:39  error        DEVELOPER     app:28537:2  2 messages") !=
+          std::string::npos);
+    CHECK(run.waits == std::vector<long>{10, 10});
+    CHECK(run.err.find("Watching app on A4H/001 every 10 s") != std::string::npos);
+}
+
+TEST_CASE("log tail: a lost connection is told once and tried again", "[cli][logs]") {
+    auto mock = System();
+    const auto down = [] {
+        return Result<HttpResponse, Error>::Err(Error{"Get", "", std::nullopt, "refused",
+                                                      std::nullopt, ErrorCategory::Connection});
+    };
+    for (int i = 0; i < 5; ++i) mock->EnqueuePost(down());
+    mock->EnqueuePost(Http(200, Fixture("balhdr_errors.xml")));
+    const auto run = Tail(List(std::move(mock)), 6);
+    CHECK(run.code == 0);
+    CHECK(run.waits == std::vector<long>{10, 20, 40, 60, 60, 10});
+    CHECK(run.err.find("No answer from SAP") == run.err.rfind("No answer from SAP"));
+    CHECK(run.err.find("SAP answers again") != std::string::npos);
+    CHECK(std::count(run.out.begin(), run.out.end(), '\n') == 2);
+}
+
+TEST_CASE("log tail: one new logon after a 401, not more", "[cli][logs]") {
+    auto first = System();
+    first->EnqueuePost(Http(401, ""));
+    auto second = std::make_unique<MockAdtSession>();
+    second->EnqueuePost(Http(401, ""));
+    const auto run = Tail(List(std::move(first), std::move(second)), 9);
+    CHECK(run.logons == 2);
+    CHECK(run.code == 1);
+    CHECK(run.waits.empty());
+}
+
+TEST_CASE("log tail: without any source left it ends with the error", "[cli][logs]") {
+    auto mock = System();
+    mock->EnqueuePost(Http(403, ""));
+    const auto run = Tail(List(std::move(mock)), 9);
+    CHECK(run.code == 1);
+    CHECK(run.waits.empty());
+    CHECK(run.err.find("The source app is not watched any more") != std::string::npos);
+}
+
+TEST_CASE("log tail: --interval", "[cli][logs]") {
+    for (const auto* bad : {"--interval=1s", "--interval=10", "--interval=fast", "--interval=0m"}) {
+        const auto run = Tail({}, 1, {bad});
+        INFO(bad);
+        CHECK(run.code == 2);
+        CHECK(run.logons == 0);
+    }
+    auto mock = System();
+    mock->EnqueuePost(NoLogs());
+    CHECK(Tail(List(std::move(mock)), 1, {"--interval=1m"}).waits == std::vector<long>{60});
 }

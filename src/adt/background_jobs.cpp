@@ -27,6 +27,7 @@ constexpr std::array<std::pair<const char*, const char*>, 7> kStatuses = {{
     {"released", "S"}, {"scheduled", "P"}, {"suspended", "Z"}}};
 
 constexpr std::size_t kKeysPerQuery = 100;
+constexpr int kFirstBulkRows = 300;
 
 using Row = std::map<std::string, std::string>;
 
@@ -66,25 +67,9 @@ bool IsMore(const DataPreview& preview, int asked) {
     return preview.total_rows ? *preview.total_rows > rows : rows >= asked;
 }
 
-// Seconds since 1970 of "2026-12-31T08:00:00[Z]", for differences and shifts.
-long Seconds(const std::string& time) {
-    const auto number = [&](std::size_t at, std::size_t size) {
-        return std::atol(time.substr(at, size).c_str());
-    };
-    // Days of the civil calendar, counted from March (H. Hinnant).
-    const long month = number(5, 2);
-    const long year = number(0, 4) - (month <= 2 ? 1 : 0);
-    const long era = year / 400;
-    const long of_era = year - era * 400;
-    const long of_year = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + number(8, 2) - 1;
-    const long days =
-        era * 146097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719468;
-    return days * 86400 + number(11, 2) * 3600 + number(14, 2) * 60 + number(17, 2);
-}
-
 // The day `days` after a UTC time, as SAP keeps dates.
 std::string Date(const std::string& utc, int days) {
-    const auto moved = std::chrono::system_clock::time_point(std::chrono::seconds(Seconds(utc))) +
+    const auto moved = std::chrono::system_clock::time_point(std::chrono::seconds(UtcSeconds(utc))) +
                        std::chrono::hours(24 * days);
     return ToSapTimestamp(DumpTime(moved)).substr(0, 8);
 }
@@ -103,6 +88,7 @@ public:
     Result<JobList, Error> Read() {
         using R = Result<JobList, Error>;
         ReadZone();
+        if (query_.count) return ReadOne();
         const auto ended = Codes({"aborted", "finished"});
         const auto running = Codes({"running"});
         const auto waiting = Codes({"ready", "released", "scheduled", "suspended"});
@@ -122,6 +108,21 @@ public:
     }
 
 private:
+    Result<JobList, Error> ReadOne() {
+        using R = Result<JobList, Error>;
+        std::vector<std::string> every;
+        for (const auto& status : kStatuses) every.emplace_back(status.second);
+        auto read = ReadSome(every, "", "");
+        if (read.IsErr()) return R::Err(std::move(read).Error());
+        auto& jobs = list_.jobs;
+        jobs.erase(std::remove_if(jobs.begin(), jobs.end(),
+                                  [&](const JobEntry& job) { return job.name != *query_.name; }),
+                   jobs.end());
+        auto steps = ReadSteps();
+        if (steps.IsErr()) return R::Err(std::move(steps).Error());
+        return R::Ok(std::move(list_));
+    }
+
     void ReadZone() {
         PreviewQuery query;
         query.table = "TTZCU";
@@ -170,6 +171,7 @@ private:
                          "STRTDATE", "STRTTIME", "ENDDATE", "ENDTIME",  "EXECSERVER"};
         query.rows = kMaxPreviewRows;
         query.one_of = PreviewChoice{"STATUS", codes};
+        if (query_.count) query.where.push_back({"JOBCOUNT", *query_.count});
         if (query_.owner) query.where.push_back({"SDLUNAME", Case(*query_.owner, std::toupper)});
         if (query_.name) {
             query.starts_with = PreviewFilter{"JOBNAME", Case(*query_.name, std::toupper)};
@@ -186,10 +188,22 @@ private:
             }
             query.newest_first = {date, time};
         }
-        auto read = Preview(query);
-        if (read.IsErr()) return R::Err(std::move(read).Error());
-        if (IsMore(read.Value(), query.rows)) list_.truncated = true;
-        for (auto& row : ToRows(read.Value())) {
+        // Newest first, so that a small page usually reaches back far enough.
+        query.bulk = query_.bulk;
+        if (query_.bulk) query.rows = kFirstBulkRows;
+        std::vector<Row> rows;
+        for (;; query.rows = std::min(query.rows * 8, kMaxBulkPreviewRows)) {
+            auto read = Preview(query);
+            if (read.IsErr()) return R::Err(std::move(read).Error());
+            rows = ToRows(read.Value());
+            if (!IsMore(read.Value(), query.rows)) break;
+            if (query_.bulk && !date.empty() && ReachesBack(rows.back(), date == "ENDDATE")) break;
+            if (!query_.bulk || query.rows == kMaxBulkPreviewRows) {
+                list_.truncated = true;
+                break;
+            }
+        }
+        for (auto& row : rows) {
             auto job = ToJob(row);
             // '_' in the name is a wildcard of LIKE.
             if (query_.name &&
@@ -199,6 +213,14 @@ private:
             if (date.empty() || InWindow(job)) list_.jobs.push_back(std::move(job));
         }
         return R::Ok();
+    }
+
+    // Whether everything after `row` is older than the window. The order is by
+    // local time, which jumps back an hour in autumn: hence the margin.
+    bool ReachesBack(Row& row, bool by_end) const {
+        const auto job = ToJob(row);
+        const auto& time = by_end ? job.ended : job.started;
+        return list_.utc && !time.empty() && UtcSeconds(time) < UtcSeconds(query_.since) - 2 * 3600;
     }
 
     // With SAP converting the times, unless it cannot (an older release).
@@ -235,7 +257,7 @@ private:
         }
         const auto& from = list_.utc ? job.started : job.started_local;
         const auto& to = list_.utc ? job.ended : job.ended_local;
-        if (!from.empty() && !to.empty()) job.seconds = std::max(0L, Seconds(to) - Seconds(from));
+        if (!from.empty() && !to.empty()) job.seconds = std::max(0L, UtcSeconds(to) - UtcSeconds(from));
         return job;
     }
 
@@ -279,7 +301,8 @@ private:
             PreviewQuery query;
             query.table = "TBTCP";
             query.columns = {"JOBNAME", "JOBCOUNT", "STEPCOUNT", "PROGNAME", "STATUS"};
-            query.rows = kMaxPreviewRows;
+            query.rows = kMaxBulkPreviewRows;
+            query.bulk = true;
             PreviewChoice counts{"JOBCOUNT", {}};
             const auto end = std::min(at + kKeysPerQuery, list_.jobs.size());
             for (auto i = at; i < end; ++i) counts.values.push_back(list_.jobs[i].count);
@@ -339,10 +362,29 @@ Result<std::vector<std::string>, Error> ParseJobStatuses(const std::string& text
 }
 
 Result<JobList, Error> ListJobs(IAdtSession& session, const JobQuery& query) {
-    if (query.max < 1 || query.max > kMaxPreviewRows) {
-        return Result<JobList, Error>::Err(Invalid("The maximum must be 1 to 1000"));
+    const int most = query.bulk ? kMaxBulkPreviewRows : kMaxPreviewRows;
+    if (query.max < 1 || query.max > most) {
+        return Result<JobList, Error>::Err(
+            Invalid("The maximum must be 1 to " + std::to_string(most)));
     }
     return JobReader(session, query).Read();
+}
+
+Result<JobEntry, Error> GetJob(IAdtSession& session, const std::string& name,
+                               const std::string& count) {
+    using R = Result<JobEntry, Error>;
+    JobQuery query;
+    query.name = Case(name, std::toupper);
+    query.count = count;
+    auto jobs = ListJobs(session, query);
+    if (jobs.IsErr()) return R::Err(std::move(jobs).Error());
+    if (jobs.Value().jobs.empty()) {
+        return R::Err(Error{"GetJob", "", std::nullopt,
+                            "There is no job " + name + " with the number " + count +
+                                "; SAP may have deleted it",
+                            std::nullopt, ErrorCategory::NotFound});
+    }
+    return R::Ok(jobs.Value().jobs.front());
 }
 
 nlohmann::json JobToJson(const JobEntry& job) {

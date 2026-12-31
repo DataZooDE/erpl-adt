@@ -139,8 +139,9 @@ Result<PreviewFilter, Error> ParsePreviewFilter(const std::string& text) {
 
 Result<std::string, Error> BuildPreviewStatement(const PreviewQuery& query) {
     using R = Result<std::string, Error>;
-    if (query.rows < 1 || query.rows > kMaxPreviewRows) {
-        return R::Err(Invalid("The row count must be 1 to " + std::to_string(kMaxPreviewRows) +
+    const int most = query.bulk ? kMaxBulkPreviewRows : kMaxPreviewRows;
+    if (query.rows < 1 || query.rows > most) {
+        return R::Err(Invalid("The row count must be 1 to " + std::to_string(most) +
                               ", not " + std::to_string(query.rows)));
     }
     const auto table = Identifier(query.table);

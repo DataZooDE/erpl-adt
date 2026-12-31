@@ -19,9 +19,11 @@ struct LogCommandContext {
     std::function<std::chrono::system_clock::time_point()> now;
     std::ostream& out;  // data only
     std::ostream& err;  // notices and errors
+    // Waits between two rounds of `log tail`, and returns early once `stopped`.
+    std::function<void(std::chrono::seconds, const std::function<bool()>& stopped)> wait;
 };
 
-// log app / jobs / gateway / show (docs/log-export.md).
+// log app / jobs / gateway / export / tail / show (docs/log-export.md).
 void RegisterLogCommands(CommandRouter& router, LogCommandContext context);
 
 }  // namespace erpl_adt

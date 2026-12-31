@@ -147,6 +147,27 @@ Result<std::string, Error> NormalizeLogNumber(const std::string& number) {
     return R::Ok(std::string(kNumberLength - number.size(), '0') + number);
 }
 
+Result<AppLogList, Error> ReadAppLogsFrom(IAdtSession& session, const std::string& since,
+                                          const std::optional<std::string>& until, int rows) {
+    using R = Result<AppLogList, Error>;
+    auto query = HeaderQuery();
+    query.bulk = true;
+    query.rows = rows;
+    query.order_by = "TIM_STMP";
+    query.ranges.push_back({"TIM_STMP", PreviewCompare::AtLeast, ToSapTimestamp(since)});
+    if (until) query.ranges.push_back({"TIM_STMP", PreviewCompare::AtMost, ToSapTimestamp(*until)});
+    auto preview = ReadDataPreview(session, query);
+    if (preview.IsErr()) return R::Err(std::move(preview).Error());
+    AppLogList list;
+    const auto got = static_cast<long long>(preview.Value().rows.size());
+    list.truncated = preview.Value().total_rows ? *preview.Value().total_rows > got : got >= rows;
+    list.logs = ToHeaders(preview.Value());
+    std::sort(list.logs.begin(), list.logs.end(), [](const auto& a, const auto& b) {
+        return std::tie(a.time, a.number) < std::tie(b.time, b.number);
+    });
+    return R::Ok(std::move(list));
+}
+
 Result<AppLogList, Error> ListAppLogs(IAdtSession& session, const AppLogQuery& query) {
     using R = Result<AppLogList, Error>;
     if (query.max < 1 || query.max > kMaxPreviewRows) {

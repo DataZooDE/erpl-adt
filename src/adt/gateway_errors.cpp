@@ -242,7 +242,7 @@ Result<GatewayErrorList, Error> ListGatewayErrors(IAdtSession& session,
     }
     // The feed ignores a time ("from"), so ask for more until it reaches back
     // far enough.
-    for (int top = std::min(query.max + 1, kMaxEntries);; top = std::min(top * 4, kMaxEntries)) {
+    for (int top = std::min(query.max, kFirstPage) + 1;; top = std::min(top * 4, kMaxEntries)) {
         auto read = ReadFeed(session, top, query.owner);
         if (read.IsErr()) return R::Err(std::move(read).Error());
         auto errors = std::move(read).Value();

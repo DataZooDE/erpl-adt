@@ -3,6 +3,7 @@
 #include <erpl_adt/adt/dumps.hpp>
 
 #include <algorithm>
+#include <cstdlib>
 #include <iterator>
 #include <optional>
 
@@ -12,8 +13,9 @@ namespace {
 
 bool IsDigit(char c) { return c >= '0' && c <= '9'; }
 
-// "15m", "2h", "1d"; at most six digits, so that nothing overflows.
-std::optional<std::chrono::seconds> Age(std::string_view text) {
+}  // namespace
+
+std::optional<std::chrono::seconds> ParseLogAge(std::string_view text) {
     if (text.size() < 2 || text.size() > 7) return std::nullopt;
     const auto digits = text.substr(0, text.size() - 1);
     if (!std::all_of(digits.begin(), digits.end(), IsDigit)) return std::nullopt;
@@ -26,12 +28,10 @@ std::optional<std::chrono::seconds> Age(std::string_view text) {
     }
 }
 
-}  // namespace
-
 Result<std::string, Error> ParseLogTime(std::string_view text, LogBound bound,
                                         std::chrono::system_clock::time_point now) {
     using R = Result<std::string, Error>;
-    if (const auto age = Age(text)) return R::Ok(DumpTime(now - *age));
+    if (const auto age = ParseLogAge(text)) return R::Ok(DumpTime(now - *age));
     auto parsed = ParseDumpSince(text);
     if (parsed.IsErr()) {
         const std::string flag = bound == LogBound::Since ? "--since" : "--until";
@@ -44,6 +44,26 @@ Result<std::string, Error> ParseLogTime(std::string_view text, LogBound bound,
     auto time = std::move(parsed).Value();
     if (bound == LogBound::Until && text.size() == 10) time.replace(11, 8, "23:59:59");
     return R::Ok(std::move(time));
+}
+
+// Seconds since 1970 of "2026-12-31T08:00:00[Z]", for differences and shifts.
+long UtcSeconds(const std::string& time) {
+    const auto number = [&](std::size_t at, std::size_t size) {
+        return std::atol(time.substr(at, size).c_str());
+    };
+    // Days of the civil calendar, counted from March (H. Hinnant).
+    const long month = number(5, 2);
+    const long year = number(0, 4) - (month <= 2 ? 1 : 0);
+    const long era = year / 400;
+    const long of_era = year - era * 400;
+    const long of_year = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + number(8, 2) - 1;
+    const long days =
+        era * 146097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719468;
+    return days * 86400 + number(11, 2) * 3600 + number(14, 2) * 60 + number(17, 2);
+}
+
+std::string EarlierBy(const std::string& utc, std::chrono::seconds by) {
+    return DumpTime(std::chrono::system_clock::time_point(std::chrono::seconds(UtcSeconds(utc)) - by));
 }
 
 std::string ToSapTimestamp(const std::string& utc) {

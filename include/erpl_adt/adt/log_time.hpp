@@ -3,6 +3,7 @@
 #include <erpl_adt/core/result.hpp>
 
 #include <chrono>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -16,6 +17,14 @@ enum class LogBound { Since, Until };
 // covers its whole day. The error names the flag (--since / --until).
 [[nodiscard]] Result<std::string, Error> ParseLogTime(std::string_view text, LogBound bound,
                                                       std::chrono::system_clock::time_point now);
+
+// "15m", "2h", "1d"; at most six digits.
+[[nodiscard]] std::optional<std::chrono::seconds> ParseLogAge(std::string_view text);
+
+// Seconds since 1970 of "2026-12-31T08:00:00[Z]".
+[[nodiscard]] long UtcSeconds(const std::string& time);
+
+[[nodiscard]] std::string EarlierBy(const std::string& utc, std::chrono::seconds by);
 
 // "2026-12-31T08:00:00Z" -> "20261231080000", as SAP keeps time stamps.
 [[nodiscard]] std::string ToSapTimestamp(const std::string& utc);

@@ -3,6 +3,16 @@
 All notable changes to `erpl-adt` are documented here. Versions follow `vYYYY.MM.DD` (the date of the
 release); same-day re-cuts append `.N`. Earlier releases are described in their GitHub release notes.
 
+## Unreleased
+
+- **[feat]** `erpl-adt log` reads SAP logs with the login you already have ([guide](docs/log-export.md)): `log app`
+  (application logs of every component, SLG1), `log jobs` (background jobs, SM37), `log gateway` (failed OData calls) and
+  `log show <id>` (the messages, or the request and call stack).
+- **[feat]** `log export` writes these logs and short dumps to JSON lines, CSV or DuckDB. Run again, it appends only what
+  is new; the file itself holds the position. `--after` continues a rotated file.
+- **[feat]** `log tail` prints new entries as they appear, with `--out` also to such a file.
+- **[feat]** MCP tools `adt_list_logs` and `adt_show_log` (read only).
+
 ## v2026.12.31
 
 - **[fix]** `bw applog` and the MCP tool `bw_application_log` always returned an empty list on S/4HANA, because every entry

@@ -6,14 +6,22 @@ Support, operations and an agent then ask their questions with `erpl-adt log`.
 """
 
 import base64
+import csv
+import json
 import random
 import re
+import shutil
+import signal
+import subprocess
+import threading
 import time
 import urllib.error
 import urllib.request
 import uuid
 
 import pytest
+
+from test_25_mcp_smoke import mcp_call, tool_error
 
 OBJECT, SUBOBJECT = "ALERT", "PROCESSING"  # delivered with every ABAP system
 
@@ -298,3 +306,185 @@ class TestTheAppShowsAnError:
 
     def test_an_unknown_error_is_not_found(self, cli):
         assert cli.run("log", "show", "0" * 32).returncode == 2
+
+
+def exported(path):
+    """The events of an export file, whatever its format, as dicts."""
+    if path.suffix == ".jsonl":
+        records = [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+    elif path.suffix == ".csv":
+        with path.open(encoding="utf-8", newline="") as f:
+            records = list(csv.DictReader(f))
+        for r in records:
+            r["details"] = json.loads(r["details"])
+    else:
+        out = subprocess.run(
+            ["duckdb", "-readonly", "-json", str(path),
+             "SELECT 'event' AS record, * REPLACE (strftime(time, '%Y-%m-%dT%H:%M:%SZ') AS time)"
+             " FROM log_events"], capture_output=True, text=True, check=True, timeout=60).stdout
+        records = json.loads(out or "[]")
+        for r in records:
+            r["details"] = json.loads(r["details"])
+    return [r for r in records if r["record"] == "event"]
+
+
+ORDER_MESSAGES = [
+    "300 orders read from file orders.csv",
+    "Order 4711 rejected: customer 0000100042 is blocked",
+    "Order 4712 rejected: material PUMP-7 has no price",
+]
+
+
+def of_run(events, run):
+    return [e["text"] for e in sorted(events, key=lambda e: e["id"])
+            if e["source"] == "app" and e["details"].get("external_id") == run]
+
+
+@pytest.mark.classrun
+class TestShipLogsEveryQuarterOfAnHour:
+    """Operations: "Ship the logs every 15 minutes, nothing twice, nothing lost." """
+
+    @pytest.mark.parametrize("suffix", [".jsonl", ".csv", ".duckdb"])
+    def test_every_run_adds_exactly_the_new_events(self, cli, order_import, tmp_path, suffix):
+        if suffix == ".duckdb" and not shutil.which("duckdb"):
+            pytest.skip("needs the duckdb CLI")
+        out = tmp_path / f"logs{suffix}"
+        run = order_import.run_id
+        order_import.run()
+        cli.run_ok("log", "export", "--out", str(out), "--source", "app", "--since", "5m")
+        one = exported(out)
+        assert of_run(one, run) == ORDER_MESSAGES
+
+        order_import.run()
+        cli.run_ok("log", "export", "--out", str(out))
+        two = exported(out)
+        assert two[:len(one)] == one or suffix == ".duckdb", "what was written stays"
+        assert of_run(two, run) == ORDER_MESSAGES * 2
+
+        # A new file that goes on where the rotated one stopped.
+        rotated = tmp_path / f"next{suffix}"
+        order_import.run()
+        cli.run_ok("log", "export", "--out", str(rotated), "--after", str(out))
+        three = exported(rotated)
+        assert of_run(three, run) == ORDER_MESSAGES
+        ids = [e["id"] for e in two + three]
+        assert len(ids) == len(set(ids)), "no event twice"
+
+        # Nothing new of ours: nothing of ours is added.
+        cli.run_ok("log", "export", "--out", str(rotated))
+        assert of_run(exported(rotated), run) == ORDER_MESSAGES
+
+    def test_a_torn_last_line_is_repaired(self, cli, order_import, tmp_path):
+        out = tmp_path / "logs.jsonl"
+        order_import.run()
+        cli.run_ok("log", "export", "--out", str(out), "--source", "app", "--since", "5m")
+        whole = out.read_bytes()
+        # As after a crash: the last event is cut and its checkpoint is missing.
+        lines = whole.splitlines(keepends=True)
+        assert json.loads(lines[-1])["record"] == "checkpoint"
+        out.write_bytes(b"".join(lines[:-2]) + lines[-2][:25])
+        cli.run_ok("log", "export", "--out", str(out))
+        ids = [e["id"] for e in exported(out)]
+        assert len(ids) == len(set(ids))
+        assert of_run(exported(out), order_import.run_id) == ORDER_MESSAGES
+
+    def test_all_sources(self, cli, tmp_path):
+        out = tmp_path / "all.jsonl"
+        summary = cli.run_ok("log", "export", "--out", str(out), "--since", "3h")
+        events = exported(out)
+        assert {s["source"] for s in summary["sources"]} == {"app", "jobs", "gateway", "dumps"}
+        for source in summary["sources"]:
+            assert source["events"] == sum(e["source"] == source["source"] for e in events)
+        assert any(e["source"] == "jobs" for e in events)
+        assert all(e["system"] == events[0]["system"] for e in events)
+
+    def test_a_file_that_is_no_export_is_left_alone(self, cli, tmp_path):
+        out = tmp_path / "notes.csv"
+        out.write_text("my,notes\n1,2\n")
+        result = cli.run("log", "export", "--out", str(out))
+        assert result.returncode != 0
+        assert out.read_text() == "my,notes\n1,2\n"
+
+
+class Tail:
+    """`log tail --json` as a process whose lines can be waited for."""
+
+    def __init__(self, cli, *args):
+        self.process = subprocess.Popen(
+            [cli.binary, *cli.base_args, "log", "tail", *args],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+        self.events = []
+        self.notices = []
+        for stream, use in ((self.process.stdout, lambda s: self.events.append(json.loads(s))),
+                            (self.process.stderr, self.notices.append)):
+            threading.Thread(target=lambda s=stream, u=use: [u(x) for x in s], daemon=True).start()
+
+    def wait_for(self, condition, seconds):
+        deadline = time.monotonic() + seconds
+        while not condition() and time.monotonic() < deadline:
+            assert self.process.poll() is None, self.notices
+            time.sleep(0.2)
+        return condition()
+
+    def stop(self):
+        self.process.send_signal(signal.SIGINT)
+        return self.process.wait(timeout=30)
+
+
+@pytest.mark.classrun
+class TestWatchTheImportLive:
+    """Operations: "Watch the import live." """
+
+    def test_the_messages_appear_and_ctrl_c_ends_cleanly(self, cli, order_import, tmp_path):
+        out = tmp_path / "live.jsonl"
+        tail = Tail(cli, "--source", "app", "--interval", "2s", "--out", str(out))
+        try:
+            assert tail.wait_for(lambda: tail.notices, 30), "it says what it watches"
+            for runs in (1, 2):
+                order_import.run()
+                written = time.monotonic()
+                assert tail.wait_for(
+                    lambda: of_run(tail.events, order_import.run_id) == ORDER_MESSAGES * runs, 30)
+                print(f"seen after {time.monotonic() - written:.1f} s")
+            assert tail.stop() == 0
+        finally:
+            tail.process.kill()
+        # The file is a complete export: it has the same events and goes on.
+        assert exported(out) == tail.events
+        cli.run_ok("log", "export", "--out", str(out))
+        assert of_run(exported(out), order_import.run_id) == ORDER_MESSAGES * 2
+
+
+@pytest.mark.classrun
+class TestAnAgentFindsTheReasons:
+    """An agent answers "Which orders were rejected?" with the two MCP tools alone."""
+
+    def test_list_then_show(self, cli, order_import):
+        order_import.run()
+        listed, wrong = mcp_call(cli, [
+            ("adt_list_logs", {"severity": "error", "object": OBJECT, "since": "1h"}),
+            ("adt_list_logs", {"source": "jobs", "severity": "error"})])
+        assert tool_error(listed) is None, tool_error(listed)
+        assert "does not apply" in tool_error(wrong)
+        logs = listed["result"]["structuredContent"]["logs"]
+        mine = [log for log in logs if log["external_id"] == order_import.run_id]
+        assert len(mine) == 1
+
+        shown = mcp_call(cli, [("adt_show_log", {"id": mine[0]["number"]})])[0]
+        assert tool_error(shown) is None, tool_error(shown)
+        log = shown["result"]["structuredContent"]
+        assert log["messages_status"] == "complete"
+        assert [m["text"] for m in log["messages"] if m["severity"] == "error"] \
+            == ORDER_MESSAGES[1:]
+
+
+def test_every_exported_id_can_be_shown(cli, tmp_path):
+    out = tmp_path / "all.jsonl"
+    cli.run_ok("log", "export", "--out", str(out), "--since", "1d", "--no-messages")
+    seen = {e["source"]: e for e in exported(out)}
+    assert {"app", "jobs", "gateway"} <= set(seen)
+    for event in seen.values():
+        shown = cli.run_ok("log", "show", event["id"])
+        assert shown, event["id"]
+        human = cli.run_no_json("log", "show", event["id"])
+        assert human.returncode == 0 and human.stdout.strip(), human.stderr

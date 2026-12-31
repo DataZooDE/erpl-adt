@@ -13,6 +13,7 @@ Part of the [Datazoo](https://datazoo.de) ERPL family.
 - **Run tests** — ABAP Unit and ATC quality checks from the command line
 - **Manage transports** — create, list, review (tasks and objects) and release transport requests
 - **Look at the data** — preview the first rows of a table, CDS view, ADSO, InfoObject or DataSource ([data preview](docs/data-preview.md)), and run a BW query with its variables ([bw run-query](docs/bw-run-query.md))
+- **SAP logs** — application logs, background jobs and failed OData calls: list, show, export to JSON lines, CSV or DuckDB, and tail ([SAP logs](docs/log-export.md))
 - **Catalog** — a local DuckDB copy of ABAP, DDIC, CDS and BW metadata with search, lineage down to the single field, where-used and business context, in a web UI, a desktop app and over MCP
 - **MCP server** — expose all capabilities to AI agents over JSON-RPC (MCP 2025-06-18, negotiating down to 2024-11-05)
 
@@ -249,6 +250,13 @@ DUMP — Runtime errors (short dumps, ST22)
       --owner <user>, --since <time>, --max <n>
   dump show <id>                          What it was, where it happened, the source line
       --full                              Add the whole formatted dump
+
+LOG — Application logs (SLG1), background jobs (SM37), failed OData calls
+  log app | log jobs | log gateway        List them, newest first
+      --since <time|age>, --owner <user>, --max <n>, --severity, --status, ...
+  log show <id>                           The messages, or the request and call stack
+  log export --out <file>                 Append what is new to a .jsonl, .csv or .duckdb file
+  log tail                                Print new entries as they appear
 
 SERVICE — Publish and unpublish OData service bindings (SRVB)
   service publish <binding>               Publish the binding's OData service (after activate)
