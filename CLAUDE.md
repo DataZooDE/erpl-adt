@@ -251,6 +251,16 @@ the path in `V2`, translated plain text ("No suitable resource found" - the runn
 path; the trial has no `/trfn`, `/dtpa`, `/cto`, `/jobs`), and an ICF HTML page (node inactive). Only the
 first says "not found", only the last is a SICF problem. `FromHttpStatus` and `AddBwHint` tell them apart.
 
+SAP logs (`log_reader.cpp`, `log_store.cpp`, `docs/log-export.md`), measured on A4H: `BALHDR-TIM_STMP` is the last save and moves
+when a log grows; `BALDAT` is unreadable, so messages come from `/sap/bw/modeling/repo/is/applicationlog/{number}`, which
+serves every log, not only BW, and answers 200 with an empty feed for an unknown one. It joins the four 50-character
+parts of a free text with blanks (`JoinFreeText`). `/gw/errorlog` ignores `from`, its detail route is empty for client errors and
+answers 200 with an empty form for an unknown id, so read the feed. Job times are in the zone `TTZCU-TZONESYS`;
+convert with `dats_tims_to_tstmp` and `on_error`, but never filter on it (5 s instead of 0.3 s). Rules of the export: a
+position moves only past what is written, else the log is in `retry` or a `:gap:` event says what is missing; every id is written
+once; a file goes on by itself, also after a rotation. SAP checks no authorization for a single log and maps types A, E and X
+to `Error` (`CL_RSO_RES_IS_LOGS`), so a 403 or 404 on the message route is about the service, never about one log.
+
 BW paths come from `BwObjectPath`: the slashes of a namespaced name must be `%2F`, raw ones give 404 or
 a dump. `bwsearch` reads neither `infoArea` nor (except for HANA objects) `dependsOn*`: a nonsense value
 returns the same hits, so never send a filter because it "should" work. `repo/is/xref` limits with
@@ -342,7 +352,7 @@ Integration tests require `SAP_PASSWORD` env var. Defaults: localhost:50000, DEV
 
 **Acceptance criteria:** Integration tests are complete when `SAP_PASSWORD=... uv run pytest -v` in `test/integration_py/` passes all tests against a real SAP system.
 
-Exit codes: 0=success, 1=connection/auth/authorization, 2=package/notfound, 3=clone, 4=pull, 5=activation, 6=lock conflict, 7=test failure, 8=ATC check error, 9=transport error, 10=timeout, 99=internal or validation. `docs/cli-usage.md` has the full table, with what each verdict covers. One exception to "99=validation": a usage error the command line itself shows (an unknown flag) exits 2, the same code as "not found".
+Exit codes: 0=success, 1=connection/auth/authorization, 2=package/notfound, 3=clone, 4=pull, 5=activation, 6=lock conflict, 7=test failure, 8=ATC check error, 9=transport error, 10=timeout, 11=incomplete log export, 99=internal or validation. `docs/cli-usage.md` has the full table, with what each verdict covers. One exception to "99=validation": a usage error the command line itself shows (an unknown flag) exits 2, the same code as "not found".
 
 HTTP 403 is classified by evidence, not by status alone: a 403 carrying a SAP
 application error is not a CSRF problem — "currently editing"/"locked by" is a

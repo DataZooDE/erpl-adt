@@ -117,6 +117,15 @@ Result<std::string, Error> Condition(const PreviewChoice& choice) {
     return R::Ok(text + "\n)");
 }
 
+const char* Operator(PreviewCompare compare) {
+    switch (compare) {
+        case PreviewCompare::AtLeast: return ">=";
+        case PreviewCompare::AtMost: return "<=";
+        case PreviewCompare::Not: break;
+    }
+    return "<>";
+}
+
 }  // namespace
 
 Result<PreviewFilter, Error> ParsePreviewFilter(const std::string& text) {
@@ -130,8 +139,9 @@ Result<PreviewFilter, Error> ParsePreviewFilter(const std::string& text) {
 
 Result<std::string, Error> BuildPreviewStatement(const PreviewQuery& query) {
     using R = Result<std::string, Error>;
-    if (query.rows < 1 || query.rows > kMaxPreviewRows) {
-        return R::Err(Invalid("The row count must be 1 to " + std::to_string(kMaxPreviewRows) +
+    const int most = query.bulk ? kMaxBulkPreviewRows : kMaxPreviewRows;
+    if (query.rows < 1 || query.rows > most) {
+        return R::Err(Invalid("The row count must be 1 to " + std::to_string(most) +
                               ", not " + std::to_string(query.rows)));
     }
     const auto table = Identifier(query.table);
@@ -148,6 +158,22 @@ Result<std::string, Error> BuildPreviewStatement(const PreviewQuery& query) {
             sql += (i ? ",\n  " : "") + *column;
         }
     }
+    for (const auto& utc : query.utc) {
+        const auto date = Identifier(utc.date);
+        const auto time = Identifier(utc.time);
+        const auto name = Identifier(utc.name);
+        if (!date || !time || !name || query.columns.empty()) {
+            return R::Err(Invalid("Not a column for a UTC time: '" + utc.name + "'"));
+        }
+        auto zone = Literal("the time zone", utc.zone);
+        if (zone.IsErr()) return zone;
+        // A literal alone is refused: the zone has a type of its own. Without
+        // on_error, one row without a date fails the whole statement.
+        sql += ",\n  dats_tims_to_tstmp( date = " + *date + ", time = " + *time +
+               ",\n  tzone = CAST(\n" + zone.Value() +
+               "\n AS CHAR( 6 ) ),\n  on_error = @sql_dats_tims_to_tstmp=>set_to_null ) AS " +
+               *name;
+    }
     sql += "\n  FROM " + *table;
     std::vector<Result<std::string, Error>> conditions;
     for (const auto& filter : query.where) {
@@ -159,9 +185,22 @@ Result<std::string, Error> BuildPreviewStatement(const PreviewQuery& query) {
     }
     if (query.one_of) conditions.push_back(Condition(*query.one_of));
     if (query.after) conditions.push_back(Condition(query.after->field, ">", query.after->value));
+    for (const auto& range : query.ranges) {
+        conditions.push_back(Condition(range.field, Operator(range.compare), range.value));
+    }
     for (std::size_t i = 0; i < conditions.size(); ++i) {
         if (conditions[i].IsErr()) return R::Err(std::move(conditions[i]).Error());
         sql += (i ? "\n  AND " : "\n  WHERE ") + conditions[i].Value();
+    }
+    if (!query.order_by.empty() && !query.newest_first.empty()) {
+        return R::Err(Invalid("A preview has one order, not two"));
+    }
+    for (std::size_t i = 0; i < query.newest_first.size(); ++i) {
+        const auto column = Identifier(query.newest_first[i]);
+        if (!column) {
+            return R::Err(Invalid("Not a column name: '" + query.newest_first[i] + "'"));
+        }
+        sql += (i ? ",\n  " : "\n  ORDER BY ") + *column + " DESCENDING";
     }
     if (!query.order_by.empty()) {
         const auto column = Identifier(query.order_by);

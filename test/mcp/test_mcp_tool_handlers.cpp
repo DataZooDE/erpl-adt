@@ -98,7 +98,7 @@ const std::set<std::string>& NoArgTools() {
 TEST_CASE("RegisterAdtTools: registers all tools", "[mcp][handlers]") {
     MockAdtSession mock;
     auto registry = MakeRegistry(mock);
-    CHECK(registry.Tools().size() == 75);
+    CHECK(registry.Tools().size() == 77);
 }
 
 TEST_CASE("RegisterAdtTools: all tools have schemas", "[mcp][handlers]") {
@@ -1619,7 +1619,7 @@ TEST_CASE("MCP end-to-end: tools/list returns all ADT tools", "[mcp][handlers][e
     REQUIRE(response.has_value());
 
     auto& tools = (*response)["result"]["tools"];
-    CHECK(tools.size() == 75);
+    CHECK(tools.size() == 77);
 
     // Verify expected tool names are present.
     std::set<std::string> names;

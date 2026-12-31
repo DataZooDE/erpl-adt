@@ -138,6 +138,21 @@ erpl-adt --json dump list --owner DEVELOPER --max 3   # id, error (e.g. COMPUTE_
 erpl-adt --json dump show <id>                        # exception, include/include_line, and uri + line in the source
 ```
 
+## Read SAP logs
+
+Why did an import, a job or an app fail? Times are UTC, `--since` also takes an age.
+
+```bash
+erpl-adt --json log app --severity error --since 2h     # {"logs": [{number, object, external_id, error_count, ...}]}
+erpl-adt --json log show 28724                          # its messages: [{severity, text}], messages_status
+erpl-adt --json log jobs --status aborted --since 1d    # background jobs: name, program, started, ended
+erpl-adt --json log gateway --since 1h                  # failed OData calls; log show <id> has the call stack
+erpl-adt log export --out logs.jsonl                    # everything new since the last run, to a file
+```
+
+`"truncated": true` means there are more: narrow the search or raise `--max`. Do not run `log tail` in a script
+without a time limit; it ends only with Ctrl-C.
+
 ## Delete
 
 ```bash

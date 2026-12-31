@@ -193,6 +193,8 @@ enum class ErrorCategory {
     // Invalid input - a missing argument, a bad flag value, a malformed
     // number. Exit code 2, like an unknown flag.
     Validation,
+    // The run worked, but not everything could be read (yet): `log export`.
+    Incomplete,
     Internal,
 };
 
@@ -275,6 +277,7 @@ struct Error {
             case ErrorCategory::CheckError:      return 8;
             case ErrorCategory::TransportError:  return 9;
             case ErrorCategory::Timeout:         return 10;
+            case ErrorCategory::Incomplete:      return 11;
             case ErrorCategory::RuntimeDump:     return 99;
             case ErrorCategory::Validation:      return 2;
             case ErrorCategory::Internal:        return 99;
@@ -298,6 +301,7 @@ struct Error {
             case ErrorCategory::CheckError:      return "check";
             case ErrorCategory::TransportError:  return "transport";
             case ErrorCategory::Timeout:         return "timeout";
+            case ErrorCategory::Incomplete:      return "incomplete";
             case ErrorCategory::RuntimeDump:     return "runtime_dump";
             case ErrorCategory::Validation:      return "validation";
             case ErrorCategory::Internal:        return "internal";

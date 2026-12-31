@@ -775,6 +775,7 @@ int SeverityRank(ErrorCategory category) {
         case ErrorCategory::CsrfToken: return 0;
         case ErrorCategory::RuntimeDump:
         case ErrorCategory::Validation:
+        case ErrorCategory::Incomplete:
         case ErrorCategory::Internal: return 1;
         case ErrorCategory::Timeout: return 2;
         case ErrorCategory::TransportError: return 3;

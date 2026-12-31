@@ -81,7 +81,8 @@ bool CommandRouter::IsBooleanFlag(std::string_view arg) {
            arg == "--keep-lock" || arg == "--dry-run" || arg == "--keep-helper" ||
            arg == "--full" || arg == "--apply" || arg == "--capabilities" ||
            arg == "--with-routine-source" || arg == "--no-iobj-details" ||
-           arg == "--no-curation" || arg == "--live";
+           arg == "--no-curation" || arg == "--live" ||
+           arg == "--no-messages";
 }
 
 void CommandRouter::Register(const std::string& group,
@@ -343,6 +344,11 @@ void SetFlag(CommandArgs& args, const std::string& key, const std::string& value
     if (((args.group == "data" && key == "where") || (args.group == "bw" && key == "var")) &&
         before != args.flags.end()) {
         before->second += "\n" + value;
+        return;
+    }
+    // `log export --source app --source jobs --after a.jsonl --after b.jsonl`.
+    if (args.group == "log" && (key == "source" || key == "after") && before != args.flags.end()) {
+        before->second += (key == "source" ? "," : "\n") + value;
         return;
     }
     args.flags[key] = value;

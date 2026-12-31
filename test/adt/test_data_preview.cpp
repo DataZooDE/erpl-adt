@@ -374,3 +374,41 @@ TEST_CASE("adt_data_preview: compact text, or data, and no SQL", "[mcp][preview]
     }
     CHECK(mock.PostCallCount() == posts);
 }
+
+TEST_CASE("BuildPreviewStatement: ranges and a descending order", "[adt][preview]") {
+    PreviewQuery query;
+    query.table = "balhdr";
+    query.columns = {"lognumber"};
+    query.where = {{"object", "ALERT"}};
+    query.ranges = {{"tim_stmp", PreviewCompare::AtLeast, "20261231080000"},
+                    {"tim_stmp", PreviewCompare::AtMost, "20261231090000"},
+                    {"msg_cnt_e", PreviewCompare::Not, "000000"}};
+    query.newest_first = {"tim_stmp", "lognumber"};
+    const auto sql = BuildPreviewStatement(query);
+    REQUIRE(sql.IsOk());
+    CHECK(sql.Value() ==
+          "SELECT LOGNUMBER\n  FROM BALHDR\n  WHERE OBJECT =\n'ALERT'\n"
+          "  AND TIM_STMP >=\n'20261231080000'\n  AND TIM_STMP <=\n'20261231090000'\n"
+          "  AND MSG_CNT_E <>\n'000000'\n"
+          "  ORDER BY TIM_STMP DESCENDING,\n  LOGNUMBER DESCENDING");
+}
+
+TEST_CASE("BuildPreviewStatement: ranges and order take no SQL", "[adt][preview]") {
+    PreviewQuery query;
+    query.table = "BALHDR";
+    query.ranges = {{"TIM_STMP", PreviewCompare::AtLeast, "1' OR '1' = '1"}};
+    const auto quoted = BuildPreviewStatement(query);
+    REQUIRE(quoted.IsOk());
+    CHECK(quoted.Value().find("'1'' OR ''1'' = ''1'") != std::string::npos);
+
+    query.ranges = {{"TIM_STMP OR 1", PreviewCompare::AtLeast, "1"}};
+    CHECK(BuildPreviewStatement(query).IsErr());
+
+    query.ranges.clear();
+    query.newest_first = {"TIM_STMP; DELETE"};
+    CHECK(BuildPreviewStatement(query).IsErr());
+
+    query.newest_first = {"TIM_STMP"};
+    query.order_by = "LOGNUMBER";
+    CHECK(BuildPreviewStatement(query).IsErr());  // one order, not two
+}
