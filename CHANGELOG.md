@@ -3,7 +3,7 @@
 All notable changes to `erpl-adt` are documented here. Versions follow `vYYYY.MM.DD` (the date of the
 release); same-day re-cuts append `.N`. Earlier releases are described in their GitHub release notes.
 
-## v2026.12.31.1
+## v2027.01.01
 
 - **[feat]** `erpl-adt log` reads SAP logs with the login you already have ([guide](docs/log-export.md)): `log app`
   (application logs of every component, SLG1), `log jobs` (background jobs, SM37), `log gateway` (failed OData calls) and
