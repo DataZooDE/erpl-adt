@@ -13,6 +13,7 @@
 
 #include <erpl_adt/core/connection_env.hpp>
 #include <erpl_adt/cli/login_wizard.hpp>
+#include <erpl_adt/cli/log_commands.hpp>
 #include <erpl_adt/cli/output_formatter.hpp>
 #include <erpl_adt/core/ansi.hpp>
 #include <erpl_adt/core/log.hpp>
@@ -184,7 +185,7 @@ inline std::string SectionUriSegment(const std::string& section) {
 const std::set<std::string> kNewStyleGroups = {
     "doctor", "landscape", "setup", "profile", "activate", "bw", "search", "object", "source", "test", "check",
     "transport", "ddic", "package", "discover", "catalog", "screen", "abapgit", "dump",
-    "service", "data"};
+    "log", "service", "data"};
 
 constexpr const char* kCredsFile = ".adt.creds";
 
@@ -8667,7 +8668,7 @@ void PrintTopLevelHelp(const CommandRouter& router, std::ostream& out, bool colo
 
     // Group ordering.
     const std::vector<std::string> group_order = {
-        "search", "object", "source", "activate", "test", "check", "dump",
+        "search", "object", "source", "activate", "test", "check", "dump", "log",
         "transport", "ddic", "data", "package", "discover", "doctor", "landscape", "setup", "profile", "service", "bw", "catalog", "screen",
         "abapgit"};
 
@@ -8684,6 +8685,7 @@ void PrintTopLevelHelp(const CommandRouter& router, std::ostream& out, bool colo
         {"test",      {"TEST", ""}},
         {"check",     {"CHECK", ""}},
         {"dump",      {"DUMP", "Runtime errors (short dumps, ST22)"}},
+        {"log",       {"LOG", ""}},
         {"transport", {"TRANSPORT", ""}},
         {"ddic",      {"DATA DICTIONARY", "Tables and CDS views"}},
         {"data",      {"DATA", "Preview the rows of tables and BW objects"}},
@@ -9216,6 +9218,9 @@ void RegisterAllCommands(CommandRouter& router) {
         "$ erpl-adt dump list --owner DEVELOPER --max 5",
         "$ erpl-adt dump show <id>",
     });
+    RegisterLogCommands(router, LogCommandContext{
+        [](const CommandArgs& args) { return CreateSession(args); },
+        [] { return std::chrono::system_clock::now(); }, std::cout, std::cerr});
     router.SetGroupDescription("transport", "List, show, create, and release transports");
     router.SetGroupExamples("transport", {
         "$ erpl-adt transport list",

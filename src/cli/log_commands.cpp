@@ -1,0 +1,326 @@
+#include <erpl_adt/cli/log_commands.hpp>
+
+#include <erpl_adt/adt/app_logs.hpp>
+#include <erpl_adt/adt/log_time.hpp>
+#include <erpl_adt/cli/output_formatter.hpp>
+#include <erpl_adt/core/telemetry.hpp>
+#include <erpl_adt/core/terminal.hpp>
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <optional>
+#include <ostream>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace erpl_adt {
+
+namespace {
+
+constexpr int kDefaultMax = 50;
+constexpr int kMaxMax = 1000;
+
+std::optional<std::string> Flag(const CommandArgs& args, const std::string& key) {
+    const auto it = args.flags.find(key);
+    if (it == args.flags.end()) return std::nullopt;
+    return it->second;
+}
+
+bool IsSet(const CommandArgs& args, const std::string& key) {
+    return Flag(args, key).value_or("") == "true";
+}
+
+OutputFormatter Formatter(const CommandArgs& args, const LogCommandContext& context) {
+    const bool json = IsSet(args, "json");
+    const bool color = !json && !IsSet(args, "no-color") && !NoColorEnvSet() &&
+                       (IsSet(args, "color") || IsStdoutTty());
+    return OutputFormatter(json, color, context.out, context.err);
+}
+
+Error Invalid(const std::string& message) {
+    return Error{"Validation", "", std::nullopt, message, std::nullopt,
+                 ErrorCategory::Validation};
+}
+
+int Fail(const OutputFormatter& fmt, const Error& error) {
+    fmt.PrintError(error);
+    return error.ExitCode();
+}
+
+// Data goes out even if a text is not valid UTF-8.
+std::string Dump(const nlohmann::json& json) {
+    return json.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+}
+
+// Cut for a table cell; JSON always has the whole text.
+std::string Cell(const std::string& text, std::size_t width) {
+    if (text.size() <= width) return text;
+    auto end = width - 2;
+    while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0U) == 0x80U) --end;
+    return text.substr(0, end) + "..";
+}
+
+std::string ShortNumber(const std::string& number) {
+    const auto first = number.find_first_not_of('0');
+    return first == std::string::npos ? "0" : number.substr(first);
+}
+
+// "2026-12-31T08:00:00Z" -> "2026-12-31 08:00:00"; the heading says UTC.
+std::string TableTime(std::string time) {
+    if (time.size() == 20) {
+        time[10] = ' ';
+        time.pop_back();
+    }
+    return time;
+}
+
+Result<LogSeverity, Error> ParseSeverity(const std::string& text) {
+    using R = Result<LogSeverity, Error>;
+    if (text == "error") return R::Ok(LogSeverity::Error);
+    if (text == "warning") return R::Ok(LogSeverity::Warning);
+    if (text == "all") return R::Ok(LogSeverity::All);
+    return R::Err(Invalid("--severity '" + text + "' is not known; use error, warning or all"));
+}
+
+Result<int, Error> ParseMax(const std::string& text) {
+    const bool digits = !text.empty() && text.size() <= 4 &&
+                        text.find_first_not_of("0123456789") == std::string::npos;
+    const int value = digits ? std::stoi(text) : 0;
+    if (value < 1 || value > kMaxMax) {
+        return Result<int, Error>::Err(
+            Invalid("--max '" + text + "' is not a number from 1 to " + std::to_string(kMaxMax)));
+    }
+    return Result<int, Error>::Ok(value);
+}
+
+Result<AppLogQuery, Error> ParseAppQuery(const CommandArgs& args,
+                                         std::chrono::system_clock::time_point now) {
+    using R = Result<AppLogQuery, Error>;
+    if (!args.positional.empty()) {
+        return R::Err(Invalid("'" + args.positional[0] +
+                              "' is not expected here. For one log: erpl-adt log show " +
+                              args.positional[0]));
+    }
+    AppLogQuery query;
+    for (auto [key, target] : {std::pair{"object", &query.object},
+                               {"subobject", &query.subobject},
+                               {"external-id", &query.external_id},
+                               {"owner", &query.owner}}) {
+        *target = Flag(args, key);
+        if (*target && (*target)->empty()) {
+            return R::Err(Invalid(std::string("--") + key + " has no value"));
+        }
+    }
+    auto severity = ParseSeverity(Flag(args, "severity").value_or("all"));
+    if (severity.IsErr()) return R::Err(std::move(severity).Error());
+    query.severity = severity.Value();
+    auto max = ParseMax(Flag(args, "max").value_or(std::to_string(kDefaultMax)));
+    if (max.IsErr()) return R::Err(std::move(max).Error());
+    query.max = max.Value();
+    auto since = ParseLogTime(Flag(args, "since").value_or("24h"), LogBound::Since, now);
+    if (since.IsErr()) return R::Err(std::move(since).Error());
+    query.since = std::move(since).Value();
+    if (const auto text = Flag(args, "until")) {
+        auto until = ParseLogTime(*text, LogBound::Until, now);
+        if (until.IsErr()) return R::Err(std::move(until).Error());
+        if (until.Value() < query.since) {
+            return R::Err(Invalid("--until " + until.Value() + " is before --since " +
+                                  query.since));
+        }
+        query.until = std::move(until).Value();
+    }
+    return R::Ok(std::move(query));
+}
+
+// "No application logs with errors of object ALERT by DEVELOPER since ... UTC."
+std::string NothingFound(const AppLogQuery& query) {
+    std::string text = "No application logs";
+    if (query.severity == LogSeverity::Error) text += " with errors";
+    if (query.severity == LogSeverity::Warning) text += " with errors or warnings";
+    if (query.object) text += " of object " + *query.object;
+    if (query.subobject) text += " / " + *query.subobject;
+    if (query.external_id) text += " with external id '" + *query.external_id + "'";
+    if (query.owner) text += " by " + *query.owner;
+    text += " since " + TableTime(query.since) + " UTC";
+    if (query.until) text += " until " + TableTime(*query.until) + " UTC";
+    return text + ". Look further back with --since 7d, or drop a filter.";
+}
+
+int LogApp(const CommandArgs& args, const LogCommandContext& context) {
+    const auto fmt = Formatter(args, context);
+    auto parsed = ParseAppQuery(args, context.now());
+    if (parsed.IsErr()) return Fail(fmt, parsed.Error());
+    const auto& query = parsed.Value();
+
+    auto session = context.open_session(args);
+    if (session.IsErr()) return Fail(fmt, session.Error());
+    auto listed = ListAppLogs(*session.Value(), query);
+    if (listed.IsErr()) return Fail(fmt, listed.Error());
+    const auto& list = listed.Value();
+
+    if (fmt.IsJsonMode()) {
+        nlohmann::json logs = nlohmann::json::array();
+        for (const auto& log : list.logs) logs.push_back(AppLogHeaderToJson(log));
+        nlohmann::json json = {{"logs", std::move(logs)},
+                               {"since", query.since},
+                               {"truncated", list.truncated}};
+        if (query.until) json["until"] = *query.until;
+        fmt.PrintJson(Dump(json));
+        return 0;
+    }
+    if (list.logs.empty()) {
+        context.err << NothingFound(query) << "\n";
+        return 0;
+    }
+    std::vector<std::vector<std::string>> rows;
+    for (const auto& log : list.logs) {
+        const auto object = log.subobject.empty() ? log.object : log.object + " " + log.subobject;
+        rows.push_back({TableTime(log.time), ShortNumber(log.number), Cell(object, 24),
+                        Cell(log.external_id, 18), log.user, std::to_string(log.error_count),
+                        std::to_string(log.message_count)});
+    }
+    fmt.PrintTable({"Time (UTC)", "Log", "Object", "External id", "User", "Errors", "Msgs"}, rows);
+    if (list.truncated) {
+        context.err << "Only the newest " << list.logs.size()
+                    << " logs are shown; there are more. Raise --max or narrow the search.\n";
+    }
+    context.err << "Messages of a log: erpl-adt log show " << ShortNumber(list.logs[0].number)
+                << "\n";
+    return 0;
+}
+
+int LogShow(const CommandArgs& args, const LogCommandContext& context) {
+    const auto fmt = Formatter(args, context);
+    if (args.positional.size() != 1) {
+        return Fail(fmt, Invalid("Give one log number: erpl-adt log show <number> (numbers: "
+                                 "erpl-adt log app)"));
+    }
+    auto number = NormalizeLogNumber(args.positional[0]);
+    if (number.IsErr()) return Fail(fmt, number.Error());
+
+    auto session = context.open_session(args);
+    if (session.IsErr()) return Fail(fmt, session.Error());
+    auto found = GetAppLogHeader(*session.Value(), number.Value());
+    if (found.IsErr()) return Fail(fmt, found.Error());
+    const auto& header = found.Value();
+    const auto messages = GetAppLogMessages(*session.Value(), number.Value());
+
+    std::string status = "unavailable";
+    if (messages.IsOk()) {
+        const bool all = messages.Value().size() == static_cast<std::size_t>(header.message_count);
+        status = all ? "complete" : "incomplete";
+    }
+    if (fmt.IsJsonMode()) {
+        auto json = AppLogHeaderToJson(header);
+        json["messages_status"] = status;
+        json["messages"] = nlohmann::json::array();
+        if (messages.IsOk()) {
+            for (const auto& message : messages.Value()) {
+                json["messages"].push_back(
+                    {{"severity", message.severity}, {"text", message.text}});
+            }
+        }
+        fmt.PrintJson(Dump(json));
+    } else {
+        auto& out = context.out;
+        out << "Log          " << ShortNumber(header.number) << "\n"
+            << "Time (UTC)   " << TableTime(header.time) << "\n"
+            << "Object       " << header.object
+            << (header.subobject.empty() ? "" : " / " + header.subobject) << "\n";
+        if (!header.external_id.empty()) out << "External id  " << header.external_id << "\n";
+        out << "User         " << header.user << "\n";
+        if (!header.program.empty()) out << "Program      " << header.program << "\n";
+        out << "Messages     " << header.message_count << " (" << header.error_count << " errors, "
+            << header.warning_count << " warnings)\n";
+        if (messages.IsOk() && !messages.Value().empty()) {
+            out << "\n";
+            for (const auto& message : messages.Value()) {
+                auto severity = message.severity;
+                severity.resize(std::max<std::size_t>(severity.size(), 11), ' ');
+                out << severity << "  " << message.text << "\n";
+            }
+        }
+    }
+    if (messages.IsErr()) return Fail(fmt, messages.Error());
+    if (status == "incomplete") {
+        context.err << "Warning: SAP sent " << messages.Value().size() << " messages, the log counts "
+                    << header.message_count
+                    << ". It may still be written; run the command again.\n";
+    }
+    return 0;
+}
+
+// Name and duration of the command, nothing of its content.
+int Measured(const char* op, const std::function<int()>& run) {
+    const auto start = std::chrono::steady_clock::now();
+    const int code = run();
+    if (Telemetry::IsEnabled()) {
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - start);
+        Telemetry::Feature(feature::kLogRead,
+                           {TelemetryProp::Str("op", op),
+                            TelemetryProp::Num("duration_ms", static_cast<long long>(ms.count()))});
+    }
+    return code;
+}
+
+}  // namespace
+
+void RegisterLogCommands(CommandRouter& router, LogCommandContext context) {
+    router.SetGroupDescription("log", "SAP application logs (SLG1) and their messages");
+    router.SetGroupExamples("log", {
+        "$ erpl-adt log app --severity error --since 12h",
+        "$ erpl-adt log show 28724",
+    });
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt log app [flags]";
+        help.long_description =
+            "Lists the application logs (SLG1) of every component and user, newest first. Times are "
+            "UTC, and are when a log was last saved. Reads table BALHDR over the data preview.";
+        help.flags = {
+            {"severity", "<level>", "error: logs with errors or aborts; warning: also with warnings; "
+                                    "all (default)", false},
+            {"object", "<name>", "Log object, e.g. ALERT", false},
+            {"subobject", "<name>", "Subobject", false},
+            {"external-id", "<text>", "External id the program gave the log, in its exact case", false},
+            {"owner", "<user>", "Only logs of this user (default: every user)", false},
+            {"since", "<time>", "2026-12-31, 2026-12-31T08:00 (UTC), or an age: 15m, 2h, 1d "
+                                "(default: 24h)", false},
+            {"until", "<time>", "The same; a date covers the whole day (default: now)", false},
+            {"max", "<n>", "Maximum number of logs, 1 to 1000 (default 50)", false},
+        };
+        help.examples = {
+            "erpl-adt log app --severity error --since 12h",
+            "erpl-adt log app --object ALERT --owner DEVELOPER",
+            "erpl-adt --json log app --since 2026-12-30 --until 2026-12-30",
+        };
+        router.Register("log", "app", "List application logs (SLG1)",
+                        [context](const CommandArgs& args) {
+                            return Measured("app", [&] { return LogApp(args, context); });
+                        },
+                        std::move(help));
+    }
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt log show <number>";
+        help.args_description = "<number>    Log number from `log app`, with or without leading zeros";
+        help.long_description =
+            "Shows one application log with its messages in the order they were written. Where SAP's "
+            "BW modeling service is inactive the messages cannot be read: the header is shown and "
+            "the command fails. A number that does not exist exits 2.";
+        help.examples = {
+            "erpl-adt log show 28724",
+            "erpl-adt --json log show 28724",
+        };
+        router.Register("log", "show", "Show an application log and its messages",
+                        [context](const CommandArgs& args) {
+                            return Measured("show", [&] { return LogShow(args, context); });
+                        },
+                        std::move(help));
+    }
+}
+
+}  // namespace erpl_adt
