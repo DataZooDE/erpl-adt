@@ -96,7 +96,8 @@ jobs:
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DVCPKG_TARGET_TRIPLET=x64-windows-static -DCMAKE_TOOLCHAIN_FILE="%VCPKG_ROOT%\scripts\buildsystems\vcpkg.cmake"
-          cmake --build build
+          rem -k 0: one run shows every error that only MSVC finds
+          cmake --build build -- -k 0
 
       - name: Test (Unix)
         if: runner.os != 'Windows'

@@ -218,7 +218,7 @@ Result<LogState, Error> DuckDbLogStore::Load(const std::filesystem::path& path) 
 
 Result<void, Error> DuckDbLogStore::Append(const std::vector<LogEvent>& events,
                                            const LogCheckpoint& checkpoint) {
-    const OwnerOnlyFiles owner_only;
+    [[maybe_unused]] const OwnerOnlyFiles owner_only;
     const auto path = is_new_ ? NewPath(path_) : path_;
     if (is_new_) {
         // What a crash may have left.
