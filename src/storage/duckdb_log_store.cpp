@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <stdexcept>
@@ -103,6 +104,16 @@ Database Open(const std::filesystem::path& path, bool read_only) {
     return database;
 }
 
+// A file that has other content is no matter of waiting. One that cannot be
+// read here may be open elsewhere (Windows).
+bool HasOtherContent(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::string start(12, '\0');
+    if (!in || !std::filesystem::is_regular_file(path)) return false;
+    in.read(start.data(), static_cast<std::streamsize>(start.size()));
+    return !in.bad() && start.substr(8) != "DUCK";
+}
+
 struct FileIsBusy : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
@@ -153,6 +164,7 @@ Result<T, Error> Guarded(const std::filesystem::path& path, Work&& work) {
 Result<LogState, Error> DuckDbLogStore::Load(const std::filesystem::path& path) {
     using R = Result<LogState, Error>;
     return Guarded<LogState>(path, [&]() -> R {
+        if (HasOtherContent(path)) return R::Err(NoExport(path, "it is not a log export"));
         auto database = OpenPatiently(path, true);
         auto& con = *database.con;
         int64_t tables = 0;
@@ -163,7 +175,7 @@ Result<LogState, Error> DuckDbLogStore::Load(const std::filesystem::path& path) 
                        tables = chunk.GetValue(0, row).template GetValue<int64_t>();
                    });
         if (tables != 2) {
-            return R::Err(StoreError(path, "it is not a log export", ErrorCategory::Validation));
+            return R::Err(NoExport(path, "it is not a log export"));
         }
         std::vector<std::string> saved;
         std::string carried;
@@ -173,7 +185,7 @@ Result<LogState, Error> DuckDbLogStore::Load(const std::filesystem::path& path) 
                        carried = chunk.GetValue(1, row).ToString();
                    });
         if (saved.size() != 1) {
-            return R::Err(StoreError(path, "its checkpoint is damaged", ErrorCategory::Validation));
+            return R::Err(NoExport(path, "its checkpoint is damaged"));
         }
         LogState state;
         auto json = nlohmann::json::parse(saved[0], nullptr, false);
@@ -182,7 +194,7 @@ Result<LogState, Error> DuckDbLogStore::Load(const std::filesystem::path& path) 
         }
         auto checkpoint = LogCheckpointFromJson(json);
         if (checkpoint.IsErr()) {
-            return R::Err(StoreError(path, checkpoint.Error(), ErrorCategory::Validation));
+            return R::Err(NoExport(path, checkpoint.Error()));
         }
         state.checkpoint = std::move(checkpoint).Value();
         TakeCarried(state);

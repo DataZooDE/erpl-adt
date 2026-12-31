@@ -128,12 +128,16 @@ LogEvent DumpEvent(const DumpEntry& dump) {
 }
 
 Error Incomplete(const std::string& message, const std::string& hint) {
-    return Error{"LogExport", "", std::nullopt, message, hint, ErrorCategory::Incomplete};
+    Error error{"LogExport", "", std::nullopt, message, std::nullopt, ErrorCategory::Incomplete};
+    error.hint = hint;
+    return error;
 }
 
 constexpr const char* kNothingLost = "Nothing is lost: a later run of the same command reads them.";
 constexpr const char* kGone =
     "They cannot be read any more; an event in the export says so. Export more often.";
+constexpr const char* kGivenUp =
+    "They cannot be read any more; an event in the export says so for each log.";
 
 // Says in the export itself what is missing there.
 LogEvent GapEvent(const std::string& source, const std::string& key, const std::string& time,
@@ -269,6 +273,7 @@ void LogReader::ReadApp(LogSourceResult& result) {
     batch.retry = state_.checkpoint->sources.at("app").retry;
     const auto now = DumpTime(now_());
     bool timed_out = false;  // the log before
+    bool gone = false;       // messages that no later run can read
 
     const auto flush = [&] {
         const bool written = Commit(result, batch);
@@ -298,6 +303,7 @@ void LogReader::ReadApp(LogSourceResult& result) {
             result.warnings.push_back(name + "; it is tried again.");
             return true;
         }
+        gone = true;
         batch.retry.erase(retry);
         auto event = AppEvent(log, 0);
         event.id = UnreadId(log, from);
@@ -332,8 +338,13 @@ void LogReader::ReadApp(LogSourceResult& result) {
         auto messages = GetAppLogMessages(session_, log.number);
         if (messages.IsErr()) {
             const auto error = messages.Error();
-            result.error = error;
+            // Of the source only if it stops here; else it is a matter of this log.
+            const auto stop = [&] {
+                result.error = error;
+                return false;
+            };
             if (IsServiceMissing(error)) {
+                stop();
                 result.refused = true;
                 result.error->hint =
                     "SAP does not give the messages of application logs. " +
@@ -345,8 +356,8 @@ void LogReader::ReadApp(LogSourceResult& result) {
             // that SAP does not answer.
             const bool second = timed_out;
             timed_out = IsTimeout(error);
-            if (timed_out ? second : IsPassing(error)) return false;
-            return later(log, first, "its messages could not be read");
+            if (timed_out ? second : IsPassing(error)) return stop();
+            return later(log, first, "its messages could not be read") || stop();
         }
         timed_out = false;
         const auto& list = messages.Value();
@@ -362,20 +373,29 @@ void LogReader::ReadApp(LogSourceResult& result) {
             if (batch.events.size() >= kEventsPerBatch && !flush()) return false;
         }
         if (sent < log.message_count) {
-            result.error = Incomplete("SAP did not send all messages of every log", kNothingLost);
-            return later(log, std::max(first, sent + 1),
-                         "SAP sent " + std::to_string(sent) + " of " +
-                             std::to_string(log.message_count) + " messages");
+            if (later(log, std::max(first, sent + 1),
+                      "SAP sent " + std::to_string(sent) + " of " +
+                          std::to_string(log.message_count) + " messages")) {
+                return true;
+            }
+            result.error = Incomplete("SAP did not send all messages of too many logs", kNothingLost);
+            return false;
         }
         return complete(log);
     };
     const auto finish = [&] {
         // What the failed write held is still to be done.
         if (result.store_failed) return;
-        if (!flush() || result.error || batch.retry.empty()) return;
+        if (!flush() || result.error) return;
+        if (gone) {
+            result.error = Incomplete("Messages of some logs are missing for good", kGivenUp);
+            return;
+        }
+        if (batch.retry.empty()) return;
         std::string logs;
         for (const auto& retry : batch.retry) logs += " " + ShortLogNumber(retry.log);
-        result.error = Incomplete("Not all messages of these logs could be read yet:" + logs, kNothingLost);
+        result.error =
+            Incomplete("Not all messages of these logs could be read yet:" + logs, kNothingLost);
     };
 
     // What failed before.
@@ -385,6 +405,7 @@ void LogReader::ReadApp(LogSourceResult& result) {
         // With an HTTP status it is the route that is missing, not the log.
         if (header.IsErr() && header.Error().category == ErrorCategory::NotFound &&
             !header.Error().http_status) {
+            gone = true;
             batch.retry.erase(find(retry.log));
             batch.events.push_back(
                 GapEvent("app", "log-" + ShortLogNumber(retry.log), now,

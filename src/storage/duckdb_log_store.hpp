@@ -7,6 +7,9 @@ namespace erpl_adt::log_store {
 [[nodiscard]] Error StoreError(const std::filesystem::path& path, const std::string& message,
                                ErrorCategory category = ErrorCategory::Internal);
 
+// An existing file that cannot be continued.
+[[nodiscard]] Error NoExport(const std::filesystem::path& path, const std::string& why);
+
 // Moves the carried ids from the checkpoint into the state.
 void TakeCarried(LogState& state);
 

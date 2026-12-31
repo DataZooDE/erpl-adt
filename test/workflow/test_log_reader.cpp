@@ -354,7 +354,12 @@ TEST_CASE("LogReader: a log that can never be read becomes a visible gap", "[wor
         if (i == 0) run.mock.EnqueuePost(Headers(logs));
         run.mock.EnqueueGet(Http(500, "dump"));
         if (i > 0) run.mock.EnqueuePost(Headers(logs));
-        CHECK(run.Read().error);
+        const auto result = run.Read();
+        REQUIRE(result.error);
+        CHECK(result.error->category == ErrorCategory::Incomplete);
+        // "Nothing is lost" is true until the last try.
+        CHECK((result.error->hint.value_or("").find("Nothing is lost") != std::string::npos) ==
+              (i < 4));
         run.now += 3600;
     }
     CHECK(run.Ids() == Ids{"app:1:1-3"});
@@ -481,4 +486,51 @@ TEST_CASE("LogReader: more jobs than one answer holds are read day by day", "[wo
     CHECK(ids.find("jobs:A:") != std::string::npos);
     CHECK(ids.find("jobs:B:") != std::string::npos);
     CHECK(ids.find("jobs:C:") != std::string::npos);
+}
+
+TEST_CASE("LogReader: messages that never come are not promised", "[workflow][logs]") {
+    Run run;
+    const std::vector<Log> logs = {{"1", "20261231080000", 4}};
+    std::string hint;
+    for (int i = 0; i < 5; ++i) {
+        run.mock.EnqueuePost(Headers(logs));
+        run.mock.EnqueueGet(Messages(2));
+        if (i > 0) run.mock.EnqueuePost(Headers(logs));
+        const auto result = run.Read();
+        REQUIRE(result.error);
+        CHECK(result.error->category == ErrorCategory::Incomplete);
+        hint = result.error->hint.value_or("");
+        CHECK((hint.find("Nothing is lost") != std::string::npos) == (i < 4));
+        run.now += 3600;
+    }
+    CHECK(run.Ids() == Ids{"app:1:1", "app:1:2", "app:1:3-4"});
+    CHECK(hint.find("cannot be read any more") != std::string::npos);
+}
+
+TEST_CASE("LogReader: a log deleted before it was read is told once", "[workflow][logs]") {
+    Run run;
+    run.mock.EnqueuePost(Headers({{"1", "20261231080000", 1}}));
+    run.mock.EnqueueGet(Http(500, "dump"));
+    CHECK(run.Read().error);
+    run.now += 60;
+    run.mock.EnqueuePost(Headers({}));
+    run.mock.EnqueuePost(Headers({}));
+    const auto result = run.Read();
+    REQUIRE(result.error);
+    CHECK(result.error->category == ErrorCategory::Incomplete);
+    CHECK(run.Ids() == Ids{"app:gap:log-1"});
+    CHECK(run.At().retry.empty());
+    run.mock.EnqueuePost(Headers({}));
+    CHECK_FALSE(run.Read().error);
+    CHECK(run.written.size() == 1);
+}
+
+TEST_CASE("LogReader: a connection that breaks is no incomplete log", "[workflow][logs]") {
+    Run run;
+    run.mock.EnqueuePost(Headers({{"1", "20261231080000", 1}}));
+    run.mock.EnqueueGet(Http(503, "restarting"));
+    const auto result = run.Read();
+    REQUIRE(result.error);
+    CHECK(result.error->category != ErrorCategory::Incomplete);
+    CHECK(run.At().retry.empty());
 }

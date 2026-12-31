@@ -17,6 +17,7 @@ namespace erpl_adt {
 namespace {
 
 namespace fs = std::filesystem;
+using log_store::NoExport;
 using log_store::StoreError;
 
 constexpr std::array<std::pair<const char*, LogFormat>, 3> kFormats = {{
@@ -107,12 +108,6 @@ struct TextFile {
     LogState state;
     std::uintmax_t complete = 0;  // bytes
 };
-
-Error NoExport(const fs::path& path, const std::string& why) {
-    auto error = StoreError(path, why, ErrorCategory::Validation);
-    error.hint = "The file was not changed. Choose another --out.";
-    return error;
-}
 
 Result<TextFile, Error> LoadText(const fs::path& path, LogFormat format) {
     using R = Result<TextFile, Error>;
@@ -233,6 +228,12 @@ private:
 
 }  // namespace
 
+Error log_store::NoExport(const fs::path& path, const std::string& why) {
+    auto error = StoreError(path, why, ErrorCategory::Validation);
+    error.hint = "The file was not changed. Choose another --out.";
+    return error;
+}
+
 void log_store::OwnerOnly(const fs::path& path) {
     std::error_code ignored;  // a file system without permissions
     fs::permissions(path, fs::perms::owner_read | fs::perms::owner_write, ignored);
@@ -320,6 +321,10 @@ Result<OpenedLogStore, Error> OpenLogStore(const fs::path& name, LogFormat forma
         return R::Err(NoExport(path, "it is not a file"));
     }
     auto lock = AcquireFileWriteLock(path);
+    if (lock.IsErr() && lock.Error().rfind("Storage is busy", 0) != 0) {
+        return R::Err(StoreError(path, "cannot be written: " + lock.Error(),
+                                 ErrorCategory::Validation));
+    }
     if (lock.IsErr()) {
         return R::Err(StoreError(path, "is not free: " + lock.Error() +
                                            " A log export or tail may be writing it.",

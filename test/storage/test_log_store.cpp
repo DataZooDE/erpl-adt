@@ -190,8 +190,14 @@ TEST_CASE("Log store: a new file is there when it is an export, not before", "[s
     fs::create_symlink(path, dir.path / "link");
     const auto held = OpenLogStore(path, format);
     CHECK(held.IsOk());
-    CHECK(OpenLogStore(dir.path / "link", format).IsErr());
+    const auto second = OpenLogStore(dir.path / "link", format);
+    REQUIRE(second.IsErr());
+    CHECK(second.Error().category == ErrorCategory::LockConflict);
 #endif
+    // Waiting does not help here.
+    const auto nowhere = OpenLogStore(path / name, format);
+    REQUIRE(nowhere.IsErr());
+    CHECK(nowhere.Error().category != ErrorCategory::LockConflict);
 }
 
 TEST_CASE("Log store: a file that is no log export stays as it is", "[storage][logs]") {
@@ -211,7 +217,10 @@ TEST_CASE("Log store: a file that is no log export stays as it is", "[storage][l
         const auto path = dir.path / name;
         Write(path, content);
         const auto format = ParseLogFormat(std::nullopt, path).Value();
-        CHECK(OpenLogStore(path, format).IsErr());
+        const auto opened = OpenLogStore(path, format);
+        REQUIRE(opened.IsErr());
+        CHECK(opened.Error().category == ErrorCategory::Validation);
+        CHECK(opened.Error().hint.value_or("").find("not changed") != std::string::npos);
         CHECK(ReadLogState(path, format).IsErr());
         CHECK(Read(path) == content);
     }

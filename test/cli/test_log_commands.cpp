@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <csignal>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -284,4 +285,21 @@ TEST_CASE("log tail: a source that worked before is not given up", "[cli][logs]"
     CHECK(run.code == 0);
     CHECK(run.err.find("not watched any more") == std::string::npos);
     CHECK(std::count(run.out.begin(), run.out.end(), '\n') == 2);
+}
+
+TEST_CASE("log export: a failed source counts more than an incomplete one", "[cli][logs]") {
+    const auto out = std::filesystem::temp_directory_path() /
+                     ("erpl_log_export_" + std::to_string(std::rand()) + ".jsonl");
+    auto mock = System();
+    mock->EnqueuePost(Http(200, TwoLogs()));
+    mock->EnqueueGet(Http(500, "dump"));  // the messages of both logs
+    mock->EnqueueGet(Http(500, "dump"));
+    mock->EnqueueGet(Http(403, "no authorization"));  // the Gateway errors
+    const auto ran = Run(std::move(mock), "export",
+                         {{"out", out.string()}, {"source", "app,gateway"}, {"since", "1d"}});
+    std::filesystem::remove(out);
+    std::filesystem::remove(out.string() + ".lock");
+    INFO(ran.out << ran.err);
+    CHECK(ran.err.find("Hint: Nothing is lost") != std::string::npos);
+    CHECK(ran.code == 1);
 }

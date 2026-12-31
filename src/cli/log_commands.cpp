@@ -828,6 +828,7 @@ int LogExport(const CommandArgs& args, const LogCommandContext& context) {
     }
 
     int code = 0;
+    bool only_incomplete = false;
     std::vector<std::vector<std::string>> rows;
     nlohmann::json summary = {{"out", request.out},
                               {"system", state.checkpoint->system},
@@ -841,17 +842,21 @@ int LogExport(const CommandArgs& args, const LogCommandContext& context) {
                                 {"warnings", result.warnings}};
         if (result.error) {
             entry["error"] = result.error->message;
-            if (code == 0) code = result.error->ExitCode();
+            // An incomplete source must not hide one that failed.
+            if (code == 0 || only_incomplete) {
+                code = result.error->ExitCode();
+                only_incomplete = result.error->category == ErrorCategory::Incomplete;
+            }
         }
         summary["sources"].push_back(std::move(entry));
         rows.push_back({result.source, std::to_string(result.events),
-                        at.position == at.start ? "-" : TableTime(at.position),
+                        at.position == at.start && result.events == 0 ? "-" : TableTime(at.position),
                         result.error || result.interrupted ? "incomplete" : "complete"});
     }
     if (fmt.IsJsonMode()) {
         fmt.PrintJson(Dump(summary));
     } else {
-        fmt.PrintTable({"Source", "New events", "Last entry (UTC)", "Status"}, rows);
+        fmt.PrintTable({"Source", "New events", "Up to (UTC)", "Status"}, rows);
         context.err << "Written to " << request.out
                     << ". Run the same command again for what comes next.\n";
     }
