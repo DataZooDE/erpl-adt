@@ -7237,11 +7237,17 @@ static std::string BwExportFileStem(std::string object_name) {
     return object_name;
 }
 
-static bool WriteWholeFile(const std::string& path, const std::string& text) {
+// A path that cannot be opened is a bad value (exit 2); a disk that is full is not
+// the caller's mistake (exit 99).
+static std::optional<Error> WriteWholeFile(const std::string& path, const std::string& text) {
     std::ofstream file(path, std::ios::binary);
+    if (!file) return MakeValidationError("Cannot write to: " + path);
     file << text;
     file.close();  // reports a full disk only here
-    return !file.fail();
+    if (!file.fail()) return std::nullopt;
+    auto error = MakeValidationError("Cannot write to: " + path + " (the disk may be full)");
+    error.category = ErrorCategory::Internal;
+    return error;
 }
 
 static int RenderBwExport(const CommandArgs& args,
@@ -7273,9 +7279,9 @@ static int RenderBwExport(const CommandArgs& args,
         for (const auto& [path, text] :
              {std::make_pair(json_path, json),
               std::make_pair(mmd_path, BwRenderExportMermaid(exp, mopts))}) {
-            if (!WriteWholeFile(path, text)) {
-                fmt.PrintError(MakeValidationError("Cannot write to: " + path));
-                return 2;
+            if (const auto failed = WriteWholeFile(path, text)) {
+                fmt.PrintError(*failed);
+                return failed->ExitCode();
             }
         }
         if (fmt.IsJsonMode()) {
@@ -11229,16 +11235,17 @@ void RegisterAllCommands(CommandRouter& router) {
     {
         CommandHelp help;
         help.usage = "erpl-adt bw applog [flags]";
-        help.long_description = "List BW repository application log entries.";
+        help.long_description = "List the headers of the application logs a user wrote. SAP loads all messages "
+            "of the time window into memory, so a long window of a busy user can fail.";
         help.flags = {
-            {"username", "<user>", "Filter by user", false},
-            {"start", "<timestamp>", "Filter by start timestamp", false},
-            {"end", "<timestamp>", "Filter by end timestamp", false},
+            {"username", "<user>", "User who wrote the log (default: the logon user)", false},
+            {"start", "<timestamp>", "Start, yyyyMMddHHmmss in UTC (default: 24 hours ago)", false},
+            {"end", "<timestamp>", "End, yyyyMMddHHmmss in UTC (default: now)", false},
         };
         help.examples = {
             "erpl-adt bw applog",
             "erpl-adt bw applog --username=DEVELOPER",
-            "erpl-adt --json bw applog --start=20260101000000 --end=20261231235959",
+            "erpl-adt --json bw applog --start=20260105080000 --end=20260105180000",
         };
         router.Register("bw", "applog", "Read BW repository application logs",
                          HandleBwApplicationLog, std::move(help));

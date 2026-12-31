@@ -3,6 +3,16 @@
 All notable changes to `erpl-adt` are documented here. Versions follow `vYYYY.MM.DD` (the date of the
 release); same-day re-cuts append `.N`. Earlier releases are described in their GitHub release notes.
 
+## v2026.12.31
+
+- **[fix]** `bw applog` and the MCP tool `bw_application_log` always returned an empty list on S/4HANA, because every entry
+  of SAP's answer was dropped. They now return the log number, user, time, problem class and log object.
+- **[fix]** The default time window of the application log was in local time, but SAP reads it as UTC: west of UTC the
+  latest logs were missing.
+- **[change]** That default window is one day instead of seven. SAP loads all messages of the window into memory, and a week
+  of a busy user ended in HTTP 500 "No more memory available"; this error now has a hint.
+- **[fix]** `bw export-area`/`export-cube`/`export-query` with `--out-dir` on a full disk exit 99 instead of 2 (usage error).
+
 ## v2026.12.29
 
 - **[fix]** An exported `SAP_SYSNR` stopped every command without SNC with "SNC settings require --auth snc". SNC-only

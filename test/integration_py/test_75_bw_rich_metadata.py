@@ -63,7 +63,9 @@ def entity_id(db, object_type, name):
 
 def check_price(d):
     assert d["iobj_type"] == "KYF"
-    assert d["exception_aggregation"] == {"type": "AV0", "ref_characteristic": "0CALDAY"}
+    aggregation = d["exception_aggregation"]
+    assert (aggregation["type"], aggregation["ref_characteristic"]) == ("AV0", "0CALDAY")
+    assert [c["name"] for c in aggregation["referenced_characteristic"]] == ["0CALDAY"]
     assert d["unit_iobj"] == "0CURRENCY"
 
 
@@ -147,7 +149,7 @@ class TestQueries:
         assert member["key_figure"] == "0D_NW_NETV"
         assert member["restrictions"] == [{
             "characteristic": "0D_NW_VERS",
-            "selections": [{"operator": "Equal", "low": "0", "exclude": False}]}]
+            "selections": [{"operator": "Equal", "low": "0", "low_text": "Actual", "exclude": False}]}]
 
     def test_calculated_key_figure_exception_aggregation(self, cli, bw_available):
         data = cli.run_ok("bw", "read-query", "0TCT_CKF_Q0107_02")
@@ -194,7 +196,7 @@ def catalog_db(cli, bw_available, tmp_path_factory):
 class TestCatalog:
 
     def test_schema_and_tables(self, catalog_db):
-        assert query_db(catalog_db, "SELECT max(version) FROM schema_version") == [(4,)]
+        assert query_db(catalog_db, "SELECT max(version) FROM schema_version") == [(5,)]
         for table in ("bw_infoobjects", "bw_iobj_attributes", "bw_iobj_compounding",
                       "bw_texts", "bw_provider_fields", "bw_query_components"):
             assert query_db(catalog_db, f"SELECT count(*) FROM {table}")[0][0] > 0, table

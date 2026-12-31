@@ -13,6 +13,7 @@ CLI tests already carry.
 """
 
 import json
+from datetime import datetime, timedelta, timezone
 import subprocess
 
 from cli_runner import release_with_tasks
@@ -128,7 +129,11 @@ class TestMcpToolsAnswer:
         found = json.loads(objects["result"]["content"][0]["text"])
         adso = found[0]["name"] if found else None
 
-        calls = [("bw_application_log", {}), ("bw_discover", {}), ("bw_sysinfo", {})]
+        # How much a user logs in a day is up to the system; an hour is always readable.
+        now = datetime.now(timezone.utc)
+        hour = {"start_timestamp": (now - timedelta(hours=1)).strftime("%Y%m%d%H%M%S"),
+                "end_timestamp": now.strftime("%Y%m%d%H%M%S")}
+        calls = [("bw_application_log", hour), ("bw_discover", {}), ("bw_sysinfo", {})]
         if adso:
             calls.append(("bw_validate", {"object_type": "ADSO", "object_name": adso}))
 

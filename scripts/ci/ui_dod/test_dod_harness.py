@@ -94,7 +94,7 @@ def _without_picture(path):
     """A payload without what depends on the anofox_visualization version at hand."""
     data = json.loads(path.read_text())
     for call in data.get("calls", []):
-        if call["tool"] == "catalog_lineage_diagram":
+        if call["tool"] in ("catalog_lineage_diagram", "catalog_field_lineage_diagram"):
             for key in ("svg", "renderer", "reason"):
                 call.get("structuredContent", {}).pop(key, None)
     return data

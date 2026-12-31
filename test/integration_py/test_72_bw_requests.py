@@ -10,6 +10,7 @@ import uuid
 
 import pytest
 
+from conftest import find_active_object
 from test_25_mcp_smoke import mcp_call, tool_error
 
 pytestmark = pytest.mark.bw
@@ -192,13 +193,20 @@ class TestMediaType:
         assert lock["lock_handle"]
         cli.run_ok("bw", "unlock", object_type, "ZT133LCK", session_file=session)
 
-    def test_read_without_discovery(self, cli_without_routes, bw_has_search):
-        # SAP names the version it serves; the read is repeated with it.
+    def test_read_without_discovery(self, cli, cli_without_routes, bw_has_search):
+        # SAP names the version it serves; the read is repeated with it. Which types
+        # need that depends on the built-in versions and on the release.
+        subjects = {t: name for t in ("IOBJ", "AREA", "ADSO", "HCPR") if (name := find_active_object(cli, t))}
+        reads = {}
         with cli_without_routes(f"{BW}/discovery") as blind:
-            data = blind.run_ok("bw", "read", "IOBJ", "0CALMONTH")
-            assert data["name"] == "0CALMONTH"
-            reads = [path for _, path in blind.proxied if "/iobj/" in path]
-        assert len(reads) == 2
+            for object_type, name in subjects.items():
+                before = len(blind.proxied)
+                assert blind.run_ok("bw", "read", object_type, name)["name"] == name
+                reads[object_type] = sum(f"/{object_type.lower()}/" in path
+                                         for _, path in blind.proxied[before:])
+        assert set(reads.values()) <= {1, 2}, reads
+        if 2 not in reads.values():
+            pytest.skip(f"the built-in versions are the served ones for {sorted(reads)}")
 
 
 class TestQueryComponents:

@@ -2450,9 +2450,9 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
         "bw_application_log",
         "Query BW repository application log entries.",
         MakeSchema(
-            {{"username", StringProp("Filter by username")},
-             {"start_timestamp", StringProp("Filter start timestamp")},
-             {"end_timestamp", StringProp("Filter end timestamp")}},
+            {{"username", StringProp("User who wrote the log (default: the logon user)")},
+             {"start_timestamp", StringProp("Start of the time window, yyyyMMddHHmmss in UTC (default: 24 hours ago)")},
+             {"end_timestamp", StringProp("End of the time window, yyyyMMddHHmmss in UTC (default: now)")}},
             {}),
         [&session](const nlohmann::json& params) -> ToolResult {
             BwApplicationLogOptions opts;

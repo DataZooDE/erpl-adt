@@ -1,6 +1,8 @@
 """BW repository utility and advanced service command tests."""
 
 import json
+import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -80,19 +82,27 @@ class TestBwRepositoryUtils:
             pytest.skip("move_requests listed but not activated")
         assert result.returncode != 0
 
-    def test_application_log_contract(self, cli, bw_terms):
+    def test_application_log_contract(self, cli, bw_terms, bw_has_adso, tmp_path):
         if "applicationlog" not in bw_terms:
             pytest.skip("applicationlog service not available")
-        result = cli.run("bw", "applog", "--username", "DEVELOPER")
-        if result.returncode == 0:
-            data = json.loads(result.stdout.strip()) if result.stdout.strip() else []
-            assert isinstance(data, list)
-            return
-        stderr = result.stderr.strip().lower()
-        if ("not activated" in stderr or "not implemented" in stderr or
-                "\"http_status\":500" in stderr):
-            pytest.skip("applicationlog listed but not activated")
-        assert result.returncode != 0
+        # The log of this test: saving an ADSO writes one. The window is in UTC.
+        start = datetime.now(timezone.utc) - timedelta(minutes=2)
+        name = "ZTLOG" + uuid.uuid4().hex[:4].upper()
+        cli.run_ok("bw", "create", "ADSO", name, "--package", "$TMP")
+        try:
+            end = datetime.now(timezone.utc) + timedelta(minutes=2)
+            entries = cli.run_ok("bw", "applog", "--start", start.strftime("%Y%m%d%H%M%S"),
+                                 "--end", end.strftime("%Y%m%d%H%M%S"))
+        finally:
+            session = tmp_path / "adso.json"
+            lock = cli.run_ok("bw", "lock", "ADSO", name, session_file=session)
+            cli.run("bw", "delete", "ADSO", name, "--lock-handle", lock["lock_handle"],
+                    session_file=session)
+        assert entries
+        for entry in entries:
+            assert entry["identifier"].isdigit() and entry["text"] and entry["severity"], entry
+            assert entry["user"] == cli.user
+            assert start.isoformat()[:16] <= entry["timestamp"][:16] <= end.isoformat()[:16]
 
     def test_message_contract(self, cli, bw_terms):
         if "message" not in bw_terms:

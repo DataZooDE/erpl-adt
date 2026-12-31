@@ -4,6 +4,9 @@
 
 #include "../../test/mocks/mock_adt_session.hpp"
 
+#include <cstdlib>
+#include <ctime>
+#include <optional>
 #include <string>
 
 using namespace erpl_adt;
@@ -195,4 +198,87 @@ TEST_CASE("BwGetApplicationLog: explicit values win over the defaults",
     CHECK(path.find("username=SOMEONE") != std::string::npos);
     CHECK(path.find("starttimestamp=20260101000000") != std::string::npos);
     CHECK(path.find("endtimestamp=20261231235959") != std::string::npos);
+}
+
+// Captured from S/4HANA 2025. The answer has no `properties` element and no
+// title, so every entry was dropped and the list was always empty.
+TEST_CASE("BwGetApplicationLog: reads the header SAP sends", "[adt][bw][repo_utils]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {}, R"(<?xml version="1.0" encoding="utf-8"?>
+<atom:feed xml:lang="E" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:bwModel="http://www.sap.com/bw/modeling">
+<atom:title>Application Log</atom:title><atom:updated>2026-12-29T22:35:17Z</atom:updated>
+<atom:entry><atom:content type="application/xml"><bwModel:applicationlogHeader objectText="Delta Queue"
+ subObjectText="Delta Queue Administration" user="DEVELOPER" utctimestamp="2026-12-29T01:24:00Z"
+ processing="Batch processing" problemclass="Medium"/></atom:content>
+<atom:id>/sap/bw/modeling/repo/is/applicationlog/00000000000000027088</atom:id></atom:entry>
+<atom:entry><atom:content type="application/xml"><bwModel:applicationlogHeader objectText="DHCDC"
+ user="DEVELOPER" utctimestamp="2026-12-29T13:00:14Z"/></atom:content>
+<atom:id>/sap/bw/modeling/repo/is/applicationlog/00000000000000027096</atom:id></atom:entry>
+</atom:feed>)"}));
+    BwApplicationLogOptions options;
+    options.username = "DEVELOPER";
+    const auto result = BwGetApplicationLog(mock, options);
+    REQUIRE(result.IsOk());
+    REQUIRE(result.Value().size() == 2);
+    const auto& first = result.Value()[0];
+    CHECK(first.identifier == "00000000000000027088");
+    CHECK(first.user == "DEVELOPER");
+    CHECK(first.timestamp == "2026-12-29T01:24:00Z");
+    CHECK(first.severity == "Medium");
+    CHECK(first.text == "Delta Queue: Delta Queue Administration");
+    CHECK(result.Value()[1].text == "DHCDC");
+}
+
+TEST_CASE("BwGetApplicationLog: an entry it does not understand is not dropped", "[adt][bw][repo_utils]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({200, {},
+        R"(<feed xmlns="http://www.w3.org/2005/Atom"><entry><content><other/></content></entry></feed>)"}));
+    BwApplicationLogOptions options;
+    options.username = "DEVELOPER";
+    const auto result = BwGetApplicationLog(mock, options);
+    REQUIRE(result.IsOk());
+    CHECK(result.Value().size() == 1);
+}
+
+#ifndef _WIN32
+TEST_CASE("BwGetApplicationLog: the default window is the last day in UTC", "[adt][bw][repo_utils]") {
+    const char* previous = std::getenv("TZ");
+    const std::optional<std::string> saved = previous ? std::optional<std::string>(previous) : std::nullopt;
+    ::setenv("TZ", "PST8", 1);
+    ::tzset();
+    MockAdtSession mock;
+    mock.SetLogonUserName("TESTUSER");
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok(
+        {200, {}, R"(<feed xmlns="http://www.w3.org/2005/Atom"/>)"}));
+    const auto before = std::time(nullptr);
+    const auto result = BwGetApplicationLog(mock, BwApplicationLogOptions{});
+    const auto after = std::time(nullptr);
+    if (saved) ::setenv("TZ", saved->c_str(), 1);
+    else ::unsetenv("TZ");
+    ::tzset();
+    REQUIRE(result.IsOk());
+    const auto& path = mock.GetCalls()[0].path;
+    const auto seconds = [&path](const std::string& parameter) {
+        std::tm parsed{};
+        const auto at = path.find(parameter + "=");
+        REQUIRE(at != std::string::npos);
+        ::strptime(path.c_str() + at + parameter.size() + 1, "%Y%m%d%H%M%S", &parsed);
+        return ::timegm(&parsed);
+    };
+    CHECK(seconds("endtimestamp") >= before);
+    CHECK(seconds("endtimestamp") <= after);
+    CHECK(seconds("endtimestamp") - seconds("starttimestamp") == 24 * 60 * 60);
+}
+#endif
+
+TEST_CASE("BwGetApplicationLog: too much log for SAP's memory says what to do", "[adt][bw][repo_utils]") {
+    MockAdtSession mock;
+    mock.EnqueueGet(Result<HttpResponse, Error>::Ok({500, {}, "<html><body>500 Internal Server Error "
+        "No more memory available to add rows to an internal table.</body></html>"}));
+    BwApplicationLogOptions options;
+    options.username = "DEVELOPER";
+    const auto result = BwGetApplicationLog(mock, options);
+    REQUIRE(result.IsErr());
+    REQUIRE(result.Error().hint.has_value());
+    CHECK(result.Error().hint->find("shorter time window") != std::string::npos);
 }

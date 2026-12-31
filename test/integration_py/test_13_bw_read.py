@@ -72,6 +72,14 @@ class TestBwRead:
 # BW Read All Types (content type regression)
 # ===========================================================================
 
+def read_arguments(tlogo, name):
+    """A DataSource is found as name and source system in one, with spaces between them."""
+    if tlogo != "RSDS":
+        return [name]
+    datasource, source_system = name.split()
+    return [datasource, "--source-system", source_system]
+
+
 @pytest.mark.bw
 class TestBwReadAllTypes:
     """Test bw read for all discoverable BW object types.
@@ -112,7 +120,7 @@ class TestBwReadAllTypes:
         """bw read succeeds for every discovered object type."""
         failures = []
         for tlogo, name in discoverable_types:
-            result = cli.run("bw", "read", tlogo, name)
+            result = cli.run("bw", "read", tlogo, *read_arguments(tlogo, name))
             if result.returncode != 0:
                 failures.append(
                     f"{tlogo} {name}: exit={result.returncode}, "
@@ -124,7 +132,7 @@ class TestBwReadAllTypes:
     def test_read_each_type_returns_valid_json(self, cli, discoverable_types):
         """bw read returns valid JSON with name/type for each type."""
         for tlogo, name in discoverable_types:
-            result = cli.run("bw", "read", tlogo, name)
+            result = cli.run("bw", "read", tlogo, *read_arguments(tlogo, name))
             if result.returncode != 0:
                 continue
             data = json.loads(result.stdout.strip())
@@ -134,7 +142,7 @@ class TestBwReadAllTypes:
     def test_read_each_type_raw_xml(self, cli, discoverable_types):
         """bw read --raw returns XML for each type."""
         for tlogo, name in discoverable_types:
-            result = cli.run_no_json("bw", "read", tlogo, name, "--raw")
+            result = cli.run_no_json("bw", "read", tlogo, *read_arguments(tlogo, name), "--raw")
             if result.returncode != 0:
                 continue
             assert "<" in result.stdout, f"{tlogo}: --raw didn't return XML"
