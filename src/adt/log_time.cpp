@@ -3,6 +3,8 @@
 #include <erpl_adt/adt/dumps.hpp>
 
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <iterator>
 #include <optional>

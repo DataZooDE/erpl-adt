@@ -12,6 +12,7 @@
 #include <array>
 #include <cctype>
 #include <cstdlib>
+#include <optional>
 #include <string_view>
 #include <utility>
 
@@ -78,7 +79,7 @@ Cell ToText(std::string_view html) {
             const auto end = html.find(';', i);
             if (end != std::string_view::npos && end - i <= 8) {
                 const auto name = html.substr(i + 1, end - i - 1);
-                const auto* known =
+                const auto known =
                     std::find_if(kEntities.begin(), kEntities.end(),
                                  [&](const auto& entity) { return entity.first == name; });
                 if (known != kEntities.end()) {

@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <tuple>
 
 namespace erpl_adt {
