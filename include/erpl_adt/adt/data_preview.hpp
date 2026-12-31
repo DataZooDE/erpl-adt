@@ -43,6 +43,15 @@ struct PreviewRange {
     std::string value;
 };
 
+// A date and a time column of the time zone `zone` as one more column `name`,
+// a UTC time stamp; empty where there is no valid date.
+struct PreviewUtc {
+    std::string date;
+    std::string time;
+    std::string zone;
+    std::string name;
+};
+
 struct PreviewQuery {
     std::string table;
     std::vector<std::string> columns;  // empty: all
@@ -58,6 +67,7 @@ struct PreviewQuery {
     std::string order_by{};
     // For the log tables, whose newest rows are wanted; not offered to callers.
     std::vector<PreviewRange> ranges{};
+    std::vector<PreviewUtc> utc{};            // needs `columns`; not on old releases
     std::vector<std::string> newest_first{};  // descending; not with order_by
 };
 

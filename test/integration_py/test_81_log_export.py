@@ -7,6 +7,7 @@ Support, operations and an agent then ask their questions with `erpl-adt log`.
 
 import random
 import re
+import time
 
 import pytest
 
@@ -139,3 +140,123 @@ class TestWhichOrdersWereRejected:
             ("error", "Order 4711 rejected: customer 0000100042 is blocked"),
             ("error", "Order 4712 rejected: material PUMP-7 has no price"),
         ]
+
+
+def report_source(name):
+    """The import as a report for a background job; it can be told to fail."""
+    return f"""REPORT {name.lower()}.
+PARAMETERS p_file TYPE c LENGTH 40.
+START-OF-SELECTION.
+  IF p_file = 'MISSING'.
+    MESSAGE 'File orders.csv is missing' TYPE 'A'.
+  ENDIF.
+  WRITE / '300 orders read'.
+"""
+
+
+def scheduler_source(name, report, job):
+    """Starts the report twice as a job: one run that ends, one that aborts."""
+    return f"""CLASS {name} DEFINITION PUBLIC FINAL CREATE PUBLIC.
+  PUBLIC SECTION.
+    INTERFACES if_oo_adt_classrun.
+  PRIVATE SECTION.
+    METHODS start IMPORTING file TYPE csequence RETURNING VALUE(count) TYPE btcjobcnt.
+ENDCLASS.
+
+CLASS {name} IMPLEMENTATION.
+  METHOD start.
+    CONSTANTS job TYPE btcjob VALUE '{job}'.
+    CALL FUNCTION 'JOB_OPEN'
+      EXPORTING jobname = job IMPORTING jobcount = count EXCEPTIONS OTHERS = 1.
+    SUBMIT {report.lower()} WITH p_file = file VIA JOB job NUMBER count AND RETURN.
+    CALL FUNCTION 'JOB_CLOSE'
+      EXPORTING jobname = job jobcount = count strtimmed = abap_true EXCEPTIONS OTHERS = 1.
+  ENDMETHOD.
+  METHOD if_oo_adt_classrun~main.
+    out->write( |good={{ start( 'ORDERS' ) }} bad={{ start( 'MISSING' ) }}| ).
+  ENDMETHOD.
+ENDCLASS.
+"""
+
+
+def job_cleanup_source(name, job):
+    return f"""CLASS {name} DEFINITION PUBLIC FINAL CREATE PUBLIC.
+  PUBLIC SECTION.
+    INTERFACES if_oo_adt_classrun.
+ENDCLASS.
+
+CLASS {name} IMPLEMENTATION.
+  METHOD if_oo_adt_classrun~main.
+    SELECT jobname, jobcount FROM tbtco WHERE jobname = '{job}' INTO TABLE @DATA(jobs).
+    LOOP AT jobs INTO DATA(job).
+      CALL FUNCTION 'BP_JOB_DELETE'
+        EXPORTING jobname = job-jobname jobcount = job-jobcount EXCEPTIONS OTHERS = 1.
+    ENDLOOP.
+    out->write( |deleted {{ lines( jobs ) }}| ).
+  ENDMETHOD.
+ENDCLASS.
+"""
+
+
+class ImportJobs(OrderImport):
+    """The import as background jobs named ORDER_IMPORT_<n>."""
+
+    def __init__(self, cli, tmp_path):
+        super().__init__(cli, tmp_path)
+        number = self.name.rsplit("_", 1)[1]
+        self.job, self.report = f"ORDER_IMPORT_{number}", f"ZERPL_ORDER_IMPORT_{number}"
+        data = cli.run_ok("object", "create", "--type", "PROG/P", "--name", self.report,
+                          "--package", "$TMP", "--description", "Order import")
+        self.report_uri = data.get("uri", f"/sap/bc/adt/programs/programs/{self.report.lower()}")
+        path = tmp_path / "report.abap"
+        path.write_text(report_source(self.report))
+        cli.run_ok("source", "write", self.report_uri + "/source/main", "--file", str(path),
+                   "--activate")
+
+    def start_both(self):
+        self.write(scheduler_source(self.name, self.report, self.job))
+        return dict(re.findall(r"(good|bad)=(\d+)", self.run()))
+
+    def remove(self):
+        try:
+            self.write(job_cleanup_source(self.name, self.job))
+            self.run()
+        finally:
+            self.cli.run("object", "delete", self.uri)
+            self.cli.run("object", "delete", self.report_uri)
+
+
+@pytest.fixture
+def import_jobs(cli, tmp_path):
+    jobs = ImportJobs(cli, tmp_path)
+    try:
+        yield jobs
+    finally:
+        jobs.remove()
+
+
+@pytest.mark.classrun
+class TestDidTheImportJobRun:
+    """Operations: "Did the import job run?" """
+
+    def test_exactly_the_aborted_run_is_found(self, cli, import_jobs):
+        started = import_jobs.start_both()
+
+        def jobs(*flags):
+            return cli.run_ok("log", "jobs", "--name", import_jobs.job.lower(),
+                              "--since", "10m", *flags)["jobs"]
+
+        deadline = time.monotonic() + 90  # the scheduler starts jobs once a minute at worst
+        while len(jobs("--status", "finished,aborted")) < 2 and time.monotonic() < deadline:
+            time.sleep(3)
+        assert {j["count"]: j["status"] for j in jobs()} == {
+            started["good"]: "finished", started["bad"]: "aborted"}
+
+        aborted = jobs("--status", "aborted")
+        assert [j["count"] for j in aborted] == [started["bad"]]
+        job = aborted[0]
+        assert job["program"] == import_jobs.report
+        assert job["user"] == "DEVELOPER"
+        for key in ("started", "ended"):
+            assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", job[key]), job
+        assert job["started"] <= job["ended"]

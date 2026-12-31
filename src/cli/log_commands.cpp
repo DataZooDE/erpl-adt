@@ -1,6 +1,7 @@
 #include <erpl_adt/cli/log_commands.hpp>
 
 #include <erpl_adt/adt/app_logs.hpp>
+#include <erpl_adt/adt/background_jobs.hpp>
 #include <erpl_adt/adt/log_time.hpp>
 #include <erpl_adt/cli/output_formatter.hpp>
 #include <erpl_adt/core/telemetry.hpp>
@@ -9,6 +10,8 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <functional>
+#include <initializer_list>
 #include <optional>
 #include <ostream>
 #include <string>
@@ -95,6 +98,55 @@ Result<int, Error> ParseMax(const std::string& text) {
     return Result<int, Error>::Ok(value);
 }
 
+struct Window {
+    std::string since;
+    std::optional<std::string> until;
+};
+
+// --since (default: the last 24 hours) and --until.
+Result<Window, Error> ParseWindow(const CommandArgs& args,
+                                  std::chrono::system_clock::time_point now) {
+    using R = Result<Window, Error>;
+    auto since = ParseLogTime(Flag(args, "since").value_or("24h"), LogBound::Since, now);
+    if (since.IsErr()) return R::Err(std::move(since).Error());
+    Window window;
+    window.since = std::move(since).Value();
+    if (const auto text = Flag(args, "until")) {
+        auto until = ParseLogTime(*text, LogBound::Until, now);
+        if (until.IsErr()) return R::Err(std::move(until).Error());
+        if (until.Value() < window.since) {
+            return R::Err(Invalid("--until " + until.Value() + " is before --since " +
+                                  window.since));
+        }
+        window.until = std::move(until).Value();
+    }
+    return R::Ok(std::move(window));
+}
+
+// The flags that take a text; one without a value is an error.
+Result<void, Error> ReadTexts(
+    const CommandArgs& args,
+    std::initializer_list<std::pair<const char*, std::optional<std::string>*>> texts) {
+    for (const auto& [key, target] : texts) {
+        *target = Flag(args, key);
+        if (*target && (*target)->empty()) {
+            return Result<void, Error>::Err(Invalid(std::string("--") + key + " has no value"));
+        }
+    }
+    return Result<void, Error>::Ok();
+}
+
+std::string WindowText(const std::string& since, const std::optional<std::string>& until) {
+    std::string text = " since " + TableTime(since) + " UTC";
+    if (until) text += " until " + TableTime(*until) + " UTC";
+    return text;
+}
+
+void NoticeMore(const LogCommandContext& context, std::size_t shown, const char* what) {
+    context.err << "Only the newest " << shown << " " << what
+                << " are shown; there are more. Raise --max or narrow the search.\n";
+}
+
 Result<AppLogQuery, Error> ParseAppQuery(const CommandArgs& args,
                                          std::chrono::system_clock::time_point now) {
     using R = Result<AppLogQuery, Error>;
@@ -104,33 +156,21 @@ Result<AppLogQuery, Error> ParseAppQuery(const CommandArgs& args,
                               args.positional[0]));
     }
     AppLogQuery query;
-    for (auto [key, target] : {std::pair{"object", &query.object},
-                               {"subobject", &query.subobject},
-                               {"external-id", &query.external_id},
-                               {"owner", &query.owner}}) {
-        *target = Flag(args, key);
-        if (*target && (*target)->empty()) {
-            return R::Err(Invalid(std::string("--") + key + " has no value"));
-        }
-    }
+    auto texts = ReadTexts(args, {{"object", &query.object},
+                                  {"subobject", &query.subobject},
+                                  {"external-id", &query.external_id},
+                                  {"owner", &query.owner}});
+    if (texts.IsErr()) return R::Err(std::move(texts).Error());
     auto severity = ParseSeverity(Flag(args, "severity").value_or("all"));
     if (severity.IsErr()) return R::Err(std::move(severity).Error());
     query.severity = severity.Value();
     auto max = ParseMax(Flag(args, "max").value_or(std::to_string(kDefaultMax)));
     if (max.IsErr()) return R::Err(std::move(max).Error());
     query.max = max.Value();
-    auto since = ParseLogTime(Flag(args, "since").value_or("24h"), LogBound::Since, now);
-    if (since.IsErr()) return R::Err(std::move(since).Error());
-    query.since = std::move(since).Value();
-    if (const auto text = Flag(args, "until")) {
-        auto until = ParseLogTime(*text, LogBound::Until, now);
-        if (until.IsErr()) return R::Err(std::move(until).Error());
-        if (until.Value() < query.since) {
-            return R::Err(Invalid("--until " + until.Value() + " is before --since " +
-                                  query.since));
-        }
-        query.until = std::move(until).Value();
-    }
+    auto window = ParseWindow(args, now);
+    if (window.IsErr()) return R::Err(std::move(window).Error());
+    query.since = window.Value().since;
+    query.until = window.Value().until;
     return R::Ok(std::move(query));
 }
 
@@ -143,8 +183,7 @@ std::string NothingFound(const AppLogQuery& query) {
     if (query.subobject) text += " / " + *query.subobject;
     if (query.external_id) text += " with external id '" + *query.external_id + "'";
     if (query.owner) text += " by " + *query.owner;
-    text += " since " + TableTime(query.since) + " UTC";
-    if (query.until) text += " until " + TableTime(*query.until) + " UTC";
+    text += WindowText(query.since, query.until);
     return text + ". Look further back with --since 7d, or drop a filter.";
 }
 
@@ -182,10 +221,7 @@ int LogApp(const CommandArgs& args, const LogCommandContext& context) {
                         std::to_string(log.message_count)});
     }
     fmt.PrintTable({"Time (UTC)", "Log", "Object", "External id", "User", "Errors", "Msgs"}, rows);
-    if (list.truncated) {
-        context.err << "Only the newest " << list.logs.size()
-                    << " logs are shown; there are more. Raise --max or narrow the search.\n";
-    }
+    if (list.truncated) NoticeMore(context, list.logs.size(), "logs");
     context.err << "Messages of a log: erpl-adt log show " << ShortNumber(list.logs[0].number)
                 << "\n";
     return 0;
@@ -252,6 +288,86 @@ int LogShow(const CommandArgs& args, const LogCommandContext& context) {
     return 0;
 }
 
+Result<JobQuery, Error> ParseJobQuery(const CommandArgs& args,
+                                      std::chrono::system_clock::time_point now) {
+    using R = Result<JobQuery, Error>;
+    if (!args.positional.empty()) {
+        return R::Err(Invalid("'" + args.positional[0] +
+                              "' is not expected here. For jobs by name: erpl-adt log jobs --name " +
+                              args.positional[0]));
+    }
+    JobQuery query;
+    auto texts = ReadTexts(args, {{"name", &query.name}, {"owner", &query.owner}});
+    if (texts.IsErr()) return R::Err(std::move(texts).Error());
+    if (const auto status = Flag(args, "status")) {
+        auto parsed = ParseJobStatuses(*status);
+        if (parsed.IsErr()) return R::Err(std::move(parsed).Error());
+        query.statuses = std::move(parsed).Value();
+    }
+    auto max = ParseMax(Flag(args, "max").value_or(std::to_string(kDefaultMax)));
+    if (max.IsErr()) return R::Err(std::move(max).Error());
+    query.max = max.Value();
+    auto window = ParseWindow(args, now);
+    if (window.IsErr()) return R::Err(std::move(window).Error());
+    query.since = window.Value().since;
+    query.until = window.Value().until;
+    return R::Ok(std::move(query));
+}
+
+std::string Duration(const std::optional<long>& seconds) {
+    if (!seconds) return "";
+    const long s = *seconds;
+    if (s < 60) return std::to_string(s) + "s";
+    if (s < 3600) return std::to_string(s / 60) + "m " + std::to_string(s % 60) + "s";
+    return std::to_string(s / 3600) + "h " + std::to_string(s / 60 % 60) + "m";
+}
+
+int LogJobs(const CommandArgs& args, const LogCommandContext& context) {
+    const auto fmt = Formatter(args, context);
+    auto parsed = ParseJobQuery(args, context.now());
+    if (parsed.IsErr()) return Fail(fmt, parsed.Error());
+    const auto& query = parsed.Value();
+
+    auto session = context.open_session(args);
+    if (session.IsErr()) return Fail(fmt, session.Error());
+    auto listed = ListJobs(*session.Value(), query);
+    if (listed.IsErr()) return Fail(fmt, listed.Error());
+    const auto& list = listed.Value();
+
+    if (fmt.IsJsonMode()) {
+        nlohmann::json jobs = nlohmann::json::array();
+        for (const auto& job : list.jobs) jobs.push_back(JobToJson(job));
+        nlohmann::json json = {{"jobs", std::move(jobs)},
+                               {"since", query.since},
+                               {"system_time_zone", list.time_zone},
+                               {"truncated", list.truncated},
+                               {"warnings", list.warnings}};
+        if (query.until) json["until"] = *query.until;
+        fmt.PrintJson(Dump(json));
+        return 0;
+    }
+    if (list.jobs.empty()) {
+        context.err << "No jobs" << (query.name ? " named " + *query.name + "*" : "")
+                    << (query.owner ? " of " + *query.owner : "")
+                    << (query.statuses.empty() ? "" : " with this status")
+                    << WindowText(query.since, query.until)
+                    << ". Look further back with --since 7d, or drop a filter.\n";
+    } else {
+        std::vector<std::vector<std::string>> rows;
+        for (const auto& job : list.jobs) {
+            const auto started = list.utc ? job.started : job.started_local;
+            rows.push_back({started.empty() ? "-" : TableTime(started), Duration(job.seconds),
+                            job.status, Cell(job.name, 28), Cell(job.program, 24), job.user});
+        }
+        fmt.PrintTable({list.utc ? "Started (UTC)" : "Started (SAP time)", "Took", "Status", "Job",
+                        "Program", "User"},
+                       rows);
+        if (list.truncated) NoticeMore(context, list.jobs.size(), "jobs");
+    }
+    fmt.PrintWarnings(list.warnings);
+    return 0;
+}
+
 // Name and duration of the command, nothing of its content.
 int Measured(const char* op, const std::function<int()>& run) {
     const auto start = std::chrono::steady_clock::now();
@@ -269,10 +385,11 @@ int Measured(const char* op, const std::function<int()>& run) {
 }  // namespace
 
 void RegisterLogCommands(CommandRouter& router, LogCommandContext context) {
-    router.SetGroupDescription("log", "SAP application logs (SLG1) and their messages");
+    router.SetGroupDescription("log", "SAP logs: application logs (SLG1) and background jobs (SM37)");
     router.SetGroupExamples("log", {
         "$ erpl-adt log app --severity error --since 12h",
         "$ erpl-adt log show 28724",
+        "$ erpl-adt log jobs --status aborted --since 1d",
     });
     {
         CommandHelp help;
@@ -300,6 +417,35 @@ void RegisterLogCommands(CommandRouter& router, LogCommandContext context) {
         router.Register("log", "app", "List application logs (SLG1)",
                         [context](const CommandArgs& args) {
                             return Measured("app", [&] { return LogApp(args, context); });
+                        },
+                        std::move(help));
+    }
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt log jobs [flags]";
+        help.long_description =
+            "Lists background jobs (SM37) that started or ended in the time window, and the running "
+            "ones, newest first. Jobs that wait are listed when their status is asked for, whatever "
+            "the window. Reads the tables TBTCO and TBTCP over the data preview. The text of a job "
+            "log is not available over ADT: see SM37.";
+        help.flags = {
+            {"status", "<list>", "Comma-separated: aborted, finished, running, ready, released, "
+                                 "scheduled, suspended (default: aborted,finished,running)", false},
+            {"name", "<prefix>", "Jobs whose name starts with this", false},
+            {"owner", "<user>", "Only jobs scheduled by this user (default: every user)", false},
+            {"since", "<time>", "2026-12-31, 2026-12-31T08:00 (UTC), or an age: 15m, 2h, 1d "
+                                "(default: 24h)", false},
+            {"until", "<time>", "The same; a date covers the whole day (default: now)", false},
+            {"max", "<n>", "Maximum number of jobs, 1 to 1000 (default 50)", false},
+        };
+        help.examples = {
+            "erpl-adt log jobs --status aborted --since 1d",
+            "erpl-adt log jobs --name ORDER_IMPORT",
+            "erpl-adt --json log jobs --status running",
+        };
+        router.Register("log", "jobs", "List background jobs (SM37)",
+                        [context](const CommandArgs& args) {
+                            return Measured("jobs", [&] { return LogJobs(args, context); });
                         },
                         std::move(help));
     }

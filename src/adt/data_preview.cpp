@@ -157,6 +157,22 @@ Result<std::string, Error> BuildPreviewStatement(const PreviewQuery& query) {
             sql += (i ? ",\n  " : "") + *column;
         }
     }
+    for (const auto& utc : query.utc) {
+        const auto date = Identifier(utc.date);
+        const auto time = Identifier(utc.time);
+        const auto name = Identifier(utc.name);
+        if (!date || !time || !name || query.columns.empty()) {
+            return R::Err(Invalid("Not a column for a UTC time: '" + utc.name + "'"));
+        }
+        auto zone = Literal("the time zone", utc.zone);
+        if (zone.IsErr()) return zone;
+        // A literal alone is refused: the zone has a type of its own. Without
+        // on_error, one row without a date fails the whole statement.
+        sql += ",\n  dats_tims_to_tstmp( date = " + *date + ", time = " + *time +
+               ",\n  tzone = CAST(\n" + zone.Value() +
+               "\n AS CHAR( 6 ) ),\n  on_error = @sql_dats_tims_to_tstmp=>set_to_null ) AS " +
+               *name;
+    }
     sql += "\n  FROM " + *table;
     std::vector<Result<std::string, Error>> conditions;
     for (const auto& filter : query.where) {
