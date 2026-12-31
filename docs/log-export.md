@@ -97,8 +97,8 @@ SELECT external_id, count(*) FROM log_app WHERE severity = 'error' GROUP BY 1 OR
 The file is only open while something is written, so it can be queried between two runs, also of a tail. As long as
 your query tool has it open, a tail waits and writes the new entries afterwards; close the tool when you are done.
 
-**Continuing.** An export continues as it began. Another system, other sources, an earlier `--since` or `--no-messages` on an
-existing export are refused, because a file that changes what it holds half way would look complete and not be.
+**Continuing.** An export continues as it began. Another system, other sources, an earlier `--since` or `--no-messages`
+on an existing export are refused, because a file that changes what it holds half way would look complete and not be.
 A `--since` that is not before the start of the export is ignored, so the same command can run every time.
 To start a new file where another one stopped, for example for each month:
 
@@ -113,12 +113,13 @@ is older than that grows, its earlier messages are written again; keep `--after`
 again at the last 15 minutes before its position and leaves out what the file already has. `--overlap 1h`
 widens that. An entry that becomes visible later than the overlap is missed.
 
-**When something fails.** The other sources are still written, the failed one is named, and the exit code is not 0 (11 when
-only some entries are missing). The
-position of a source moves only past what is in the file, so the next run closes the gap. In detail:
+**When something fails.** The other sources are still written, the failed one is named, and the exit code is not 0. It
+is 11 when the only problem is that entries are missing; the message says whether a later run reads them. The position
+of a source moves only past what is in the file, so the next run closes the gap. In detail:
 
 - *Messages of a log that could not be read, or not all of them:* the log is kept in the checkpoint and tried again after
-  1, 5, 15 and 60 minutes. After the fifth try the export gets one event for them, `app:28724:3-4`, that says so.
+  1, 5, 15 and 60 minutes. After the fifth try, or when the log was deleted meanwhile, the export gets one event that
+  says so, for example `app:28724:3-4`.
 - *SAP gives no messages at all* (BW modeling service inactive or forbidden): the source `app` fails and stays where it is.
   Activate the service, or start an export with `--no-messages`, which has one event per log.
 - *Something is gone for good:* the feeds of Gateway errors and dumps hold only the newest 1000 entries. If there were more
