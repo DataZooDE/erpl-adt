@@ -135,14 +135,17 @@ Do not put passwords in the entry or paste secrets into an issue.
 
 ## Tools that read SAP data
 
-Besides metadata, two SAP tools return rows. Both read only, with the client's SAP logon:
+Besides metadata, these SAP tools return data. All read only, with the client's SAP logon:
 
 - `adt_data_preview`: the first rows of a table, CDS view, ADSO, InfoObject or DataSource, with column list and
   equality filters ([data preview](data-preview.md)).
 - `bw_run_query`: the result of a BW query with its variables, over RFC. It needs the optional `erpl` DuckDB
   extension, downloaded on its first call ([running a query](bw-run-query.md)).
 
-Neither is registered with `--tools catalog`.
+- `adt_list_logs` and `adt_show_log`: application logs, background jobs and failed OData calls, which can hold personal
+  data ([SAP logs](log-export.md)).
+
+None is registered with `--tools catalog`.
 
 ## The catalog over MCP
 

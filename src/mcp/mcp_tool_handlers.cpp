@@ -1,5 +1,6 @@
 #include <erpl_adt/mcp/mcp_tool_handlers.hpp>
 #include <erpl_adt/mcp/data_preview_tool.hpp>
+#include <erpl_adt/mcp/log_tools.hpp>
 #include <erpl_adt/mcp/tool_metadata.hpp>
 
 #include <erpl_adt/adt/bw_hcpr.hpp>
@@ -1132,6 +1133,7 @@ void RegisterAdtTools(ToolRegistry& registry, IAdtSession& session) {
     // === Read-only tools ===
 
     RegisterDataPreviewTool(registry, session);
+    RegisterLogTools(registry, session);
 
     registry.Register(
         "adt_search",

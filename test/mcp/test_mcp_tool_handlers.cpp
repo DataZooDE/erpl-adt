@@ -1619,7 +1619,7 @@ TEST_CASE("MCP end-to-end: tools/list returns all ADT tools", "[mcp][handlers][e
     REQUIRE(response.has_value());
 
     auto& tools = (*response)["result"]["tools"];
-    CHECK(tools.size() == 75);
+    CHECK(tools.size() == 77);
 
     // Verify expected tool names are present.
     std::set<std::string> names;
