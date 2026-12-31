@@ -5,9 +5,13 @@ application log (300 orders read, 2 rejected, each with the reason).
 Support, operations and an agent then ask their questions with `erpl-adt log`.
 """
 
+import base64
 import random
 import re
 import time
+import urllib.error
+import urllib.request
+import uuid
 
 import pytest
 
@@ -260,3 +264,37 @@ class TestDidTheImportJobRun:
         for key in ("started", "ended"):
             assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", job[key]), job
         assert job["started"] <= job["ended"]
+
+
+class TestTheAppShowsAnError:
+    """Support: "The app shows an error." """
+
+    def test_the_failed_call_is_found_with_its_call_stack(self, cli):
+        service = f"ZORDER_APP_{uuid.uuid4().hex[:8].upper()}"
+        path = f"/sap/opu/odata/sap/{service}/Orders"
+        logon = base64.b64encode(f"{cli.user}:{cli.password}".encode()).decode()
+        with pytest.raises(urllib.error.HTTPError) as refused:
+            urllib.request.urlopen(urllib.request.Request(
+                f"http://{cli.host}:{cli.port}{path}",
+                headers={"Authorization": f"Basic {logon}"}), timeout=30)
+        assert refused.value.code in (403, 404)
+
+        deadline = time.monotonic() + 20
+        mine = []
+        while not mine and time.monotonic() < deadline:
+            listed = cli.run_ok("log", "gateway", "--since", "10m", "--owner", cli.user.lower())
+            mine = [e for e in listed["errors"] if service in e["text"]]
+        assert len(mine) == 1, "each failed call is one entry"
+        error = mine[0]
+        assert error["user"] == cli.user
+        assert error["request_uri"].startswith(path)
+        assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", error["time"])
+
+        shown = cli.run_ok("log", "show", error["id"])
+        assert shown["text"] == error["text"]
+        assert shown["call_stack"][0]["line"] > 0
+        assert any(c["program"] == "SAPMHTTP" for c in shown["call_stack"])
+        assert any(c["name"] == "REQUEST_URI" for c in shown["context"])
+
+    def test_an_unknown_error_is_not_found(self, cli):
+        assert cli.run("log", "show", "0" * 32).returncode == 2

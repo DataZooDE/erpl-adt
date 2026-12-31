@@ -21,7 +21,7 @@ struct LogCommandContext {
     std::ostream& err;  // notices and errors
 };
 
-// log app / log show (docs/log-export.md).
+// log app / jobs / gateway / show (docs/log-export.md).
 void RegisterLogCommands(CommandRouter& router, LogCommandContext context);
 
 }  // namespace erpl_adt

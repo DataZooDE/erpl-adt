@@ -141,7 +141,7 @@ Result<std::string, Error> NormalizeLogNumber(const std::string& number) {
                                     [](char c) { return c >= '0' && c <= '9'; });
     if (!digits) {
         return R::Err(Fail("GetAppLog",
-                           "'" + number + "' is not a log number; take it from 'erpl-adt log app'",
+                           "'" + number + "' is not a log number or error id; see 'erpl-adt log app' and 'erpl-adt log gateway'",
                            ErrorCategory::Validation));
     }
     return R::Ok(std::string(kNumberLength - number.size(), '0') + number);

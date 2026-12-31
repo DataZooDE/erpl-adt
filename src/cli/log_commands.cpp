@@ -2,6 +2,7 @@
 
 #include <erpl_adt/adt/app_logs.hpp>
 #include <erpl_adt/adt/background_jobs.hpp>
+#include <erpl_adt/adt/gateway_errors.hpp>
 #include <erpl_adt/adt/log_time.hpp>
 #include <erpl_adt/cli/output_formatter.hpp>
 #include <erpl_adt/core/telemetry.hpp>
@@ -227,11 +228,120 @@ int LogApp(const CommandArgs& args, const LogCommandContext& context) {
     return 0;
 }
 
+void PrintFields(std::ostream& out, const char* title, const std::vector<GatewayField>& fields) {
+    int base = -1;
+    for (std::size_t i = 0; i < fields.size(); ++i) {
+        const auto& field = fields[i];
+        const bool heading = i + 1 < fields.size() && fields[i + 1].level > field.level;
+        if (field.value.empty() && !heading) continue;
+        if (base < 0) {
+            out << "\n" << title << "\n";
+            base = field.level;
+        }
+        base = std::min(base, field.level);
+        out << std::string(static_cast<std::size_t>(2 + field.level - base), ' ') << field.name;
+        if (!field.value.empty()) out << ": " << field.value;
+        out << "\n";
+    }
+}
+
+int ShowGatewayError(const std::string& id, const CommandArgs& args,
+                     const LogCommandContext& context) {
+    const auto fmt = Formatter(args, context);
+    auto session = context.open_session(args);
+    if (session.IsErr()) return Fail(fmt, session.Error());
+    const auto found = GetGatewayError(*session.Value(), id);
+    if (found.IsErr()) return Fail(fmt, found.Error());
+    const auto& error = found.Value();
+    if (fmt.IsJsonMode()) {
+        fmt.PrintJson(Dump(GatewayErrorToJson(error, true)));
+        return 0;
+    }
+    auto& out = context.out;
+    out << "Error        " << error.text << "\n"
+        << "Id           " << error.id << "\n";
+    if (!error.time.empty()) out << "Time (UTC)   " << TableTime(error.time) << "\n";
+    if (!error.type.empty()) out << "Type         " << error.type << "\n";
+    if (!error.user.empty()) out << "User         " << error.user << "\n";
+    if (!error.request_uri.empty()) out << "Request      " << error.request_uri << "\n";
+    PrintFields(out, "Service", error.service);
+    PrintFields(out, "Context", error.context);
+    if (!error.call_stack.empty()) out << "\nCall stack (innermost first)\n";
+    for (const auto& call : error.call_stack) {
+        out << "  " << call.level << "  " << call.event << "  " << call.program << "  " << call.name
+            << "  line " << call.line << "\n";
+    }
+    return 0;
+}
+
+Result<GatewayErrorQuery, Error> ParseGatewayQuery(const CommandArgs& args,
+                                                   std::chrono::system_clock::time_point now) {
+    using R = Result<GatewayErrorQuery, Error>;
+    if (!args.positional.empty()) {
+        return R::Err(Invalid("'" + args.positional[0] +
+                              "' is not expected here. For one error: erpl-adt log show " +
+                              args.positional[0]));
+    }
+    GatewayErrorQuery query;
+    auto texts = ReadTexts(args, {{"owner", &query.owner}});
+    if (texts.IsErr()) return R::Err(std::move(texts).Error());
+    auto max = ParseMax(Flag(args, "max").value_or(std::to_string(kDefaultMax)));
+    if (max.IsErr()) return R::Err(std::move(max).Error());
+    query.max = max.Value();
+    auto window = ParseWindow(args, now);
+    if (window.IsErr()) return R::Err(std::move(window).Error());
+    query.since = window.Value().since;
+    query.until = window.Value().until;
+    return R::Ok(std::move(query));
+}
+
+int LogGateway(const CommandArgs& args, const LogCommandContext& context) {
+    const auto fmt = Formatter(args, context);
+    auto parsed = ParseGatewayQuery(args, context.now());
+    if (parsed.IsErr()) return Fail(fmt, parsed.Error());
+    const auto& query = parsed.Value();
+
+    auto session = context.open_session(args);
+    if (session.IsErr()) return Fail(fmt, session.Error());
+    auto listed = ListGatewayErrors(*session.Value(), query);
+    if (listed.IsErr()) return Fail(fmt, listed.Error());
+    const auto& list = listed.Value();
+
+    if (fmt.IsJsonMode()) {
+        nlohmann::json errors = nlohmann::json::array();
+        for (const auto& error : list.errors) errors.push_back(GatewayErrorToJson(error, false));
+        nlohmann::json json = {{"errors", std::move(errors)},
+                               {"since", query.since},
+                               {"truncated", list.truncated}};
+        if (query.until) json["until"] = *query.until;
+        fmt.PrintJson(Dump(json));
+        return 0;
+    }
+    if (list.errors.empty()) {
+        context.err << "No Gateway errors" << (query.owner ? " of " + *query.owner : "")
+                    << WindowText(query.since, query.until)
+                    << ". Look further back with --since 7d"
+                    << (query.owner ? ", or drop --owner" : "") << ".\n";
+        return 0;
+    }
+    std::vector<std::vector<std::string>> rows;
+    for (const auto& error : list.errors) {
+        rows.push_back({TableTime(error.time), error.id, error.user, Cell(error.text, 60)});
+    }
+    fmt.PrintTable({"Time (UTC)", "Id", "User", "Error"}, rows);
+    if (list.truncated) NoticeMore(context, list.errors.size(), "errors");
+    context.err << "Request and call stack: erpl-adt log show " << list.errors[0].id << "\n";
+    return 0;
+}
+
 int LogShow(const CommandArgs& args, const LogCommandContext& context) {
     const auto fmt = Formatter(args, context);
     if (args.positional.size() != 1) {
-        return Fail(fmt, Invalid("Give one log number: erpl-adt log show <number> (numbers: "
-                                 "erpl-adt log app)"));
+        return Fail(fmt, Invalid("Give one id: erpl-adt log show <id> (ids: erpl-adt log app, "
+                                 "erpl-adt log gateway)"));
+    }
+    if (const auto id = ParseGatewayErrorId(args.positional[0])) {
+        return ShowGatewayError(*id, args, context);
     }
     auto number = NormalizeLogNumber(args.positional[0]);
     if (number.IsErr()) return Fail(fmt, number.Error());
@@ -385,12 +495,36 @@ int Measured(const char* op, const std::function<int()>& run) {
 }  // namespace
 
 void RegisterLogCommands(CommandRouter& router, LogCommandContext context) {
-    router.SetGroupDescription("log", "SAP logs: application logs (SLG1) and background jobs (SM37)");
+    router.SetGroupDescription("log", "SAP logs: application logs (SLG1), background jobs (SM37), Gateway errors");
     router.SetGroupExamples("log", {
         "$ erpl-adt log app --severity error --since 12h",
         "$ erpl-adt log show 28724",
         "$ erpl-adt log jobs --status aborted --since 1d",
+        "$ erpl-adt log gateway --since 1h",
     });
+    {
+        CommandHelp help;
+        help.usage = "erpl-adt log gateway [flags]";
+        help.long_description =
+            "Lists failed OData calls from the SAP Gateway error log (/IWFND/ERROR_LOG), newest "
+            "first. `log show <id>` has the request, the context and the call stack.";
+        help.flags = {
+            {"owner", "<user>", "Only errors of this user (default: every user)", false},
+            {"since", "<time>", "2026-12-31, 2026-12-31T08:00 (UTC), or an age: 15m, 2h, 1d "
+                                "(default: 24h)", false},
+            {"until", "<time>", "The same; a date covers the whole day (default: now)", false},
+            {"max", "<n>", "Maximum number of errors, 1 to 1000 (default 50)", false},
+        };
+        help.examples = {
+            "erpl-adt log gateway --since 1h",
+            "erpl-adt --json log gateway --owner DEVELOPER",
+        };
+        router.Register("log", "gateway", "List failed OData calls (Gateway error log)",
+                        [context](const CommandArgs& args) {
+                            return Measured("gateway", [&] { return LogGateway(args, context); });
+                        },
+                        std::move(help));
+    }
     {
         CommandHelp help;
         help.usage = "erpl-adt log app [flags]";
@@ -451,17 +585,19 @@ void RegisterLogCommands(CommandRouter& router, LogCommandContext context) {
     }
     {
         CommandHelp help;
-        help.usage = "erpl-adt log show <number>";
-        help.args_description = "<number>    Log number from `log app`, with or without leading zeros";
+        help.usage = "erpl-adt log show <id>";
+        help.args_description = "<id>    Log number from `log app`, or error id from `log gateway`";
         help.long_description =
-            "Shows one application log with its messages in the order they were written. Where SAP's "
-            "BW modeling service is inactive the messages cannot be read: the header is shown and "
-            "the command fails. A number that does not exist exits 2.";
+            "Shows one application log with its messages in the order they were written, or one "
+            "Gateway error with its request, context and call stack. Where SAP's BW modeling "
+            "service is inactive the messages cannot be read: the header is shown and the command "
+            "fails. An id that does not exist exits 2.";
         help.examples = {
             "erpl-adt log show 28724",
+            "erpl-adt log show 0242AC1100021FE281A22F5334388069",
             "erpl-adt --json log show 28724",
         };
-        router.Register("log", "show", "Show an application log and its messages",
+        router.Register("log", "show", "Show one application log or Gateway error",
                         [context](const CommandArgs& args) {
                             return Measured("show", [&] { return LogShow(args, context); });
                         },
