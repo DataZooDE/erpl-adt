@@ -3,7 +3,7 @@
 All notable changes to `erpl-adt` are documented here. Versions follow `vYYYY.MM.DD` (the date of the
 release); same-day re-cuts append `.N`. Earlier releases are described in their GitHub release notes.
 
-## Unreleased
+## v2026.12.31
 
 - **[fix]** `bw applog` and the MCP tool `bw_application_log` always returned an empty list on S/4HANA, because every entry
   of SAP's answer was dropped. They now return the log number, user, time, problem class and log object.
